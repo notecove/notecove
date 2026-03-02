@@ -12,6 +12,7 @@ import type { IPCHandlers } from './ipc';
 import type { WebServerManager } from './web-server/manager';
 import type { WindowStateManager } from './window-state-manager';
 import type { ProjectWindowManager } from './project-window-manager';
+import type { AutoUpdateService } from './auto-update-service';
 import { showProfilePicker } from './profile-picker';
 import { getLegalUrls } from './legal-config';
 
@@ -39,6 +40,8 @@ export interface MenuDependencies {
   selectedProfileId: string | null;
   /** Feature flags configuration (loaded at startup) */
   featureFlags?: FeatureFlagConfig;
+  /** Auto-update service (null in dev mode) */
+  autoUpdateService?: AutoUpdateService | null;
   /** Function to create new windows */
   createWindow: (options?: {
     noteId?: string;
@@ -77,6 +80,7 @@ export function createMenu(deps: MenuDependencies): void {
     selectedProfileId,
     createWindow,
     featureFlags,
+    autoUpdateService,
   } = deps;
 
   const template: Electron.MenuItemConstructorOptions[] = [
@@ -722,6 +726,16 @@ export function createMenu(deps: MenuDependencies): void {
               },
             ]
           : []),
+        { type: 'separator' as const },
+        {
+          label: 'Check for Updates...',
+          enabled: !!autoUpdateService,
+          click: () => {
+            if (autoUpdateService) {
+              void autoUpdateService.checkForUpdates();
+            }
+          },
+        },
       ],
     },
   ];

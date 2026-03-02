@@ -4,6 +4,10 @@
   "copyright": "Copyright © 2025 NoteCove Contributors",
   "npmRebuild": false,
   "buildDependenciesFromSource": false,
+  "publish": {
+    "provider": "generic",
+    "url": "https://notecove.com/updates/"
+  },
   "directories": {
     "buildResources": "build",
     "output": "release/${version}"

@@ -70,6 +70,8 @@ import {
   type AppManagers,
 } from './app-lifecycle';
 import { createSDInitHandler } from './sd-init-handler';
+import { AutoUpdateService } from './auto-update-service';
+import { registerUpdateHandlers, unregisterUpdateHandlers } from './ipc/handlers/update-handlers';
 
 // Set the app name early, before any Electron APIs that depend on it are called.
 // This ensures menus show "NoteCove" instead of the package.json name "@notecove/desktop".
@@ -147,6 +149,9 @@ let sdWatcherManager: SDWatcherManager | null = null;
 
 // Feature flags - cached at startup for menu creation
 let cachedFeatureFlags: FeatureFlagConfig | null = null;
+
+// Auto-update service
+let autoUpdateService: AutoUpdateService | null = null;
 
 /**
  * Wrapper for createWindow that manages global state
@@ -265,6 +270,7 @@ function createMenu(): void {
     projectWindowManager,
     selectedProfileId,
     createWindow,
+    autoUpdateService,
     ...(cachedFeatureFlags ? { featureFlags: cachedFeatureFlags } : {}),
   };
   createMenuImpl(deps);
@@ -1124,6 +1130,14 @@ void app.whenReady().then(async () => {
       return results;
     });
 
+    // Initialize auto-update service (production only)
+    if (app.isPackaged) {
+      autoUpdateService = new AutoUpdateService(mainLogger);
+      registerUpdateHandlers(autoUpdateService, ipcHandlers.broadcastToAll.bind(ipcHandlers));
+      autoUpdateService.startPeriodicChecks(10_000, 4 * 60 * 60 * 1000); // 10s delay, 4h interval
+      console.log('[Init] Auto-update service initialized');
+    }
+
     // Create menu
     createMenu();
 
@@ -1197,6 +1211,14 @@ void app.whenReady().then(async () => {
     if (process.env['NODE_ENV'] === 'test') {
       console.log('[TEST MODE] Window created successfully');
     }
+
+    // Clean up auto-update service on quit
+    app.on('will-quit', () => {
+      if (autoUpdateService) {
+        autoUpdateService.dispose();
+        unregisterUpdateHandlers();
+      }
+    });
 
     // Register lifecycle handlers (before-quit, will-quit, window-all-closed, power resume)
     const appManagers: AppManagers = {

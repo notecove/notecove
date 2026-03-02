@@ -1,0 +1,9 @@
+# electron-updater reads this file in development mode
+# (when the app is not packaged, electron-builder config is not available)
+#
+# To test auto-update locally:
+#   1. Start a local HTTP server: python3 -m http.server 8080 --directory ./test-update-server
+#   2. Change the url below to http://localhost:8080
+#   3. Run the app in dev mode
+provider: generic
+url: https://notecove.com/updates/

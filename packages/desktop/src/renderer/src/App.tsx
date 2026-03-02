@@ -44,6 +44,7 @@ import { PrintPreviewWindow } from './components/PrintPreview';
 import { ImportDialog } from './components/ImportDialog';
 import { CLIAuthDialog } from './components/CLIAuthDialog';
 import { ProjectWindow } from './components/ProjectWindow';
+import { UpdateNotification } from './components/UpdateNotification';
 import { useWindowState } from './hooks/useWindowState';
 import { useProject } from './hooks/useTasks';
 import { useAppMetadata } from './hooks/useAppMetadata';
@@ -511,6 +512,7 @@ function App(): React.ReactElement {
                         />
                       </Box>
                       <BottomStatusbar />
+                      <UpdateNotification />
                     </Box>
                     {settingsOpen && (
                       <SettingsDialog

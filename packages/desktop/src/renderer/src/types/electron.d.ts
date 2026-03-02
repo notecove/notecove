@@ -1284,6 +1284,35 @@ declare global {
         listAuthorizations: () => Promise<CLIAuthorization[]>;
         revokeAuthorization: (cwd: string) => Promise<void>;
       };
+
+      update: {
+        checkForUpdates: () => Promise<void>;
+        installUpdate: () => Promise<void>;
+        onChecking: (cb: () => void) => () => void;
+        onUpdateAvailable: (
+          cb: (info: {
+            version: string;
+            releaseNotes?: string;
+            manualDownloadRequired?: boolean;
+          }) => void
+        ) => () => void;
+        onDownloadProgress: (
+          cb: (progress: {
+            percent: number;
+            bytesPerSecond: number;
+            transferred: number;
+            total: number;
+          }) => void
+        ) => () => void;
+        onUpdateDownloaded: (
+          cb: (info: {
+            version: string;
+            releaseNotes?: string;
+            manualDownloadRequired?: boolean;
+          }) => void
+        ) => () => void;
+        onUpdateError: (cb: (message: string) => void) => () => void;
+      };
     };
   }
 }

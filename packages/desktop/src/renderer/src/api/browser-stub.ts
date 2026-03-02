@@ -543,6 +543,16 @@ export const browserApiStub: typeof window.electronAPI = {
     revokeAuthorization: notImplemented('cliAuth.revokeAuthorization'),
   },
 
+  update: {
+    checkForUpdates: notImplemented('update.checkForUpdates'),
+    installUpdate: notImplemented('update.installUpdate'),
+    onChecking: stubEventSubscription,
+    onUpdateAvailable: stubEventSubscription,
+    onDownloadProgress: stubEventSubscription,
+    onUpdateDownloaded: stubEventSubscription,
+    onUpdateError: stubEventSubscription,
+  },
+
   smartFolder: {
     list: notImplemented('smartFolder.list'),
     get: notImplemented('smartFolder.get'),

@@ -105,6 +105,10 @@ export interface IPCCommandContract {
   'folder:rename': { params: [folderId: string, newName: string]; result: void };
   'folder:delete': { params: [folderId: string]; result: void };
 
+  // --- Auto-update ---
+  'update:check': { params: []; result: void };
+  'update:install': { params: []; result: void };
+
   // --- Tag / Link ---
   'tag:getAll': {
     params: [];
@@ -118,7 +122,35 @@ export interface IPCCommandContract {
 // Events (main → renderer): channel → payload tuple
 // ---------------------------------------------------------------------------
 
+/**
+ * Update info payload sent when an update is available or downloaded
+ */
+export interface UpdateInfo {
+  version: string;
+  releaseNotes?: string;
+  /** True when auto-update cannot apply (e.g., Linux DEB/RPM) — user should download manually */
+  manualDownloadRequired?: boolean;
+}
+
+/**
+ * Download progress payload for update downloads
+ */
+export interface UpdateDownloadProgress {
+  percent: number;
+  bytesPerSecond: number;
+  transferred: number;
+  total: number;
+}
+
 export interface IPCEventContract {
+  // --- Auto-update events ---
+  'update:checking': [];
+  'update:available': [info: UpdateInfo];
+  'update:not-available': [info: UpdateInfo];
+  'update:download-progress': [progress: UpdateDownloadProgress];
+  'update:downloaded': [info: UpdateInfo];
+  'update:error': [message: string];
+
   'note:updated': [noteId: string, update: Uint8Array];
   'note:deleted': [noteId: string];
   'note:restored': [noteId: string];

@@ -1,0 +1,202 @@
+/**
+ * Auto-Update Service
+ *
+ * Wraps electron-updater's autoUpdater with state management, logging,
+ * and event emission. This is a pure EventEmitter — it does NOT send IPC
+ * directly. The IPC handler layer listens to these events and relays them.
+ */
+
+import { EventEmitter } from 'events';
+import { autoUpdater } from 'electron-updater';
+import type { UpdateInfo as ElectronUpdateInfo } from 'electron-updater';
+import type { IAutoUpdateService, AutoUpdateState, AutoUpdateEvents } from './auto-update-types';
+import type { UpdateInfo, UpdateDownloadProgress } from './ipc/contract';
+
+interface Logger {
+  info: (msg: string) => void;
+  warn: (msg: string) => void;
+  error: (msg: string) => void;
+  debug?: (msg: string) => void;
+}
+
+/** Map electron-updater's UpdateInfo to our simplified contract type */
+function toUpdateInfo(info: ElectronUpdateInfo): UpdateInfo {
+  const result: UpdateInfo = { version: info.version };
+  if (typeof info.releaseNotes === 'string') {
+    result.releaseNotes = info.releaseNotes;
+  }
+  return result;
+}
+
+export class AutoUpdateService extends EventEmitter implements IAutoUpdateService {
+  private _state: AutoUpdateState = 'idle';
+  private initialDelayTimer: ReturnType<typeof setTimeout> | null = null;
+  private intervalTimer: ReturnType<typeof setInterval> | null = null;
+  private logger: Logger;
+
+  // Bound listeners stored for cleanup (typed to match electron-updater's event signatures)
+  private boundOnUpdateAvailable: (info: ElectronUpdateInfo) => void;
+  private boundOnUpdateNotAvailable: (info: ElectronUpdateInfo) => void;
+  private boundOnDownloadProgress: (progress: UpdateDownloadProgress) => void;
+  private boundOnUpdateDownloaded: (event: ElectronUpdateInfo) => void;
+  private boundOnError: (error: Error) => void;
+
+  constructor(logger: Logger) {
+    super();
+    this.logger = logger;
+
+    // Configure autoUpdater
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+
+    // Suppress electron-updater's own logging (we handle it)
+    autoUpdater.logger = null;
+
+    // On Linux, disable auto-download if not running from AppImage
+    // (DEB/RPM users can't auto-update — they need to download manually)
+    if (process.platform === 'linux' && !process.env['APPIMAGE']) {
+      autoUpdater.autoDownload = false;
+      this.logger.info('[AutoUpdate] Linux non-AppImage detected — auto-download disabled');
+    }
+
+    // Bind event handlers — map electron-updater types to our contract types
+    this.boundOnUpdateAvailable = (info: ElectronUpdateInfo) => {
+      // On Linux non-AppImage, don't try to download — just notify
+      if (process.platform === 'linux' && !process.env['APPIMAGE']) {
+        this._state = 'idle';
+        this.logger.info(
+          `[AutoUpdate] Update available: v${info.version} (manual download required on Linux)`
+        );
+        const contractInfo = toUpdateInfo(info);
+        contractInfo.manualDownloadRequired = true;
+        this.emit('update-available', contractInfo);
+        return;
+      }
+      this._state = 'downloading';
+      this.logger.info(`[AutoUpdate] Update available: v${info.version}`);
+      this.emit('update-available', toUpdateInfo(info));
+    };
+
+    this.boundOnUpdateNotAvailable = (info: ElectronUpdateInfo) => {
+      this._state = 'idle';
+      this.logger.info(`[AutoUpdate] No update available (current: v${info.version})`);
+      this.emit('update-not-available', toUpdateInfo(info));
+    };
+
+    this.boundOnDownloadProgress = (progress: UpdateDownloadProgress) => {
+      this.emit('download-progress', progress);
+    };
+
+    this.boundOnUpdateDownloaded = (info: ElectronUpdateInfo) => {
+      this._state = 'downloaded';
+      this.logger.info(`[AutoUpdate] Update downloaded: v${info.version}`);
+      this.emit('update-downloaded', toUpdateInfo(info));
+    };
+
+    this.boundOnError = (error: Error) => {
+      this._state = 'error';
+      this.logger.error(`[AutoUpdate] Error: ${error.message}`);
+      this.emit('update-error', error.message);
+    };
+
+    // Register listeners on autoUpdater
+    autoUpdater.on('update-available', this.boundOnUpdateAvailable);
+    autoUpdater.on('update-not-available', this.boundOnUpdateNotAvailable);
+    autoUpdater.on('download-progress', this.boundOnDownloadProgress);
+    autoUpdater.on('update-downloaded', this.boundOnUpdateDownloaded);
+    autoUpdater.on('error', this.boundOnError);
+  }
+
+  get state(): AutoUpdateState {
+    return this._state;
+  }
+
+  startPeriodicChecks(initialDelayMs: number, intervalMs: number): void {
+    this.logger.info(
+      `[AutoUpdate] Starting periodic checks (initial: ${initialDelayMs}ms, interval: ${intervalMs}ms)`
+    );
+
+    this.initialDelayTimer = setTimeout(() => {
+      void this.checkForUpdates();
+
+      this.intervalTimer = setInterval(() => {
+        void this.checkForUpdates();
+      }, intervalMs);
+    }, initialDelayMs);
+  }
+
+  async checkForUpdates(): Promise<void> {
+    if (this._state === 'checking') {
+      this.logger.info('[AutoUpdate] Check already in progress, skipping');
+      return;
+    }
+
+    if (this._state === 'downloading') {
+      this.logger.info('[AutoUpdate] Download in progress, skipping check');
+      return;
+    }
+
+    if (this._state === 'downloaded') {
+      this.logger.info('[AutoUpdate] Update already downloaded, skipping check');
+      return;
+    }
+
+    this._state = 'checking';
+    this.logger.info('[AutoUpdate] Checking for updates...');
+    this.emit('checking');
+
+    try {
+      await autoUpdater.checkForUpdates();
+    } catch (err) {
+      this._state = 'error';
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`[AutoUpdate] Check failed: ${message}`);
+      this.emit('update-error', message);
+    }
+  }
+
+  quitAndInstall(): void {
+    if (this._state !== 'downloaded') {
+      this.logger.warn('[AutoUpdate] No update downloaded, cannot install');
+      return;
+    }
+
+    this.logger.info('[AutoUpdate] Quitting and installing update...');
+    autoUpdater.quitAndInstall();
+  }
+
+  dispose(): void {
+    if (this.initialDelayTimer) {
+      clearTimeout(this.initialDelayTimer);
+      this.initialDelayTimer = null;
+    }
+    if (this.intervalTimer) {
+      clearInterval(this.intervalTimer);
+      this.intervalTimer = null;
+    }
+
+    // Remove listeners from autoUpdater
+    autoUpdater.off('update-available', this.boundOnUpdateAvailable);
+    autoUpdater.off('update-not-available', this.boundOnUpdateNotAvailable);
+    autoUpdater.off('download-progress', this.boundOnDownloadProgress);
+    autoUpdater.off('update-downloaded', this.boundOnUpdateDownloaded);
+    autoUpdater.off('error', this.boundOnError);
+
+    this.removeAllListeners();
+  }
+
+  // Type-safe event methods
+  override on<K extends keyof AutoUpdateEvents>(
+    event: K,
+    listener: (...args: AutoUpdateEvents[K]) => void
+  ): this {
+    return super.on(event, listener as (...args: unknown[]) => void);
+  }
+
+  override off<K extends keyof AutoUpdateEvents>(
+    event: K,
+    listener: (...args: AutoUpdateEvents[K]) => void
+  ): this {
+    return super.off(event, listener as (...args: unknown[]) => void);
+  }
+}

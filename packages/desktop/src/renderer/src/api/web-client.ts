@@ -1379,6 +1379,16 @@ export const webClient: typeof window.electronAPI = {
     revokeAuthorization: browserNotAvailable('cliAuth.revokeAuthorization'),
   },
 
+  update: {
+    checkForUpdates: browserNotAvailable('update.checkForUpdates'),
+    installUpdate: browserNotAvailable('update.installUpdate'),
+    onChecking: noopSubscription,
+    onUpdateAvailable: noopSubscription,
+    onDownloadProgress: noopSubscription,
+    onUpdateDownloaded: noopSubscription,
+    onUpdateError: noopSubscription,
+  },
+
   smartFolder: {
     list: browserNotAvailable('smartFolder.list'),
     get: browserNotAvailable('smartFolder.get'),
