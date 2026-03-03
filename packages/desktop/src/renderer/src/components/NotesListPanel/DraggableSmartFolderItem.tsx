@@ -13,7 +13,11 @@ import React, { useRef, useEffect } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
 import { getEmptyImage } from 'react-dnd-html5-backend';
 import { ListItem, ListItemButton, ListItemText, Typography, Box, Chip } from '@mui/material';
-import { DragIndicator as DragIndicatorIcon, PushPin as PushPinIcon } from '@mui/icons-material';
+import {
+  DragIndicator as DragIndicatorIcon,
+  PushPin as PushPinIcon,
+  Folder as FolderIcon,
+} from '@mui/icons-material';
 import { EmojiText } from '../EmojiText/EmojiText';
 
 const SMART_FOLDER_ITEM_TYPE = 'SMART_FOLDER_ITEM';
@@ -23,6 +27,7 @@ export interface SmartFolderItemData {
   itemType: 'note' | 'task';
   title: string;
   sdId: string;
+  folderId: string | null;
   contentPreview: string;
   modified: number;
   pinned: boolean;
@@ -45,6 +50,8 @@ interface DraggableSmartFolderItemProps {
   onReorder: (dragId: string, hoverId: string) => void;
   /** Called on drop to persist the final position */
   onReorderEnd?: (itemId: string) => void;
+  /** Folder path string (e.g. "Projects / Work") for display as a chip */
+  folderPath?: string | null;
 }
 
 export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> = ({
@@ -55,6 +62,7 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
   onContextMenu,
   onReorder,
   onReorderEnd,
+  folderPath,
 }) => {
   const ref = useRef<HTMLLIElement>(null);
 
@@ -202,6 +210,36 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
               >
                 {formatDate(item.modified)}
               </Typography>
+              {folderPath && (
+                <Box
+                  component="span"
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 0.5,
+                    marginTop: 0.25,
+                  }}
+                >
+                  <FolderIcon
+                    sx={{
+                      fontSize: '0.875rem',
+                      color: 'text.secondary',
+                    }}
+                  />
+                  <Typography
+                    component="span"
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {folderPath}
+                  </Typography>
+                </Box>
+              )}
             </>
           }
         />

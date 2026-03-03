@@ -246,29 +246,7 @@ describe('NotesListPanel - Smart Folder Mode', () => {
     });
   });
 
-  it('shows smart folder name in header', () => {
-    mockUseSmartFolderResults.mockReturnValue({
-      items: [],
-      smartFolder: {
-        id: 'sf-1',
-        sdId: 'sd-1',
-        name: 'My Smart Folder',
-        icon: 'filter',
-        filterJson: '{}',
-        sortJson: '{}',
-        created: Date.now(),
-        modified: Date.now(),
-        deleted: false,
-      },
-      loading: false,
-      error: null,
-    });
-
-    render(<NotesListPanel {...defaultProps} />);
-    expect(screen.getByText('My Smart Folder')).toBeInTheDocument();
-  });
-
-  it('shows item count in header', () => {
+  it('shows item count in header using NotesListPanelHeader', () => {
     mockUseSmartFolderResults.mockReturnValue({
       items: [
         { item_type: 'note', id: 'n-1', title: 'Note 1', sd_id: 'sd-1' },
@@ -290,7 +268,8 @@ describe('NotesListPanel - Smart Folder Mode', () => {
     });
 
     render(<NotesListPanel {...defaultProps} />);
-    expect(screen.getByText('2 items')).toBeInTheDocument();
+    // Now uses NotesListPanelHeader which shows "Items (N)" format
+    expect(screen.getByText('Items (2)')).toBeInTheDocument();
   });
 
   it('shows empty state when no items match', () => {

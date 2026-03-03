@@ -22,6 +22,7 @@ const baseItem: SmartFolderItemData = {
   itemType: 'note',
   title: 'Test Note',
   sdId: 'sd-1',
+  folderId: 'folder-1',
   contentPreview: 'Some preview text',
   modified: Date.now(),
   pinned: false,

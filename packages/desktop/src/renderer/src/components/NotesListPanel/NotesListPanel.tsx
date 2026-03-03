@@ -134,6 +134,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       itemType: (item.item_type as 'note' | 'task') || 'note',
       title: item.title || 'Untitled',
       sdId: item.sd_id || '',
+      folderId: (item['folder_id'] as string) || null,
       contentPreview: (item['content_preview'] as string) || '',
       modified: (item['modified'] as number) || 0,
       pinned: !!(item['pinned'] as boolean | number),
@@ -169,8 +170,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     reorderInProgressRef.current = false;
     pendingSmartFolderPositionRef.current = null;
   }, [selectedFolderId]);
-
-  const displayedSmartFolderItems = reorderedItems ?? smartFolderItemData;
 
   // Pending position for smart folder — used to safely reset reorderInProgressRef
   // once the data refresh includes our persisted position.
@@ -310,6 +309,70 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     saveSearchQuery,
     loadSearchQuery,
   } = useNotesListFiltering({ notes, tasks, selectedFolderId });
+
+  // Apply viewFilter, dateFilter, searchQuery, and sortOption to smart folder items
+  const displayedSmartFolderItems = useMemo(() => {
+    let items = reorderedItems ?? smartFolderItemData;
+
+    // Apply view filter
+    if (viewFilter === 'notes') {
+      items = items.filter((i) => i.itemType === 'note');
+    } else if (viewFilter === 'tasks') {
+      items = items.filter((i) => i.itemType === 'task');
+    }
+
+    // Apply date filter
+    if (dateFilter !== 'any') {
+      const now = Date.now();
+      const cutoffs: Record<string, number> = {
+        today: now - 24 * 60 * 60 * 1000,
+        week: now - 7 * 24 * 60 * 60 * 1000,
+        month: now - 30 * 24 * 60 * 60 * 1000,
+        quarter: now - 90 * 24 * 60 * 60 * 1000,
+      };
+      const cutoff = cutoffs[dateFilter];
+      if (cutoff) {
+        items = items.filter((i) => i.modified >= cutoff);
+      }
+    }
+
+    // Apply search filter
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      items = items.filter(
+        (i) => i.title.toLowerCase().includes(q) || i.contentPreview.toLowerCase().includes(q)
+      );
+    }
+
+    // Apply sort (unless reorder is in progress — preserve drag order)
+    if (!reorderInProgressRef.current) {
+      items = [...items].sort((a, b) => {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        switch (sortOption) {
+          case 'modified-desc':
+            return b.modified - a.modified;
+          case 'modified-asc':
+            return a.modified - b.modified;
+          case 'title-asc':
+            return (a.title || '').localeCompare(b.title || '');
+          case 'title-desc':
+            return (b.title || '').localeCompare(a.title || '');
+          case 'manual': {
+            const aPos = a.listPosition;
+            const bPos = b.listPosition;
+            if (aPos && bPos) return aPos.localeCompare(bPos);
+            if (aPos && !bPos) return -1;
+            if (!aPos && bPos) return 1;
+            return b.modified - a.modified;
+          }
+          default:
+            return b.modified - a.modified;
+        }
+      });
+    }
+
+    return items;
+  }, [reorderedItems, smartFolderItemData, viewFilter, dateFilter, searchQuery, sortOption]);
 
   // Folder-view manual sort: detect manual mode from sortOption
   const isFolderManualSort = !isSmartFolderView && sortOption === 'manual';
@@ -917,23 +980,25 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     <Box sx={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
       {isSmartFolderView && smartFolderMetadata ? (
-        <Box
-          sx={{
-            padding: 2,
-            borderBottom: 1,
-            borderColor: 'divider',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <Typography variant="h6" noWrap>
-            {smartFolderMetadata.name}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {smartFolderItems.length} {smartFolderItems.length === 1 ? 'item' : 'items'}
-          </Typography>
-        </Box>
+        <NotesListPanelHeader
+          filteredNotesCount={displayedSmartFolderItems.filter((i) => i.itemType === 'note').length}
+          filteredTasksCount={displayedSmartFolderItems.filter((i) => i.itemType === 'task').length}
+          isSpecialFolder={false}
+          isSmartFolder={true}
+          viewFilter={viewFilter}
+          dateFilter={dateFilter}
+          sortOption={sortOption}
+          searchQuery={searchQuery}
+          creating={false}
+          searchInputRef={searchInputRef}
+          onViewFilterChange={setViewFilter}
+          onDateFilterChange={setDateFilter}
+          onSortOptionChange={setSortOption}
+          onSearchChange={handleSearchChange}
+          onClearSearch={handleClearSearch}
+          onCreateNote={() => {}}
+          onCreateTask={() => {}}
+        />
       ) : (
         <NotesListPanelHeader
           filteredNotesCount={filteredNotes.length}
@@ -1073,6 +1138,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                   }}
                   onReorder={handleSmartFolderReorder}
                   onReorderEnd={handleSmartFolderReorderEnd}
+                  folderPath={getNoteFolderPath(item.folderId, item.sdId)}
                 />
               ))}
             </List>

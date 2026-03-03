@@ -40,6 +40,8 @@ export interface NotesListPanelHeaderProps {
   filteredTasksCount: number;
   // State
   isSpecialFolder: boolean;
+  /** Whether this is a smart folder view (shows view filter but no create buttons) */
+  isSmartFolder?: boolean;
   viewFilter: ViewFilter;
   dateFilter: DateFilter;
   sortOption: SortOption;
@@ -65,6 +67,7 @@ export const NotesListPanelHeader: React.FC<NotesListPanelHeaderProps> = ({
   filteredNotesCount,
   filteredTasksCount,
   isSpecialFolder,
+  isSmartFolder = false,
   viewFilter,
   dateFilter,
   sortOption,
@@ -79,6 +82,8 @@ export const NotesListPanelHeader: React.FC<NotesListPanelHeaderProps> = ({
   onCreateNote,
   onCreateTask,
 }) => {
+  const showCreateButtons = !isSmartFolder;
+  const showViewFilter = !isSpecialFolder || isSmartFolder;
   // Compute title based on view filter and folder type
   const getTitle = (): string => {
     if (isSpecialFolder) {
@@ -112,32 +117,36 @@ export const NotesListPanelHeader: React.FC<NotesListPanelHeaderProps> = ({
         }}
       >
         <Typography variant="h6">{getTitle()}</Typography>
-        <IconButton
-          size="small"
-          onClick={onCreateNote}
-          disabled={creating}
-          title="Create note"
-          aria-label="create note"
-          sx={{ marginLeft: 1 }}
-        >
-          <AddIcon />
-        </IconButton>
-        {/* New Task button - only for regular folders */}
-        {!isSpecialFolder && (
-          <IconButton
-            size="small"
-            onClick={onCreateTask}
-            title="Create task"
-            aria-label="create task"
-            sx={{ marginLeft: 0.5 }}
-          >
-            <AddTaskIcon />
-          </IconButton>
+        {showCreateButtons && (
+          <>
+            <IconButton
+              size="small"
+              onClick={onCreateNote}
+              disabled={creating}
+              title="Create note"
+              aria-label="create note"
+              sx={{ marginLeft: 1 }}
+            >
+              <AddIcon />
+            </IconButton>
+            {/* New Task button - only for regular folders */}
+            {!isSpecialFolder && (
+              <IconButton
+                size="small"
+                onClick={onCreateTask}
+                title="Create task"
+                aria-label="create task"
+                sx={{ marginLeft: 0.5 }}
+              >
+                <AddTaskIcon />
+              </IconButton>
+            )}
+          </>
         )}
       </Box>
 
-      {/* View Filter Toggle - only show for regular folders */}
-      {!isSpecialFolder && (
+      {/* View Filter Toggle - show for regular folders and smart folders */}
+      {showViewFilter && (
         <Box sx={{ mb: 1.5 }}>
           <ToggleButtonGroup
             value={viewFilter}
