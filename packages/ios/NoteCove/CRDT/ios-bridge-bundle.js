@@ -8907,7 +8907,8 @@ ${err2.toString()}`);
     { key: "color", defaultKind: "value", defaultValue: null },
     { key: "parentTaskId", defaultKind: "value", defaultValue: null },
     { key: "boardPositions", defaultKind: "value", defaultValue: null },
-    { key: "listPosition", defaultKind: "value", defaultValue: null }
+    { key: "listPosition", defaultKind: "value", defaultValue: null },
+    { key: "folderListPosition", defaultKind: "value", defaultValue: null }
   ];
   var MUTABLE_FIELD_KEYS = NOTE_METADATA_FIELDS.filter(
     (f) => !f.immutable
