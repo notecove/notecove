@@ -1134,8 +1134,14 @@ void app.whenReady().then(async () => {
     if (app.isPackaged) {
       autoUpdateService = new AutoUpdateService(mainLogger);
       registerUpdateHandlers(autoUpdateService, ipcHandlers.broadcastToAll.bind(ipcHandlers));
-      autoUpdateService.startPeriodicChecks(10_000, 4 * 60 * 60 * 1000); // 10s delay, 4h interval
-      console.log('[Init] Auto-update service initialized');
+
+      // Skip automatic checks in paranoid mode — user can still check manually via menu
+      if (getSelectedProfileMode() === 'paranoid') {
+        console.log('[Init] Auto-update service initialized (paranoid mode — no automatic checks)');
+      } else {
+        autoUpdateService.startPeriodicChecks(10_000, 4 * 60 * 60 * 1000); // 10s delay, 4h interval
+        console.log('[Init] Auto-update service initialized');
+      }
     }
 
     // Create menu

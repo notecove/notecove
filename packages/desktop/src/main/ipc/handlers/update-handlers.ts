@@ -27,7 +27,7 @@ export function registerUpdateHandlers(
   // --- Command handlers (renderer → main) ---
 
   ipcMain.handle('update:check', async (_event: IpcMainInvokeEvent): Promise<void> => {
-    await autoUpdateService.checkForUpdates();
+    await autoUpdateService.checkForUpdates(true);
   });
 
   ipcMain.handle('update:install', (_event: IpcMainInvokeEvent): void => {

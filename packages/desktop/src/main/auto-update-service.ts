@@ -34,6 +34,9 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
   private intervalTimer: ReturnType<typeof setInterval> | null = null;
   private logger: Logger;
 
+  /** Whether the current check was triggered manually (show errors to user) */
+  private _isManualCheck = false;
+
   // Bound listeners stored for cleanup (typed to match electron-updater's event signatures)
   private boundOnUpdateAvailable: (info: ElectronUpdateInfo) => void;
   private boundOnUpdateNotAvailable: (info: ElectronUpdateInfo) => void;
@@ -94,9 +97,15 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
     };
 
     this.boundOnError = (error: Error) => {
-      this._state = 'error';
-      this.logger.error(`[AutoUpdate] Error: ${error.message}`);
-      this.emit('update-error', error.message);
+      if (this._isManualCheck) {
+        this._state = 'error';
+        this.logger.error(`[AutoUpdate] Error: ${error.message}`);
+        this.emit('update-error', error.message);
+      } else {
+        // Automatic checks fail silently — just log and return to idle
+        this._state = 'idle';
+        this.logger.info(`[AutoUpdate] Automatic check failed (silent): ${error.message}`);
+      }
     };
 
     // Register listeners on autoUpdater
@@ -125,7 +134,7 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
     }, initialDelayMs);
   }
 
-  async checkForUpdates(): Promise<void> {
+  async checkForUpdates(manual = false): Promise<void> {
     if (this._state === 'checking') {
       this.logger.info('[AutoUpdate] Check already in progress, skipping');
       return;
@@ -141,17 +150,24 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
       return;
     }
 
+    this._isManualCheck = manual;
     this._state = 'checking';
-    this.logger.info('[AutoUpdate] Checking for updates...');
+    this.logger.info(`[AutoUpdate] Checking for updates...${manual ? ' (manual)' : ''}`);
     this.emit('checking');
 
     try {
       await autoUpdater.checkForUpdates();
     } catch (err) {
-      this._state = 'error';
       const message = err instanceof Error ? err.message : String(err);
-      this.logger.error(`[AutoUpdate] Check failed: ${message}`);
-      this.emit('update-error', message);
+      if (manual) {
+        this._state = 'error';
+        this.logger.error(`[AutoUpdate] Check failed: ${message}`);
+        this.emit('update-error', message);
+      } else {
+        // Automatic checks fail silently — just log and return to idle
+        this._state = 'idle';
+        this.logger.info(`[AutoUpdate] Automatic check failed (silent): ${message}`);
+      }
     }
   }
 

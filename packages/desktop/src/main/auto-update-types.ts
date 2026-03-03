@@ -26,8 +26,8 @@ export interface IAutoUpdateService {
   /** Start periodic update checks */
   startPeriodicChecks(initialDelayMs: number, intervalMs: number): void;
 
-  /** Manually trigger an update check */
-  checkForUpdates(): Promise<void>;
+  /** Trigger an update check. If manual=true, errors are shown to the user. */
+  checkForUpdates(manual?: boolean): Promise<void>;
 
   /** Quit the app and install the downloaded update */
   quitAndInstall(): void;

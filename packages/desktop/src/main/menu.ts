@@ -732,7 +732,7 @@ export function createMenu(deps: MenuDependencies): void {
           enabled: !!autoUpdateService,
           click: () => {
             if (autoUpdateService) {
-              void autoUpdateService.checkForUpdates();
+              void autoUpdateService.checkForUpdates(true);
             }
           },
         },

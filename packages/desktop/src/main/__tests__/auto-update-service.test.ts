@@ -190,27 +190,50 @@ describe('AutoUpdateService', () => {
       expect(service.state).toBe('downloaded');
     });
 
-    it('should emit error on check failure', async () => {
+    it('should emit error on manual check failure', async () => {
       const listener = jest.fn();
       service.on('update-error', listener);
 
       mockAutoUpdater.checkForUpdates.mockRejectedValueOnce(new Error('Network error'));
-      await service.checkForUpdates();
+      await service.checkForUpdates(true);
 
       expect(listener).toHaveBeenCalledWith('Network error');
       expect(service.state).toBe('error');
     });
 
-    it('should emit error when autoUpdater emits error', async () => {
+    it('should emit error when autoUpdater emits error during manual check', async () => {
       const listener = jest.fn();
       service.on('update-error', listener);
 
-      const check = service.checkForUpdates();
+      const check = service.checkForUpdates(true);
       mockAutoUpdater.emit('error', new Error('Download failed'));
       await check;
 
       expect(listener).toHaveBeenCalledWith('Download failed');
       expect(service.state).toBe('error');
+    });
+
+    it('should silently fail on automatic check failure (no error event)', async () => {
+      const listener = jest.fn();
+      service.on('update-error', listener);
+
+      mockAutoUpdater.checkForUpdates.mockRejectedValueOnce(new Error('Network error'));
+      await service.checkForUpdates(); // manual=false by default
+
+      expect(listener).not.toHaveBeenCalled();
+      expect(service.state).toBe('idle');
+    });
+
+    it('should silently fail when autoUpdater emits error during automatic check', async () => {
+      const listener = jest.fn();
+      service.on('update-error', listener);
+
+      const check = service.checkForUpdates(); // manual=false by default
+      mockAutoUpdater.emit('error', new Error('Server unreachable'));
+      await check;
+
+      expect(listener).not.toHaveBeenCalled();
+      expect(service.state).toBe('idle');
     });
   });
 
@@ -234,16 +257,16 @@ describe('AutoUpdateService', () => {
   });
 
   describe('error handling', () => {
-    it('should not crash on check error', async () => {
+    it('should not crash on manual check error', async () => {
       service.on('update-error', () => {}); // prevent unhandled
       mockAutoUpdater.checkForUpdates.mockRejectedValueOnce(new Error('fail'));
-      await expect(service.checkForUpdates()).resolves.toBeUndefined();
+      await expect(service.checkForUpdates(true)).resolves.toBeUndefined();
     });
 
     it('should return to idle after error so next check can proceed', async () => {
       service.on('update-error', () => {}); // prevent unhandled
       mockAutoUpdater.checkForUpdates.mockRejectedValueOnce(new Error('fail'));
-      await service.checkForUpdates();
+      await service.checkForUpdates(true);
       expect(service.state).toBe('error');
 
       // Should be able to check again (state resets on next check attempt)
@@ -298,11 +321,19 @@ describe('AutoUpdateService', () => {
       expect(mockLogger.info).toHaveBeenCalledWith(expect.stringContaining('0.4.0'));
     });
 
-    it('should log errors', async () => {
+    it('should log errors on manual check', async () => {
       service.on('update-error', () => {}); // prevent unhandled
       mockAutoUpdater.checkForUpdates.mockRejectedValueOnce(new Error('Network error'));
-      await service.checkForUpdates();
+      await service.checkForUpdates(true);
       expect(mockLogger.error).toHaveBeenCalledWith(expect.stringContaining('Network error'));
+    });
+
+    it('should log silent failures on automatic check', async () => {
+      mockAutoUpdater.checkForUpdates.mockRejectedValueOnce(new Error('Network error'));
+      await service.checkForUpdates();
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        expect.stringContaining('Automatic check failed (silent)')
+      );
     });
   });
 
