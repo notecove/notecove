@@ -20,6 +20,42 @@ const md = new MarkdownIt({
   typographer: false,
 }).enable(['strikethrough', 'table']);
 
+// Prevent .md filenames (e.g. README.md, PLAN.md) from being auto-linked.
+// linkify-it treats .md as Moldova's country-code TLD, creating false positives.
+md.core.ruler.after('linkify', 'filter-md-autolinks', (state) => {
+  for (const blockToken of state.tokens) {
+    if (blockToken.type !== 'inline' || !blockToken.children) continue;
+
+    const children = blockToken.children;
+    for (let i = children.length - 1; i >= 0; i--) {
+      const token = children[i];
+      // Only filter linkify-generated links (not explicit markdown links)
+      if (token.type !== 'link_open' || token.markup !== 'linkify') continue;
+
+      const href = token.attrGet('href') || '';
+      // Only filter bare-domain autolinks ending in .md (no path after TLD)
+      // e.g. http://README.md but not http://something.md/page
+      if (/^https?:\/\/[^/]+\.md\/?$/i.test(href)) {
+        // Remove link_open, link_close, and convert text content to plain
+        // Find the matching link_close
+        let closeIdx = -1;
+        for (let j = i + 1; j < children.length; j++) {
+          if (children[j].type === 'link_close') {
+            closeIdx = j;
+            break;
+          }
+        }
+        if (closeIdx !== -1) {
+          // Remove the link_close token
+          children.splice(closeIdx, 1);
+          // Remove the link_open token
+          children.splice(i, 1);
+        }
+      }
+    }
+  }
+});
+
 /**
  * Replace emoji shortcodes (e.g., :smile:, :blobgrin:) with their Unicode characters
  * or leave custom emojis as-is for now (to be rendered as images by the emoji node)

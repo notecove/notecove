@@ -48,6 +48,48 @@ describe('markdownToProsemirror', () => {
     });
   });
 
+  describe('autolink .md filename exclusion', () => {
+    it('should NOT autolink bare .md filenames like README.md', () => {
+      const markdown = 'See README.md for details.';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      // Should be plain text with no link marks
+      const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
+      expect(linkNode).toBeUndefined();
+      expect(content.map((n) => n.text || '').join('')).toBe('See README.md for details.');
+    });
+
+    it('should NOT autolink PLAN.md as a domain', () => {
+      const markdown = 'Check PLAN.md for the plan.';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
+      expect(linkNode).toBeUndefined();
+    });
+
+    it('should still autolink real URLs with scheme', () => {
+      const markdown = 'Visit https://example.com for more.';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
+      expect(linkNode).toBeDefined();
+      const linkMark = linkNode!.marks!.find((m) => m.type === 'link');
+      expect(linkMark!.attrs!['href']).toContain('https://example.com');
+    });
+
+    it('should still autolink bare domains with common TLDs', () => {
+      const markdown = 'Visit example.com for more.';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
+      expect(linkNode).toBeDefined();
+    });
+  });
+
   describe('headings', () => {
     it('should convert h1 heading', () => {
       const markdown = '# Hello';

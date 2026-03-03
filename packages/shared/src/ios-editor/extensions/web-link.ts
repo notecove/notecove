@@ -314,7 +314,17 @@ export const iOSWebLink = Link.extend({
       enableClickSelection: true,
       validate: () => true,
       isAllowedUri: () => true,
-      shouldAutoLink: () => true,
+      shouldAutoLink: (url: string) => {
+        // Reject bare .md filenames (e.g. README.md → https://README.md)
+        // linkify-it treats .md as Moldova's country-code TLD
+        try {
+          const hostname = new URL(url).hostname;
+          if (hostname.endsWith('.md')) return false;
+        } catch {
+          // If URL parsing fails, allow it through
+        }
+        return true;
+      },
       openOnClick: false,
       autolink: true, // Automatically convert URLs to links on typing
       linkOnPaste: true, // Automatically convert pasted URLs to links
