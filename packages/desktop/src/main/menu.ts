@@ -686,7 +686,7 @@ export function createMenu(deps: MenuDependencies): void {
         {
           label: 'Documentation',
           click: () => {
-            void shell.openExternal('https://github.com/drewcsillag/notecove/');
+            void shell.openExternal('https://notecove.io/docs/guide/getting-started/');
           },
         },
         {
