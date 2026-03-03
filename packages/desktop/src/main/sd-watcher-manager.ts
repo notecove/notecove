@@ -527,24 +527,29 @@ export class SDWatcherManager {
   }
 
   /**
-   * Add a note to the polling group (handoff from fast path)
+   * Add an item to the polling group (handoff from fast path)
    */
-  addToPollingGroup(noteId: string, sdId: string, expectedSequences: Map<string, number>): void {
+  addToPollingGroup(
+    itemType: string,
+    itemId: string,
+    sdId: string,
+    expectedSequences: Map<string, number>
+  ): void {
     if (!this.pollingGroup) {
       console.warn('[SDWatcherManager] Cannot add to polling group - not initialized');
       return;
     }
 
     this.pollingGroup.add({
-      itemId: noteId,
-      itemType: 'note',
+      itemId,
+      itemType: itemType as PollingItemType,
       sdId,
       expectedSequences,
       reason: 'fast-path-handoff',
     });
 
     console.log(
-      `[SDWatcherManager] Added note ${noteId} to polling group (handoff from fast path)`
+      `[SDWatcherManager] Added ${itemType} ${itemId} to polling group (handoff from fast path)`
     );
   }
 
@@ -814,11 +819,12 @@ export class SDWatcherManager {
       database: db,
       // Connect fast path timeout to polling group for persistent polling
       addToPollingGroup: (
+        itemType: string,
         itemId: string,
         itemSdId: string,
         expectedSequences: Map<string, number>
       ) => {
-        this.addToPollingGroup(itemId, itemSdId, expectedSequences);
+        this.addToPollingGroup(itemType, itemId, itemSdId, expectedSequences);
       },
       // Use polling group settings for max delay (default 60s), if available
       ...(pollingGroupMaxDelay !== undefined && { fastPathMaxDelayMs: pollingGroupMaxDelay }),

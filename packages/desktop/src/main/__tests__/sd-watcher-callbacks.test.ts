@@ -1,0 +1,254 @@
+/**
+ * Tests for SD Watcher Callback Factories
+ *
+ * Tests the createActivitySyncCallbacks factory function, focusing on
+ * the reloadItem callback behavior for tasks and notes.
+ */
+
+import { createActivitySyncCallbacks } from '../sd-watcher-callbacks';
+import type { ActivityCallbackContext } from '../sd-watcher-callbacks';
+
+// Mock electron
+jest.mock('electron', () => ({
+  BrowserWindow: {
+    getAllWindows: jest.fn().mockReturnValue([]),
+  },
+}));
+
+// Mock sync-note-indexes
+jest.mock('../sync-note-indexes', () => ({
+  syncNoteIndexes: jest.fn().mockResolvedValue(undefined),
+}));
+
+// Mock safe-broadcast to avoid Electron window dependency
+jest.mock('../safe-broadcast', () => ({
+  safeBroadcast: jest.fn(),
+}));
+
+describe('createActivitySyncCallbacks', () => {
+  // Mock helpers
+  function createMockNoteDoc(metadata: Record<string, unknown>) {
+    return {
+      getMetadata: jest.fn().mockReturnValue(metadata),
+      getRelationships: jest.fn().mockReturnValue({ blockers: [], discoveredFrom: [] }),
+    };
+  }
+
+  function createMockYDoc(contentLength: number) {
+    const mockXmlFragment = {
+      length: contentLength,
+      forEach: jest.fn(),
+      toArray: jest.fn().mockReturnValue([]),
+    };
+    return {
+      getXmlFragment: jest.fn().mockReturnValue(mockXmlFragment),
+      getText: jest.fn().mockReturnValue({ toJSON: () => '' }),
+    };
+  }
+
+  function createMockTaskRepo() {
+    return {
+      getTask: jest.fn().mockResolvedValue(null),
+      upsertTaskFromSync: jest.fn().mockResolvedValue({ id: 'test-task' }),
+      syncRelationshipsFromCRDT: jest.fn().mockResolvedValue(undefined),
+    };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function createMockContext(overrides?: Partial<ActivityCallbackContext>): {
+    context: ActivityCallbackContext;
+    crdtManager: any;
+    database: any;
+    taskRepo: ReturnType<typeof createMockTaskRepo>;
+  } {
+    const taskRepo = createMockTaskRepo();
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest.fn(),
+      getDocument: jest.fn(),
+      getLoadedNotes: jest.fn().mockReturnValue([]),
+      syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
+      checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+    };
+    const database = {
+      getNote: jest.fn().mockResolvedValue(null),
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+      getLinksToNote: jest.fn().mockResolvedValue([]),
+      getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+    };
+
+    return {
+      context: {
+        sdId: 'test-sd',
+        sdPath: '/test/sd/path',
+        crdtManager: crdtManager as any,
+        database: database as any,
+        ...overrides,
+      },
+      crdtManager,
+      database,
+      taskRepo,
+    };
+  }
+
+  describe('reloadItem - task with empty content', () => {
+    it('should successfully import a task with empty content (title-only task)', async () => {
+      const { context, crdtManager, taskRepo } = createMockContext();
+      const taskId = 'test-task-id-12345678';
+      const sdId = 'test-sd';
+
+      // Setup: task CRDT has valid metadata but empty content (content.length === 0)
+      const metadata = {
+        isTask: true,
+        projectId: 'project-1',
+        title: 'My Title-Only Task',
+        sdId,
+        folderId: 'folder-1',
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        stateId: null,
+        priority: null,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        listPosition: null,
+        boardPositions: null,
+      };
+      const mockNoteDoc = createMockNoteDoc(metadata);
+      const mockYDoc = createMockYDoc(0); // Empty content
+
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(mockYDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+
+      // Act: reload the task
+      await callbacks.reloadItem!('task', taskId, sdId);
+
+      // Assert: task should have been imported successfully
+      expect(taskRepo.upsertTaskFromSync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: taskId,
+          title: 'My Title-Only Task',
+          projectId: 'project-1',
+        })
+      );
+
+      // Assert: task relationships should have been synced
+      expect(taskRepo.syncRelationshipsFromCRDT).toHaveBeenCalledWith(taskId, [], []);
+    });
+
+    it('should still import tasks with non-empty content', async () => {
+      const { context, crdtManager, taskRepo } = createMockContext();
+      const taskId = 'test-task-with-content';
+      const sdId = 'test-sd';
+
+      const metadata = {
+        isTask: true,
+        projectId: 'project-1',
+        title: 'Task With Body',
+        sdId,
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        stateId: null,
+        priority: null,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        listPosition: null,
+        boardPositions: null,
+      };
+      const mockNoteDoc = createMockNoteDoc(metadata);
+      const mockYDoc = createMockYDoc(3); // Non-empty content
+
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(mockYDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('task', taskId, sdId);
+
+      expect(taskRepo.upsertTaskFromSync).toHaveBeenCalled();
+    });
+
+    it('should reject tasks missing required metadata (isTask or projectId)', async () => {
+      const { context, crdtManager, taskRepo } = createMockContext();
+      const taskId = 'test-task-no-metadata';
+      const sdId = 'test-sd';
+
+      // Missing isTask and projectId
+      const metadata = { isTask: false, projectId: null };
+      const mockNoteDoc = createMockNoteDoc(metadata);
+      const mockYDoc = createMockYDoc(0);
+
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(mockYDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('task', taskId, sdId);
+
+      // Should NOT upsert — task was rejected
+      expect(taskRepo.upsertTaskFromSync).not.toHaveBeenCalled();
+      // Should unload the document
+      expect(crdtManager.unloadNote).toHaveBeenCalledWith(taskId);
+    });
+  });
+
+  describe('checkItemExists', () => {
+    // We need to mock fs.existsSync for these tests
+    let mockExistsSync: jest.SpyInstance;
+
+    beforeEach(() => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fsModule = require('fs');
+      mockExistsSync = jest.spyOn(fsModule as typeof import('fs'), 'existsSync');
+    });
+
+    afterEach(() => {
+      mockExistsSync.mockRestore();
+    });
+
+    it('should check sharded task path for task items', async () => {
+      const { context } = createMockContext({ sdPath: '/sd/root' });
+      mockExistsSync.mockReturnValue(true);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      const result = await callbacks.checkItemExists!('task', 'abcdef1234567890abcdef1234');
+
+      // Should check sharded path: tasks/a/b/abcdef1234567890abcdef1234/
+      expect(mockExistsSync).toHaveBeenCalledWith(
+        expect.stringContaining('/sd/root/tasks/a/b/abcdef1234567890abcdef1234')
+      );
+      expect(result).toBe(true);
+    });
+
+    it('should check sharded note path for note items', async () => {
+      const { context } = createMockContext({ sdPath: '/sd/root' });
+      mockExistsSync.mockReturnValue(true);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      const result = await callbacks.checkItemExists!('note', 'abcdef1234567890abcdef1234');
+
+      // Should check sharded path: notes/a/b/abcdef1234567890abcdef1234/
+      expect(mockExistsSync).toHaveBeenCalledWith(
+        expect.stringContaining('/sd/root/notes/a/b/abcdef1234567890abcdef1234')
+      );
+      expect(result).toBe(true);
+    });
+
+    it('should return false when task directory does not exist', async () => {
+      const { context } = createMockContext({ sdPath: '/sd/root' });
+      mockExistsSync.mockReturnValue(false);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      const result = await callbacks.checkItemExists!('task', 'zz1234567890abcdef12345678');
+
+      expect(result).toBe(false);
+    });
+  });
+});

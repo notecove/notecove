@@ -348,8 +348,8 @@ describe('ActivitySync', () => {
       // Wait for sync to complete
       await syncPromise;
 
-      // Should have called handoff with expected sequences
-      expect(handoffMock).toHaveBeenCalledWith('note-1', 'test-sd', expect.any(Map));
+      // Should have called handoff with itemType, itemId, sdId, expectedSequences
+      expect(handoffMock).toHaveBeenCalledWith('note', 'note-1', 'test-sd', expect.any(Map));
 
       jest.useRealTimers();
     });

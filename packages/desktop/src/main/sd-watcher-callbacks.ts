@@ -34,6 +34,7 @@ export interface ActivityCallbackContext {
   database: Database;
   /** Optional callback to hand off to polling group when fast path times out */
   addToPollingGroup?: (
+    itemType: string,
     itemId: string,
     sdId: string,
     expectedSequences: Map<string, number>
@@ -418,15 +419,8 @@ export function createActivitySyncCallbacks(
             }
 
             // Extract content for caching
+            // Note: tasks can legitimately have empty content (title is stored in metadata, not content)
             const content = doc.getXmlFragment('content');
-            if (content.length === 0) {
-              console.log(
-                `[ActivitySync] Task ${itemId} has no content - file may be incomplete, will retry`
-              );
-              await crdtManager.unloadNote(itemId);
-              throw new Error('Task is incomplete - content is empty');
-            }
-
             const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
             // Read title from CRDT metadata (tasks store title separately from content)
             const taskTitle = crdtMetadata?.title ?? 'Untitled Task';
@@ -651,21 +645,27 @@ export function createActivitySyncCallbacks(
     ) => {
       return crdtManager.checkCRDTLogExists(itemId, sdId, instanceId, expectedSequence, itemType);
     },
-    checkNoteExists: (noteId: string) => {
-      // Check if the note directory exists on disk
-      // If it doesn't exist, the note was permanently deleted and we should skip syncing
-      const noteDirPath = join(sdPath, 'notes', noteId);
-      return Promise.resolve(existsSync(noteDirPath));
+    checkItemExists: (itemType: string, itemId: string) => {
+      // Check if the item directory exists on disk using sharded paths
+      // If it doesn't exist, the item was permanently deleted and we should skip syncing
+      const baseDir = itemType === 'task' ? 'tasks' : 'notes';
+      const shardedPath = getShardedPath(baseDir, itemId);
+      // getShardedPath returns trailing slash, e.g. "tasks/2/1/taskId/" — join handles it
+      const itemDirPath = join(sdPath, shardedPath);
+      return Promise.resolve(existsSync(itemDirPath));
     },
     // Hand off to polling group when fast path exponential backoff times out
     ...(addToPollingGroup && {
       onHandoffToPollingGroup: (
+        itemType: string,
         itemId: string,
         _callbackSdId: string,
         expectedSequences: Map<string, number>
       ) => {
-        console.log(`[ActivitySync] Fast path timeout for ${itemId}, handing off to polling group`);
-        addToPollingGroup(itemId, sdId, expectedSequences);
+        console.log(
+          `[ActivitySync] Fast path timeout for ${itemType} ${itemId}, handing off to polling group`
+        );
+        addToPollingGroup(itemType, itemId, sdId, expectedSequences);
       },
     }),
     // Max delay for fast path before handing off (default 60s)

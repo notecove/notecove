@@ -413,9 +413,10 @@ export class CRDTManagerImpl implements CRDTManager {
    */
   async loadNoteForImport(
     noteId: string,
-    sdId: string
+    sdId: string,
+    isTaskHint?: boolean
   ): Promise<{ doc: Y.Doc; vectorClock: VectorClock; isTask: boolean }> {
-    const isTask = await this.isTask(noteId);
+    const isTask = isTaskHint ?? (await this.isTask(noteId));
     const loadResult = isTask
       ? await this.storageManager.loadTask(sdId, noteId)
       : await this.storageManager.loadNote(sdId, noteId);

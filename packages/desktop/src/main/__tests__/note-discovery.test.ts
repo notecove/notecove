@@ -1,0 +1,336 @@
+/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unnecessary-type-assertion */
+/**
+ * Tests for note/task discovery
+ *
+ * Verifies that discoverNewItems scans both notes/ and tasks/ directories,
+ * correctly importing items that exist on disk but not in the database.
+ */
+
+import { discoverNewItems } from '../note-discovery';
+import * as fs from 'fs/promises';
+import * as Y from 'yjs';
+
+// Mock electron
+jest.mock('electron', () => ({
+  BrowserWindow: {
+    getAllWindows: jest.fn().mockReturnValue([]),
+  },
+}));
+
+// Mock safe-broadcast
+jest.mock('../safe-broadcast', () => ({
+  safeBroadcast: jest.fn(),
+}));
+
+// Mock fs/promises
+jest.mock('fs/promises');
+const mockFs = fs as jest.Mocked<typeof fs>;
+
+describe('discoverNewItems', () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let mockDatabase: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let mockCrdtManager: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let mockTaskRepo: any;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    mockTaskRepo = {
+      getTask: jest.fn().mockResolvedValue(null),
+      upsertTaskFromSync: jest.fn().mockResolvedValue({ id: 'test-task' }),
+      syncRelationshipsFromCRDT: jest.fn().mockResolvedValue(undefined),
+    };
+
+    mockDatabase = {
+      getNote: jest.fn().mockResolvedValue(null),
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+      upsertFolder: jest.fn().mockResolvedValue(undefined),
+      getTaskRepository: jest.fn().mockReturnValue(mockTaskRepo),
+    };
+
+    const createMockDoc = (isTask: boolean) => {
+      const doc = new Y.Doc();
+      const content = doc.getXmlFragment('content');
+      // Add some content so it's not empty
+      const text = new Y.XmlText('Test content');
+      content.insert(0, [text]);
+
+      // Set metadata
+      const metadata = doc.getMap('metadata');
+      doc.transact(() => {
+        metadata.set('sdId', 'test-sd');
+        metadata.set('created', 1000);
+        metadata.set('modified', 2000);
+        metadata.set('deleted', false);
+        metadata.set('pinned', false);
+        metadata.set('folderId', null);
+        if (isTask) {
+          metadata.set('isTask', true);
+          metadata.set('projectId', 'project-1');
+          metadata.set('title', 'Test Task');
+        }
+      });
+
+      return doc;
+    };
+
+    mockCrdtManager = {
+      loadNoteForImport: jest
+        .fn()
+        .mockImplementation((_noteId: string, _sdId: string, isTask?: boolean) => {
+          const doc = createMockDoc(isTask ?? false);
+          return Promise.resolve({ doc, vectorClock: {}, isTask: isTask ?? false });
+        }),
+      loadFolderTree: jest.fn().mockResolvedValue({
+        getActiveFolders: jest.fn().mockReturnValue([]),
+      }),
+      saveImportSnapshot: jest.fn().mockResolvedValue(undefined),
+    };
+
+    // Default: no directories exist
+    mockFs.readdir.mockRejectedValue(new Error('ENOENT'));
+    mockFs.stat.mockResolvedValue({ isDirectory: () => true } as any);
+    mockFs.readFile.mockResolvedValue('');
+  });
+
+  it('should scan notes/ directory and discover notes', async () => {
+    // Setup: sharded notes directory with one note
+    mockFs.readdir.mockImplementation(async (path) => {
+      const p = String(path);
+      if (p.endsWith('/notes')) return ['a'] as any;
+      if (p.endsWith('/notes/a')) return ['b'] as any;
+      if (p.endsWith('/notes/a/b')) return ['abcdef123456'] as any;
+      if (p.endsWith('/tasks')) throw new Error('ENOENT');
+      if (p.endsWith('/deleted') || p.endsWith('/deletion')) throw new Error('ENOENT');
+      return [] as any;
+    });
+
+    const discovered = await discoverNewItems(
+      'test-sd',
+      '/sd/path',
+      mockDatabase as any,
+      mockCrdtManager as any
+    );
+
+    expect(discovered.size).toBe(1);
+    expect(discovered.has('abcdef123456')).toBe(true);
+    expect(mockDatabase.upsertNote).toHaveBeenCalled();
+  });
+
+  it('should scan tasks/ directory and discover tasks', async () => {
+    // Setup: sharded tasks directory with one task, no notes
+    const taskDoc = new Y.Doc();
+    const metadata = taskDoc.getMap('metadata');
+    taskDoc.transact(() => {
+      metadata.set('sdId', 'test-sd');
+      metadata.set('created', 1000);
+      metadata.set('modified', 2000);
+      metadata.set('deleted', false);
+      metadata.set('pinned', false);
+      metadata.set('folderId', null);
+      metadata.set('isTask', true);
+      metadata.set('projectId', 'project-1');
+      metadata.set('title', 'Discovered Task');
+    });
+
+    mockCrdtManager.loadNoteForImport.mockResolvedValue({
+      doc: taskDoc,
+      vectorClock: {},
+      isTask: true,
+    });
+
+    mockFs.readdir.mockImplementation(async (path) => {
+      const p = String(path);
+      if (p.endsWith('/notes')) throw new Error('ENOENT');
+      if (p.endsWith('/tasks')) return ['t'] as any;
+      if (p.endsWith('/tasks/t')) return ['a'] as any;
+      if (p.endsWith('/tasks/t/a')) return ['taskid123456'] as any;
+      if (p.endsWith('/deleted') || p.endsWith('/deletion')) throw new Error('ENOENT');
+      return [] as any;
+    });
+
+    const discovered = await discoverNewItems(
+      'test-sd',
+      '/sd/path',
+      mockDatabase as any,
+      mockCrdtManager as any
+    );
+
+    expect(discovered.size).toBe(1);
+    expect(discovered.has('taskid123456')).toBe(true);
+    // Should pass isTask=true hint so CRDT loads from tasks/ directory
+    expect(mockCrdtManager.loadNoteForImport).toHaveBeenCalledWith('taskid123456', 'test-sd', true);
+    // Should call task upsert, not note upsert
+    expect(mockTaskRepo.upsertTaskFromSync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'taskid123456',
+        title: 'Discovered Task',
+        projectId: 'project-1',
+      })
+    );
+  });
+
+  it('should pass isTask=false hint for notes from notes/ directory', async () => {
+    mockFs.readdir.mockImplementation(async (path) => {
+      const p = String(path);
+      if (p.endsWith('/notes')) return ['a'] as any;
+      if (p.endsWith('/notes/a')) return ['b'] as any;
+      if (p.endsWith('/notes/a/b')) return ['noteid123456'] as any;
+      if (p.endsWith('/tasks')) throw new Error('ENOENT');
+      if (p.endsWith('/deleted') || p.endsWith('/deletion')) throw new Error('ENOENT');
+      return [] as any;
+    });
+
+    await discoverNewItems('test-sd', '/sd/path', mockDatabase as any, mockCrdtManager as any);
+
+    // Should pass isTask=false hint so CRDT loads from notes/ directory
+    expect(mockCrdtManager.loadNoteForImport).toHaveBeenCalledWith(
+      'noteid123456',
+      'test-sd',
+      false
+    );
+  });
+
+  it('should skip items found in deletion logs', async () => {
+    // Setup: one note on disk, but it's in the deletion log
+    mockFs.readdir.mockImplementation(async (path) => {
+      const p = String(path);
+      if (p.endsWith('/notes')) return ['a'] as any;
+      if (p.endsWith('/notes/a')) return ['b'] as any;
+      if (p.endsWith('/notes/a/b')) return ['abcdef123456'] as any;
+      if (p.endsWith('/tasks')) throw new Error('ENOENT');
+      if (p.endsWith('/deleted')) return ['instance.log'] as any;
+      if (p.endsWith('/deletion')) throw new Error('ENOENT');
+      return [] as any;
+    });
+    mockFs.readFile.mockResolvedValue('note|abcdef123456|1000|{}\n');
+
+    const discovered = await discoverNewItems(
+      'test-sd',
+      '/sd/path',
+      mockDatabase as any,
+      mockCrdtManager as any
+    );
+
+    expect(discovered.size).toBe(0);
+    expect(mockCrdtManager.loadNoteForImport).not.toHaveBeenCalled();
+  });
+
+  it('should allow empty-content tasks (title-only) during discovery', async () => {
+    // Setup: task with empty content but valid metadata
+    const taskDoc = new Y.Doc();
+    // No content added — empty XmlFragment
+    const metadata = taskDoc.getMap('metadata');
+    taskDoc.transact(() => {
+      metadata.set('sdId', 'test-sd');
+      metadata.set('created', 1000);
+      metadata.set('modified', 2000);
+      metadata.set('deleted', false);
+      metadata.set('pinned', false);
+      metadata.set('folderId', null);
+      metadata.set('isTask', true);
+      metadata.set('projectId', 'project-1');
+      metadata.set('title', 'Title-Only Task');
+    });
+
+    mockCrdtManager.loadNoteForImport.mockResolvedValue({
+      doc: taskDoc,
+      vectorClock: {},
+      isTask: true,
+    });
+
+    mockFs.readdir.mockImplementation(async (path) => {
+      const p = String(path);
+      if (p.endsWith('/notes')) throw new Error('ENOENT');
+      if (p.endsWith('/tasks')) return ['t'] as any;
+      if (p.endsWith('/tasks/t')) return ['a'] as any;
+      if (p.endsWith('/tasks/t/a')) return ['taskempty12345'] as any;
+      if (p.endsWith('/deleted') || p.endsWith('/deletion')) throw new Error('ENOENT');
+      return [] as any;
+    });
+
+    const discovered = await discoverNewItems(
+      'test-sd',
+      '/sd/path',
+      mockDatabase as any,
+      mockCrdtManager as any
+    );
+
+    expect(discovered.size).toBe(1);
+    expect(mockTaskRepo.upsertTaskFromSync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'taskempty12345',
+        title: 'Title-Only Task',
+      })
+    );
+  });
+
+  it('should upgrade orphan note to task when task exists on disk but was mis-imported as note', async () => {
+    // Setup: task exists in tasks/ directory on disk, but was previously imported as a note
+    const taskDoc = new Y.Doc();
+    const metadata = taskDoc.getMap('metadata');
+    taskDoc.transact(() => {
+      metadata.set('sdId', 'test-sd');
+      metadata.set('created', 1000);
+      metadata.set('modified', 2000);
+      metadata.set('deleted', false);
+      metadata.set('pinned', false);
+      metadata.set('folderId', null);
+      metadata.set('isTask', true);
+      metadata.set('projectId', 'project-1');
+      metadata.set('title', 'Orphan Task');
+    });
+
+    mockCrdtManager.loadNoteForImport.mockResolvedValue({
+      doc: taskDoc,
+      vectorClock: {},
+      isTask: true,
+    });
+
+    // Task is NOT in tasks table (getTask returns null)
+    mockTaskRepo.getTask.mockResolvedValue(null);
+
+    // BUT task IS in notes table as an orphan (getNote returns a record)
+    mockDatabase.getNote.mockResolvedValue({
+      id: 'orphantask12345',
+      title: 'Untitled',
+      sdId: 'test-sd',
+    });
+
+    mockFs.readdir.mockImplementation(async (path) => {
+      const p = String(path);
+      if (p.endsWith('/notes')) throw new Error('ENOENT');
+      if (p.endsWith('/tasks')) return ['o'] as any;
+      if (p.endsWith('/tasks/o')) return ['r'] as any;
+      if (p.endsWith('/tasks/o/r')) return ['orphantask12345'] as any;
+      if (p.endsWith('/deleted') || p.endsWith('/deletion')) throw new Error('ENOENT');
+      return [] as any;
+    });
+
+    const discovered = await discoverNewItems(
+      'test-sd',
+      '/sd/path',
+      mockDatabase as any,
+      mockCrdtManager as any
+    );
+
+    expect(discovered.size).toBe(1);
+    // Should update existing note record with correct metadata
+    expect(mockDatabase.upsertNote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'orphantask12345',
+        title: 'Orphan Task',
+      })
+    );
+    // Should also create the task record
+    expect(mockTaskRepo.upsertTaskFromSync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'orphantask12345',
+        title: 'Orphan Task',
+        projectId: 'project-1',
+      })
+    );
+  });
+});

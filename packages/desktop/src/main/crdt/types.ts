@@ -218,7 +218,8 @@ export interface CRDTManager {
    */
   loadNoteForImport(
     noteId: string,
-    sdId: string
+    sdId: string,
+    isTask?: boolean
   ): Promise<{
     doc: Y.Doc;
     vectorClock: import('@shared/storage/note-storage-manager').VectorClock;

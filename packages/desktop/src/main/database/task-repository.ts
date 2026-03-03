@@ -666,9 +666,9 @@ export class TaskRepository {
         }
       }
 
-      // Insert note record
+      // Insert or replace note record (replace handles orphan note → task upgrade)
       await this.adapter.exec(
-        `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text)
+        `INSERT OR REPLACE INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.id,

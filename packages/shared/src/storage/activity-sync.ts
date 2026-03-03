@@ -108,13 +108,14 @@ export interface ActivitySyncCallbacks {
   ) => Promise<boolean>;
 
   /**
-   * Check if a note exists (was not permanently deleted).
-   * Used to skip syncing for notes that have been permanently deleted.
-   * Returns true if the note directory exists on disk.
+   * Check if an item (note or task) exists on disk (was not permanently deleted).
+   * Used to skip syncing for items that have been permanently deleted.
+   * Returns true if the item directory exists on disk.
    *
-   * @param noteId - The note ID to check
+   * @param itemType - The item type ('note' or 'task')
+   * @param itemId - The item ID to check
    */
-  checkNoteExists?: (noteId: string) => Promise<boolean>;
+  checkItemExists?: (itemType: ActivityItemType, itemId: string) => Promise<boolean>;
 
   /**
    * Optional metrics callbacks for telemetry
@@ -122,16 +123,18 @@ export interface ActivitySyncCallbacks {
   metrics?: SyncMetricsCallbacks;
 
   /**
-   * Hand off a note to the polling group when fast path times out.
+   * Hand off an item to the polling group when fast path times out.
    * Called when the fast path exponential backoff would exceed the configured max delay.
    * The polling group will continue polling for the CRDT files persistently.
    *
-   * @param noteId - The note ID to hand off
+   * @param itemType - The item type ('note', 'task', etc.)
+   * @param itemId - The item ID to hand off
    * @param sdId - The storage directory ID
    * @param expectedSequences - Map of instanceId -> expected sequence number
    */
   onHandoffToPollingGroup?: (
-    noteId: string,
+    itemType: ActivityItemType,
+    itemId: string,
     sdId: string,
     expectedSequences: Map<string, number>
   ) => void;
@@ -820,9 +823,8 @@ export class ActivitySync {
 
     // Timeout - check if item was permanently deleted (not just slow to sync)
     // If the item was permanently deleted, we should update watermark and skip
-    // Note: checkNoteExists works for both notes and tasks since they use same storage pattern
-    if (this.callbacks.checkNoteExists) {
-      const exists = await this.callbacks.checkNoteExists(noteId);
+    if (this.callbacks.checkItemExists) {
+      const exists = await this.callbacks.checkItemExists(itemType, noteId);
       if (!exists) {
         console.log(
           `[ActivitySync] ${itemType} ${noteId} does not exist on disk after ${delays.length} attempts, treating as permanently deleted`
@@ -839,7 +841,7 @@ export class ActivitySync {
         console.log(
           `[ActivitySync] Fast path timeout for ${itemType} ${noteId}, handing off to polling group with ${pendingSeqs.size} pending sequences`
         );
-        this.callbacks.onHandoffToPollingGroup(noteId, this.sdId, new Map(pendingSeqs));
+        this.callbacks.onHandoffToPollingGroup(itemType, noteId, this.sdId, new Map(pendingSeqs));
         // Don't clear pending sequences - polling group will track them
 
         // Record timeout metrics (handoff is a type of timeout)
