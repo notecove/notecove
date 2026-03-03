@@ -295,7 +295,11 @@ test.describe('Clipboard Copy', () => {
     await page.waitForTimeout(300);
 
     // Create just a bullet list (no preceding paragraph)
-    await page.keyboard.type('- First item');
+    // Use keyboard shortcut instead of '- ' input rule, which doesn't
+    // reliably continue the list when it's the very first content
+    await page.keyboard.press('Meta+Shift+8');
+    await page.waitForTimeout(200);
+    await page.keyboard.type('First item');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(100);
     await page.keyboard.type('Second item');

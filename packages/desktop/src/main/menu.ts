@@ -5,7 +5,7 @@
  * Extracted from main/index.ts to improve modularity.
  */
 
-import { app, BrowserWindow, Menu, shell, clipboard } from 'electron';
+import { app, BrowserWindow, dialog, Menu, shell, clipboard } from 'electron';
 import { is } from '@electron-toolkit/utils';
 import { AppStateKey, type Database, type FeatureFlagConfig } from '@notecove/shared';
 import type { IPCHandlers } from './ipc';
@@ -65,6 +65,95 @@ export interface MenuDependencies {
 }
 
 /**
+ * Trigger a manual update check and show the result in a native dialog.
+ */
+async function checkForUpdatesWithDialog(service: AutoUpdateService): Promise<void> {
+  // If an update is already downloaded, skip the check and offer to install
+  if (service.state === 'downloaded') {
+    const { response } = await dialog.showMessageBox({
+      type: 'info',
+      title: 'Update Ready',
+      message: 'An update has already been downloaded.',
+      detail: 'Restart NoteCove to apply the update.',
+      buttons: ['Update and Restart', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response === 0) {
+      service.quitAndInstall();
+    }
+    return;
+  }
+
+  const result = await new Promise<
+    | { type: 'not-available' }
+    | { type: 'available'; version: string }
+    | { type: 'error'; message: string }
+  >((resolve) => {
+    const cleanup = (): void => {
+      service.off('update-not-available', onNotAvailable);
+      service.off('update-available', onAvailable);
+      service.off('update-downloaded', onDownloaded);
+      service.off('update-error', onError);
+    };
+    const onNotAvailable = (): void => {
+      cleanup();
+      resolve({ type: 'not-available' });
+    };
+    const onAvailable = (info: { version: string }): void => {
+      cleanup();
+      resolve({ type: 'available', version: info.version });
+    };
+    const onDownloaded = (info: { version: string }): void => {
+      cleanup();
+      resolve({ type: 'available', version: info.version });
+    };
+    const onError = (message: string): void => {
+      cleanup();
+      resolve({ type: 'error', message });
+    };
+
+    service.on('update-not-available', onNotAvailable);
+    service.on('update-available', onAvailable);
+    service.on('update-downloaded', onDownloaded);
+    service.on('update-error', onError);
+
+    void service.checkForUpdates(true);
+  });
+
+  if (result.type === 'not-available') {
+    await dialog.showMessageBox({
+      type: 'info',
+      title: 'No Updates Available',
+      message: "You're on the latest version.",
+      detail: `NoteCove ${app.getVersion()} is the latest release.`,
+      buttons: ['OK'],
+    });
+  } else if (result.type === 'available') {
+    const { response } = await dialog.showMessageBox({
+      type: 'info',
+      title: 'Update Available',
+      message: `A new version (${result.version}) is available.`,
+      detail: `You are currently running v${app.getVersion()}.`,
+      buttons: ['Update and Restart', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response === 0) {
+      service.quitAndInstall();
+    }
+  } else {
+    await dialog.showMessageBox({
+      type: 'error',
+      title: 'Update Check Failed',
+      message: 'Could not check for updates.',
+      detail: result.message,
+      buttons: ['OK'],
+    });
+  }
+}
+
+/**
  * Create and set the application menu
  */
 export function createMenu(deps: MenuDependencies): void {
@@ -103,6 +192,15 @@ export function createMenu(deps: MenuDependencies): void {
                 click: () => {
                   if (ipcHandlers) {
                     ipcHandlers.openSettings();
+                  }
+                },
+              },
+              {
+                label: 'Check for Updates...',
+                enabled: !!autoUpdateService,
+                click: () => {
+                  if (autoUpdateService) {
+                    void checkForUpdatesWithDialog(autoUpdateService);
                   }
                 },
               },
@@ -726,16 +824,18 @@ export function createMenu(deps: MenuDependencies): void {
               },
             ]
           : []),
-        { type: 'separator' as const },
-        {
-          label: 'Check for Updates...',
-          enabled: !!autoUpdateService,
-          click: () => {
-            if (autoUpdateService) {
-              void autoUpdateService.checkForUpdates(true);
-            }
-          },
-        },
+        // On Windows/Linux, add Check for Updates to Help menu (macOS has it in app menu)
+        ...(!isMac && autoUpdateService
+          ? [
+              { type: 'separator' as const },
+              {
+                label: 'Check for Updates...',
+                click: () => {
+                  void checkForUpdatesWithDialog(autoUpdateService);
+                },
+              },
+            ]
+          : []),
       ],
     },
   ];

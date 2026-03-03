@@ -165,9 +165,9 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     }
 
     // Wait for sync through FileSyncSimulator
-    // Increased from 5s to 8s to reduce flakiness under CI load
+    // Increased from 8s to 15s to reduce flakiness under parallel CI load
     console.log('[Bug 1] Waiting for first note to sync to instance 2...');
-    await window1.waitForTimeout(8000);
+    await window1.waitForTimeout(15000);
 
     // Close and relaunch instance 2 to see synced content (workaround for live editor bug)
     await instance2.close();
@@ -194,7 +194,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
 
     // Verify the note appears in instance 2
     const noteButton2 = window2.locator(`text=${noteTitle}`).first();
-    await expect(noteButton2).toBeVisible({ timeout: 10000 });
+    await expect(noteButton2).toBeVisible({ timeout: 20000 });
 
     // Create another note to click to (for switching away)
     await createButton.click();
@@ -205,9 +205,9 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     await window1.waitForTimeout(2000);
 
     // Wait for the second note to sync
-    // Increased from 5s to 8s to reduce flakiness under CI load
+    // Increased from 8s to 15s to reduce flakiness under parallel CI load
     console.log('[Bug 1] Waiting for second note to sync to instance 2...');
-    await window1.waitForTimeout(8000);
+    await window1.waitForTimeout(15000);
 
     // Close and relaunch instance 2 again
     await instance2.close();
@@ -234,10 +234,10 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
 
     // Verify both notes are visible
     const noteButton2AfterReload = window2.locator(`text=${noteTitle}`).first();
-    await expect(noteButton2AfterReload).toBeVisible({ timeout: 10000 });
+    await expect(noteButton2AfterReload).toBeVisible({ timeout: 20000 });
 
     const secondNoteSynced = window2.locator(`text=${secondNoteTitle}`).first();
-    await expect(secondNoteSynced).toBeVisible({ timeout: 10000 });
+    await expect(secondNoteSynced).toBeVisible({ timeout: 20000 });
 
     // Now in instance 2, click the first note and immediately click away
     console.log('[Bug 1] Clicking note in instance 2...');

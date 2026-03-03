@@ -2,7 +2,7 @@
  * E2E tests for Auto-Update feature
  *
  * Tests:
- * 1. "Check for Updates..." menu item exists in Help menu
+ * 1. "Check for Updates..." menu item exists in the application menu
  * 2. UpdateNotification component renders correctly when update events fire
  */
 
@@ -63,23 +63,34 @@ test.afterEach(async () => {
 });
 
 test.describe('Auto-Update', () => {
-  test('Help menu contains "Check for Updates..." item', async () => {
-    // Access the Help menu via Electron's Menu API
+  test('Application menu contains "Check for Updates..." item', async () => {
+    // Access the application menu via Electron's Menu API
+    // On macOS it's in the app menu (first item), on other platforms it's in Help
     const menuItemInfo = await electronApp.evaluate(({ Menu }) => {
       const menu = Menu.getApplicationMenu();
       if (!menu) throw new Error('No application menu found');
 
-      const helpMenu = menu.items.find((item) => item.label === 'Help');
-      if (!helpMenu || !helpMenu.submenu) throw new Error('Help menu not found');
-
-      const checkForUpdatesItem = helpMenu.submenu.items.find(
-        (item) => item.label === 'Check for Updates...'
-      );
+      // Search all top-level menus for the item
+      for (const topItem of menu.items) {
+        if (!topItem.submenu) continue;
+        const checkForUpdatesItem = topItem.submenu.items.find(
+          (item) => item.label === 'Check for Updates...'
+        );
+        if (checkForUpdatesItem) {
+          return {
+            exists: true,
+            label: checkForUpdatesItem.label,
+            enabled: checkForUpdatesItem.enabled,
+            parentMenu: topItem.label,
+          };
+        }
+      }
 
       return {
-        exists: !!checkForUpdatesItem,
-        label: checkForUpdatesItem?.label ?? null,
-        enabled: checkForUpdatesItem?.enabled ?? null,
+        exists: false,
+        label: null,
+        enabled: null,
+        parentMenu: null,
       };
     });
 
