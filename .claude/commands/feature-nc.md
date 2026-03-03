@@ -1,0 +1,378 @@
+# Feature Implementation Workflow
+
+**Task:** $ARGUMENTS
+
+---
+
+## Setup
+
+1. Derive a kebab-case slug from the task description (e.g., "rename an SD" → `rename-sd`)
+2. Create and checkout git branch: `{slug}`
+3. **Create Notecove folder structure:**
+   - Run `notecove folder list --json` and parse the output to find a folder named `Claude`
+   - If `Claude` folder does not exist, create it: `notecove folder create Claude --json` — parse the JSON output to get the folder ID
+   - Create the feature subfolder: `notecove folder create "{slug}" --parent {claudeFolderId} --json` — save the returned folder ID as `{slugFolderId}` for all subsequent note creation
+4. **Save the original prompt** as a note:
+   - Write the $ARGUMENTS text to a temp file
+   - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
+   - The note title will be derived from the first line of content, so start the content with `# Prompt`
+5. **Create the top-level feature task:**
+   - Run `notecove task create "{Short feature description}" --json --project CLAUDE`
+   - Parse the JSON output to get `id` (the internal task ID) and `slug.full` (e.g., `CLAUDE-42`)
+   - Save both the task ID and slug — this is the **parent task** for all plan steps
+
+**Important state to track throughout the workflow:**
+
+- `{slugFolderId}` — Notecove folder ID for creating notes
+- `{topLevelTaskId}` — internal ID of the top-level feature task
+- `{topLevelTaskSlug}` — slug of the top-level feature task (e.g., `CLAUDE-42`)
+- Note IDs — save the ID returned by each `note create` so notes can be edited and re-read later
+- Task IDs and slugs — save these for each created task for linking and state updates
+
+**Critical principle — always re-read before acting:**
+
+- The user may edit notes directly in Notecove (inline text edits or comments on selected text)
+- Before acting on ANY note you created earlier, **always re-read it first**:
+  - `notecove note show {noteId} --format markdown` — to see the current content (including any inline edits the user made)
+  - `notecove note show {noteId} --json` — to see comments attached to the note (the JSON response includes comments as well as the note content in XML format)
+- Comments are attached to specific text selections and are NOT visible in the markdown output — you MUST use `--json` to see them
+- Treat both inline edits and comments as user feedback that must be addressed
+
+---
+
+## Phase 1: Analysis & Questions
+
+Your task is NOT to implement yet, but to fully understand and prepare.
+
+**Responsibilities:**
+
+- Analyze and understand the existing codebase thoroughly
+- Determine exactly how this feature integrates, including dependencies, structure, edge cases (within reason), and constraints
+- Clearly identify anything unclear or ambiguous in the description or current implementation
+- Write all questions or ambiguities as a Notecove note:
+  - Write content to a temp file, starting with `# Questions 1: {topic}`
+  - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
+  - Save the note ID in case the note needs to be edited later
+
+**Design Document Identification:**
+
+Identify which design documents are relevant to this feature. Check:
+
+- `ADR/` directory - Architecture Decision Records and implementation tenets
+- `website/technical_documents/` - Technical specifications
+- Other design docs mentioned in CLAUDE.md or the codebase
+
+List relevant documents in the Questions note under a "Relevant Design Documents" section. These will be audited against in Phase 3.
+
+**Website Documentation Check:**
+
+Before planning, check if this feature adds/removes/changes anything in the website's feature documentation (`website/features/`). If so:
+
+- Make "Update website documentation" an explicit item in the plan
+- If this is a **new feature**, ask the user: "Should this be added to the feature list on the website? It might not warrant inclusion."
+- Remember that feature lists are **per-platform** (desktop, iOS, Android) - features don't automatically apply to all platforms
+
+**ADR Context Check:**
+
+Before planning, check if this feature relates to documented architecture:
+
+- **Storage/CRDT/Sync work**: Read `ADR/storage/` for context on storage format, sync architecture
+- **Cross-SD operations**: Read `ADR/architecture/cross-sd-move-state-machine.md`
+- **IPC changes**: Read `ADR/integration/ipc-protocol.md`
+- **If unsure**: Use Explore subagent to determine which ADRs are relevant
+- Note any architectural constraints or patterns that must be followed
+
+**Verification Plan:**
+
+Determine the appropriate verification strategy for this feature. Consult `ADR/testing/README.md` for the full catalog of testing strategies.
+
+Ask the user about feature characteristics to suggest strategies:
+
+1. **Does this feature involve sync/CRDT operations?**
+   - Yes → Suggest: multi-instance testing, sloppy-sync, crdt-inspection
+   - No → Continue
+
+2. **Does this feature involve cross-machine scenarios?**
+   - Yes → Suggest: sloppy-sync (FileSyncSimulator), multi-instance testing
+   - No → Continue
+
+3. **Does this feature change storage format or CRDT structure?**
+   - Yes → Suggest: crdt-inspection, unit tests for format compliance
+   - No → Continue
+
+4. **Is this primarily a UI feature?**
+   - Yes → Suggest: e2e-playwright, consider visual regression testing
+   - No → Continue
+
+5. **Does this feature affect iOS?**
+   - Yes → Suggest: ios-testing (XCTest)
+   - No → Continue
+
+After determining applicable strategies, document them in the Questions note under a "Verification Strategy" section. The goal is to **maximize automation** and **minimize manual user verification**.
+
+For each suggested strategy, reference the relevant doc in `ADR/testing/` for implementation patterns.
+
+**Important:**
+
+- Do NOT assume any requirements or scope beyond explicitly described details
+- Do NOT implement anything yet - just explore, plan, and ask questions
+- This phase is iterative: when the user says they've answered, re-read the Questions note:
+  - `notecove note show {questionsNoteId} --format markdown` — to see inline answers the user typed into the note
+  - `notecove note show {questionsNoteId} --json` — to see any comments the user attached to specific text
+  - Process BOTH inline edits and comments as answers
+- You may create additional "Questions {N}: {topic}" notes for follow-up questions
+- Continue until all ambiguities are resolved
+
+**⏸ CHECKPOINT**: When you have no more questions, say "No more questions. Say 'continue' for Phase 2"
+
+---
+
+## Phase 2: Plan Creation
+
+Based on the full exchange, produce a plan as Notecove tasks and a Plan note.
+
+**Task Creation Workflow:**
+
+Create tasks in the CLAUDE project that mirror the plan structure. The hierarchy is:
+
+```
+Top-level feature task (already created in Setup)
+├── Phase task (if phases exist)
+│   ├── Main step task
+│   │   ├── Sub-step task
+│   │   └── Sub-step task
+│   └── Main step task
+│       └── Sub-step task
+└── Main step task (if no phases, directly under top-level)
+    ├── Sub-step task
+    └── Sub-step task
+```
+
+For each task:
+
+1. Create it with `notecove task create "{title}" --parent {parentSlug} --json --project CLAUDE`
+2. Parse the JSON output to extract `id` and `slug.full`
+3. Save these for use in the Plan note
+
+**Plan Note:**
+
+After creating all tasks, compose the Plan note content:
+
+- Start with `# Plan: {feature description}`
+- Include overall progress percentage at the top
+- For each task, include a task link using the format `[[T:taskId|Step title]]` — this renders as a clickable chip in Notecove that shows the task's current state color (grey for Todo, green for Done)
+- Write content to a temp file and create the note: `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
+- Save the Plan note ID for later editing
+
+**Plan Note Template Example:**
+
+```markdown
+# Plan: Add authentication module
+
+**Overall Progress:** 0%
+
+**Prompt:** (link to Prompt note if desired)
+
+## Tasks
+
+### Step 1: Setup authentication module
+
+[[T:abc123def456|Setup authentication module]]
+
+- [[T:ghi789jkl012|Create authentication service class]]
+- [[T:mno345pqr678|Implement JWT token handling]]
+- [[T:stu901vwx234|Update plan]]
+
+### Step 2: Develop frontend login UI
+
+[[T:yza567bcd890|Develop frontend login UI]]
+
+- [[T:efg123hij456|Design login page component]]
+- [[T:klm789nop012|Integrate component with endpoints]]
+- [[T:qrs345tuv678|Update plan]]
+
+## Deferred Items
+
+(Items moved here only with user approval)
+
+- None
+```
+
+**Verification Note:**
+
+Create a Verification note in the `Claude/{slug}` folder using `notecove note create`:
+
+```markdown
+# Verification Strategy
+
+## Automated Testing
+
+| Strategy   | Tests                                        | Status |
+| ---------- | -------------------------------------------- | ------ |
+| Unit Tests | `describe('MyFeature', ...)` in `__tests__/` | Todo   |
+| E2E Tests  | `my-feature.spec.ts`                         | Todo   |
+
+## Manual Verification
+
+Only include items that CANNOT be automated. For each, explain why automation isn't feasible:
+
+| Check           | Why Manual? | Status |
+| --------------- | ----------- | ------ |
+| (ideally empty) |             |        |
+
+## Verification Checklist
+
+Before marking feature complete:
+
+- [ ] All automated tests pass
+- [ ] CI passes (format, lint, typecheck, test)
+- [ ] Manual checks completed (if any)
+- [ ] User has verified the feature works as expected
+```
+
+**Phase Notes (if feature is complex enough):**
+
+For complex features with multiple phases, create a "Plan Phase {N}: {phase name}" note for each phase in the `Claude/{slug}` folder.
+
+**Requirements for the plan:**
+
+- Include clear, minimal, concise steps
+- Do NOT add extra scope or unnecessary complexity beyond explicitly clarified details
+- Steps should be modular, elegant, minimal, and integrate seamlessly within the existing codebase
+- Use TDD: tests are part of the plan and written before the thing they test
+- For EVERY step that changes an interface, service, or component props, add an explicit sub-step: 'Grep for and update all test mocks and fixtures for [changed module]'. List mock update tasks explicitly, don't bundle them into 'fix tests'.
+
+**Priority and Deferral Rules:**
+
+- **You do NOT get to choose** the priority or optionality of items in the plan
+- **If you think something should be deferred**, ask the user first:
+  - "I'm considering deferring X because Y. Is that acceptable?"
+  - If they agree, change the task state to "Deferred": `notecove task change {slug} --state Deferred --project CLAUDE`
+  - Update the Plan note to move the item to the "Deferred Items" section
+  - If they disagree, keep it in place at full priority
+
+**Plan Maintenance:**
+
+- **Every step** must end with a sub-step to update the Plan note and task states
+- Update the Plan note via `notecove note edit {planNoteId} --content-file {tempFile} --format markdown`
+- Update task states via `notecove task change {slug} --state {state} --project CLAUDE`
+- Available states: `Todo`, `Doing`, `Done`, `Deferred`
+
+**⏸ CHECKPOINT**: When the Plan note and all tasks are created, say "Plan created. Say 'continue' for Phase 3"
+
+---
+
+## Phase 3: Plan Critique
+
+Before critiquing, re-read the Plan note to pick up any user feedback:
+
+- `notecove note show {planNoteId} --format markdown` — check for inline edits
+- `notecove note show {planNoteId} --json` — check for comments on selected text
+
+Address any user feedback found before proceeding with your own critique.
+
+Review the plan as a staff engineer. Evaluate:
+
+- **Ordering**: Do earlier steps inadvertently rely on later things?
+- **Feedback loop**: Which ordering gets us to something we can interactively test sooner?
+- **Debug tools**: Do we have debug tools ready when we'll want them if something's not working?
+- **Missing items**: Is there something missing that should be asked about?
+- **Risk assessment**: Have risks been properly assessed? Should we consider additional tests?
+- **TDD compliance**: Are tests written BEFORE implementation in every phase?
+  - Each phase should follow RED-GREEN-REFACTOR cycle:
+    - RED: Write tests first, verify they FAIL (no implementation yet)
+    - GREEN: Implement to make tests PASS
+    - REFACTOR: Clean up if needed
+  - Implementation steps must NOT appear before test steps
+  - Tests must NOT be deferred to end of phase or marked as "write tests after implementation"
+  - If tests appear out of order, restructure the phase to follow proper TDD workflow
+  - This is MANDATORY - test-after-implementation violates TDD principles
+
+**Design Document Compliance Audit:**
+
+For each design document identified in Phase 1, verify the plan complies:
+
+1. **Re-read the design document(s)** - Don't rely on memory; read them fresh
+2. **Check each plan item** - Does it align with the tenets/specifications?
+3. **Look for violations** - File naming conventions, directory structures, ID formats, protocols, etc.
+4. **Document findings** - Edit the Plan note to add a "Design Compliance" section listing:
+   - Which documents were checked
+   - Any violations found (and how they're addressed in the plan)
+   - Confirmation that the plan aligns with each relevant tenet
+
+If violations are found that aren't addressed by the plan, add tasks to fix them or ask the user if they should be deferred.
+
+**Additional requirements:**
+
+- If this phase generates questions, create a "Plan Questions {N}: {topic}" note in the `Claude/{slug}` folder
+- If plan changes are needed, update the Plan note via `notecove note edit {planNoteId} --content-file {tempFile} --format markdown`
+- If tasks need to be added, removed, or reordered, update them via `notecove task create` / `notecove task change` / `notecove task delete`
+
+**⏸ CHECKPOINT**: When plan is finalized, say "Plan finalized. Say 'continue' for Phase 4"
+
+---
+
+## Phase 4: Implementation
+
+Now implement precisely as planned, in full.
+
+**Implementation Requirements:**
+
+- Write elegant, minimal, modular code
+- Adhere strictly to existing code patterns, conventions, and best practices
+- Include clear comments/documentation within the code where needed
+- As you complete each step:
+  - Update the task state: `notecove task change {slug} --state Doing --project CLAUDE` when starting a step
+  - Update the task state: `notecove task change {slug} --state Done --project CLAUDE` when completing a step
+  - Update the Plan note with the new progress percentage via `notecove note edit {planNoteId} --content-file {tempFile} --format markdown`
+  - Note any deviations from the original plan in the Plan note
+- Follow TDD: write failing tests first, then implement to make them pass
+- Run ci-runner before any commits
+
+**⏸ CHECKPOINT**: Pause before commits for user approval
+
+---
+
+## Appendix: Platform Feature Tracking
+
+When updating website documentation, remember that features are **platform-specific**:
+
+| Platform | Status      | Feature List Location                            |
+| -------- | ----------- | ------------------------------------------------ |
+| Desktop  | Active      | `website/features/` (current)                    |
+| iOS      | Coming Soon | `website/features/ios/` (create when needed)     |
+| Android  | Planned     | `website/features/android/` (create when needed) |
+
+**Important:** When documenting a feature:
+
+- Clearly indicate which platform(s) it applies to
+- Don't assume a desktop feature will be available on mobile (or vice versa)
+- Update the appropriate platform-specific feature list(s)
+
+## Appendix: Notecove CLI Quick Reference
+
+**Folder operations:**
+
+- `notecove folder list --json` — list all folders (find by name)
+- `notecove folder create "{name}" --parent {parentId} --json` — create subfolder
+
+**Note operations:**
+
+- `notecove note create --folder {folderId} --content-file {path} --format markdown --json` — create note (title from first `#` heading)
+- `notecove note edit {noteId} --content-file {path} --format markdown` — replace note content
+- `notecove note edit {noteId} --append-file {path} --format markdown` — append to note
+- `notecove note show {noteId} --format markdown` — read note content as markdown (shows inline edits but NOT comments)
+- `notecove note show {noteId} --json` — read note as JSON (includes comments and content as XML; use this to see user comments on selected text)
+
+**Task operations:**
+
+- `notecove task create "{title}" --parent {parentSlug} --json --project CLAUDE` — create task
+- `notecove task change {slug} --state {Todo|Doing|Done|Deferred} --project CLAUDE` — update state
+- `notecove task change {slug} --state {state} --json --project CLAUDE` — update state with JSON output
+- `notecove task show {slug} --project CLAUDE` — view task details
+- `notecove task tree {slug} --project CLAUDE` — view task hierarchy
+
+**Task link syntax** (for use in note content):
+
+- `[[T:taskId|Display Title]]` — renders as a clickable chip showing the task's state color
+- The `taskId` is the internal ID (from the `id` field in JSON output), NOT the slug

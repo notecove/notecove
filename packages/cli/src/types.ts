@@ -45,6 +45,7 @@ export interface CreateTaskOptions {
   discoveredFrom?: string;
   content?: string;
   contentFormat?: 'text' | 'markdown' | 'json';
+  json?: boolean;
 }
 
 export interface ListTaskOptions {

@@ -1,0 +1,3 @@
+I want to make a new version of the /feature skill. I want it to use the notecove CLI to talk to Notecove. Right now, /feature has claude writing to questions, prompt, plan, etc. files. I'd like it instead to write text files as notes in a folder named Claude/{slug} which it can assume the Planning top level folder exists, but would create the {slug} directory for each run (as it does for directories and branches now). Generally any file it would create should instead be a note it creates.
+
+Also when composing plans, each plan todo should be in a task in the CLAUDE project. As well, as the PLAN note should have links to each of the tasks -- with the intent that I can look at the plan doc and watch the items go from grey (default for TODO items) to green (DONE).
