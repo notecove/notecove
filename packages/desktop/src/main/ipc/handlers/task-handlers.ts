@@ -7,7 +7,15 @@
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
-import type { UUID, CreateTaskInput, UpdateTaskInput, TaskPriority } from '@notecove/shared';
+import type {
+  UUID,
+  CreateTaskInput,
+  UpdateTaskInput,
+  TaskPriority,
+  NoteMetadata,
+  Task,
+} from '@notecove/shared';
+import type { NoteDoc } from '@shared/crdt';
 import { SyncDirectoryStructure } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
 import * as Y from 'yjs';
@@ -24,6 +32,77 @@ function getTaskRepo(ctx: HandlerContext) {
 // Helper to get task board position repository from database
 function getTaskBoardPositionRepo(ctx: HandlerContext) {
   return (ctx.database as SqliteDatabase).getTaskBoardPositionRepository();
+}
+
+/**
+ * Build NoteMetadata for lazy CRDT init from a SQL Task record.
+ * Used when a task's CRDT document has no metadata yet (legacy tasks).
+ */
+function taskToNoteMetadata(task: Task): NoteMetadata {
+  return {
+    id: task.id,
+    created: task.created,
+    modified: task.modified,
+    sdId: task.sdId,
+    folderId: task.folderId,
+    deleted: task.deleted,
+    pinned: task.pinned,
+    isTask: true,
+    title: task.title,
+    projectId: task.projectId,
+    stateId: task.stateId,
+    priority: task.priority,
+    typeId: task.typeId,
+    color: task.color,
+    parentTaskId: task.parentTaskId,
+    boardPositions: null,
+    listPosition: task.listPosition,
+    folderListPosition: task.folderListPosition,
+  };
+}
+
+/**
+ * Load a task's CRDT, run a callback, then unload. Handles:
+ * - Ref-counted load/unload (safe if editor already has it open)
+ * - Lazy init for legacy tasks with no CRDT metadata
+ * - Throw on null noteDoc (prevents silent CRDT/SQL divergence)
+ * - try/catch on unload with descriptive error
+ */
+async function withTaskCrdt(
+  ctx: HandlerContext,
+  task: Task,
+  fn: (noteDoc: NoteDoc) => void
+): Promise<void> {
+  const { crdtManager } = ctx;
+
+  await crdtManager.loadNote(task.id, task.sdId, true);
+  const noteDoc = crdtManager.getNoteDoc(task.id);
+  if (!noteDoc) {
+    ctx.logger.error(`[Task] Failed to get NoteDoc for ${task.id.substring(0, 8)}`);
+    throw new Error(`Failed to load task CRDT: ${task.id}`);
+  }
+
+  // Lazy init for legacy tasks that predate CRDT metadata
+  if (!noteDoc.hasMetadata()) {
+    ctx.logger.warn(
+      `[Task] Task ${task.id.substring(0, 8)} has no CRDT metadata - initializing from SQL (lazy init)`
+    );
+    noteDoc.initializeNote(taskToNoteMetadata(task));
+  }
+
+  fn(noteDoc);
+
+  try {
+    await crdtManager.unloadNote(task.id);
+  } catch (error) {
+    ctx.logger.error(
+      `[Task] CRDT save failed for ${task.id.substring(0, 8)}`,
+      error instanceof Error ? error : undefined
+    );
+    throw new Error(
+      `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
 }
 
 /**
@@ -267,26 +346,7 @@ function handleUpdateTask(ctx: HandlerContext) {
       ctx.logger.warn(
         `[Task] Task ${taskId.substring(0, 8)} has no CRDT metadata - initializing from SQL (lazy init)`
       );
-      noteDoc.initializeNote({
-        id: existingTask.id,
-        created: existingTask.created,
-        modified: existingTask.modified,
-        sdId: existingTask.sdId,
-        folderId: existingTask.folderId,
-        deleted: existingTask.deleted,
-        pinned: existingTask.pinned,
-        isTask: true,
-        title: existingTask.title,
-        projectId: existingTask.projectId,
-        stateId: existingTask.stateId,
-        priority: existingTask.priority,
-        typeId: existingTask.typeId,
-        color: existingTask.color,
-        parentTaskId: existingTask.parentTaskId,
-        boardPositions: null,
-        listPosition: null,
-        folderListPosition: null,
-      });
+      noteDoc.initializeNote(taskToNoteMetadata(existingTask));
     }
 
     // Prepare CRDT metadata updates
@@ -434,7 +494,7 @@ function handleMoveTask(ctx: HandlerContext) {
     taskId: UUID,
     newFolderId: string | null
   ): Promise<void> => {
-    const { crdtManager, broadcastToAll } = ctx;
+    const { broadcastToAll } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
     const task = await taskRepo.getTask(taskId);
@@ -446,37 +506,16 @@ function handleMoveTask(ctx: HandlerContext) {
     const wasDeleted = task.deleted;
 
     // Update CRDT metadata (including restoring if deleted)
-    const noteDoc = crdtManager.getNoteDoc(taskId);
-    if (noteDoc) {
+    await withTaskCrdt(ctx, task, (noteDoc) => {
       const updates: Parameters<typeof noteDoc.updateMetadata>[0] = {
         folderId: newFolderId,
         modified: Date.now(),
       };
-      // If task is deleted, restore it
       if (wasDeleted) {
         updates.deleted = false;
       }
       noteDoc.updateMetadata(updates);
-    } else {
-      await crdtManager.loadNote(taskId, task.sdId);
-      const loadedNoteDoc = crdtManager.getNoteDoc(taskId);
-      if (loadedNoteDoc) {
-        const updates: Parameters<typeof loadedNoteDoc.updateMetadata>[0] = {
-          folderId: newFolderId,
-          modified: Date.now(),
-        };
-        // If task is deleted, restore it
-        if (wasDeleted) {
-          updates.deleted = false;
-        }
-        loadedNoteDoc.updateMetadata(updates);
-      } else {
-        ctx.logger.error(`[Task] Failed to load NoteDoc for ${taskId}`);
-      }
-    }
-
-    // Unload to save CRDT changes
-    await crdtManager.unloadNote(taskId);
+    });
 
     // Update SQL database (restore if deleted, then update folder)
     if (wasDeleted) {
@@ -820,6 +859,16 @@ function handleUpdateTaskState(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, taskId: UUID, stateId: string): Promise<TaskCache> => {
     const { broadcastToAll } = ctx;
     const taskRepo = getTaskRepo(ctx);
+    const now = Date.now();
+
+    const existingTask = await taskRepo.getTask(taskId);
+    if (!existingTask) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+
+    await withTaskCrdt(ctx, existingTask, (noteDoc) => {
+      noteDoc.updateMetadata({ stateId, modified: now });
+    });
 
     const task = await taskRepo.updateTaskState(taskId, stateId);
 
@@ -841,6 +890,16 @@ function handleUpdateTaskPriority(ctx: HandlerContext) {
   ): Promise<TaskCache> => {
     const { broadcastToAll } = ctx;
     const taskRepo = getTaskRepo(ctx);
+    const now = Date.now();
+
+    const existingTask = await taskRepo.getTask(taskId);
+    if (!existingTask) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+
+    await withTaskCrdt(ctx, existingTask, (noteDoc) => {
+      noteDoc.updateMetadata({ priority, modified: now });
+    });
 
     const task = await taskRepo.updateTask(taskId, { priority });
 
@@ -856,7 +915,7 @@ function handleUpdateTaskPriority(ctx: HandlerContext) {
 
 function handleTogglePinTask(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<void> => {
-    const { crdtManager, broadcastToAll } = ctx;
+    const { broadcastToAll } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
     const task = await taskRepo.getTask(taskId);
@@ -867,23 +926,9 @@ function handleTogglePinTask(ctx: HandlerContext) {
     const newPinned = !task.pinned;
     const now = Date.now();
 
-    // Update CRDT metadata
-    const noteDoc = crdtManager.getNoteDoc(taskId);
-    if (noteDoc) {
-      noteDoc.updateMetadata({
-        pinned: newPinned,
-        modified: now,
-      });
-    } else {
-      await crdtManager.loadNote(taskId, task.sdId, true);
-      const loadedNoteDoc = crdtManager.getNoteDoc(taskId);
-      if (loadedNoteDoc) {
-        loadedNoteDoc.updateMetadata({
-          pinned: newPinned,
-          modified: now,
-        });
-      }
-    }
+    await withTaskCrdt(ctx, task, (noteDoc) => {
+      noteDoc.updateMetadata({ pinned: newPinned, modified: now });
+    });
 
     // Update database cache (pinned is on the notes table)
     await ctx.database
@@ -1173,16 +1218,22 @@ interface BoardPositionInput {
 
 function handleSetBoardPosition(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, input: BoardPositionInput): Promise<void> => {
-    const { broadcastToAll, crdtManager } = ctx;
+    const { broadcastToAll } = ctx;
     const positionRepo = getTaskBoardPositionRepo(ctx);
     const taskRepo = getTaskRepo(ctx);
 
-    // Get task to find sdId
     const task = await taskRepo.getTask(input.taskId);
     if (!task) {
       ctx.logger.error(`[Task] Task not found: ${input.taskId}`);
       return;
     }
+
+    await withTaskCrdt(ctx, task, (noteDoc) => {
+      noteDoc.updateBoardPosition(input.boardId, {
+        columnId: input.columnId,
+        position: input.position,
+      });
+    });
 
     // Save to SQLite cache
     await positionRepo.setTaskPosition(
@@ -1192,16 +1243,6 @@ function handleSetBoardPosition(ctx: HandlerContext) {
       input.columnId,
       input.position
     );
-
-    // Update CRDT for sync - load if needed, then get NoteDoc
-    await crdtManager.loadNote(input.taskId, task.sdId);
-    const noteDoc = crdtManager.getNoteDoc(input.taskId);
-    if (noteDoc) {
-      noteDoc.updateBoardPosition(input.boardId, {
-        columnId: input.columnId,
-        position: input.position,
-      });
-    }
 
     // Broadcast change
     broadcastToAll('task:boardPositionChanged', {
@@ -1216,17 +1257,22 @@ function handleSetBoardPosition(ctx: HandlerContext) {
 
 function handleRemoveBoardPosition(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, taskId: UUID, boardId: string): Promise<void> => {
-    const { broadcastToAll, crdtManager } = ctx;
+    const { broadcastToAll } = ctx;
     const positionRepo = getTaskBoardPositionRepo(ctx);
+    const taskRepo = getTaskRepo(ctx);
+
+    const task = await taskRepo.getTask(taskId);
+    if (!task) {
+      ctx.logger.error(`[Task] Task not found: ${taskId}`);
+      return;
+    }
+
+    await withTaskCrdt(ctx, task, (noteDoc) => {
+      noteDoc.updateBoardPosition(boardId, null);
+    });
 
     // Remove from SQLite cache
     await positionRepo.removeTaskPosition(taskId, boardId);
-
-    // Update CRDT for sync
-    const noteDoc = crdtManager.getNoteDoc(taskId);
-    if (noteDoc) {
-      noteDoc.updateBoardPosition(boardId, null);
-    }
 
     // Broadcast change
     broadcastToAll('task:boardPositionRemoved', {

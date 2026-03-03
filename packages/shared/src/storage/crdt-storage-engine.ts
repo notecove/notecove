@@ -210,10 +210,12 @@ export async function loadFromDisk(params: {
   const doc = new Y.Doc();
   const vectorClock: VectorClock = {};
 
-  const bestSnapshot = await SnapshotReader.findBestSnapshot(snapshotsDir, fs);
+  const decompressOpt = compressionOptions?.decompress;
+  const snapshotReadOpts = decompressOpt ? { decompress: decompressOpt } : undefined;
+  const bestSnapshot = await SnapshotReader.findBestSnapshot(snapshotsDir, fs, snapshotReadOpts);
 
   if (bestSnapshot) {
-    const snapshot = await SnapshotReader.readSnapshot(bestSnapshot.path, fs);
+    const snapshot = await SnapshotReader.readSnapshot(bestSnapshot.path, fs, snapshotReadOpts);
 
     Y.applyUpdate(doc, snapshot.documentState);
 

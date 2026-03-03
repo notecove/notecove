@@ -18,6 +18,7 @@ import {
   finalizeWriters,
 } from '../crdt-storage-engine.js';
 import { LogWriter } from '../log-writer.js';
+import { createSnapshotFile } from '../binary-format.js';
 
 // Mock FileSystemAdapter for testing
 function createMockFs(): FileSystemAdapter & {
@@ -319,6 +320,55 @@ describe('CRDT Storage Engine', () => {
       expect(result.doc.getText('content').toString()).toBe('line0 line1 line2 ');
       expect(result.vectorClock[instanceId]).toBeDefined();
       expect(result.vectorClock[instanceId]!.sequence).toBe(3);
+    });
+  });
+
+  describe('loadFromDisk with compressed snapshot', () => {
+    /** Prepend zstd magic bytes to simulate compression */
+    function fakeCompress(data: Uint8Array): Uint8Array {
+      const compressed = new Uint8Array(4 + data.length);
+      compressed.set([0x28, 0xb5, 0x2f, 0xfd], 0);
+      compressed.set(data, 4);
+      return compressed;
+    }
+
+    /** Mock decompress: strips fake zstd header */
+    const mockDecompress = async (data: Uint8Array): Promise<Uint8Array> => {
+      if (
+        data.length >= 4 &&
+        data[0] === 0x28 &&
+        data[1] === 0xb5 &&
+        data[2] === 0x2f &&
+        data[3] === 0xfd
+      ) {
+        return data.slice(4);
+      }
+      return data;
+    };
+
+    it('should load document from compressed snapshot', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+      fs.directories.add(snapshotsDir);
+
+      // Create a Y.Doc with content, encode as snapshot
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'from snapshot');
+      const docState = Y.encodeStateAsUpdate(doc);
+      const snapshotData = createSnapshotFile([], docState, true);
+
+      // Store as compressed .snapshot.zst
+      fs.files.set(`${snapshotsDir}/prof.inst.1000.snapshot.zst`, fakeCompress(snapshotData));
+
+      const result = await loadFromDisk({
+        snapshotsDir,
+        logsDir,
+        fs,
+        compressionOptions: { decompress: mockDecompress },
+        logTag: 'Test',
+      });
+
+      expect(result.doc.getText('content').toString()).toBe('from snapshot');
     });
   });
 

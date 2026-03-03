@@ -142,12 +142,13 @@ export class SnapshotReader {
    */
   static async findBestSnapshot(
     snapshotDir: string,
-    fs: FileSystemAdapter
+    fs: FileSystemAdapter,
+    options?: SnapshotReadOptions
   ): Promise<SnapshotFileInfo | null> {
     const files = await this.listSnapshotFiles(snapshotDir, fs);
 
     for (const file of files) {
-      const isComplete = await this.isComplete(file.path, fs);
+      const isComplete = await this.isComplete(file.path, fs, options);
       if (isComplete) {
         return file;
       }
@@ -195,8 +196,28 @@ export class SnapshotReader {
    * @param fs - File system adapter
    * @returns True if snapshot is complete
    */
-  static async isComplete(filePath: string, fs: FileSystemAdapter): Promise<boolean> {
-    const buffer = await fs.readFile(filePath);
+  static async isComplete(
+    filePath: string,
+    fs: FileSystemAdapter,
+    options?: SnapshotReadOptions
+  ): Promise<boolean> {
+    let buffer = await fs.readFile(filePath);
+
+    // Check if data is zstd compressed (magic: 0x28, 0xB5, 0x2F, 0xFD)
+    const isCompressed =
+      buffer.length >= 4 &&
+      buffer[0] === 0x28 &&
+      buffer[1] === 0xb5 &&
+      buffer[2] === 0x2f &&
+      buffer[3] === 0xfd;
+
+    if (isCompressed) {
+      if (!options?.decompress) {
+        return false; // Can't read compressed snapshot without decompressor
+      }
+      buffer = await options.decompress(buffer);
+    }
+
     const header = readSnapshotHeader(buffer);
     return header.valid && header.complete;
   }

@@ -11,7 +11,7 @@
  */
 
 import * as Y from 'yjs';
-import { SnapshotReader } from './snapshot-reader.js';
+import { SnapshotReader, type SnapshotReadOptions } from './snapshot-reader.js';
 import { LogReader } from './log-reader.js';
 import type { FileSystemAdapter } from './types.js';
 import type { Logger } from '../logging/types.js';
@@ -41,10 +41,16 @@ export interface LogValidationResult {
 export class CrashRecovery {
   private readonly fs: FileSystemAdapter;
   private readonly logger: Logger | undefined;
+  private readonly snapshotReadOptions: SnapshotReadOptions | undefined;
 
-  constructor(fs: FileSystemAdapter, logger?: Logger) {
+  constructor(
+    fs: FileSystemAdapter,
+    logger?: Logger,
+    decompress?: (data: Uint8Array) => Promise<Uint8Array>
+  ) {
     this.fs = fs;
     this.logger = logger;
+    this.snapshotReadOptions = decompress ? { decompress } : undefined;
   }
 
   /**
@@ -59,7 +65,11 @@ export class CrashRecovery {
     const files = await SnapshotReader.listSnapshotFiles(snapshotDir, this.fs);
 
     for (const file of files) {
-      const isComplete = await SnapshotReader.isComplete(file.path, this.fs);
+      const isComplete = await SnapshotReader.isComplete(
+        file.path,
+        this.fs,
+        this.snapshotReadOptions
+      );
       if (!isComplete) {
         await this.fs.deleteFile(file.path);
         deleted.push(file.path);
@@ -106,14 +116,22 @@ export class CrashRecovery {
     const deleted: string[] = [];
 
     // Find the best snapshot
-    const bestSnapshot = await SnapshotReader.findBestSnapshot(snapshotDir, this.fs);
+    const bestSnapshot = await SnapshotReader.findBestSnapshot(
+      snapshotDir,
+      this.fs,
+      this.snapshotReadOptions
+    );
     if (!bestSnapshot) {
       // No snapshot, can't safely delete logs
       return deleted;
     }
 
     // Read the snapshot to get its vector clock
-    const snapshot = await SnapshotReader.readSnapshot(bestSnapshot.path, this.fs);
+    const snapshot = await SnapshotReader.readSnapshot(
+      bestSnapshot.path,
+      this.fs,
+      this.snapshotReadOptions
+    );
 
     // Build map of instance -> oldest safe file
     const safeFiles = new Map<string, string>();
@@ -207,10 +225,18 @@ export class CrashRecovery {
     const vectorClock: VectorClock = {};
 
     // Try to load from best snapshot
-    const bestSnapshot = await SnapshotReader.findBestSnapshot(snapshotDir, this.fs);
+    const bestSnapshot = await SnapshotReader.findBestSnapshot(
+      snapshotDir,
+      this.fs,
+      this.snapshotReadOptions
+    );
 
     if (bestSnapshot) {
-      const snapshot = await SnapshotReader.readSnapshot(bestSnapshot.path, this.fs);
+      const snapshot = await SnapshotReader.readSnapshot(
+        bestSnapshot.path,
+        this.fs,
+        this.snapshotReadOptions
+      );
       Y.applyUpdate(doc, snapshot.documentState);
 
       // Build vector clock from snapshot

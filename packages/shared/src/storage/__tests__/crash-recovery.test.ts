@@ -366,5 +366,117 @@ describe('CrashRecovery', () => {
 
       expect(result).toBeNull();
     });
+
+    it('should recover document from compressed snapshot', async () => {
+      const fs = createMockFs();
+
+      // Create a doc with content
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'CompressedState');
+      const docState = Y.encodeStateAsUpdate(doc);
+
+      const vectorClock: VectorClockEntry[] = [
+        { instanceId: 'inst-a', sequence: 1, offset: 100, filename: 'inst-a_1000.crdtlog' },
+      ];
+      const snapshotData = createSnapshotFile(vectorClock, docState, true);
+
+      // Fake-compress it (prepend zstd magic)
+      const compressed = new Uint8Array(4 + snapshotData.length);
+      compressed.set([0x28, 0xb5, 0x2f, 0xfd], 0);
+      compressed.set(snapshotData, 4);
+
+      fs.directories.add('/snapshots');
+      fs.directories.add('/logs');
+      fs.files.set('/snapshots/prof.inst.1000.snapshot.zst', compressed);
+
+      const mockDecompress = async (data: Uint8Array): Promise<Uint8Array> => {
+        if (
+          data.length >= 4 &&
+          data[0] === 0x28 &&
+          data[1] === 0xb5 &&
+          data[2] === 0x2f &&
+          data[3] === 0xfd
+        ) {
+          return data.slice(4);
+        }
+        return data;
+      };
+
+      const recovery = new CrashRecovery(fs, undefined, mockDecompress);
+      const result = await recovery.recoverDocument('/snapshots', '/logs');
+
+      expect(result).not.toBeNull();
+      expect(String(result!.doc.getText('content'))).toBe('CompressedState');
+    });
+  });
+
+  describe('compressed snapshot handling', () => {
+    /** Prepend zstd magic bytes to simulate compression */
+    function fakeCompress(data: Uint8Array): Uint8Array {
+      const compressed = new Uint8Array(4 + data.length);
+      compressed.set([0x28, 0xb5, 0x2f, 0xfd], 0);
+      compressed.set(data, 4);
+      return compressed;
+    }
+
+    /** Mock decompress: strips fake zstd header */
+    const mockDecompress = async (data: Uint8Array): Promise<Uint8Array> => {
+      if (
+        data.length >= 4 &&
+        data[0] === 0x28 &&
+        data[1] === 0xb5 &&
+        data[2] === 0x2f &&
+        data[3] === 0xfd
+      ) {
+        return data.slice(4);
+      }
+      return data;
+    };
+
+    it('should not delete complete compressed snapshots during cleanup', async () => {
+      const fs = createMockFs();
+      const completeSnapshot = createSnapshotFile([], new Uint8Array([0x01]), true);
+      const incompleteSnapshot = createSnapshotFile([], new Uint8Array([0x01]), false);
+
+      fs.directories.add('/snapshots');
+      fs.files.set('/snapshots/prof.inst.1000.snapshot.zst', fakeCompress(completeSnapshot));
+      fs.files.set('/snapshots/prof.inst.2000.snapshot.zst', fakeCompress(incompleteSnapshot));
+
+      const recovery = new CrashRecovery(fs, undefined, mockDecompress);
+      const deleted = await recovery.cleanupIncompleteSnapshots('/snapshots');
+
+      expect(deleted).toHaveLength(1);
+      // Complete compressed snapshot should be kept
+      expect(fs.files.has('/snapshots/prof.inst.1000.snapshot.zst')).toBe(true);
+      // Incomplete compressed snapshot should be deleted
+      expect(fs.files.has('/snapshots/prof.inst.2000.snapshot.zst')).toBe(false);
+    });
+
+    it('should clean up old logs based on compressed snapshot vector clock', async () => {
+      const fs = createMockFs();
+
+      const vectorClock: VectorClockEntry[] = [
+        { instanceId: 'inst-a', sequence: 10, offset: 500, filename: 'inst-a_3000.crdtlog' },
+      ];
+      const snapshotData = createSnapshotFile(vectorClock, new Uint8Array([0x01]), true);
+
+      const logData = createLogFile([
+        { timestamp: 1000, sequence: 1, data: new Uint8Array([0x01]) },
+      ]);
+
+      fs.directories.add('/snapshots');
+      fs.directories.add('/logs');
+      fs.files.set('/snapshots/prof.inst.4000.snapshot.zst', fakeCompress(snapshotData));
+      fs.files.set('/logs/inst-a_1000.crdtlog', logData); // Older, should delete
+      fs.files.set('/logs/inst-a_3000.crdtlog', logData); // Referenced, keep
+      fs.files.set('/logs/inst-a_4000.crdtlog', logData); // Newer, keep
+
+      const recovery = new CrashRecovery(fs, undefined, mockDecompress);
+      const deleted = await recovery.cleanupOldLogs('/snapshots', '/logs');
+
+      expect(deleted).toContain('/logs/inst-a_1000.crdtlog');
+      expect(fs.files.has('/logs/inst-a_3000.crdtlog')).toBe(true);
+      expect(fs.files.has('/logs/inst-a_4000.crdtlog')).toBe(true);
+    });
   });
 });

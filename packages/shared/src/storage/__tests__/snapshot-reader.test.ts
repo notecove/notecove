@@ -254,6 +254,109 @@ describe('SnapshotReader', () => {
     });
   });
 
+  describe('compressed snapshot handling', () => {
+    /** Prepend zstd magic bytes to simulate compression */
+    function fakeCompress(data: Uint8Array): Uint8Array {
+      const compressed = new Uint8Array(4 + data.length);
+      compressed.set([0x28, 0xb5, 0x2f, 0xfd], 0);
+      compressed.set(data, 4);
+      return compressed;
+    }
+
+    /** Mock decompress: strips fake zstd header */
+    const mockDecompress = async (data: Uint8Array): Promise<Uint8Array> => {
+      if (
+        data.length >= 4 &&
+        data[0] === 0x28 &&
+        data[1] === 0xb5 &&
+        data[2] === 0x2f &&
+        data[3] === 0xfd
+      ) {
+        return data.slice(4);
+      }
+      return data;
+    };
+
+    describe('isComplete with compressed snapshots', () => {
+      it('should return false for compressed snapshot without decompress option', async () => {
+        const fs = createMockFs();
+        const snapshot = createSnapshotFile([], new Uint8Array([0x01]), true);
+        fs.files.set('/snapshots/prof.inst.1000.snapshot.zst', fakeCompress(snapshot));
+
+        const result = await SnapshotReader.isComplete(
+          '/snapshots/prof.inst.1000.snapshot.zst',
+          fs
+        );
+        expect(result).toBe(false);
+      });
+
+      it('should return true for compressed complete snapshot with decompress', async () => {
+        const fs = createMockFs();
+        const snapshot = createSnapshotFile([], new Uint8Array([0x01]), true);
+        fs.files.set('/snapshots/prof.inst.1000.snapshot.zst', fakeCompress(snapshot));
+
+        const result = await SnapshotReader.isComplete(
+          '/snapshots/prof.inst.1000.snapshot.zst',
+          fs,
+          { decompress: mockDecompress }
+        );
+        expect(result).toBe(true);
+      });
+
+      it('should return false for compressed incomplete snapshot with decompress', async () => {
+        const fs = createMockFs();
+        const snapshot = createSnapshotFile([], new Uint8Array([0x01]), false);
+        fs.files.set('/snapshots/prof.inst.1000.snapshot.zst', fakeCompress(snapshot));
+
+        const result = await SnapshotReader.isComplete(
+          '/snapshots/prof.inst.1000.snapshot.zst',
+          fs,
+          { decompress: mockDecompress }
+        );
+        expect(result).toBe(false);
+      });
+    });
+
+    describe('findBestSnapshot with compressed snapshots', () => {
+      it('should return null when only compressed snapshots and no decompress', async () => {
+        const fs = createMockFs();
+        const snapshot = createSnapshotFile([], new Uint8Array([0x01]), true);
+        fs.files.set('/snapshots/prof.inst.1000.snapshot.zst', fakeCompress(snapshot));
+
+        const result = await SnapshotReader.findBestSnapshot('/snapshots', fs);
+        expect(result).toBeNull();
+      });
+
+      it('should find compressed snapshot when decompress provided', async () => {
+        const fs = createMockFs();
+        const snapshot = createSnapshotFile([], new Uint8Array([0x01]), true);
+        fs.files.set('/snapshots/prof.inst.1000.snapshot.zst', fakeCompress(snapshot));
+
+        const result = await SnapshotReader.findBestSnapshot('/snapshots', fs, {
+          decompress: mockDecompress,
+        });
+        expect(result).not.toBeNull();
+        expect(result!.filename).toBe('prof.inst.1000.snapshot.zst');
+      });
+
+      it('should prefer newest complete among mixed compressed/uncompressed', async () => {
+        const fs = createMockFs();
+        const snapshot = createSnapshotFile([], new Uint8Array([0x01]), true);
+
+        // Older uncompressed at t=1000
+        fs.files.set('/snapshots/inst-a_1000.snapshot', snapshot);
+        // Newer compressed at t=2000
+        fs.files.set('/snapshots/prof.inst.2000.snapshot.zst', fakeCompress(snapshot));
+
+        const result = await SnapshotReader.findBestSnapshot('/snapshots', fs, {
+          decompress: mockDecompress,
+        });
+        expect(result).not.toBeNull();
+        expect(result!.timestamp).toBe(2000);
+      });
+    });
+  });
+
   describe('Phase 6: New filename format support', () => {
     it('should parse new format filenames with profileId', async () => {
       const fs = createMockFs();
