@@ -8,56 +8,14 @@ tags: [testing, future, catalog, property-testing, chaos, formal-verification]
 
 This document catalogs testing strategies that could be valuable for NoteCove but are not yet implemented. Each strategy includes rationale, implementation considerations, and potential value.
 
-## Property-Based Testing
+## Property-Based Testing — IMPLEMENTED
 
-### What It Is
-
-Generative testing that creates random inputs to find edge cases. Instead of writing specific test cases, you define properties that should always hold.
-
-### Libraries
-
-- **fast-check** (JavaScript/TypeScript) - Most popular, excellent TypeScript support
-- **SwiftCheck** (Swift) - Property-based testing for iOS
-
-### Potential Use Cases
-
-| Area             | Property Example                                                        |
-| ---------------- | ----------------------------------------------------------------------- |
-| CRDT operations  | Merge is commutative: `merge(A, B) === merge(B, A)`                     |
-| CRDT operations  | Merge is associative: `merge(merge(A, B), C) === merge(A, merge(B, C))` |
-| ID generation    | All generated IDs are valid base32, correct length                      |
-| Title extraction | Never returns empty string for non-empty documents                      |
-| Folder tree      | Parent-child relationships are consistent after any operation sequence  |
-
-### Example Implementation
-
-```typescript
-import fc from 'fast-check';
-
-describe('CRDT merge properties', () => {
-  it('merge is commutative', () => {
-    fc.assert(
-      fc.property(
-        fc.array(fc.tuple(fc.string(), fc.string())), // operations
-        fc.array(fc.tuple(fc.string(), fc.string())), // operations
-        (opsA, opsB) => {
-          const docA = createDoc(opsA);
-          const docB = createDoc(opsB);
-
-          const mergeAB = merge(docA, docB);
-          const mergeBA = merge(docB, docA);
-
-          return deepEqual(mergeAB.state, mergeBA.state);
-        }
-      )
-    );
-  });
-});
-```
-
-### Value: **High** for CRDT operations
-
-### Complexity: **Medium** - Requires defining good generators
+> **Status**: Implemented. See [property-testing.md](./property-testing.md) for full documentation.
+>
+> Covers: CRDT merge properties (commutativity, associativity, idempotency, order permutation),
+> vector clock monotonicity, activity log compaction, binary format round-trips.
+>
+> Remaining opportunities: ID generation, title extraction, folder tree invariants, SwiftCheck for iOS.
 
 ---
 
@@ -263,14 +221,14 @@ test('note:create matches contract', async () => {
 
 Based on value and complexity:
 
-| Priority | Strategy               | Rationale                                |
-| -------- | ---------------------- | ---------------------------------------- |
-| 1        | Visual Regression      | Low complexity, already in Playwright    |
-| 2        | Property-Based Testing | High value for CRDT correctness          |
-| 3        | Stress Testing         | Medium complexity, high production value |
-| 4        | Contract Testing       | Medium value, overlaps with TypeScript   |
-| 5        | Chaos Testing          | High value but high complexity           |
-| 6        | Formal Verification    | Very high value but very high barrier    |
+| Priority | Strategy                   | Rationale                                | Status          |
+| -------- | -------------------------- | ---------------------------------------- | --------------- |
+| ~~2~~    | ~~Property-Based Testing~~ | ~~High value for CRDT correctness~~      | **Implemented** |
+| 1        | Visual Regression          | Low complexity, already in Playwright    | Not started     |
+| 2        | Stress Testing             | Medium complexity, high production value | Not started     |
+| 3        | Contract Testing           | Medium value, overlaps with TypeScript   | Not started     |
+| 4        | Chaos Testing              | High value but high complexity           | Not started     |
+| 5        | Formal Verification        | Very high value but very high barrier    | Not started     |
 
 ## Next Steps
 
