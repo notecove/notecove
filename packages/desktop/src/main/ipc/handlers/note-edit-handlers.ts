@@ -566,7 +566,7 @@ function handleUpdateFolderListPosition(ctx: HandlerContext) {
     noteId: string,
     position: string | null
   ): Promise<void> => {
-    const { crdtManager, database } = ctx;
+    const { crdtManager, database, broadcastToAll } = ctx;
 
     const note = await database.getNote(noteId);
     if (!note) {
@@ -586,10 +586,11 @@ function handleUpdateFolderListPosition(ctx: HandlerContext) {
     }
 
     // Update database cache
-    await database.upsertNote({
-      ...note,
-      folderListPosition: position,
-    });
+    const updatedNote = { ...note, folderListPosition: position };
+    await database.upsertNote(updatedNote);
+
+    // Broadcast so other windows update their sort order
+    broadcastToAll('note:updated', updatedNote);
   };
 }
 

@@ -44,6 +44,17 @@ const NOTE_COLUMNS = [
   'NULL AS type_id',
   'NULL AS color',
   'NULL AS parent_task_id',
+  // Task-specific denormalized fields (NULL for notes)
+  'NULL AS state_name',
+  'NULL AS state_color',
+  '0 AS is_terminal',
+  'NULL AS type_name',
+  '0 AS child_count',
+  '0 AS uncompleted_blocker_count',
+  'NULL AS project_slug_prefix',
+  'NULL AS folder_list_position',
+  'NULL AS task_list_position',
+  'NULL AS task_position',
 ].join(', ');
 
 const TASK_COLUMNS = [
@@ -63,7 +74,30 @@ const TASK_COLUMNS = [
   't.type_id',
   't.color',
   't.parent_task_id',
+  // Task-specific denormalized fields via JOINs/subqueries
+  'ps.name AS state_name',
+  'ps.color AS state_color',
+  'ps.is_terminal',
+  'pt.name AS type_name',
+  '(SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) AS child_count',
+  `(SELECT COUNT(*) FROM task_relationships tr
+    JOIN tasks bt ON tr.related_task_id = bt.note_id
+    JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id
+    WHERE tr.task_id = t.note_id
+    AND tr.relationship_type = 'blocks'
+    AND bps.is_terminal = 0) AS uncompleted_blocker_count`,
+  'p.slug_prefix AS project_slug_prefix',
+  't.folder_list_position',
+  't.list_position AS task_list_position',
+  't.position AS task_position',
 ].join(', ');
+
+// JOINs required for task denormalized fields (state, type, project)
+const TASK_DENORM_JOINS = [
+  'INNER JOIN projects p ON t.project_id = p.id',
+  'INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id',
+  'LEFT JOIN project_types pt ON t.type_id = pt.id AND t.project_id = pt.project_id',
+].join(' ');
 
 /**
  * Build a complete query for a smart folder.
@@ -229,6 +263,8 @@ function buildTasksOnlyQuery(
       parts.push(filter.joins);
     }
   }
+  // Task denormalized field JOINs (state, type, project)
+  parts.push(TASK_DENORM_JOINS);
   if (sort.joins) {
     parts.push(sort.joins);
   }
@@ -316,6 +352,8 @@ function buildUnionQuery(
   if (!taskFilter.ftsRequired && taskFilter.joins) {
     tasksParts.push(taskFilter.joins);
   }
+  // Task denormalized field JOINs (state, type, project)
+  tasksParts.push(TASK_DENORM_JOINS);
   if (sort.joins) {
     tasksParts.push(sort.joins);
   }

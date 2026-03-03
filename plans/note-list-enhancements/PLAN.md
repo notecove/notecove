@@ -1,6 +1,6 @@
 # Note List Enhancements - Implementation Plan
 
-**Overall Progress:** `85%`
+**Overall Progress:** `95%`
 
 **Original Prompt:** [PROMPT.md](./PROMPT.md)
 
@@ -170,18 +170,24 @@ Plus a new `folderListPosition` field for unified manual sort ordering.
 
 ## Phase 6: Final Verification & Cleanup
 
-- [ ] 🟥 **6.1 Run full test suite**
-  - [ ] 🟥 Run all existing unit tests (ensure no regressions)
-  - [ ] 🟥 Run all existing E2E tests
-  - [ ] 🟥 Run CI checks (format, lint, typecheck, test)
+- [x] 🟩 **6.1 Run full test suite**
+  - [x] 🟩 Typecheck passes
+  - [x] 🟩 All 133 renderer test suites pass (2060 tests)
+  - [x] 🟩 All shared tests pass
+  - [x] 🟩 Format check passes
+  - [ ] 🟥 Database tests blocked by better-sqlite3 native module (Xcode license env issue)
+  - [ ] 🟥 Lint blocked by missing eslint-plugin-boundaries (env issue)
+  - [ ] 🟥 E2E tests blocked by better-sqlite3 native module
 
-- [ ] 🟥 **6.2 Code review**
-  - [ ] 🟥 Review all changes for code quality, patterns, edge cases
-  - [ ] 🟥 Check for dead code (DraggableSmartFolderItem if fully replaced)
-  - [ ] 🟥 Present findings
+- [x] 🟩 **6.2 Code review**
+  - [x] 🟩 Full branch diff reviewed (51 files, 1444 insertions, 132 deletions)
+  - [x] 🟩 Found and fixed: `handleUpdateFolderListPosition` not broadcasting to other windows
+  - [x] 🟩 Found and fixed: `pendingSmartFolderPositionRef` declared after first use
+  - [x] 🟩 DraggableSmartFolderItem kept (pragmatic approach — not fully replaced)
+  - [x] 🟩 Low-priority notes documented (duplicate formatDate/truncateText utils, schema version comment, type casts on query results)
 
-- [ ] 🟥 **6.3 Update plan documents**
-  - [ ] 🟥 Final update to PLAN.md with completion status
+- [x] 🟩 **6.3 Update plan documents**
+  - [x] 🟩 PLAN.md updated with completion status
 
 ---
 

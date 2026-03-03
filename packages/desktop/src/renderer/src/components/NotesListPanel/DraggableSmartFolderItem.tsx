@@ -29,9 +29,28 @@ export interface SmartFolderItemData {
   sdId: string;
   folderId: string | null;
   contentPreview: string;
+  created: number;
   modified: number;
   pinned: boolean;
+  deleted: boolean;
   listPosition: string | null;
+  // Task-specific fields (only populated when itemType === 'task')
+  projectId?: string;
+  stateId?: string;
+  stateName?: string;
+  stateColor?: string;
+  isTerminal?: boolean;
+  priority?: 1 | 2 | 3 | 4 | 5;
+  typeName?: string | null;
+  color?: string | null;
+  childCount?: number;
+  hasUncompletedBlockers?: boolean;
+  projectSlugPrefix?: string;
+  folderListPosition?: string | null;
+  taskListPosition?: string | null;
+  taskPosition?: string | null;
+  parentTaskId?: string | null;
+  typeId?: string | null;
 }
 
 interface DragItem {

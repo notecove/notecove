@@ -24,8 +24,10 @@ const baseItem: SmartFolderItemData = {
   sdId: 'sd-1',
   folderId: 'folder-1',
   contentPreview: 'Some preview text',
+  created: Date.now(),
   modified: Date.now(),
   pinned: false,
+  deleted: false,
   listPosition: 'a0',
 };
 

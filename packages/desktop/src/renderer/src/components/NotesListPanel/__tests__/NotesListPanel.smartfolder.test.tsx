@@ -228,6 +228,10 @@ Object.defineProperty(window, 'electronAPI', {
   writable: true,
 });
 
+// Valid UUIDs for tests (TaskCard requires valid UUID format for slug formatting)
+const TASK_UUID_1 = '00000000-0000-4000-8000-000000000001';
+const NOTE_UUID_1 = '00000000-0000-4000-8000-000000000011';
+
 const defaultProps = {
   selectedNoteId: null as string | null,
   onNoteSelect: jest.fn(),
@@ -249,8 +253,8 @@ describe('NotesListPanel - Smart Folder Mode', () => {
   it('shows item count in header using NotesListPanelHeader', () => {
     mockUseSmartFolderResults.mockReturnValue({
       items: [
-        { item_type: 'note', id: 'n-1', title: 'Note 1', sd_id: 'sd-1' },
-        { item_type: 'task', id: 't-1', title: 'Task 1', sd_id: 'sd-1' },
+        { item_type: 'note', id: NOTE_UUID_1, title: 'Note 1', sd_id: 'sd-1' },
+        { item_type: 'task', id: TASK_UUID_1, title: 'Task 1', sd_id: 'sd-1', project_id: 'p-1', state_id: 's-1', state_name: 'Open', state_color: '#00ff00', priority: 3, project_slug_prefix: 'TST' },
       ],
       smartFolder: {
         id: 'sf-1',

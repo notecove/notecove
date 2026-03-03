@@ -44,8 +44,8 @@ import {
   DEFAULT_TAG_FILTERS,
 } from './NotesListPanelUtils';
 import { useSmartFolderResults } from '../../hooks/useSmartFolderResults';
-import { DraggableSmartFolderItem, type SmartFolderItemData } from './DraggableSmartFolderItem';
-import type { SortConfig } from '@notecove/shared';
+import { type SmartFolderItemData } from './DraggableSmartFolderItem';
+import type { TaskColor } from '@notecove/shared';
 import { generateKeyBetween } from 'fractional-indexing';
 import { NotesListPanelHeader } from './NotesListPanelHeader';
 import {
@@ -110,136 +110,50 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     loading: smartFolderLoading,
   } = useSmartFolderResults(smartFolderIdForHook);
 
-  // Detect manual sort mode from smart folder metadata
-  const isManualSort = useMemo(() => {
-    if (!smartFolderMetadata?.sortJson) return false;
-    try {
-      const sortConfig = JSON.parse(smartFolderMetadata.sortJson) as SortConfig;
-      return sortConfig.field === 'manual';
-    } catch {
-      return false;
-    }
-  }, [smartFolderMetadata?.sortJson]);
-
-  // Local state for optimistic reorder of smart folder items
-  const [reorderedItems, setReorderedItems] = useState<SmartFolderItemData[] | null>(null);
-  const reorderInProgressRef = useRef(false);
-  const reorderedItemsRef = useRef(reorderedItems);
-  reorderedItemsRef.current = reorderedItems;
+  // Note: Smart folder drag-reorder is not currently supported because
+  // DraggableNoteItem and DraggableTaskCard have separate DnD types and
+  // can't be intermixed for cross-type reordering.
 
   // Convert raw smart folder items to SmartFolderItemData
   const smartFolderItemData: SmartFolderItemData[] = useMemo(() => {
-    return smartFolderItems.map((item) => ({
-      id: item.id,
-      itemType: (item.item_type as 'note' | 'task') || 'note',
-      title: item.title || 'Untitled',
-      sdId: item.sd_id || '',
-      folderId: (item['folder_id'] as string) || null,
-      contentPreview: (item['content_preview'] as string) || '',
-      modified: (item['modified'] as number) || 0,
-      pinned: !!(item['pinned'] as boolean | number),
-      listPosition: (item['list_position'] as string) || null,
-    }));
+    return smartFolderItems.map((item) => {
+      const itemType = (item.item_type as 'note' | 'task') || 'note';
+      const base: SmartFolderItemData = {
+        id: item.id,
+        itemType,
+        title: item.title || 'Untitled',
+        sdId: item.sd_id || '',
+        folderId: (item['folder_id'] as string) || null,
+        contentPreview: (item['content_preview'] as string) || '',
+        created: (item['created'] as number) || 0,
+        modified: (item['modified'] as number) || 0,
+        pinned: !!(item['pinned'] as boolean | number),
+        deleted: false,
+        listPosition: (item['list_position'] as string) || null,
+      };
+      // Add task-specific fields when available
+      if (itemType === 'task') {
+        base.projectId = (item['project_id'] as string) || '';
+        base.stateId = (item['state_id'] as string) || '';
+        base.stateName = (item['state_name'] as string) || '';
+        base.stateColor = (item['state_color'] as string) || '#999';
+        base.isTerminal = !!(item['is_terminal'] as boolean | number);
+        base.priority = ((item['priority'] as number) || 3) as 1 | 2 | 3 | 4 | 5;
+        base.typeName = (item['type_name'] as string) || null;
+        base.color = (item['color'] as string) || null;
+        base.childCount = (item['child_count'] as number) || 0;
+        base.hasUncompletedBlockers = !!((item['uncompleted_blocker_count'] as number) || 0);
+        base.projectSlugPrefix = (item['project_slug_prefix'] as string) || '';
+        base.folderListPosition = (item['folder_list_position'] as string) || null;
+        base.taskListPosition = (item['task_list_position'] as string) || null;
+        base.taskPosition = (item['task_position'] as string) || null;
+        base.parentTaskId = (item['parent_task_id'] as string) || null;
+        base.typeId = (item['type_id'] as string) || null;
+      }
+      return base;
+    });
   }, [smartFolderItems]);
 
-  const smartFolderItemDataRef = useRef(smartFolderItemData);
-  smartFolderItemDataRef.current = smartFolderItemData;
-
-  // Reset reordered items when the underlying data changes. If a reorder is
-  // in progress, wait until the refreshed data includes our persisted position
-  // before clearing the optimistic state.
-  useEffect(() => {
-    if (pendingSmartFolderPositionRef.current) {
-      const { itemId, position } = pendingSmartFolderPositionRef.current;
-      const item = smartFolderItemData.find((i) => i.id === itemId);
-      if (item?.listPosition === position) {
-        // Data refresh includes our update — safe to reset
-        pendingSmartFolderPositionRef.current = null;
-        reorderInProgressRef.current = false;
-        setReorderedItems(null);
-      }
-      // else: still waiting for refresh, keep optimistic state
-    } else if (!reorderInProgressRef.current) {
-      setReorderedItems(null);
-    }
-  }, [smartFolderItemData]);
-
-  // Hard reset on folder change
-  useEffect(() => {
-    setReorderedItems(null);
-    reorderInProgressRef.current = false;
-    pendingSmartFolderPositionRef.current = null;
-  }, [selectedFolderId]);
-
-  // Pending position for smart folder — used to safely reset reorderInProgressRef
-  // once the data refresh includes our persisted position.
-  const pendingSmartFolderPositionRef = useRef<{ itemId: string; position: string } | null>(null);
-
-  // Handle reorder hover (visual only — no IPC persist).
-  // Uses ID-based lookup instead of index mutation.
-  const handleSmartFolderReorder = useCallback(
-    (dragId: string, hoverId: string) => {
-      const items = [...(reorderedItemsRef.current ?? smartFolderItemDataRef.current)];
-      const dragIdx = items.findIndex((i) => i.id === dragId);
-      if (dragIdx === -1) return;
-      const [dragged] = items.splice(dragIdx, 1);
-      if (!dragged) return;
-      const hoverIdx = items.findIndex((i) => i.id === hoverId);
-      if (hoverIdx === -1) return;
-      items.splice(hoverIdx, 0, dragged);
-      setReorderedItems(items);
-      reorderInProgressRef.current = true;
-    },
-    [] // Stable — reads from refs
-  );
-
-  // Handle reorder drop (persist the final position via IPC).
-  // Looks up item position from current optimistic state.
-  const handleSmartFolderReorderEnd = useCallback(
-    (itemId: string) => {
-      // No reorder happened (item dropped in place) — nothing to persist
-      if (!reorderInProgressRef.current) return;
-
-      const items = reorderedItemsRef.current ?? smartFolderItemDataRef.current;
-      const idx = items.findIndex((i) => i.id === itemId);
-      if (idx === -1) {
-        reorderInProgressRef.current = false;
-        return;
-      }
-
-      const before = idx > 0 ? (items[idx - 1]?.listPosition ?? null) : null;
-      const after = idx < items.length - 1 ? (items[idx + 1]?.listPosition ?? null) : null;
-
-      // Guard: generateKeyBetween throws if before >= after (e.g. duplicate positions)
-      let newPosition: string;
-      try {
-        newPosition = generateKeyBetween(before, after);
-      } catch {
-        // Fallback: generate after the last known position
-        newPosition = generateKeyBetween(before, null);
-      }
-
-      const targetItem = items[idx]!;
-      if (smartFolderIdForHook && targetItem.sdId) {
-        pendingSmartFolderPositionRef.current = { itemId, position: newPosition };
-        void window.electronAPI.smartFolder
-          .updatePosition(
-            smartFolderIdForHook,
-            targetItem.sdId,
-            targetItem.id,
-            targetItem.itemType,
-            newPosition
-          )
-          .catch(() => {
-            pendingSmartFolderPositionRef.current = null;
-            reorderInProgressRef.current = false;
-          });
-      } else {
-        reorderInProgressRef.current = false;
-      }
-    },
-    [smartFolderIdForHook]
-  );
 
   // Build tag filter for task hooks from tagFilters Record
   const taskTagFilter = useMemo(() => {
@@ -312,7 +226,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
   // Apply viewFilter, dateFilter, searchQuery, and sortOption to smart folder items
   const displayedSmartFolderItems = useMemo(() => {
-    let items = reorderedItems ?? smartFolderItemData;
+    let items = [...smartFolderItemData];
 
     // Apply view filter
     if (viewFilter === 'notes') {
@@ -344,35 +258,33 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       );
     }
 
-    // Apply sort (unless reorder is in progress — preserve drag order)
-    if (!reorderInProgressRef.current) {
-      items = [...items].sort((a, b) => {
-        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        switch (sortOption) {
-          case 'modified-desc':
-            return b.modified - a.modified;
-          case 'modified-asc':
-            return a.modified - b.modified;
-          case 'title-asc':
-            return (a.title || '').localeCompare(b.title || '');
-          case 'title-desc':
-            return (b.title || '').localeCompare(a.title || '');
-          case 'manual': {
-            const aPos = a.listPosition;
-            const bPos = b.listPosition;
-            if (aPos && bPos) return aPos.localeCompare(bPos);
-            if (aPos && !bPos) return -1;
-            if (!aPos && bPos) return 1;
-            return b.modified - a.modified;
-          }
-          default:
-            return b.modified - a.modified;
+    // Apply sort
+    items.sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      switch (sortOption) {
+        case 'modified-desc':
+          return b.modified - a.modified;
+        case 'modified-asc':
+          return a.modified - b.modified;
+        case 'title-asc':
+          return (a.title || '').localeCompare(b.title || '');
+        case 'title-desc':
+          return (b.title || '').localeCompare(a.title || '');
+        case 'manual': {
+          const aPos = a.listPosition;
+          const bPos = b.listPosition;
+          if (aPos && bPos) return aPos.localeCompare(bPos);
+          if (aPos && !bPos) return -1;
+          if (!aPos && bPos) return 1;
+          return b.modified - a.modified;
         }
-      });
-    }
+        default:
+          return b.modified - a.modified;
+      }
+    });
 
     return items;
-  }, [reorderedItems, smartFolderItemData, viewFilter, dateFilter, searchQuery, sortOption]);
+  }, [smartFolderItemData, viewFilter, dateFilter, searchQuery, sortOption]);
 
   // Folder-view manual sort: detect manual mode from sortOption
   const isFolderManualSort = !isSmartFolderView && sortOption === 'manual';
@@ -1112,36 +1024,74 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
               </Typography>
             </Box>
           ) : (
-            <List disablePadding>
-              {displayedSmartFolderItems.map((item) => (
-                <DraggableSmartFolderItem
-                  key={`${item.itemType}-${item.id}`}
-                  item={item}
-                  isManualSort={isManualSort}
-                  isSelected={
-                    (item.itemType === 'note' && selectedNoteId === item.id) ||
-                    (item.itemType === 'task' && selectedTaskId === item.id)
-                  }
-                  onClick={() => {
-                    if (item.itemType === 'note') {
-                      onNoteSelect(item.id);
-                    } else if (onTaskSelect) {
-                      onTaskSelect(item.id);
-                    }
-                  }}
-                  onContextMenu={(e) => {
-                    if (item.itemType === 'note') {
-                      handleContextMenu(e, item.id);
-                    } else {
-                      handleTaskContextMenu(e, item.id);
-                    }
-                  }}
-                  onReorder={handleSmartFolderReorder}
-                  onReorderEnd={handleSmartFolderReorderEnd}
-                  folderPath={getNoteFolderPath(item.folderId, item.sdId)}
-                />
-              ))}
-            </List>
+            <>
+              {displayedSmartFolderItems.map((item, sfIdx) =>
+                item.itemType === 'note' ? (
+                  <List key={`note-${item.id}`} disablePadding>
+                    <DraggableNoteItem
+                      note={{
+                        id: item.id,
+                        title: item.title,
+                        sdId: item.sdId,
+                        folderId: item.folderId,
+                        created: item.created,
+                        modified: item.modified,
+                        deleted: item.deleted,
+                        pinned: item.pinned,
+                        contentPreview: item.contentPreview,
+                        contentText: '',
+                      }}
+                      isMultiSelected={selectedNoteIds.has(item.id)}
+                      isSingleSelected={selectedNoteId === item.id}
+                      selectedNoteIds={selectedNoteIds}
+                      onClick={(event) => {
+                        handleNoteClick(item.id, sfIdx, event);
+                      }}
+                      onContextMenu={(e) => {
+                        handleContextMenu(e, item.id);
+                      }}
+                      truncatePreview={truncatePreview}
+                      formatDate={formatDate}
+                      folderPath={getNoteFolderPath(item.folderId, item.sdId)}
+                    />
+                  </List>
+                ) : (
+                  <Box key={`task-${item.id}`} sx={{ px: 1, py: 0.5 }}>
+                    <DraggableTaskCard
+                      task={{
+                        id: item.id,
+                        title: item.title,
+                        sdId: item.sdId,
+                        folderId: item.folderId,
+                        projectSlugPrefix: item.projectSlugPrefix || '',
+                        stateName: item.stateName || '',
+                        stateColor: item.stateColor || '#999',
+                        priority: item.priority || 3,
+                        typeName: item.typeName ?? null,
+                        color: (item.color as TaskColor) ?? null,
+                        hasUncompletedBlockers: item.hasUncompletedBlockers || false,
+                        childCount: item.childCount || 0,
+                        modified: item.modified,
+                        isTerminal: item.isTerminal || false,
+                        pinned: item.pinned,
+                        folderPath: getNoteFolderPath(item.folderId, item.sdId),
+                      }}
+                      selected={selectedTaskId === item.id}
+                      isMultiSelected={selectedTaskIds.has(item.id)}
+                      selectedTaskIds={selectedTaskIds}
+                      onClick={(event) => {
+                        if (onTaskSelect) {
+                          rawHandleTaskMultiClick(item.id, sfIdx, event);
+                        }
+                      }}
+                      onContextMenu={(e) => {
+                        handleTaskContextMenu(e, item.id);
+                      }}
+                    />
+                  </Box>
+                )
+              )}
+            </>
           )
         ) : (loading || tasksLoading) &&
           filteredNotes.length === 0 &&
