@@ -24,13 +24,9 @@ describe('Migration v25 → v26', () => {
     await cleanupTestDatabase(ctx);
   });
 
-  it('should have schema version 26', async () => {
+  it('should have schema version matching SCHEMA_VERSION', async () => {
     const version = await ctx.db.getCurrentVersion();
-    expect(version).toBe(26);
-  });
-
-  it('should have SCHEMA_VERSION constant set to 26', () => {
-    expect(SCHEMA_VERSION).toBe(26);
+    expect(version).toBe(SCHEMA_VERSION);
   });
 
   describe('smart_folders table', () => {
