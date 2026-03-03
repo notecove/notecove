@@ -254,7 +254,18 @@ describe('NotesListPanel - Smart Folder Mode', () => {
     mockUseSmartFolderResults.mockReturnValue({
       items: [
         { item_type: 'note', id: NOTE_UUID_1, title: 'Note 1', sd_id: 'sd-1' },
-        { item_type: 'task', id: TASK_UUID_1, title: 'Task 1', sd_id: 'sd-1', project_id: 'p-1', state_id: 's-1', state_name: 'Open', state_color: '#00ff00', priority: 3, project_slug_prefix: 'TST' },
+        {
+          item_type: 'task',
+          id: TASK_UUID_1,
+          title: 'Task 1',
+          sd_id: 'sd-1',
+          project_id: 'p-1',
+          state_id: 's-1',
+          state_name: 'Open',
+          state_color: '#00ff00',
+          priority: 3,
+          project_slug_prefix: 'TST',
+        },
       ],
       smartFolder: {
         id: 'sf-1',

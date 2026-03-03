@@ -350,7 +350,9 @@ describe('ProjectsSection', () => {
       fireEvent.click(screen.getByText('Delete'));
 
       await waitFor(() => {
-        expect(screen.getByText(/Are you sure you want to delete "My Project"/)).toBeInTheDocument();
+        expect(
+          screen.getByText(/Are you sure you want to delete "My Project"/)
+        ).toBeInTheDocument();
       });
     });
 
@@ -411,9 +413,7 @@ describe('ProjectsSection', () => {
 
     it('calls restore API when Restore is clicked', async () => {
       mockUseProjects.mockReturnValue({
-        projects: [
-          createMockProject({ id: 'proj-2', name: 'Deleted One', deleted: true }),
-        ],
+        projects: [createMockProject({ id: 'proj-2', name: 'Deleted One', deleted: true })],
         loading: false,
         error: null,
       });
@@ -442,9 +442,7 @@ describe('ProjectsSection', () => {
 
     it('shows purge confirmation dialog', async () => {
       mockUseProjects.mockReturnValue({
-        projects: [
-          createMockProject({ id: 'proj-2', name: 'Deleted One', deleted: true }),
-        ],
+        projects: [createMockProject({ id: 'proj-2', name: 'Deleted One', deleted: true })],
         loading: false,
         error: null,
       });

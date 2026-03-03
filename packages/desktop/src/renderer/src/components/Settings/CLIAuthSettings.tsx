@@ -96,7 +96,10 @@ function formatStorageScope(storage: StorageAccess): React.ReactNode {
           )}
           {storage.folderAccess && (
             <Typography variant="caption" color="text.secondary" display="block">
-              Folders: {storage.folderAccess.mode === 'all' ? 'All' : `${storage.folderAccess.allowedFolderIds.length} folder(s)`}
+              Folders:{' '}
+              {storage.folderAccess.mode === 'all'
+                ? 'All'
+                : `${storage.folderAccess.allowedFolderIds.length} folder(s)`}
               {storage.folderAccess.inheritSubfolders && ' (+ subfolders)'}
             </Typography>
           )}
@@ -230,15 +233,8 @@ export function CLIAuthSettings(): React.ReactElement {
         </Typography>
       ) : (
         <>
-          <Box
-            display="flex"
-            alignItems="center"
-            justifyContent="space-between"
-            mb={2}
-          >
-            <Typography variant="subtitle1">
-              Active Keys ({authorizations.length})
-            </Typography>
+          <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
+            <Typography variant="subtitle1">Active Keys ({authorizations.length})</Typography>
             <Button
               variant="outlined"
               size="small"
@@ -250,16 +246,8 @@ export function CLIAuthSettings(): React.ReactElement {
           </Box>
 
           {authorizations.map((auth) => (
-            <Paper
-              key={auth.cwd}
-              variant="outlined"
-              sx={{ p: 2, mb: 2 }}
-            >
-              <Box
-                display="flex"
-                justifyContent="space-between"
-                alignItems="flex-start"
-              >
+            <Paper key={auth.cwd} variant="outlined" sx={{ p: 2, mb: 2 }}>
+              <Box display="flex" justifyContent="space-between" alignItems="flex-start">
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography
                     variant="body1"
@@ -272,7 +260,12 @@ export function CLIAuthSettings(): React.ReactElement {
                   >
                     {auth.cwd}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    display="block"
+                    sx={{ mb: 1 }}
+                  >
                     Created {formatDate(auth.createdAt)}
                   </Typography>
 
@@ -303,21 +296,20 @@ export function CLIAuthSettings(): React.ReactElement {
       )}
 
       {/* Revoke Single Confirmation Dialog */}
-      <Dialog
-        open={revokeTarget !== null}
-        onClose={() => setRevokeTarget(null)}
-      >
+      <Dialog open={revokeTarget !== null} onClose={() => setRevokeTarget(null)}>
         <DialogTitle>Revoke CLI Authorization</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Are you sure you want to revoke the CLI key for{' '}
-            <strong>{revokeTarget}</strong>? The CLI at this directory will lose access.
+            Are you sure you want to revoke the CLI key for <strong>{revokeTarget}</strong>? The CLI
+            at this directory will lose access.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setRevokeTarget(null)}>Cancel</Button>
           <Button
-            onClick={() => { if (revokeTarget) void handleRevoke(revokeTarget); }}
+            onClick={() => {
+              if (revokeTarget) void handleRevoke(revokeTarget);
+            }}
             color="error"
             variant="contained"
           >
@@ -327,10 +319,7 @@ export function CLIAuthSettings(): React.ReactElement {
       </Dialog>
 
       {/* Revoke All Confirmation Dialog */}
-      <Dialog
-        open={revokeAllOpen}
-        onClose={() => setRevokeAllOpen(false)}
-      >
+      <Dialog open={revokeAllOpen} onClose={() => setRevokeAllOpen(false)}>
         <DialogTitle>Revoke All CLI Authorizations</DialogTitle>
         <DialogContent>
           <DialogContentText>
@@ -340,11 +329,7 @@ export function CLIAuthSettings(): React.ReactElement {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setRevokeAllOpen(false)}>Cancel</Button>
-          <Button
-            onClick={() => void handleRevokeAll()}
-            color="error"
-            variant="contained"
-          >
+          <Button onClick={() => void handleRevokeAll()} color="error" variant="contained">
             Revoke All
           </Button>
         </DialogActions>

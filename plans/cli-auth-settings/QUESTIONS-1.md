@@ -49,11 +49,10 @@ We should probably have similar docs and screenshots for all of the settings tab
 This is primarily a **UI feature** with no CRDT, sync, or storage format changes.
 
 **Applicable strategies:**
+
 - **Unit tests** (Jest + React Testing Library): Test the new `CLIAuthSettings` component — renders list, handles empty state, calls revoke API, shows scope summaries
 - **SettingsDialog test update**: Verify the new tab appears in the settings dialog
 
 **No manual verification needed** — the IPC APIs already exist and are tested. The UI just needs to call them correctly.
 
-
 Also, while we're at this, I'm thinking that project configuration should be done the way smart folder configuration is. That is: the smart folders heading has a count and a + button to create a new one. Projects should work the same. Similarly with the three dots item in the smart folder item itself opening up the configuration for that smart folder -- a project should have a three dots item in its row under the Projects section in the left nav to open configuration. With this, we'd remove the projects configuration from the settings panel.
-

@@ -100,9 +100,7 @@ describe('CLIAuthSettings', () => {
       render(<CLIAuthSettings />);
 
       await waitFor(() => {
-        expect(
-          screen.getByText(/No CLI authorization keys have been issued/)
-        ).toBeInTheDocument();
+        expect(screen.getByText(/No CLI authorization keys have been issued/)).toBeInTheDocument();
       });
     });
   });

@@ -154,7 +154,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     });
   }, [smartFolderItems]);
 
-
   // Build tag filter for task hooks from tagFilters Record
   const taskTagFilter = useMemo(() => {
     if (Object.keys(tagFilters).length === 0) return undefined;

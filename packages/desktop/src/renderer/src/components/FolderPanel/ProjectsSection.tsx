@@ -280,7 +280,13 @@ export const ProjectsSection: React.FC = () => {
                         {project.name}
                       </Typography>
                       {project.deleted && (
-                        <Chip label="Deleted" size="small" color="error" variant="outlined" sx={{ height: 18, '& .MuiChip-label': { px: 0.5, fontSize: '0.65rem' } }} />
+                        <Chip
+                          label="Deleted"
+                          size="small"
+                          color="error"
+                          variant="outlined"
+                          sx={{ height: 18, '& .MuiChip-label': { px: 0.5, fontSize: '0.65rem' } }}
+                        />
                       )}
                     </Box>
                   }
@@ -305,26 +311,29 @@ export const ProjectsSection: React.FC = () => {
       </Collapse>
 
       {/* Per-item context menu */}
-      <Menu
-        anchorEl={itemMenuAnchor}
-        open={Boolean(itemMenuAnchor)}
-        onClose={handleItemMenuClose}
-      >
-        {itemMenuProject && !itemMenuProject.deleted && [
-          <MenuItem key="edit" onClick={handleEdit}>Edit</MenuItem>,
-          <MenuItem key="delete" onClick={handleDeleteClick}>Delete</MenuItem>,
-        ]}
-        {itemMenuProject && itemMenuProject.deleted && [
-          <MenuItem key="restore" onClick={() => void handleRestore()}>Restore</MenuItem>,
-          <MenuItem key="purge" onClick={handlePurgeClick}>Purge Forever</MenuItem>,
-        ]}
+      <Menu anchorEl={itemMenuAnchor} open={Boolean(itemMenuAnchor)} onClose={handleItemMenuClose}>
+        {itemMenuProject &&
+          !itemMenuProject.deleted && [
+            <MenuItem key="edit" onClick={handleEdit}>
+              Edit
+            </MenuItem>,
+            <MenuItem key="delete" onClick={handleDeleteClick}>
+              Delete
+            </MenuItem>,
+          ]}
+        {itemMenuProject &&
+          itemMenuProject.deleted && [
+            <MenuItem key="restore" onClick={() => void handleRestore()}>
+              Restore
+            </MenuItem>,
+            <MenuItem key="purge" onClick={handlePurgeClick}>
+              Purge Forever
+            </MenuItem>,
+          ]}
       </Menu>
 
       {/* Create Project Dialog */}
-      <CreateProjectDialog
-        open={createDialogOpen}
-        onClose={() => setCreateDialogOpen(false)}
-      />
+      <CreateProjectDialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)} />
 
       {/* Edit Project Dialog */}
       <ProjectSettingsDialog
@@ -334,10 +343,7 @@ export const ProjectsSection: React.FC = () => {
       />
 
       {/* Delete Confirmation Dialog */}
-      <Dialog
-        open={deleteConfirm !== null}
-        onClose={() => setDeleteConfirm(null)}
-      >
+      <Dialog open={deleteConfirm !== null} onClose={() => setDeleteConfirm(null)}>
         <DialogTitle>Delete Project</DialogTitle>
         <DialogContent>
           <DialogContentText>
@@ -347,21 +353,14 @@ export const ProjectsSection: React.FC = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDeleteConfirm(null)}>Cancel</Button>
-          <Button
-            onClick={() => void handleDeleteConfirm()}
-            color="error"
-            variant="contained"
-          >
+          <Button onClick={() => void handleDeleteConfirm()} color="error" variant="contained">
             Delete
           </Button>
         </DialogActions>
       </Dialog>
 
       {/* Purge Confirmation Dialog */}
-      <Dialog
-        open={purgeConfirm !== null}
-        onClose={() => setPurgeConfirm(null)}
-      >
+      <Dialog open={purgeConfirm !== null} onClose={() => setPurgeConfirm(null)}>
         <DialogTitle>Permanently Delete Project</DialogTitle>
         <DialogContent>
           <DialogContentText>
@@ -371,11 +370,7 @@ export const ProjectsSection: React.FC = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setPurgeConfirm(null)}>Cancel</Button>
-          <Button
-            onClick={() => void handlePurgeConfirm()}
-            color="error"
-            variant="contained"
-          >
+          <Button onClick={() => void handlePurgeConfirm()} color="error" variant="contained">
             Purge Forever
           </Button>
         </DialogActions>

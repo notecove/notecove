@@ -347,9 +347,9 @@ test.describe('Projects Section - Deleted Project Menu', () => {
     await page.waitForTimeout(300);
 
     // Confirmation dialog should appear
-    await expect(
-      page.getByRole('heading', { name: 'Permanently Delete Project' })
-    ).toBeVisible({ timeout: 3000 });
+    await expect(page.getByRole('heading', { name: 'Permanently Delete Project' })).toBeVisible({
+      timeout: 3000,
+    });
 
     // Confirm purge
     const confirmDialog = page.locator('[role="dialog"]', {

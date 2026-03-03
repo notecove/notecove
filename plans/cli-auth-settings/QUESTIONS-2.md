@@ -3,6 +3,7 @@
 ## Context
 
 You want to move project management from the Settings dialog into the left nav, matching the smart folder pattern:
+
 - **Smart Folders heading**: count badge + `+` button to create
 - **Smart Folder items**: three-dot menu → Edit / Duplicate / Delete
 - **Projects heading currently**: count badge, **no** `+` button, **no** three-dot menu on items
