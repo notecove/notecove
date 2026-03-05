@@ -44,6 +44,7 @@ rsync -avz --delete \
     --exclude='.DS_Store' \
     --exclude='*.log' \
     --exclude='signups.db' \
+    --exclude='/updates/' \
     dist/ \
     "$DREAMHOST_USER@$DREAMHOST_HOST:$DREAMHOST_PATH/"
 
