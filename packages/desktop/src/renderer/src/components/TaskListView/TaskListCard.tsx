@@ -9,6 +9,7 @@ import React from 'react';
 import { Box, Card, CardContent, Typography, Chip, IconButton } from '@mui/material';
 import { ArrowUpward, ArrowDownward, PushPin as PushPinIcon } from '@mui/icons-material';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
+import { EmojiText } from '../EmojiText/EmojiText';
 import type { TaskCache, StateConfig } from '../../types/electron';
 
 interface TaskListCardProps {
@@ -101,7 +102,7 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
                 whiteSpace: 'nowrap',
               }}
             >
-              {title}
+              <EmojiText text={title} />
             </Typography>
           </Box>
 

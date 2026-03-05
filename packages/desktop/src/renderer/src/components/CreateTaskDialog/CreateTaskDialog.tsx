@@ -5,14 +5,13 @@
  * Phase 3.6: Create task flow.
  */
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import {
   Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
   Button,
-  TextField,
   FormControl,
   InputLabel,
   Select,
@@ -22,6 +21,7 @@ import {
   CircularProgress,
   type SelectChangeEvent,
 } from '@mui/material';
+import { EmojiTextField } from '../EmojiTextField/EmojiTextField';
 import { useProjects, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
 import type { TaskCache, ProjectCache, TypeConfig } from '../../types/electron';
 import type { TaskPriority } from '@notecove/shared';
@@ -67,9 +67,6 @@ export function CreateTaskDialog({
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Ref for the title input to manage focus
-  const titleInputRef = useRef<HTMLInputElement>(null);
-
   // Fetch projects
   const { projects, loading: projectsLoading } = useProjects();
 
@@ -110,18 +107,6 @@ export function CreateTaskDialog({
       setError(null);
     }
   }, [open, defaultFolderId, defaultProjectId]);
-
-  // Focus the title input when dialog opens
-  useEffect(() => {
-    if (open) {
-      // Use setTimeout to ensure focus happens after dialog animation
-      const timeoutId = setTimeout(() => {
-        titleInputRef.current?.focus();
-      }, 100);
-      return () => clearTimeout(timeoutId);
-    }
-    return undefined;
-  }, [open]);
 
   const handleCreate = useCallback(async () => {
     if (!title.trim() || !projectId) return;
@@ -174,14 +159,12 @@ export function CreateTaskDialog({
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
           {/* Title Field */}
-          <TextField
+          <EmojiTextField
             label="Title"
             value={title}
-            onChange={(e) => {
-              setTitle(e.target.value);
-            }}
+            onChange={setTitle}
             onKeyDown={handleKeyDown}
-            inputRef={titleInputRef}
+            autoFocus
             fullWidth
             required
             placeholder="What needs to be done?"

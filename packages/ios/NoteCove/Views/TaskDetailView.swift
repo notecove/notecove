@@ -222,18 +222,14 @@ struct TaskDetailView: View {
 
             // Title — editable when in edit mode
             if isEditing {
-                TextField("Task title", text: $editableTitle)
-                    .font(.title2)
-                    .fontWeight(.semibold)
-                    .textFieldStyle(.plain)
-                    .onSubmit {
-                        commitTitleChange()
-                    }
-                    .onChange(of: editableTitle) { _, _ in
-                        // Debounce handled on commit / edit-mode exit
-                    }
+                EmojiTitleTextField(
+                    placeholder: "Task title",
+                    text: $editableTitle,
+                    font: .title2,
+                    fontWeight: .semibold
+                )
             } else {
-                Text(editableTitle.isEmpty ? "Untitled Task" : editableTitle)
+                Text(EmojiRenderer.render(editableTitle.isEmpty ? "Untitled Task" : editableTitle))
                     .font(.title2)
                     .fontWeight(.semibold)
             }

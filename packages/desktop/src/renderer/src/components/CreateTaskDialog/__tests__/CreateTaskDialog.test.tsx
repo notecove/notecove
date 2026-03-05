@@ -91,6 +91,15 @@ const mockCreatedTask = {
   projectSlugPrefix: 'TEST',
 };
 
+/**
+ * Simulate typing in EmojiTextField's contenteditable div.
+ * For CreateTaskDialog tests we only need plain text (no cursor for autocomplete).
+ */
+function setTitle(element: HTMLElement, text: string): void {
+  element.textContent = text;
+  fireEvent.input(element);
+}
+
 describe('CreateTaskDialog', () => {
   it('renders dialog when open', () => {
     mockElectronAPI.project.list.mockResolvedValue([mockProject]);
@@ -99,7 +108,9 @@ describe('CreateTaskDialog', () => {
     render(<CreateTaskDialog open={true} onClose={jest.fn()} />);
 
     expect(screen.getByText('Create Task')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('What needs to be done?')).toBeInTheDocument();
+    // The title field is a contenteditable div with data-placeholder (not a native input placeholder)
+    const titleField = screen.getByRole('textbox');
+    expect(titleField).toHaveAttribute('data-placeholder', 'What needs to be done?');
     expect(screen.getByText('Project')).toBeInTheDocument(); // Label text
   });
 
@@ -144,8 +155,8 @@ describe('CreateTaskDialog', () => {
     });
 
     // Type a title
-    const titleInput = screen.getByPlaceholderText('What needs to be done?');
-    fireEvent.change(titleInput, { target: { value: 'My New Task' } });
+    const titleInput = screen.getByRole('textbox');
+    setTitle(titleInput, 'My New Task');
 
     // Wait for Create button to be enabled (project auto-selected + title filled)
     await waitFor(
@@ -207,8 +218,8 @@ describe('CreateTaskDialog', () => {
     });
 
     // Type a title - button should be enabled since project is auto-selected
-    const titleInput = screen.getByPlaceholderText('What needs to be done?');
-    fireEvent.change(titleInput, { target: { value: 'Test Task' } });
+    const titleInput = screen.getByRole('textbox');
+    setTitle(titleInput, 'Test Task');
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled();

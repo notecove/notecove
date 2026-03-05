@@ -29,8 +29,7 @@ struct CreateTaskView: View {
         NavigationView {
             Form {
                 Section {
-                    TextField("Task Title", text: $title)
-                        .textFieldStyle(.plain)
+                    EmojiTitleTextField(placeholder: "Task Title", text: $title)
                 } header: {
                     Text("Title")
                 }
@@ -89,7 +88,7 @@ struct CreateTaskView: View {
                         Picker("Parent Task", selection: $selectedParentTaskId) {
                             Text("None").tag(nil as String?)
                             ForEach(potentialParents) { task in
-                                Text("\(task.slugShort): \(task.title)")
+                                Text("\(task.slugShort): \(EmojiRenderer.render(task.title))")
                                     .tag(task.id as String?)
                             }
                         }

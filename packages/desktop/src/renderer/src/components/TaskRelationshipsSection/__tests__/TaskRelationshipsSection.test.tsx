@@ -8,6 +8,20 @@ import { TaskRelationshipsSection } from '../TaskRelationshipsSection';
 import { TaskLink } from '../TaskLink';
 import { RelationshipGroup } from '../RelationshipGroup';
 import type { TaskCache } from '../../../types/electron';
+import { getEmojiRegistry } from '@notecove/shared';
+
+beforeAll(() => {
+  const registry = getEmojiRegistry();
+  if (!registry.get('smile')) {
+    registry.register({
+      shortcode: 'smile',
+      unicode: '😊',
+      category: 'smileys',
+      tags: [],
+      name: 'Smile',
+    });
+  }
+});
 
 // Mock the hooks
 const mockUseTask = jest.fn();
@@ -76,6 +90,13 @@ describe('TaskLink', () => {
     expect(screen.getByText('Test Task')).toBeInTheDocument();
   });
 
+  it('renders emoji shortcode in title as emoji character', () => {
+    const emojiTask = createMockTask({ title: ':smile: Test Task' });
+    const { container } = render(<TaskLink task={emojiTask} />);
+    expect(container.textContent).toContain('😊');
+    expect(container.textContent).not.toContain(':smile:');
+  });
+
   it('shows state indicator dot', () => {
     render(<TaskLink task={task} />);
 
@@ -95,7 +116,8 @@ describe('TaskLink', () => {
     const completedTask = createMockTask({ isTerminal: true });
     render(<TaskLink task={completedTask} />);
 
-    const title = screen.getByText('Test Task');
+    // EmojiText wraps the title in a span; traverse to the Typography element
+    const title = screen.getByText('Test Task').closest('p');
     expect(title).toHaveStyle({ textDecoration: 'line-through' });
   });
 

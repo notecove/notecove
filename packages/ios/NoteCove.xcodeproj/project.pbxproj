@@ -2272,6 +2272,11 @@
 		999182F5A18ABBFD1EEE92BE /* emoji_u1f92a.svg in Resources */ = {isa = PBXBuildFile; fileRef = A1AC12D664E9FECDF4AC62C6 /* emoji_u1f92a.svg */; };
 		99974D13F31EAA1C8E3A6442 /* mx claus medium-dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = ED949CB0C459ABD3B9E6FE6A /* mx claus medium-dark skin tone.svg */; };
 		99BD4E40C27482E2B1A0761B /* EmojiRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77103B451318CFF3A4C1AAFC /* EmojiRenderer.swift */; };
+		BB0011223344556677881234 /* EmojiTitleTextFieldLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0011223344556677881234 /* EmojiTitleTextFieldLogic.swift */; };
+		DD0011223344556677881234 /* EmojiAutocompleteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0011223344556677881234 /* EmojiAutocompleteView.swift */; };
+		FF0011223344556677881234 /* EmojiTitleTextField.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE0011223344556677881234 /* EmojiTitleTextField.swift */; };
+		BB1111223344556677881234 /* EmojiRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1111223344556677881234 /* EmojiRendererTests.swift */; };
+		DD1111223344556677881234 /* EmojiTitleTextFieldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1111223344556677881234 /* EmojiTitleTextFieldTests.swift */; };
 		99BD7EACC1F2164596950FFD /* ios-editor.html in Resources */ = {isa = PBXBuildFile; fileRef = 00EF45CFF09D48777C4EEF8E /* ios-editor.html */; };
 		99C2C0362F707F1412721271 /* emoji_u1f699.svg in Resources */ = {isa = PBXBuildFile; fileRef = B9061EB60BFD5456C72EBA22 /* emoji_u1f699.svg */; };
 		9A11CE16B60F6CF765CEF053 /* emoji_u0035_20e3.svg in Resources */ = {isa = PBXBuildFile; fileRef = 895364355A038511C636F338 /* emoji_u0035_20e3.svg */; };
@@ -5494,6 +5499,11 @@
 		770A5F3B5DD38AB430FF7E6F /* emoji_u1f938_1f9b0_200d_2642.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f938_1f9b0_200d_2642.svg; sourceTree = "<group>"; };
 		771004772EE4D581AB56A529 /* woman vampire medium-light skin tone.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = "woman vampire medium-light skin tone.svg"; sourceTree = "<group>"; };
 		77103B451318CFF3A4C1AAFC /* EmojiRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiRenderer.swift; sourceTree = "<group>"; };
+		AA0011223344556677881234 /* EmojiTitleTextFieldLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiTitleTextFieldLogic.swift; sourceTree = "<group>"; };
+		CC0011223344556677881234 /* EmojiAutocompleteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiAutocompleteView.swift; sourceTree = "<group>"; };
+		EE0011223344556677881234 /* EmojiTitleTextField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiTitleTextField.swift; sourceTree = "<group>"; };
+		AA1111223344556677881234 /* EmojiRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiRendererTests.swift; sourceTree = "<group>"; };
+		CC1111223344556677881234 /* EmojiTitleTextFieldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiTitleTextFieldTests.swift; sourceTree = "<group>"; };
 		77139C93B3A086BE6945D160 /* emoji_u1f937_1f3fe_200d_2640.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f937_1f3fe_200d_2640.svg; sourceTree = "<group>"; };
 		7731ACD3B480FF795B46FF47 /* emoji_u1f4aa.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f4aa.svg; sourceTree = "<group>"; };
 		773BD5AC72C2D4C2048995F1 /* emoji_u2195.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u2195.svg; sourceTree = "<group>"; };
@@ -7617,6 +7627,8 @@
 				747351B652BA654603C5B149 /* RecentlyDeletedIntegrationTests.swift */,
 				1EA61F11CC113270239832F1 /* ReconciliationTests.swift */,
 				2BCAB6C69E69622ADD045FF2 /* SharedUtilitiesBridgeTests.swift */,
+				AA1111223344556677881234 /* EmojiRendererTests.swift */,
+				CC1111223344556677881234 /* EmojiTitleTextFieldTests.swift */,
 				A3F7E92B1D6C84A0E5B3F7D2 /* SlugGenerationTests.swift */,
 				84EE4863DF3DF22B18495EE4 /* SnapshotCompressionTests.swift */,
 				24FA2DBD1A6944132D8DB425 /* StorageDirectoryTests.swift */,
@@ -11346,6 +11358,8 @@
 			isa = PBXGroup;
 			children = (
 				3AC59A312F3FFA0C00A9BAB8 /* CreateTaskView.swift */,
+				CC0011223344556677881234 /* EmojiAutocompleteView.swift */,
+				EE0011223344556677881234 /* EmojiTitleTextField.swift */,
 				3AC59A332F3FFB0C00A9BAB9 /* TaskPickerView.swift */,
 				3AC59A352F3FFC0C00A9BABA /* CreateProjectView.swift */,
 				3AC59A372F3FFD0C00A9BABB /* ProjectDetailView.swift */,
@@ -11395,6 +11409,7 @@
 				DAC7594417AD3D403194C3EE /* Base32IdGenerator.swift */,
 				31165E472DE16D02F4178935 /* DebugLogger.swift */,
 				77103B451318CFF3A4C1AAFC /* EmojiRenderer.swift */,
+				AA0011223344556677881234 /* EmojiTitleTextFieldLogic.swift */,
 				16F5C35C1FB68795A41FFB1F /* InstanceID.swift */,
 				3C08705F1BFC11AABE0D102F /* ParanoidMode.swift */,
 				1A75355B0A2AC1D54908F339 /* ProfileID.swift */,
@@ -15244,6 +15259,9 @@
 				CDB2AE37404B826900A78CCE /* EmojiItem.swift in Sources */,
 				8C7ABFE5C36042BAB9681C9B /* EmojiPickerSheet.swift in Sources */,
 				99BD4E40C27482E2B1A0761B /* EmojiRenderer.swift in Sources */,
+				BB0011223344556677881234 /* EmojiTitleTextFieldLogic.swift in Sources */,
+				DD0011223344556677881234 /* EmojiAutocompleteView.swift in Sources */,
+				FF0011223344556677881234 /* EmojiTitleTextField.swift in Sources */,
 				F8F97509EBE4F8CB80BF0D90 /* Folder.swift in Sources */,
 				E4F6125ED7A38337B32D6AD1 /* FolderTreeView.swift in Sources */,
 				E5F3C1C86CB3B02F6F9C118F /* ImageProxyService.swift in Sources */,
@@ -15350,6 +15368,8 @@
 				48C5D8A978BCD57224651FC1 /* RecentlyDeletedIntegrationTests.swift in Sources */,
 				7DBDDA7C7CB3B7B92FE3515E /* ReconciliationTests.swift in Sources */,
 				25277DBE65303F096EF6A685 /* SharedUtilitiesBridgeTests.swift in Sources */,
+				BB1111223344556677881234 /* EmojiRendererTests.swift in Sources */,
+				DD1111223344556677881234 /* EmojiTitleTextFieldTests.swift in Sources */,
 				C8D1A4F63E7B92C5D0F8A1E4 /* SlugGenerationTests.swift in Sources */,
 				FE60D7A5A05FA1511B2CDD27 /* SnapshotCompressionTests.swift in Sources */,
 				88D906F3ED8A50AAC02561CC /* StorageDirectoryTests.swift in Sources */,

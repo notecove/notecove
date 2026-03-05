@@ -1,5 +1,9 @@
 import Foundation
 
+/// Private token class used to locate the bundle containing emoji resources.
+/// Using Bundle(for:) with a class is more reliable than Bundle.allBundles in test environments.
+private class EmojiRendererToken {}
+
 /// Renders emoji shortcodes (e.g., :smile:) as actual emoji characters
 /// Used for displaying emojis in note titles, previews, etc.
 struct EmojiRenderer {
@@ -14,8 +18,11 @@ struct EmojiRenderer {
 
         var emojiMap: [String: String] = [:]
 
-        // Load Unicode emojis from bundled JSON
-        if let url = Bundle.main.url(forResource: "emojis/unicode/emojis", withExtension: "json"),
+        // Load Unicode emojis from bundled JSON.
+        // Resources are flattened to the bundle root in iOS, so the file is "emojis.json".
+        // Use Bundle(for:) with a private token class to find the correct bundle in test environments
+        // where Bundle.main is the XCTest runner rather than the app bundle.
+        if let url = Bundle(for: EmojiRendererToken.self).url(forResource: "emojis", withExtension: "json"),
            let data = try? Data(contentsOf: url),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let emojis = json["emojis"] as? [[String: Any]] {

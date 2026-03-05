@@ -7,6 +7,20 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskLinkPreviewCard, type TaskLinkPreviewProps } from '../TaskLinkPreviewCard';
+import { getEmojiRegistry } from '@notecove/shared';
+
+beforeAll(() => {
+  const registry = getEmojiRegistry();
+  if (!registry.get('smile')) {
+    registry.register({
+      shortcode: 'smile',
+      unicode: '😊',
+      category: 'smileys',
+      tags: [],
+      name: 'Smile',
+    });
+  }
+});
 
 // Sample task data for testing
 const mockTask = {
@@ -60,6 +74,13 @@ describe('TaskLinkPreviewCard', () => {
     it('should render task title', () => {
       render(<TaskLinkPreviewCard {...defaultProps} />);
       expect(screen.getByText('Implement user authentication')).toBeInTheDocument();
+    });
+
+    it('should render emoji shortcode in title as emoji character', () => {
+      const taskWithEmoji = { ...mockTask, title: 'Fix the :smile: issue' };
+      const { container } = render(<TaskLinkPreviewCard {...defaultProps} task={taskWithEmoji} />);
+      expect(container.textContent).toContain('😊');
+      expect(container.textContent).not.toContain(':smile:');
     });
 
     it('should render state name', () => {

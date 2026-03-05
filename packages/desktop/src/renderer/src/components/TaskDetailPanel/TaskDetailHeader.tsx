@@ -4,7 +4,7 @@
  * Displays task title, slug, timestamps, and project info.
  */
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Box,
   Typography,
@@ -17,7 +17,6 @@ import {
   DialogContentText,
   DialogActions,
   Button,
-  TextField,
 } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -25,6 +24,8 @@ import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
+import { EmojiText } from '../EmojiText/EmojiText';
+import { EmojiTextField } from '../EmojiTextField/EmojiTextField';
 import type { TaskCache, ProjectCache } from '../../types/electron';
 
 interface TaskDetailHeaderProps {
@@ -60,6 +61,7 @@ export function TaskDetailHeader({
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [localTitle, setLocalTitle] = useState(task.title);
+  const [isTitleEditing, setIsTitleEditing] = useState(false);
   const titleUpdateTimerRef = useRef<NodeJS.Timeout | null>(null);
   const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
 
@@ -68,8 +70,7 @@ export function TaskDetailHeader({
     setLocalTitle(task.title);
   }, [task.title]);
 
-  const handleTitleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const newTitle = event.target.value;
+  const handleTitleChange = (newTitle: string) => {
     setLocalTitle(newTitle);
 
     // Debounce the actual update
@@ -83,6 +84,7 @@ export function TaskDetailHeader({
   };
 
   const handleTitleBlur = () => {
+    setIsTitleEditing(false);
     // Immediate update on blur
     if (titleUpdateTimerRef.current) {
       clearTimeout(titleUpdateTimerRef.current);
@@ -92,6 +94,10 @@ export function TaskDetailHeader({
       onTitleUpdate?.(localTitle || 'Untitled');
     }
   };
+
+  const handleTitleDisplayClick = useCallback(() => {
+    setIsTitleEditing(true);
+  }, []);
 
   // Cleanup timer on unmount
   useEffect(() => {
@@ -224,22 +230,37 @@ export function TaskDetailHeader({
         </Typography>
       )}
 
-      {/* Task title */}
-      <TextField
-        fullWidth
-        value={localTitle}
-        onChange={handleTitleChange}
-        onBlur={handleTitleBlur}
-        placeholder="Untitled task"
-        variant="standard"
-        sx={{
-          mb: 2,
-          '& .MuiInput-root': {
+      {/* Task title — rendered display when not editing, emoji text field when editing */}
+      {isTitleEditing ? (
+        <EmojiTextField
+          fullWidth
+          value={localTitle}
+          onChange={handleTitleChange}
+          onBlur={handleTitleBlur}
+          placeholder="Untitled task"
+          variant="standard"
+          inputProps={{ 'aria-label': 'task title' }}
+          sx={{
+            mb: 2,
             fontSize: '1.25rem',
             fontWeight: 500,
-          },
-        }}
-      />
+          }}
+        />
+      ) : (
+        <Typography
+          onClick={handleTitleDisplayClick}
+          sx={{
+            mb: 2,
+            fontSize: '1.25rem',
+            fontWeight: 500,
+            cursor: 'text',
+            minHeight: '2rem',
+            '&:hover': { opacity: 0.8 },
+          }}
+        >
+          <EmojiText text={localTitle || 'Untitled task'} />
+        </Typography>
+      )}
 
       {/* Timestamps */}
       <Box

@@ -46,7 +46,7 @@ struct KanbanTaskCard: View {
                     }
 
                     // Title
-                    Text(task.title.isEmpty ? "Untitled Task" : task.title)
+                    Text(EmojiRenderer.render(task.title.isEmpty ? "Untitled Task" : task.title))
                         .font(.subheadline)
                         .lineLimit(2)
                         .foregroundStyle(.primary)

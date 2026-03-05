@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { Box, Typography, Chip, Tooltip } from '@mui/material';
+import { EmojiText } from '../EmojiText/EmojiText';
 import {
   Warning as BlockedIcon,
   SubdirectoryArrowRight as ChildIcon,
@@ -233,7 +234,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           color: task.isTerminal ? 'text.secondary' : 'inherit',
         }}
       >
-        {task.title || 'Untitled Task'}
+        <EmojiText text={task.title || 'Untitled Task'} />
       </Typography>
 
       {/* Folder path */}

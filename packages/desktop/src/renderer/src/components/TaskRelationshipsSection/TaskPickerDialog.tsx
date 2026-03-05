@@ -20,6 +20,7 @@ import {
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
+import { EmojiText } from '../EmojiText/EmojiText';
 import { useSearchTasks, useProjectTasks } from '../../hooks/useTasks';
 import type { TaskCache } from '../../types/electron';
 
@@ -163,7 +164,7 @@ function TaskPickerItem({ task, onClick }: { task: TaskCache; onClick: () => voi
               color: task.isTerminal ? 'text.disabled' : 'text.primary',
             }}
           >
-            {task.title || 'Untitled Task'}
+            <EmojiText text={task.title || 'Untitled Task'} />
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
             {slug.short} {task.stateName && `- ${task.stateName}`}

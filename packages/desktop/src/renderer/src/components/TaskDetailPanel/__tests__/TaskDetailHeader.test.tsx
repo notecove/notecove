@@ -5,8 +5,21 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskDetailHeader } from '../TaskDetailHeader';
-import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
+import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH, getEmojiRegistry } from '@notecove/shared';
 import type { TaskCache, ProjectCache } from '../../../types/electron';
+
+beforeAll(() => {
+  const registry = getEmojiRegistry();
+  if (!registry.get('smile')) {
+    registry.register({
+      shortcode: 'smile',
+      unicode: '😊',
+      category: 'smileys',
+      tags: [],
+      name: 'Smile',
+    });
+  }
+});
 
 // Mock window.electronAPI
 const mockWriteText = jest.fn().mockResolvedValue(undefined);
@@ -60,6 +73,30 @@ const mockProject: ProjectCache = {
   taskCount: 10,
   openTaskCount: 5,
 };
+
+/**
+ * Helper to simulate user typing in a contenteditable element.
+ * Fires focus first so the component knows the field is active and won't
+ * overwrite the DOM from the value prop during onChange-triggered re-renders.
+ */
+function simulateTyping(element: HTMLElement, text: string, cursorPos?: number): void {
+  // Fire focus so isFocusedRef stays true through re-renders triggered by onChange
+  fireEvent.focus(element);
+
+  element.innerHTML = '';
+  const textNode = document.createTextNode(text);
+  element.appendChild(textNode);
+
+  const pos = cursorPos ?? text.length;
+  const range = document.createRange();
+  range.setStart(textNode, Math.min(pos, text.length));
+  range.setEnd(textNode, Math.min(pos, text.length));
+  const sel = window.getSelection()!;
+  sel.removeAllRanges();
+  sel.addRange(range);
+
+  fireEvent.input(element);
+}
 
 // Expected slug using the shared formatTaskSlug function
 const expectedSlugObj = formatTaskSlug(
@@ -124,5 +161,85 @@ describe('TaskDetailHeader', () => {
 
     expect(screen.getByText(expectedSlug)).toBeInTheDocument();
     expect(screen.queryByText('Test Project')).not.toBeInTheDocument();
+  });
+
+  describe('emoji rendering', () => {
+    it('renders emoji shortcode in title as emoji when not editing', () => {
+      const emojiTask: TaskCache = { ...mockTask, title: ':smile: Great task' };
+      const { container } = render(<TaskDetailHeader task={emojiTask} project={mockProject} />);
+      // When not focused, the rendered emoji should be visible
+      expect(container.textContent).toContain('😊');
+      expect(container.textContent).not.toContain(':smile:');
+    });
+
+    it('shows emoji autocomplete popup when typing : in edit mode', async () => {
+      render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+
+      // Click to enter edit mode
+      const titleDisplay = screen.getByText('Test Task');
+      fireEvent.click(titleDisplay);
+
+      // Type a : query in the title field (contenteditable)
+      const input = screen.getByRole('textbox', { name: /task title/i });
+      simulateTyping(input, 'Fix :smi', 8);
+
+      await waitFor(() => {
+        expect(screen.getByRole('listbox', { hidden: true })).toBeInTheDocument();
+      });
+    });
+
+    it('inserts emoji shortcode when popup item is clicked', async () => {
+      // Regression: clicking a popup item caused input blur first (browser moves focus to button),
+      // which triggered handleTitleBlur, exiting editing mode and unmounting EmojiTextField.
+      // The click then fired on a detached element and the shortcode was never inserted.
+      const onTitleUpdate = jest.fn();
+      render(
+        <TaskDetailHeader task={mockTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
+      );
+
+      // Enter edit mode
+      fireEvent.click(screen.getByText('Test Task'));
+      const input = screen.getByRole('textbox', { name: /task title/i });
+
+      // Trigger emoji autocomplete (contenteditable)
+      simulateTyping(input, ':smi', 4);
+      await waitFor(() => {
+        expect(screen.getByRole('listbox', { hidden: true })).toBeInTheDocument();
+      });
+
+      const smileOption = screen.getByRole('option', { name: /smile/i, hidden: true });
+
+      // Simulate real browser click: mousedown fires first (which tries to move focus away
+      // from the contenteditable), then click fires. The fix (onMouseDown={preventDefault}
+      // on the popup) prevents focus from moving so handleTitleBlur is NOT called.
+      const mouseDownEvent = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      smileOption.dispatchEvent(mouseDownEvent);
+      fireEvent.click(smileOption);
+
+      // Unicode emoji should be inserted directly (not shortcode) so it renders inline.
+      // onTitleUpdate fires after the 500ms debounce in handleTitleChange.
+      await waitFor(
+        () => {
+          expect(onTitleUpdate).toHaveBeenCalledWith(expect.stringContaining('😊'));
+        },
+        { timeout: 2000 }
+      );
+    });
+
+    it('renders emoji visually in edit mode (not as raw shortcode)', () => {
+      // With contenteditable, the emoji is rendered as a visual element while editing,
+      // not shown as raw `:smile:` text. This is an improvement over the old input-based approach.
+      const emojiTask: TaskCache = { ...mockTask, title: ':smile: Great task' };
+      render(<TaskDetailHeader task={emojiTask} project={mockProject} />);
+
+      // Click to enter edit mode
+      const titleDisplay = screen.getByText('😊', { exact: false });
+      fireEvent.click(titleDisplay);
+
+      // The contenteditable renders :smile: as 😊 (unicode char in text node)
+      const input = screen.getByRole('textbox', { name: /task title/i });
+      expect(input.textContent).toContain('😊');
+      expect(input.textContent).not.toContain(':smile:');
+    });
   });
 });

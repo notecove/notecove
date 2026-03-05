@@ -6,6 +6,7 @@
  */
 
 import { Box, Typography, Button, CircularProgress, Chip, Divider } from '@mui/material';
+import { EmojiText } from '../EmojiText/EmojiText';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import BlockIcon from '@mui/icons-material/Block';
@@ -123,7 +124,7 @@ export function TaskLinkPreviewCard({
                 overflow: 'hidden',
               }}
             >
-              {task.title}
+              <EmojiText text={task.title} />
             </Typography>
 
             {/* Metadata row */}

@@ -5,6 +5,20 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskCard, type TaskCardData } from '../TaskCard';
+import { getEmojiRegistry } from '@notecove/shared';
+
+beforeAll(() => {
+  const registry = getEmojiRegistry();
+  if (!registry.get('smile')) {
+    registry.register({
+      shortcode: 'smile',
+      unicode: '😊',
+      category: 'smileys',
+      tags: [],
+      name: 'Smile',
+    });
+  }
+});
 
 // Mock task data
 const createMockTask = (overrides: Partial<TaskCardData> = {}): TaskCardData => ({
@@ -192,7 +206,8 @@ describe('TaskCard', () => {
     const task = createMockTask({ isTerminal: true, stateName: 'Done' });
     render(<TaskCard task={task} />);
 
-    const title = screen.getByText('Fix the login flow bug');
+    // EmojiText wraps the title in a span; traverse to the Typography (nearest p ancestor)
+    const title = screen.getByText('Fix the login flow bug').closest('p');
     expect(title).toHaveStyle('text-decoration: line-through');
   });
 
@@ -203,8 +218,24 @@ describe('TaskCard', () => {
     const container = screen.getByTestId(`task-card-${task.id}`);
     expect(container).toHaveStyle('opacity: 1');
 
-    const title = screen.getByText('Fix the login flow bug');
+    // EmojiText wraps the title in a span; traverse to the Typography (nearest p ancestor)
+    const title = screen.getByText('Fix the login flow bug').closest('p');
     expect(title).toHaveStyle('text-decoration: none');
+  });
+
+  describe('emoji rendering', () => {
+    it('renders emoji shortcode in title as emoji character', () => {
+      const task = createMockTask({ title: 'Fix the :smile: bug' });
+      const { container } = render(<TaskCard task={task} />);
+      expect(container.textContent).toContain('😊');
+      expect(container.textContent).not.toContain(':smile:');
+    });
+
+    it('renders title with only emoji shortcode', () => {
+      const task = createMockTask({ title: ':smile:' });
+      const { container } = render(<TaskCard task={task} />);
+      expect(container.textContent).toContain('😊');
+    });
   });
 
   describe('folder path', () => {

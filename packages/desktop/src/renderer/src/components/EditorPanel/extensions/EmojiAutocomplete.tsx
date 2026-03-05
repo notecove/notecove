@@ -8,14 +8,30 @@ import { useTheme } from '@mui/material/styles';
 import type { SuggestionProps } from '@tiptap/suggestion';
 import type { Emoji as BaseEmoji } from '@notecove/shared';
 
-interface EmojiItem extends BaseEmoji {
+export interface EmojiItem extends BaseEmoji {
   score: number;
 }
 
-interface EmojiAutocompleteProps extends SuggestionProps<EmojiItem> {
+/**
+ * Base props for EmojiAutocomplete — used in both TipTap editor and plain TextField contexts.
+ */
+export interface EmojiAutocompleteBaseProps {
+  items: EmojiItem[];
+  command: (attrs: { shortcode: string }) => void;
   onBrowseAll?: () => void;
   onClose?: () => void;
 }
+
+/**
+ * TipTap-specific props — extends SuggestionProps for use inside the editor.
+ * The editor context passes additional TipTap-specific fields.
+ */
+type EmojiAutocompleteTipTapProps = SuggestionProps<EmojiItem> & {
+  onBrowseAll?: () => void;
+  onClose?: () => void;
+};
+
+type EmojiAutocompleteProps = EmojiAutocompleteBaseProps | EmojiAutocompleteTipTapProps;
 
 export interface EmojiAutocompleteRef {
   onKeyDown: (props: { event: KeyboardEvent }) => boolean;
@@ -120,6 +136,8 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, EmojiAutocompl
 
     return (
       <div
+        role="listbox"
+        aria-label="Emoji suggestions"
         className="emoji-autocomplete"
         style={{
           display: 'grid',
@@ -137,6 +155,9 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, EmojiAutocompl
           <button
             key={`${item.shortcode}-${index}`}
             type="button"
+            role="option"
+            aria-selected={index === selectedIndex}
+            aria-label={item.name ?? item.shortcode}
             className={`emoji-autocomplete-item${index === selectedIndex ? ' selected' : ''}`}
             onClick={() => selectItem(index)}
             onMouseEnter={() => setSelectedIndex(index)}

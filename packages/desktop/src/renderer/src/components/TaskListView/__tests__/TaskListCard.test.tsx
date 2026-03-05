@@ -6,6 +6,20 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskListCard } from '../TaskListCard';
 import type { TaskCache, StateConfig } from '../../../types/electron';
+import { getEmojiRegistry } from '@notecove/shared';
+
+beforeAll(() => {
+  const registry = getEmojiRegistry();
+  if (!registry.get('smile')) {
+    registry.register({
+      shortcode: 'smile',
+      unicode: '😊',
+      category: 'smileys',
+      tags: [],
+      name: 'Smile',
+    });
+  }
+});
 
 // Valid UUIDs for testing
 const MOCK_UUIDS = {
@@ -106,7 +120,9 @@ describe('TaskListCard', () => {
   it('applies line-through styling when completed', () => {
     render(<TaskListCard {...defaultProps} isCompleted={true} />);
 
-    const titleElement = screen.getByText('Test Task');
+    // EmojiText wraps the title in a span inside the Typography element;
+    // traverse to the Typography (nearest p ancestor) to check its style
+    const titleElement = screen.getByText('Test Task').closest('p');
     // Check for line-through decoration
     expect(titleElement).toHaveStyle({ textDecoration: 'line-through' });
   });
@@ -237,6 +253,13 @@ describe('TaskListCard', () => {
     // onMoveUp should be called, but onSelect should not (due to stopPropagation)
     expect(onMoveUp).toHaveBeenCalledTimes(1);
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('renders emoji shortcode in title as emoji character', () => {
+    const task = createMockTask({ title: 'Fix the :smile: bug' });
+    const { container } = render(<TaskListCard {...defaultProps} task={task} />);
+    expect(container.textContent).toContain('😊');
+    expect(container.textContent).not.toContain(':smile:');
   });
 
   it('renders minimal card when no optional metadata is present', () => {

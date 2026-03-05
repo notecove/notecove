@@ -69,7 +69,7 @@ struct DeletedTaskRowView: View {
                 }
 
                 // Title
-                Text(task.title.isEmpty ? "Untitled Task" : task.title)
+                Text(EmojiRenderer.render(task.title.isEmpty ? "Untitled Task" : task.title))
                     .font(.body)
                     .lineLimit(2)
 

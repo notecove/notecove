@@ -236,7 +236,7 @@ struct TaskPickerRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 // Task title
-                Text(task.title.isEmpty ? "Untitled Task" : task.title)
+                Text(EmojiRenderer.render(task.title.isEmpty ? "Untitled Task" : task.title))
                     .font(.body)
                     .foregroundStyle(.primary)
                     .lineLimit(1)

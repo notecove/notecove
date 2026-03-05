@@ -8,6 +8,7 @@
 import { Box, Typography, Chip, IconButton, Tooltip } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
+import { EmojiText } from '../EmojiText/EmojiText';
 import type { TaskCache } from '../../types/electron';
 
 interface TaskLinkProps {
@@ -86,7 +87,7 @@ export function TaskLink({ task, onClick, onRemove, showCompletionStatus = true 
           color: showCompletionStatus && task.isTerminal ? 'text.disabled' : 'text.primary',
         }}
       >
-        {task.title || 'Untitled Task'}
+        <EmojiText text={task.title || 'Untitled Task'} />
       </Typography>
 
       {/* Completed chip */}
