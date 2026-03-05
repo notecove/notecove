@@ -33,9 +33,19 @@ async function createTestNotesInFolder(
  * Helper: Navigate to the "All Notes/Tasks" view.
  */
 async function navigateToAllNotes(page: import('@playwright/test').Page) {
-  const allNotesButton = page.getByRole('button', { name: /All Notes/ });
+  const allNotesButton = page.locator(
+    '[data-testid^="folder-tree-node"][aria-label="All Notes/Tasks"]'
+  );
   await allNotesButton.click();
   await page.waitForTimeout(500);
+}
+
+/**
+ * Helper: Navigate to a folder by name using the sidebar folder tree.
+ * Uses data-testid to avoid matching note list items that contain the folder name.
+ */
+async function clickFolderInSidebar(page: import('@playwright/test').Page, folderName: string) {
+  await page.locator(`[data-testid^="folder-tree-node"][aria-label="${folderName}"]`).click();
 }
 
 /**
@@ -73,7 +83,7 @@ test.describe('Folder View Sort/Filter', () => {
     await page.waitForTimeout(1000);
 
     // Click the folder to navigate to it
-    await page.getByRole('button', { name: /Sort Test Folder/ }).click();
+    await clickFolderInSidebar(page, 'Sort Test Folder');
     await page.waitForTimeout(1000);
 
     // Verify notes are visible
@@ -141,7 +151,7 @@ test.describe('Folder View Sort/Filter', () => {
     await page.waitForTimeout(1000);
 
     // Navigate to the folder
-    await page.getByRole('button', { name: /Filter Test Folder/ }).click();
+    await clickFolderInSidebar(page, 'Filter Test Folder');
     await page.waitForTimeout(1000);
 
     // Verify both are visible in "all" mode
@@ -178,7 +188,7 @@ test.describe('Folder View Sort/Filter', () => {
     await page.waitForTimeout(500);
 
     // Navigate to folder A
-    await page.getByRole('button', { name: /Pref Folder A/ }).click();
+    await clickFolderInSidebar(page, 'Pref Folder A');
     await page.waitForTimeout(1000);
 
     // Change sort to Title (A-Z)
@@ -189,11 +199,11 @@ test.describe('Folder View Sort/Filter', () => {
       await page.waitForTimeout(500);
 
       // Navigate to folder B
-      await page.getByRole('button', { name: /Pref Folder B/ }).click();
+      await clickFolderInSidebar(page, 'Pref Folder B');
       await page.waitForTimeout(500);
 
       // Navigate back to folder A
-      await page.getByRole('button', { name: /Pref Folder A/ }).click();
+      await clickFolderInSidebar(page, 'Pref Folder A');
       await page.waitForTimeout(1000);
 
       // Sort should still be Title (A-Z) — the persisted preference

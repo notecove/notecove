@@ -283,8 +283,8 @@ describe('NotesListPanel - Smart Folder Mode', () => {
     });
 
     render(<NotesListPanel {...defaultProps} />);
-    // Now uses NotesListPanelHeader which shows "Items (N)" format
-    expect(screen.getByText('Items (2)')).toBeInTheDocument();
+    // Smart folder header shows "N items" format
+    expect(screen.getByText('2 items')).toBeInTheDocument();
   });
 
   it('shows empty state when no items match', () => {

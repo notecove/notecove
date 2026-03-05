@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.ts', // Only match .spec.ts files, not __tests__/*.test.ts
+  testIgnore: ['**/capture-screenshots.spec.ts'], // Has its own screenshot.config.ts
   timeout: 90000, // Increase to 90 seconds for Electron app with database initialization
   fullyParallel: true, // Run tests in parallel across files
   forbidOnly: !!process.env.CI,

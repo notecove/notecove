@@ -320,7 +320,7 @@ test.describe('Smart folder rendering', () => {
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
     // Items from "Chip Test Folder" should show that folder name as a chip
-    await expect(notesList.getByText('Chip Test Folder')).toBeVisible({ timeout: 5000 });
+    await expect(notesList.getByText('Chip Test Folder').first()).toBeVisible({ timeout: 5000 });
   });
 
   test('renaming a folder updates chips in smart folder view', async ({ page }) => {

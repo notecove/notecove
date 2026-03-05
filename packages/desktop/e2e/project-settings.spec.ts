@@ -106,26 +106,21 @@ async function createProject(sdId: string, name: string, slug: string): Promise<
   );
 }
 
-/** Open Settings dialog and navigate to the Projects tab */
+/** No-op: Projects are now in the sidebar nav, not in a Settings dialog tab. */
 async function openProjectsTab(): Promise<void> {
-  const isMac = process.platform === 'darwin';
-  const modifier = isMac ? 'Meta' : 'Control';
-  await page.keyboard.press(`${modifier}+Comma`);
-
-  const settingsDialog = page.locator('[role="dialog"]', { hasText: 'Settings' });
-  await expect(settingsDialog).toBeVisible({ timeout: 5000 });
-
-  // Click Projects tab
-  await settingsDialog.locator('button[role="tab"]', { hasText: 'Projects' }).click();
-  await page.waitForTimeout(500);
+  // Projects tab was removed from Settings dialog; projects are in the sidebar.
+  // Nothing to do here — the sidebar Projects section is expanded by default.
 }
 
-/** Click the settings gear icon for a project by name */
+/** Open project settings via the sidebar Projects section three-dot menu. */
 async function openProjectSettings(projectName: string): Promise<void> {
-  const projectRow = page.locator('li', { hasText: projectName });
+  const projectsSection = page.locator('[data-testid="projects-section"]');
+  await expect(projectsSection).toBeVisible({ timeout: 5000 });
+  const projectRow = projectsSection.locator('[role="button"]', { hasText: projectName });
   await expect(projectRow).toBeVisible({ timeout: 5000 });
-  const settingsButton = projectRow.locator('[aria-label="settings"]');
-  await settingsButton.click();
+  await projectRow.locator('[aria-label="Project options"]').click();
+  await page.waitForTimeout(300);
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
   await page.waitForTimeout(500);
 }
 

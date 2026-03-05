@@ -145,8 +145,13 @@ async function assertNoGreyedOutSmartFolderItems(page: Page): Promise<void> {
   const itemCount = await allItems.count();
   expect(itemCount).toBeGreaterThan(0);
   for (let i = 0; i < itemCount; i++) {
-    const listItem = allItems.nth(i).locator('xpath=ancestor::li');
-    const opacity = await listItem.evaluate((el) => window.getComputedStyle(el).opacity);
+    const opacity = await allItems.nth(i).evaluate((el) => {
+      // Note items: wrapper is <ul> containing <li> which has the DnD opacity
+      // Task items: wrapper is <div> with no <li> child
+      const li = el.querySelector('li');
+      const target = li ?? el;
+      return window.getComputedStyle(target).opacity;
+    });
     expect(opacity, `Smart folder item ${i} should not be greyed out`).toBe('1');
   }
 }

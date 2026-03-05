@@ -197,7 +197,7 @@ test.describe('CLI Auth Settings Tab', () => {
 
     // Should show notes scope details
     await expect(page.getByText('No notes access')).toBeVisible(); // alpha's scope
-    await expect(page.getByText('All notes')).toBeVisible(); // beta's scope
+    await expect(page.getByText('All notes', { exact: true })).toBeVisible(); // beta's scope
   });
 
   test('secret is masked by default and can be revealed', async () => {

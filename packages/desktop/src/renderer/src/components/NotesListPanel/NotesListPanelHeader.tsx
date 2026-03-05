@@ -86,6 +86,10 @@ export const NotesListPanelHeader: React.FC<NotesListPanelHeaderProps> = ({
   const showViewFilter = !isSpecialFolder || isSmartFolder;
   // Compute title based on view filter and folder type
   const getTitle = (): string => {
+    if (isSmartFolder) {
+      const total = filteredNotesCount + filteredTasksCount;
+      return total === 1 ? '1 item' : `${total} items`;
+    }
     if (isSpecialFolder) {
       return `Notes (${filteredNotesCount})`;
     }

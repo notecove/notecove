@@ -1026,7 +1026,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
             <>
               {displayedSmartFolderItems.map((item, sfIdx) =>
                 item.itemType === 'note' ? (
-                  <List key={`note-${item.id}`} disablePadding>
+                  <List key={`note-${item.id}`} disablePadding data-testid="smart-folder-item">
                     <DraggableNoteItem
                       note={{
                         id: item.id,
@@ -1055,7 +1055,11 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                     />
                   </List>
                 ) : (
-                  <Box key={`task-${item.id}`} sx={{ px: 1, py: 0.5 }}>
+                  <Box
+                    key={`task-${item.id}`}
+                    sx={{ px: 1, py: 0.5 }}
+                    data-testid="smart-folder-item"
+                  >
                     <DraggableTaskCard
                       task={{
                         id: item.id,

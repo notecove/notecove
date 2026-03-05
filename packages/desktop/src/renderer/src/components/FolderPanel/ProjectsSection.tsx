@@ -177,7 +177,7 @@ export const ProjectsSection: React.FC = () => {
   const displayProjects = showDeleted ? [...activeProjects, ...deletedProjects] : activeProjects;
 
   return (
-    <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
+    <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }} data-testid="projects-section">
       {/* Section Header */}
       <ListItemButton
         onClick={handleToggle}
@@ -307,6 +307,7 @@ export const ProjectsSection: React.FC = () => {
                 />
                 <IconButton
                   size="small"
+                  aria-label="Project options"
                   onClick={(e) =>
                     handleItemMenuOpen(e, {
                       id: project.id,
