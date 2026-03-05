@@ -193,7 +193,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   // Fetch board positions when active board changes (only for custom boards)
   useEffect(() => {
     const fetchPositions = async () => {
-      if (!activeBoard || activeBoard.boardType !== 'custom') {
+      if (!activeBoard) {
         setBoardPositions([]);
         return;
       }
@@ -485,9 +485,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
               projectSlugPrefix={project.slugPrefix}
               projectId={projectId}
               selectedTaskId={selectedTaskId}
-              boardPositions={
-                boardWithCurrentStates.boardType === 'custom' ? boardPositions : undefined
-              }
+              boardPositions={boardPositions}
               onTaskClick={handleTaskClick}
               onTaskStateChange={handleTaskStateChange}
               onTaskPositionChange={handleTaskPositionChange}

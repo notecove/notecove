@@ -2,7 +2,7 @@
  * ProjectKanbanView Component Tests
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -121,7 +121,7 @@ describe('ProjectKanbanView', () => {
       expect(mockUseSearchTasks).toHaveBeenCalledWith('te', { projectId: MOCK_PROJECT_ID });
     });
 
-    it('shows "No matching tasks" when search returns empty results', () => {
+    it('shows "No matching tasks" when search returns empty results', async () => {
       mockUseSearchTasks.mockReturnValue({ tasks: [], loading: false });
 
       render(
@@ -130,7 +130,10 @@ describe('ProjectKanbanView', () => {
         </DndWrapper>
       );
 
-      expect(screen.getByText('No matching tasks')).toBeInTheDocument();
+      // Wait for async board position loading to complete
+      await waitFor(() => {
+        expect(screen.getByText('No matching tasks')).toBeInTheDocument();
+      });
     });
   });
 });

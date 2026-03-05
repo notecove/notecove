@@ -5,7 +5,7 @@
  * Phase 4: Kanban (Desktop)
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { Box, Typography } from '@mui/material';
 import { countMatchingCriteria, getFolderPathForNote } from '@notecove/shared';
 import type { FolderInfo } from '@notecove/shared';
@@ -129,6 +129,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     return firstTask?.sdId ?? null;
   }, [tasks]);
 
+  // Guard against concurrent reorder operations (hover fires continuously)
+  const reorderInProgress = useRef(false);
+
   // Create a map of positions by taskId for quick lookup
   const positionsByTaskId = useMemo(() => {
     const map = new Map<string, BoardPositionEntry>();
@@ -247,30 +250,21 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       }
     }
 
-    // Sort tasks in each column (pinned tasks always float to top)
+    // Sort tasks in each column: pinned first, then explicit position, then modified date
     for (const columnId in result) {
-      if (board.boardType === 'custom') {
-        // For custom boards, sort by pinned first, then explicit position, then modified date
-        result[columnId]?.sort((a, b) => {
-          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-          const posA = positionsByTaskId.get(a.taskId);
-          const posB = positionsByTaskId.get(b.taskId);
-          // Tasks with positions come first, sorted by position
-          if (posA && posB) {
-            return posA.position - posB.position;
-          }
-          if (posA) return -1;
-          if (posB) return 1;
-          // Fall back to modified date (most recent first)
-          return b.modified - a.modified;
-        });
-      } else {
-        // For state-based boards, sort by pinned first, then modified date (most recent first)
-        result[columnId]?.sort((a, b) => {
-          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-          return b.modified - a.modified;
-        });
-      }
+      result[columnId]?.sort((a, b) => {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        const posA = positionsByTaskId.get(a.taskId);
+        const posB = positionsByTaskId.get(b.taskId);
+        // Tasks with positions come first, sorted by position
+        if (posA && posB) {
+          return posA.position - posB.position;
+        }
+        if (posA) return -1;
+        if (posB) return 1;
+        // Fall back to modified date (most recent first)
+        return b.modified - a.modified;
+      });
     }
 
     return result;
@@ -306,7 +300,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
   // Handle task reordering within a column
   const handleTaskReorder = async (taskId: string, columnId: string, targetIndex: number) => {
-    if (!onTaskPositionChange || board.boardType !== 'custom') return;
+    if (!onTaskPositionChange || reorderInProgress.current) return;
 
     const tasksInColumn = tasksByColumn[columnId] ?? [];
 
@@ -317,33 +311,55 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       return;
     }
 
-    // Calculate new position between adjacent tasks
-    let newPosition: number;
+    reorderInProgress.current = true;
+    try {
+      // Ensure all tasks in the column have explicit positions.
+      // The sort places positioned tasks before unpositioned ones, so if only the
+      // dragged task gets a position it always jumps to the top. Fix by assigning
+      // positions to every unpositioned task based on current render order first.
+      const unpositioned = tasksInColumn.filter(
+        (t) => !positionsByTaskId.has(t.taskId) && t.taskId !== taskId
+      );
+      if (unpositioned.length > 0) {
+        await Promise.all(
+          unpositioned.map((t) => {
+            const idx = tasksInColumn.indexOf(t);
+            return onTaskPositionChange(t.taskId, columnId, (idx + 1) * 1024);
+          })
+        );
+      }
 
-    if (targetIndex === 0) {
-      // Insert at the beginning
-      const firstTask = tasksInColumn[0];
-      const firstPosition = firstTask
-        ? (positionsByTaskId.get(firstTask.taskId)?.position ?? 1024)
-        : 1024;
-      newPosition = firstPosition / 2;
-    } else if (targetIndex >= tasksInColumn.length) {
-      // Insert at the end
-      const lastTask = tasksInColumn[tasksInColumn.length - 1];
-      const lastPosition = lastTask ? (positionsByTaskId.get(lastTask.taskId)?.position ?? 0) : 0;
-      newPosition = lastPosition + 1024;
-    } else {
-      // Insert between two tasks
-      const taskBefore = tasksInColumn[targetIndex - 1];
-      const taskAfter = tasksInColumn[targetIndex];
-      const posBefore = taskBefore ? (positionsByTaskId.get(taskBefore.taskId)?.position ?? 0) : 0;
-      const posAfter = taskAfter
-        ? (positionsByTaskId.get(taskAfter.taskId)?.position ?? posBefore + 2048)
-        : posBefore + 2048;
-      newPosition = (posBefore + posAfter) / 2;
+      // Helper: get a task's effective position (explicit or index-based virtual)
+      const getPos = (task: KanbanTask, idx: number): number => {
+        return positionsByTaskId.get(task.taskId)?.position ?? (idx + 1) * 1024;
+      };
+
+      // Calculate new position between adjacent tasks
+      let newPosition: number;
+
+      if (targetIndex === 0) {
+        // Insert at the beginning
+        const firstTask = tasksInColumn[0];
+        const firstPosition = firstTask ? getPos(firstTask, 0) : 1024;
+        newPosition = firstPosition / 2;
+      } else if (targetIndex >= tasksInColumn.length) {
+        // Insert at the end
+        const lastTask = tasksInColumn[tasksInColumn.length - 1];
+        const lastPosition = lastTask ? getPos(lastTask, tasksInColumn.length - 1) : 0;
+        newPosition = lastPosition + 1024;
+      } else {
+        // Insert between two tasks
+        const taskBefore = tasksInColumn[targetIndex - 1];
+        const taskAfter = tasksInColumn[targetIndex];
+        const posBefore = taskBefore ? getPos(taskBefore, targetIndex - 1) : 0;
+        const posAfter = taskAfter ? getPos(taskAfter, targetIndex) : posBefore + 2048;
+        newPosition = (posBefore + posAfter) / 2;
+      }
+
+      await onTaskPositionChange(taskId, columnId, newPosition);
+    } finally {
+      reorderInProgress.current = false;
     }
-
-    await onTaskPositionChange(taskId, columnId, newPosition);
   };
 
   if (board.columns.length === 0) {
@@ -388,7 +404,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               void handleTaskDrop(taskId, columnId, stateId)
             }
             {...(onTaskDoubleClick && { onTaskDoubleClick })}
-            {...(board.boardType === 'custom' && {
+            {...(onTaskPositionChange && {
               onTaskReorder: (taskId, columnId, targetIndex) =>
                 void handleTaskReorder(taskId, columnId, targetIndex),
             })}

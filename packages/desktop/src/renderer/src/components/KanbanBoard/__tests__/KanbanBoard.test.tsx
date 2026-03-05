@@ -637,4 +637,102 @@ describe('KanbanBoard', () => {
       expect(counts.map((c) => c.textContent)).toEqual(['1', '0', '1']);
     });
   });
+
+  describe('state-based board reordering', () => {
+    it('sorts tasks by explicit board position when positions are provided', () => {
+      const now = Date.now();
+      const tasks = [
+        createMockTask({
+          id: MOCK_UUIDS.task1,
+          title: 'Task A',
+          stateId: MOCK_UUIDS.state1,
+          modified: now - 1000, // older
+        }),
+        createMockTask({
+          id: MOCK_UUIDS.task2,
+          title: 'Task B',
+          stateId: MOCK_UUIDS.state1,
+          modified: now, // newer — would be first without positions
+        }),
+        createMockTask({
+          id: MOCK_UUIDS.task3,
+          title: 'Task C',
+          stateId: MOCK_UUIDS.state1,
+          modified: now - 2000, // oldest
+        }),
+      ];
+
+      // Explicit positions: C first, then B, then A
+      const boardPositions = [
+        { taskId: MOCK_UUIDS.task3, columnId: MOCK_UUIDS.col1, position: 100 },
+        { taskId: MOCK_UUIDS.task2, columnId: MOCK_UUIDS.col1, position: 200 },
+        { taskId: MOCK_UUIDS.task1, columnId: MOCK_UUIDS.col1, position: 300 },
+      ];
+
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            tasks={tasks}
+            boardPositions={boardPositions}
+            onTaskPositionChange={jest.fn()}
+          />
+        </DndWrapper>
+      );
+
+      const cards = screen.getAllByTestId(/^task-card-/);
+      expect(cards).toHaveLength(3);
+      // Should be sorted by position: C (100), B (200), A (300)
+      expect(cards[0]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task3}`);
+      expect(cards[1]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task2}`);
+      expect(cards[2]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task1}`);
+    });
+
+    it('falls back to modified date for tasks without explicit positions', () => {
+      const now = Date.now();
+      const tasks = [
+        createMockTask({
+          id: MOCK_UUIDS.task1,
+          title: 'Positioned Task',
+          stateId: MOCK_UUIDS.state1,
+          modified: now - 5000, // old, but has explicit position
+        }),
+        createMockTask({
+          id: MOCK_UUIDS.task2,
+          title: 'Recent No Position',
+          stateId: MOCK_UUIDS.state1,
+          modified: now, // newest, no position
+        }),
+        createMockTask({
+          id: MOCK_UUIDS.task3,
+          title: 'Old No Position',
+          stateId: MOCK_UUIDS.state1,
+          modified: now - 3000, // older, no position
+        }),
+      ];
+
+      // Only task1 has an explicit position
+      const boardPositions = [
+        { taskId: MOCK_UUIDS.task1, columnId: MOCK_UUIDS.col1, position: 100 },
+      ];
+
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            tasks={tasks}
+            boardPositions={boardPositions}
+            onTaskPositionChange={jest.fn()}
+          />
+        </DndWrapper>
+      );
+
+      const cards = screen.getAllByTestId(/^task-card-/);
+      expect(cards).toHaveLength(3);
+      // Positioned task first, then unpositioned sorted by modified desc
+      expect(cards[0]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task1}`);
+      expect(cards[1]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task2}`);
+      expect(cards[2]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task3}`);
+    });
+  });
 });

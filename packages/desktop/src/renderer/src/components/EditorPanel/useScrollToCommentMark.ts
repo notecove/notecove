@@ -35,9 +35,7 @@ export function useScrollToCommentMark(
       });
 
       // Find all spans for this thread (a mark may span multiple elements)
-      const elements = container.querySelectorAll(
-        `[data-thread-id="${selectedThreadId}"]`
-      );
+      const elements = container.querySelectorAll(`[data-thread-id="${selectedThreadId}"]`);
 
       if (elements.length === 0) return;
 

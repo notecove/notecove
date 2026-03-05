@@ -15,11 +15,7 @@ import { useScrollToCommentMark } from '../useScrollToCommentMark';
 /**
  * Test harness component that renders comment mark spans and uses the hook
  */
-function TestComponent({
-  selectedThreadId,
-}: {
-  selectedThreadId: string | null;
-}) {
+function TestComponent({ selectedThreadId }: { selectedThreadId: string | null }) {
   const containerRef = useRef<HTMLDivElement>(null);
   useScrollToCommentMark(selectedThreadId, containerRef);
 
