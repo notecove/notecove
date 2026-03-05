@@ -17,15 +17,15 @@
    - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
    - The note title will be derived from the first line of content, so start the content with `# Prompt`
 5. **Create the top-level feature task:**
-   - Run `notecove task create "{Short feature description}" --json --project CLAUDE`
-   - Parse the JSON output to get `id` (the internal task ID) and `slug.full` (e.g., `CLAUDE-42`)
+   - Run `notecove task create "{Short feature description}" --json --project CLAU`
+   - Parse the JSON output to get `id` (the internal task ID) and `slug.full` (e.g., `CLAU-42`)
    - Save both the task ID and slug — this is the **parent task** for all plan steps
 
 **Important state to track throughout the workflow:**
 
 - `{slugFolderId}` — Notecove folder ID for creating notes
 - `{topLevelTaskId}` — internal ID of the top-level feature task
-- `{topLevelTaskSlug}` — slug of the top-level feature task (e.g., `CLAUDE-42`)
+- `{topLevelTaskSlug}` — slug of the top-level feature task (e.g., `CLAU-42`)
 - Note IDs — save the ID returned by each `note create` so notes can be edited and re-read later
 - Task IDs and slugs — save these for each created task for linking and state updates
 
@@ -133,7 +133,7 @@ Based on the full exchange, produce a plan as Notecove tasks and a Plan note.
 
 **Task Creation Workflow:**
 
-Create tasks in the CLAUDE project that mirror the plan structure. The hierarchy is:
+Create tasks in the CLAU project that mirror the plan structure. The hierarchy is:
 
 ```
 Top-level feature task (already created in Setup)
@@ -150,7 +150,7 @@ Top-level feature task (already created in Setup)
 
 For each task:
 
-1. Create it with `notecove task create "{title}" --parent {parentSlug} --json --project CLAUDE`
+1. Create it with `notecove task create "{title}" --parent {parentSlug} --json --project CLAU`
 2. Parse the JSON output to extract `id` and `slug.full`
 3. Save these for use in the Plan note
 
@@ -161,6 +161,7 @@ After creating all tasks, compose the Plan note content:
 - Start with `# Plan: {feature description}`
 - Include overall progress percentage at the top
 - For each task, include a task link using the format `[[T:taskId|Step title]]` — this renders as a clickable chip in Notecove that shows the task's current state color (grey for Todo, green for Done)
+  - To get `taskId`: take the `id` from JSON output (e.g., `CLAU-7td:85ffaxwcs6naswax37va3g1`), strip the `CLAU-` prefix, remove the colon → `7td85ffaxwcs6naswax37va3g1`
 - Write content to a temp file and create the note: `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
 - Save the Plan note ID for later editing
 
@@ -247,7 +248,7 @@ For complex features with multiple phases, create a "Plan Phase {N}: {phase name
 - **You do NOT get to choose** the priority or optionality of items in the plan
 - **If you think something should be deferred**, ask the user first:
   - "I'm considering deferring X because Y. Is that acceptable?"
-  - If they agree, change the task state to "Deferred": `notecove task change {slug} --state Deferred --project CLAUDE`
+  - If they agree, change the task state to "Deferred": `notecove task change {slug} --state Deferred --project CLAU`
   - Update the Plan note to move the item to the "Deferred Items" section
   - If they disagree, keep it in place at full priority
 
@@ -255,7 +256,7 @@ For complex features with multiple phases, create a "Plan Phase {N}: {phase name
 
 - **Every step** must end with a sub-step to update the Plan note and task states
 - Update the Plan note via `notecove note edit {planNoteId} --content-file {tempFile} --format markdown`
-- Update task states via `notecove task change {slug} --state {state} --project CLAUDE`
+- Update task states via `notecove task change {slug} --state {state} --project CLAU`
 - Available states: `Todo`, `Doing`, `Done`, `Deferred`
 
 **⏸ CHECKPOINT**: When the Plan note and all tasks are created, say "Plan created. Say 'continue' for Phase 3"
@@ -322,8 +323,8 @@ Now implement precisely as planned, in full.
 - Adhere strictly to existing code patterns, conventions, and best practices
 - Include clear comments/documentation within the code where needed
 - As you complete each step:
-  - Update the task state: `notecove task change {slug} --state Doing --project CLAUDE` when starting a step
-  - Update the task state: `notecove task change {slug} --state Done --project CLAUDE` when completing a step
+  - Update the task state: `notecove task change {slug} --state Doing --project CLAU` when starting a step
+  - Update the task state: `notecove task change {slug} --state Done --project CLAU` when completing a step
   - Update the Plan note with the new progress percentage via `notecove note edit {planNoteId} --content-file {tempFile} --format markdown`
   - Note any deviations from the original plan in the Plan note
 - Follow TDD: write failing tests first, then implement to make them pass
@@ -366,13 +367,17 @@ When updating website documentation, remember that features are **platform-speci
 
 **Task operations:**
 
-- `notecove task create "{title}" --parent {parentSlug} --json --project CLAUDE` — create task
-- `notecove task change {slug} --state {Todo|Doing|Done|Deferred} --project CLAUDE` — update state
-- `notecove task change {slug} --state {state} --json --project CLAUDE` — update state with JSON output
-- `notecove task show {slug} --project CLAUDE` — view task details
-- `notecove task tree {slug} --project CLAUDE` — view task hierarchy
+- `notecove task create "{title}" --parent {parentSlug} --json --project CLAU` — create task
+- `notecove task change {slug} --state {Todo|Doing|Done|Deferred} --project CLAU` — update state
+- `notecove task change {slug} --state {state} --json --project CLAU` — update state with JSON output
+- `notecove task show {slug} --project CLAU` — view task details
+- `notecove task tree {slug} --project CLAU` — view task hierarchy
 
 **Task link syntax** (for use in note content):
 
 - `[[T:taskId|Display Title]]` — renders as a clickable chip showing the task's state color
-- The `taskId` is the internal ID (from the `id` field in JSON output), NOT the slug
+- The `taskId` is derived from the CLI's `id` field by **stripping the project slug prefix and removing the colon**
+  - CLI returns `id` like `CLAU-7td:85ffaxwcs6naswax37va3g1`
+  - Strip `CLAU-` prefix → `7td:85ffaxwcs6naswax37va3g1`
+  - Remove the colon → `7td85ffaxwcs6naswax37va3g1`
+  - Final link: `[[T:7td85ffaxwcs6naswax37va3g1|Display Title]]`
