@@ -265,4 +265,77 @@ describe('SmartFolderPanel', () => {
       expect(screen.getByText('Visible Item')).toBeVisible();
     });
   });
+
+  describe('Expansion state persistence', () => {
+    const mockAppStateGet = window.electronAPI.appState.get as jest.Mock;
+    const mockAppStateSet = window.electronAPI.appState.set as jest.Mock;
+
+    it('loads saved collapsed state on mount', async () => {
+      mockAppStateGet.mockResolvedValue('false');
+      mockUseSmartFolders.mockReturnValue({
+        smartFolders: [createMockSmartFolder({ id: 'sf-1', name: 'Visible Item' })],
+        loading: false,
+        error: null,
+      });
+
+      render(<SmartFolderPanel {...defaultProps} />);
+
+      await waitFor(() => {
+        expect(mockAppStateGet).toHaveBeenCalledWith('smartFoldersSectionExpanded');
+      });
+
+      // Should start collapsed since saved state is 'false'
+      await waitFor(() => {
+        expect(screen.queryByText('Visible Item')).not.toBeVisible();
+      });
+    });
+
+    it('defaults to expanded when no saved state exists', async () => {
+      mockAppStateGet.mockResolvedValue(null);
+      mockUseSmartFolders.mockReturnValue({
+        smartFolders: [createMockSmartFolder({ id: 'sf-1', name: 'Visible Item' })],
+        loading: false,
+        error: null,
+      });
+
+      render(<SmartFolderPanel {...defaultProps} />);
+
+      await waitFor(() => {
+        expect(mockAppStateGet).toHaveBeenCalledWith('smartFoldersSectionExpanded');
+      });
+
+      // Should be expanded (default)
+      expect(screen.getByText('Visible Item')).toBeVisible();
+    });
+
+    it('saves state when toggled', async () => {
+      mockAppStateGet.mockResolvedValue(null);
+      mockUseSmartFolders.mockReturnValue({
+        smartFolders: [createMockSmartFolder({ id: 'sf-1', name: 'Visible Item' })],
+        loading: false,
+        error: null,
+      });
+
+      render(<SmartFolderPanel {...defaultProps} />);
+
+      // Wait for initial load
+      await waitFor(() => {
+        expect(mockAppStateGet).toHaveBeenCalledWith('smartFoldersSectionExpanded');
+      });
+
+      // Collapse
+      fireEvent.click(screen.getByText('Smart Folders'));
+
+      await waitFor(() => {
+        expect(mockAppStateSet).toHaveBeenCalledWith('smartFoldersSectionExpanded', 'false');
+      });
+
+      // Expand again
+      fireEvent.click(screen.getByText('Smart Folders'));
+
+      await waitFor(() => {
+        expect(mockAppStateSet).toHaveBeenCalledWith('smartFoldersSectionExpanded', 'true');
+      });
+    });
+  });
 });

@@ -5,7 +5,7 @@
  * Clicking a smart folder navigates to its filtered results view.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Box,
   Typography,
@@ -72,6 +72,16 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
   onEditClick,
 }) => {
   const [expanded, setExpanded] = useState(true);
+
+  // Load persisted expansion state on mount
+  useEffect(() => {
+    void window.electronAPI.appState.get('smartFoldersSectionExpanded').then((value) => {
+      if (value !== null) {
+        setExpanded(value !== 'false');
+      }
+    });
+  }, []);
+
   const { smartFolders, loading } = useSmartFolders(activeSdId);
 
   // Context menu state
@@ -85,7 +95,13 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
   const [deleteFolderName, setDeleteFolderName] = useState<string>('');
 
   const handleToggle = () => {
-    setExpanded(!expanded);
+    const newExpanded = !expanded;
+    setExpanded(newExpanded);
+    window.electronAPI.appState
+      .set('smartFoldersSectionExpanded', String(newExpanded))
+      .catch((err) => {
+        console.error('Failed to save smart folders section expanded state:', err);
+      });
   };
 
   const handleMenuOpen = (

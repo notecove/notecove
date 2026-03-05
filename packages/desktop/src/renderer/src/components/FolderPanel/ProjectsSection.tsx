@@ -9,7 +9,7 @@
  * - Clicking a project opens a dedicated project window
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Box,
   Typography,
@@ -44,6 +44,16 @@ import { ProjectSettingsDialog } from '../Settings/ProjectSettingsDialog';
 
 export const ProjectsSection: React.FC = () => {
   const [expanded, setExpanded] = useState(true);
+
+  // Load persisted expansion state on mount
+  useEffect(() => {
+    void window.electronAPI.appState.get('projectsSectionExpanded').then((value) => {
+      if (value !== null) {
+        setExpanded(value !== 'false');
+      }
+    });
+  }, []);
+
   const [showDeleted, setShowDeleted] = useState(false);
   const { projects, loading } = useProjects(showDeleted);
 
@@ -77,7 +87,13 @@ export const ProjectsSection: React.FC = () => {
   } | null>(null);
 
   const handleToggle = () => {
-    setExpanded(!expanded);
+    const newExpanded = !expanded;
+    setExpanded(newExpanded);
+    window.electronAPI.appState
+      .set('projectsSectionExpanded', String(newExpanded))
+      .catch((err) => {
+        console.error('Failed to save projects section expanded state:', err);
+      });
   };
 
   const handleProjectClick = async (projectId: string) => {

@@ -11,6 +11,11 @@ jest.mock('../FolderTree', () => ({
   FolderTree: () => <div data-testid="folder-tree">FolderTree Mock</div>,
 }));
 
+// Mock ProjectsSection to avoid its internal dependencies (useProjects, appState)
+jest.mock('../ProjectsSection', () => ({
+  ProjectsSection: () => <div data-testid="projects-section">ProjectsSection Mock</div>,
+}));
+
 // Mock SmartFolderPanel and SmartFolderDialog to avoid their internal dependencies
 jest.mock('../../SmartFolderPanel/SmartFolderPanel', () => ({
   SmartFolderPanel: () => <div data-testid="smart-folder-panel">SmartFolderPanel Mock</div>,

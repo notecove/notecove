@@ -19,6 +19,8 @@ const mockOpenWindow = jest.fn();
 const mockDeleteProject = jest.fn();
 const mockRestoreProject = jest.fn();
 const mockPurgeProject = jest.fn();
+const mockAppStateGet = jest.fn().mockResolvedValue(null);
+const mockAppStateSet = jest.fn().mockResolvedValue(undefined);
 
 const noop = () => {};
 
@@ -39,6 +41,10 @@ Object.defineProperty(window, 'electronAPI', {
     sd: {
       list: jest.fn().mockResolvedValue([]),
       getCloudStoragePaths: jest.fn().mockResolvedValue({}),
+    },
+    appState: {
+      get: mockAppStateGet,
+      set: mockAppStateSet,
     },
   },
 });
@@ -466,6 +472,76 @@ describe('ProjectsSection', () => {
 
       await waitFor(() => {
         expect(screen.getByText(/permanently delete "Deleted One"/)).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Expansion state persistence', () => {
+    it('loads saved collapsed state on mount', async () => {
+      mockAppStateGet.mockResolvedValue('false');
+      mockUseProjects.mockReturnValue({
+        projects: [createMockProject({ id: 'proj-1', name: 'Test Project' })],
+        loading: false,
+        error: null,
+      });
+
+      render(<ProjectsSection />);
+
+      await waitFor(() => {
+        expect(mockAppStateGet).toHaveBeenCalledWith('projectsSectionExpanded');
+      });
+
+      // Should start collapsed since saved state is 'false'
+      await waitFor(() => {
+        expect(screen.queryByText('Test Project')).not.toBeVisible();
+      });
+    });
+
+    it('defaults to expanded when no saved state exists', async () => {
+      mockAppStateGet.mockResolvedValue(null);
+      mockUseProjects.mockReturnValue({
+        projects: [createMockProject({ id: 'proj-1', name: 'Test Project' })],
+        loading: false,
+        error: null,
+      });
+
+      render(<ProjectsSection />);
+
+      await waitFor(() => {
+        expect(mockAppStateGet).toHaveBeenCalledWith('projectsSectionExpanded');
+      });
+
+      // Should be expanded (default)
+      expect(screen.getByText('Test Project')).toBeVisible();
+    });
+
+    it('saves state when toggled', async () => {
+      mockAppStateGet.mockResolvedValue(null);
+      mockUseProjects.mockReturnValue({
+        projects: [createMockProject({ id: 'proj-1', name: 'Test Project' })],
+        loading: false,
+        error: null,
+      });
+
+      render(<ProjectsSection />);
+
+      // Wait for initial load
+      await waitFor(() => {
+        expect(mockAppStateGet).toHaveBeenCalledWith('projectsSectionExpanded');
+      });
+
+      // Collapse
+      fireEvent.click(screen.getByText('Projects'));
+
+      await waitFor(() => {
+        expect(mockAppStateSet).toHaveBeenCalledWith('projectsSectionExpanded', 'false');
+      });
+
+      // Expand again
+      fireEvent.click(screen.getByText('Projects'));
+
+      await waitFor(() => {
+        expect(mockAppStateSet).toHaveBeenCalledWith('projectsSectionExpanded', 'true');
       });
     });
   });
