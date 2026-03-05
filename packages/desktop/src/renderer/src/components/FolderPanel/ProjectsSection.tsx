@@ -89,11 +89,9 @@ export const ProjectsSection: React.FC = () => {
   const handleToggle = () => {
     const newExpanded = !expanded;
     setExpanded(newExpanded);
-    window.electronAPI.appState
-      .set('projectsSectionExpanded', String(newExpanded))
-      .catch((err) => {
-        console.error('Failed to save projects section expanded state:', err);
-      });
+    window.electronAPI.appState.set('projectsSectionExpanded', String(newExpanded)).catch((err) => {
+      console.error('Failed to save projects section expanded state:', err);
+    });
   };
 
   const handleProjectClick = async (projectId: string) => {

@@ -10859,6 +10859,9 @@ ${err2.toString()}`);
     return text2;
   }
 
+  // src/utils/task-link-patterns.ts
+  var TASK_LINK_PATTERN = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]])*)\]\]/g;
+
   // src/utils/link-extractor.ts
   var ID_PATTERN = "(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})";
   var HEADING_PATTERN = "h_[A-Za-z0-9_-]{8}";
@@ -10871,6 +10874,47 @@ ${err2.toString()}`);
     `\\[\\[(?:(${ID_PATTERN}))?(?:#(${HEADING_PATTERN}))?\\|(${TITLE_PATTERN})\\]\\]`,
     "gi"
   );
+
+  // src/crdt/text-extractor.ts
+  function extractPlainTextFromXmlText2(xmlText) {
+    const delta = xmlText.toDelta();
+    return delta.map((op) => typeof op.insert === "string" ? op.insert : "").join("");
+  }
+  function extractTextFromFragment(fragment) {
+    const lines = [];
+    fragment.forEach((node) => {
+      if (node instanceof YXmlElement) {
+        const text2 = extractTextFromElement2(node);
+        lines.push(text2);
+      } else if (node instanceof YXmlText) {
+        const text2 = extractPlainTextFromXmlText2(node);
+        lines.push(text2);
+      }
+    });
+    return lines.join("\n");
+  }
+  function extractTextFromElement2(element2) {
+    let text2 = "";
+    element2.forEach((child) => {
+      if (child instanceof YXmlText) {
+        text2 += extractPlainTextFromXmlText2(child);
+      } else if (child instanceof YXmlElement) {
+        text2 += extractTextFromElement2(child);
+      }
+    });
+    return text2;
+  }
+  function extractSnippet(text2, maxLength = 200) {
+    const lines = text2.split("\n");
+    const contentLines = lines.slice(1);
+    const nonEmptyLines = contentLines.filter((line) => line.trim().length > 0);
+    let content = nonEmptyLines.join("\n");
+    const taskLinkRegex = new RegExp(TASK_LINK_PATTERN.source, "gi");
+    content = content.replace(taskLinkRegex, (_match, _id, title) => title);
+    const noteLinkRegex = new RegExp(LINK_PATTERN.source, "gi");
+    content = content.replace(noteLinkRegex, (_match, _id, title) => title);
+    return content.substring(0, maxLength);
+  }
 
   // src/storage/binary-format.ts
   var LOG_MAGIC = 1313033287;
@@ -11986,25 +12030,7 @@ ${err2.toString()}`);
     const tempDoc = new Doc();
     applyUpdate(tempDoc, stateBytes);
     const fragment = tempDoc.getXmlFragment("content");
-    let contentText = "";
-    const extractText = (elem) => {
-      let text2 = "";
-      elem.forEach((child) => {
-        if (child instanceof YXmlText) {
-          text2 += String(child.toString());
-        } else if (child instanceof YXmlElement) {
-          text2 += extractText(child);
-        }
-      });
-      return text2;
-    };
-    fragment.forEach((item) => {
-      if (item instanceof YXmlText) {
-        contentText += String(item.toString()) + "\n";
-      } else if (item instanceof YXmlElement) {
-        contentText += extractText(item) + "\n";
-      }
-    });
+    const contentText = extractTextFromFragment(fragment);
     tempDoc.destroy();
     return contentText;
   }
@@ -12041,31 +12067,8 @@ ${err2.toString()}`);
       });
     }
     const title = extractTitleFromFragment(content);
-    let previewText = "";
-    const extractText = (elem) => {
-      let text2 = "";
-      elem.forEach((child) => {
-        if (child instanceof YXmlText) {
-          text2 += String(child.toString());
-        } else if (child instanceof YXmlElement) {
-          text2 += extractText(child);
-        }
-      });
-      return text2;
-    };
-    let isFirst = true;
-    content.forEach((item) => {
-      if (isFirst) {
-        isFirst = false;
-        return;
-      }
-      if (item instanceof YXmlText) {
-        previewText += String(item.toString()) + " ";
-      } else if (item instanceof YXmlElement) {
-        previewText += extractText(item) + " ";
-      }
-    });
-    const preview = previewText.trim().slice(0, 200);
+    const fullText = extractTextFromFragment(content);
+    const preview = extractSnippet(fullText, 200);
     if (isTask) {
       console.log(`[ios-bridge] Extracted title: "${title}"`);
       console.log(

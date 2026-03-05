@@ -5,7 +5,12 @@
  */
 
 import * as Y from 'yjs';
-import { NoteDoc, extractTitleFromFragment } from '../crdt/index.js';
+import {
+  NoteDoc,
+  extractTitleFromFragment,
+  extractTextFromFragment,
+  extractSnippet,
+} from '../crdt/index.js';
 import { parseLogFile } from '../storage/binary-format.js';
 import { extractHeadingsFromFragment, type HeadingInfo } from '../utils/heading-extractor.js';
 import type { NoteInfo, ImageReference, VectorClock } from './types.js';
@@ -244,35 +249,10 @@ export function extractTitle(stateBase64: string): string {
  */
 export function extractContent(stateBase64: string): string {
   const stateBytes = base64ToUint8Array(stateBase64);
-  // Create a temporary doc to decode the state
   const tempDoc = new Y.Doc();
   Y.applyUpdate(tempDoc, stateBytes);
-  // Extract all text content from the fragment
   const fragment = tempDoc.getXmlFragment('content');
-  let contentText = '';
-
-  // Recursively extract text from elements
-  const extractText = (elem: Y.XmlElement): string => {
-    let text = '';
-    elem.forEach((child) => {
-      if (child instanceof Y.XmlText) {
-        text += String(child.toString());
-      } else if (child instanceof Y.XmlElement) {
-        text += extractText(child);
-      }
-    });
-    return text;
-  };
-
-  // Iterate through all top-level items
-  fragment.forEach((item) => {
-    if (item instanceof Y.XmlText) {
-      contentText += String(item.toString()) + '\n';
-    } else if (item instanceof Y.XmlElement) {
-      contentText += extractText(item) + '\n';
-    }
-  });
-
+  const contentText = extractTextFromFragment(fragment);
   tempDoc.destroy();
   return contentText;
 }
@@ -319,34 +299,9 @@ export function extractNoteMetadata(noteId: string): NoteInfo {
   // Extract title using the helper
   const title = extractTitleFromFragment(content);
 
-  // Extract preview text (first ~200 chars of content)
-  let previewText = '';
-  const extractText = (elem: Y.XmlElement): string => {
-    let text = '';
-    elem.forEach((child) => {
-      if (child instanceof Y.XmlText) {
-        text += String(child.toString());
-      } else if (child instanceof Y.XmlElement) {
-        text += extractText(child);
-      }
-    });
-    return text;
-  };
-
-  // Skip first paragraph (title) and get content preview
-  let isFirst = true;
-  content.forEach((item) => {
-    if (isFirst) {
-      isFirst = false;
-      return; // Skip title
-    }
-    if (item instanceof Y.XmlText) {
-      previewText += String(item.toString()) + ' ';
-    } else if (item instanceof Y.XmlElement) {
-      previewText += extractText(item) + ' ';
-    }
-  });
-  const preview = previewText.trim().slice(0, 200);
+  // Extract preview text using shared utilities (strips formatting tags, skips title)
+  const fullText = extractTextFromFragment(content);
+  const preview = extractSnippet(fullText, 200);
 
   if (isTask) {
     console.log(`[ios-bridge] Extracted title: "${title}"`);

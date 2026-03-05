@@ -5,7 +5,14 @@
  */
 
 import * as Y from 'yjs';
-import { createNote, closeNote, isNoteOpen, loadNoteFromCache } from '../note-operations.js';
+import {
+  createNote,
+  closeNote,
+  isNoteOpen,
+  loadNoteFromCache,
+  extractContent,
+  extractNoteMetadata,
+} from '../note-operations.js';
 import { openNotes, noteRefCounts, noteVectorClocks } from '../state.js';
 
 // Clean up state between tests
@@ -80,5 +87,91 @@ describe('BUG-4: loadNoteFromCache ref counting', () => {
     // Second close
     closeNote(noteId);
     expect(isNoteOpen(noteId)).toBe(false);
+  });
+});
+
+describe('extractContent strips formatting tags', () => {
+  function makeFormattedNoteState(): string {
+    const doc = new Y.Doc();
+    const content = doc.getXmlFragment('content');
+
+    // Title paragraph
+    const titlePara = new Y.XmlElement('paragraph');
+    const titleText = new Y.XmlText();
+    titleText.insert(0, 'My Title');
+    titlePara.insert(0, [titleText]);
+
+    // Body paragraph with bold and italic formatting
+    const bodyPara = new Y.XmlElement('paragraph');
+    const bodyText = new Y.XmlText();
+    bodyText.insert(0, 'normal ');
+    bodyText.insert(7, 'bold text', { bold: true });
+    bodyText.insert(16, ' and ');
+    bodyText.insert(21, 'italic text', { italic: true });
+    bodyPara.insert(0, [bodyText]);
+
+    content.insert(0, [titlePara, bodyPara]);
+
+    const state = Y.encodeStateAsUpdate(doc);
+    doc.destroy();
+    return Buffer.from(state).toString('base64');
+  }
+
+  it('should not include HTML/XML formatting tags in extractContent output', () => {
+    const stateBase64 = makeFormattedNoteState();
+    const result = extractContent(stateBase64);
+
+    // Should contain the plain text
+    expect(result).toContain('normal ');
+    expect(result).toContain('bold text');
+    expect(result).toContain('italic text');
+
+    // Should NOT contain any XML/HTML tags
+    expect(result).not.toMatch(/<[^>]+>/);
+  });
+
+  it('should not include HTML/XML formatting tags in extractNoteMetadata preview', () => {
+    const noteId = 'test-formatted-note';
+
+    // Create and populate the note
+    createNote(noteId);
+    const noteDoc = openNotes.get(noteId)!;
+
+    noteDoc.doc.transact(() => {
+      noteDoc.metadata.set('id', noteId);
+      noteDoc.metadata.set('created', Date.now());
+      noteDoc.metadata.set('modified', Date.now());
+      noteDoc.metadata.set('deleted', false);
+      noteDoc.metadata.set('pinned', false);
+
+      // Title paragraph
+      const titlePara = new Y.XmlElement('paragraph');
+      const titleText = new Y.XmlText();
+      titleText.insert(0, 'My Title');
+      titlePara.insert(0, [titleText]);
+
+      // Body paragraph with formatting
+      const bodyPara = new Y.XmlElement('paragraph');
+      const bodyText = new Y.XmlText();
+      bodyText.insert(0, 'normal ');
+      bodyText.insert(7, 'bold text', { bold: true });
+      bodyText.insert(16, ' and ');
+      bodyText.insert(21, 'italic text', { italic: true });
+      bodyPara.insert(0, [bodyText]);
+
+      noteDoc.content.insert(0, [titlePara, bodyPara]);
+    });
+
+    const metadata = extractNoteMetadata(noteId);
+
+    // Preview should contain plain text
+    expect(metadata.preview).toContain('normal ');
+    expect(metadata.preview).toContain('bold text');
+    expect(metadata.preview).toContain('italic text');
+
+    // Preview should NOT contain any XML/HTML tags
+    expect(metadata.preview).not.toMatch(/<[^>]+>/);
+
+    closeNote(noteId);
   });
 });
