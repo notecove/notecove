@@ -51,6 +51,7 @@ import {
   type ChipExpandToCardEventDetail,
   type ChipConvertToPlainLinkEventDetail,
 } from './useChipHoverPreview';
+import { useScrollToCommentMark } from './useScrollToCommentMark';
 import { useTaskLinkPreview } from './useTaskLinkPreview';
 import { detectLinkContext, countLinksInParagraph } from './utils/linkContext';
 import { ImageLightbox } from './ImageLightbox';
@@ -118,7 +119,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   onNavigateToNote,
   searchTerm = '',
   onSearchTermChange,
-  selectedThreadId: _selectedThreadId, // Future: Could highlight the selected thread's mark in editor
+  selectedThreadId,
   onCommentClick,
   onAddComment,
   onViewComments,
@@ -889,6 +890,9 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   // Handle image drag-and-drop and keyboard shortcuts
   // Pass noteId for ordinal-based media storage (Phase 12)
   useEditorImages(editor, editorContainerRef, noteId);
+
+  // Scroll editor to comment mark and highlight it when a thread is selected
+  useScrollToCommentMark(selectedThreadId, editorContainerRef);
 
   // Handle comment interactions
   const commentCallbacks: CommentCallbacks = useMemo(
