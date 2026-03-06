@@ -42,6 +42,8 @@ struct NoteEditorView: View {
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @AppStorage("bodyFontFamily") private var bodyFontFamily: BodyFontFamily = .system
+    @AppStorage("showWordCount") private var showWordCount: Bool = false
+    @State private var wordCount: Int? = nil
 
     init(
         note: Note,
@@ -92,6 +94,20 @@ struct NoteEditorView: View {
                         }
 
                         makeTipTapWebView()
+
+                        // Word count status bar
+                        if showWordCount, let count = wordCount {
+                            HStack {
+                                Spacer()
+                                Text("\(count) words")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2)
+                            }
+                            .background(Color(uiColor: .systemBackground))
+                            .accessibilityIdentifier("word-count-status-bar")
+                        }
                     }
 
                     // Sync indicator
@@ -315,6 +331,25 @@ struct NoteEditorView: View {
         if isEditing {
             print("[NoteEditorView] Content changed for \(noteId)")
         }
+
+        if showWordCount {
+            let text = extractTextFromTipTapJSON(json)
+            wordCount = text.split { $0.isWhitespace || $0.isNewline }.filter { !$0.isEmpty }.count
+        }
+    }
+
+    /// Recursively extract plain text from a TipTap document JSON object.
+    private func extractTextFromTipTapJSON(_ json: Any) -> String {
+        guard let dict = json as? [String: Any] else { return "" }
+
+        // If this node has a "text" leaf, return it
+        if let text = dict["text"] as? String {
+            return text
+        }
+
+        // Otherwise recurse into "content" children
+        guard let children = dict["content"] as? [Any] else { return "" }
+        return children.map { extractTextFromTipTapJSON($0) }.joined(separator: " ")
     }
 
     private func handleEditorReady() {
@@ -327,6 +362,25 @@ struct NoteEditorView: View {
 
         // Load emoji data from bundled files and pass to JavaScript
         loadAndInjectEmojis()
+
+        // Load initial word count from database if setting is enabled
+        if showWordCount {
+            loadInitialWordCount()
+        }
+    }
+
+    private func loadInitialWordCount() {
+        let noteId = note.id
+        Task {
+            guard let record = try? DatabaseManager.shared.fetchNote(id: noteId) else { return }
+            let count = record.contentText
+                .split { $0.isWhitespace || $0.isNewline }
+                .filter { !$0.isEmpty }
+                .count
+            await MainActor.run {
+                self.wordCount = count
+            }
+        }
     }
 
     private func handleEditorError(_ error: String) {

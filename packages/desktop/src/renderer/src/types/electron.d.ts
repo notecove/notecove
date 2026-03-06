@@ -249,6 +249,11 @@ declare global {
         getInfo: (noteId: string) => Promise<NoteInfo | null>;
         reloadFromCRDTLogs: (noteId: string) => Promise<{ success: boolean; error?: string }>;
         getSyncEvents: (noteId: string) => Promise<NoteSyncEvent[]>;
+        getFolderWordCount: (
+          sdId: string,
+          folderId: string,
+          includeSubfolders: boolean
+        ) => Promise<number>;
         onUpdated: (callback: (noteId: string, update: Uint8Array) => void) => () => void;
         onDeleted: (callback: (noteId: string) => void) => () => void;
         onRestored: (callback: (noteId: string) => void) => () => void;

@@ -5,6 +5,7 @@
  * - Dark mode toggle
  * - Font family selection
  * - Checkbox behavior toggles
+ * - Word count display toggles
  */
 
 import React from 'react';
@@ -22,6 +23,7 @@ import {
 } from '@mui/material';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { useFontSettings } from '../../contexts/FontSettingsContext';
+import { useWordCountSettings } from '../../contexts/WordCountSettingsContext';
 import { FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
 
 export interface AppearanceSettingsProps {
@@ -45,6 +47,14 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
 
   const { fontFamily, setFontFamily, isLoading: fontLoading } = useFontSettings();
 
+  const {
+    showWordCount,
+    includeSubfolders,
+    setShowWordCount,
+    setIncludeSubfolders,
+    isLoading: wordCountLoading,
+  } = useWordCountSettings();
+
   const handleDarkModeToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
     const newMode = event.target.checked ? 'dark' : 'light';
     // Use IPC to set theme - this broadcasts to all windows
@@ -65,6 +75,14 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
 
   const handleNopeEnabledToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
     void setNopeEnabled(event.target.checked);
+  };
+
+  const handleShowWordCountToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
+    void setShowWordCount(event.target.checked);
+  };
+
+  const handleIncludeSubfoldersToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
+    void setIncludeSubfolders(event.target.checked);
   };
 
   return (
@@ -159,6 +177,44 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
 
         <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
           Allow checkboxes to cycle through three states: unchecked, checked, and cancelled (nope)
+        </Typography>
+      </Box>
+
+      <Divider sx={{ my: 3 }} />
+
+      <Typography variant="subtitle1" mb={2}>
+        Word Count
+      </Typography>
+
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <FormControlLabel
+          control={
+            <Switch
+              checked={showWordCount}
+              onChange={handleShowWordCountToggle}
+              disabled={wordCountLoading}
+            />
+          }
+          label="Show word count in status bar"
+        />
+
+        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+          Display current note word count (and folder total in folder view) in the status bar
+        </Typography>
+
+        <FormControlLabel
+          control={
+            <Switch
+              checked={includeSubfolders}
+              onChange={handleIncludeSubfoldersToggle}
+              disabled={wordCountLoading}
+            />
+          }
+          label="Include sub-folders in folder word count"
+        />
+
+        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+          Include notes from sub-folders when calculating the folder total word count
         </Typography>
       </Box>
     </Box>

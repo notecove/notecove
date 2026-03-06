@@ -12,7 +12,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { HandlerContext } from './types';
 import type { NoteMetadata } from '../types';
-import type { NoteCache } from '@notecove/shared';
+import type { NoteCache, Database } from '@notecove/shared';
 import { getShardedPath } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 
@@ -31,6 +31,7 @@ export function registerNoteQueryHandlers(ctx: HandlerContext): void {
   ipcMain.handle('note:getInfo', handleGetNoteInfo(ctx));
   ipcMain.handle('note:reloadFromCRDTLogs', handleReloadFromCRDTLogs(ctx));
   ipcMain.handle('note:getSyncEvents', handleGetSyncEvents(ctx));
+  ipcMain.handle('note:getFolderWordCount', handleGetFolderWordCount(ctx));
 }
 
 /**
@@ -48,6 +49,7 @@ export function unregisterNoteQueryHandlers(): void {
   ipcMain.removeHandler('note:getInfo');
   ipcMain.removeHandler('note:reloadFromCRDTLogs');
   ipcMain.removeHandler('note:getSyncEvents');
+  ipcMain.removeHandler('note:getFolderWordCount');
 }
 
 // =============================================================================
@@ -676,5 +678,55 @@ function handleGetSyncEvents(ctx: HandlerContext) {
   }[] => {
     const { crdtManager } = ctx;
     return crdtManager.getSyncEvents(noteId);
+  };
+}
+
+function countWords(text: string): number {
+  return text
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word.length > 0).length;
+}
+
+async function collectFolderIds(
+  database: Database,
+  folderId: string,
+  includeSubfolders: boolean
+): Promise<string[]> {
+  const ids = [folderId];
+  if (includeSubfolders) {
+    const queue = [folderId];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const children = await database.getChildFolders(current);
+      for (const child of children) {
+        ids.push(child.id);
+        queue.push(child.id);
+      }
+    }
+  }
+  return ids;
+}
+
+function handleGetFolderWordCount(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    _sdId: string,
+    folderId: string,
+    includeSubfolders: boolean
+  ): Promise<number> => {
+    const { database } = ctx;
+
+    const folderIds = await collectFolderIds(database, folderId, includeSubfolders);
+
+    let totalWordCount = 0;
+    for (const id of folderIds) {
+      const notes = await database.getNotesByFolder(id);
+      for (const note of notes) {
+        totalWordCount += countWords(note.contentText);
+      }
+    }
+
+    return totalWordCount;
   };
 }

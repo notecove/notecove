@@ -1,0 +1,142 @@
+/**
+ * WordCountDisplay Component
+ *
+ * Displays the word count of the currently selected note in the status bar.
+ * In normal (folder) view, also shows the total word count for the current folder.
+ * Hidden when no note is selected or when showWordCount setting is false.
+ */
+
+import React, { useEffect, useRef, useState } from 'react';
+import { Typography } from '@mui/material';
+import { useWordCountSettings } from '../../contexts/WordCountSettingsContext';
+
+export interface WordCountDisplayProps {
+  /** ID of the currently selected note, or null if none */
+  noteId: string | null;
+  /** SD ID of the currently selected note */
+  sdId: string | null;
+  /** Folder ID of the current folder context, or null if in trash / all notes */
+  folderId: string | null;
+  /** True when in project (kanban/board) view — suppress folder word count */
+  isProjectView: boolean;
+}
+
+const DEBOUNCE_MS = 300;
+
+export const WordCountDisplay: React.FC<WordCountDisplayProps> = ({
+  noteId,
+  sdId,
+  folderId,
+  isProjectView,
+}) => {
+  const { showWordCount, includeSubfolders } = useWordCountSettings();
+  const [noteWordCount, setNoteWordCount] = useState<number | null>(null);
+  const [folderWordCount, setFolderWordCount] = useState<number | null>(null);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Fetch note word count on mount and when noteId changes
+  useEffect(() => {
+    if (!showWordCount || !noteId) {
+      setNoteWordCount(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    const fetchNoteWordCount = async (): Promise<void> => {
+      try {
+        const info = await window.electronAPI.note.getInfo(noteId);
+        if (!cancelled && info) {
+          setNoteWordCount(info.wordCount);
+        }
+      } catch {
+        // Ignore errors — word count is best-effort
+      }
+    };
+
+    void fetchNoteWordCount();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showWordCount, noteId]);
+
+  // Subscribe to live note updates (debounced)
+  useEffect(() => {
+    if (!showWordCount || !noteId) return;
+
+    const handleNoteUpdated = (updatedNoteId: string, _update: Uint8Array): void => {
+      if (updatedNoteId !== noteId) return;
+
+      if (debounceTimer.current !== null) {
+        clearTimeout(debounceTimer.current);
+      }
+
+      debounceTimer.current = setTimeout(() => {
+        void window.electronAPI.note.getInfo(noteId).then((info) => {
+          if (info) setNoteWordCount(info.wordCount);
+        });
+      }, DEBOUNCE_MS);
+    };
+
+    const cleanup = window.electronAPI.note.onUpdated(handleNoteUpdated);
+
+    return () => {
+      cleanup();
+      if (debounceTimer.current !== null) {
+        clearTimeout(debounceTimer.current);
+        debounceTimer.current = null;
+      }
+    };
+  }, [showWordCount, noteId]);
+
+  // Fetch folder word count when relevant
+  useEffect(() => {
+    if (!showWordCount || !noteId || !sdId || !folderId || isProjectView) {
+      setFolderWordCount(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    const fetchFolderWordCount = async (): Promise<void> => {
+      try {
+        const count = await window.electronAPI.note.getFolderWordCount(
+          sdId,
+          folderId,
+          includeSubfolders
+        );
+        if (!cancelled) {
+          setFolderWordCount(count);
+        }
+      } catch {
+        // Ignore errors — word count is best-effort
+      }
+    };
+
+    void fetchFolderWordCount();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showWordCount, noteId, sdId, folderId, isProjectView, includeSubfolders]);
+
+  if (!showWordCount || !noteId || !sdId) return null;
+
+  const noteText = noteWordCount !== null ? `${noteWordCount} words` : '';
+  const folderText =
+    !isProjectView && folderId && folderWordCount !== null ? ` | ${folderWordCount} in folder` : '';
+
+  if (!noteText) return null;
+
+  return (
+    <Typography
+      variant="caption"
+      data-testid="word-count-display"
+      sx={{ color: 'text.secondary', whiteSpace: 'nowrap', userSelect: 'none', fontSize: '0.7rem' }}
+    >
+      {noteText}
+      {folderText}
+    </Typography>
+  );
+};

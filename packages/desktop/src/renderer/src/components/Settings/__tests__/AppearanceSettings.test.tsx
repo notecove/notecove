@@ -6,6 +6,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { AppearanceSettings } from '../AppearanceSettings';
 import { CheckboxSettingsProvider } from '../../../contexts/CheckboxSettingsContext';
+import { WordCountSettingsProvider } from '../../../contexts/WordCountSettingsContext';
 
 // Mock window.electronAPI
 const mockElectronAPI = {
@@ -30,21 +31,25 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  // Default: all checkbox settings enabled
+  // Default: all settings enabled/as-expected
   mockElectronAPI.appState.get.mockImplementation((key: string) => {
     if (key === 'checkboxStrikethrough') return Promise.resolve('true');
     if (key === 'checkboxAutoReorder') return Promise.resolve('true');
     if (key === 'checkboxNopeEnabled') return Promise.resolve('true');
+    if (key === 'wordCountEnabled') return Promise.resolve('false');
+    if (key === 'wordCountIncludeSubfolders') return Promise.resolve('false');
     return Promise.resolve(null);
   });
 });
 
-// Wrapper with CheckboxSettingsProvider
+// Wrapper with required providers
 function renderWithProvider(themeMode: 'light' | 'dark' = 'light') {
   const mockOnThemeChange = jest.fn();
   return render(
     <CheckboxSettingsProvider>
-      <AppearanceSettings themeMode={themeMode} onThemeChange={mockOnThemeChange} />
+      <WordCountSettingsProvider>
+        <AppearanceSettings themeMode={themeMode} onThemeChange={mockOnThemeChange} />
+      </WordCountSettingsProvider>
     </CheckboxSettingsProvider>
   );
 }
@@ -156,6 +161,8 @@ describe('AppearanceSettings', () => {
         if (key === 'checkboxStrikethrough') return Promise.resolve('false');
         if (key === 'checkboxAutoReorder') return Promise.resolve('false');
         if (key === 'checkboxNopeEnabled') return Promise.resolve('false');
+        if (key === 'wordCountEnabled') return Promise.resolve('false');
+        if (key === 'wordCountIncludeSubfolders') return Promise.resolve('false');
         return Promise.resolve(null);
       });
 
@@ -165,6 +172,69 @@ describe('AppearanceSettings', () => {
         expect(screen.getByLabelText('Strikethrough completed items')).not.toBeChecked();
         expect(screen.getByLabelText('Move completed items to bottom')).not.toBeChecked();
         expect(screen.getByLabelText('Enable nope state for checkboxes')).not.toBeChecked();
+      });
+    });
+  });
+
+  describe('Word count toggles', () => {
+    it('should render show word count toggle', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Show word count in status bar')).toBeInTheDocument();
+      });
+    });
+
+    it('should render include subfolders toggle', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(
+          screen.getByLabelText('Include sub-folders in folder word count')
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('should show word count toggle as unchecked by default', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Show word count in status bar')).not.toBeChecked();
+      });
+    });
+
+    it('should save word count enabled setting when toggled', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Show word count in status bar')).toBeInTheDocument();
+      });
+
+      const toggle = screen.getByLabelText('Show word count in status bar');
+      fireEvent.click(toggle);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.set).toHaveBeenCalledWith('wordCountEnabled', 'true');
+      });
+    });
+
+    it('should save include subfolders setting when toggled', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(
+          screen.getByLabelText('Include sub-folders in folder word count')
+        ).toBeInTheDocument();
+      });
+
+      const toggle = screen.getByLabelText('Include sub-folders in folder word count');
+      fireEvent.click(toggle);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.set).toHaveBeenCalledWith(
+          'wordCountIncludeSubfolders',
+          'true'
+        );
       });
     });
   });

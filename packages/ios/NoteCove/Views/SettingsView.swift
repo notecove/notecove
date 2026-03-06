@@ -144,6 +144,8 @@ struct SettingsView: View {
     @AppStorage("bodyFontFamily") private var bodyFontFamily: BodyFontFamily = .system
     @AppStorage("paranoidMode") private var paranoidMode: Bool = false
     @AppStorage("linkDisplayMode") private var linkDisplayMode: LinkDisplayMode = .unfurl
+    @AppStorage("showWordCount") private var showWordCount: Bool = false
+    @AppStorage("wordCountIncludeSubfolders") private var wordCountIncludeSubfolders: Bool = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var appState: AppState
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -222,6 +224,16 @@ struct SettingsView: View {
                         ForEach(BodyFontFamily.allCases) { font in
                             Label(font.rawValue, systemImage: font.icon)
                                 .tag(font)
+                        }
+                    }
+
+                    Toggle(isOn: $showWordCount) {
+                        Label("Show Word Count", systemImage: "character.cursor.ibeam")
+                    }
+
+                    if showWordCount {
+                        Toggle(isOn: $wordCountIncludeSubfolders) {
+                            Label("Include Sub-folders", systemImage: "folder")
                         }
                     }
                 } header: {

@@ -49,6 +49,7 @@ const mockElectronAPI = {
     createSnapshot: jest.fn().mockResolvedValue({ success: true, filename: 'test-snapshot.yjson' }),
     getInfo: jest.fn().mockResolvedValue(null),
     reloadFromCRDTLogs: jest.fn().mockResolvedValue({ success: true }),
+    getFolderWordCount: jest.fn().mockResolvedValue(0),
     getAllNotesCount: jest.fn().mockResolvedValue(0),
     getDeletedNoteCount: jest.fn().mockResolvedValue(0),
     getCountForFolder: jest.fn().mockResolvedValue(0),

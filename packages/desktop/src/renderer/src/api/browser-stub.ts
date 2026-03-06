@@ -57,6 +57,7 @@ export const browserApiStub: typeof window.electronAPI = {
     getInfo: notImplemented('note.getInfo'),
     reloadFromCRDTLogs: notImplemented('note.reloadFromCRDTLogs'),
     getSyncEvents: notImplemented('note.getSyncEvents'),
+    getFolderWordCount: notImplemented('note.getFolderWordCount'),
     onUpdated: stubEventSubscription,
     onDeleted: stubEventSubscription,
     onRestored: stubEventSubscription,

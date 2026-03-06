@@ -417,6 +417,10 @@ export const webClient: typeof window.electronAPI = {
       // Sync events not exposed in web client
       return Promise.resolve([]);
     },
+    getFolderWordCount: (_sdId: string, _folderId: string, _includeSubfolders: boolean) => {
+      // Not available in web client
+      return Promise.resolve(0);
+    },
     onUpdated: (callback) =>
       subscribe('note:updated', (noteId, update) => {
         callback(noteId as string, new Uint8Array(update as number[]));

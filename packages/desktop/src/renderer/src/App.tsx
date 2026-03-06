@@ -10,6 +10,7 @@ import { createAppTheme } from './theme';
 import './i18n';
 import { ThreePanelLayout } from './components/Layout/ThreePanelLayout';
 import { BottomStatusbar } from './components/Layout/BottomStatusbar';
+import { WordCountDisplay } from './components/Layout/WordCountDisplay';
 import { LeftSidebar } from './components/LeftSidebar/LeftSidebar';
 import { NotesListPanel } from './components/NotesListPanel/NotesListPanel';
 import { NoteDragLayer } from './components/NotesListPanel/NoteDragLayer';
@@ -27,6 +28,7 @@ import {
 } from './contexts/LinkDisplayPreferenceContext';
 import { CheckboxSettingsProvider, CheckboxSettingsSync } from './contexts/CheckboxSettingsContext';
 import { FontSettingsProvider } from './contexts/FontSettingsContext';
+import { WordCountSettingsProvider } from './contexts/WordCountSettingsContext';
 import { ProfileModeProvider } from './contexts/ProfileModeContext';
 import { StorageDirectoryProvider } from './contexts/StorageDirectoryContext';
 import { SDInitProgressDialog } from './components/SDInitProgress/SDInitProgressDialog';
@@ -408,187 +410,196 @@ function App(): React.ReactElement {
         <FontSettingsProvider>
           <CheckboxSettingsProvider>
             <CheckboxSettingsSync />
-            <ProfileModeProvider>
-              <FeatureFlagsProvider>
-                <StorageDirectoryProvider>
-                  <DndProvider backend={HTML5Backend}>
-                    <NoteDragLayer />
-                    <TaskDragLayer />
-                    <SmartFolderItemDragLayer />
-                    <Box
-                      data-testid="app-root"
-                      data-active-sd-id={activeSdId}
-                      sx={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        height: '100vh',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                        <ThreePanelLayout
-                          leftPanel={
-                            <LeftSidebar
-                              onOpenSettings={() => {
-                                setSettingsOpen(true);
-                              }}
-                              activeSdId={activeSdId}
-                              onActiveSdChange={setActiveSdId}
-                              selectedFolderId={selectedFolderId}
-                              onFolderSelect={setSelectedFolderId}
-                              tagFilters={tagFilters}
-                              onTagSelect={handleTagSelect}
-                              onClearTagFilters={handleClearTagFilters}
-                              showFolderPanel={showFolderPanel}
-                              showTagPanel={showTagPanel}
-                              {...(leftSidebarSizes ? { initialSizes: leftSidebarSizes } : {})}
-                              onLayoutChange={handleLeftSidebarLayoutChange}
-                            />
-                          }
-                          middlePanel={
-                            <NotesListPanel
-                              selectedNoteId={selectedNoteId}
-                              onNoteSelect={handleNoteSelect}
-                              onNoteCreated={setNewlyCreatedNoteId}
-                              activeSdId={activeSdId}
-                              activeSdName={activeSdName}
-                              selectedFolderId={selectedFolderId}
-                              tagFilters={tagFilters}
-                              exportTrigger={exportTrigger}
-                              onExportComplete={() => {
-                                setExportTrigger(null);
-                              }}
-                              selectedTaskId={selectedTaskId}
-                              onTaskSelect={handleTaskSelect}
-                            />
-                          }
-                          rightPanel={
-                            selectedTaskId ? (
-                              <TaskDetailPanel
-                                taskId={selectedTaskId}
-                                onTaskClick={handleTaskSelect}
-                                onNavigateToNote={handleNavigateToNote}
-                                onClose={() => {
-                                  handleTaskSelect(null);
+            <WordCountSettingsProvider>
+              <ProfileModeProvider>
+                <FeatureFlagsProvider>
+                  <StorageDirectoryProvider>
+                    <DndProvider backend={HTML5Backend}>
+                      <NoteDragLayer />
+                      <TaskDragLayer />
+                      <SmartFolderItemDragLayer />
+                      <Box
+                        data-testid="app-root"
+                        data-active-sd-id={activeSdId}
+                        sx={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          height: '100vh',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                          <ThreePanelLayout
+                            leftPanel={
+                              <LeftSidebar
+                                onOpenSettings={() => {
+                                  setSettingsOpen(true);
                                 }}
-                                showSearchPanel={searchPanelOpen}
-                                onSearchPanelClose={() => {
-                                  setSearchPanelOpen(false);
-                                }}
+                                activeSdId={activeSdId}
+                                onActiveSdChange={setActiveSdId}
+                                selectedFolderId={selectedFolderId}
+                                onFolderSelect={setSelectedFolderId}
+                                tagFilters={tagFilters}
+                                onTagSelect={handleTagSelect}
+                                onClearTagFilters={handleClearTagFilters}
+                                showFolderPanel={showFolderPanel}
+                                showTagPanel={showTagPanel}
+                                {...(leftSidebarSizes ? { initialSizes: leftSidebarSizes } : {})}
+                                onLayoutChange={handleLeftSidebarLayoutChange}
                               />
-                            ) : (
-                              <EditorPanel
+                            }
+                            middlePanel={
+                              <NotesListPanel
                                 selectedNoteId={selectedNoteId}
-                                isNewlyCreated={selectedNoteId === newlyCreatedNoteId}
-                                onNoteLoaded={handleNoteLoaded}
-                                showHistoryPanel={historyPanelOpen}
-                                onHistoryPanelClose={() => {
-                                  setHistoryPanelOpen(false);
+                                onNoteSelect={handleNoteSelect}
+                                onNoteCreated={setNewlyCreatedNoteId}
+                                activeSdId={activeSdId}
+                                activeSdName={activeSdName}
+                                selectedFolderId={selectedFolderId}
+                                tagFilters={tagFilters}
+                                exportTrigger={exportTrigger}
+                                onExportComplete={() => {
+                                  setExportTrigger(null);
                                 }}
-                                showSearchPanel={searchPanelOpen}
-                                onSearchPanelClose={() => {
-                                  setSearchPanelOpen(false);
-                                }}
-                                showCommentPanel={commentPanelOpen}
-                                onCommentPanelClose={() => {
-                                  setCommentPanelOpen(false);
-                                }}
-                                noteTitle={selectedNoteTitle}
-                                noteFolderId={selectedNoteFolderId}
-                                noteSdId={selectedNoteSdId}
-                                onCommentAdded={() => {
-                                  setCommentPanelOpen(true);
-                                }}
-                                onNavigateToNote={handleNavigateToNote}
-                                {...(pendingHeadingId && { pendingHeadingId })}
-                                onTaskClick={handleTaskSelect}
+                                selectedTaskId={selectedTaskId}
+                                onTaskSelect={handleTaskSelect}
                               />
-                            )
-                          }
-                          onLayoutChange={handleLayoutChange}
-                          initialSizes={initialPanelSizes}
-                          leftPaneCollapsed={leftPaneCollapsed}
-                          middlePaneCollapsed={middlePaneCollapsed}
-                        />
+                            }
+                            rightPanel={
+                              selectedTaskId ? (
+                                <TaskDetailPanel
+                                  taskId={selectedTaskId}
+                                  onTaskClick={handleTaskSelect}
+                                  onNavigateToNote={handleNavigateToNote}
+                                  onClose={() => {
+                                    handleTaskSelect(null);
+                                  }}
+                                  showSearchPanel={searchPanelOpen}
+                                  onSearchPanelClose={() => {
+                                    setSearchPanelOpen(false);
+                                  }}
+                                />
+                              ) : (
+                                <EditorPanel
+                                  selectedNoteId={selectedNoteId}
+                                  isNewlyCreated={selectedNoteId === newlyCreatedNoteId}
+                                  onNoteLoaded={handleNoteLoaded}
+                                  showHistoryPanel={historyPanelOpen}
+                                  onHistoryPanelClose={() => {
+                                    setHistoryPanelOpen(false);
+                                  }}
+                                  showSearchPanel={searchPanelOpen}
+                                  onSearchPanelClose={() => {
+                                    setSearchPanelOpen(false);
+                                  }}
+                                  showCommentPanel={commentPanelOpen}
+                                  onCommentPanelClose={() => {
+                                    setCommentPanelOpen(false);
+                                  }}
+                                  noteTitle={selectedNoteTitle}
+                                  noteFolderId={selectedNoteFolderId}
+                                  noteSdId={selectedNoteSdId}
+                                  onCommentAdded={() => {
+                                    setCommentPanelOpen(true);
+                                  }}
+                                  onNavigateToNote={handleNavigateToNote}
+                                  {...(pendingHeadingId && { pendingHeadingId })}
+                                  onTaskClick={handleTaskSelect}
+                                />
+                              )
+                            }
+                            onLayoutChange={handleLayoutChange}
+                            initialSizes={initialPanelSizes}
+                            leftPaneCollapsed={leftPaneCollapsed}
+                            middlePaneCollapsed={middlePaneCollapsed}
+                          />
+                        </Box>
+                        <BottomStatusbar>
+                          <WordCountDisplay
+                            noteId={selectedNoteId}
+                            sdId={selectedNoteSdId ?? null}
+                            folderId={selectedNoteFolderId}
+                            isProjectView={false}
+                          />
+                        </BottomStatusbar>
                       </Box>
-                      <BottomStatusbar />
-                    </Box>
-                    {settingsOpen && (
-                      <SettingsDialog
-                        open={settingsOpen}
+                      {settingsOpen && (
+                        <SettingsDialog
+                          open={settingsOpen}
+                          onClose={() => {
+                            setSettingsOpen(false);
+                          }}
+                          themeMode={themeMode}
+                          onThemeChange={setThemeMode}
+                        />
+                      )}
+                      {featureFlagsOpen && (
+                        <FeatureFlagsDialog
+                          open={featureFlagsOpen}
+                          onClose={() => {
+                            setFeatureFlagsOpen(false);
+                          }}
+                        />
+                      )}
+                      {cliDialogOpen && (
+                        <CliDialog
+                          open={cliDialogOpen}
+                          mode={cliDialogMode}
+                          onClose={() => {
+                            setCliDialogOpen(false);
+                          }}
+                        />
+                      )}
+                      <ImportDialog
+                        open={importDialogOpen}
                         onClose={() => {
-                          setSettingsOpen(false);
+                          setImportDialogOpen(false);
                         }}
-                        themeMode={themeMode}
-                        onThemeChange={setThemeMode}
-                      />
-                    )}
-                    {featureFlagsOpen && (
-                      <FeatureFlagsDialog
-                        open={featureFlagsOpen}
-                        onClose={() => {
-                          setFeatureFlagsOpen(false);
-                        }}
-                      />
-                    )}
-                    {cliDialogOpen && (
-                      <CliDialog
-                        open={cliDialogOpen}
-                        mode={cliDialogMode}
-                        onClose={() => {
-                          setCliDialogOpen(false);
-                        }}
-                      />
-                    )}
-                    <ImportDialog
-                      open={importDialogOpen}
-                      onClose={() => {
-                        setImportDialogOpen(false);
-                      }}
-                      onImportComplete={(result) => {
-                        console.log('[App] Import complete:', result);
-                        // Navigate to the imported content
-                        if (result.folderIds.length > 0) {
-                          const folderId = result.folderIds[0];
-                          if (folderId) {
-                            void window.electronAPI.appState.set('selectedFolderId', folderId);
+                        onImportComplete={(result) => {
+                          console.log('[App] Import complete:', result);
+                          // Navigate to the imported content
+                          if (result.folderIds.length > 0) {
+                            const folderId = result.folderIds[0];
+                            if (folderId) {
+                              void window.electronAPI.appState.set('selectedFolderId', folderId);
+                            }
                           }
-                        }
-                        if (result.noteIds.length > 0) {
-                          const noteId = result.noteIds[0];
-                          if (noteId) {
-                            setSelectedNoteId(noteId);
+                          if (result.noteIds.length > 0) {
+                            const noteId = result.noteIds[0];
+                            if (noteId) {
+                              setSelectedNoteId(noteId);
+                            }
                           }
-                        }
-                      }}
-                    />
-                    <CLIAuthDialog
-                      request={cliAuthRequest}
-                      onApprove={handleCLIAuthApprove}
-                      onDeny={handleCLIAuthDeny}
-                    />
-                    <SDInitProgressDialog
-                      open={sdInitProgress.open}
-                      step={sdInitProgress.step}
-                      total={sdInitProgress.total}
-                      message={sdInitProgress.message}
-                      {...(sdInitProgress.error ? { error: sdInitProgress.error } : {})}
-                    />
-                    <ShutdownProgressDialog
-                      open={shutdownProgress.open}
-                      current={shutdownProgress.current}
-                      total={shutdownProgress.total}
-                    />
-                    <ReindexProgressDialog
-                      open={reindexProgress.open}
-                      current={reindexProgress.current}
-                      total={reindexProgress.total}
-                      {...(reindexProgress.error ? { error: reindexProgress.error } : {})}
-                    />
-                  </DndProvider>
-                </StorageDirectoryProvider>
-              </FeatureFlagsProvider>
-            </ProfileModeProvider>
+                        }}
+                      />
+                      <CLIAuthDialog
+                        request={cliAuthRequest}
+                        onApprove={handleCLIAuthApprove}
+                        onDeny={handleCLIAuthDeny}
+                      />
+                      <SDInitProgressDialog
+                        open={sdInitProgress.open}
+                        step={sdInitProgress.step}
+                        total={sdInitProgress.total}
+                        message={sdInitProgress.message}
+                        {...(sdInitProgress.error ? { error: sdInitProgress.error } : {})}
+                      />
+                      <ShutdownProgressDialog
+                        open={shutdownProgress.open}
+                        current={shutdownProgress.current}
+                        total={shutdownProgress.total}
+                      />
+                      <ReindexProgressDialog
+                        open={reindexProgress.open}
+                        current={reindexProgress.current}
+                        total={reindexProgress.total}
+                        {...(reindexProgress.error ? { error: reindexProgress.error } : {})}
+                      />
+                    </DndProvider>
+                  </StorageDirectoryProvider>
+                </FeatureFlagsProvider>
+              </ProfileModeProvider>
+            </WordCountSettingsProvider>
           </CheckboxSettingsProvider>
         </FontSettingsProvider>
       </LinkDisplayPreferenceProvider>
