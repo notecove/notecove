@@ -79,6 +79,7 @@ Autocomplete is triggered when the user types `:` followed by at least one chara
 `EmojiTextField` is a **contenteditable-based** input (not a plain `<input>`). It supports inline rendering of both unicode emojis (as text characters) and custom/blob emojis (as atomic `<span contenteditable="false"><img/></span>` nodes).
 
 **How it works:**
+
 - Typing `:query` triggers the autocomplete popup (same as before).
 - Selecting an emoji inserts it directly into the contenteditable DOM: unicode as a character, custom as an img span.
 - Typing `:shortcode:` (with closing colon) also inline-converts immediately.
@@ -111,17 +112,17 @@ Used in:
 
 ## File Index
 
-| File                                                                                        | Platform       | Purpose                                                       |
-| ------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------- |
-| `packages/shared/src/emoji/EmojiRegistry.ts`                                                | Desktop/Shared | Loads emoji JSON, provides `search(query)` and `render(text)` |
-| `packages/desktop/src/renderer/src/components/EmojiText/EmojiText.tsx`                      | Desktop        | Display component: renders shortcodes as emoji                |
-| `packages/desktop/src/renderer/src/components/EmojiTextField/EmojiTextField.tsx`            | Desktop        | Input component: contenteditable div with inline emoji + autocomplete |
-| `packages/desktop/src/renderer/src/components/EmojiTextField/emoji-content-editable-utils.ts` | Desktop      | Pure utils: serialize/deserialize contenteditable DOM, cursor context, DOM range ops |
-| `packages/desktop/src/renderer/src/components/EditorPanel/extensions/EmojiAutocomplete.tsx` | Desktop        | Autocomplete popup (reused for both editor and title field)   |
-| `packages/ios/NoteCove/Utilities/EmojiRenderer.swift`                                       | iOS            | Render shortcodes to Unicode in display strings               |
-| `packages/ios/NoteCove/Utilities/EmojiTitleTextFieldLogic.swift`                            | iOS            | Pure logic: trigger detection + shortcode insertion           |
-| `packages/ios/NoteCove/Views/EmojiTitleTextField.swift`                                     | iOS            | SwiftUI TextField with autocomplete overlay                   |
-| `packages/ios/NoteCove/Views/EmojiAutocompleteView.swift`                                   | iOS            | SwiftUI autocomplete popup grid                               |
+| File                                                                                          | Platform       | Purpose                                                                              |
+| --------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------ |
+| `packages/shared/src/emoji/EmojiRegistry.ts`                                                  | Desktop/Shared | Loads emoji JSON, provides `search(query)` and `render(text)`                        |
+| `packages/desktop/src/renderer/src/components/EmojiText/EmojiText.tsx`                        | Desktop        | Display component: renders shortcodes as emoji                                       |
+| `packages/desktop/src/renderer/src/components/EmojiTextField/EmojiTextField.tsx`              | Desktop        | Input component: contenteditable div with inline emoji + autocomplete                |
+| `packages/desktop/src/renderer/src/components/EmojiTextField/emoji-content-editable-utils.ts` | Desktop        | Pure utils: serialize/deserialize contenteditable DOM, cursor context, DOM range ops |
+| `packages/desktop/src/renderer/src/components/EditorPanel/extensions/EmojiAutocomplete.tsx`   | Desktop        | Autocomplete popup (reused for both editor and title field)                          |
+| `packages/ios/NoteCove/Utilities/EmojiRenderer.swift`                                         | iOS            | Render shortcodes to Unicode in display strings                                      |
+| `packages/ios/NoteCove/Utilities/EmojiTitleTextFieldLogic.swift`                              | iOS            | Pure logic: trigger detection + shortcode insertion                                  |
+| `packages/ios/NoteCove/Views/EmojiTitleTextField.swift`                                       | iOS            | SwiftUI TextField with autocomplete overlay                                          |
+| `packages/ios/NoteCove/Views/EmojiAutocompleteView.swift`                                     | iOS            | SwiftUI autocomplete popup grid                                                      |
 
 ## Testing
 
