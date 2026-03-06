@@ -141,9 +141,18 @@ export class StorageDirRepository {
       'DELETE FROM note_tags WHERE note_id NOT IN (SELECT id FROM notes)'
     );
 
-    // Delete unused tags (tags with no note associations)
+    // Delete unused tags (tags with no note associations AND not referenced by any smart folder filter)
     const unusedTagsResult = await adapter.run(
-      'DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM note_tags)'
+      `DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM note_tags)
+         AND id NOT IN (
+           SELECT DISTINCT j.value
+           FROM smart_folders sf, json_each(json_extract(sf.filter_json, '$.tagFilter.includeTagIds')) j
+           WHERE json_extract(sf.filter_json, '$.tagFilter.includeTagIds') IS NOT NULL
+           UNION
+           SELECT DISTINCT j.value
+           FROM smart_folders sf, json_each(json_extract(sf.filter_json, '$.tagFilter.excludeTagIds')) j
+           WHERE json_extract(sf.filter_json, '$.tagFilter.excludeTagIds') IS NOT NULL
+         )`
     );
 
     const notesDeleted = notesResult.changes;

@@ -134,7 +134,8 @@ describe('createActivitySyncCallbacks', () => {
           id: taskId,
           title: 'My Title-Only Task',
           projectId: 'project-1',
-        })
+        }),
+        expect.anything()
       );
 
       // Assert: task relationships should have been synced

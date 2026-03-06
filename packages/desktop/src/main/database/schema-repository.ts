@@ -3,7 +3,7 @@
  * Handles schema version tracking and migrations
  */
 
-import { SCHEMA_SQL, SCHEMA_VERSION } from '@notecove/shared';
+import { SCHEMA_SQL, SCHEMA_VERSION, extractTags, generateBase32Id } from '@notecove/shared';
 import type { DatabaseAdapter, SchemaVersionRecord } from '@notecove/shared';
 
 export class SchemaRepository {
@@ -269,6 +269,16 @@ export class SchemaRepository {
     // Migration v26 -> v27: Add folder_list_position column to notes and tasks
     if (fromVersion < 27) {
       await this.migrateToVersion27();
+    }
+
+    // Migration v27 -> v28: Backfill note_tags for tasks (fix missing tag indexing)
+    if (fromVersion < 28) {
+      await this.migrateToVersion28();
+    }
+
+    // Migration v28 -> v29: Remove stale tag IDs from smart folder filters
+    if (fromVersion < 29) {
+      await this.migrateToVersion29();
     }
 
     // Add future migrations here following the pattern:
@@ -874,6 +884,113 @@ export class SchemaRepository {
 
     await this.recordVersion(27, 'Added folder_list_position to notes and tasks');
     console.log('[Database] Migration to v27 complete');
+  }
+
+  private async migrateToVersion28(): Promise<void> {
+    console.log(
+      '[Database] Migrating to v28: Backfilling note_tags for tasks with hashtag content'
+    );
+
+    // Find all tasks whose content_text contains hashtags but have no note_tags entries.
+    // This fixes data inconsistency caused by upsertTaskFromSync not calling syncNoteIndexes.
+    const tasks = await this.adapter.all<{ id: string; content_text: string }>(
+      `SELECT n.id, n.content_text
+       FROM notes n
+       INNER JOIN tasks t ON t.note_id = n.id
+       WHERE n.content_text IS NOT NULL AND n.content_text != ''
+         AND n.deleted = 0`
+    );
+
+    let reindexed = 0;
+    for (const task of tasks) {
+      const tagNames = extractTags(task.content_text);
+      if (tagNames.length === 0) continue;
+
+      for (const tagName of tagNames) {
+        // Get or create the tag
+        let tag = await this.adapter.get<{ id: string }>('SELECT id FROM tags WHERE name = ?', [
+          tagName,
+        ]);
+        if (!tag) {
+          const id = generateBase32Id();
+          await this.adapter.exec('INSERT INTO tags (id, name) VALUES (?, ?)', [id, tagName]);
+          tag = { id };
+        }
+
+        // Insert note_tag if missing (ignore conflict for idempotency)
+        await this.adapter.exec('INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?, ?)', [
+          task.id,
+          tag.id,
+        ]);
+      }
+      reindexed++;
+    }
+
+    await this.recordVersion(28, 'Backfilled note_tags for tasks with hashtag content');
+    console.log(`[Database] Migration to v28 complete — reindexed tags for ${reindexed} task(s)`);
+  }
+
+  private async migrateToVersion29(): Promise<void> {
+    console.log('[Database] Migrating to v29: Removing stale tag IDs from smart folder filters');
+
+    const smartFolders = await this.adapter.all<{ id: string; filter_json: string }>(
+      `SELECT id, filter_json FROM smart_folders WHERE filter_json IS NOT NULL`
+    );
+
+    let updated = 0;
+    for (const sf of smartFolders) {
+      let filter: Record<string, unknown>;
+      try {
+        filter = JSON.parse(sf.filter_json) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+
+      const tagFilter = filter['tagFilter'] as
+        | { includeTagIds: string[] | null; excludeTagIds: string[] | null }
+        | null
+        | undefined;
+      if (!tagFilter) continue;
+
+      const cleanIds = async (ids: string[] | null): Promise<string[] | null> => {
+        if (!ids || ids.length === 0) return ids;
+        const valid: string[] = [];
+        for (const id of ids) {
+          const row = await this.adapter.get<{ id: string }>('SELECT id FROM tags WHERE id = ?', [
+            id,
+          ]);
+          if (row) valid.push(id);
+        }
+        return valid.length > 0 ? valid : null;
+      };
+
+      const newInclude = await cleanIds(tagFilter.includeTagIds ?? null);
+      const newExclude = await cleanIds(tagFilter.excludeTagIds ?? null);
+
+      if (
+        JSON.stringify(newInclude) === JSON.stringify(tagFilter.includeTagIds) &&
+        JSON.stringify(newExclude) === JSON.stringify(tagFilter.excludeTagIds)
+      ) {
+        continue;
+      }
+
+      const newTagFilter =
+        newInclude === null && newExclude === null
+          ? null
+          : { includeTagIds: newInclude, excludeTagIds: newExclude };
+
+      const newFilter = { ...filter, tagFilter: newTagFilter };
+      await this.adapter.exec('UPDATE smart_folders SET filter_json = ? WHERE id = ?', [
+        JSON.stringify(newFilter),
+        sf.id,
+      ]);
+      updated++;
+    }
+
+    await this.recordVersion(29, 'Removed stale tag IDs from smart folder filters');
+    console.log(
+      `[Database] Migration to v29 complete — updated ${updated} smart folder(s) with stale tag references`
+    );
   }
 
   // ===========================================================================

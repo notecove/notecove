@@ -237,26 +237,30 @@ async function importTask(
   }
 
   const taskRepo = (database as SqliteDatabase).getTaskRepository();
-  await taskRepo.upsertTaskFromSync({
-    id: taskId,
-    title: resolvedTitle,
-    sdId: crdtMetadata.sdId,
-    folderId: crdtMetadata.folderId,
-    created: crdtMetadata.created ?? Date.now(),
-    modified: crdtMetadata.modified ?? Date.now(),
-    deleted: crdtMetadata.deleted ?? false,
-    pinned: crdtMetadata.pinned ?? false,
-    contentPreview: resolvedPreview,
-    contentText,
-    projectId: crdtMetadata.projectId,
-    stateId: crdtMetadata.stateId,
-    priority: crdtMetadata.priority,
-    typeId: crdtMetadata.typeId,
-    color: crdtMetadata.color,
-    parentTaskId: crdtMetadata.parentTaskId,
-    listPosition: crdtMetadata.listPosition ?? null,
-    boardPositions: crdtMetadata.boardPositions ?? null,
-  });
+  // Pass database so upsertTaskFromSync also populates note_tags (for smart folder tag filters)
+  await taskRepo.upsertTaskFromSync(
+    {
+      id: taskId,
+      title: resolvedTitle,
+      sdId: crdtMetadata.sdId,
+      folderId: crdtMetadata.folderId,
+      created: crdtMetadata.created ?? Date.now(),
+      modified: crdtMetadata.modified ?? Date.now(),
+      deleted: crdtMetadata.deleted ?? false,
+      pinned: crdtMetadata.pinned ?? false,
+      contentPreview: resolvedPreview,
+      contentText,
+      projectId: crdtMetadata.projectId,
+      stateId: crdtMetadata.stateId,
+      priority: crdtMetadata.priority,
+      typeId: crdtMetadata.typeId,
+      color: crdtMetadata.color,
+      parentTaskId: crdtMetadata.parentTaskId,
+      listPosition: crdtMetadata.listPosition ?? null,
+      boardPositions: crdtMetadata.boardPositions ?? null,
+    },
+    database
+  );
 
   // Sync task relationships from CRDT to SQL
   const { blockers, discoveredFrom } = noteDoc.getRelationships();

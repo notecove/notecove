@@ -433,27 +433,30 @@ export function createActivitySyncCallbacks(
             const resolvedTitle = await resolveLinks(taskTitle, linkResolver);
             const resolvedPreview = await resolveLinks(contentPreview, linkResolver);
 
-            // Upsert task to database
-            const syncedTask = await taskRepo.upsertTaskFromSync({
-              id: itemId,
-              title: resolvedTitle,
-              sdId: crdtMetadata.sdId,
-              folderId: crdtMetadata.folderId,
-              created: crdtMetadata.created ?? Date.now(),
-              modified: crdtMetadata.modified ?? Date.now(),
-              deleted: crdtMetadata.deleted ?? false,
-              pinned: crdtMetadata.pinned ?? false,
-              contentPreview: resolvedPreview,
-              contentText,
-              projectId: crdtMetadata.projectId,
-              stateId: crdtMetadata.stateId,
-              priority: crdtMetadata.priority,
-              typeId: crdtMetadata.typeId,
-              color: crdtMetadata.color,
-              parentTaskId: crdtMetadata.parentTaskId,
-              listPosition: crdtMetadata.listPosition ?? null,
-              boardPositions: crdtMetadata.boardPositions ?? null,
-            });
+            // Upsert task to database (pass database so note_tags is populated for tag filters)
+            const syncedTask = await taskRepo.upsertTaskFromSync(
+              {
+                id: itemId,
+                title: resolvedTitle,
+                sdId: crdtMetadata.sdId,
+                folderId: crdtMetadata.folderId,
+                created: crdtMetadata.created ?? Date.now(),
+                modified: crdtMetadata.modified ?? Date.now(),
+                deleted: crdtMetadata.deleted ?? false,
+                pinned: crdtMetadata.pinned ?? false,
+                contentPreview: resolvedPreview,
+                contentText,
+                projectId: crdtMetadata.projectId,
+                stateId: crdtMetadata.stateId,
+                priority: crdtMetadata.priority,
+                typeId: crdtMetadata.typeId,
+                color: crdtMetadata.color,
+                parentTaskId: crdtMetadata.parentTaskId,
+                listPosition: crdtMetadata.listPosition ?? null,
+                boardPositions: crdtMetadata.boardPositions ?? null,
+              },
+              database
+            );
 
             // Sync task relationships from CRDT to SQL
             const { blockers, discoveredFrom } = noteDoc!.getRelationships();
@@ -520,27 +523,32 @@ export function createActivitySyncCallbacks(
               // Determine deleted state: once deleted, stays deleted; otherwise use CRDT value
               const isDeletedNow = wasDeletedBefore ? true : (crdtMetadata?.deleted ?? false);
 
-              // Upsert task to database
-              const syncedTask = await taskRepo.upsertTaskFromSync({
-                id: itemId,
-                title: resolvedTitle,
-                sdId: existingTask.sdId,
-                folderId: crdtMetadata?.folderId ?? existingTask.folderId,
-                created: existingTask.created,
-                modified: crdtMetadata?.modified ?? Date.now(),
-                deleted: isDeletedNow,
-                pinned: crdtMetadata?.pinned ?? existingTask.pinned,
-                contentPreview: resolvedPreview,
-                contentText,
-                projectId: existingTask.projectId,
-                stateId: crdtMetadata?.stateId ?? existingTask.stateId,
-                priority: crdtMetadata?.priority ?? existingTask.priority,
-                typeId: crdtMetadata?.typeId ?? existingTask.typeId,
-                color: crdtMetadata?.color ?? existingTask.color,
-                parentTaskId: crdtMetadata ? crdtMetadata.parentTaskId : existingTask.parentTaskId,
-                listPosition: crdtMetadata?.listPosition ?? existingTask.listPosition,
-                boardPositions: crdtMetadata?.boardPositions ?? null,
-              });
+              // Upsert task to database (pass database so note_tags is populated for tag filters)
+              const syncedTask = await taskRepo.upsertTaskFromSync(
+                {
+                  id: itemId,
+                  title: resolvedTitle,
+                  sdId: existingTask.sdId,
+                  folderId: crdtMetadata?.folderId ?? existingTask.folderId,
+                  created: existingTask.created,
+                  modified: crdtMetadata?.modified ?? Date.now(),
+                  deleted: isDeletedNow,
+                  pinned: crdtMetadata?.pinned ?? existingTask.pinned,
+                  contentPreview: resolvedPreview,
+                  contentText,
+                  projectId: existingTask.projectId,
+                  stateId: crdtMetadata?.stateId ?? existingTask.stateId,
+                  priority: crdtMetadata?.priority ?? existingTask.priority,
+                  typeId: crdtMetadata?.typeId ?? existingTask.typeId,
+                  color: crdtMetadata?.color ?? existingTask.color,
+                  parentTaskId: crdtMetadata
+                    ? crdtMetadata.parentTaskId
+                    : existingTask.parentTaskId,
+                  listPosition: crdtMetadata?.listPosition ?? existingTask.listPosition,
+                  boardPositions: crdtMetadata?.boardPositions ?? null,
+                },
+                database
+              );
 
               if (!syncedTask) {
                 console.error(`[sd-watcher-callbacks] Failed to upsert task ${itemId} from sync`);

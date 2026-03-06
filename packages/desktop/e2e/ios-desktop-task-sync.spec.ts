@@ -33,6 +33,7 @@ import {
   updateTask,
   updateTaskPriority,
   getFirstWindow,
+  createSmartFolder,
 } from './cross-machine-sync-helpers';
 
 test.setTimeout(120000);
@@ -401,5 +402,80 @@ test.describe('Desktop → iOS Task Field Updates CRDT', () => {
     expect(metadata.get('priority')).toBe(3);
 
     console.log('[Test] Desktop task field updates readable by iOS via CRDT');
+  });
+});
+
+test.describe('iOS → Desktop Task Hashtag Tag Indexing', () => {
+  // Regression test: when a task is synced from iOS (via sd-watcher-callbacks.ts),
+  // hashtags in the task body content must be indexed in note_tags so that
+  // smart folder tag filters can find the task. Previously, upsertTaskFromSync
+  // wrote content_text but never called syncNoteIndexes, so note_tags was
+  // out of sync with the actual content.
+  test('task created on iOS with hashtag in body should appear in smart folder with tag filter', async () => {
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Hashtag Tag Test', 'HGT');
+    await window.waitForTimeout(2000);
+
+    const taskId = 'ios-hashtag-task-' + Date.now().toString(36);
+
+    // Simulate iOS creating a task with #ios hashtag in body content
+    const doc = createTaskDoc(taskId, {
+      title: 'Task with iOS hashtag',
+      sdId,
+      projectId: project.id,
+      stateId: 'todo',
+      contentText: 'Fix #ios bug in navigation',
+    });
+
+    await writeTaskCRDTLog(sdPath, taskId, doc, 1);
+    await writeActivityLogEntry(sdPath, 'task', taskId, 1);
+
+    // Wait for task to sync to desktop
+    await expect(async () => {
+      const tasks = await listTasks(window, project.id);
+      expect(tasks.find((t) => t.id === taskId)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // Verify ios tag was indexed in note_tags (not just content_text)
+    const iosTag = await window.evaluate(async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      const tags = await api.electronAPI.tag.getAll();
+      return (tags as { id: string; name: string }[]).find((t) => t.name === 'ios') ?? null;
+    });
+    expect(iosTag).toBeTruthy();
+
+    // Create a smart folder filtering for tasks with the #ios tag
+    const sf = await createSmartFolder(
+      window,
+      sdId,
+      'iOS Bugs',
+      '🐛',
+      {
+        version: 1,
+        itemTypes: ['task'],
+        folderIds: null,
+        includeSubfolders: false,
+        tagFilter: { includeTagIds: [iosTag!.id], excludeTagIds: null },
+        textSearch: null,
+        createdAfter: null,
+        createdBefore: null,
+        modifiedAfter: null,
+        modifiedBefore: null,
+        combineMode: 'and',
+      },
+      { field: 'modified', direction: 'desc' }
+    );
+
+    // Query the smart folder — task must appear
+    const results = await window.evaluate(async (sfId) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.smartFolder.query(sfId) as Promise<{ id: string }[]>;
+    }, sf.id);
+
+    expect(results.find((r) => r.id === taskId)).toBeTruthy();
+
+    console.log('[Test] iOS task hashtag indexed in note_tags and found by smart folder');
   });
 });

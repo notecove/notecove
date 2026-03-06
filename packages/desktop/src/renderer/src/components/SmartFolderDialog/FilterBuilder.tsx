@@ -57,6 +57,8 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
     void loadFolders();
   }, [sdId]);
 
+  const [tagSearch, setTagSearch] = useState('');
+
   // Load tags for tag filter section
   useEffect(() => {
     const loadTags = async () => {
@@ -339,9 +341,26 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
         <FormLabel component="legend">
           <Typography variant="subtitle2">Tags</Typography>
         </FormLabel>
+        {tags.length > 5 && (
+          <TextField
+            size="small"
+            placeholder="Search tags…"
+            value={tagSearch}
+            onChange={(e) => setTagSearch(e.target.value)}
+            sx={{ mt: 1, mb: 1, width: '100%' }}
+          />
+        )}
         {tags.length > 0 ? (
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
-            <TagChips tags={tags} tagFilters={tagFiltersRecord} onTagSelect={handleTagSelect} />
+            <TagChips
+              tags={
+                tagSearch
+                  ? tags.filter((t) => t.name.toLowerCase().includes(tagSearch.toLowerCase()))
+                  : tags
+              }
+              tagFilters={tagFiltersRecord}
+              onTagSelect={handleTagSelect}
+            />
           </Box>
         ) : (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>

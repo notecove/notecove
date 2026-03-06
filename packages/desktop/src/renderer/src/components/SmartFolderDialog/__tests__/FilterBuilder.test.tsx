@@ -411,4 +411,108 @@ describe('FilterBuilder', () => {
       })
     );
   });
+
+  // --- Tag Search Widget ---
+
+  it('does not show tag search input when tags count is <= 5', async () => {
+    mockTagGetAll.mockResolvedValue([
+      { id: 'tag-1', name: 'alpha', count: 1 },
+      { id: 'tag-2', name: 'beta', count: 1 },
+      { id: 'tag-3', name: 'gamma', count: 1 },
+    ]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/#alpha/)).toBeInTheDocument();
+    });
+
+    expect(screen.queryByPlaceholderText('Search tags…')).not.toBeInTheDocument();
+  });
+
+  it('shows tag search input when tags count is > 5', async () => {
+    mockTagGetAll.mockResolvedValue([
+      { id: 'tag-1', name: 'alpha', count: 1 },
+      { id: 'tag-2', name: 'beta', count: 1 },
+      { id: 'tag-3', name: 'gamma', count: 1 },
+      { id: 'tag-4', name: 'delta', count: 1 },
+      { id: 'tag-5', name: 'epsilon', count: 1 },
+      { id: 'tag-6', name: 'zeta', count: 1 },
+    ]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Search tags…')).toBeInTheDocument();
+    });
+  });
+
+  it('filters tag chips when typing in the tag search input', async () => {
+    mockTagGetAll.mockResolvedValue([
+      { id: 'tag-1', name: 'alpha', count: 1 },
+      { id: 'tag-2', name: 'beta', count: 1 },
+      { id: 'tag-3', name: 'gamma', count: 1 },
+      { id: 'tag-4', name: 'delta', count: 1 },
+      { id: 'tag-5', name: 'epsilon', count: 1 },
+      { id: 'tag-6', name: 'zeta', count: 1 },
+    ]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Search tags…')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('Search tags…'), {
+      target: { value: 'al' },
+    });
+
+    // 'alpha' matches 'al', others do not
+    expect(screen.getByText(/#alpha/)).toBeInTheDocument();
+    expect(screen.queryByText(/#beta/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/#gamma/)).not.toBeInTheDocument();
+  });
+
+  it('tag search is case-insensitive', async () => {
+    mockTagGetAll.mockResolvedValue([
+      { id: 'tag-1', name: 'Alpha', count: 1 },
+      { id: 'tag-2', name: 'beta', count: 1 },
+      { id: 'tag-3', name: 'gamma', count: 1 },
+      { id: 'tag-4', name: 'delta', count: 1 },
+      { id: 'tag-5', name: 'epsilon', count: 1 },
+      { id: 'tag-6', name: 'zeta', count: 1 },
+    ]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Search tags…')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('Search tags…'), {
+      target: { value: 'ALPHA' },
+    });
+
+    expect(screen.getByText(/#Alpha/)).toBeInTheDocument();
+    expect(screen.queryByText(/#beta/)).not.toBeInTheDocument();
+  });
+
+  it('tag search does not affect saved filter state', async () => {
+    mockTagGetAll.mockResolvedValue([
+      { id: 'tag-1', name: 'alpha', count: 1 },
+      { id: 'tag-2', name: 'beta', count: 1 },
+      { id: 'tag-3', name: 'gamma', count: 1 },
+      { id: 'tag-4', name: 'delta', count: 1 },
+      { id: 'tag-5', name: 'epsilon', count: 1 },
+      { id: 'tag-6', name: 'zeta', count: 1 },
+    ]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Search tags…')).toBeInTheDocument();
+    });
+
+    // Type in search - should NOT call onChange
+    fireEvent.change(screen.getByPlaceholderText('Search tags…'), {
+      target: { value: 'al' },
+    });
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

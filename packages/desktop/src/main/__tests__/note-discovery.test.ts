@@ -162,13 +162,14 @@ describe('discoverNewItems', () => {
     expect(discovered.has('taskid123456')).toBe(true);
     // Should pass isTask=true hint so CRDT loads from tasks/ directory
     expect(mockCrdtManager.loadNoteForImport).toHaveBeenCalledWith('taskid123456', 'test-sd', true);
-    // Should call task upsert, not note upsert
+    // Should call task upsert, not note upsert (second arg is db for syncNoteIndexes)
     expect(mockTaskRepo.upsertTaskFromSync).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'taskid123456',
         title: 'Discovered Task',
         projectId: 'project-1',
-      })
+      }),
+      expect.anything()
     );
   });
 
@@ -263,7 +264,8 @@ describe('discoverNewItems', () => {
       expect.objectContaining({
         id: 'taskempty12345',
         title: 'Title-Only Task',
-      })
+      }),
+      expect.anything()
     );
   });
 
@@ -330,7 +332,8 @@ describe('discoverNewItems', () => {
         id: 'orphantask12345',
         title: 'Orphan Task',
         projectId: 'project-1',
-      })
+      }),
+      expect.anything()
     );
   });
 });

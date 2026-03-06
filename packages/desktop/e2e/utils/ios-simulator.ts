@@ -152,6 +152,8 @@ export function createTaskDoc(
     deleted?: boolean;
     priority?: number;
     typeId?: string | null;
+    /** Optional plain text body content (e.g. 'Fix #ios bug') */
+    contentText?: string;
   }
 ): Y.Doc {
   const doc = new Y.Doc();
@@ -180,8 +182,16 @@ export function createTaskDoc(
   // Create content with at least an empty paragraph
   // (ActivitySync requires content.length > 0 to consider the task complete)
   const content = doc.getXmlFragment('content');
-  const emptyParagraph = new Y.XmlElement('paragraph');
-  content.insert(0, [emptyParagraph]);
+  const paragraph = new Y.XmlElement('paragraph');
+
+  if (options.contentText) {
+    // Add plain text inside the paragraph so extractTextFromFragment returns it
+    const textNode = new Y.XmlText();
+    textNode.insert(0, options.contentText);
+    paragraph.insert(0, [textNode]);
+  }
+
+  content.insert(0, [paragraph]);
 
   return doc;
 }

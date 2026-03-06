@@ -36,6 +36,7 @@ import {
 } from '@notecove/shared';
 import { transformForFts } from './adapter';
 import { buildTagFilterSQL } from './tag-filter-sql';
+import { syncNoteIndexes, type NoteIndexDb } from '../sync-note-indexes.js';
 
 /**
  * Task cache entry (denormalized for efficient display)
@@ -606,27 +607,31 @@ export class TaskRepository {
    * Used when receiving task data from another instance via activity log.
    * This handles both creation and update of tasks.
    */
-  async upsertTaskFromSync(input: {
-    id: UUID;
-    title: string;
-    sdId: UUID;
-    folderId: UUID | null;
-    created: number;
-    modified: number;
-    deleted: boolean;
-    pinned: boolean;
-    contentPreview: string;
-    contentText: string;
-    projectId: UUID;
-    stateId: string | null;
-    priority: TaskPriority | null;
-    typeId: string | null;
-    color: TaskColor | null;
-    parentTaskId: UUID | null;
-    listPosition: string | null;
-    folderListPosition?: string | null;
-    boardPositions: Record<string, TaskBoardPosition> | null;
-  }): Promise<TaskCache | null> {
+  async upsertTaskFromSync(
+    input: {
+      id: UUID;
+      title: string;
+      sdId: UUID;
+      folderId: UUID | null;
+      created: number;
+      modified: number;
+      deleted: boolean;
+      pinned: boolean;
+      contentPreview: string;
+      contentText: string;
+      projectId: UUID;
+      stateId: string | null;
+      priority: TaskPriority | null;
+      typeId: string | null;
+      color: TaskColor | null;
+      parentTaskId: UUID | null;
+      listPosition: string | null;
+      folderListPosition?: string | null;
+      boardPositions: Record<string, TaskBoardPosition> | null;
+    },
+    /** Pass the database to sync hashtag/link indexes into note_tags after upsert */
+    db?: NoteIndexDb
+  ): Promise<TaskCache | null> {
     const existingTask = await this.getTask(input.id);
 
     if (!existingTask) {
@@ -827,6 +832,11 @@ export class TaskRepository {
       ]);
 
       console.log(`[TaskRepository] Updated task ${input.id} from sync`);
+    }
+
+    // Sync hashtag/link indexes so smart folder tag filters find this task
+    if (db) {
+      await syncNoteIndexes(db, input.id, input.contentText);
     }
 
     return await this.getTask(input.id);

@@ -15,6 +15,7 @@ import {
   type UUID,
 } from './test-utils';
 import type { TaskRepository } from '../task-repository';
+import { buildSmartFolderQuery } from '@notecove/shared';
 
 describe('SqliteDatabase - Tags', () => {
   let ctx: TestDatabaseContext;
@@ -425,6 +426,265 @@ describe('SqliteDatabase - Tags', () => {
       });
       expect(filtered).toHaveLength(1);
       expect(filtered[0]!.title).toBe('Task 1');
+    });
+  });
+
+  describe('Task sync tag indexing (upsertTaskFromSync bug)', () => {
+    // Regression test: when a task is synced via upsertTaskFromSync (the cross-instance
+    // sync path), its hashtags must be indexed in note_tags so smart folder tag filters
+    // can find it. Previously, upsertTaskFromSync wrote content_text but never called
+    // syncNoteIndexes, causing note_tags to be out of sync.
+
+    const testSdId = 'sd-sync-tag' as UUID;
+    const testProjectId = 'project-sync-tag' as UUID;
+    const testFolderId = 'folder-sync-tag' as UUID;
+    let taskRepo: TaskRepository;
+
+    async function setupSyncTagsEnv() {
+      const adapter = ctx.db.getAdapter();
+      taskRepo = ctx.db.getTaskRepository();
+
+      await adapter.exec(
+        'INSERT INTO storage_dirs (id, name, path, uuid, created, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+        [testSdId, 'Sync Tag SD', '/sync/tag/path', testSdId, Date.now(), 1]
+      );
+
+      await ctx.db.upsertFolder({
+        id: testFolderId,
+        name: 'Sync Tag Folder',
+        parentId: null,
+        sdId: testSdId,
+        order: 0,
+        deleted: false,
+      });
+
+      await adapter.exec(
+        `INSERT INTO projects (id, name, slug_prefix, sd_id, default_folder_id, created, modified, deleted)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+        [testProjectId, 'Sync Tag Project', 'stp', testSdId, testFolderId, Date.now(), Date.now()]
+      );
+
+      await adapter.exec(
+        `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        ['sync-tag-state-todo', testProjectId, 'Todo', '#808080', 0, 0]
+      );
+    }
+
+    it('upsertTaskFromSync should populate note_tags for hashtags in contentText', async () => {
+      await setupSyncTagsEnv();
+
+      const taskId = 'task-sync-tag-1' as UUID;
+      await taskRepo.upsertTaskFromSync(
+        {
+          id: taskId,
+          title: 'Synced task with hashtag',
+          sdId: testSdId,
+          folderId: testFolderId,
+          created: Date.now(),
+          modified: Date.now(),
+          deleted: false,
+          pinned: false,
+          contentPreview: '#ios task body content',
+          contentText: '#ios task body content',
+          projectId: testProjectId,
+          stateId: 'sync-tag-state-todo',
+          priority: null,
+          typeId: null,
+          color: null,
+          parentTaskId: null,
+          listPosition: null,
+          boardPositions: null,
+        },
+        ctx.db
+      );
+
+      // note_tags must be populated so the smart folder can find this task
+      const noteTags = await ctx.db
+        .getAdapter()
+        .all<{
+          note_id: string;
+          tag_id: string;
+        }>('SELECT nt.note_id, nt.tag_id FROM note_tags nt JOIN tags t ON nt.tag_id = t.id WHERE nt.note_id = ? AND t.name = ?', [taskId, 'ios']);
+      expect(noteTags).toHaveLength(1);
+    });
+
+    it('smart folder should find task synced via upsertTaskFromSync by hashtag', async () => {
+      await setupSyncTagsEnv();
+
+      const taskId = 'task-sync-tag-2' as UUID;
+      await taskRepo.upsertTaskFromSync(
+        {
+          id: taskId,
+          title: 'Synced iOS task',
+          sdId: testSdId,
+          folderId: testFolderId,
+          created: Date.now(),
+          modified: Date.now(),
+          deleted: false,
+          pinned: false,
+          contentPreview: 'Fix #ios bug',
+          contentText: 'Fix #ios bug',
+          projectId: testProjectId,
+          stateId: 'sync-tag-state-todo',
+          priority: null,
+          typeId: null,
+          color: null,
+          parentTaskId: null,
+          listPosition: null,
+          boardPositions: null,
+        },
+        ctx.db
+      );
+
+      // Get the ios tag id (should have been created by upsertTaskFromSync)
+      const iosTag = await ctx.db.getTagByName('ios');
+      expect(iosTag).toBeTruthy();
+
+      const filter = {
+        version: 1 as const,
+        itemTypes: ['task'] as ('note' | 'task')[],
+        folderIds: null,
+        includeSubfolders: false,
+        tagFilter: { includeTagIds: [iosTag!.id], excludeTagIds: null },
+        textSearch: null,
+        createdAfter: null,
+        createdBefore: null,
+        modifiedAfter: null,
+        modifiedBefore: null,
+        combineMode: 'and' as const,
+      };
+      const sort = { field: 'modified' as const, direction: 'desc' as const };
+      const query = buildSmartFolderQuery('sf-test', filter, sort);
+
+      const rows = await ctx.db
+        .getAdapter()
+        .all<{ id: string; title: string; item_type: string }>(query.sql, query.params);
+
+      expect(rows.map((r) => r.id)).toContain(taskId);
+    });
+  });
+
+  describe('Smart folder tag filter for tasks', () => {
+    // Regression test: smart folder query with tasks-only + tag filter must return tagged tasks.
+    // Previously only tested via TaskRepository (which uses t.note_id); this tests the
+    // buildSmartFolderQuery path (which uses n.id in the WHERE clause).
+
+    const testSdId = 'sd-sf-tasks' as UUID;
+    const testProjectId = 'project-sf' as UUID;
+    const testFolderId = 'folder-sf' as UUID;
+    let taskRepo: TaskRepository;
+
+    async function setupSmartFolderTasksWithTags() {
+      const adapter = ctx.db.getAdapter();
+      taskRepo = ctx.db.getTaskRepository();
+
+      await adapter.exec(
+        'INSERT INTO storage_dirs (id, name, path, uuid, created, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+        [testSdId, 'SF Test SD', '/sf/path', testSdId, Date.now(), 1]
+      );
+
+      await ctx.db.upsertFolder({
+        id: testFolderId,
+        name: 'SF Test Folder',
+        parentId: null,
+        sdId: testSdId,
+        order: 0,
+        deleted: false,
+      });
+
+      await adapter.exec(
+        `INSERT INTO projects (id, name, slug_prefix, sd_id, default_folder_id, created, modified, deleted)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+        [testProjectId, 'SF Project', 'sfp', testSdId, testFolderId, Date.now(), Date.now()]
+      );
+
+      await adapter.exec(
+        `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        ['sf-state-todo', testProjectId, 'Todo', '#808080', 0, 0]
+      );
+
+      const task1 = await taskRepo.createTask({
+        title: 'SF Task 1',
+        projectId: testProjectId,
+        sdId: testSdId,
+      });
+      const task2 = await taskRepo.createTask({
+        title: 'SF Task 2',
+        projectId: testProjectId,
+        sdId: testSdId,
+      });
+      const task3 = await taskRepo.createTask({
+        title: 'SF Task 3 (no tag)',
+        projectId: testProjectId,
+        sdId: testSdId,
+      });
+
+      const tagAlpha = await ctx.db.createTag('alpha');
+      await ctx.db.addTagToNote(task1.id, tagAlpha.id);
+      await ctx.db.addTagToNote(task2.id, tagAlpha.id);
+
+      return { task1, task2, task3, tagAlpha };
+    }
+
+    it('tasks-only smart folder with tag filter should return tagged tasks', async () => {
+      const { task1, task2, tagAlpha } = await setupSmartFolderTasksWithTags();
+
+      const filter = {
+        version: 1 as const,
+        itemTypes: ['task'] as ('note' | 'task')[],
+        folderIds: null,
+        includeSubfolders: false,
+        tagFilter: { includeTagIds: [tagAlpha.id], excludeTagIds: null },
+        textSearch: null,
+        createdAfter: null,
+        createdBefore: null,
+        modifiedAfter: null,
+        modifiedBefore: null,
+        combineMode: 'and' as const,
+      };
+      const sort = { field: 'modified' as const, direction: 'desc' as const };
+      const query = buildSmartFolderQuery('sf-test', filter, sort);
+
+      const rows = await ctx.db
+        .getAdapter()
+        .all<{ id: string; title: string; item_type: string }>(query.sql, query.params);
+
+      const ids = rows.map((r) => r.id);
+      expect(ids).toContain(task1.id);
+      expect(ids).toContain(task2.id);
+      expect(rows).toHaveLength(2);
+    });
+
+    it('note+task smart folder with tag filter should return tagged tasks (not untagged)', async () => {
+      const { task1, task2, tagAlpha } = await setupSmartFolderTasksWithTags();
+
+      const filter = {
+        version: 1 as const,
+        itemTypes: ['note', 'task'] as ('note' | 'task')[],
+        folderIds: null,
+        includeSubfolders: false,
+        tagFilter: { includeTagIds: [tagAlpha.id], excludeTagIds: null },
+        textSearch: null,
+        createdAfter: null,
+        createdBefore: null,
+        modifiedAfter: null,
+        modifiedBefore: null,
+        combineMode: 'and' as const,
+      };
+      const sort = { field: 'modified' as const, direction: 'desc' as const };
+      const query = buildSmartFolderQuery('sf-test', filter, sort);
+
+      const rows = await ctx.db
+        .getAdapter()
+        .all<{ id: string; title: string; item_type: string }>(query.sql, query.params);
+
+      const ids = rows.map((r) => r.id);
+      expect(ids).toContain(task1.id);
+      expect(ids).toContain(task2.id);
+      // task3 has no tag — must be excluded
+      expect(rows).toHaveLength(2);
     });
   });
 });

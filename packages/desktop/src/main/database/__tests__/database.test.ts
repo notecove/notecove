@@ -570,5 +570,65 @@ describe('SqliteDatabase', () => {
 
       consoleSpy.mockRestore();
     });
+
+    it('should not delete tags referenced in smart folder filters', async () => {
+      const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
+
+      // Create a storage dir (required for smart folder sd_id FK)
+      const sdDir = join(tmpdir(), `sd-tag-sf-test-${Date.now()}`);
+      await ctx.db.createStorageDir('sd-sf-tag-test', 'Test SD', sdDir);
+
+      // Insert a tag directly (no note_tags association)
+      const adapter = ctx.db.getAdapter();
+      await adapter.exec("INSERT INTO tags (id, name) VALUES ('tag-in-sf-filter', 'mytag')");
+
+      // Insert a second tag that has no note_tags AND no smart folder reference
+      await adapter.exec("INSERT INTO tags (id, name) VALUES ('tag-orphan', 'orphan')");
+
+      // Create a smart folder that references the first tag in includeTagIds
+      const sf = ctx.db.getSmartFolderRepository();
+      await sf.upsertSmartFolder({
+        id: 'sf-test-1',
+        sdId: 'sd-sf-tag-test',
+        name: 'Test SF',
+        icon: '📁',
+        filterJson: JSON.stringify({
+          version: 1,
+          itemTypes: ['task'],
+          folderIds: null,
+          includeSubfolders: false,
+          tagFilter: { includeTagIds: ['tag-in-sf-filter'], excludeTagIds: null },
+          textSearch: null,
+          createdAfter: null,
+          createdBefore: null,
+          modifiedAfter: null,
+          modifiedBefore: null,
+          combineMode: 'and',
+        }),
+        sortJson: JSON.stringify({}),
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+      });
+
+      const result = await ctx.db.cleanupOrphanedData();
+
+      // The orphan tag (not referenced anywhere) should be deleted
+      expect(result.unusedTagsDeleted).toBe(1);
+
+      // The tag referenced by the smart folder should still exist
+      const surviving = await adapter.get<{ id: string }>(
+        "SELECT id FROM tags WHERE id = 'tag-in-sf-filter'"
+      );
+      expect(surviving).toBeTruthy();
+
+      // The orphan tag should be gone
+      const orphan = await adapter.get<{ id: string }>(
+        "SELECT id FROM tags WHERE id = 'tag-orphan'"
+      );
+      expect(orphan).toBeNull();
+
+      consoleSpy.mockRestore();
+    });
   });
 });
