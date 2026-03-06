@@ -500,12 +500,10 @@ describe('SqliteDatabase - Tags', () => {
       );
 
       // note_tags must be populated so the smart folder can find this task
-      const noteTags = await ctx.db
-        .getAdapter()
-        .all<{
-          note_id: string;
-          tag_id: string;
-        }>('SELECT nt.note_id, nt.tag_id FROM note_tags nt JOIN tags t ON nt.tag_id = t.id WHERE nt.note_id = ? AND t.name = ?', [taskId, 'ios']);
+      const noteTags = await ctx.db.getAdapter().all<{
+        note_id: string;
+        tag_id: string;
+      }>('SELECT nt.note_id, nt.tag_id FROM note_tags nt JOIN tags t ON nt.tag_id = t.id WHERE nt.note_id = ? AND t.name = ?', [taskId, 'ios']);
       expect(noteTags).toHaveLength(1);
     });
 

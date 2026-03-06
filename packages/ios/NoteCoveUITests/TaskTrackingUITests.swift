@@ -790,6 +790,54 @@ final class TaskTrackingUITests: XCTestCase {
 
     // MARK: - Task Creation Tests
 
+    /// Regression test: title field must be empty when opening CreateTaskView a second time.
+    /// Before the fix, @State vars were not reset on re-presentation, so the previous title persisted.
+    func testCreateTaskTitleClearedOnReopen() throws {
+        let app = launchAppWithTestData()
+
+        guard navigateToFirstProject(app: app) else {
+            throw XCTSkip("Could not navigate to project")
+        }
+
+        sleep(2)
+
+        // --- First open: type a title then cancel ---
+        let newTaskButton = app.buttons["New Task"]
+        guard newTaskButton.waitForExistence(timeout: 3) else {
+            throw XCTSkip("New Task button not found")
+        }
+        newTaskButton.tap()
+        sleep(1)
+
+        let newTaskNav = app.navigationBars["New Task"]
+        XCTAssertTrue(newTaskNav.waitForExistence(timeout: 3), "New Task sheet should open")
+
+        let titleField = app.textFields["Task Title"]
+        XCTAssertTrue(titleField.waitForExistence(timeout: 2), "Title field should exist")
+        titleField.tap()
+        titleField.typeText("Should Be Cleared")
+
+        // Cancel without creating
+        let cancelButton = app.buttons["Cancel"]
+        XCTAssertTrue(cancelButton.exists, "Cancel button should exist")
+        cancelButton.tap()
+        sleep(1)
+
+        // --- Second open: title must be empty ---
+        newTaskButton.tap()
+        sleep(1)
+
+        XCTAssertTrue(newTaskNav.waitForExistence(timeout: 3), "New Task sheet should re-open")
+
+        let titleFieldAgain = app.textFields["Task Title"]
+        XCTAssertTrue(titleFieldAgain.waitForExistence(timeout: 2), "Title field should exist on reopen")
+        let titleValue = titleFieldAgain.value as? String ?? ""
+        XCTAssertEqual(titleValue, "", "Title must be empty when reopening CreateTaskView (was: '\(titleValue)')")
+
+        // Clean up
+        app.buttons["Cancel"].tap()
+    }
+
     /// Test the full task creation flow with all metadata options
     /// This test verifies that CreateTaskView works correctly after fixing
     /// the type picker, database method calls, and JavaScript exception handling

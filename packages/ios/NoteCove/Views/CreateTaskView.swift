@@ -140,6 +140,15 @@ struct CreateTaskView: View {
                 }
             }
             .onAppear {
+                // Reset all form fields so a re-presented sheet always starts clean
+                title = ""
+                selectedPriority = .p3
+                selectedTypeId = nil
+                selectedColor = nil
+                selectedParentTaskId = nil
+                selectedFolderId = nil
+                isCreating = false
+                errorMessage = nil
                 loadFolders()
                 loadPotentialParents()
             }
