@@ -7,6 +7,7 @@ import '@testing-library/jest-dom';
 import { AppearanceSettings } from '../AppearanceSettings';
 import { CheckboxSettingsProvider } from '../../../contexts/CheckboxSettingsContext';
 import { WordCountSettingsProvider } from '../../../contexts/WordCountSettingsContext';
+import type { ThemePresetId } from '../../../themePresets';
 
 // Mock window.electronAPI
 const mockElectronAPI = {
@@ -43,35 +44,57 @@ beforeEach(() => {
 });
 
 // Wrapper with required providers
-function renderWithProvider(themeMode: 'light' | 'dark' = 'light') {
-  const mockOnThemeChange = jest.fn();
+function renderWithProvider(themePreset: ThemePresetId = 'light') {
   return render(
     <CheckboxSettingsProvider>
       <WordCountSettingsProvider>
-        <AppearanceSettings themeMode={themeMode} onThemeChange={mockOnThemeChange} />
+        <AppearanceSettings themePreset={themePreset} />
       </WordCountSettingsProvider>
     </CheckboxSettingsProvider>
   );
 }
 
 describe('AppearanceSettings', () => {
-  describe('Dark mode toggle', () => {
-    it('should render dark mode toggle', async () => {
+  describe('Theme preset picker', () => {
+    it('should render all 4 theme preset options', async () => {
       renderWithProvider();
 
       await waitFor(() => {
-        expect(screen.getByLabelText('Dark Mode')).toBeInTheDocument();
+        expect(screen.getByText('Light')).toBeInTheDocument();
+        expect(screen.getByText('VS Code Dark')).toBeInTheDocument();
+        expect(screen.getByText('GitHub Dark')).toBeInTheDocument();
+        expect(screen.getByText('Warm Dark')).toBeInTheDocument();
       });
     });
 
-    it('should call theme.set when toggled', async () => {
-      renderWithProvider('light');
-
-      const toggle = screen.getByLabelText('Dark Mode');
-      fireEvent.click(toggle);
+    it('should mark the active preset as selected', async () => {
+      renderWithProvider('github-dark');
 
       await waitFor(() => {
-        expect(mockElectronAPI.theme.set).toHaveBeenCalledWith('dark');
+        const selectedButton = screen.getByRole('button', { name: /GitHub Dark/i });
+        expect(selectedButton).toHaveAttribute('aria-pressed', 'true');
+      });
+    });
+
+    it('should call theme.set with preset ID when a preset is clicked', async () => {
+      renderWithProvider('light');
+
+      const vsDarkButton = screen.getByRole('button', { name: /VS Code Dark/i });
+      fireEvent.click(vsDarkButton);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.theme.set).toHaveBeenCalledWith('vs-code-dark');
+      });
+    });
+
+    it('should not call theme.set when already-active preset is clicked', async () => {
+      renderWithProvider('light');
+
+      const lightButton = screen.getByRole('button', { name: /Light/i });
+      fireEvent.click(lightButton);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.theme.set).not.toHaveBeenCalled();
       });
     });
   });

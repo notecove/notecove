@@ -957,8 +957,10 @@ declare global {
       };
 
       theme: {
-        set: (theme: 'light' | 'dark') => Promise<void>;
-        onChanged: (callback: (theme: 'light' | 'dark') => void) => () => void;
+        set: (presetId: 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark') => Promise<void>;
+        onChanged: (
+          callback: (presetId: 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark') => void
+        ) => () => void;
       };
 
       checkboxSettings: {

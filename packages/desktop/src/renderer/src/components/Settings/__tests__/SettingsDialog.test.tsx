@@ -116,8 +116,6 @@ beforeAll(() => {
 });
 
 describe('SettingsDialog', () => {
-  const mockOnThemeChange = jest.fn();
-
   beforeEach(() => {
     jest.clearAllMocks();
     mockElectronAPI.sd.list.mockResolvedValue([]);
@@ -125,28 +123,14 @@ describe('SettingsDialog', () => {
 
   it('should render when open is true', () => {
     const onClose = jest.fn();
-    render(
-      <SettingsDialog
-        open={true}
-        onClose={onClose}
-        themeMode="light"
-        onThemeChange={mockOnThemeChange}
-      />
-    );
+    render(<SettingsDialog open={true} onClose={onClose} themePreset="light" />);
 
     expect(screen.getByText('Settings')).toBeInTheDocument();
   });
 
   it('should not render when open is false', () => {
     const onClose = jest.fn();
-    render(
-      <SettingsDialog
-        open={false}
-        onClose={onClose}
-        themeMode="light"
-        onThemeChange={mockOnThemeChange}
-      />
-    );
+    render(<SettingsDialog open={false} onClose={onClose} themePreset="light" />);
 
     expect(screen.queryByText('Settings')).not.toBeInTheDocument();
   });
@@ -155,12 +139,7 @@ describe('SettingsDialog', () => {
     const onClose = jest.fn();
     render(
       <TestWrapper>
-        <SettingsDialog
-          open={true}
-          onClose={onClose}
-          themeMode="light"
-          onThemeChange={mockOnThemeChange}
-        />
+        <SettingsDialog open={true} onClose={onClose} themePreset="light" />
       </TestWrapper>
     );
 
@@ -179,14 +158,7 @@ describe('SettingsDialog', () => {
 
   it('should call onClose when close button is clicked', () => {
     const onClose = jest.fn();
-    render(
-      <SettingsDialog
-        open={true}
-        onClose={onClose}
-        themeMode="light"
-        onThemeChange={mockOnThemeChange}
-      />
-    );
+    render(<SettingsDialog open={true} onClose={onClose} themePreset="light" />);
 
     const closeButtons = screen.getAllByRole('button', { name: /close/i });
     if (closeButtons[0]) {
@@ -198,14 +170,7 @@ describe('SettingsDialog', () => {
 
   it('should switch tabs when clicked', async () => {
     const onClose = jest.fn();
-    render(
-      <SettingsDialog
-        open={true}
-        onClose={onClose}
-        themeMode="light"
-        onThemeChange={mockOnThemeChange}
-      />
-    );
+    render(<SettingsDialog open={true} onClose={onClose} themePreset="light" />);
 
     // Initially on Storage Directories tab
     await waitFor(() => {
@@ -234,12 +199,7 @@ describe('SettingsDialog', () => {
     mockElectronAPI.sd.list.mockResolvedValue([]);
 
     const { rerender } = render(
-      <SettingsDialog
-        open={true}
-        onClose={onClose}
-        themeMode="light"
-        onThemeChange={mockOnThemeChange}
-      />
+      <SettingsDialog open={true} onClose={onClose} themePreset="light" />
     );
 
     // Wait for initial load
@@ -259,24 +219,10 @@ describe('SettingsDialog', () => {
     });
 
     // Close dialog
-    rerender(
-      <SettingsDialog
-        open={false}
-        onClose={onClose}
-        themeMode="light"
-        onThemeChange={mockOnThemeChange}
-      />
-    );
+    rerender(<SettingsDialog open={false} onClose={onClose} themePreset="light" />);
 
     // Reopen dialog
-    rerender(
-      <SettingsDialog
-        open={true}
-        onClose={onClose}
-        themeMode="light"
-        onThemeChange={mockOnThemeChange}
-      />
-    );
+    rerender(<SettingsDialog open={true} onClose={onClose} themePreset="light" />);
 
     // Should be back on Storage Directories tab
     await waitFor(() => {
@@ -285,20 +231,12 @@ describe('SettingsDialog', () => {
     });
   }, 10000);
 
-  describe('Theme Broadcasting', () => {
-    it('should call theme.set IPC when dark mode is toggled', async () => {
+  describe('Theme Preset Picker', () => {
+    it('should call theme.set IPC when a dark preset is clicked', async () => {
       const onClose = jest.fn();
-      const onThemeChange = jest.fn();
       mockElectronAPI.sd.list.mockResolvedValue([]);
 
-      render(
-        <SettingsDialog
-          open={true}
-          onClose={onClose}
-          themeMode="light"
-          onThemeChange={onThemeChange}
-        />
-      );
+      render(<SettingsDialog open={true} onClose={onClose} themePreset="light" />);
 
       // Navigate to Appearance tab
       const appearanceTab = screen.getByText('Appearance');
@@ -308,45 +246,26 @@ describe('SettingsDialog', () => {
         expect(screen.getByText(/Customize the look and feel/i)).toBeInTheDocument();
       });
 
-      // Find and click the dark mode toggle (use label to avoid ambiguity with checkbox settings)
-      const darkModeSwitch = screen.getByLabelText('Dark Mode');
-      fireEvent.click(darkModeSwitch);
+      // Click VS Code Dark preset button
+      const vsDarkButton = screen.getByRole('button', { name: /VS Code Dark/i });
+      fireEvent.click(vsDarkButton);
 
-      // Should call theme.set IPC to broadcast to all windows
       await waitFor(() => {
-        expect(mockElectronAPI.theme.set).toHaveBeenCalledWith('dark');
+        expect(mockElectronAPI.theme.set).toHaveBeenCalledWith('vs-code-dark');
       });
     });
 
-    it('should call theme.set with light when toggling off dark mode', async () => {
+    it('should show the active preset as selected', async () => {
       const onClose = jest.fn();
-      const onThemeChange = jest.fn();
-      mockElectronAPI.sd.list.mockResolvedValue([]);
 
-      render(
-        <SettingsDialog
-          open={true}
-          onClose={onClose}
-          themeMode="dark"
-          onThemeChange={onThemeChange}
-        />
-      );
+      render(<SettingsDialog open={true} onClose={onClose} themePreset="github-dark" />);
 
-      // Navigate to Appearance tab
       const appearanceTab = screen.getByText('Appearance');
       fireEvent.click(appearanceTab);
 
       await waitFor(() => {
-        expect(screen.getByText(/Customize the look and feel/i)).toBeInTheDocument();
-      });
-
-      // Find and click the dark mode toggle (use label to avoid ambiguity with checkbox settings)
-      const darkModeSwitch = screen.getByLabelText('Dark Mode');
-      fireEvent.click(darkModeSwitch);
-
-      // Should call theme.set IPC with 'light'
-      await waitFor(() => {
-        expect(mockElectronAPI.theme.set).toHaveBeenCalledWith('light');
+        const githubButton = screen.getByRole('button', { name: /GitHub Dark/i });
+        expect(githubButton).toHaveAttribute('aria-pressed', 'true');
       });
     });
   });

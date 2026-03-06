@@ -284,17 +284,18 @@ export function createMenu(deps: MenuDependencies): void {
             void (async () => {
               if (!database) return;
 
-              // Read current theme from database
-              const currentTheme = await database.getState(AppStateKey.ThemeMode);
-              const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+              // Read current theme preset from database
+              const currentPreset = await database.getState(AppStateKey.ThemePreset);
+              // Toggle: if already light, switch to vs-code-dark; otherwise switch to light
+              const newPreset = currentPreset === 'light' ? 'vs-code-dark' : 'light';
 
-              // Save new theme to database
-              await database.setState(AppStateKey.ThemeMode, newTheme);
+              // Save new preset to database
+              await database.setState(AppStateKey.ThemePreset, newPreset);
 
               // Broadcast to ALL windows
               for (const win of allWindows) {
                 if (!win.isDestroyed()) {
-                  win.webContents.send('theme:changed', newTheme);
+                  win.webContents.send('theme:changed', newPreset);
                 }
               }
             })();

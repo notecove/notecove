@@ -3,17 +3,29 @@
  */
 
 import { createTheme } from '@mui/material/styles';
-import type { PaletteMode } from '@mui/material';
+import type { ThemePreset } from './themePresets';
+import { getPresetById } from './themePresets';
 
-export const createAppTheme = (mode: PaletteMode) =>
-  createTheme({
+export const createAppTheme = (preset: ThemePreset) => {
+  const { mode, colors } = preset;
+
+  return createTheme({
     palette: {
       mode,
       primary: {
-        main: '#2196F3', // Blue accent
+        main: colors.primaryMain,
       },
       secondary: {
         main: '#1976D2',
+      },
+      ...(colors.textPrimary && {
+        text: {
+          primary: colors.textPrimary,
+        },
+      }),
+      background: {
+        default: colors.backgroundDefault,
+        paper: colors.backgroundPaper,
       },
     },
     typography: {
@@ -58,6 +70,7 @@ export const createAppTheme = (mode: PaletteMode) =>
       },
     },
   });
+};
 
 // Default light theme for backward compatibility
-export const theme = createAppTheme('light');
+export const theme = createAppTheme(getPresetById('light'));

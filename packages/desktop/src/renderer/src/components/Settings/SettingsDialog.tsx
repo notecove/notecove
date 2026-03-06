@@ -67,8 +67,7 @@ function a11yProps(index: number) {
 export interface SettingsDialogProps {
   open: boolean;
   onClose: () => void;
-  themeMode: 'light' | 'dark';
-  onThemeChange: (mode: 'light' | 'dark') => void;
+  themePreset: 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark';
 }
 
 /**
@@ -85,12 +84,7 @@ interface TabConfig {
   component: React.ReactNode;
 }
 
-export const SettingsDialog: React.FC<SettingsDialogProps> = ({
-  open,
-  onClose,
-  themeMode,
-  onThemeChange,
-}) => {
+export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, themePreset }) => {
   const [tabValue, setTabValue] = useState(0);
   const inElectron = isElectron();
   const { isEnabled } = useFeatureFlags();
@@ -112,7 +106,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       {
         label: 'Appearance',
         electronOnly: false,
-        component: <AppearanceSettings themeMode={themeMode} onThemeChange={onThemeChange} />,
+        component: <AppearanceSettings themePreset={themePreset} />,
       },
       {
         label: 'Link Previews',
@@ -148,7 +142,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         component: <AdvancedSettings />,
       },
     ],
-    [themeMode, onThemeChange]
+    [themePreset]
   );
 
   // Filter tabs based on platform, feature flags, and profile mode

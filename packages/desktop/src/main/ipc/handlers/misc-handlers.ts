@@ -530,19 +530,31 @@ function handleReindexNotes(ctx: HandlerContext) {
 // Theme Handler Factories
 // =============================================================================
 
+type ThemePresetId = 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark';
+const VALID_PRESET_IDS: readonly ThemePresetId[] = [
+  'light',
+  'vs-code-dark',
+  'github-dark',
+  'warm-dark',
+];
+
 /**
- * Set theme and broadcast to all windows.
+ * Set theme preset and broadcast to all windows.
  * Used by Settings dialog to ensure all windows update theme together.
  */
 function handleSetTheme(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, theme: 'light' | 'dark'): Promise<void> => {
+  return async (_event: IpcMainInvokeEvent, presetId: ThemePresetId): Promise<void> => {
     const { database, broadcastToAll } = ctx;
 
+    if (!VALID_PRESET_IDS.includes(presetId)) {
+      throw new Error(`Invalid theme preset: ${String(presetId)}`);
+    }
+
     // Save to database
-    await database.setState(AppStateKey.ThemeMode, theme);
+    await database.setState(AppStateKey.ThemePreset, presetId);
 
     // Broadcast to all windows
-    broadcastToAll('theme:changed', theme);
+    broadcastToAll('theme:changed', presetId);
   };
 }
 

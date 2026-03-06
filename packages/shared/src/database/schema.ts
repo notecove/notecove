@@ -166,7 +166,8 @@ export enum AppStateKey {
   SearchText = 'searchText',
   WindowPosition = 'windowPosition',
   WindowSize = 'windowSize',
-  ThemeMode = 'themeMode', // 'light' or 'dark'
+  ThemeMode = 'themeMode', // 'light' or 'dark' (legacy — use ThemePreset)
+  ThemePreset = 'themePreset', // ThemePresetId (e.g. 'light', 'vs-code-dark')
   Username = 'username', // User's display name
   UserHandle = 'userHandle', // User's @mention handle
   WindowStates = 'windowStates', // Array of WindowState for session restoration

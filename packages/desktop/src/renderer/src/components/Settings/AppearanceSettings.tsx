@@ -2,7 +2,7 @@
  * Appearance Settings Component
  *
  * Visual/theme settings:
- * - Dark mode toggle
+ * - Theme preset picker (Light, VS Code Dark, GitHub Dark, Warm Dark)
  * - Font family selection
  * - Checkbox behavior toggles
  * - Word count display toggles
@@ -25,16 +25,13 @@ import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { useFontSettings } from '../../contexts/FontSettingsContext';
 import { useWordCountSettings } from '../../contexts/WordCountSettingsContext';
 import { FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
+import { THEME_PRESETS, type ThemePresetId } from '../../themePresets';
 
 export interface AppearanceSettingsProps {
-  themeMode: 'light' | 'dark';
-  onThemeChange: (mode: 'light' | 'dark') => void;
+  themePreset: ThemePresetId;
 }
 
-export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
-  themeMode,
-  onThemeChange: _onThemeChange, // kept for backward compatibility but not used
-}) => {
+export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePreset }) => {
   const {
     strikethrough,
     autoReorder,
@@ -55,10 +52,9 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
     isLoading: wordCountLoading,
   } = useWordCountSettings();
 
-  const handleDarkModeToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const newMode = event.target.checked ? 'dark' : 'light';
-    // Use IPC to set theme - this broadcasts to all windows
-    void window.electronAPI.theme.set(newMode);
+  const handlePresetSelect = (presetId: ThemePresetId): void => {
+    if (presetId === themePreset) return;
+    void window.electronAPI.theme.set(presetId);
   };
 
   const handleFontFamilyChange = (event: SelectChangeEvent<BodyFontFamily>) => {
@@ -95,16 +91,84 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
         Customize the look and feel of NoteCove.
       </Typography>
 
-      <FormControlLabel
-        control={<Switch checked={themeMode === 'dark'} onChange={handleDarkModeToggle} />}
-        label="Dark Mode"
-      />
-
-      <Typography variant="caption" color="text.secondary" display="block" mt={1}>
-        Enable dark theme for reduced eye strain in low-light environments
+      <Typography variant="subtitle2" mb={1.5}>
+        Theme
       </Typography>
 
-      <Box sx={{ mt: 3 }}>
+      <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mb: 1 }}>
+        {THEME_PRESETS.map((preset) => {
+          const isSelected = preset.id === themePreset;
+          return (
+            <Box
+              key={preset.id}
+              component="button"
+              role="button"
+              aria-pressed={isSelected}
+              onClick={() => handlePresetSelect(preset.id)}
+              sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 0.75,
+                padding: '10px 14px',
+                border: isSelected ? '2px solid' : '2px solid transparent',
+                borderColor: isSelected ? 'primary.main' : 'divider',
+                borderRadius: 2,
+                cursor: 'pointer',
+                background: 'none',
+                backgroundColor: 'action.hover',
+                transition: 'border-color 0.15s',
+                minWidth: 80,
+                '&:hover': {
+                  borderColor: isSelected ? 'primary.main' : 'text.secondary',
+                },
+              }}
+            >
+              {/* Color swatch preview */}
+              <Box
+                sx={{
+                  width: 48,
+                  height: 32,
+                  borderRadius: 1,
+                  backgroundColor: preset.colors.backgroundDefault,
+                  border: '1px solid rgba(128,128,128,0.3)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                <Box
+                  sx={{
+                    width: 28,
+                    height: 3,
+                    borderRadius: 0.5,
+                    backgroundColor: preset.colors.textPrimary ?? '#333333',
+                    opacity: 0.85,
+                  }}
+                />
+              </Box>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: isSelected ? 'primary.main' : 'text.primary',
+                  fontWeight: isSelected ? 600 : 400,
+                  fontSize: '0.7rem',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {preset.name}
+              </Typography>
+            </Box>
+          );
+        })}
+      </Box>
+
+      <Typography variant="caption" color="text.secondary" display="block" mb={3}>
+        Choose a theme preset for your editor
+      </Typography>
+
+      <Box sx={{ mt: 1 }}>
         <FormControl fullWidth size="small" disabled={fontLoading}>
           <InputLabel id="font-family-label">Editor Font</InputLabel>
           <Select

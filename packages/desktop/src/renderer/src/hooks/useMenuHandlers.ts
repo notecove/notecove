@@ -7,7 +7,6 @@
  */
 
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
-import type { PaletteMode } from '@mui/material';
 
 export interface MenuHandlerDeps {
   selectedNoteId: string | null;
@@ -18,7 +17,6 @@ export interface MenuHandlerDeps {
   setCliDialogMode: Dispatch<SetStateAction<'install' | 'uninstall' | 'status'>>;
   setHistoryPanelOpen: Dispatch<SetStateAction<boolean>>;
   setSearchPanelOpen: Dispatch<SetStateAction<boolean>>;
-  setThemeMode: Dispatch<SetStateAction<PaletteMode>>;
   setShowFolderPanel: Dispatch<SetStateAction<boolean>>;
   setShowTagPanel: Dispatch<SetStateAction<boolean>>;
   setShowNotesListPanel: Dispatch<SetStateAction<boolean>>;
@@ -38,7 +36,6 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setCliDialogMode,
     setHistoryPanelOpen,
     setSearchPanelOpen,
-    setThemeMode,
     setShowFolderPanel,
     setShowTagPanel,
     setShowNotesListPanel,
@@ -128,11 +125,6 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       if (selectedNoteId || selectedTaskId) {
         setSearchPanelOpen(true);
       }
-    });
-
-    // Toggle Dark Mode
-    const cleanupToggleDarkMode = window.electronAPI.menu.onToggleDarkMode(() => {
-      setThemeMode((prev) => (prev === 'light' ? 'dark' : 'light'));
     });
 
     // Toggle Folder Panel - track visible state before hiding
@@ -307,7 +299,6 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupNewFolder();
       cleanupFind();
       cleanupFindInNote();
-      cleanupToggleDarkMode();
       cleanupToggleFolderPanel();
       cleanupToggleTagsPanel();
       cleanupToggleNotesListPanel();
@@ -330,7 +321,6 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     selectedNoteId,
     selectedTaskId,
     setSearchPanelOpen,
-    setThemeMode,
     setShowFolderPanel,
     setShowTagPanel,
     setShowNotesListPanel,
