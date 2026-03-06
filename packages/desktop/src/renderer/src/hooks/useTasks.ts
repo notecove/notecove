@@ -155,7 +155,7 @@ export function useFolderTasks(
 
     // Subscribe to task events to keep list updated
     const cleanupCreated = window.electronAPI.task.onCreated((data) => {
-      if (data.folderId === folderId && isActive) {
+      if (data.folderId === folderId && isActive && data.task) {
         setTasks((prev) => [...prev, data.task]);
       }
     });
@@ -269,7 +269,7 @@ export function useAllTasks(
     // Subscribe to task events to keep list updated
     const cleanupCreated = window.electronAPI.task.onCreated((data) => {
       // For all tasks view, add any new task in this SD
-      if (data.task.sdId === sdId && isActive) {
+      if (data.task && data.task.sdId === sdId && isActive) {
         setTasks((prev) => [...prev, data.task]);
       }
     });
@@ -369,7 +369,7 @@ export function useProjectTasks(projectId: string | null, filter?: Partial<TaskF
 
     // Subscribe to task events
     const cleanupCreated = window.electronAPI.task.onCreated((data) => {
-      if (data.projectId === projectId && isActive) {
+      if (data.projectId === projectId && isActive && data.task) {
         setTasks((prev) => [...prev, data.task]);
       }
     });

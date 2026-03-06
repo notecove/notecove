@@ -98,6 +98,23 @@ describe('ProjectKanbanView', () => {
     expect(true).toBe(true);
   });
 
+  describe('Defensive rendering', () => {
+    it('does not crash when tasks array contains undefined values', () => {
+      // Simulates undefined values that can enter the tasks array due to
+      // race conditions or sync events broadcasting null/undefined tasks.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      mockUseProjectTasks.mockReturnValue({ tasks: [undefined, null], loading: false } as any);
+
+      expect(() => {
+        render(
+          <DndWrapper>
+            <ProjectKanbanView {...defaultProps} />
+          </DndWrapper>
+        );
+      }).not.toThrow();
+    });
+  });
+
   describe('Search Query', () => {
     it('fetches project tasks when searchQuery is empty', () => {
       render(

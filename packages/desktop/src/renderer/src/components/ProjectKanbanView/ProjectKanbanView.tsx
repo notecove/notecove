@@ -453,7 +453,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
           )}
 
           <Chip
-            label={`${tasks.filter((t) => !t.deleted).length} tasks`}
+            label={`${tasks.filter((t) => t != null && !t.deleted).length} tasks`}
             size="small"
             variant="outlined"
           />

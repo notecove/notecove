@@ -125,7 +125,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
   // Determine active SD from the first task (tasks in a project share the same SD)
   const activeSdId = useMemo(() => {
-    const firstTask = tasks.find((t) => !t.deleted);
+    const firstTask = tasks.find((t) => t != null && !t.deleted);
     return firstTask?.sdId ?? null;
   }, [tasks]);
 
@@ -159,8 +159,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
     // Group tasks
     for (const task of tasks) {
-      // Skip deleted tasks
-      if (task.deleted) continue;
+      // Skip null/undefined or deleted tasks
+      if (task == null || task.deleted) continue;
 
       if (board.boardType === 'state-based') {
         // Find column by stateId

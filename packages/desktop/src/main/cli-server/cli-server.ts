@@ -11,6 +11,8 @@ import { handleCLIAuthRequest } from '../cli-auth/cli-auth-handler.js';
 import { resolveAccessScope, ResolvedAccessScope } from '../cli-auth/cli-scope-resolver.js';
 import { validateAndResolveScope } from '../cli-auth/cli-scope-validation.js';
 import type { HandlerContext } from '../ipc/handlers/types';
+import type { NoteDoc } from '@shared/crdt';
+import { withTaskCrdt } from '../ipc/handlers/task-handlers.js';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
@@ -613,7 +615,32 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
       }
 
-      // Update task in database
+      // Re-fetch task after name resolution to get authoritative state for CRDT init
+      const existingTask = await taskRepo.getTask(taskId);
+      if (!existingTask) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+
+      // Map update fields to CRDT metadata (mirrors handleUpdateTask in task-handlers.ts)
+      const crdtMeta: Parameters<NoteDoc['updateMetadata']>[0] = { modified: Date.now() };
+      if (updates.stateId !== undefined) crdtMeta.stateId = updates.stateId;
+      if (updates.priority !== undefined) crdtMeta.priority = updates.priority;
+      if (updates.typeId !== undefined) crdtMeta.typeId = updates.typeId;
+      if (updates.color !== undefined) crdtMeta.color = updates.color;
+      if (updates.parentTaskId !== undefined) crdtMeta.parentTaskId = updates.parentTaskId;
+      if (updates.title !== undefined) crdtMeta.title = updates.title;
+      if (updates.listPosition !== undefined) crdtMeta.listPosition = updates.listPosition;
+      if (updates.folderListPosition !== undefined)
+        crdtMeta.folderListPosition = updates.folderListPosition;
+      if (updates.folderId !== undefined) crdtMeta.folderId = updates.folderId;
+
+      // Update CRDT before SQL — CRDT is source of truth; throws on save failure (no SQL fallback)
+      await withTaskCrdt(handlerContext, existingTask, (noteDoc) => {
+        noteDoc.updateMetadata(crdtMeta);
+      });
+
+      // Update SQL only after CRDT save succeeds
       const task = await taskRepo.updateTask(taskId, updates);
 
       // Broadcast event
@@ -657,6 +684,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         reply.code(403).send({ error: 'Not authorized for this task' });
         return;
       }
+
+      // Mark deleted in CRDT before SQL — CRDT is source of truth
+      await withTaskCrdt(handlerContext, task, (noteDoc) => {
+        noteDoc.markDeleted();
+      });
 
       // Delete task (soft delete)
       await taskRepo.deleteTask(taskId);
@@ -783,12 +815,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const now = Date.now();
       await db.getAdapter().exec('UPDATE notes SET modified = ? WHERE id = ?', [now, taskId]);
 
-      // Broadcast event
-      broadcastToAll('task:updated', {
-        task: await taskRepo.getTask(taskId),
-        projectId: task.projectId,
-        updates: { content },
-      });
+      // Broadcast event (re-fetch updated task; skip broadcast if task not found)
+      const updatedTask = await taskRepo.getTask(taskId);
+      if (updatedTask) {
+        broadcastToAll('task:updated', {
+          task: updatedTask,
+          projectId: task.projectId,
+          updates: { content },
+        });
+      }
 
       return { success: true };
     } catch (error: unknown) {
@@ -1382,6 +1417,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
+      // Record blocker in CRDT before SQL — CRDT is source of truth
+      await withTaskCrdt(handlerContext, task, (noteDoc) => {
+        noteDoc.addBlocker(blockingTaskId);
+      });
+
       const warning = await taskRepo.addBlockingTask(taskId, blockingTaskId);
 
       broadcastToAll('task:relationship-changed', {
@@ -1422,6 +1462,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         reply.code(403).send({ error: 'Not authorized for this task' });
         return;
       }
+
+      // Remove blocker from CRDT before SQL — CRDT is source of truth
+      await withTaskCrdt(handlerContext, task, (noteDoc) => {
+        noteDoc.removeBlocker(blockerId);
+      });
 
       await taskRepo.removeBlockingTask(taskId, blockerId);
 
@@ -1500,6 +1545,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         reply.code(403).send({ error: 'Not authorized for this task' });
         return;
       }
+
+      // Record discovered-from in CRDT before SQL — CRDT is source of truth
+      await withTaskCrdt(handlerContext, task, (noteDoc) => {
+        noteDoc.addDiscoveredFrom(sourceTaskId);
+      });
 
       await taskRepo.addDiscoveredFrom(taskId, sourceTaskId);
 

@@ -377,6 +377,44 @@ Channels are migrated incrementally to the typed contract. The note and folder n
 
 No separate ADR warranted — this is an implementation detail of the existing IPC protocol, not an architectural decision. The typed contract enhances the protocol without changing its semantics.
 
+## CLI Server (HTTP over Unix Socket)
+
+In addition to Electron IPC, NoteCove exposes an HTTP server on a Unix socket for the `notecove` CLI tool. The socket path is derived from `instanceId` via `getSocketPath(instanceId)`.
+
+### CLI Mutation Tenet: CRDT Before SQL
+
+**All CLI task mutations MUST write to CRDT before SQL.** The CLI server endpoints that mutate task data must follow the same write order as the IPC handlers:
+
+1. `crdtManager.loadNote(task.id, task.sdId, true)` — load or lazy-init CRDT document
+2. Apply mutation to `noteDoc` (e.g., `noteDoc.updateMetadata(...)`, `noteDoc.markDeleted()`)
+3. `crdtManager.unloadNote(task.id)` — persist CRDT bytes to disk
+4. SQL update (e.g., `taskRepo.updateTask(...)`, `taskRepo.deleteTask(...)`)
+
+**Rationale:** CRDT is the source of truth for sync. The CRDT update files written in step 3 are what propagate changes to:
+
+- Other desktop instances (via activity log polling)
+- iOS (via file sync)
+
+If a CLI handler writes SQL only and skips CRDT, the change will appear locally but will not replicate anywhere. This was the root cause of the bug fixed in 2026-03 (CLI task mutations not syncing to iOS).
+
+**Affected endpoints:**
+
+| Endpoint                                        | CRDT mutation                         | SQL mutation                       |
+| ----------------------------------------------- | ------------------------------------- | ---------------------------------- |
+| `PATCH /cli/tasks/:taskId`                      | `noteDoc.updateMetadata(...)`         | `taskRepo.updateTask(...)`         |
+| `DELETE /cli/tasks/:taskId`                     | `noteDoc.markDeleted()`               | `taskRepo.deleteTask(...)`         |
+| `POST /cli/tasks/:taskId/blockers`              | `noteDoc.addBlocker(blockerId)`       | `taskRepo.addBlockingTask(...)`    |
+| `DELETE /cli/tasks/:taskId/blockers/:blockerId` | `noteDoc.removeBlocker(blockerId)`    | `taskRepo.removeBlockingTask(...)` |
+| `POST /cli/tasks/:taskId/discovered-from`       | `noteDoc.addDiscoveredFrom(sourceId)` | `taskRepo.addDiscoveredFrom(...)`  |
+
+**Implementation:** Use the `withTaskCrdt(ctx, task, fn)` helper exported from `task-handlers.ts`. It handles ref-counted load/unload and lazy initialization for legacy tasks.
+
+**Test coverage:** `src/main/cli-server/__tests__/cli-task-crdt.test.ts` verifies CRDT-before-SQL ordering for each endpoint. `e2e/cli-task-sync.spec.ts` verifies end-to-end CRDT replication between instances.
+
+### Authentication
+
+The CLI server uses a shared secret for authentication. In `NODE_ENV=test`, the hardcoded token `'Bearer test-secret'` is accepted to simplify E2E testing.
+
 ## Future Enhancements
 
 Planned additions to the IPC protocol:

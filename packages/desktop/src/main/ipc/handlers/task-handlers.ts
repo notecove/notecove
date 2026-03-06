@@ -38,7 +38,7 @@ function getTaskBoardPositionRepo(ctx: HandlerContext) {
  * Build NoteMetadata for lazy CRDT init from a SQL Task record.
  * Used when a task's CRDT document has no metadata yet (legacy tasks).
  */
-function taskToNoteMetadata(task: Task): NoteMetadata {
+export function taskToNoteMetadata(task: Task): NoteMetadata {
   return {
     id: task.id,
     created: task.created,
@@ -68,7 +68,7 @@ function taskToNoteMetadata(task: Task): NoteMetadata {
  * - Throw on null noteDoc (prevents silent CRDT/SQL divergence)
  * - try/catch on unload with descriptive error
  */
-async function withTaskCrdt(
+export async function withTaskCrdt(
   ctx: HandlerContext,
   task: Task,
   fn: (noteDoc: NoteDoc) => void
