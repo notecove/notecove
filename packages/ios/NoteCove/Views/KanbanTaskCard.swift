@@ -16,7 +16,7 @@ struct KanbanTaskCard: View {
     }
 
     var body: some View {
-        NavigationLink(destination: TaskDetailView(task: task, project: project)) {
+        NavigationLink(value: task.id) {
             HStack(spacing: 0) {
                 // Color accent bar
                 if let taskColor = task.color {

@@ -31,7 +31,10 @@ final class SharedUtilitiesBridge {
             return []
         }
 
-        return result.toArray() as? [String] ?? []
+        // Deduplicate while preserving order of first occurrence
+        let all = result.toArray() as? [String] ?? []
+        var seen = Set<String>()
+        return all.filter { seen.insert($0).inserted }
     }
 
     /// Build a folder path from a folder ID and folder list.

@@ -44,6 +44,10 @@ struct NoteListView: View {
     @State private var deletedTasks: [NCTask] = []
     @State private var projectsCache: [String: Project] = [:]  // projectId -> Project
 
+    // Folder tasks state (for normal folder view interleaving)
+    @State private var folderTasks: [NCTask] = []
+    @State private var folderTasksCancellable: AnyDatabaseCancellable?
+
     // Tags filtering
     @State private var showingTagsSheet = false
 
@@ -81,18 +85,22 @@ struct NoteListView: View {
         return String(folder.id.dropFirst("smart-folder:".count))
     }
 
+    var onTaskTapped: ((NCTask, Project) -> Void)?
+
     init(
         folder: Folder?,
         sdId: String? = nil,
         selectedNote: Binding<Note?>,
         newlyCreatedNoteId: Binding<String?> = .constant(nil),
-        tagFilters: Binding<[String: TagFilterState]> = .constant([:])
+        tagFilters: Binding<[String: TagFilterState]> = .constant([:]),
+        onTaskTapped: ((NCTask, Project) -> Void)? = nil
     ) {
         self.folder = folder
         self.sdId = sdId
         self._selectedNote = selectedNote
         self._newlyCreatedNoteId = newlyCreatedNoteId
         self._tagFilters = tagFilters
+        self.onTaskTapped = onTaskTapped
     }
 
     var body: some View {
@@ -237,57 +245,87 @@ struct NoteListView: View {
                             }
                         }
                     } else {
-                        // Normal view: show notes only
-                        ForEach(displayedNotes) { note in
-                            NoteRowView(
-                                note: note,
-                                isSearchResult: isInSearchMode,
-                                folderInfos: allFolderInfos,
-                                sdNames: storageDirectoryNames
-                            )
-                            .tag(note)
-                            .contextMenu {
-                                // Normal context menu
-                                Button {
-                                    togglePinNote(note)
-                                } label: {
-                                    Label(note.isPinned ? "Unpin" : "Pin", systemImage: note.isPinned ? "pin.slash" : "pin")
+                        // Normal view: show notes and tasks interleaved by modified date
+                        ForEach(displayedFolderItems) { item in
+                            switch item {
+                            case .note(let note):
+                                NoteRowView(
+                                    note: note,
+                                    isSearchResult: isInSearchMode,
+                                    folderInfos: allFolderInfos,
+                                    sdNames: storageDirectoryNames
+                                )
+                                .tag(note)
+                                .contextMenu {
+                                    Button {
+                                        togglePinNote(note)
+                                    } label: {
+                                        Label(note.isPinned ? "Unpin" : "Pin", systemImage: note.isPinned ? "pin.slash" : "pin")
+                                    }
+
+                                    Button {
+                                        noteToMove = note
+                                        loadAvailableFolders()
+                                        showingMoveSheet = true
+                                    } label: {
+                                        Label("Move to Folder", systemImage: "folder")
+                                    }
+
+                                    Divider()
+
+                                    Button {
+                                        noteForInfo = note
+                                        showingNoteInfo = true
+                                    } label: {
+                                        Label("Note Info", systemImage: "info.circle")
+                                    }
+
+                                    Divider()
+
+                                    Button(role: .destructive) {
+                                        noteToDelete = note
+                                        showingDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                }
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        noteToDelete = note
+                                        showingDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                    .tint(.red)
                                 }
 
-                                Button {
-                                    noteToMove = note
-                                    loadAvailableFolders()
-                                    showingMoveSheet = true
-                                } label: {
-                                    Label("Move to Folder", systemImage: "folder")
+                            case .task(let task, let project):
+                                if let project = project {
+                                    TaskRowView(task: task, project: project)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture {
+                                            onTaskTapped?(task, project)
+                                        }
+                                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                            Button(role: .destructive) {
+                                                // Soft-delete the task
+                                                Task { @MainActor in
+                                                    do {
+                                                        if !TaskDataBridge.shared.isInitialized {
+                                                            try TaskDataBridge.shared.initialize()
+                                                        }
+                                                        try await TaskDataBridge.shared.deleteTask(taskId: task.id, sdId: task.sdId)
+                                                        NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                                                    } catch {
+                                                        print("[NoteListView] Error deleting folder task: \(error)")
+                                                    }
+                                                }
+                                            } label: {
+                                                Label("Delete", systemImage: "trash")
+                                            }
+                                            .tint(.red)
+                                        }
                                 }
-
-                                Divider()
-
-                                Button {
-                                    noteForInfo = note
-                                    showingNoteInfo = true
-                                } label: {
-                                    Label("Note Info", systemImage: "info.circle")
-                                }
-
-                                Divider()
-
-                                Button(role: .destructive) {
-                                    noteToDelete = note
-                                    showingDeleteConfirmation = true
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                            }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    noteToDelete = note
-                                    showingDeleteConfirmation = true
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                                .tint(.red)
                             }
                         }
                     }
@@ -375,6 +413,7 @@ struct NoteListView: View {
         .onDisappear {
             observationCancellable?.cancel()
             deletedTasksCancellable?.cancel()
+            folderTasksCancellable?.cancel()
         }
         .onChange(of: folder?.id) { _, _ in
             // Restart observation with new folder filter
@@ -499,6 +538,25 @@ struct NoteListView: View {
             print("[NoteListView] displayedNotes returning \(sorted.count) notes")
             return sorted
         }
+    }
+
+    /// Whether we should show tasks interleaved with notes in the current view
+    private var shouldShowFolderTasks: Bool {
+        !isViewingRecentlyDeleted && !isViewingSmartFolder && !isInSearchMode
+    }
+
+    /// Notes and tasks interleaved by modified date for normal folder/SD/AllNotes views
+    private var displayedFolderItems: [FolderContentItem] {
+        var items: [FolderContentItem] = displayedNotes.map { .note($0) }
+        for task in folderTasks {
+            let project = projectsCache[task.projectId]
+            items.append(.task(task, project: project))
+        }
+        items.sort { lhs, rhs in
+            if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
+            return lhs.modifiedAt > rhs.modifiedAt
+        }
+        return items
     }
 
     /// Deleted items to display (notes + tasks) for Recently Deleted view
@@ -695,10 +753,84 @@ struct NoteListView: View {
         // Also observe deleted tasks when viewing Recently Deleted
         if isViewingRecentlyDeleted {
             startObservingDeletedTasks()
+            stopObservingFolderTasks()
         } else {
-            // Cancel task observation when not in Recently Deleted
+            // Cancel deleted task observation when not in Recently Deleted
             deletedTasksCancellable?.cancel()
             deletedTasks = []
+            startObservingFolderTasks()
+        }
+    }
+
+    // MARK: - Folder Tasks Observation
+
+    private func stopObservingFolderTasks() {
+        folderTasksCancellable?.cancel()
+        folderTasks = []
+    }
+
+    /// Start observing tasks for the current folder/SD/AllNotes context.
+    /// Smart folders and Recently Deleted do not show folder tasks.
+    private func startObservingFolderTasks() {
+        folderTasksCancellable?.cancel()
+
+        // Only show tasks in normal folder/SD/AllNotes views
+        guard !isViewingRecentlyDeleted && !isViewingSmartFolder else {
+            folderTasks = []
+            return
+        }
+
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        let observation: ValueObservation<ValueReducers.Fetch<[TaskRecord]>>
+        if let folderId = folder?.id {
+            observation = dbManager.observeTasksByFolder(folderId: folderId)
+        } else if let sdId = sdId {
+            observation = dbManager.observeTasksBySd(sdId: sdId)
+        } else {
+            // All Notes: no folder/SD filter — tasks from all SDs would be too many; skip
+            folderTasks = []
+            return
+        }
+
+        folderTasksCancellable = observation.start(
+            in: dbManager.pool,
+            onError: { error in
+                print("[NoteListView] Folder tasks observation error: \(error)")
+            },
+            onChange: { taskRecords in
+                Task { @MainActor in
+                    let newTasks = taskRecords.map { NCTask(from: $0) }
+                    self.folderTasks = newTasks
+                    self.loadProjectsForFolderTasks(newTasks)
+                }
+            }
+        )
+    }
+
+    /// Load project context for folder tasks (for display in TaskRowView)
+    private func loadProjectsForFolderTasks(_ tasks: [NCTask]) {
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
+
+        let projectIds = Set(tasks.map { $0.projectId })
+        for projectId in projectIds {
+            guard projectsCache[projectId] == nil else { continue }
+            do {
+                if let record = try dbManager.getProject(id: projectId) {
+                    var project = Project(from: record)
+                    if let states = try? dbManager.getProjectStates(projectId: projectId) {
+                        project.states = states
+                    }
+                    if let types = try? dbManager.getProjectTypes(projectId: projectId) {
+                        project.types = types
+                    }
+                    projectsCache[projectId] = project
+                }
+            } catch {
+                print("[NoteListView] Error loading project \(projectId) for folder task: \(error)")
+            }
         }
     }
 

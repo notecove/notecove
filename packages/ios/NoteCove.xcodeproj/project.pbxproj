@@ -2701,6 +2701,10 @@
 		B6CDE5EF8CC13BF761B9261E /* emoji_u1f481_1f3fc_200d_2642.svg in Resources */ = {isa = PBXBuildFile; fileRef = D324A725F44F4590ABB1F1C5 /* emoji_u1f481_1f3fc_200d_2642.svg */; };
 		B709501747036CC7D065FE16 /* emoji_u2699.svg in Resources */ = {isa = PBXBuildFile; fileRef = B85C6FA682300C31050C16FD /* emoji_u2699.svg */; };
 		B736DB22ED33AD454EDE3667 /* person medium skin tone curly hair.svg in Resources */ = {isa = PBXBuildFile; fileRef = 3779C61CE79C32479E5B87B7 /* person medium skin tone curly hair.svg */; };
+		9C885A77F157438C8544A9B1 /* ContentNavigationState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA9E0E6F7994A45BA202039 /* ContentNavigationState.swift */; };
+		DB935D23382C486EA8ABB7D8 /* FolderContentItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90EBCC48483B4E868274CEEB /* FolderContentItem.swift */; };
+		9642B370BC4B483F85B4B628 /* NavigationStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BDD835447B24BAEBA58EA18 /* NavigationStateTests.swift */; };
+		DB32FF9D3ECB414F8AA218ED /* TasksByFolderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018478B6B4844B92AED8ECE6 /* TasksByFolderTests.swift */; };
 		B75F220B4888CD00B3A9F789 /* DeletedItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26D4B9C1A44E8A021B84E52E /* DeletedItem.swift */; };
 		B76BEC08837AABC3ABFCD493 /* emoji_u1f537.svg in Resources */ = {isa = PBXBuildFile; fileRef = 34318B4BB721B014F3B9A8AD /* emoji_u1f537.svg */; };
 		B79D5EBE8F017F40730B8215 /* woman golfing medium-light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = F79B96C47500D147F2FB2CC0 /* woman golfing medium-light skin tone.svg */; };
@@ -4340,6 +4344,10 @@
 		26AA30C3AE7D6BCC2E47497F /* emoji_u1f930_1f3fe.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f930_1f3fe.svg; sourceTree = "<group>"; };
 		26ADFF95122C4217035DF32A /* StorageDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageDirectory.swift; sourceTree = "<group>"; };
 		26CBF2C8754FF9CA2CB13003 /* emoji_u1f411.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f411.svg; sourceTree = "<group>"; };
+		FCA9E0E6F7994A45BA202039 /* ContentNavigationState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentNavigationState.swift; sourceTree = "<group>"; };
+		90EBCC48483B4E868274CEEB /* FolderContentItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderContentItem.swift; sourceTree = "<group>"; };
+		4BDD835447B24BAEBA58EA18 /* NavigationStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationStateTests.swift; sourceTree = "<group>"; };
+		018478B6B4844B92AED8ECE6 /* TasksByFolderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksByFolderTests.swift; sourceTree = "<group>"; };
 		26D4B9C1A44E8A021B84E52E /* DeletedItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeletedItem.swift; sourceTree = "<group>"; };
 		26D63151E2941B6FA1F351F9 /* emoji_u1f480.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f480.svg; sourceTree = "<group>"; };
 		26DDC0DACF16868E8E07C404 /* person in lotus position medium skin tone.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = "person in lotus position medium skin tone.svg"; sourceTree = "<group>"; };
@@ -7636,6 +7644,8 @@
 				6AF9E5075BF6E1CD05CFE504 /* TaskStorageTests.swift */,
 				877EFB82C7EF2A84A07B7431 /* TaskTrackingIntegrationTests.swift */,
 				49D723C56127989DB0165B30 /* TaskLinkBridgeTests.swift */,
+				4BDD835447B24BAEBA58EA18 /* NavigationStateTests.swift */,
+				018478B6B4844B92AED8ECE6 /* TasksByFolderTests.swift */,
 			);
 			path = NoteCoveTests;
 			sourceTree = "<group>";
@@ -11287,7 +11297,9 @@
 		73A0A7A7B9FCF82A8965B0B2 /* Models */ = {
 			isa = PBXGroup;
 			children = (
-				26D4B9C1A44E8A021B84E52E /* DeletedItem.swift */,
+				FCA9E0E6F7994A45BA202039 /* ContentNavigationState.swift */,
+				90EBCC48483B4E868274CEEB /* FolderContentItem.swift */,
+								26D4B9C1A44E8A021B84E52E /* DeletedItem.swift */,
 				9615AC953AAE9E269EA4E26B /* EmojiItem.swift */,
 				9764E24E7D5F2C7D7F556884 /* Folder.swift */,
 				AE99CF40CFC249D3B6933BB6 /* IconMapping.swift */,
@@ -15253,6 +15265,8 @@
 				D29B825D7CD7923A7830030B /* DebugLogger.swift in Sources */,
 				D3517C84C47F603B160A0525 /* DebugUtilitiesView.swift in Sources */,
 				E988DE53E3E56C35BAF15597 /* DebugView.swift in Sources */,
+				9C885A77F157438C8544A9B1 /* ContentNavigationState.swift in Sources */,
+				DB935D23382C486EA8ABB7D8 /* FolderContentItem.swift in Sources */,
 				B75F220B4888CD00B3A9F789 /* DeletedItem.swift in Sources */,
 				74603E9D7FF07ABF58CF4A5D /* DeletedTaskRowView.swift in Sources */,
 				277E7A2F2C69EFD6C583018B /* DeletionLogger.swift in Sources */,
@@ -15377,6 +15391,8 @@
 				58AFEE6E58D154A144DE5E4F /* TaskStorageTests.swift in Sources */,
 				46DADA9820A589FE6AAD99BF /* TaskTrackingIntegrationTests.swift in Sources */,
 				B0A2EDAEAECBFFF4DC3742B0 /* TaskLinkBridgeTests.swift in Sources */,
+				9642B370BC4B483F85B4B628 /* NavigationStateTests.swift in Sources */,
+				DB32FF9D3ECB414F8AA218ED /* TasksByFolderTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

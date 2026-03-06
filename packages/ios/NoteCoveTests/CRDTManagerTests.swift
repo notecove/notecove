@@ -177,6 +177,24 @@ final class CRDTManagerTests: XCTestCase {
             XCTFail("JS Exception: \(exception!)")
         }
 
+        // Set up console polyfill (required by bridge)
+        let consoleLog: @convention(block) (String) -> Void = { print("[Test JS] \($0)") }
+        context.setObject(consoleLog, forKeyedSubscript: "_swiftConsoleLog" as NSString)
+        context.evaluateScript("""
+            console = (function() {
+                var fmt = function(...args) {
+                    return args.map(function(a) { return typeof a === 'object' ? JSON.stringify(a) : String(a); }).join(' ');
+                };
+                return {
+                    log: function(...args) { _swiftConsoleLog(fmt(...args)); },
+                    warn: function(...args) { _swiftConsoleLog('[WARN] ' + fmt(...args)); },
+                    error: function(...args) { _swiftConsoleLog('[ERROR] ' + fmt(...args)); },
+                    info: function(...args) { _swiftConsoleLog('[INFO] ' + fmt(...args)); },
+                    debug: function(...args) { _swiftConsoleLog('[DEBUG] ' + fmt(...args)); }
+                };
+            })();
+        """)
+
         // Load the bridge
         let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
         let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
@@ -188,22 +206,27 @@ final class CRDTManagerTests: XCTestCase {
             return
         }
 
-        let testNoteId = "html-test-note"
+        let testNoteId = "content-test-note"
 
         // Create a note
         bridge.invokeMethod("createNote", withArguments: [testNoteId])
 
-        // Extract HTML from empty note - should return empty or minimal HTML
-        guard let result = bridge.invokeMethod("extractContentAsHTML", withArguments: [testNoteId]),
-              let html = result.toString() else {
-            XCTFail("extractContentAsHTML did not return string")
+        // Get the document state (base64) and extract its text content
+        // extractContent(stateBase64) is the current API (replaced extractContentAsHTML)
+        guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [testNoteId]),
+              let stateBase64 = stateResult.toString(), !stateBase64.isEmpty, stateBase64 != "undefined" else {
+            XCTFail("getDocumentState did not return base64 string")
             return
         }
 
-        // Empty note should return empty string or minimal content
-        XCTAssertNotNil(html, "HTML should not be nil")
-        // An empty note should return empty string
-        XCTAssertTrue(html.isEmpty, "Empty note should produce empty HTML, got: \(html)")
+        guard let result = bridge.invokeMethod("extractContent", withArguments: [stateBase64]),
+              let text = result.toString() else {
+            XCTFail("extractContent did not return string")
+            return
+        }
+
+        // An empty note should produce empty text content
+        XCTAssertTrue(text.isEmpty, "Empty note should produce empty content, got: \(text)")
 
         // Clean up
         bridge.invokeMethod("closeNote", withArguments: [testNoteId])
@@ -531,6 +554,24 @@ final class CRDTManagerTests: XCTestCase {
             XCTFail("JS Exception: \(exception!)")
         }
 
+        // Set up console polyfill (required by bridge)
+        let consoleLog: @convention(block) (String) -> Void = { print("[Test JS] \($0)") }
+        context.setObject(consoleLog, forKeyedSubscript: "_swiftConsoleLog" as NSString)
+        context.evaluateScript("""
+            console = (function() {
+                var fmt = function(...args) {
+                    return args.map(function(a) { return typeof a === 'object' ? JSON.stringify(a) : String(a); }).join(' ');
+                };
+                return {
+                    log: function(...args) { _swiftConsoleLog(fmt(...args)); },
+                    warn: function(...args) { _swiftConsoleLog('[WARN] ' + fmt(...args)); },
+                    error: function(...args) { _swiftConsoleLog('[ERROR] ' + fmt(...args)); },
+                    info: function(...args) { _swiftConsoleLog('[INFO] ' + fmt(...args)); },
+                    debug: function(...args) { _swiftConsoleLog('[DEBUG] ' + fmt(...args)); }
+                };
+            })();
+        """)
+
         let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
         let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
         let script = try String(contentsOf: url, encoding: .utf8)
@@ -588,10 +629,12 @@ final class CRDTManagerTests: XCTestCase {
         // a NoteDoc which injects Date.now(), causing ~1ms drift that's irrelevant to the editor)
         XCTAssertEqual(originalMeta["title"] as? String, restoredMeta["title"] as? String, "Title should match after cache restore")
 
-        // HTML content should be identical
-        let originalHTML = bridge.invokeMethod("extractContentAsHTML", withArguments: [testNoteId])?.toString() ?? ""
-        // Since we're checking the same open doc, content should be preserved
-        XCTAssertNotNil(originalHTML, "Should be able to extract HTML from restored doc")
+        // Text content should be preserved (extractContent uses the current state from getDocumentState)
+        if let stateResult2 = bridge.invokeMethod("getDocumentState", withArguments: [testNoteId]),
+           let stateBase64_2 = stateResult2.toString(), !stateBase64_2.isEmpty {
+            let textResult = bridge.invokeMethod("extractContent", withArguments: [stateBase64_2])
+            XCTAssertNotNil(textResult, "Should be able to extract content from restored doc")
+        }
 
         // Step 5: Also verify that getDocumentState returns valid base64
         guard let reEncodedResult = bridge.invokeMethod("getDocumentState", withArguments: [testNoteId]),
@@ -1025,9 +1068,10 @@ final class CRDTManagerTests: XCTestCase {
 
         // Apply: one INVALID file (triggers catch → console.warn) then one VALID file
         // "AAAA" is valid base64 but decodes to 3 zero bytes, not a valid NCLG log file
+        // The bridge expects "path" and "base64" keys (matching prepareLogFilesForBridge output)
         let files: [[String: String]] = [
-            ["base64Data": "AAAA", "filename": "bad.instance1.123.crdtlog"],
-            ["base64Data": validLogBase64, "filename": "good.instance2.456.crdtlog"]
+            ["path": "/tmp/bad.instance1.123.crdtlog", "base64": "AAAA"],
+            ["path": "/tmp/good.instance2.456.crdtlog", "base64": validLogBase64]
         ]
 
         jsExceptions.removeAll()

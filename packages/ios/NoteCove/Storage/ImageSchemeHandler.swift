@@ -230,10 +230,15 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
             return
         }
 
-        let fileURL = resourceURL.appendingPathComponent(cleanPath)
+        // Try full subpath first; fall back to filename-only for flattened bundle resources
+        // (Xcode copies individual file references to the bundle root, collapsing the directory structure)
+        let candidateURLs = [
+            resourceURL.appendingPathComponent(cleanPath),
+            resourceURL.appendingPathComponent((cleanPath as NSString).lastPathComponent)
+        ]
 
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            NSLog("[MediaSchemeHandler] Bundle resource not found: \(fileURL.path)")
+        guard let fileURL = candidateURLs.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
+            NSLog("[MediaSchemeHandler] Bundle resource not found: \(cleanPath)")
             urlSchemeTask.didFailWithError(ImageSchemeError.bundleResourceNotFound(cleanPath))
             return
         }

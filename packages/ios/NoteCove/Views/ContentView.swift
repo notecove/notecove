@@ -16,6 +16,8 @@ struct ContentView: View {
     @State private var selectedSdId: String?  // nil = All Notes (all SDs)
     @State private var selectedNote: Note?
     @State private var newlyCreatedNoteId: String?
+    @State private var navState = ContentNavigationState()
+    @State private var taskDetailPath = NavigationPath()
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var showingDebug = false
     @State private var showingSettings = false
@@ -130,7 +132,9 @@ struct ContentView: View {
             FolderTreeView(
                 selectedFolder: $selectedFolder,
                 selectedSdId: $selectedSdId,
-                tagFilters: $tagFilters
+                tagFilters: $tagFilters,
+                isShowingProjects: $navState.isShowingProjects,
+                selectedProjectSdId: $navState.selectedProjectSdId
             ) {
                 // On iPhone only, programmatically navigate to content column when folder selected
                 if UIDevice.current.userInterfaceIdiom == .phone {
@@ -157,54 +161,79 @@ struct ContentView: View {
                 }
             }
         } content: {
-            // Middle column: Note list
-            NoteListView(
-                folder: selectedFolder,
-                sdId: selectedSdId,
-                selectedNote: $selectedNote,
-                newlyCreatedNoteId: $newlyCreatedNoteId,
-                tagFilters: $tagFilters
-            )
-            .navigationTitle(navigationTitle)
-        } detail: {
-            // Detail: Note editor
-            if let note = selectedNote {
-                NoteEditorView(
-                    note: note,
-                    startInEditMode: note.id == newlyCreatedNoteId,
-                    pendingHeadingId: pendingHeadingId,
-                    isMaximized: $isEditorMaximized,
-                    onNoteLinkClicked: { linkedNoteId, headingId in
-                        navigateToNote(id: linkedNoteId, headingId: headingId)
-                    },
-                    onTaskLinkClicked: { taskId in
-                        navigateToTask(id: taskId)
+            // Middle column: Note list or Project list depending on navigation mode
+            if navState.isShowingProjects {
+                ProjectListView(
+                    sdId: navState.selectedProjectSdId,
+                    selectedProject: $navState.selectedProject
+                )
+            } else {
+                NoteListView(
+                    folder: selectedFolder,
+                    sdId: selectedSdId,
+                    selectedNote: $selectedNote,
+                    newlyCreatedNoteId: $newlyCreatedNoteId,
+                    tagFilters: $tagFilters,
+                    onTaskTapped: { task, project in
+                        navigateToTask(id: task.id)
                     }
                 )
-                .id(note.id)  // Force SwiftUI to reset @State when note changes
-                .onChange(of: note.id) { _, newNoteId in
-                    // Clear newlyCreatedNoteId when navigating to a DIFFERENT note
-                    // Don't clear if we're navigating TO the newly created note
-                    if newlyCreatedNoteId != nil && newlyCreatedNoteId != newNoteId {
-                        newlyCreatedNoteId = nil
-                    }
-                    // Clear pendingHeadingId after note changes
-                    // (it will have been used during the previous navigation)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                        pendingHeadingId = nil
+                .navigationTitle(navigationTitle)
+            }
+        } detail: {
+            if navState.isShowingProjects {
+                // Projects mode: TaskListView needs its own NavigationStack so its
+                // internal NavigationLinks (for TaskDetailView) have a stack to push onto.
+                NavigationStack(path: $taskDetailPath) {
+                    if let project = navState.selectedProject {
+                        TaskListView(project: project)
+                    } else {
+                        noProjectSelectedView
                     }
                 }
-                .onAppear {
-                    // Clear newlyCreatedNoteId after editor has had time to load and activate
-                    // 2 seconds is enough for the editor to initialize and enter edit mode
-                    if newlyCreatedNoteId != nil {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                            newlyCreatedNoteId = nil
-                        }
-                    }
+                .onChange(of: navState.selectedProject?.id) { _, _ in
+                    taskDetailPath = NavigationPath()
                 }
             } else {
-                noNoteSelectedView
+                // Notes mode: show note editor
+                if let note = selectedNote {
+                    NoteEditorView(
+                        note: note,
+                        startInEditMode: note.id == newlyCreatedNoteId,
+                        pendingHeadingId: pendingHeadingId,
+                        isMaximized: $isEditorMaximized,
+                        onNoteLinkClicked: { linkedNoteId, headingId in
+                            navigateToNote(id: linkedNoteId, headingId: headingId)
+                        },
+                        onTaskLinkClicked: { taskId in
+                            navigateToTask(id: taskId)
+                        }
+                    )
+                    .id(note.id)  // Force SwiftUI to reset @State when note changes
+                    .onChange(of: note.id) { _, newNoteId in
+                        // Clear newlyCreatedNoteId when navigating to a DIFFERENT note
+                        // Don't clear if we're navigating TO the newly created note
+                        if newlyCreatedNoteId != nil && newlyCreatedNoteId != newNoteId {
+                            newlyCreatedNoteId = nil
+                        }
+                        // Clear pendingHeadingId after note changes
+                        // (it will have been used during the previous navigation)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                            pendingHeadingId = nil
+                        }
+                    }
+                    .onAppear {
+                        // Clear newlyCreatedNoteId after editor has had time to load and activate
+                        // 2 seconds is enough for the editor to initialize and enter edit mode
+                        if newlyCreatedNoteId != nil {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                                newlyCreatedNoteId = nil
+                            }
+                        }
+                    }
+                } else {
+                    noNoteSelectedView
+                }
             }
         }
         .navigationSplitViewStyle(.balanced)
@@ -476,6 +505,18 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
 
             Text("Select a note")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var noProjectSelectedView: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "folder.badge.gearshape")
+                .font(.system(size: 48))
+                .foregroundStyle(.secondary)
+
+            Text("Select a project")
                 .font(.title3)
                 .foregroundStyle(.secondary)
         }

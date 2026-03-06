@@ -258,6 +258,19 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 .fetchAll(db)
         }
     }
+
+    func observeAllProjects(includeDeleted: Bool = false) -> ValueObservation<ValueReducers.Fetch<[ProjectRecord]>> {
+        ValueObservation.tracking { db in
+            var request = ProjectRecord
+                .filter(ProjectRecord.Columns.purged == false)
+            if !includeDeleted {
+                request = request.filter(ProjectRecord.Columns.deleted == false)
+            }
+            return try request
+                .order(ProjectRecord.Columns.name.asc)
+                .fetchAll(db)
+        }
+    }
 }
 
 // MARK: - Projects Sync State

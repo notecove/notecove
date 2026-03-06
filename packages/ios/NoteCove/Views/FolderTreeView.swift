@@ -1,28 +1,5 @@
 import SwiftUI
 
-/// Destination view for Projects navigation
-private struct ProjectsDestinationView: View {
-    @ObservedObject private var storageManager = StorageDirectoryManager.shared
-
-    var body: some View {
-        if let activeSD = storageManager.activeDirectory {
-            ProjectListView(sdId: activeSD.id)
-        } else {
-            VStack(spacing: 16) {
-                Image(systemName: "folder.badge.gearshape")
-                    .font(.largeTitle)
-                    .foregroundStyle(.secondary)
-                Text("No Storage Directory")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                Text("Please select a storage directory first")
-                    .font(.subheadline)
-                    .foregroundStyle(.tertiary)
-            }
-            .navigationTitle("Projects")
-        }
-    }
-}
 
 /// Selection type for folder tree
 /// Tracks both SD and folder selection
@@ -61,6 +38,8 @@ struct FolderTreeView: View {
     @Binding var selectedFolder: Folder?
     @Binding var selectedSdId: String?
     @Binding var tagFilters: [String: TagFilterState]
+    @Binding var isShowingProjects: Bool
+    @Binding var selectedProjectSdId: String?
     var onSelect: (() -> Void)?  // Called when user selects any item (for navigation)
 
     @State private var folders: [Folder] = []
@@ -98,12 +77,8 @@ struct FolderTreeView: View {
             Label("All Notes", systemImage: "tray.full")
                 .tag(FolderSelection.allNotes)
 
-            // Projects option
-            NavigationLink(destination: ProjectsDestinationView()) {
-                Label("Projects", systemImage: "folder.badge.gearshape")
-            }
-            .accessibilityLabel("Projects")
-            .accessibilityIdentifier("Projects")
+            // Global Projects link (all SDs)
+            globalProjectsRow
 
             if isLoading {
                 ProgressView("Loading...")
@@ -257,12 +232,17 @@ struct FolderTreeView: View {
 
     // MARK: - Selection Handling
 
-    /// Update selectedFolder and selectedSdId bindings based on selection
+    /// Update selectedFolder and selectedSdId bindings based on selection.
+    /// Also exits projects mode so the content column shows notes, not the project list.
     private func updateBindingsForSelection(_ newValue: FolderSelection?) {
         guard let sel = newValue else {
             print("[FolderTreeView] Selection cleared")
             return
         }
+
+        // Any folder/SD/AllNotes selection exits projects mode
+        isShowingProjects = false
+        selectedProjectSdId = nil
 
         print("[FolderTreeView] Selection changed: sdId=\(sel.sdId ?? "nil"), folderId=\(sel.folderId ?? "nil")")
         selectedSdId = sel.sdId
@@ -750,8 +730,35 @@ struct FolderTreeView: View {
     // MARK: - Projects
 
     @ViewBuilder
+    private var globalProjectsRow: some View {
+        Button {
+            selection = nil
+            isShowingProjects = true
+            selectedProjectSdId = nil
+            onSelect?()
+        } label: {
+            Label("Projects", systemImage: "folder.badge.gearshape")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Projects")
+        .accessibilityIdentifier("Projects_All")
+        .listRowBackground(
+            isShowingProjects && selectedProjectSdId == nil
+                ? Color.accentColor.opacity(0.15)
+                : Color.clear
+        )
+    }
+
+    @ViewBuilder
     private func projectsRow(for sd: StorageDirectoryInfo) -> some View {
-        NavigationLink(destination: ProjectListView(sdId: sd.id)) {
+        Button {
+            // Clear folder/SD selection so the sidebar highlight is consistent
+            selection = nil
+            // Enter projects mode for this SD — ContentView switches content column
+            isShowingProjects = true
+            selectedProjectSdId = sd.id
+            onSelect?()
+        } label: {
             HStack(spacing: 4) {
                 // Indent (20 for being inside SD)
                 Spacer()
@@ -761,12 +768,18 @@ struct FolderTreeView: View {
                 Spacer().frame(width: 20)
 
                 Label("Projects", systemImage: "folder.badge.gearshape")
-                    .foregroundStyle(.primary)
 
                 Spacer()
             }
         }
-        .padding(.leading, 0)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Projects")
+        .accessibilityIdentifier("Projects_\(sd.id)")
+        .listRowBackground(
+            isShowingProjects && selectedProjectSdId == sd.id
+                ? Color.accentColor.opacity(0.15)
+                : Color.clear
+        )
     }
 
     // MARK: - Recently Deleted
@@ -945,7 +958,9 @@ struct MoveFolderPickerView: View {
         FolderTreeView(
             selectedFolder: .constant(nil),
             selectedSdId: .constant(nil),
-            tagFilters: .constant([:])
+            tagFilters: .constant([:]),
+            isShowingProjects: .constant(false),
+            selectedProjectSdId: .constant(nil)
         )
     } detail: {
         Text("Detail")

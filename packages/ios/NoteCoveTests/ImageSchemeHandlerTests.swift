@@ -207,26 +207,23 @@ final class ImageSchemeHandlerTests: XCTestCase {
         XCTAssertGreaterThan(naturalHeight, 0, "Loaded image should have height > 0")
     }
 
-    /// Test that the bundle emoji directory exists and contains expected files
+    /// Test that blob emoji files exist in the bundle (either in subdirectory or flattened at root)
+    /// Note: Xcode copies individual file references to the bundle root (flattened), so
+    /// emoji SVGs land at NoteCove.app/accordion.svg rather than
+    /// NoteCove.app/emojis/blob-emoji/accordion.svg
     func testBundleEmojiDirectoryExists() throws {
-        // Verify the blob emoji directory exists in the bundle
-        guard let resourcePath = Bundle.main.resourcePath else {
-            XCTFail("Could not get bundle resource path")
+        guard let resourceURL = Bundle.main.resourceURL else {
+            XCTFail("Could not get bundle resource URL")
             return
         }
 
-        let emojiPath = (resourcePath as NSString).appendingPathComponent("emojis/blob-emoji")
-        let exists = FileManager.default.fileExists(atPath: emojiPath)
-        XCTAssertTrue(exists, "Bundle should contain emojis/blob-emoji directory at \(emojiPath)")
+        // Check that accordion.svg exists — either at the full path or at the bundle root
+        let fullPath = resourceURL.appendingPathComponent("emojis/blob-emoji/accordion.svg")
+        let flatPath = resourceURL.appendingPathComponent("accordion.svg")
 
-        if exists {
-            // Check that accordion.svg exists
-            let accordionPath = (emojiPath as NSString).appendingPathComponent("accordion.svg")
-            XCTAssertTrue(
-                FileManager.default.fileExists(atPath: accordionPath),
-                "accordion.svg should exist in bundle emoji directory"
-            )
-        }
+        let exists = FileManager.default.fileExists(atPath: fullPath.path)
+            || FileManager.default.fileExists(atPath: flatPath.path)
+        XCTAssertTrue(exists, "accordion.svg should exist in bundle (at subpath or bundle root)")
     }
 
     // MARK: - Helper Methods

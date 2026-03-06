@@ -441,3 +441,79 @@ extension DatabaseManager {
         }
     }
 }
+
+// MARK: - Tasks by Folder/SD (for folder view interleaving)
+
+extension DatabaseManager {
+    /// Fetch non-deleted tasks in a specific folder (synchronous)
+    func getTasksByFolder(folderId: String) throws -> [TaskRecord] {
+        try pool.read { db in
+            try TaskRecord.fetchAll(db, sql: """
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
+                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
+                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.created, t.modified, t.color
+                FROM tasks t
+                INNER JOIN notes n ON t.note_id = n.id
+                WHERE n.deleted = 0 AND n.folder_id = ?
+                ORDER BY n.modified DESC
+            """, arguments: [folderId])
+        }
+    }
+
+    /// Fetch non-deleted tasks in a storage directory (synchronous)
+    func getTasksBySd(sdId: String) throws -> [TaskRecord] {
+        try pool.read { db in
+            try TaskRecord.fetchAll(db, sql: """
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
+                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
+                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.created, t.modified, t.color
+                FROM tasks t
+                INNER JOIN notes n ON t.note_id = n.id
+                WHERE n.deleted = 0 AND n.sd_id = ?
+                ORDER BY n.modified DESC
+            """, arguments: [sdId])
+        }
+    }
+
+    /// Observe non-deleted tasks in a specific folder
+    func observeTasksByFolder(folderId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
+        ValueObservation.tracking { db in
+            try TaskRecord.fetchAll(db, sql: """
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
+                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
+                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.created, t.modified, t.color
+                FROM tasks t
+                INNER JOIN notes n ON t.note_id = n.id
+                WHERE n.deleted = 0 AND n.folder_id = ?
+                ORDER BY n.modified DESC
+            """, arguments: [folderId])
+        }
+    }
+
+    /// Observe non-deleted tasks in a storage directory
+    func observeTasksBySd(sdId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
+        ValueObservation.tracking { db in
+            try TaskRecord.fetchAll(db, sql: """
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
+                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.parent_task_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
+                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.created, t.modified, t.color
+                FROM tasks t
+                INNER JOIN notes n ON t.note_id = n.id
+                WHERE n.deleted = 0 AND n.sd_id = ?
+                ORDER BY n.modified DESC
+            """, arguments: [sdId])
+        }
+    }
+}

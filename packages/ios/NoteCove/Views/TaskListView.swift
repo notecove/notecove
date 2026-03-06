@@ -78,7 +78,7 @@ struct TaskListView: View {
                         emptyStateView
                     } else {
                         List(tasks) { task in
-                            NavigationLink(destination: TaskDetailView(task: task, project: project)) {
+                            NavigationLink(value: task.id) {
                                 TaskRowView(task: task, project: project)
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -97,6 +97,12 @@ struct TaskListView: View {
                 // Kanban board view
                 KanbanBoardView(project: project)
                     .id(project.id)
+            }
+        }
+        // navigationDestination placed on the VStack so it covers both list and kanban paths
+        .navigationDestination(for: String.self) { taskId in
+            if let task = tasks.first(where: { $0.id == taskId }) {
+                TaskDetailView(task: task, project: project)
             }
         }
         .navigationTitle(project.name)

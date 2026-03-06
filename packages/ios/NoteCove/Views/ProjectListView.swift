@@ -2,9 +2,10 @@ import SwiftUI
 import Combine
 import GRDB
 
-/// List of projects for a storage directory
+/// List of projects for a storage directory (or all SDs when sdId is nil)
 struct ProjectListView: View {
-    let sdId: String
+    let sdId: String?  // nil = all SDs
+    @Binding var selectedProject: Project?
     @State private var projects: [Project] = []
     @State private var isLoading = false
     @State private var errorMessage: String?
@@ -95,9 +96,17 @@ struct ProjectListView: View {
                             .tint(.green)
                         }
                     } else {
-                        NavigationLink(destination: TaskListView(project: project)) {
+                        Button {
+                            selectedProject = project
+                        } label: {
                             ProjectRowView(project: project)
                         }
+                        .buttonStyle(.plain)
+                        .listRowBackground(
+                            selectedProject?.id == project.id
+                                ? Color.accentColor.opacity(0.15)
+                                : Color.clear
+                        )
                         .accessibilityLabel(project.name)
                         .accessibilityIdentifier("ProjectCell_\(project.id)")
                         .swipeActions(edge: .trailing) {
@@ -132,8 +141,10 @@ struct ProjectListView: View {
             }
         }
         .sheet(isPresented: $showingCreateProject) {
+            let effectiveSdId = sdId ?? storageManager.activeDirectory?.id
+                ?? storageManager.registeredDirectories.first?.id ?? ""
             CreateProjectView(
-                sdId: sdId,
+                sdId: effectiveSdId,
                 onCreated: { projectId in
                     NSLog("[ProjectListView] Project created: \(projectId)")
                     showingCreateProject = false
@@ -236,7 +247,12 @@ struct ProjectListView: View {
         logToFile("[ProjectListView] Starting to observe projects for SD: \(sdId)")
         NSLog("[ProjectListView] Starting to observe projects for SD: \(sdId)")
 
-        let observation = dbManager.observeProjects(sdId: sdId, includeDeleted: showArchived)
+        let observation: ValueObservation<ValueReducers.Fetch<[ProjectRecord]>>
+        if let sdId = sdId {
+            observation = dbManager.observeProjects(sdId: sdId, includeDeleted: showArchived)
+        } else {
+            observation = dbManager.observeAllProjects(includeDeleted: showArchived)
+        }
         observationCancellable = observation.start(
             in: dbManager.pool,
             onError: { error in

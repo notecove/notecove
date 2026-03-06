@@ -115,6 +115,7 @@ class TestDataSetup {
         ]
 
         log("About to create \(projects.count) projects")
+        var alphaProjectId: String?
         for (name, slugPrefix) in projects {
             do {
                 log("Creating project: \(name)")
@@ -123,10 +124,43 @@ class TestDataSetup {
                     name: name,
                     slugPrefix: slugPrefix
                 )
-
+                if name == "Test Project Alpha" {
+                    alphaProjectId = projectId
+                }
                 log("  ✅ Created project: \(name) (\(projectId))")
             } catch {
                 log("  ❌ Failed to create project \(name): \(error)")
+            }
+        }
+
+        // Add a state and task to Alpha so the kanban board is accessible in UITests
+        if let alphaId = alphaProjectId {
+            log("Adding state and task to Test Project Alpha (\(alphaId))...")
+            do {
+                let stateId = "alpha-todo"
+                try crdtManager.addProjectState(
+                    sdId: sdId,
+                    projectId: alphaId,
+                    stateId: stateId,
+                    name: "To Do",
+                    color: "blue",
+                    isTerminal: false,
+                    order: 0
+                )
+                log("  ✅ Added state 'To Do' to Alpha")
+
+                let taskId = try crdtManager.createNewTask()
+                try crdtManager.updateTaskTitle(taskId: taskId, title: "Alpha Test Task")
+                try crdtManager.moveTaskToProject(
+                    taskId: taskId,
+                    projectId: alphaId,
+                    stateId: stateId,
+                    typeId: nil,
+                    folderId: nil
+                )
+                log("  ✅ Created task 'Alpha Test Task' in Alpha")
+            } catch {
+                log("  ❌ Failed to set up Alpha state/task: \(error)")
             }
         }
 

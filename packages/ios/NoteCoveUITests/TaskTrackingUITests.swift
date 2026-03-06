@@ -1173,6 +1173,84 @@ final class TaskTrackingUITests: XCTestCase {
         XCTAssertEqual(initialTaskCount, finalTaskCount, "Task count should be unchanged after cancellation")
     }
 
+    // MARK: - Kanban Navigation Tests
+
+    /// Regression test: task detail opened from kanban board should be dismissed when switching projects.
+    ///
+    /// Bug: KanbanTaskCard used old-style NavigationLink(destination:) which is not connected
+    /// to the explicit NavigationPath binding. Resetting the path (on project switch) had no
+    /// effect on the old-style push, leaving the task detail stuck.
+    ///
+    /// Fix: KanbanTaskCard now uses NavigationLink(value:) + .navigationDestination(for:)
+    /// hoisted to the VStack level in TaskListView, so path reset dismisses the detail.
+    func testKanbanTaskDetailDismissedOnProjectSwitch() throws {
+        let app = launchAppWithTestData()
+
+        // Navigate to the global Projects view
+        let projectsButton = app.buttons["Projects_All"]
+        guard projectsButton.waitForExistence(timeout: 10) else {
+            throw XCTSkip("Projects_All navigation not found")
+        }
+        projectsButton.tap()
+        sleep(2)
+
+        // Need at least 2 projects
+        guard app.cells.count >= 2 else {
+            throw XCTSkip("Need at least 2 projects for this test")
+        }
+
+        // Select Test Project Alpha (first alphabetically — has states and a task)
+        let alphaCell = app.cells.element(boundBy: 0)
+        guard alphaCell.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Alpha project cell not found")
+        }
+        alphaCell.tap()
+        sleep(2)
+
+        // Switch to Board (Kanban) view
+        let viewModePicker = app.segmentedControls["viewModePicker"]
+        guard viewModePicker.waitForExistence(timeout: 5) else {
+            throw XCTSkip("View mode picker not found — project may not have states")
+        }
+        viewModePicker.buttons["Board"].tap()
+        sleep(2)
+
+        // Tap a task card in the kanban board
+        let taskCards = app.cells
+        guard taskCards.count > 0 else {
+            throw XCTSkip("No task cards found in kanban board")
+        }
+        taskCards.firstMatch.tap()
+        sleep(2)
+
+        // Verify task detail opened
+        let taskDetailNavBar = app.navigationBars["Task Details"]
+        XCTAssertTrue(
+            taskDetailNavBar.waitForExistence(timeout: 3),
+            "Task detail should open after tapping a kanban card"
+        )
+
+        // Navigate back to the project list (iPhone: two back-button presses)
+        let backButton = app.navigationBars.buttons.element(boundBy: 0)
+        if backButton.exists { backButton.tap(); sleep(1) }
+        let backButton2 = app.navigationBars.buttons.element(boundBy: 0)
+        if backButton2.exists { backButton2.tap(); sleep(1) }
+
+        // Select a different project (Beta — second in alphabetical list)
+        let betaCell = app.cells.element(boundBy: 1)
+        guard betaCell.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Beta project cell not found")
+        }
+        betaCell.tap()
+        sleep(2)
+
+        // The task detail from the previous project should NOT be visible
+        XCTAssertFalse(
+            taskDetailNavBar.exists,
+            "Task detail from previous project should be dismissed after switching projects"
+        )
+    }
+
     // MARK: - Kanban Board Tests (Phase 7D)
 
     /// Test that the List/Board view mode picker appears for projects with states
