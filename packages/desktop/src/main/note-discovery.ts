@@ -10,6 +10,7 @@ import { NoteDoc } from '@shared/crdt';
 import type { CRDTManager } from './crdt';
 import type { SqliteDatabase } from './database';
 import { safeBroadcast } from './safe-broadcast';
+import { syncNoteIndexes } from './sync-note-indexes.js';
 import * as fs from 'fs/promises';
 import * as Y from 'yjs';
 
@@ -165,6 +166,10 @@ async function importNote(
     contentPreview: resolvedPreview,
     contentText,
   });
+
+  // Populate note_tags, note_links, and note_task_links from content text.
+  // Without this, tag-filtered smart folder queries return 0 results for discovered notes.
+  await syncNoteIndexes(database as SqliteDatabase, noteId, contentText);
 
   await crdtManager.saveImportSnapshot(sdId, noteId, doc, vectorClock, isTask);
 

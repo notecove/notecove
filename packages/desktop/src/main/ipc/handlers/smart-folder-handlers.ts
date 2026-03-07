@@ -62,6 +62,49 @@ async function getSmartFolderDoc(ctx: HandlerContext, sdId: string) {
 }
 
 // =============================================================================
+// Tag Name Resolution
+// =============================================================================
+
+/**
+ * Enrich a FilterConfig's tagFilter with tag names alongside IDs.
+ *
+ * Tag IDs are profile-local (random UUIDs generated per-profile). When a smart
+ * folder syncs to a new profile, the tag IDs in filterJson don't exist there.
+ * By storing tag names (which are stable across profiles), the query builder can
+ * resolve them to the local profile's IDs at query time.
+ *
+ * This runs in the main process where the database is directly accessible.
+ */
+async function enrichFilterWithTagNames(
+  filter: FilterConfig,
+  database: SqliteDatabase
+): Promise<FilterConfig> {
+  if (!filter.tagFilter) return filter;
+
+  const resolveNames = async (ids: string[] | null | undefined): Promise<string[] | null> => {
+    if (!ids || ids.length === 0) return null;
+    const names: string[] = [];
+    for (const id of ids) {
+      const tag = await database.getTag(id);
+      if (tag) names.push(tag.name);
+    }
+    return names.length > 0 ? names : null;
+  };
+
+  const includeTagNames = await resolveNames(filter.tagFilter.includeTagIds);
+  const excludeTagNames = await resolveNames(filter.tagFilter.excludeTagIds);
+
+  return {
+    ...filter,
+    tagFilter: {
+      ...filter.tagFilter,
+      includeTagNames: includeTagNames ?? filter.tagFilter.includeTagNames ?? null,
+      excludeTagNames: excludeTagNames ?? filter.tagFilter.excludeTagNames ?? null,
+    },
+  };
+}
+
+// =============================================================================
 // Handler Factories
 // =============================================================================
 
@@ -93,10 +136,11 @@ function handleCreateSmartFolder(ctx: HandlerContext) {
     }
 
     const sfDoc = await getSmartFolderDoc(ctx, sdId);
+    const enrichedFilter = await enrichFilterWithTagNames(filter, ctx.database as SqliteDatabase);
     const folder = sfDoc.createFolder({
       name: name.trim(),
       icon: icon as SmartFolder['icon'],
-      filter,
+      filter: enrichedFilter,
       sort,
       sdId,
     });
@@ -124,9 +168,13 @@ function handleUpdateSmartFolder(ctx: HandlerContext) {
   ): Promise<void> => {
     const sfDoc = await getSmartFolderDoc(ctx, sdId);
 
+    const enrichedUpdates = updates.filter
+      ? { ...updates, filter: await enrichFilterWithTagNames(updates.filter, ctx.database as SqliteDatabase) }
+      : updates;
+
     sfDoc.updateFolder(
       id,
-      updates as {
+      enrichedUpdates as {
         name?: string;
         icon?: SmartFolder['icon'];
         filter?: FilterConfig;

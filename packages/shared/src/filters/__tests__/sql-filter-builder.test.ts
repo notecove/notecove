@@ -556,4 +556,64 @@ describe('SQL Filter Builder', () => {
       expect(result.itemTypes).toEqual(['task']);
     });
   });
+
+  describe('cross-profile tag name filtering (bug: tag IDs are profile-local)', () => {
+    it('should use name-based SQL lookup when includeTagNames is set', () => {
+      // Bug scenario: a smart folder created on profile A stores tag IDs that don't
+      // exist in profile B's tags table. The fix: store tag NAMES and look them up
+      // by name at query time via a subquery.
+      const result = buildFilterSQL(
+        createFilter({
+          tagFilter: {
+            includeTagIds: null,
+            excludeTagIds: null,
+            includeTagNames: ['ios', 'work'],
+            excludeTagNames: null,
+          },
+        })
+      );
+
+      // Should use name-based lookup, not ID-based
+      expect(result.where).toContain('note_tags');
+      expect(result.where).toContain('tags');
+      // Names should be in params, not IDs
+      expect(result.params).toContain('ios');
+      expect(result.params).toContain('work');
+    });
+
+    it('should use name-based SQL lookup when excludeTagNames is set', () => {
+      const result = buildFilterSQL(
+        createFilter({
+          tagFilter: {
+            includeTagIds: null,
+            excludeTagIds: null,
+            includeTagNames: null,
+            excludeTagNames: ['archived'],
+          },
+        })
+      );
+
+      expect(result.where).toContain('NOT IN');
+      expect(result.where).toContain('tags');
+      expect(result.params).toContain('archived');
+    });
+
+    it('should prefer name-based lookup over ID-based when both are set', () => {
+      // During migration period, both fields may be set — names take precedence
+      const result = buildFilterSQL(
+        createFilter({
+          tagFilter: {
+            includeTagIds: ['old-profile-id-abc'],
+            excludeTagIds: null,
+            includeTagNames: ['ios'],
+            excludeTagNames: null,
+          },
+        })
+      );
+
+      // Should use name lookup, not the old profile-local ID
+      expect(result.params).toContain('ios');
+      expect(result.params).not.toContain('old-profile-id-abc');
+    });
+  });
 });

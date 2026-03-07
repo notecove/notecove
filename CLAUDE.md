@@ -44,6 +44,18 @@ This is a FEATURE - it prevents context degradation from causing mistakes.
 - Learned patterns are stored in shared `~/.claude/shared-learning/notecove/MISTAKES.md` - read it at session start
 - Shared state is accessible from all notecove worktrees
 
+## Shared Package Build Dependency (IMPORTANT)
+
+`@notecove/shared` exports **compiled JS** from `dist/esm/` and `dist/cjs/`, not TypeScript source. When you modify any file in `packages/shared/src/`, you **must rebuild shared before rebuilding desktop**:
+
+```bash
+nc_canary=1 pnpm --filter @notecove/shared build && nc_canary=1 pnpm --filter @notecove/desktop build
+```
+
+**Why this matters:** `electron-vite build` bundles from the pre-compiled `dist/` output. If you skip rebuilding shared, the desktop dist silently uses stale code. Jest unit tests are NOT affected (they resolve shared via `ts-jest` directly to source), so tests can pass while the actual Electron app runs old code. This is especially dangerous because e2e tests run against the compiled Electron app and will fail with no obvious cause.
+
+**When to rebuild shared:** Any time you edit files under `packages/shared/src/` — types, filters, CRDT logic, etc. Always rebuild shared first, then desktop.
+
 ## Code Style
 
 Primary language is TypeScript. All new files should be .ts/.tsx unless there's a specific reason otherwise.

@@ -365,7 +365,12 @@ describe('FilterBuilder', () => {
 
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
-        tagFilter: { includeTagIds: ['tag-1'], excludeTagIds: null },
+        tagFilter: {
+          includeTagIds: ['tag-1'],
+          excludeTagIds: null,
+          includeTagNames: ['work'],
+          excludeTagNames: null,
+        },
       })
     );
   });
@@ -386,7 +391,12 @@ describe('FilterBuilder', () => {
 
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
-        tagFilter: { includeTagIds: null, excludeTagIds: ['tag-1'] },
+        tagFilter: {
+          includeTagIds: null,
+          excludeTagIds: ['tag-1'],
+          includeTagNames: null,
+          excludeTagNames: ['work'],
+        },
       })
     );
   });

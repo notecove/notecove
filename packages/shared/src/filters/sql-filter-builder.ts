@@ -156,14 +156,39 @@ function buildTagFilter(
     return;
   }
 
-  const includeIds = config.tagFilter.includeTagIds?.filter((id) => id.length > 0) ?? [];
-  const excludeIds = config.tagFilter.excludeTagIds?.filter((id) => id.length > 0) ?? [];
+  // Prefer name-based lookup (cross-profile compatible) over ID-based (profile-local)
+  const includeNames = config.tagFilter.includeTagNames?.filter((n) => n.length > 0) ?? [];
+  const excludeNames = config.tagFilter.excludeTagNames?.filter((n) => n.length > 0) ?? [];
+  const includeIds = includeNames.length === 0
+    ? (config.tagFilter.includeTagIds?.filter((id) => id.length > 0) ?? [])
+    : [];
+  const excludeIds = excludeNames.length === 0
+    ? (config.tagFilter.excludeTagIds?.filter((id) => id.length > 0) ?? [])
+    : [];
 
-  if (includeIds.length === 0 && excludeIds.length === 0) {
+  if (includeNames.length === 0 && excludeNames.length === 0 && includeIds.length === 0 && excludeIds.length === 0) {
     return;
   }
 
-  // Include: note must have ALL specified tags (AND logic)
+  // Include by name: note must have ALL specified tags (AND logic, resolved via tags table)
+  if (includeNames.length > 0) {
+    const placeholders = includeNames.map(() => '?').join(', ');
+    clauses.push(
+      `${noteIdColumn} IN (SELECT nt.note_id FROM note_tags nt INNER JOIN tags t ON nt.tag_id = t.id WHERE t.name IN (${placeholders}) GROUP BY nt.note_id HAVING COUNT(DISTINCT nt.tag_id) = ?)`
+    );
+    params.push(...includeNames, includeNames.length);
+  }
+
+  // Exclude by name: note must NOT have ANY of the specified tags
+  if (excludeNames.length > 0) {
+    const placeholders = excludeNames.map(() => '?').join(', ');
+    clauses.push(
+      `${noteIdColumn} NOT IN (SELECT nt.note_id FROM note_tags nt INNER JOIN tags t ON nt.tag_id = t.id WHERE t.name IN (${placeholders}))`
+    );
+    params.push(...excludeNames);
+  }
+
+  // Fallback: include by ID (legacy, profile-local)
   if (includeIds.length > 0) {
     const placeholders = includeIds.map(() => '?').join(', ');
     clauses.push(
@@ -172,7 +197,7 @@ function buildTagFilter(
     params.push(...includeIds, includeIds.length);
   }
 
-  // Exclude: note must NOT have ANY specified tags
+  // Fallback: exclude by ID (legacy, profile-local)
   if (excludeIds.length > 0) {
     const placeholders = excludeIds.map(() => '?').join(', ');
     clauses.push(

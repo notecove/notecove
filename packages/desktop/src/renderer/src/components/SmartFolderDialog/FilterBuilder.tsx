@@ -153,19 +153,39 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
   };
 
   // --- Tag filter helpers ---
-  // Convert FilterConfig.tagFilter → Record<string, 'include' | 'exclude'> for TagChips
+  // Convert FilterConfig.tagFilter → Record<string, 'include' | 'exclude'> for TagChips.
+  // Prefer name-based resolution (cross-profile compatible): when includeTagNames is set,
+  // look up local tag IDs by name so chips render correctly even on a different profile.
   const tagFiltersRecord = useMemo(() => {
     const record: Record<string, 'include' | 'exclude'> = {};
     if (value.tagFilter) {
-      for (const id of value.tagFilter.includeTagIds ?? []) {
-        record[id] = 'include';
+      const includeNames = value.tagFilter.includeTagNames?.filter(Boolean) ?? [];
+      const excludeNames = value.tagFilter.excludeTagNames?.filter(Boolean) ?? [];
+
+      if (includeNames.length > 0) {
+        for (const name of includeNames) {
+          const tag = tags.find((t) => t.name === name);
+          if (tag) record[tag.id] = 'include';
+        }
+      } else {
+        for (const id of value.tagFilter.includeTagIds ?? []) {
+          record[id] = 'include';
+        }
       }
-      for (const id of value.tagFilter.excludeTagIds ?? []) {
-        record[id] = 'exclude';
+
+      if (excludeNames.length > 0) {
+        for (const name of excludeNames) {
+          const tag = tags.find((t) => t.name === name);
+          if (tag) record[tag.id] = 'exclude';
+        }
+      } else {
+        for (const id of value.tagFilter.excludeTagIds ?? []) {
+          record[id] = 'exclude';
+        }
       }
     }
     return record;
-  }, [value.tagFilter]);
+  }, [value.tagFilter, tags]);
 
   // Tri-state cycle: neutral → include → exclude → neutral
   const handleTagSelect = useCallback(
@@ -182,7 +202,7 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
         delete next[tagId];
       }
 
-      // Convert back to FilterConfig format
+      // Convert back to FilterConfig format — store both IDs (local) and names (cross-profile)
       const includeIds = Object.entries(next)
         .filter(([, v]) => v === 'include')
         .map(([k]) => k);
@@ -190,12 +210,19 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
         .filter(([, v]) => v === 'exclude')
         .map(([k]) => k);
 
+      const resolveNames = (ids: string[]): string[] | null => {
+        const names = ids.map((id) => tags.find((t) => t.id === id)?.name).filter(Boolean) as string[];
+        return names.length > 0 ? names : null;
+      };
+
       const tagFilter =
         includeIds.length === 0 && excludeIds.length === 0
           ? null
           : {
               includeTagIds: includeIds.length > 0 ? includeIds : null,
               excludeTagIds: excludeIds.length > 0 ? excludeIds : null,
+              includeTagNames: includeIds.length > 0 ? resolveNames(includeIds) : null,
+              excludeTagNames: excludeIds.length > 0 ? resolveNames(excludeIds) : null,
             };
 
       onChange({ ...value, tagFilter });

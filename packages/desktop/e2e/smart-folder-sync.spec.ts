@@ -272,6 +272,120 @@ test.describe.serial('smart folder cross-instance sync', () => {
 
     console.log('[SF Sync] delete synced to B');
   });
+
+  test('bug regression: tag-filtered smart folder returns results on profile B (cross-profile tag IDs)', async () => {
+    // Reproduces the bug: smart folder created on profile A with a tag filter stores
+    // profile-local tag IDs. Profile B generates DIFFERENT IDs for the same tag name.
+    // With the old code, the smart folder query on profile B returns 0 results.
+    // Fix: store tag names (includeTagNames) alongside IDs; query joins on tag name.
+
+    const sdId = await getFirstSdId(window1);
+
+    // Profile A: type a hashtag into the current note in the editor
+    const editor1 = window1.locator('.ProseMirror');
+    await editor1.click();
+    await editor1.pressSequentially('#xprofiletag ', { delay: 50 });
+
+    // Wait for tag to be indexed (watcher callback syncs note_tags)
+    await window1.waitForTimeout(2000);
+
+    // Get the tag ID from profile A's DB
+    const tagIdOnProfileA = await window1.evaluate(async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const tags = await (window as any).electronAPI.tag.getAll();
+      const found = (tags as Array<{ id: string; name: string }>).find(
+        (t) => t.name === 'xprofiletag'
+      );
+      return found?.id ?? null;
+    });
+
+    expect(tagIdOnProfileA).not.toBeNull();
+    console.log(`[SF Cross-Profile] Profile A tag ID: ${tagIdOnProfileA}`);
+
+    // Profile A: create smart folder with tag filter
+    // The handler's enrichFilterWithTagNames() will add includeTagNames: ['xprofiletag']
+    const sf = await createSmartFolder(
+      window1,
+      sdId,
+      'Cross-Profile Tag Filter SF',
+      'tag',
+      {
+        version: 1,
+        itemTypes: ['note', 'task'],
+        folderIds: null,
+        includeSubfolders: true,
+        tagFilter: {
+          includeTagIds: [tagIdOnProfileA],
+          excludeTagIds: null,
+        },
+        textSearch: null,
+        createdAfter: null,
+        createdBefore: null,
+        modifiedAfter: null,
+        modifiedBefore: null,
+        combineMode: 'and',
+      },
+      { field: 'modified', direction: 'desc' }
+    );
+
+    // Verify profile A's smart folder finds the note
+    const profileAResults = await window1.evaluate(
+      async (sfId) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return (window as any).electronAPI.smartFolder.query(sfId);
+      },
+      sf.id
+    );
+    expect(profileAResults.length).toBeGreaterThanOrEqual(1);
+    console.log(`[SF Cross-Profile] Profile A results: ${profileAResults.length}`);
+
+    // Wait for smart folder CRDT to sync to profile B
+    await expect(async () => {
+      const list = await listSmartFolders(window2, sdId);
+      expect(list.find((f) => f.id === sf.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // Wait for note content to sync and tag to be indexed in profile B
+    await expect(async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const tags = await window2.evaluate(async () => (window as any).electronAPI.tag.getAll());
+      const found = (tags as Array<{ id: string; name: string }>).find(
+        (t) => t.name === 'xprofiletag'
+      );
+      expect(found).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // Verify profile B created a DIFFERENT tag ID — this is the root cause of the bug
+    const tagIdOnProfileB = await window2.evaluate(async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const tags = await (window as any).electronAPI.tag.getAll();
+      const found = (tags as Array<{ id: string; name: string }>).find(
+        (t) => t.name === 'xprofiletag'
+      );
+      return found?.id ?? null;
+    });
+
+    expect(tagIdOnProfileB).not.toBe(tagIdOnProfileA);
+    console.log(
+      `[SF Cross-Profile] Confirmed: profile A (${tagIdOnProfileA}) and B (${tagIdOnProfileB}) have different tag IDs for same name`
+    );
+
+    // BUG REGRESSION: profile B must return results from the smart folder
+    // Before fix: 0 results (stored ID is profile-A-only; doesn't exist in B's tags)
+    // After fix:  ≥1 result (uses includeTagNames: ['xprofiletag'] → name-based JOIN)
+    const profileBResults = await window2.evaluate(
+      async (sfId) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return (window as any).electronAPI.smartFolder.query(sfId);
+      },
+      sf.id
+    );
+
+    expect(profileBResults.length).toBeGreaterThanOrEqual(1);
+    console.log(
+      `[SF Cross-Profile] Profile B results: ${profileBResults.length} (expected ≥1, would be 0 without fix)`
+    );
+  });
 });
 
 // ==================== Restart Persistence ====================

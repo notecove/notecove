@@ -78,8 +78,14 @@ export interface FilterConfig {
 
   /** Tag include/exclude filter, or null for no tag filtering */
   tagFilter: {
+    /** @deprecated Use includeTagNames for cross-profile compatibility */
     includeTagIds: string[] | null;
+    /** @deprecated Use excludeTagNames for cross-profile compatibility */
     excludeTagIds: string[] | null;
+    /** Tag names for include filter — preferred over includeTagIds; resolved by name at query time */
+    includeTagNames?: string[] | null;
+    /** Tag names for exclude filter — preferred over excludeTagIds; resolved by name at query time */
+    excludeTagNames?: string[] | null;
   } | null;
 
   /** Task-specific filters (only relevant when itemTypes includes 'task') */

@@ -66,6 +66,7 @@ import type { WindowConfig } from '../preload/api/window-api';
 import { is } from '@electron-toolkit/utils';
 import { ensureDefaultNote } from './note-init';
 import { discoverNewNotes, discoverAllSDs } from './note-discovery';
+import { migrateSmartFolderTagNames } from './crdt/smart-folder-tag-migration';
 import { getWindowBackgroundColor } from './window-background-color';
 import { getSelectedProfileMode, setSelectedProfileMode } from './profile-state';
 import { registerProtocolHandlers, setupProtocolHandlers } from './protocol-handlers';
@@ -823,8 +824,15 @@ void app.whenReady().then(async () => {
     console.log('[Init] Loading smart folders for all SDs...');
     for (const sd of allStorageDirs) {
       try {
-        await crdtManager.loadSmartFolderDoc(sd.id);
+        const sfDoc = await crdtManager.loadSmartFolderDoc(sd.id);
         console.log(`[Init] Loaded smart folders for SD: ${sd.id}`);
+
+        // Migrate tag IDs → tag names for cross-profile compatibility
+        const migrated = await migrateSmartFolderTagNames(sfDoc, database);
+        if (migrated > 0) {
+          console.log(`[Init] Migrated ${migrated} smart folder(s) to name-based tag filter for SD: ${sd.id}`);
+          await crdtManager.syncSmartFoldersToCache(sd.id);
+        }
       } catch (error: unknown) {
         console.error(`[Init] Failed to load smart folders for SD ${sd.id}:`, error);
       }

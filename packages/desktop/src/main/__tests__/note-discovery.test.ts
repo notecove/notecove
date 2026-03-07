@@ -47,6 +47,18 @@ describe('discoverNewItems', () => {
       upsertNote: jest.fn().mockResolvedValue(undefined),
       upsertFolder: jest.fn().mockResolvedValue(undefined),
       getTaskRepository: jest.fn().mockReturnValue(mockTaskRepo),
+      // syncNoteIndexes dependencies (needed by importNote after tag-indexing fix)
+      getTagsForNote: jest.fn().mockResolvedValue([]),
+      getTagByName: jest.fn().mockResolvedValue(null),
+      createTag: jest.fn().mockResolvedValue({ id: 'tag-id', name: 'tag' }),
+      addTagToNote: jest.fn().mockResolvedValue(undefined),
+      removeTagFromNote: jest.fn().mockResolvedValue(undefined),
+      getLinksFromNote: jest.fn().mockResolvedValue([]),
+      addLink: jest.fn().mockResolvedValue(false),
+      removeLink: jest.fn().mockResolvedValue(undefined),
+      getTaskLinksFromNote: jest.fn().mockResolvedValue([]),
+      addTaskLink: jest.fn().mockResolvedValue(false),
+      removeTaskLink: jest.fn().mockResolvedValue(undefined),
     };
 
     const createMockDoc = (isTask: boolean) => {
@@ -334,6 +346,64 @@ describe('discoverNewItems', () => {
       }),
       expect.anything()
     );
+  });
+
+  it('should populate note_tags when importing a note (bug: importNote skips tag indexing)', async () => {
+    // Bug: importNote calls upsertNote but does NOT call syncNoteIndexes, so note_tags
+    // entries are never created for discovered notes. This means tag-filtered smart
+    // folder queries return 0 results for notes imported via discovery.
+    //
+    // Note content contains "#ios" tag — after fix, getTagByName/createTag/addTagToNote
+    // must be called so the note appears in tag-filtered queries.
+
+    const noteDoc = new Y.Doc();
+    const content = noteDoc.getXmlFragment('content');
+    const text = new Y.XmlText('#ios tagged note content');
+    content.insert(0, [text]);
+    const metadata = noteDoc.getMap('metadata');
+    noteDoc.transact(() => {
+      metadata.set('sdId', 'test-sd');
+      metadata.set('created', 1000);
+      metadata.set('modified', 2000);
+      metadata.set('deleted', false);
+      metadata.set('pinned', false);
+      metadata.set('folderId', null);
+    });
+
+    mockCrdtManager.loadNoteForImport.mockResolvedValue({
+      doc: noteDoc,
+      vectorClock: {},
+      isTask: false,
+    });
+
+    mockFs.readdir.mockImplementation(async (path) => {
+      const p = String(path);
+      if (p.endsWith('/notes')) return ['a'] as any;
+      if (p.endsWith('/notes/a')) return ['b'] as any;
+      if (p.endsWith('/notes/a/b')) return ['taggednoteid12'] as any;
+      if (p.endsWith('/tasks')) throw new Error('ENOENT');
+      if (p.endsWith('/deleted') || p.endsWith('/deletion')) throw new Error('ENOENT');
+      return [] as any;
+    });
+
+    // Add tag-related mocks to the database (needed by syncNoteIndexes after fix)
+    mockDatabase.getTagsForNote = jest.fn().mockResolvedValue([]);
+    mockDatabase.getTagByName = jest.fn().mockResolvedValue(null);
+    mockDatabase.createTag = jest.fn().mockResolvedValue({ id: 'new-tag-id', name: 'ios' });
+    mockDatabase.addTagToNote = jest.fn().mockResolvedValue(undefined);
+    mockDatabase.removeTagFromNote = jest.fn().mockResolvedValue(undefined);
+    mockDatabase.getLinksFromNote = jest.fn().mockResolvedValue([]);
+    mockDatabase.addLink = jest.fn().mockResolvedValue(false);
+    mockDatabase.removeLink = jest.fn().mockResolvedValue(undefined);
+    mockDatabase.getTaskLinksFromNote = jest.fn().mockResolvedValue([]);
+    mockDatabase.addTaskLink = jest.fn().mockResolvedValue(false);
+    mockDatabase.removeTaskLink = jest.fn().mockResolvedValue(undefined);
+
+    await discoverNewItems('test-sd', '/sd/path', mockDatabase as any, mockCrdtManager as any);
+
+    // After fix: importNote must call syncNoteIndexes which populates note_tags
+    expect(mockDatabase.getTagsForNote).toHaveBeenCalledWith('taggednoteid12');
+    expect(mockDatabase.addTagToNote).toHaveBeenCalledWith('taggednoteid12', 'new-tag-id');
   });
 });
 
