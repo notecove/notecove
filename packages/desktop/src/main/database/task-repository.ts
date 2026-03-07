@@ -15,7 +15,6 @@ import type {
   CreateTaskInput,
   UpdateTaskInput,
   TaskPriority,
-  TaskColor,
   TaskBoardPosition,
   FormattedSlug,
   SlugResolutionResult,
@@ -127,7 +126,6 @@ interface TaskRow {
   state_id: string;
   priority: number;
   type_id: string | null;
-  color: string | null;
   parent_task_id: string | null;
   position: string | null;
   list_position: string | null;
@@ -279,15 +277,14 @@ export class TaskRepository {
 
     // Insert task record
     await this.adapter.exec(
-      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, list_position, folder_list_position, created, modified)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, parent_task_id, position, list_position, folder_list_position, created, modified)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         noteId,
         input.projectId,
         initialState,
         priority,
         input.typeId ?? null,
-        input.color ?? null,
         input.parentTaskId ?? null,
         initialPosition,
         initialListPosition,
@@ -417,11 +414,6 @@ export class TaskRepository {
       }
       updates.push('type_id = ?');
       params.push(input.typeId);
-    }
-
-    if (input.color !== undefined) {
-      updates.push('color = ?');
-      params.push(input.color);
     }
 
     if (input.parentTaskId !== undefined) {
@@ -623,7 +615,6 @@ export class TaskRepository {
       stateId: string | null;
       priority: TaskPriority | null;
       typeId: string | null;
-      color: TaskColor | null;
       parentTaskId: UUID | null;
       listPosition: string | null;
       folderListPosition?: string | null;
@@ -705,15 +696,14 @@ export class TaskRepository {
 
       // Insert task record
       await this.adapter.exec(
-        `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, position, list_position, folder_list_position, created, modified)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, parent_task_id, position, list_position, folder_list_position, created, modified)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.id,
           input.projectId,
           stateId,
           input.priority ?? DEFAULT_PRIORITY,
           input.typeId,
-          input.color,
           input.parentTaskId,
           position,
           listPosition,
@@ -797,10 +787,6 @@ export class TaskRepository {
       if (input.typeId !== null) {
         taskUpdates.push('type_id = ?');
         taskParams.push(input.typeId);
-      }
-      if (input.color !== null) {
-        taskUpdates.push('color = ?');
-        taskParams.push(input.color);
       }
       // parentTaskId: null is a valid value (no parent), so always update it
       taskUpdates.push('parent_task_id = ?');
@@ -1040,7 +1026,6 @@ export class TaskRepository {
         t.state_id,
         t.priority,
         t.type_id,
-        t.color,
         t.parent_task_id,
         t.created as task_created,
         t.modified as task_modified,
@@ -1151,7 +1136,6 @@ export class TaskRepository {
         t.state_id,
         t.priority,
         t.type_id,
-        t.color,
         t.parent_task_id,
         t.created as task_created,
         t.modified as task_modified,
@@ -1852,7 +1836,6 @@ export class TaskRepository {
         t.state_id,
         t.priority,
         t.type_id,
-        t.color,
         t.parent_task_id,
         t.position,
         t.list_position,
@@ -1985,7 +1968,6 @@ export class TaskRepository {
       stateId: row.state_id,
       priority: row.priority as TaskPriority,
       typeId: row.type_id,
-      color: row.color as TaskColor | null,
       parentTaskId: row.parent_task_id,
       position: row.position !== null ? String(row.position) : null,
       listPosition: row.list_position !== null ? String(row.list_position) : null,

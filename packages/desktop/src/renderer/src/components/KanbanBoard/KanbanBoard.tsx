@@ -82,7 +82,6 @@ function mapTaskToKanbanTask(
     stateColor: state?.color ?? '#888888',
     priority: task.priority,
     typeName: task.typeName ?? null,
-    color: task.color ?? null,
     hasUncompletedBlockers: task.hasUncompletedBlockers ?? false,
     childCount: task.childCount ?? 0,
     modified: task.modified,

@@ -26,7 +26,6 @@ describe('NoteMetadata Field Registry', () => {
         stateId: null,
         priority: null,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -81,7 +80,6 @@ describe('NoteMetadata Field Registry', () => {
         stateId: 'state-1',
         priority: 3,
         typeId: 'type-1',
-        color: '#ff0000',
         parentTaskId: 'parent-1' as UUID,
         boardPositions: { 'board-1': { columnId: 'col-1', position: 512 } },
         listPosition: 'aaa',
@@ -106,7 +104,6 @@ describe('NoteMetadata Field Registry', () => {
       expect(map.get('stateId')).toBe('state-1');
       expect(map.get('priority')).toBe(3);
       expect(map.get('typeId')).toBe('type-1');
-      expect(map.get('color')).toBe('#ff0000');
       expect(map.get('parentTaskId')).toBe('parent-1');
       expect(map.get('boardPositions')).toEqual({
         'board-1': { columnId: 'col-1', position: 512 },
@@ -136,7 +133,6 @@ describe('NoteMetadata Field Registry', () => {
         stateId: 'state-1',
         priority: 3,
         typeId: 'type-1',
-        color: '#ff0000',
         parentTaskId: 'parent-1' as UUID,
         boardPositions: { 'board-1': { columnId: 'col-1', position: 512 } },
         listPosition: 'aaa',
@@ -186,7 +182,6 @@ describe('NoteMetadata Field Registry', () => {
       expect(result.stateId).toBeNull();
       expect(result.priority).toBeNull();
       expect(result.typeId).toBeNull();
-      expect(result.color).toBeNull();
       expect(result.parentTaskId).toBeNull();
       expect(result.boardPositions).toBeNull();
       expect(result.listPosition).toBeNull();
@@ -214,7 +209,6 @@ describe('NoteMetadata Field Registry', () => {
         stateId: null,
         priority: null,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -288,7 +282,6 @@ describe('NoteMetadata Field Registry', () => {
         stateId: null,
         priority: null,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -308,7 +301,6 @@ describe('NoteMetadata Field Registry', () => {
           stateId: 'state-1',
           priority: 2,
           typeId: 'type-1',
-          color: '#00ff00',
           parentTaskId: 'parent-1' as UUID,
           boardPositions: { b1: { columnId: 'c1', position: 100 } },
           listPosition: 'bbb',
@@ -323,7 +315,6 @@ describe('NoteMetadata Field Registry', () => {
       expect(result.stateId).toBe('state-1');
       expect(result.priority).toBe(2);
       expect(result.typeId).toBe('type-1');
-      expect(result.color).toBe('#00ff00');
       expect(result.parentTaskId).toBe('parent-1');
       expect(result.boardPositions).toEqual({ b1: { columnId: 'c1', position: 100 } });
       expect(result.listPosition).toBe('bbb');
@@ -352,7 +343,6 @@ describe('NoteMetadata Field Registry', () => {
         stateId: 'state-rt',
         priority: 5,
         typeId: 'type-rt',
-        color: '#abcdef',
         parentTaskId: 'parent-rt' as UUID,
         boardPositions: {
           'board-1': { columnId: 'col-a', position: 100 },
@@ -390,7 +380,6 @@ describe('NoteMetadata Field Registry', () => {
         stateId: null,
         priority: null,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -428,7 +417,6 @@ describe('NoteMetadata Field Registry', () => {
         stateId: 'state-sync',
         priority: 4,
         typeId: 'type-sync',
-        color: '#112233',
         parentTaskId: null,
         boardPositions: null,
         listPosition: 'abc',

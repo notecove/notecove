@@ -2,8 +2,6 @@
  * Task-related Electron API Types
  */
 
-import type { TaskColor } from '@notecove/shared';
-
 /** Task cache data from repository */
 export interface TaskCache {
   id: string;
@@ -18,7 +16,6 @@ export interface TaskCache {
   stateId: string;
   priority: 1 | 2 | 3 | 4 | 5;
   typeId: string | null;
-  color: TaskColor | null;
   parentTaskId: string | null;
   position: string | null;
   listPosition: string | null;
@@ -66,7 +63,6 @@ export interface TaskAPI {
     folderId?: string | null;
     priority?: 1 | 2 | 3 | 4 | 5;
     typeId?: string | null;
-    color?: string | null;
     parentTaskId?: string | null;
   }) => Promise<TaskCache>;
   get: (taskId: string) => Promise<TaskCache | null>;
@@ -82,7 +78,6 @@ export interface TaskAPI {
       stateId?: string;
       priority?: 1 | 2 | 3 | 4 | 5;
       typeId?: string | null;
-      color?: string | null;
       projectId?: string;
       parentTaskId?: string | null;
       position?: string | null;
@@ -133,7 +128,6 @@ export interface TaskAPI {
         stateId?: string;
         priority?: 1 | 2 | 3 | 4 | 5;
         typeId?: string | null;
-        color?: string | null;
         projectId?: string;
         parentTaskId?: string | null;
       };

@@ -90,7 +90,6 @@ export class APIClient {
     stateId?: string;
     typeId?: string;
     priority?: number;
-    color?: string;
     parentTaskId?: string;
     folderId?: string;
     content?: string;
@@ -113,7 +112,6 @@ export class APIClient {
       stateId?: string;
       priority?: number;
       typeId?: string | null;
-      color?: string | null;
     }
   ): Promise<TaskResponse> {
     return this.request<TaskResponse>('PATCH', `/cli/tasks/${taskId}`, updates);

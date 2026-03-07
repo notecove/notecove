@@ -37,7 +37,6 @@ struct TaskInfo: Identifiable, Codable {
     let stateId: String?
     let typeId: String?
     let priority: Int?  // 1-5
-    let color: String?  // TaskColor: red, orange, yellow, green, teal, blue, purple, pink, gray
     let parentTaskId: String?
 
     // Computed slug fields
@@ -73,7 +72,6 @@ struct NCTask: Identifiable, Hashable, Equatable {
     var stateId: String
     var typeId: String?
     var priority: TaskPriority?
-    var color: String?  // TaskColor: red, orange, yellow, green, teal, blue, purple, pink, gray
     var parentTaskId: String?
 
     // Slug information (computed from task ID + project slug prefix)
@@ -104,7 +102,6 @@ struct NCTask: Identifiable, Hashable, Equatable {
         stateId: String,
         typeId: String? = nil,
         priority: TaskPriority? = nil,
-        color: String? = nil,
         parentTaskId: String? = nil,
         slugShort: String,
         slugFull: String,
@@ -123,7 +120,6 @@ struct NCTask: Identifiable, Hashable, Equatable {
         self.stateId = stateId
         self.typeId = typeId
         self.priority = priority
-        self.color = color
         self.parentTaskId = parentTaskId
         self.slugShort = slugShort
         self.slugFull = slugFull
@@ -166,7 +162,6 @@ extension NCTask {
             self.priority = nil
         }
 
-        self.color = row["color"] as? String
         self.parentTaskId = row["parent_task_id"] as? String
         self.slugShort = row["slug_short"] as? String ?? ""
         self.slugFull = row["slug_full"] as? String ?? ""
@@ -200,7 +195,6 @@ extension NCTask {
             self.priority = nil
         }
 
-        self.color = taskInfo.color
         self.parentTaskId = taskInfo.parentTaskId
 
         // Slug is computed separately - will be set by sync service
@@ -239,7 +233,6 @@ extension NCTask {
             self.priority = nil
         }
 
-        self.color = record.color
         self.parentTaskId = record.parentTaskId
         self.slugShort = record.slugShort
         self.slugFull = record.slugFull
@@ -260,35 +253,3 @@ struct TaskBoardPosition: Codable, Hashable {
     let position: Double
 }
 
-// MARK: - Task Color
-
-/// Task color options (matches shared task-types.ts)
-enum TaskColor: String, CaseIterable {
-    case red = "red"
-    case orange = "orange"
-    case yellow = "yellow"
-    case green = "green"
-    case teal = "teal"
-    case blue = "blue"
-    case purple = "purple"
-    case pink = "pink"
-    case gray = "gray"
-
-    var displayName: String {
-        rawValue.capitalized
-    }
-
-    var color: Color {
-        switch self {
-        case .red: return .red
-        case .orange: return .orange
-        case .yellow: return .yellow
-        case .green: return .green
-        case .teal: return .teal
-        case .blue: return .blue
-        case .purple: return .purple
-        case .pink: return .pink
-        case .gray: return .gray
-        }
-    }
-}

@@ -127,7 +127,6 @@ test.describe.serial('task CRDT metadata persistence', () => {
     stateId: string | null;
     priority: number | null;
     typeId: string | null;
-    color: string | null;
     parentTaskId: string | null;
   } | null> {
     return window.evaluate(async (taskId) => {
@@ -141,7 +140,6 @@ test.describe.serial('task CRDT metadata persistence', () => {
                 stateId: string | null;
                 priority: number | null;
                 typeId: string | null;
-                color: string | null;
                 parentTaskId: string | null;
               } | null>;
             };
@@ -159,7 +157,6 @@ test.describe.serial('task CRDT metadata persistence', () => {
       stateId?: string;
       priority?: number;
       typeId?: string;
-      color?: string;
       parentTaskId?: string;
     }
   ): Promise<void> {
@@ -322,35 +319,6 @@ test.describe.serial('task CRDT metadata persistence', () => {
     console.log('[CRDT Meta Test] ✅ Task priority synced via CRDT');
   });
 
-  test('task color update in instance 1 syncs to instance 2', async () => {
-    const sdId = await getFirstSdId(window1);
-
-    // Create project and task
-    const project = await createProject(window1, sdId, 'Color Test', 'ct');
-    await window1.waitForTimeout(5000);
-
-    const task = await createTask(window1, project.id, 'Color Test Task');
-    console.log('[CRDT Meta Test] Task created:', task.id);
-
-    // Wait for sync
-    await window1.waitForTimeout(8000);
-    await window2.waitForTimeout(8000);
-
-    // Set color in instance 1
-    await updateTask(window1, task.id, { color: 'blue' });
-    console.log('[CRDT Meta Test] Set color to blue');
-
-    // Wait for sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify color in instance 2
-    const taskAfter = await getTask(window2, task.id);
-    expect(taskAfter?.color).toBe('blue');
-
-    console.log('[CRDT Meta Test] ✅ Task color synced via CRDT');
-  });
-
   test('task blocker relationship syncs via CRDT', async () => {
     const sdId = await getFirstSdId(window1);
 
@@ -446,9 +414,8 @@ test.describe.serial('task CRDT metadata persistence', () => {
     // Update multiple fields in instance 1
     await updateTask(window1, task.id, {
       priority: 4,
-      color: 'red',
     });
-    console.log('[CRDT Meta Test] Updated priority and color');
+    console.log('[CRDT Meta Test] Updated priority');
 
     // Poll for sync (more reliable than fixed waits under load)
     let syncedCorrectly = false;
@@ -458,10 +425,10 @@ test.describe.serial('task CRDT metadata persistence', () => {
 
       const taskAfter = await getTask(window2, task.id);
       console.log(
-        `[CRDT Meta Test] Attempt ${attempt + 1}: priority=${taskAfter?.priority}, color=${taskAfter?.color}`
+        `[CRDT Meta Test] Attempt ${attempt + 1}: priority=${taskAfter?.priority}`
       );
 
-      if (taskAfter?.priority === 4 && taskAfter?.color === 'red') {
+      if (taskAfter?.priority === 4) {
         syncedCorrectly = true;
         break;
       }

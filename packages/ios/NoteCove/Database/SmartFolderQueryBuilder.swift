@@ -223,12 +223,6 @@ enum SmartFolderQueryBuilder {
                 params.append(maxPriority)
             }
 
-            if let colors = taskFilter.colors, !colors.isEmpty {
-                let placeholders = colors.map { _ in "?" }.joined(separator: ", ")
-                taskConditions.append("t2.color IN (\(placeholders))")
-                params.append(contentsOf: colors)
-            }
-
             if let hasParent = taskFilter.hasParent {
                 taskConditions.append(hasParent
                     ? "t2.parent_task_id IS NOT NULL"

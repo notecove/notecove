@@ -20,7 +20,6 @@ const mockTask: TaskCache = {
   stateId: 'state-1',
   priority: 3,
   typeId: 'type-1',
-  color: 'red',
   parentTaskId: null,
   contentPreview: 'Test content preview',
   stateName: 'In Progress',
@@ -171,31 +170,4 @@ describe('TaskDetailMetadata', () => {
     expect(screen.getByText(/completed/i)).toBeInTheDocument();
   });
 
-  it('renders color swatch when task has color', () => {
-    render(
-      <TaskDetailMetadata
-        task={mockTask}
-        states={mockStates}
-        types={mockTypes}
-        onUpdate={jest.fn()}
-      />
-    );
-
-    // Should show the color label
-    expect(screen.getByText('Color')).toBeInTheDocument();
-  });
-
-  it('renders "No color" when task has no color', () => {
-    const taskWithoutColor = { ...mockTask, color: null };
-    render(
-      <TaskDetailMetadata
-        task={taskWithoutColor}
-        states={mockStates}
-        types={mockTypes}
-        onUpdate={jest.fn()}
-      />
-    );
-
-    expect(screen.getByText('No color')).toBeInTheDocument();
-  });
 });

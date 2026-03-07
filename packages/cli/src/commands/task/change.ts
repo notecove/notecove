@@ -16,7 +16,6 @@ interface ChangeTaskOptions {
   state?: string;
   priority?: number;
   type?: string;
-  color?: string;
   content?: string;
   contentFormat?: ContentFormat;
   parent?: string | false;
@@ -40,7 +39,6 @@ export function createChangeCommand() {
     .option('--state <name>', 'New state name')
     .option('--priority <n>', 'New priority (1-5)', parseInt)
     .option('--type <name>', 'New type name')
-    .option('--color <color>', 'New color (hex color)')
     .option('--content <text>', 'New task content/description')
     .option(
       '--content-format <format>',
@@ -64,7 +62,6 @@ export function createChangeCommand() {
         options.state ||
         options.priority !== undefined ||
         options.type ||
-        options.color ||
         options.content !== undefined ||
         options.parent !== undefined;
       const hasRelationshipUpdate =
@@ -75,7 +72,7 @@ export function createChangeCommand() {
       if (!hasFieldUpdate && !hasRelationshipUpdate) {
         console.error(chalk.red('Error: At least one option must be provided'));
         console.log(
-          'Field options: --title, --state, --priority, --type, --color, --content, --parent, --no-parent'
+          'Field options: --title, --state, --priority, --type, --content, --parent, --no-parent'
         );
         console.log('Relationship options: --block, --unblock, --discovered-from');
         process.exit(1);
@@ -91,7 +88,6 @@ export function createChangeCommand() {
           stateId?: string;
           priority?: number;
           typeId?: string | null;
-          color?: string | null;
           parentTaskId?: string | null;
         } = {};
 
@@ -118,11 +114,6 @@ export function createChangeCommand() {
 
         if (options.type) {
           updates.typeId = options.type;
-          hasUpdates = true;
-        }
-
-        if (options.color) {
-          updates.color = options.color;
           hasUpdates = true;
         }
 
@@ -193,9 +184,6 @@ export function createChangeCommand() {
         }
         if (options.type && task.typeName) {
           console.log(`  Type: ${task.typeName}`);
-        }
-        if (options.color) {
-          console.log(`  Color: ${task.color || 'None'}`);
         }
         if (options.content !== undefined) {
           console.log(`  Content: Updated`);

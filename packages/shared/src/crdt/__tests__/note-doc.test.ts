@@ -530,18 +530,6 @@ describe('NoteDoc', () => {
       noteDoc.destroy();
     });
 
-    it('should update color field', () => {
-      const noteDoc = new NoteDoc(noteId);
-      noteDoc.initializeNote(mockMetadata);
-
-      noteDoc.updateMetadata({ color: '#ff0000', modified: Date.now() });
-
-      const meta = noteDoc.getMetadata();
-      expect(meta.color).toBe('#ff0000');
-
-      noteDoc.destroy();
-    });
-
     it('should update parentTaskId field', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(mockMetadata);
@@ -694,7 +682,6 @@ describe('NoteDoc', () => {
       stateId: 'state-456',
       priority: 3,
       typeId: null,
-      color: null,
       parentTaskId: null,
       boardPositions: null,
     };

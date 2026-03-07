@@ -107,6 +107,11 @@ extension DatabaseManager {
             try self.addProjectsUniqueConstraint(in: db)
         }
 
+        // Migration 20: Remove color column from tasks table
+        migrator.registerMigration("v20_remove_task_color") { db in
+            try self.removeTaskColorColumn(in: db)
+        }
+
         try migrator.migrate(pool)
     }
 
@@ -1076,5 +1081,56 @@ extension DatabaseManager {
         }
 
         NSLog("🔄 [DatabaseManager] Migration v14: Created smart folder tables")
+    }
+
+    // MARK: - v20: Remove task color column
+
+    /// Migration v20: Remove color column from tasks table
+    /// Uses table reconstruction (SQLite doesn't reliably support DROP COLUMN on older iOS)
+    nonisolated private func removeTaskColorColumn(in db: Database) throws {
+        try db.execute(sql: "PRAGMA foreign_keys = OFF")
+
+        try db.execute(sql: """
+            CREATE TABLE tasks_new (
+                note_id TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+                project_id TEXT NOT NULL REFERENCES projects(id),
+                state_id TEXT NOT NULL,
+                priority INTEGER,
+                type_id TEXT,
+                parent_task_id TEXT,
+                position TEXT,
+                list_position TEXT,
+                created INTEGER NOT NULL,
+                modified INTEGER NOT NULL,
+                slug_short TEXT NOT NULL DEFAULT '',
+                slug_full TEXT NOT NULL DEFAULT '',
+                child_count INTEGER NOT NULL DEFAULT 0,
+                blocker_count INTEGER NOT NULL DEFAULT 0,
+                discovered_from_count INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+
+        try db.execute(sql: """
+            INSERT INTO tasks_new (note_id, project_id, state_id, priority, type_id,
+                                   parent_task_id, position, list_position, created, modified,
+                                   slug_short, slug_full, child_count, blocker_count, discovered_from_count)
+            SELECT note_id, project_id, state_id, priority, type_id,
+                   parent_task_id, position, list_position, created, modified,
+                   slug_short, slug_full, child_count, blocker_count, discovered_from_count
+            FROM tasks
+        """)
+
+        try db.execute(sql: "DROP TABLE tasks")
+        try db.execute(sql: "ALTER TABLE tasks_new RENAME TO tasks")
+
+        // Recreate indexes
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tasks_project_id ON tasks(project_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tasks_state_id ON tasks(state_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tasks_parent_task_id ON tasks(parent_task_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tasks_priority ON tasks(priority)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tasks_modified ON tasks(modified)")
+
+        try db.execute(sql: "PRAGMA foreign_keys = ON")
+        NSLog("🔄 [DatabaseManager] Migration v20: Removed color column from tasks table")
     }
 }

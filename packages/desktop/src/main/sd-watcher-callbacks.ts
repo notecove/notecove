@@ -450,7 +450,6 @@ export function createActivitySyncCallbacks(
                 stateId: crdtMetadata.stateId,
                 priority: crdtMetadata.priority,
                 typeId: crdtMetadata.typeId,
-                color: crdtMetadata.color,
                 parentTaskId: crdtMetadata.parentTaskId,
                 listPosition: crdtMetadata.listPosition ?? null,
                 boardPositions: crdtMetadata.boardPositions ?? null,
@@ -540,7 +539,6 @@ export function createActivitySyncCallbacks(
                   stateId: crdtMetadata?.stateId ?? existingTask.stateId,
                   priority: crdtMetadata?.priority ?? existingTask.priority,
                   typeId: crdtMetadata?.typeId ?? existingTask.typeId,
-                  color: crdtMetadata?.color ?? existingTask.color,
                   parentTaskId: crdtMetadata
                     ? crdtMetadata.parentTaskId
                     : existingTask.parentTaskId,

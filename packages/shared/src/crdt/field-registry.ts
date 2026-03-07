@@ -67,7 +67,6 @@ export const NOTE_METADATA_FIELDS: MetadataFieldDescriptor[] = [
   { key: 'stateId', defaultKind: 'value', defaultValue: null },
   { key: 'priority', defaultKind: 'value', defaultValue: null },
   { key: 'typeId', defaultKind: 'value', defaultValue: null },
-  { key: 'color', defaultKind: 'value', defaultValue: null },
   { key: 'parentTaskId', defaultKind: 'value', defaultValue: null },
   { key: 'boardPositions', defaultKind: 'value', defaultValue: null },
   { key: 'listPosition', defaultKind: 'value', defaultValue: null },

@@ -53,7 +53,6 @@ export function taskToNoteMetadata(task: Task): NoteMetadata {
     stateId: task.stateId,
     priority: task.priority,
     typeId: task.typeId,
-    color: task.color,
     parentTaskId: task.parentTaskId,
     boardPositions: null,
     listPosition: task.listPosition,
@@ -231,7 +230,6 @@ function handleCreateTask(ctx: HandlerContext) {
         stateId: task.stateId,
         priority: task.priority,
         typeId: task.typeId,
-        color: task.color,
         parentTaskId: task.parentTaskId,
         boardPositions: null,
         listPosition: null,
@@ -366,9 +364,6 @@ function handleUpdateTask(ctx: HandlerContext) {
     }
     if (updates.typeId !== undefined) {
       crdtUpdates.typeId = updates.typeId;
-    }
-    if (updates.color !== undefined) {
-      crdtUpdates.color = updates.color;
     }
     if (updates.parentTaskId !== undefined) {
       crdtUpdates.parentTaskId = updates.parentTaskId;
@@ -597,7 +592,6 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
             stateId: movedTask.stateId,
             priority: existingTask.priority,
             typeId: movedTask.typeId,
-            color: existingTask.color,
             parentTaskId: null,
             boardPositions: null,
             listPosition: null,

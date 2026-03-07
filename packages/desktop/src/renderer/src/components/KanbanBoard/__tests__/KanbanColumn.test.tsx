@@ -45,7 +45,6 @@ const createMockTask = (overrides: Partial<KanbanTask> = {}): KanbanTask => ({
   stateId: MOCK_UUIDS.state1,
   priority: 3,
   typeName: null,
-  color: null,
   hasUncompletedBlockers: false,
   childCount: 0,
   modified: Date.now(),

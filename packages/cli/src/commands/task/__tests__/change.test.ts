@@ -28,7 +28,6 @@ const mockTask = {
   stateName: 'Done',
   priority: 2,
   typeName: null,
-  color: null,
   parentTaskId: null,
 };
 

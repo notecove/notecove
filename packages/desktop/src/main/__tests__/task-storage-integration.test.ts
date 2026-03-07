@@ -139,8 +139,8 @@ describe('Task Storage Integration (Phase 6)', () => {
       expect(projectId1).toBeDefined();
       await database1.getAdapter().exec(
         `INSERT INTO tasks (note_id, project_id, state_id, type_id, parent_task_id,
-                            priority, color, position, created, modified)
-         VALUES (?, ?, ?, NULL, NULL, 3, NULL, 0, ?, ?)`,
+                            priority, position, created, modified)
+         VALUES (?, ?, ?, NULL, NULL, 3, 0, ?, ?)`,
         [taskId, projectId1!, stateId, timestamp, timestamp]
       );
 
@@ -250,8 +250,8 @@ describe('Task Storage Integration (Phase 6)', () => {
       expect(projectId1).toBeDefined();
       await database1.getAdapter().exec(
         `INSERT INTO tasks (note_id, project_id, state_id, type_id, parent_task_id,
-                            priority, color, position, created, modified)
-         VALUES (?, ?, ?, NULL, NULL, 3, NULL, 0, ?, ?)`,
+                            priority, position, created, modified)
+         VALUES (?, ?, ?, NULL, NULL, 3, 0, ?, ?)`,
         [taskId, projectId1!, stateId, timestamp, timestamp]
       );
 
@@ -303,8 +303,8 @@ describe('Task Storage Integration (Phase 6)', () => {
       expect(projectId2).toBeDefined();
       await database2.getAdapter().exec(
         `INSERT INTO tasks (note_id, project_id, state_id, type_id, parent_task_id,
-                            priority, color, position, created, modified)
-         VALUES (?, ?, ?, NULL, NULL, 3, NULL, 0, ?, ?)`,
+                            priority, position, created, modified)
+         VALUES (?, ?, ?, NULL, NULL, 3, 0, ?, ?)`,
         [taskId, projectId2!, stateId, timestamp, timestamp]
       );
 

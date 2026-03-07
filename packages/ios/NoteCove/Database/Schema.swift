@@ -512,7 +512,6 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     var stateId: String
     var typeId: String?
     var priority: Int?  // 1-5
-    var color: String?  // TaskColor
     var parentTaskId: String?
     var position: String?  // Fractional index for ordering within views
     var listPosition: String?  // Fractional index for manual list ordering
@@ -535,7 +534,6 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case stateId = "state_id"
         case typeId = "type_id"
         case priority
-        case color
         case parentTaskId = "parent_task_id"
         case position
         case listPosition = "list_position"
@@ -550,7 +548,7 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     enum Columns: String, ColumnExpression {
         case id = "note_id", sdId = "sd_id", title, folderId = "folder_id"
         case projectId = "project_id", stateId = "state_id", typeId = "type_id"
-        case priority, color, parentTaskId = "parent_task_id"
+        case priority, parentTaskId = "parent_task_id"
         case position, listPosition = "list_position"
         case slugShort = "slug_short", slugFull = "slug_full"
         case childCount = "child_count", blockerCount = "blocker_count"

@@ -4,14 +4,13 @@
 
 import * as Y from 'yjs';
 import { NoteDoc } from '../../crdt/note-doc.js';
-import type { NoteMetadata, TaskColor } from '../../types.js';
+import type { NoteMetadata } from '../../types.js';
 import {
   extractTaskInfo,
   updateTaskTitle,
   updateTaskState,
   updateTaskPriority,
   updateTaskType,
-  updateTaskColor,
   setTaskParent,
   setTaskPinned,
   addBlockingTask,
@@ -51,7 +50,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: 'feature',
-        color: 'blue' as TaskColor,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -70,7 +68,6 @@ describe('Task Bridge Operations', () => {
       expect(taskInfo.stateId).toBe('todo');
       expect(taskInfo.priority).toBe(3);
       expect(taskInfo.typeId).toBe('feature');
-      expect(taskInfo.color).toBe('blue');
       expect(taskInfo.parentTaskId).toBe(null);
 
       // Verify counts (should be 0 for new task)
@@ -100,7 +97,6 @@ describe('Task Bridge Operations', () => {
         stateId: null,
         priority: null,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -130,7 +126,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -177,7 +172,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -229,7 +223,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -270,7 +263,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -298,51 +290,6 @@ describe('Task Bridge Operations', () => {
     });
   });
 
-  describe('updateTaskColor', () => {
-    beforeEach(() => {
-      const noteDoc = new NoteDoc(TEST_TASK_ID);
-      const metadata: NoteMetadata = {
-        id: TEST_TASK_ID,
-        created: Date.now(),
-        modified: Date.now(),
-        sdId: TEST_SD_ID,
-        folderId: 'folder-1',
-        deleted: false,
-        pinned: false,
-        isTask: true,
-        title: 'Test Task',
-        projectId: TEST_PROJECT_ID,
-        stateId: 'todo',
-        priority: 3,
-        typeId: null,
-        color: null,
-        parentTaskId: null,
-        boardPositions: null,
-        listPosition: null,
-      };
-      noteDoc.initializeNote(metadata);
-      openNotes.set(TEST_TASK_ID, noteDoc);
-    });
-
-    it('should update color and return update', () => {
-      const result = updateTaskColor(TEST_TASK_ID, 'red');
-
-      expect(result).toHaveProperty('updateBase64');
-
-      const noteDoc = openNotes.get(TEST_TASK_ID)!;
-      expect(noteDoc.metadata.get('color')).toBe('red');
-    });
-
-    it('should handle null color', () => {
-      const result = updateTaskColor(TEST_TASK_ID, null);
-
-      expect(result).toHaveProperty('updateBase64');
-
-      const noteDoc = openNotes.get(TEST_TASK_ID)!;
-      expect(noteDoc.metadata.get('color')).toBe(null);
-    });
-  });
-
   describe('setTaskParent', () => {
     const PARENT_TASK_ID = '01parent-task-id';
 
@@ -362,7 +309,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -413,7 +359,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -467,7 +412,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -517,7 +461,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -569,7 +512,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -617,7 +559,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,
@@ -701,7 +642,6 @@ describe('Task Bridge Operations', () => {
         stateId: 'todo',
         priority: 3,
         typeId: null,
-        color: null,
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,

@@ -281,6 +281,11 @@ export class SchemaRepository {
       await this.migrateToVersion29();
     }
 
+    // Migration v29 -> v30: Remove color column from tasks table
+    if (fromVersion < 30) {
+      await this.migrateToVersion30();
+    }
+
     // Add future migrations here following the pattern:
     // if (fromVersion < N) { await this.migrateToVersionN(); }
   }
@@ -991,6 +996,25 @@ export class SchemaRepository {
     console.log(
       `[Database] Migration to v29 complete — updated ${updated} smart folder(s) with stale tag references`
     );
+  }
+
+  /**
+   * Migration to version 30:
+   * - Remove color column from tasks table
+   */
+  private async migrateToVersion30(): Promise<void> {
+    console.log('[Database] Migrating to v30: Removing color column from tasks');
+
+    const columns = await this.adapter.all<{ name: string }>(`PRAGMA table_info('tasks')`);
+    const hasColor = columns.some((c) => c.name === 'color');
+
+    if (hasColor) {
+      await this.adapter.exec('ALTER TABLE tasks DROP COLUMN color');
+      console.log('[Database] Dropped color column from tasks');
+    }
+
+    await this.recordVersion(30, 'Removed color column from tasks table');
+    console.log('[Database] Migration to v30 complete');
   }
 
   // ===========================================================================

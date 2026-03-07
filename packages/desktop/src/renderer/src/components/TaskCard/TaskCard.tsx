@@ -15,8 +15,8 @@ import {
   PushPin as PushPinIcon,
 } from '@mui/icons-material';
 import { PriorityIndicator } from './PriorityIndicator';
-import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH, TASK_COLORS } from '@notecove/shared';
-import type { TaskPriority, TaskColor } from '@notecove/shared';
+import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
+import type { TaskPriority } from '@notecove/shared';
 
 /**
  * Task data for display (subset of TaskCache)
@@ -29,7 +29,6 @@ export interface TaskCardData {
   stateColor: string;
   priority: TaskPriority;
   typeName: string | null;
-  color: TaskColor | null;
   hasUncompletedBlockers: boolean;
   childCount: number;
   modified: number;
@@ -83,9 +82,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   // Format slug using minimum prefix length (actual unique prefix calculated server-side if needed)
   const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
 
-  // Get background color tint from task color
-  const bgTint = task.color ? `${TASK_COLORS[task.color]}10` : undefined;
-
   return (
     <Box
       onClick={onClick}
@@ -99,18 +95,14 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         borderRadius: 1,
         border: '1px solid',
         borderColor: selected ? 'primary.main' : 'divider',
-        backgroundColor: selected ? 'action.selected' : (bgTint ?? 'background.paper'),
+        backgroundColor: selected ? 'action.selected' : 'background.paper',
         cursor: 'pointer',
         transition: 'all 0.2s ease',
         // Reduce opacity for completed tasks
         opacity: task.isTerminal ? 0.6 : 1,
         '&:hover': {
           borderColor: selected ? 'primary.main' : 'action.hover',
-          backgroundColor: selected
-            ? 'action.selected'
-            : bgTint && task.color
-              ? `${TASK_COLORS[task.color]}20`
-              : 'action.hover',
+          backgroundColor: selected ? 'action.selected' : 'action.hover',
           // Restore opacity on hover for completed tasks
           opacity: 1,
         },

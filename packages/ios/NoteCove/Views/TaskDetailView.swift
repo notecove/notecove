@@ -38,7 +38,6 @@ struct TaskDetailView: View {
     @State private var editableStateId: String
     @State private var editablePriority: TaskPriority?
     @State private var editableTypeId: String?
-    @State private var editableColor: String?
     @State private var errorMessage: String?
     @State private var isUpdating = false
 
@@ -63,7 +62,6 @@ struct TaskDetailView: View {
         _editableStateId = State(initialValue: task.stateId)
         _editablePriority = State(initialValue: task.priority)
         _editableTypeId = State(initialValue: task.typeId)
-        _editableColor = State(initialValue: task.color)
     }
 
     var state: StateConfig? {
@@ -327,38 +325,6 @@ struct TaskDetailView: View {
                         if oldValue != newValue {
                             updateTaskType(newValue)
                         }
-                    }
-                }
-
-                // Color (editable)
-                HStack {
-                    Text("Color")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-
-                    Spacer()
-
-                    Picker("", selection: $editableColor) {
-                        Text("None").tag(nil as String?)
-                        ForEach(TaskColor.allCases, id: \.rawValue) { color in
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(color.color)
-                                    .frame(width: 12, height: 12)
-                                Text(color.displayName)
-                            }
-                            .tag(color.rawValue as String?)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .disabled(isUpdating)
-                    .accessibilityIdentifier("ColorPicker")
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .onChange(of: editableColor) { oldValue, newValue in
-                    if oldValue != newValue {
-                        updateTaskColor(newValue)
                     }
                 }
 
@@ -904,21 +870,6 @@ struct TaskDetailView: View {
         return Color(red: r, green: g, blue: b)
     }
 
-    private func taskColorToSwiftUI(_ taskColor: String) -> Color {
-        switch taskColor.lowercased() {
-        case "red": return .red
-        case "orange": return .orange
-        case "yellow": return .yellow
-        case "green": return .green
-        case "teal": return .teal
-        case "blue": return .blue
-        case "purple": return .purple
-        case "pink": return .pink
-        case "gray": return .gray
-        default: return .gray
-        }
-    }
-
     // MARK: - Editor Lifecycle
 
     private func handleEditorReady() {
@@ -1116,35 +1067,6 @@ struct TaskDetailView: View {
                 isUpdating = false
                 // Revert the picker
                 editableTypeId = task.typeId
-            }
-        }
-    }
-
-    private func updateTaskColor(_ color: String?) {
-        errorMessage = nil
-        isUpdating = true
-
-        Task { @MainActor in
-            do {
-                let bridge = TaskDataBridge.shared
-
-                if !bridge.isInitialized {
-                    try bridge.initialize()
-                }
-
-                try bridge.updateTaskColor(taskId: task.id, color: color)
-                NSLog("[TaskDetailView] Updated task color to: \(color ?? "nil")")
-
-                // Trigger database refresh and sync
-                notifyAndSync()
-
-                isUpdating = false
-            } catch {
-                NSLog("[TaskDetailView] Error updating task color: \(error)")
-                errorMessage = "Failed to update color"
-                isUpdating = false
-                // Revert the picker
-                editableColor = task.color
             }
         }
     }

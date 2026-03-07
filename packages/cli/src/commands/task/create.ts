@@ -21,7 +21,6 @@ export function createCreateCommand() {
     .option('--state <name>', 'State name')
     .option('--type <type>', 'Task type ID')
     .option('--priority <n>', 'Priority (1-5)', parseInt)
-    .option('--color <color>', 'Color (hex color)')
     .option('--folder <id>', 'Folder ID')
     .option('--parent <slug>', 'Parent task slug')
     .option('--block <slug>', 'Add blocking task (can use multiple times)', collect, [])
@@ -61,7 +60,6 @@ export function createCreateCommand() {
           stateId: options.state,
           typeId: options.type,
           priority: options.priority,
-          color: options.color,
           folderId: options.folder,
           parentTaskId,
           content: options.content,
@@ -105,9 +103,6 @@ export function createCreateCommand() {
         }
         if (task.typeName) {
           console.log(`  Type: ${task.typeName}`);
-        }
-        if (task.color) {
-          console.log(`  Color: ${task.color}`);
         }
         if (parentTaskId) {
           console.log(`  Parent: ${options.parent}`);

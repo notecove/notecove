@@ -13,7 +13,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified, t.color
+                       t.created, t.modified
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0
@@ -196,24 +196,6 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 SET type_id = ?, modified = ?
                 WHERE note_id = ?
             """, arguments: [typeId, now, id])
-
-            try db.execute(sql: """
-                UPDATE notes
-                SET modified = ?
-                WHERE id = ?
-            """, arguments: [now, id])
-        }
-    }
-
-    /// Update a task's color in the database cache
-    func updateTaskColor(id: String, color: String?) throws {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        try pool.write { db in
-            try db.execute(sql: """
-                UPDATE tasks
-                SET color = ?, modified = ?
-                WHERE note_id = ?
-            """, arguments: [color, now, id])
 
             try db.execute(sql: """
                 UPDATE notes
@@ -454,7 +436,7 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified, t.color
+                       t.created, t.modified
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0 AND n.folder_id = ?
@@ -472,7 +454,7 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified, t.color
+                       t.created, t.modified
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0 AND n.sd_id = ?
@@ -490,7 +472,7 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified, t.color
+                       t.created, t.modified
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0 AND n.folder_id = ?
@@ -508,7 +490,7 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified, t.color
+                       t.created, t.modified
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0 AND n.sd_id = ?

@@ -410,7 +410,6 @@ export async function getTask(
   stateId: string;
   priority: number;
   typeId: string | null;
-  color: string | null;
   folderId: string | null;
   pinned: boolean;
   deleted: boolean;
@@ -497,7 +496,6 @@ export async function updateTask(
     parentTaskId?: string | null;
     title?: string;
     folderId?: string | null;
-    color?: string | null;
     typeId?: string | null;
     stateId?: string;
     priority?: number;

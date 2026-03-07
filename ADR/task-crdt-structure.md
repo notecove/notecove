@@ -27,7 +27,6 @@ Y.Doc {
     "stateId": string         // State ID from project config
     "priority": number | null // 1-5 (1=lowest, 5=highest)
     "typeId": string | null   // Type ID from project config (optional)
-    "color": string | null    // TaskColor: red, orange, yellow, green, teal, blue, purple, pink, gray
     "parentTaskId": string | null  // Parent task UUID for subtasks
     "boardPositions": Record<string, {columnId: string, position: number}> | null
   }
@@ -97,7 +96,6 @@ Y.Doc {
 - **stateId**: Current state from the project's state configuration
 - **priority**: Task priority level (1=lowest, 5=highest), or null if not set
 - **typeId**: Task type from project's type configuration, or null if not set
-- **color**: Visual color tag (TaskColor enum), or null if not set
 - **parentTaskId**: UUID of parent task for subtask hierarchy, or null if top-level
 - **boardPositions**: Map of board IDs to {columnId, position} for Kanban boards
 - **listPosition**: Fractional index string for manual ordering in folder/smart folder list views, or null for default ordering. Used by both tasks and regular notes.

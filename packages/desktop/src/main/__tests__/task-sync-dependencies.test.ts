@@ -8,7 +8,7 @@
 import { SqliteDatabase } from '../database/database';
 import { BetterSqliteAdapter } from '../database/adapter';
 import { TaskRepository } from '../database/task-repository';
-import type { TaskPriority, TaskColor, TaskBoardPosition } from '@notecove/shared';
+import type { TaskPriority, TaskBoardPosition } from '@notecove/shared';
 import { tmpdir } from 'os';
 import { mkdtempSync, rmSync } from 'fs';
 import { join } from 'path';
@@ -60,7 +60,6 @@ describe('Task Sync with Missing Dependencies', () => {
       stateId: null as string | null, // Will try to use default state
       priority: 3 as TaskPriority | null,
       typeId: null as string | null,
-      color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
       boardPositions: null as Record<string, TaskBoardPosition> | null,
@@ -106,7 +105,6 @@ describe('Task Sync with Missing Dependencies', () => {
       stateId: null as string | null, // Will use default state
       priority: 3 as TaskPriority | null,
       typeId: null as string | null,
-      color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
       boardPositions: null as Record<string, TaskBoardPosition> | null,
@@ -156,7 +154,6 @@ describe('Task Sync with Missing Dependencies', () => {
       stateId: 'missing-state',
       priority: 3 as TaskPriority | null,
       typeId: null as string | null,
-      color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
       boardPositions: null as Record<string, TaskBoardPosition> | null,
@@ -201,7 +198,6 @@ describe('Task Sync with Missing Dependencies', () => {
       stateId: null as string | null, // Will try to find default state
       priority: 3 as TaskPriority | null,
       typeId: null as string | null,
-      color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
       boardPositions: null as Record<string, TaskBoardPosition> | null,
@@ -249,7 +245,6 @@ describe('Task Sync with Missing Dependencies', () => {
       stateId: null as string | null, // Will use default
       priority: 3 as TaskPriority | null,
       typeId: null as string | null, // No type - this is optional
-      color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
       boardPositions: null as Record<string, TaskBoardPosition> | null,
@@ -299,7 +294,6 @@ describe('Task Sync with Missing Dependencies', () => {
       stateId: initialStateId,
       priority: 3 as TaskPriority | null,
       typeId: null as string | null,
-      color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
       boardPositions: null as Record<string, TaskBoardPosition> | null,
@@ -356,7 +350,6 @@ describe('Task Sync with Missing Dependencies', () => {
       stateId,
       priority: 3 as TaskPriority | null,
       typeId: null as string | null,
-      color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
       boardPositions: null as Record<string, TaskBoardPosition> | null,
@@ -419,7 +412,6 @@ describe('Task Sync with Missing Dependencies', () => {
       stateId: todoStateId,
       priority: 3 as TaskPriority | null,
       typeId: null as string | null,
-      color: null as TaskColor | null,
       parentTaskId: null as string | null,
       listPosition: null as string | null,
       boardPositions: null as Record<string, TaskBoardPosition> | null,

@@ -306,7 +306,6 @@ describe('SQL Filter Builder', () => {
             hasChildren: null,
             hasBlockers: null,
             hasUncompletedBlockers: null,
-            colors: null,
           },
         })
       );
@@ -331,7 +330,6 @@ describe('SQL Filter Builder', () => {
             hasChildren: null,
             hasBlockers: null,
             hasUncompletedBlockers: null,
-            colors: null,
           },
         })
       );
@@ -355,7 +353,6 @@ describe('SQL Filter Builder', () => {
             hasChildren: null,
             hasBlockers: null,
             hasUncompletedBlockers: null,
-            colors: null,
           },
         })
       );
@@ -378,7 +375,6 @@ describe('SQL Filter Builder', () => {
             hasChildren: null,
             hasBlockers: null,
             hasUncompletedBlockers: null,
-            colors: null,
           },
         })
       );
@@ -403,38 +399,12 @@ describe('SQL Filter Builder', () => {
             hasChildren: null,
             hasBlockers: null,
             hasUncompletedBlockers: null,
-            colors: null,
           },
         })
       );
 
       expect(result.where).toContain('type_id');
       expect(result.params).toContain('type-1');
-    });
-
-    it('should filter by color', () => {
-      const result = buildFilterSQL(
-        createFilter({
-          itemTypes: ['task'],
-          task: {
-            projectIds: null,
-            stateIds: null,
-            isTerminal: null,
-            typeIds: null,
-            minPriority: null,
-            maxPriority: null,
-            hasParent: null,
-            hasChildren: null,
-            hasBlockers: null,
-            hasUncompletedBlockers: null,
-            colors: ['red', 'blue'],
-          },
-        })
-      );
-
-      expect(result.where).toContain('color');
-      expect(result.params).toContain('red');
-      expect(result.params).toContain('blue');
     });
 
     it('should filter by hasParent', () => {
@@ -452,7 +422,6 @@ describe('SQL Filter Builder', () => {
             hasChildren: null,
             hasBlockers: null,
             hasUncompletedBlockers: null,
-            colors: null,
           },
         })
       );
@@ -475,7 +444,6 @@ describe('SQL Filter Builder', () => {
             hasChildren: true,
             hasBlockers: null,
             hasUncompletedBlockers: null,
-            colors: null,
           },
         })
       );
@@ -499,7 +467,6 @@ describe('SQL Filter Builder', () => {
             hasChildren: null,
             hasBlockers: true,
             hasUncompletedBlockers: null,
-            colors: null,
           },
         })
       );
@@ -522,7 +489,6 @@ describe('SQL Filter Builder', () => {
             hasChildren: true,
             hasBlockers: true,
             hasUncompletedBlockers: true,
-            colors: ['red'],
           },
         })
       );

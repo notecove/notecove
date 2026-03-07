@@ -39,7 +39,6 @@ import {
 } from './NotesListPanelUtils';
 import { useSmartFolderResults } from '../../hooks/useSmartFolderResults';
 import { type SmartFolderItemData } from './DraggableSmartFolderItem';
-import type { TaskColor } from '@notecove/shared';
 import { generateKeyBetween } from 'fractional-indexing';
 import { NotesListPanelHeader } from './NotesListPanelHeader';
 import {
@@ -1062,7 +1061,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                         stateColor: item.stateColor || '#999',
                         priority: item.priority || 3,
                         typeName: item.typeName ?? null,
-                        color: (item.color as TaskColor) ?? null,
                         hasUncompletedBlockers: item.hasUncompletedBlockers || false,
                         childCount: item.childCount || 0,
                         modified: item.modified,

@@ -260,7 +260,6 @@ export async function ensureDefaultNote(
       stateId: null,
       priority: null,
       typeId: null,
-      color: null,
       parentTaskId: null,
       boardPositions: null,
       listPosition: null,

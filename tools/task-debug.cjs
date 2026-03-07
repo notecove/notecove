@@ -314,8 +314,8 @@ function createTask(db, title, flags) {
   // Create task
   db.prepare(
     `
-    INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, color, parent_task_id, created, modified)
-    VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+    INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, parent_task_id, created, modified)
+    VALUES (?, ?, ?, ?, ?, NULL, ?, ?)
   `
   ).run(noteId, project.id, initialState.id, priority, flags.type || null, now, now);
 
@@ -403,7 +403,6 @@ function showTask(db, slug) {
   console.log(`State:    ${task.state_name}`);
   console.log(`Priority: ${task.priority}`);
   if (task.type_name) console.log(`Type:     ${task.type_name}`);
-  if (task.color) console.log(`Color:    ${task.color}`);
   console.log(`Created:  ${formatDate(task.created)}`);
   console.log(`Modified: ${formatDate(task.modified)}`);
 

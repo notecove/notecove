@@ -133,7 +133,6 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
     hasChildren: null,
     hasBlockers: null,
     hasUncompletedBlockers: null,
-    colors: null,
   };
 
   const updateTaskFilter = (updates: Partial<TaskFilterConfig>) => {

@@ -254,7 +254,6 @@ async function importTask(
       stateId: crdtMetadata.stateId,
       priority: crdtMetadata.priority,
       typeId: crdtMetadata.typeId,
-      color: crdtMetadata.color,
       parentTaskId: crdtMetadata.parentTaskId,
       listPosition: crdtMetadata.listPosition ?? null,
       boardPositions: crdtMetadata.boardPositions ?? null,

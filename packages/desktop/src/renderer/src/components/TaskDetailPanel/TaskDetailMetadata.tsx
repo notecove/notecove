@@ -160,28 +160,6 @@ export function TaskDetailMetadata({ task, states, types, onUpdate }: TaskDetail
           </Box>
         </Box>
 
-        {/* Color (simplified - just show current) */}
-        <Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-            Color
-          </Typography>
-          {task.color ? (
-            <Box
-              sx={{
-                width: 24,
-                height: 24,
-                borderRadius: 1,
-                bgcolor: task.color,
-                border: 1,
-                borderColor: 'divider',
-              }}
-            />
-          ) : (
-            <Typography variant="body2" color="text.secondary">
-              No color
-            </Typography>
-          )}
-        </Box>
       </Box>
 
       {/* Current state badge (visual indicator) */}

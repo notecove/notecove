@@ -42,7 +42,6 @@ const NOTE_COLUMNS = [
   'NULL AS state_id',
   'NULL AS priority',
   'NULL AS type_id',
-  'NULL AS color',
   'NULL AS parent_task_id',
   // Task-specific denormalized fields (NULL for notes)
   'NULL AS state_name',
@@ -72,7 +71,6 @@ const TASK_COLUMNS = [
   't.state_id',
   't.priority',
   't.type_id',
-  't.color',
   't.parent_task_id',
   // Task-specific denormalized fields via JOINs/subqueries
   'ps.name AS state_name',

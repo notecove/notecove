@@ -20,36 +20,6 @@ export type TaskPriority = 1 | 2 | 3 | 4 | 5;
 export const DEFAULT_PRIORITY: TaskPriority = 3;
 
 /**
- * Predefined color palette for tasks
- * Used for visual categorization beyond type/state
- */
-export type TaskColor =
-  | 'red'
-  | 'orange'
-  | 'yellow'
-  | 'green'
-  | 'teal'
-  | 'blue'
-  | 'purple'
-  | 'pink'
-  | 'gray';
-
-/**
- * Hex color values for each task color
- */
-export const TASK_COLORS: Record<TaskColor, string> = {
-  red: '#EF4444',
-  orange: '#F97316',
-  yellow: '#EAB308',
-  green: '#22C55E',
-  teal: '#14B8A6',
-  blue: '#3B82F6',
-  purple: '#8B5CF6',
-  pink: '#EC4899',
-  gray: '#6B7280',
-};
-
-/**
  * Task-specific metadata that extends NoteMetadata
  *
  * When a note has isTask=true, these fields are meaningful.
@@ -71,9 +41,6 @@ export interface TaskMetadata {
   /** Type ID from project's type configuration */
   typeId: string | null;
 
-  /** Visual color for the task */
-  color: TaskColor | null;
-
   /** Parent task ID for subtask hierarchy */
   parentTaskId: UUID | null;
 }
@@ -87,7 +54,6 @@ export const DEFAULT_TASK_METADATA: TaskMetadata = {
   stateId: null,
   priority: null,
   typeId: null,
-  color: null,
   parentTaskId: null,
 };
 
@@ -146,9 +112,6 @@ export interface Task {
   /** Type ID from project config (optional) */
   typeId: string | null;
 
-  /** Visual color (optional) */
-  color: TaskColor | null;
-
   /** Parent task ID (optional) */
   parentTaskId: UUID | null;
 
@@ -187,9 +150,6 @@ export interface CreateTaskInput {
   /** Type ID (optional) */
   typeId?: string;
 
-  /** Color (optional) */
-  color?: TaskColor;
-
   /** Parent task ID (optional) */
   parentTaskId?: UUID;
 
@@ -215,9 +175,6 @@ export interface UpdateTaskInput {
 
   /** New type ID (use null to clear) */
   typeId?: string | null;
-
-  /** New color (use null to clear) */
-  color?: TaskColor | null;
 
   /** New parent task ID (use null to clear) */
   parentTaskId?: UUID | null;

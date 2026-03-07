@@ -137,9 +137,6 @@ export interface TaskFilterConfig {
 
   /** Filter by uncompleted blockers: true = has uncompleted blockers, false = none, null = all */
   hasUncompletedBlockers: boolean | null;
-
-  /** Filter by colors, or null for all colors */
-  colors: string[] | null;
 }
 
 /**

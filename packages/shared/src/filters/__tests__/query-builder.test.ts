@@ -119,7 +119,6 @@ describe('Unified Query Builder', () => {
         expect(result.sql).toContain('t.state_id');
         expect(result.sql).toContain('t.priority');
         expect(result.sql).toContain('t.type_id');
-        expect(result.sql).toContain('t.color');
       });
     });
 

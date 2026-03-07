@@ -34,7 +34,6 @@ export interface TaskInfo extends NoteInfo {
   stateId: string | null;
   typeId: string | null;
   priority: number | null; // 1-5 (1=lowest, 5=highest)
-  color: string | null; // TaskColor: red, orange, yellow, green, teal, blue, purple, pink, gray
   parentTaskId: string | null;
   // Slug information (computed from project + task number)
   slug: {

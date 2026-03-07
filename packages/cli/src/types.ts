@@ -19,7 +19,6 @@ export interface TaskResponse {
   priority?: number;
   typeId?: string;
   typeName?: string;
-  color?: string;
   folderId?: string;
   folderPath?: string;
   parentTaskId?: string;
@@ -38,7 +37,6 @@ export interface CreateTaskOptions {
   state?: string;
   type?: string;
   priority?: number;
-  color?: string;
   folder?: string;
   parent?: string;
   block?: string[];

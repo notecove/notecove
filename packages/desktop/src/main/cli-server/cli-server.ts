@@ -16,7 +16,7 @@ import { withTaskCrdt } from '../ipc/handlers/task-handlers.js';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
-import type { UpdateTaskInput, TaskPriority, TaskColor } from '@notecove/shared';
+import type { UpdateTaskInput, TaskPriority } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
 import {
   formatTaskSlug,
@@ -310,7 +310,6 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       stateId?: string;
       typeId?: string;
       priority?: number;
-      color?: string;
       parentTaskId?: string;
       folderId?: string;
       content?: string;
@@ -328,7 +327,6 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       stateId,
       typeId,
       priority,
-      color,
       parentTaskId,
       folderId,
       content,
@@ -362,7 +360,6 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         stateId?: string;
         typeId?: string;
         priority?: TaskPriority;
-        color?: TaskColor;
         parentTaskId?: string;
         folderId?: string;
         content?: string;
@@ -382,7 +379,6 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (priority !== undefined && priority >= 1 && priority <= 5) {
         input.priority = priority as TaskPriority;
       }
-      if (color !== undefined) input.color = color as TaskColor;
       if (parentTaskId !== undefined) input.parentTaskId = parentTaskId;
       if (folderId !== undefined) input.folderId = folderId;
       if (content !== undefined) input.content = content;
@@ -410,7 +406,6 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           stateId: task.stateId,
           priority: task.priority,
           typeId: task.typeId,
-          color: task.color,
           parentTaskId: task.parentTaskId,
           boardPositions: null,
           listPosition: task.listPosition,
@@ -627,7 +622,6 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (updates.stateId !== undefined) crdtMeta.stateId = updates.stateId;
       if (updates.priority !== undefined) crdtMeta.priority = updates.priority;
       if (updates.typeId !== undefined) crdtMeta.typeId = updates.typeId;
-      if (updates.color !== undefined) crdtMeta.color = updates.color;
       if (updates.parentTaskId !== undefined) crdtMeta.parentTaskId = updates.parentTaskId;
       if (updates.title !== undefined) crdtMeta.title = updates.title;
       if (updates.listPosition !== undefined) crdtMeta.listPosition = updates.listPosition;
@@ -1970,7 +1964,6 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           stateId: null,
           priority: null,
           typeId: null,
-          color: null,
           parentTaskId: null,
           boardPositions: null,
           listPosition: null,

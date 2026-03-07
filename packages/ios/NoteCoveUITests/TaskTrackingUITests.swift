@@ -1614,44 +1614,6 @@ final class TaskTrackingUITests: XCTestCase {
         NSLog("[testChangeTaskType] Type change completed")
     }
 
-    /// Test changing task color via the color picker
-    func testChangeTaskColor() throws {
-        let app = launchAppWithTestData()
-
-        guard navigateToFirstTask(app: app) else {
-            throw XCTSkip("Could not navigate to task")
-        }
-
-        sleep(2)
-
-        // Find color picker
-        let colorPicker = app.buttons.matching(identifier: "ColorPicker").firstMatch
-        guard colorPicker.waitForExistence(timeout: 3) else {
-            throw XCTSkip("Color picker not found")
-        }
-
-        let currentValue = colorPicker.label
-        NSLog("[testChangeTaskColor] Current color: \(currentValue)")
-
-        // Tap to open menu
-        colorPicker.tap()
-        sleep(1)
-
-        // Select a color
-        let colors = ["Blue", "Red", "Green", "Purple", "Orange", "None"]
-        for color in colors {
-            let option = app.buttons[color]
-            if option.exists && color != currentValue {
-                NSLog("[testChangeTaskColor] Selecting: \(color)")
-                option.tap()
-                break
-            }
-        }
-
-        sleep(2)
-        NSLog("[testChangeTaskColor] Color change completed")
-    }
-
     // MARK: - Relationship Tests (Phase 7B deferred)
 
     /// Test setting a parent task via the TaskPickerView

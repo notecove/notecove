@@ -780,19 +780,6 @@ extension CRDTManager {
         print("[CRDTManager] Updated task \(taskId) type to: \(typeId ?? "nil")")
     }
 
-    /// Update a task's color
-    /// - Parameters:
-    ///   - taskId: The task ID
-    ///   - color: The new color (or nil to clear)
-    /// - Throws: CRDTError if update fails
-    func updateTaskColor(taskId: String, color: String?) throws {
-        let colorArg: Any = color ?? NSNull()
-        try performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskColor", arguments: [taskId, colorArg]) {
-            try DatabaseManager.shared.updateTaskColor(id: taskId, color: color)
-        }
-        print("[CRDTManager] Updated task \(taskId) color to: \(color ?? "nil")")
-    }
-
     /// Set a task's parent (for subtask hierarchy)
     /// - Parameters:
     ///   - taskId: The task ID

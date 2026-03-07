@@ -15,7 +15,6 @@ struct CreateTaskView: View {
     @State private var title = ""
     @State private var selectedPriority: TaskPriority = .p3
     @State private var selectedTypeId: String?
-    @State private var selectedColor: String?
     @State private var selectedParentTaskId: String?
     @State private var selectedFolderId: String?
     @State private var isCreating = false
@@ -64,23 +63,6 @@ struct CreateTaskView: View {
                     } header: {
                         Text("Type (Optional)")
                     }
-                }
-
-                Section {
-                    Picker("Color", selection: $selectedColor) {
-                        Text("None").tag(nil as String?)
-                        ForEach(TaskColor.allCases, id: \.rawValue) { color in
-                            HStack {
-                                Circle()
-                                    .fill(color.color)
-                                    .frame(width: 16, height: 16)
-                                Text(color.displayName)
-                            }
-                            .tag(color.rawValue as String?)
-                        }
-                    }
-                } header: {
-                    Text("Color (Optional)")
                 }
 
                 if !potentialParents.isEmpty {
@@ -144,7 +126,6 @@ struct CreateTaskView: View {
                 title = ""
                 selectedPriority = .p3
                 selectedTypeId = nil
-                selectedColor = nil
                 selectedParentTaskId = nil
                 selectedFolderId = nil
                 isCreating = false
@@ -230,11 +211,6 @@ struct CreateTaskView: View {
                 // Set type if selected
                 if let typeId = selectedTypeId {
                     try taskBridge.updateTaskType(taskId: taskId, typeId: typeId)
-                }
-
-                // Set color if selected
-                if let color = selectedColor {
-                    try taskBridge.updateTaskColor(taskId: taskId, color: color)
                 }
 
                 // Set parent if selected

@@ -29,7 +29,6 @@ const createMockTask = (overrides: Partial<TaskCardData> = {}): TaskCardData => 
   stateColor: '#3B82F6',
   priority: 3,
   typeName: 'Bug',
-  color: null,
   hasUncompletedBlockers: false,
   childCount: 0,
   modified: Date.now() - 3600000, // 1 hour ago

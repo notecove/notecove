@@ -140,7 +140,6 @@ describe('TaskRepository', () => {
           stateId: inProgressStateId,
           priority: 5 as TaskPriority,
           typeId: bugTypeId,
-          color: 'red',
           folderId: testFolderId,
           content: 'Task description content',
         })
@@ -152,7 +151,6 @@ describe('TaskRepository', () => {
       expect(task.priority).toBe(5);
       expect(task.typeId).toBe(bugTypeId);
       expect(task.typeName).toBe('Bug');
-      expect(task.color).toBe('red');
       expect(task.folderId).toBe(testFolderId);
     });
 
@@ -306,13 +304,6 @@ describe('TaskRepository', () => {
 
       expect(updated.typeId).toBeNull();
       expect(updated.typeName).toBeNull();
-    });
-
-    it('should update task color', async () => {
-      const task = await repository.createTask(createTestTaskInput());
-      const updated = await repository.updateTask(task.id, { color: 'blue' });
-
-      expect(updated.color).toBe('blue');
     });
 
     it('should update task folder', async () => {

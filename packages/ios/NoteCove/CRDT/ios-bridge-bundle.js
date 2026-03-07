@@ -8904,7 +8904,6 @@ ${err2.toString()}`);
     { key: "stateId", defaultKind: "value", defaultValue: null },
     { key: "priority", defaultKind: "value", defaultValue: null },
     { key: "typeId", defaultKind: "value", defaultValue: null },
-    { key: "color", defaultKind: "value", defaultValue: null },
     { key: "parentTaskId", defaultKind: "value", defaultValue: null },
     { key: "boardPositions", defaultKind: "value", defaultValue: null },
     { key: "listPosition", defaultKind: "value", defaultValue: null },
@@ -13176,7 +13175,6 @@ ${err2.toString()}`);
     const stateId = metadata.get("stateId");
     const typeId = metadata.get("typeId");
     const priority = metadata.get("priority");
-    const color = metadata.get("color");
     const parentTaskId = metadata.get("parentTaskId");
     const relationships = noteDoc.doc.getMap("relationships");
     const blockers = relationships.get("blockers");
@@ -13222,7 +13220,6 @@ ${err2.toString()}`);
       stateId,
       typeId,
       priority,
-      color,
       parentTaskId,
       slug,
       childCount,
@@ -13279,19 +13276,6 @@ ${err2.toString()}`);
     }
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("typeId", typeId);
-      noteDoc.metadata.set("modified", Date.now());
-    });
-    const update = encodeStateAsUpdate(noteDoc.doc);
-    const updateBase64 = uint8ArrayToBase64(update);
-    return { updateBase64 };
-  }
-  function updateTaskColor(noteId, color) {
-    const noteDoc = openNotes.get(noteId);
-    if (!noteDoc) {
-      throw new Error(`Note ${noteId} is not open`);
-    }
-    noteDoc.doc.transact(() => {
-      noteDoc.metadata.set("color", color);
       noteDoc.metadata.set("modified", Date.now());
     });
     const update = encodeStateAsUpdate(noteDoc.doc);
@@ -15140,7 +15124,6 @@ ${err2.toString()}`);
     updateTaskState,
     updateTaskPriority,
     updateTaskType,
-    updateTaskColor,
     setTaskParent,
     addBlockingTask,
     removeBlockingTask,

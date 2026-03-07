@@ -36,7 +36,6 @@ const makeTask = (overrides = {}) => ({
   stateId: 'state-todo',
   priority: 3,
   typeId: null,
-  color: null,
   parentTaskId: null,
   position: null,
   listPosition: 'a0',

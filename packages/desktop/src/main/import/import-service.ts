@@ -554,7 +554,6 @@ export class ImportService {
       stateId: null,
       priority: null,
       typeId: null,
-      color: null,
       parentTaskId: null,
       boardPositions: null,
       listPosition: null,

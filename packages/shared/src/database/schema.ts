@@ -593,6 +593,7 @@ export interface OEmbedFetchCache {
  * - v24: Added purged column to projects table for permanent project deletion
  * - v25: Added note_task_links table for tracking task references in notes
  * - v26: Added smart folder tables (smart_folders, smart_folder_sync_state, smart_folder_item_positions), list_position column to notes
+ * - v30: Removed color column from tasks table
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -600,7 +601,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 29;
+export const SCHEMA_VERSION = 30;
 
 /**
  * SQL schema definitions
@@ -1184,7 +1185,6 @@ export const SCHEMA_SQL = {
       state_id TEXT NOT NULL,
       priority INTEGER NOT NULL DEFAULT 3 CHECK (priority >= 1 AND priority <= 5),
       type_id TEXT,
-      color TEXT,
       parent_task_id TEXT REFERENCES tasks(note_id) ON DELETE SET NULL,
       position TEXT,
       list_position TEXT,

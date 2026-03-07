@@ -53,10 +53,6 @@ final class TaskDataBridge {
         try CRDTManager.shared.updateTaskType(taskId: taskId, typeId: typeId)
     }
 
-    func updateTaskColor(taskId: String, color: String?) throws {
-        try CRDTManager.shared.updateTaskColor(taskId: taskId, color: color)
-    }
-
     // MARK: - Task Relationships
 
     func setTaskParent(taskId: String, parentTaskId: String?) throws {

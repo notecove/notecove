@@ -4,7 +4,7 @@
 
 import { ProjectsDoc } from '../../crdt/projects-doc.js';
 import { NoteDoc } from '../../crdt/note-doc.js';
-import type { NoteMetadata, TaskColor } from '../../types.js';
+import type { NoteMetadata } from '../../types.js';
 import { createProjectsDoc, createProject, extractProjects } from '../project-operations.js';
 import { openProjectsDocs, projectsVectorClocks, openNotes } from '../state.js';
 
@@ -334,7 +334,6 @@ describe('Task Board Position Operations', () => {
       stateId: 'todo',
       priority: 3,
       typeId: 'feature',
-      color: 'blue' as TaskColor,
       parentTaskId: null,
       boardPositions: null,
       listPosition: null,

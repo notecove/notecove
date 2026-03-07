@@ -289,13 +289,6 @@ function buildTaskFilters(
     params.push(task.maxPriority);
   }
 
-  // Colors
-  if (task.colors && task.colors.length > 0) {
-    const placeholders = task.colors.map(() => '?').join(', ');
-    clauses.push(`t.color IN (${placeholders})`);
-    params.push(...task.colors);
-  }
-
   // Has parent
   if (task.hasParent !== null) {
     clauses.push(task.hasParent ? 't.parent_task_id IS NOT NULL' : 't.parent_task_id IS NULL');

@@ -2,7 +2,7 @@
  * Shared types for NoteCove
  */
 
-import type { TaskPriority, TaskColor } from './types/task-types.js';
+import type { TaskPriority } from './types/task-types.js';
 
 /**
  * UUID type alias for clarity
@@ -48,8 +48,6 @@ export interface NoteMetadata {
   priority: TaskPriority | null;
   /** Type ID from project's type configuration */
   typeId: string | null;
-  /** Visual color for the task */
-  color: TaskColor | null;
   /** Parent task ID for subtask hierarchy */
   parentTaskId: UUID | null;
   /** Per-board position overrides for custom Kanban boards (boardId -> position) */

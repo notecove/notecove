@@ -80,7 +80,6 @@ export function extractTaskInfo(noteId: string): TaskInfo {
   const stateId = metadata.get('stateId') as string | null;
   const typeId = metadata.get('typeId') as string | null;
   const priority = metadata.get('priority') as number | null;
-  const color = metadata.get('color') as string | null;
   const parentTaskId = metadata.get('parentTaskId') as string | null;
 
   // Get relationship counts
@@ -140,7 +139,6 @@ export function extractTaskInfo(noteId: string): TaskInfo {
     stateId,
     typeId,
     priority,
-    color,
     parentTaskId,
     slug,
     childCount,
@@ -248,31 +246,6 @@ export function updateTaskType(noteId: string, typeId: string | null): { updateB
 
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('typeId', typeId);
-    noteDoc.metadata.set('modified', Date.now());
-  });
-
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
-  const updateBase64 = uint8ArrayToBase64(update);
-
-  return { updateBase64 };
-}
-
-/**
- * Update a task's color and return the update.
- *
- * @param noteId - The task/note ID
- * @param color - The new color, or null for no color
- * @returns Object with updateBase64 for persisting to filesystem
- * @throws Error if note is not open
- */
-export function updateTaskColor(noteId: string, color: string | null): { updateBase64: string } {
-  const noteDoc = openNotes.get(noteId);
-  if (!noteDoc) {
-    throw new Error(`Note ${noteId} is not open`);
-  }
-
-  noteDoc.doc.transact(() => {
-    noteDoc.metadata.set('color', color);
     noteDoc.metadata.set('modified', Date.now());
   });
 
