@@ -144,7 +144,7 @@ describe('KanbanColumn', () => {
     );
 
     fireEvent.click(screen.getByText('Clickable Task'));
-    expect(handleClick).toHaveBeenCalledWith(MOCK_UUIDS.task1);
+    expect(handleClick).toHaveBeenCalledWith(MOCK_UUIDS.task1, expect.any(Object));
   });
 
   it('calls onTaskDoubleClick when task is double-clicked', () => {
@@ -165,6 +165,67 @@ describe('KanbanColumn', () => {
 
     fireEvent.doubleClick(screen.getByText('Double Click Task'));
     expect(handleDoubleClick).toHaveBeenCalledWith(MOCK_UUIDS.task1);
+  });
+
+  it('calls onTaskContextMenu when task is right-clicked', () => {
+    const handleContextMenu = jest.fn();
+    const tasks = [
+      createMockTask({
+        id: MOCK_UUIDS.task1,
+        taskId: MOCK_UUIDS.task1,
+        title: 'Right Click Task',
+      }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} tasks={tasks} onTaskContextMenu={handleContextMenu} />
+      </DndWrapper>
+    );
+
+    fireEvent.contextMenu(screen.getByText('Right Click Task'));
+    expect(handleContextMenu).toHaveBeenCalledWith(
+      expect.any(Object), // React.MouseEvent
+      MOCK_UUIDS.task1
+    );
+  });
+
+  it('passes event to onTaskClick for multi-select support', () => {
+    const handleClick = jest.fn();
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1, title: 'Multi Task' }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} tasks={tasks} onTaskClick={handleClick} />
+      </DndWrapper>
+    );
+
+    // Cmd+Click for multi-select
+    fireEvent.click(screen.getByText('Multi Task'), { metaKey: true });
+    expect(handleClick).toHaveBeenCalledWith(
+      MOCK_UUIDS.task1,
+      expect.objectContaining({ metaKey: true })
+    );
+  });
+
+  it('highlights multi-selected tasks', () => {
+    const multiSelectedIds = new Set([MOCK_UUIDS.task1]);
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1, title: 'Selected Task' }),
+      createMockTask({ id: MOCK_UUIDS.task2, taskId: MOCK_UUIDS.task2, title: 'Other Task' }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} tasks={tasks} selectedTaskIds={multiSelectedIds} />
+      </DndWrapper>
+    );
+
+    // Multi-selected task should show as selected (highlighted border)
+    const selectedCard = screen.getByTestId(`task-card-${MOCK_UUIDS.task1}`);
+    expect(selectedCard).toHaveStyle('border-color: #1976d2');
   });
 
   it('highlights selected task', () => {

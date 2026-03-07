@@ -36,11 +36,14 @@ interface KanbanColumnProps {
   isCustomBoard?: boolean;
   /** For custom boards: check if a task can be dropped in this column */
   canAcceptTask?: (taskId: string, columnId: string) => boolean;
-  onTaskClick: (taskId: string) => void;
+  onTaskClick: (taskId: string, event: React.MouseEvent) => void;
   onTaskDoubleClick?: (taskId: string) => void;
+  onTaskContextMenu?: (event: React.MouseEvent, taskId: string) => void;
   onTaskDrop: (taskId: string, columnId: string, stateId: string | null) => void;
   /** Callback for reordering within column (custom boards) */
   onTaskReorder?: (taskId: string, columnId: string, targetIndex: number) => void;
+  /** Set of multi-selected task IDs for visual feedback */
+  selectedTaskIds?: Set<string>;
 }
 
 export const KanbanColumn: React.FC<KanbanColumnProps> = ({
@@ -51,8 +54,10 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   canAcceptTask,
   onTaskClick,
   onTaskDoubleClick,
+  onTaskContextMenu,
   onTaskDrop,
   onTaskReorder,
+  selectedTaskIds,
 }) => {
   // Set up drop zone
   const [{ isOver, canDrop, isDragging }, drop] = useDrop(
@@ -182,12 +187,16 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               task={task}
               index={index}
               selected={selectedTaskId === task.taskId}
+              isMultiSelected={selectedTaskIds?.has(task.taskId) ?? false}
               onClick={(e) => {
                 e.stopPropagation();
-                onTaskClick(task.taskId);
+                onTaskClick(task.taskId, e);
               }}
               {...(onTaskDoubleClick && {
                 onDoubleClick: () => onTaskDoubleClick(task.taskId),
+              })}
+              {...(onTaskContextMenu && {
+                onContextMenu: (e: React.MouseEvent) => onTaskContextMenu(e, task.taskId),
               })}
               {...(onTaskReorder && {
                 onReorder: (dragTaskId: string, hoverIndex: number) =>

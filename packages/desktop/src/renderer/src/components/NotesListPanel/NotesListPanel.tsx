@@ -166,7 +166,11 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   }, [tagFilters]);
 
   // Fetch tasks: use appropriate hook based on folder type
-  const { tasks: folderTasks, loading: folderTasksLoading } = useFolderTasks(
+  const {
+    tasks: folderTasks,
+    loading: folderTasksLoading,
+    refresh: refreshFolderTasks,
+  } = useFolderTasks(
     isSpecial || isAllNotes || isRecentlyDeleted || isSmartFolderView ? null : selectedFolderId,
     taskTagFilter
   );
@@ -1438,7 +1442,16 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
               task={moveTask}
               currentProject={null}
               onClose={handleCloseMoveToProjectDialog}
-              onMoved={handleCloseMoveToProjectDialog}
+              onMoved={() => {
+                handleCloseMoveToProjectDialog();
+                refreshFolderTasks();
+                setSelectedTaskIds(new Set());
+              }}
+              additionalTaskIds={
+                selectedTaskIds.size > 0
+                  ? Array.from(selectedTaskIds).filter((id) => id !== moveTask.id)
+                  : []
+              }
             />
           );
         })()}

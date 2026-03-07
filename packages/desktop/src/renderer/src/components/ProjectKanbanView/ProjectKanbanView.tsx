@@ -5,10 +5,11 @@
  * Phase 4: Kanban (Desktop)
  */
 
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { generateBase32Id } from '@shared/utils/id-generation';
 import {
   Box,
+  Button,
   Typography,
   CircularProgress,
   Chip,
@@ -29,6 +30,11 @@ import {
 import type { KanbanBoardConfig } from '@notecove/shared';
 import { KanbanBoard, TaskDragLayer } from '../KanbanBoard';
 import { BoardSettingsDialog } from '../BoardSettings';
+import { TaskContextMenu } from '../NotesListPanel/NotesListPanelContextMenus';
+import { DeleteTaskDialog } from '../NotesListPanel/NotesListPanelDialogs';
+import { FolderPickerDialog } from '../FolderPickerDialog';
+import { MoveToProjectDialog } from '../TaskDetailPanel/MoveToProjectDialog';
+import { useTaskContextMenu } from '../NotesListPanel/hooks/useTaskContextMenu';
 import {
   useProject,
   useProjectTasks,
@@ -98,6 +104,41 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     updateBoard,
     deleteBoard,
   } = useProjectBoards(projectId);
+
+  // Multi-select state
+  const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const lastClickedTaskIdRef = useRef<string | null>(null);
+  const boardContainerRef = useRef<HTMLDivElement>(null);
+
+  // Combine all tasks from both modes for the context menu hook
+  const allTasks = useMemo(() => tasks, [tasks]);
+
+  const {
+    taskContextMenu,
+    handleTaskContextMenu,
+    handleTaskContextMenuClose,
+    handleTogglePinFromMenu,
+    taskDeleteDialogOpen,
+    handleDeleteTaskFromMenu,
+    handleConfirmTaskDelete,
+    handleCancelTaskDelete,
+    taskMoveToProjectDialogOpen,
+    taskToMoveToProject,
+    handleMoveTaskToProjectFromMenu,
+    handleCloseMoveToProjectDialog,
+    taskMoveDialogOpen,
+    taskToMove,
+    availableFolders,
+    handleMoveTaskFromMenu,
+    handleConfirmTaskMoveWithFolder,
+    handleCancelTaskMove,
+  } = useTaskContextMenu({
+    tasks: allTasks,
+    setError,
+    selectedTaskIds,
+    setSelectedTaskIds,
+  });
 
   console.log(
     `[ProjectKanbanView] Rendered with ${tasks.length} tasks for project ${projectId.substring(0, 8)}...`
@@ -332,12 +373,54 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     [projectId, activeBoard]
   );
 
-  // Handle task click
+  // Get ordered task IDs from DOM (matches visual column/card order)
+  const getOrderedTaskIds = useCallback((): string[] => {
+    if (!boardContainerRef.current) return [];
+    const cards = boardContainerRef.current.querySelectorAll('[data-testid^="task-card-"]');
+    return Array.from(cards).map((el) => el.getAttribute('data-testid')!.replace('task-card-', ''));
+  }, []);
+
+  // Handle task click with multi-select support
   const handleTaskClick = useCallback(
-    (taskId: string) => {
-      onTaskSelect(taskId);
+    (taskId: string, event: React.MouseEvent) => {
+      const isCmdOrCtrl = event.metaKey || event.ctrlKey;
+      const isShift = event.shiftKey;
+
+      if (isCmdOrCtrl) {
+        // Cmd/Ctrl+Click: Toggle individual task in multi-selection
+        setSelectedTaskIds((prev) => {
+          const newSet = new Set(prev);
+          if (newSet.has(taskId)) {
+            newSet.delete(taskId);
+          } else {
+            newSet.add(taskId);
+          }
+          return newSet;
+        });
+        lastClickedTaskIdRef.current = taskId;
+      } else if (isShift && lastClickedTaskIdRef.current) {
+        // Shift+Click: Select range between last clicked and current
+        const orderedIds = getOrderedTaskIds();
+        const lastIndex = orderedIds.indexOf(lastClickedTaskIdRef.current);
+        const currentIndex = orderedIds.indexOf(taskId);
+        if (lastIndex !== -1 && currentIndex !== -1) {
+          const start = Math.min(lastIndex, currentIndex);
+          const end = Math.max(lastIndex, currentIndex);
+          const rangeIds = orderedIds.slice(start, end + 1);
+          setSelectedTaskIds((prev) => {
+            const newSet = new Set(prev);
+            rangeIds.forEach((id) => newSet.add(id));
+            return newSet;
+          });
+        }
+      } else {
+        // Normal click: Clear multi-select and select single task
+        setSelectedTaskIds(new Set());
+        onTaskSelect(taskId);
+        lastClickedTaskIdRef.current = taskId;
+      }
     },
-    [onTaskSelect]
+    [onTaskSelect, getOrderedTaskIds]
   );
 
   // Loading state
@@ -473,8 +556,44 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
         </Box>
       </Box>
 
+      {/* Task Multi-select Badge */}
+      {selectedTaskIds.size > 0 && (
+        <Box
+          sx={{
+            padding: 1,
+            backgroundColor: 'primary.light',
+            color: 'primary.contrastText',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderBottom: 1,
+            borderColor: 'divider',
+            flexShrink: 0,
+          }}
+        >
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            {selectedTaskIds.size} {selectedTaskIds.size === 1 ? 'task' : 'tasks'} selected
+          </Typography>
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => setSelectedTaskIds(new Set())}
+            sx={{
+              color: 'inherit',
+              borderColor: 'primary.contrastText',
+              '&:hover': {
+                borderColor: 'primary.contrastText',
+                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+              },
+            }}
+          >
+            Clear Selection
+          </Button>
+        </Box>
+      )}
+
       {/* Main content */}
-      <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+      <Box ref={boardContainerRef} sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
         {/* Show "No matching tasks" when search returns empty */}
         {isSearchMode && tasks.length === 0 ? (
           <Box
@@ -503,6 +622,8 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
               onTaskStateChange={handleTaskStateChange}
               onTaskPositionChange={handleTaskPositionChange}
               {...(onTaskDoubleClick && { onTaskDoubleClick })}
+              onTaskContextMenu={handleTaskContextMenu}
+              selectedTaskIds={selectedTaskIds}
             />
           </>
         ) : (
@@ -521,6 +642,83 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
           </Box>
         )}
       </Box>
+
+      {/* Task context menu */}
+      <TaskContextMenu
+        open={taskContextMenu !== null}
+        mouseX={taskContextMenu?.mouseX ?? 0}
+        mouseY={taskContextMenu?.mouseY ?? 0}
+        isPinned={allTasks.find((t) => t?.id === taskContextMenu?.taskId)?.pinned ?? false}
+        selectedCount={selectedTaskIds.size}
+        onClose={handleTaskContextMenuClose}
+        onTogglePin={handleTogglePinFromMenu}
+        onMoveTo={() => void handleMoveTaskFromMenu()}
+        onMoveToProject={handleMoveTaskToProjectFromMenu}
+        onDelete={handleDeleteTaskFromMenu}
+      />
+
+      {/* Delete task confirmation dialog */}
+      <DeleteTaskDialog
+        open={taskDeleteDialogOpen}
+        taskCount={selectedTaskIds.size}
+        onCancel={handleCancelTaskDelete}
+        onConfirm={() => void handleConfirmTaskDelete()}
+      />
+
+      {/* Task move to folder dialog */}
+      {(() => {
+        const taskToMoveObj = allTasks.find((t) => t?.id === taskToMove);
+        const taskSdFolders = availableFolders.filter((sd) => sd.sdId === taskToMoveObj?.sdId);
+        const taskCount = selectedTaskIds.size;
+        return (
+          <FolderPickerDialog
+            open={taskMoveDialogOpen}
+            title={taskCount > 0 ? `Move ${taskCount} Tasks to Folder` : 'Move Task to Folder'}
+            confirmLabel="Move"
+            folders={taskSdFolders}
+            preSelectedSdId={taskToMoveObj?.sdId}
+            preSelectedFolderId={taskToMoveObj?.folderId ?? null}
+            onClose={handleCancelTaskMove}
+            onConfirm={(sdId, folderId) => void handleConfirmTaskMoveWithFolder(sdId, folderId)}
+          />
+        );
+      })()}
+
+      {/* Move to project dialog */}
+      {taskMoveToProjectDialogOpen &&
+        taskToMoveToProject &&
+        (() => {
+          const moveTask = allTasks.find((t) => t?.id === taskToMoveToProject);
+          if (!moveTask) return null;
+          return (
+            <MoveToProjectDialog
+              open={taskMoveToProjectDialogOpen}
+              task={moveTask}
+              currentProject={null}
+              onClose={handleCloseMoveToProjectDialog}
+              onMoved={() => {
+                handleCloseMoveToProjectDialog();
+                setSelectedTaskIds(new Set());
+              }}
+              additionalTaskIds={
+                selectedTaskIds.size > 0
+                  ? Array.from(selectedTaskIds).filter((id) => id !== moveTask.id)
+                  : []
+              }
+            />
+          );
+        })()}
+
+      {/* Error display */}
+      {error && (
+        <Typography
+          variant="body2"
+          color="error"
+          sx={{ position: 'fixed', bottom: 16, left: 16, zIndex: 9999 }}
+        >
+          {error}
+        </Typography>
+      )}
 
       {/* Board settings dialog */}
       <BoardSettingsDialog

@@ -47,13 +47,17 @@ interface KanbanBoardProps {
   /** Board positions for custom boards (taskId -> column/position) */
   boardPositions?: BoardPositionEntry[] | undefined;
   /** Callback when a task is clicked */
-  onTaskClick: (taskId: string) => void;
+  onTaskClick: (taskId: string, event: React.MouseEvent) => void;
   /** Callback when a task is double-clicked */
   onTaskDoubleClick?: (taskId: string) => void;
+  /** Callback when a task is right-clicked */
+  onTaskContextMenu?: (event: React.MouseEvent, taskId: string) => void;
   /** Callback when task state changes (from drag-drop on state-based boards) */
   onTaskStateChange: (taskId: string, stateId: string) => Promise<void>;
   /** Callback when task position changes (from drag-drop on custom boards) */
   onTaskPositionChange?: (taskId: string, columnId: string, position: number) => Promise<void>;
+  /** Set of multi-selected task IDs for visual feedback */
+  selectedTaskIds?: Set<string>;
 }
 
 /** Map a TaskCache to a KanbanTask with display data */
@@ -111,8 +115,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   boardPositions,
   onTaskClick,
   onTaskDoubleClick,
+  onTaskContextMenu,
   onTaskStateChange,
   onTaskPositionChange,
+  selectedTaskIds,
 }) => {
   console.log(
     `[KanbanBoard] Rendered with ${tasks.length} tasks, board: ${board.name}, selected: ${selectedTaskId?.substring(0, 8) ?? 'none'}`
@@ -403,6 +409,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               void handleTaskDrop(taskId, columnId, stateId)
             }
             {...(onTaskDoubleClick && { onTaskDoubleClick })}
+            {...(onTaskContextMenu && { onTaskContextMenu })}
+            {...(selectedTaskIds && { selectedTaskIds })}
             {...(onTaskPositionChange && {
               onTaskReorder: (taskId, columnId, targetIndex) =>
                 void handleTaskReorder(taskId, columnId, targetIndex),

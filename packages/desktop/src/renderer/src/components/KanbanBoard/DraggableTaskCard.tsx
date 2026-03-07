@@ -37,8 +37,11 @@ interface DraggableTaskCardProps {
   /** Index in the column for reordering */
   index: number;
   selected?: boolean;
+  /** Whether this task is part of a multi-selection */
+  isMultiSelected?: boolean;
   onClick?: (event: React.MouseEvent) => void;
   onDoubleClick?: () => void;
+  onContextMenu?: (event: React.MouseEvent) => void;
   /** Callback for reordering within column */
   onReorder?: (dragTaskId: string, hoverIndex: number) => void;
 }
@@ -47,8 +50,10 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
   task,
   index,
   selected,
+  isMultiSelected,
   onClick,
   onDoubleClick,
+  onContextMenu,
   onReorder,
 }) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -119,6 +124,7 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
   return (
     <Box
       ref={ref}
+      onContextMenu={onContextMenu}
       sx={{
         opacity: isDragging ? 0.5 : 1,
         cursor: isDragging ? 'grabbing' : 'grab',
@@ -131,7 +137,7 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
     >
       <TaskCard
         task={task}
-        selected={selected ?? false}
+        selected={selected || isMultiSelected || false}
         {...(onClick && { onClick })}
         {...(onDoubleClick && { onDoubleClick })}
       />

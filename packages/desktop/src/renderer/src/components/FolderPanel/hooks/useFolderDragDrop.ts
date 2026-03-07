@@ -8,7 +8,7 @@
  * - Task drops on folders
  */
 
-import { useCallback } from 'react';
+import { useCallback, type MutableRefObject } from 'react';
 import type { NodeModel, DropOptions } from '@minoru/react-dnd-treeview';
 import type { FolderData, StorageDirectory } from '../FolderTreeUtils';
 import { sortSDsByOrder, buildTreeNodes, buildMultiSDTreeNodes } from '../FolderTreeUtils';
@@ -26,6 +26,8 @@ interface UseFolderDragDropOptions {
   setTreeData: (data: NodeModel[]) => void;
   setSds: (sds: StorageDirectory[]) => void;
   onRefresh: (() => void) | undefined;
+  scrollContainerRef: MutableRefObject<HTMLDivElement | null>;
+  savedScrollPosition: MutableRefObject<number>;
 }
 
 interface UseFolderDragDropReturn {
@@ -47,6 +49,8 @@ export function useFolderDragDrop({
   setTreeData,
   setSds,
   onRefresh,
+  scrollContainerRef,
+  savedScrollPosition,
 }: UseFolderDragDropOptions): UseFolderDragDropReturn {
   // Control which nodes can be dragged
   const canDrag = useCallback((node: NodeModel | undefined): boolean => {
@@ -202,6 +206,10 @@ export function useFolderDragDrop({
 
           try {
             await window.electronAPI.appState.set(SD_ORDER_KEY, JSON.stringify(newOrder));
+            // Save scroll position before re-render
+            if (scrollContainerRef.current) {
+              savedScrollPosition.current = scrollContainerRef.current.scrollTop;
+            }
             const reorderedSds = sortSDsByOrder(sds, newOrder);
             setSds(reorderedSds);
             const nodes = buildMultiSDTreeNodes(reorderedSds, foldersBySd, activeSdId);
@@ -303,6 +311,10 @@ export function useFolderDragDrop({
           await window.electronAPI.folder.move(targetSdId, String(dragSourceId), newParentId);
         }
 
+        // Save scroll position before re-render so the restore effect can use it
+        if (scrollContainerRef.current) {
+          savedScrollPosition.current = scrollContainerRef.current.scrollTop;
+        }
         setTreeData(newTree);
         onRefresh?.();
       } catch (err) {
@@ -327,6 +339,8 @@ export function useFolderDragDrop({
       setTreeData,
       setSds,
       onRefresh,
+      scrollContainerRef,
+      savedScrollPosition,
     ]
   );
 

@@ -29,6 +29,8 @@ interface MoveToProjectDialogProps {
   currentProject: ProjectCache | null;
   onClose: () => void;
   onMoved: () => void;
+  /** Additional task IDs for batch move (state/type mapping derived from primary task) */
+  additionalTaskIds?: string[];
 }
 
 interface TargetProjectData {
@@ -43,6 +45,7 @@ export function MoveToProjectDialog({
   currentProject,
   onClose,
   onMoved,
+  additionalTaskIds = [],
 }: MoveToProjectDialogProps) {
   const [projects, setProjects] = useState<ProjectCache[]>([]);
   const [loading, setLoading] = useState(false);
@@ -158,10 +161,13 @@ export function MoveToProjectDialog({
         overrides.typeId = typeOverride || null;
       }
 
-      await window.electronAPI.task.moveToProject(
-        task.id,
-        selectedProjectId,
-        Object.keys(overrides).length > 0 ? overrides : undefined
+      const allTaskIds = [task.id, ...additionalTaskIds];
+      const moveOverrides = Object.keys(overrides).length > 0 ? overrides : undefined;
+
+      await Promise.all(
+        allTaskIds.map((id) =>
+          window.electronAPI.task.moveToProject(id, selectedProjectId, moveOverrides)
+        )
       );
 
       setMoving(false);
@@ -178,6 +184,7 @@ export function MoveToProjectDialog({
     typeNeedsOverride,
     typeOverride,
     task.id,
+    additionalTaskIds,
     onMoved,
     onClose,
   ]);
@@ -186,7 +193,11 @@ export function MoveToProjectDialog({
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Move to Project</DialogTitle>
+      <DialogTitle>
+        {additionalTaskIds.length > 0
+          ? `Move ${additionalTaskIds.length + 1} Tasks to Project`
+          : 'Move to Project'}
+      </DialogTitle>
       <DialogContent>
         {error && (
           <Alert severity="error" sx={{ mb: 2 }}>

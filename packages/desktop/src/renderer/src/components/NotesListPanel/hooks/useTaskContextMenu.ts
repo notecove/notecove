@@ -84,23 +84,25 @@ export function useTaskContextMenu({
     setTaskContextMenu(null);
   }, []);
 
-  // Handle toggle pin from menu
+  // Handle toggle pin from menu (supports batch for multi-select)
   const handleTogglePinFromMenu = useCallback(() => {
     if (!taskContextMenu) return;
 
     const { taskId } = taskContextMenu;
     handleTaskContextMenuClose();
 
-    window.electronAPI.task
-      .togglePin(taskId)
+    const taskIds = selectedTaskIds.size > 0 ? Array.from(selectedTaskIds) : [taskId];
+
+    Promise.all(taskIds.map((id) => window.electronAPI.task.togglePin(id)))
       .then(() => {
-        console.log('[useTaskContextMenu] Task pin toggled:', taskId);
+        console.log('[useTaskContextMenu] Task pin toggled:', taskIds);
+        setSelectedTaskIds(new Set());
       })
       .catch((err: unknown) => {
         console.error('[useTaskContextMenu] Failed to toggle pin:', err);
         setError(err instanceof Error ? err.message : 'Failed to toggle pin');
       });
-  }, [taskContextMenu, handleTaskContextMenuClose, setError]);
+  }, [taskContextMenu, handleTaskContextMenuClose, setError, selectedTaskIds, setSelectedTaskIds]);
 
   // Handle delete task from menu
   const handleDeleteTaskFromMenu = useCallback(() => {

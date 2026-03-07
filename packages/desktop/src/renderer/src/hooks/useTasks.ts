@@ -4,7 +4,7 @@
  * React hooks for fetching and managing task data.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type {
   TaskCache,
   TaskFilter,
@@ -117,9 +117,18 @@ export function useFolderTasks(
   const [tasks, setTasks] = useState<TaskCache[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [refreshCounter, setRefreshCounter] = useState(0);
 
   // Serialize tagFilter for dependency tracking
   const tagFilterKey = JSON.stringify(tagFilter ?? null);
+
+  // Store current tagFilter in a ref for use in refresh callback
+  const tagFilterRef = useRef(tagFilter);
+  tagFilterRef.current = tagFilter;
+
+  const refresh = useCallback(() => {
+    setRefreshCounter((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     if (!folderId) {
@@ -222,9 +231,9 @@ export function useFolderTasks(
       cleanupPinned();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [folderId, tagFilterKey]);
+  }, [folderId, tagFilterKey, refreshCounter]);
 
-  return { tasks, loading, error };
+  return { tasks, loading, error, refresh };
 }
 
 /**

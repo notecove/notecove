@@ -127,13 +127,19 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
       anchorReference="anchorPosition"
       anchorPosition={{ top: mouseY, left: mouseX }}
     >
-      {selectedCount === 0 && (
-        <MenuItem onClick={onTogglePin}>{isPinned ? 'Unpin' : 'Pin'}</MenuItem>
-      )}
-      <MenuItem onClick={onMoveTo}>
-        {selectedCount > 0 ? `Move ${selectedCount} tasks to...` : 'Move to folder...'}
+      <MenuItem onClick={onTogglePin}>
+        {selectedCount > 0
+          ? `${isPinned ? 'Unpin' : 'Pin'} ${selectedCount} tasks`
+          : isPinned
+            ? 'Unpin'
+            : 'Pin'}
       </MenuItem>
-      {selectedCount === 0 && <MenuItem onClick={onMoveToProject}>Move to project...</MenuItem>}
+      <MenuItem onClick={onMoveTo}>
+        {selectedCount > 0 ? `Move ${selectedCount} tasks to folder...` : 'Move to folder...'}
+      </MenuItem>
+      <MenuItem onClick={onMoveToProject}>
+        {selectedCount > 0 ? `Move ${selectedCount} tasks to project...` : 'Move to project...'}
+      </MenuItem>
       <MenuItem onClick={onDelete}>
         {selectedCount > 0 ? `Delete ${selectedCount} tasks` : 'Delete'}
       </MenuItem>

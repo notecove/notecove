@@ -90,6 +90,8 @@ export const FolderTree: FC<FolderTreeProps> = ({
     setTreeData,
     setSds,
     onRefresh,
+    scrollContainerRef,
+    savedScrollPosition,
   });
 
   // Force remount when expandedFolderIds changes significantly (initial load, expand all, or collapse all)
