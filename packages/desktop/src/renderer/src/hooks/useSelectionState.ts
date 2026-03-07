@@ -197,7 +197,6 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectWindowMode]);
 
   // Refs to track current values for event handlers (avoids stale closure issues)
@@ -290,7 +289,6 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     });
 
     return cleanup;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedNoteId, activeSdId, minimalMode]);
 
   // Handle note deletion - auto-select next note when selected note is deleted

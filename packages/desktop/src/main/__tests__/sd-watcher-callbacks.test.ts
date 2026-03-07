@@ -54,7 +54,6 @@ describe('createActivitySyncCallbacks', () => {
     };
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   function createMockContext(overrides?: Partial<ActivityCallbackContext>): {
     context: ActivityCallbackContext;
     crdtManager: any;

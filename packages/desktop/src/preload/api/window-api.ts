@@ -71,7 +71,45 @@ export const windowStateApi = {
     ipcRenderer.invoke('windowState:reportVisibleNotes', windowId, notes) as Promise<void>,
 };
 
+/**
+ * Configuration payload sent from main → renderer when a pool window is claimed.
+ * Mirrors the URL params previously used to configure window type.
+ */
+export interface WindowConfig {
+  windowId?: string;
+  noteId?: string;
+  headingId?: string;
+  folderId?: string;
+  minimal?: boolean;
+  syncStatus?: boolean;
+  noteInfo?: boolean;
+  targetNoteId?: string;
+  storageInspector?: boolean;
+  sdId?: string;
+  sdPath?: string;
+  sdName?: string;
+  sdPicker?: boolean;
+  about?: boolean;
+  printPreview?: boolean;
+  /** Project ID for project windows */
+  projectWindow?: string;
+}
+
 export const windowApi = {
+  /**
+   * Listen for window configuration sent from main when this pool window is claimed.
+   * The renderer uses this to switch from idle state to the correct window type.
+   */
+  onWindowConfigure: (callback: (config: WindowConfig) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, config: WindowConfig): void => {
+      callback(config);
+    };
+    ipcRenderer.on('window:configure', listener);
+    return () => {
+      ipcRenderer.removeListener('window:configure', listener);
+    };
+  },
+
   /**
    * Open a Note Info window for the specified note.
    * Creates a new window that displays detailed information about the note.

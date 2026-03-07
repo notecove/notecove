@@ -294,6 +294,7 @@ export const browserApiStub: typeof window.electronAPI = {
   },
 
   window: {
+    onWindowConfigure: () => () => {},
     openNoteInfo: notImplemented('window.openNoteInfo'),
     openStorageInspector: notImplemented('window.openStorageInspector'),
     openPrintPreview: notImplemented('window.openPrintPreview'),

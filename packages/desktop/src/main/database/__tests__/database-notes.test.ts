@@ -5,8 +5,6 @@
  * Extracted from database.test.ts for modularity.
  */
 
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
-
 import { rm } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';

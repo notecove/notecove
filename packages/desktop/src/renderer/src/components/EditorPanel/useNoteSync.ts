@@ -159,6 +159,8 @@ export function useNoteSync(
       yDoc.off('update', updateHandler);
       updateHandlerRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // isLoadingRef intentionally omitted: it's a ref (stable object), .current is always fresh
   }, [editor, yDoc, noteId, pendingUpdatesRef, updateHandlerRef]);
 
   // Handle note loading/unloading with IPC

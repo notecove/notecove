@@ -281,6 +281,13 @@ const mockElectronAPI = {
     duplicate: jest.fn(),
     onUpdated: jest.fn(() => () => {}),
   },
+  window: {
+    onWindowConfigure: jest.fn(() => () => {}),
+    openNoteInfo: jest.fn().mockResolvedValue({ success: true }),
+    openStorageInspector: jest.fn().mockResolvedValue({ success: true }),
+    openPrintPreview: jest.fn().mockResolvedValue({ success: true }),
+    openJSONViewer: jest.fn().mockResolvedValue({ success: true }),
+  },
 };
 
 Object.defineProperty(window, 'electronAPI', {

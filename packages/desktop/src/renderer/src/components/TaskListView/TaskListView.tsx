@@ -6,7 +6,7 @@
  * Phase 5: List View Implementation
  */
 
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -79,8 +79,8 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   }, [isSearchMode, selectedTaskId, tasks, tasksLoading, onTaskSelect]);
 
   // Create state lookup map
-  const stateMap = new Map(states.map((s) => [s.id, s]));
-  const typeMap = new Map(types.map((t) => [t.id, t]));
+  const stateMap = useMemo(() => new Map(states.map((s) => [s.id, s])), [states]);
+  const typeMap = useMemo(() => new Map(types.map((t) => [t.id, t])), [types]);
 
   // Sort tasks: incomplete first, then completed at bottom
   // This is the source of truth for display

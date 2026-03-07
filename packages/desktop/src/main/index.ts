@@ -58,7 +58,12 @@ import {
   createWindow as createWindowImpl,
   restoreWindows as restoreWindowsImpl,
   type CreateWindowOptions,
+  getPreloadPath,
+  getRendererHtmlPath,
 } from './window-manager';
+import { WindowPool } from './window-pool';
+import type { WindowConfig } from '../preload/api/window-api';
+import { is } from '@electron-toolkit/utils';
 import { ensureDefaultNote } from './note-init';
 import { discoverNewNotes, discoverAllSDs } from './note-discovery';
 import { getWindowBackgroundColor } from './window-background-color';
@@ -157,10 +162,151 @@ let autoUpdateService: AutoUpdateService | null = null;
 /** Resolved theme background color — set before first window is created */
 let cachedWindowBackgroundColor: string | undefined;
 
+/** Pre-warmed window pool — filled after initial windows are created */
+let windowPool: WindowPool | null = null;
+
+/**
+ * Try to claim a pre-warmed pool window and configure it via IPC.
+ * Returns the window if successful, null if pool is empty or conditions don't apply.
+ */
+function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
+  // Pool is not used for:
+  // - E2E tests (rely on URL params for window type detection)
+  // - Session restore (need savedWindowId wiring via createWindowImpl)
+  // - syncStatus windows that already exist (handled in createWindowImpl)
+  if (!windowPool) return null;
+  if (process.env['NODE_ENV'] === 'test') return null;
+  if (options?.savedWindowId) return null;
+
+  const win = windowPool.claim();
+  if (!win || win.isDestroyed()) return null;
+
+  // Apply size
+  const w =
+    options?.bounds?.width ??
+    (options?.about
+      ? 400
+      : options?.sdPicker
+        ? 500
+        : options?.syncStatus || options?.noteInfo
+          ? 900
+          : options?.projectWindow
+            ? 1400
+            : 1200);
+  const h =
+    options?.bounds?.height ??
+    (options?.about
+      ? 350
+      : options?.sdPicker
+        ? 400
+        : options?.syncStatus || options?.noteInfo
+          ? 600
+          : options?.projectWindow
+            ? 900
+            : 800);
+  win.setSize(w, h);
+  if (options?.bounds?.x !== undefined && options?.bounds?.y !== undefined) {
+    win.setPosition(options.bounds.x, options.bounds.y);
+  }
+
+  // Apply backgroundColor (prevents flash when window shows)
+  const bgColor = options?.backgroundColor ?? cachedWindowBackgroundColor;
+  if (bgColor) {
+    win.setBackgroundColor(bgColor);
+  }
+
+  // Register with state manager
+  const windowType: Parameters<NonNullable<typeof windowStateManager>['registerWindow']>[1] =
+    options?.about
+      ? 'about'
+      : options?.syncStatus
+        ? 'syncStatus'
+        : options?.noteInfo
+          ? 'noteInfo'
+          : options?.storageInspector
+            ? 'storageInspector'
+            : options?.sdPicker
+              ? 'sdPicker'
+              : options?.printPreview
+                ? 'printPreview'
+                : options?.projectWindow
+                  ? 'projectWindow'
+                  : options?.minimal
+                    ? 'minimal'
+                    : 'main';
+
+  let windowId: string | undefined;
+  if (windowStateManager) {
+    windowId = windowStateManager.registerWindow(
+      win,
+      windowType,
+      options?.noteId,
+      options?.sdId,
+      undefined,
+      options?.projectWindow
+    );
+  }
+
+  // Send window:configure IPC so renderer switches to the correct mode.
+  // Only include defined fields to satisfy exactOptionalPropertyTypes.
+  const config: WindowConfig = {
+    ...(windowId !== undefined && { windowId }),
+    ...(options?.noteId !== undefined && { noteId: options.noteId }),
+    ...(options?.headingId !== undefined && { headingId: options.headingId }),
+    ...(options?.folderId !== undefined && { folderId: options.folderId }),
+    ...(options?.minimal !== undefined && { minimal: options.minimal }),
+    ...(options?.syncStatus !== undefined && { syncStatus: options.syncStatus }),
+    ...(options?.noteInfo !== undefined && { noteInfo: options.noteInfo }),
+    ...(options?.targetNoteId !== undefined && { targetNoteId: options.targetNoteId }),
+    ...(options?.storageInspector !== undefined && { storageInspector: options.storageInspector }),
+    ...(options?.sdId !== undefined && { sdId: options.sdId }),
+    ...(options?.sdPath !== undefined && { sdPath: options.sdPath }),
+    ...(options?.sdName !== undefined && { sdName: options.sdName }),
+    ...(options?.sdPicker !== undefined && { sdPicker: options.sdPicker }),
+    ...(options?.about !== undefined && { about: options.about }),
+    ...(options?.printPreview !== undefined && { printPreview: options.printPreview }),
+    ...(options?.projectWindow !== undefined && { projectWindow: options.projectWindow }),
+  };
+  win.webContents.send('window:configure', config);
+
+  // Remove menu bar for About windows on Windows/Linux
+  if (options?.about && process.platform !== 'darwin') {
+    win.setMenu(null);
+  }
+
+  // Show the window
+  const isHeadless = process.env['E2E_HEADLESS'] === '1';
+  if (!isHeadless) {
+    if (options?.isMaximized) win.maximize();
+    if (options?.isFullScreen) win.setFullScreen(true);
+    // Brief delay so React processes window:configure before window shows
+    setTimeout(() => {
+      if (!win.isDestroyed()) win.show();
+    }, 50);
+  }
+
+  return win;
+}
+
 /**
  * Wrapper for createWindow that manages global state
  */
 function createWindow(options?: CreateWindowOptions): BrowserWindow {
+  // Try pool first for instant window creation
+  const poolWin = claimPoolWindow(options);
+  if (poolWin) {
+    allWindows.push(poolWin);
+    if (options?.syncStatus) syncStatusWindow = poolWin;
+    poolWin.on('closed', () => {
+      const idx = allWindows.indexOf(poolWin);
+      if (idx > -1) allWindows.splice(idx, 1);
+      if (mainWindow === poolWin) mainWindow = null;
+      if (syncStatusWindow === poolWin) syncStatusWindow = null;
+    });
+    return poolWin;
+  }
+
+  // Fall back to creating a new window
   const bgColor = options?.backgroundColor ?? cachedWindowBackgroundColor;
   const result = createWindowImpl(
     bgColor !== undefined ? { ...options, backgroundColor: bgColor } : { ...options },
@@ -1185,6 +1331,27 @@ void app.whenReady().then(async () => {
       createWindow();
     }
 
+    // Initialize window pool after primary windows are shown.
+    // Pool windows pre-warm the renderer so secondary windows (About, Project, etc.)
+    // open instantly instead of waiting for React cold-start (~1-2s).
+    if (process.env['NODE_ENV'] !== 'test') {
+      windowPool = new WindowPool({
+        poolSize: 2,
+        preloadPath: getPreloadPath(),
+        loadRenderer: (win) => {
+          const bgColor = cachedWindowBackgroundColor;
+          if (bgColor) win.setBackgroundColor(bgColor);
+          if (!is.dev || !process.env['ELECTRON_RENDERER_URL']) {
+            void win.loadFile(getRendererHtmlPath());
+          } else {
+            void win.loadURL(process.env['ELECTRON_RENDERER_URL']);
+          }
+        },
+      });
+      // Fill pool after a short delay so initial window takes rendering priority
+      setTimeout(() => windowPool?.fill(), 1000);
+    }
+
     // Run initial syncs and item discovery in background (non-blocking).
     // Windows appear immediately from the DB cache while this runs.
     // Item discovery handles the case where a new profile points to an existing SD with notes/tasks.
@@ -1242,12 +1409,13 @@ void app.whenReady().then(async () => {
       console.log('[TEST MODE] Window created successfully');
     }
 
-    // Clean up auto-update service on quit
+    // Clean up auto-update service and window pool on quit
     app.on('will-quit', () => {
       if (autoUpdateService) {
         autoUpdateService.dispose();
         unregisterUpdateHandlers();
       }
+      windowPool?.destroy();
     });
 
     // Register lifecycle handlers (before-quit, will-quit, window-all-closed, power resume)

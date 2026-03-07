@@ -630,6 +630,9 @@ declare global {
       };
 
       window: {
+        onWindowConfigure: (
+          callback: (config: import('../../../preload/api/window-api').WindowConfig) => void
+        ) => () => void;
         openNoteInfo: (noteId: string) => Promise<{ success: boolean; error?: string }>;
         openStorageInspector: (
           sdId: string,

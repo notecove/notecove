@@ -957,6 +957,8 @@ export const webClient: typeof window.electronAPI = {
   },
 
   window: {
+    // Pool windows not applicable in web client (no Electron IPC)
+    onWindowConfigure: () => () => {},
     // eslint-disable-next-line @typescript-eslint/require-await
     openNoteInfo: async () => {
       // Not supported in web client - no separate windows

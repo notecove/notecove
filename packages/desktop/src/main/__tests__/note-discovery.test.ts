@@ -27,11 +27,10 @@ jest.mock('fs/promises');
 const mockFs = fs as jest.Mocked<typeof fs>;
 
 describe('discoverNewItems', () => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let mockDatabase: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   let mockCrdtManager: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   let mockTaskRepo: any;
 
   beforeEach(() => {

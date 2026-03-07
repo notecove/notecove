@@ -125,7 +125,6 @@ export function useNotesListFiltering({
         // Ignore errors loading preferences
       }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedFolderId]);
 
   // Save preferences when they change

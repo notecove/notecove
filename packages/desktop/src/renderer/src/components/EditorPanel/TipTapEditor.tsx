@@ -1207,7 +1207,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
 
   // Listen for Cmd/Ctrl+E to open emoji picker
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
     if (!editor) return;
 
     const handleEmojiShortcut = (event: KeyboardEvent) => {
@@ -1460,7 +1459,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
    * Inserts the emoji shortcode at the cursor position
    */
   const handleEmojiSelect = (emoji: { shortcode: string }) => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- editor can be null in practice
     if (!editor) return;
 
     console.log('[TipTapEditor] Inserting emoji:', emoji.shortcode);

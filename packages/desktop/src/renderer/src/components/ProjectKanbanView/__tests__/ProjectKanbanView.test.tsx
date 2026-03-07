@@ -102,7 +102,7 @@ describe('ProjectKanbanView', () => {
     it('does not crash when tasks array contains undefined values', () => {
       // Simulates undefined values that can enter the tasks array due to
       // race conditions or sync events broadcasting null/undefined tasks.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       mockUseProjectTasks.mockReturnValue({ tasks: [undefined, null], loading: false } as any);
 
       expect(() => {

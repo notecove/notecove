@@ -214,6 +214,8 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     };
 
     void fetchPositions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // activeBoard intentionally omitted: only its specific properties are used in this effect
   }, [projectId, activeBoard?.id, activeBoard?.boardType]);
 
   // Board menu handlers

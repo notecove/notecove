@@ -5,8 +5,6 @@
  * Schema, notes, folders, tags, search, links, presence, and images tests are in their own files.
  */
 
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
-
 import { rm } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';

@@ -149,7 +149,7 @@ export class VideoStorageService {
         }
 
         // Create MP4BoxBuffer with fileStart property
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-explicit-any
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-call
         const mp4boxBuffer: MP4BoxBuffer = (MP4Box as any).MP4BoxBuffer.fromArrayBuffer(
           arrayBuffer,
           0

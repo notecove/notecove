@@ -27,12 +27,20 @@ function isAppPathInDistElectronMain(): boolean {
 
 /**
  * Get the path to the preload script.
+ * Exported for use by WindowPool (pool windows need the same preload as normal windows).
  */
-function getPreloadPath(): string {
+export function getPreloadPath(): string {
   if (isAppPathInDistElectronMain()) {
     return join(app.getAppPath(), '..', 'preload/index.js');
   }
   return join(app.getAppPath(), 'dist-electron/preload/index.js');
+}
+
+/**
+ * Get the path to the renderer HTML file (exported for pool window loading).
+ */
+export function getRendererHtmlPath(): string {
+  return getRendererPath();
 }
 
 /**

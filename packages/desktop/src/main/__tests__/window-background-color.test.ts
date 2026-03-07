@@ -5,8 +5,6 @@
  * selected theme preset, with a system dark-mode fallback.
  */
 
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
-
 import { getWindowBackgroundColor } from '../window-background-color';
 import { AppStateKey } from '@notecove/shared';
 
@@ -18,10 +16,9 @@ jest.mock('electron', () => ({
 import { nativeTheme } from 'electron';
 const mockNativeTheme = nativeTheme as { shouldUseDarkColors: boolean };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function makeDb(themePreset: string | null): any {
+function makeDb(themePreset: string | null): { getState: (key: string) => Promise<string | null> } {
   return {
-    getState: jest.fn().mockImplementation(async (key: string) => {
+    getState: jest.fn().mockImplementation(async (key: AppStateKey) => {
       if (key === AppStateKey.ThemePreset) return themePreset;
       return null;
     }),
@@ -72,8 +69,9 @@ describe('getWindowBackgroundColor', () => {
   });
 
   it('falls back to light when DB throws', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const badDb: any = { getState: jest.fn().mockRejectedValue(new Error('db error')) };
+    const badDb: { getState: (key: string) => Promise<string | null> } = {
+      getState: jest.fn().mockRejectedValue(new Error('db error')),
+    };
     mockNativeTheme.shouldUseDarkColors = false;
     const color = await getWindowBackgroundColor(badDb);
     expect(color).toBe('#FAFAFA');

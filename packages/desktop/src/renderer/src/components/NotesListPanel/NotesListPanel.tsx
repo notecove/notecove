@@ -713,7 +713,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     } finally {
       setCreating(false);
     }
-  }, [creating, selectedFolderId, onNoteSelect, fetchNotes, activeSdId, onNoteCreated]);
+  }, [creating, selectedFolderId, onNoteSelect, fetchNotes, activeSdId, onNoteCreated, setError]);
 
   // Load search query on mount (selectedFolderId is passed as prop)
   useEffect(() => {
@@ -832,7 +832,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     };
 
     void runExport();
-  }, [exportTrigger, selectedNoteIds, selectedNoteId, activeSdId, onExportComplete]);
+  }, [exportTrigger, selectedNoteIds, selectedNoteId, activeSdId, onExportComplete, setError]);
 
   // Handle export from context menu
   const handleExportFromMenu = useCallback(async () => {
@@ -860,7 +860,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       setIsExporting(false);
       setExportProgress(null);
     }
-  }, [contextMenu, handleContextMenuClose, selectedNoteIds, notes]);
+  }, [contextMenu, handleContextMenuClose, selectedNoteIds, notes, setError]);
 
   // Helper to get folder path for a note including SD name (for cross-SD scenarios)
   // Now uses shared utility from @notecove/shared

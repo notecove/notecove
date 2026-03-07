@@ -6,7 +6,7 @@
  * Phase 4: Kanban (Desktop) - Board Configuration UI
  */
 
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   Box,
   Checkbox,
@@ -36,7 +36,10 @@ interface StateColumnConfigProps {
 
 export function StateColumnConfig({ columns, states, onChange }: StateColumnConfigProps) {
   // Get set of enabled state IDs
-  const enabledStateIds = new Set(columns.map((c) => c.stateId).filter(Boolean));
+  const enabledStateIds = useMemo(
+    () => new Set(columns.map((c) => c.stateId).filter(Boolean)),
+    [columns]
+  );
 
   // Toggle a state on/off
   const handleToggleState = useCallback(

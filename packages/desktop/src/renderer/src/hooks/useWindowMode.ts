@@ -8,6 +8,7 @@
  */
 
 import { useState, useEffect } from 'react';
+import type { WindowConfig } from '../../../preload/api/window-api';
 
 /**
  * Parse a URL parameter from both search and hash (for file:// protocol).
@@ -80,6 +81,45 @@ export function useWindowMode(): WindowModeState {
   const [initialNoteId, setInitialNoteId] = useState<string | null>(null);
   const [initialHeadingId, setInitialHeadingId] = useState<string | null>(null);
   const [initialFolderId, setInitialFolderId] = useState<string | null>(null);
+
+  // Listen for window:configure IPC from main (sent when a pool window is claimed).
+  // This overrides URL params for pool windows (which have no URL params).
+  useEffect(() => {
+    const cleanup = window.electronAPI.window.onWindowConfigure((config: WindowConfig) => {
+      console.log('[App] Received window:configure IPC', config);
+      if (config.windowId) {
+        // windowId is applied via URL param at pool-window load time; no state needed here
+      }
+      if (config.noteId) {
+        setInitialNoteId(config.noteId);
+        if (config.headingId) setInitialHeadingId(config.headingId);
+      }
+      if (config.folderId) setInitialFolderId(config.folderId);
+      if (config.minimal) setMinimalMode(true);
+      if (config.syncStatus) setSyncStatusMode(true);
+      if (config.noteInfo && config.targetNoteId) {
+        setNoteInfoMode(true);
+        setNoteInfoTargetNoteId(config.targetNoteId);
+      }
+      if (config.storageInspector && config.sdId && config.sdPath && config.sdName) {
+        setStorageInspectorMode(true);
+        setStorageInspectorSdId(config.sdId);
+        setStorageInspectorSdPath(config.sdPath);
+        setStorageInspectorSdName(config.sdName);
+      }
+      if (config.sdPicker) setSdPickerMode(true);
+      if (config.about) setAboutMode(true);
+      if (config.printPreview && config.noteId) {
+        setPrintPreviewMode(true);
+        setPrintPreviewNoteId(config.noteId);
+      }
+      if (config.projectWindow) {
+        setProjectWindowMode(true);
+        setProjectWindowId(config.projectWindow);
+      }
+    });
+    return cleanup;
+  }, []);
 
   // Parse URL parameters on mount
   useEffect(() => {

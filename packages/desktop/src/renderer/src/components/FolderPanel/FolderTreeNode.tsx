@@ -237,7 +237,6 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
 
   // All nodes need handleRef for @minoru/react-dnd-treeview drag-and-drop to work
   return (
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- library ref type mismatch
     <div ref={handleRef as unknown as React.RefObject<HTMLDivElement>}>
       <DroppableFolderNode
         folderId={nodeId}
