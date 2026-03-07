@@ -116,3 +116,6 @@ test-sds/
 
 
 testlog.out
+
+# Generated constants (from build scripts)
+packages/shared/src/constants/legal-version.generated.ts

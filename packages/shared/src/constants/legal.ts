@@ -2,15 +2,15 @@
  * Legal terms version constants
  *
  * This file provides access to the current legal terms version.
- * The version is stored in legal-version.json at the repository root.
+ * The version is embedded at build time from legal-version.json (repo root)
+ * via scripts/generate-legal-version.mjs.
  *
  * When the Terms of Service or Privacy Policy changes, update the version
- * in legal-version.json and both desktop and iOS apps will detect the change
- * and prompt users to re-accept the updated terms.
+ * in legal-version.json, rebuild @notecove/shared, and both desktop and iOS
+ * apps will detect the change and prompt users to re-accept.
  */
 
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import { LEGAL_VERSION_CONFIG } from './legal-version.generated.js';
 
 /**
  * Legal version configuration from legal-version.json
@@ -22,42 +22,21 @@ export interface LegalVersionConfig {
 }
 
 /**
- * Get the current legal terms version from legal-version.json
+ * Get the current legal terms version
  *
- * This function reads the version at runtime from the legal-version.json file
- * located at the repository root.
- *
- * @returns The legal version configuration
+ * @returns The legal version configuration (embedded at build time)
  */
 export function getLegalVersion(): LegalVersionConfig {
-  try {
-    // Path to legal-version.json relative to this file
-    // After compilation, this file is at: packages/shared/dist/cjs/constants/legal.js
-    // legal-version.json is at: legal-version.json (repo root)
-    // Need to go up 6 levels: constants -> cjs -> dist -> shared -> packages -> root
-    const configPath = join(__dirname, '../../../../../legal-version.json');
-    const configContent = readFileSync(configPath, 'utf-8');
-    return JSON.parse(configContent) as LegalVersionConfig;
-  } catch (error: unknown) {
-    // Fallback to a default version if file can't be read
-    console.error('Failed to read legal-version.json:', error);
-    return {
-      version: '1.0.0',
-      lastUpdated: '2026-01-18',
-      description: 'Legal terms version',
-    };
-  }
+  return LEGAL_VERSION_CONFIG;
 }
 
 /**
- * Get just the version string (e.g., "1.0.0")
- *
- * This is a convenience function for cases where only the version string is needed.
+ * Get just the version string (e.g., "1.0.1")
  *
  * @returns The legal terms version string
  */
 export function getCurrentLegalVersion(): string {
-  return getLegalVersion().version;
+  return LEGAL_VERSION_CONFIG.version;
 }
 
 /**
@@ -70,5 +49,5 @@ export function isLegalVersionCurrent(storedVersion: string | null | undefined):
   if (!storedVersion) {
     return false;
   }
-  return storedVersion === getCurrentLegalVersion();
+  return storedVersion === LEGAL_VERSION_CONFIG.version;
 }

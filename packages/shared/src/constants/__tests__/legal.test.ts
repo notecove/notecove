@@ -2,9 +2,44 @@
  * Tests for legal version constants
  */
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { getCurrentLegalVersion, getLegalVersion, isLegalVersionCurrent } from '../legal.js';
 
+// Read the ground-truth version directly from legal-version.json
+const legalVersionJson = JSON.parse(
+  readFileSync(join(__dirname, '../../../../../legal-version.json'), 'utf-8')
+) as { version: string };
+
 describe('Legal Version Constants', () => {
+  describe('getLegalVersion returns correct version without runtime file I/O', () => {
+    it('should return the real version even when readFileSync would fail (packaged app scenario)', () => {
+      // In a packaged Electron app, legal-version.json is not bundled,
+      // so any runtime readFileSync would fail. The version must be
+      // embedded at build time to avoid falling back to "1.0.0".
+      // We mock readFileSync to throw to simulate this environment.
+      const fs = require('fs');
+      const originalReadFileSync = fs.readFileSync;
+      fs.readFileSync = () => {
+        throw new Error('ENOENT: simulating packaged app - file not found');
+      };
+
+      try {
+        // Re-require the module to get fresh execution with mocked fs
+        jest.resetModules();
+        const freshLegal = require('../legal.js');
+        const version = freshLegal.getCurrentLegalVersion();
+
+        // Must return the REAL version (1.0.1), not the fallback (1.0.0)
+        expect(version).toBe(legalVersionJson.version);
+      } finally {
+        // Restore original readFileSync
+        fs.readFileSync = originalReadFileSync;
+        jest.resetModules();
+      }
+    });
+  });
+
   describe('getLegalVersion', () => {
     it('should return a valid legal version config', () => {
       const config = getLegalVersion();

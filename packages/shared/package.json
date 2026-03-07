@@ -76,6 +76,7 @@
     }
   },
   "scripts": {
+    "prebuild": "node scripts/generate-legal-version.mjs",
     "build": "pnpm build:esm && pnpm build:cjs",
     "build:esm": "tsc -p tsconfig.json",
     "build:cjs": "tsc -p tsconfig.cjs.json && echo '{\"type\": \"commonjs\"}' > dist/cjs/package.json",
@@ -85,9 +86,10 @@
     "copy:emoji-data-desktop": "node scripts/copy-emoji-data-to-desktop.mjs",
     "copy:emoji-data-all": "pnpm copy:emoji-data-ios && pnpm copy:emoji-data-desktop",
     "export:unicode-emojis": "node scripts/export-unicode-emojis.mjs",
-    "dev": "tsc --watch",
+    "dev": "node scripts/generate-legal-version.mjs && tsc --watch",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
+    "pretest": "node scripts/generate-legal-version.mjs",
     "test": "jest",
     "test:coverage": "jest --coverage",
     "test:e2e": "pnpm build:ios-editor && cp dist/ios/ios-editor-bundle.js src/__tests__/ios-editor-bundle.js && playwright test",
