@@ -69,6 +69,16 @@ export const windowStateApi = {
     notes: { noteId: string; sdId: string }[]
   ): Promise<void> =>
     ipcRenderer.invoke('windowState:reportVisibleNotes', windowId, notes) as Promise<void>,
+
+  /**
+   * Report the tasks currently visible in kanban board or task list.
+   * Called when the visible tasks change (board view, filtering, new tasks loaded).
+   */
+  reportVisibleTasks: (
+    windowId: string,
+    tasks: { taskId: string; sdId: string }[]
+  ): Promise<void> =>
+    ipcRenderer.invoke('windowState:reportVisibleTasks', windowId, tasks) as Promise<void>,
 };
 
 /**

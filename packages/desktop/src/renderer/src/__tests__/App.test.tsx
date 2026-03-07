@@ -320,6 +320,7 @@ const mockElectronAPI = {
     reportPanelLayout: jest.fn().mockResolvedValue(undefined),
     getSavedState: jest.fn().mockResolvedValue(null),
     reportVisibleNotes: jest.fn().mockResolvedValue(undefined),
+    reportVisibleTasks: jest.fn().mockResolvedValue(undefined),
   },
   task: {
     list: jest.fn().mockResolvedValue([]),

@@ -150,6 +150,7 @@ export type {
   PanelLayout,
   SavedWindowState,
   VisibleNoteEntry,
+  VisibleTaskEntry,
   TestingWindowOptions,
   TestingNote,
   FileWatcherEvent,

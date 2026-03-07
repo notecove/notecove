@@ -1198,6 +1198,14 @@ void app.whenReady().then(async () => {
       }
     };
 
+    // Helper to sync high-priority tasks to polling group
+    const syncHighPriorityTasksToPollingGroup = (): void => {
+      if (windowStateManager && sdWatcherManager) {
+        const visibleTasks = windowStateManager.getAllVisibleTasks();
+        sdWatcherManager.updateHighPriorityTasks(visibleTasks);
+      }
+    };
+
     // Register window state IPC handlers (for session restoration)
     ipcMain.handle(
       'windowState:reportCurrentNote',
@@ -1263,6 +1271,17 @@ void app.whenReady().then(async () => {
           windowStateManager.updateVisibleNotes(windowId, notes);
           // Update polling group with new high-priority note set
           syncHighPriorityNotesToPollingGroup();
+        }
+      }
+    );
+
+    ipcMain.handle(
+      'windowState:reportVisibleTasks',
+      (_event, windowId: string, tasks: { taskId: string; sdId: string }[]) => {
+        if (windowStateManager) {
+          windowStateManager.updateVisibleTasks(windowId, tasks);
+          // Update polling group with new high-priority task set
+          syncHighPriorityTasksToPollingGroup();
         }
       }
     );

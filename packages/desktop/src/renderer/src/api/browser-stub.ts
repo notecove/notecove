@@ -291,6 +291,7 @@ export const browserApiStub: typeof window.electronAPI = {
     reportPanelLayout: notImplemented('windowState.reportPanelLayout'),
     getSavedState: notImplemented('windowState.getSavedState'),
     reportVisibleNotes: notImplemented('windowState.reportVisibleNotes'),
+    reportVisibleTasks: notImplemented('windowState.reportVisibleTasks'),
   },
 
   window: {

@@ -97,6 +97,7 @@ export type {
   PanelLayout,
   SavedWindowState,
   VisibleNoteEntry,
+  VisibleTaskEntry,
   TestingWindowOptions,
   TestingNote,
   FileWatcherEvent,
@@ -188,6 +189,7 @@ import type {
   PanelLayout,
   SavedWindowState,
   VisibleNoteEntry,
+  VisibleTaskEntry,
   TestingNote,
   FeatureFlag,
   FeatureFlagInfo,
@@ -627,6 +629,7 @@ declare global {
         reportPanelLayout: (windowId: string, panelLayout: PanelLayout) => Promise<void>;
         getSavedState: (windowId: string) => Promise<SavedWindowState | null>;
         reportVisibleNotes: (windowId: string, notes: VisibleNoteEntry[]) => Promise<void>;
+        reportVisibleTasks: (windowId: string, tasks: VisibleTaskEntry[]) => Promise<void>;
       };
 
       window: {

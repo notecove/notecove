@@ -954,6 +954,9 @@ export const webClient: typeof window.electronAPI = {
     reportVisibleNotes: async () => {
       // No-op in web client - no sync polling
     },
+    reportVisibleTasks: async () => {
+      // No-op in web client - no sync polling
+    },
   },
 
   window: {

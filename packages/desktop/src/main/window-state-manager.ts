@@ -28,6 +28,12 @@ export interface NoteReference {
   sdId: string;
 }
 
+/** Task reference with ID and SD */
+export interface TaskReference {
+  taskId: string;
+  sdId: string;
+}
+
 /** Internal tracking data for a window */
 interface TrackedWindow {
   windowId: string;
@@ -48,6 +54,7 @@ interface TrackedWindow {
   editorState?: EditorState | undefined;
   panelLayout?: PanelLayoutState | undefined;
   visibleNotes?: NoteReference[] | undefined;
+  visibleTasks?: TaskReference[] | undefined;
   debounceTimer?: NodeJS.Timeout | undefined;
   moveHandler: () => void;
   resizeHandler: () => void;
@@ -247,6 +254,36 @@ export class WindowStateManager {
     }
 
     return Array.from(noteMap.values());
+  }
+
+  /**
+   * Update visible tasks for a window (tasks shown in kanban board or task list)
+   */
+  updateVisibleTasks(windowId: string, tasks: TaskReference[]): void {
+    const tracked = this.windows.get(windowId);
+    if (tracked) {
+      tracked.visibleTasks = tasks;
+    }
+  }
+
+  /**
+   * Get all visible tasks across all windows (deduplicated)
+   */
+  getAllVisibleTasks(): TaskReference[] {
+    const taskMap = new Map<string, TaskReference>();
+
+    for (const tracked of this.windows.values()) {
+      if (tracked.visibleTasks) {
+        for (const task of tracked.visibleTasks) {
+          const key = `${task.taskId}:${task.sdId}`;
+          if (!taskMap.has(key)) {
+            taskMap.set(key, task);
+          }
+        }
+      }
+    }
+
+    return Array.from(taskMap.values());
   }
 
   /**

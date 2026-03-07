@@ -918,6 +918,140 @@ describe('WindowStateManager', () => {
     });
   });
 
+  describe('updateVisibleTasks and getAllVisibleTasks', () => {
+    it('should return empty array when no visible tasks tracked', () => {
+      const visibleTasks = manager.getAllVisibleTasks();
+      expect(visibleTasks).toEqual([]);
+    });
+
+    it('should track visible tasks for a window', () => {
+      const win = createMockWindow({ id: 1 });
+      const windowId = manager.registerWindow(win, 'main');
+
+      manager.updateVisibleTasks(windowId, [
+        { taskId: 'task-1', sdId: 'sd-1' },
+        { taskId: 'task-2', sdId: 'sd-1' },
+      ]);
+
+      const visibleTasks = manager.getAllVisibleTasks();
+      expect(visibleTasks).toHaveLength(2);
+      expect(visibleTasks).toContainEqual({ taskId: 'task-1', sdId: 'sd-1' });
+      expect(visibleTasks).toContainEqual({ taskId: 'task-2', sdId: 'sd-1' });
+    });
+
+    it('should aggregate visible tasks from multiple windows', () => {
+      const win1 = createMockWindow({ id: 1 });
+      const win2 = createMockWindow({ id: 2 });
+
+      const windowId1 = manager.registerWindow(win1, 'main');
+      const windowId2 = manager.registerWindow(
+        win2,
+        'projectWindow',
+        undefined,
+        undefined,
+        undefined,
+        'proj-1'
+      );
+
+      manager.updateVisibleTasks(windowId1, [{ taskId: 'task-1', sdId: 'sd-1' }]);
+      manager.updateVisibleTasks(windowId2, [
+        { taskId: 'task-2', sdId: 'sd-2' },
+        { taskId: 'task-3', sdId: 'sd-2' },
+      ]);
+
+      const visibleTasks = manager.getAllVisibleTasks();
+      expect(visibleTasks).toHaveLength(3);
+    });
+
+    it('should deduplicate visible tasks across windows', () => {
+      const win1 = createMockWindow({ id: 1 });
+      const win2 = createMockWindow({ id: 2 });
+
+      const windowId1 = manager.registerWindow(win1, 'main');
+      const windowId2 = manager.registerWindow(
+        win2,
+        'projectWindow',
+        undefined,
+        undefined,
+        undefined,
+        'proj-1'
+      );
+
+      manager.updateVisibleTasks(windowId1, [
+        { taskId: 'task-1', sdId: 'sd-1' },
+        { taskId: 'task-2', sdId: 'sd-1' },
+      ]);
+      manager.updateVisibleTasks(windowId2, [
+        { taskId: 'task-1', sdId: 'sd-1' }, // Duplicate
+        { taskId: 'task-3', sdId: 'sd-1' },
+      ]);
+
+      const visibleTasks = manager.getAllVisibleTasks();
+      expect(visibleTasks).toHaveLength(3);
+    });
+
+    it('should update visible tasks when window is updated', () => {
+      const win = createMockWindow({ id: 1 });
+      const windowId = manager.registerWindow(
+        win,
+        'projectWindow',
+        undefined,
+        undefined,
+        undefined,
+        'proj-1'
+      );
+
+      manager.updateVisibleTasks(windowId, [{ taskId: 'task-1', sdId: 'sd-1' }]);
+
+      let visibleTasks = manager.getAllVisibleTasks();
+      expect(visibleTasks).toHaveLength(1);
+
+      manager.updateVisibleTasks(windowId, [
+        { taskId: 'task-2', sdId: 'sd-1' },
+        { taskId: 'task-3', sdId: 'sd-1' },
+      ]);
+
+      visibleTasks = manager.getAllVisibleTasks();
+      expect(visibleTasks).toHaveLength(2);
+      expect(visibleTasks).toContainEqual({ taskId: 'task-2', sdId: 'sd-1' });
+      expect(visibleTasks).toContainEqual({ taskId: 'task-3', sdId: 'sd-1' });
+    });
+
+    it('should remove visible tasks when window is unregistered', () => {
+      const win1 = createMockWindow({ id: 1 });
+      const win2 = createMockWindow({ id: 2 });
+
+      const windowId1 = manager.registerWindow(win1, 'main');
+      const windowId2 = manager.registerWindow(
+        win2,
+        'projectWindow',
+        undefined,
+        undefined,
+        undefined,
+        'proj-1'
+      );
+
+      manager.updateVisibleTasks(windowId1, [{ taskId: 'task-1', sdId: 'sd-1' }]);
+      manager.updateVisibleTasks(windowId2, [{ taskId: 'task-2', sdId: 'sd-1' }]);
+
+      let visibleTasks = manager.getAllVisibleTasks();
+      expect(visibleTasks).toHaveLength(2);
+
+      manager.unregisterWindow(windowId1);
+
+      visibleTasks = manager.getAllVisibleTasks();
+      expect(visibleTasks).toHaveLength(1);
+      expect(visibleTasks[0]).toEqual({ taskId: 'task-2', sdId: 'sd-1' });
+    });
+
+    it('should handle updateVisibleTasks for unknown window gracefully', () => {
+      manager.updateVisibleTasks('unknown-window', [{ taskId: 'task-1', sdId: 'sd-1' }]);
+
+      const visibleTasks = manager.getAllVisibleTasks();
+      expect(visibleTasks).toEqual([]);
+    });
+  });
+
   describe('project window tracking', () => {
     it('should register a project window with projectId', () => {
       const win = createMockWindow({ id: 1 });

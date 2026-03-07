@@ -28,6 +28,12 @@ export interface VisibleNoteReference {
   sdId: string;
 }
 
+/** Task reference for visible tasks reporting */
+export interface VisibleTaskReference {
+  taskId: string;
+  sdId: string;
+}
+
 /** Hook return type */
 export interface UseWindowStateReturn {
   /** The window ID from URL params (null if not available) */
@@ -50,6 +56,9 @@ export interface UseWindowStateReturn {
 
   /** Report visible notes in the notes list (for polling group prioritization) */
   reportVisibleNotes: (notes: VisibleNoteReference[]) => void;
+
+  /** Report visible tasks in kanban board or task list (for polling group prioritization) */
+  reportVisibleTasks: (tasks: VisibleTaskReference[]) => void;
 }
 
 /**
@@ -256,6 +265,18 @@ export function useWindowState(): UseWindowStateReturn {
     [windowId]
   );
 
+  /**
+   * Report visible tasks in kanban board or task list (for polling group prioritization)
+   */
+  const reportVisibleTasks = useCallback(
+    (tasks: VisibleTaskReference[]) => {
+      if (!windowId) return;
+
+      void window.electronAPI.windowState.reportVisibleTasks(windowId, tasks);
+    },
+    [windowId]
+  );
+
   return {
     windowId,
     reportCurrentNote,
@@ -264,5 +285,6 @@ export function useWindowState(): UseWindowStateReturn {
     getSavedState,
     reportFinalState,
     reportVisibleNotes,
+    reportVisibleTasks,
   };
 }

@@ -60,6 +60,13 @@ jest.mock('../../../hooks/useTasks', () => ({
   }),
 }));
 
+jest.mock('../../../hooks/useWindowState', () => ({
+  useWindowState: () => ({
+    reportVisibleNotes: jest.fn(),
+    reportVisibleTasks: jest.fn(),
+  }),
+}));
+
 // Mock electronAPI
 const mockElectronAPI = {
   task: {

@@ -241,6 +241,39 @@ This ensures:
 - **Low latency updates**: File watching handles subsequent changes
 - **Resource efficiency**: Don't watch every possible note path
 
+### Polling Group Priority System
+
+The polling group uses a **two-tier priority system** to allocate polling bandwidth:
+
+- **High priority** (80% of capacity): Items the user is actively viewing — open in an editor, visible in a list, or displayed on a kanban board
+- **Normal priority** (20% of capacity): All other items (from full repolls, fast-path handoffs not yet promoted)
+
+The `normalPriorityReserve` setting (default `0.2`) controls this split. When both queues have items, high-priority items get `1 - normalPriorityReserve` of the batch capacity.
+
+**Priority registration pipeline:**
+
+Items become high priority when the renderer reports them as visible:
+
+1. **Renderer** calls `reportVisibleNotes()` / `reportVisibleTasks()` via `useWindowState` hook
+2. **Preload/IPC** forwards to main process via `windowState:reportVisibleNotes` / `windowState:reportVisibleTasks`
+3. **WindowStateManager** tracks visible items per window, deduplicates across windows
+4. **SDWatcherManager** calls `updateHighPriorityNotes()` / `updateHighPriorityTasks()` which group by SD and call `pollingGroup.setItemsInLists(sdId, itemType, itemIds)`
+5. **PollingGroup** promotes matching items to the high-priority queue
+
+**Checklist for adding new item types:**
+
+When adding a new item type that uses CRDT sync (like notes and tasks do), ensure it gets priority tracking:
+
+- [ ] Add `reportVisible{ItemType}s` to the preload API (`window-api.ts`)
+- [ ] Add type declaration in `electron.d.ts` and stubs in `browser-stub.ts` / `web-client.ts`
+- [ ] Add `updateVisible{ItemType}s` and `getAllVisible{ItemType}s` to `WindowStateManager`
+- [ ] Add `updateHighPriority{ItemType}s` to `SDWatcherManager`
+- [ ] Wire up the IPC handler and sync helper in `index.ts`
+- [ ] Add `reportVisible{ItemType}s` to `useWindowState` hook
+- [ ] Call `reportVisible{ItemType}s` from renderer components that display the items
+
+Without this wiring, the new item type will only get 20% of polling bandwidth and will sync noticeably slower than prioritized types.
+
 ## Directory Sharding for Scalability
 
 ### Problem: Large Directory Performance

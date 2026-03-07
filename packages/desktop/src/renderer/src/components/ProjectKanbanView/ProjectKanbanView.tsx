@@ -37,6 +37,7 @@ import {
   useProjectBoards,
   useSearchTasks,
 } from '../../hooks/useTasks';
+import { useWindowState } from '../../hooks/useWindowState';
 
 interface ProjectKanbanViewProps {
   /** The project ID to display */
@@ -101,6 +102,16 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   console.log(
     `[ProjectKanbanView] Rendered with ${tasks.length} tasks for project ${projectId.substring(0, 8)}...`
   );
+
+  // Report visible tasks to main process for polling group prioritization
+  const { reportVisibleTasks } = useWindowState();
+  useEffect(() => {
+    const visibleTasks = tasks.filter(Boolean).map((task) => ({
+      taskId: task.id,
+      sdId: task.sdId,
+    }));
+    reportVisibleTasks(visibleTasks);
+  }, [tasks, reportVisibleTasks]);
 
   // Deselect task if it's filtered out by search
   useEffect(() => {

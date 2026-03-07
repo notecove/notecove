@@ -44,6 +44,7 @@ jest.mock('../../../hooks/useSmartFolderResults', () => ({
 jest.mock('../../../hooks/useWindowState', () => ({
   useWindowState: () => ({
     reportVisibleNotes: jest.fn(),
+    reportVisibleTasks: jest.fn(),
   }),
 }));
 
@@ -205,6 +206,7 @@ const mockElectronAPI = {
     reportPanelLayout: jest.fn(),
     getSavedState: jest.fn().mockResolvedValue(null),
     reportVisibleNotes: jest.fn(),
+    reportVisibleTasks: jest.fn(),
   },
   comment: {
     getThreads: jest.fn().mockResolvedValue([]),

@@ -52,6 +52,14 @@ export interface VisibleNoteEntry {
 }
 
 /**
+ * Visible task entry
+ */
+export interface VisibleTaskEntry {
+  taskId: string;
+  sdId: string;
+}
+
+/**
  * Testing window options
  */
 export interface TestingWindowOptions {

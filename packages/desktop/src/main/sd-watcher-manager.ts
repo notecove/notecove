@@ -516,13 +516,35 @@ export class SDWatcherManager {
       noteIds.add(note.noteId);
     }
 
-    // Update polling group for each SD (currently only tracking notes)
     for (const [sdId, noteIds] of openBySd) {
       this.pollingGroup.setOpenItems(sdId, 'note', noteIds);
     }
 
     for (const [sdId, noteIds] of visibleBySd) {
       this.pollingGroup.setItemsInLists(sdId, 'note', noteIds);
+    }
+  }
+
+  /**
+   * Update high-priority tasks (tasks visible in kanban boards or task lists)
+   */
+  updateHighPriorityTasks(visibleTasks: { taskId: string; sdId: string }[]): void {
+    if (!this.pollingGroup) return;
+
+    // Group by SD
+    const visibleBySd = new Map<string, Set<string>>();
+
+    for (const task of visibleTasks) {
+      let taskIds = visibleBySd.get(task.sdId);
+      if (!taskIds) {
+        taskIds = new Set();
+        visibleBySd.set(task.sdId, taskIds);
+      }
+      taskIds.add(task.taskId);
+    }
+
+    for (const [sdId, taskIds] of visibleBySd) {
+      this.pollingGroup.setItemsInLists(sdId, 'task', taskIds);
     }
   }
 

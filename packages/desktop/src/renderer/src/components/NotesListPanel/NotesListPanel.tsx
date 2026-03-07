@@ -81,8 +81,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   selectedTaskId,
   onTaskSelect,
 }) => {
-  // Get window state hook for reporting visible notes
-  const { reportVisibleNotes } = useWindowState();
+  // Get window state hook for reporting visible notes and tasks
+  const { reportVisibleNotes, reportVisibleTasks } = useWindowState();
 
   // Notes state is managed here to allow proper integration with filtering hook
   const [notes, setNotes] = useState<Note[]>([]);
@@ -748,6 +748,15 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }));
     reportVisibleNotes(visibleNotes);
   }, [notes, reportVisibleNotes]);
+
+  // Report visible tasks to main process for polling group prioritization
+  useEffect(() => {
+    const visibleTasks = filteredTasks.map((task) => ({
+      taskId: task.id,
+      sdId: task.sdId,
+    }));
+    reportVisibleTasks(visibleTasks);
+  }, [filteredTasks, reportVisibleTasks]);
 
   // Handle export trigger from app menu
   useEffect(() => {
