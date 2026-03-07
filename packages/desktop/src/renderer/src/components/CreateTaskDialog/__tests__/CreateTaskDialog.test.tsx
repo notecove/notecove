@@ -237,4 +237,48 @@ describe('CreateTaskDialog', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('clears title field when dialog is reopened after creating a task', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    mockElectronAPI.project.getStates.mockResolvedValue([mockState]);
+    mockElectronAPI.task.create.mockResolvedValue(mockCreatedTask);
+
+    const onClose = jest.fn();
+    const onCreated = jest.fn();
+
+    const { rerender } = render(
+      <CreateTaskDialog open={true} onClose={onClose} onCreated={onCreated} />
+    );
+
+    // Wait for projects to load and auto-select
+    await waitFor(() => {
+      expect(screen.queryByText('Loading projects...')).not.toBeInTheDocument();
+    });
+
+    // Type a title and create the task
+    const titleInput = screen.getByRole('textbox');
+    setTitle(titleInput, 'First Task');
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => {
+      expect(onCreated).toHaveBeenCalled();
+    });
+
+    // Close the dialog
+    rerender(<CreateTaskDialog open={false} onClose={onClose} onCreated={onCreated} />);
+
+    // Reopen the dialog
+    rerender(<CreateTaskDialog open={true} onClose={onClose} onCreated={onCreated} />);
+
+    // Title should be empty
+    await waitFor(() => {
+      const newTitleInput = screen.getByRole('textbox');
+      expect(newTitleInput.textContent).toBe('');
+    });
+  });
 });

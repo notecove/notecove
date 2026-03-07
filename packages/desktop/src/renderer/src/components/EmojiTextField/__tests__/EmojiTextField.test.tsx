@@ -276,4 +276,20 @@ describe('EmojiTextField', () => {
     simulateTyping(input, 'hello', 5);
     expect(onChange).toHaveBeenCalledWith('hello');
   });
+
+  it('clears DOM content when value prop is reset to empty while focused', () => {
+    const onChange = jest.fn();
+    const { rerender } = render(<EmojiTextField value="My Task" onChange={onChange} autoFocus />);
+    const input = screen.getByRole('textbox');
+
+    // Verify initial content rendered and field is focused
+    expect(input.textContent).toBe('My Task');
+    expect(document.activeElement).toBe(input);
+
+    // Parent resets value to empty (simulating dialog reopen reset)
+    rerender(<EmojiTextField value="" onChange={onChange} autoFocus />);
+
+    // DOM should be cleared even though the field is focused
+    expect(input.textContent).toBe('');
+  });
 });

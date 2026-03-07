@@ -82,10 +82,12 @@ export function EmojiTextField({
     triggerStartRef.current = -1;
   }, []);
 
-  // Sync value prop → DOM content when not focused
+  // Sync value prop → DOM content when value differs from last emitted onChange.
+  // We intentionally skip the isFocusedRef guard here: lastSyncedValueRef is updated
+  // on every onChange emission, so user-typed changes already match and are skipped.
+  // This allows external resets (e.g., parent clearing the value) to apply even while focused.
   useEffect(() => {
     if (!containerRef.current) return;
-    if (isFocusedRef.current) return;
     if (value === lastSyncedValueRef.current) return;
 
     lastSyncedValueRef.current = value;
@@ -133,7 +135,9 @@ export function EmojiTextField({
             // Unicode emoji → replace with unicode char + space
             replaceTextRangeWithContent(textNode, start, offsetInNode, `${emoji.unicode} `, false);
           }
-          onChange(serializeContent(container));
+          const serialized = serializeContent(container);
+          lastSyncedValueRef.current = serialized;
+          onChange(serialized);
           closePopup();
           return;
         }
@@ -162,7 +166,9 @@ export function EmojiTextField({
       closePopup();
     }
 
-    onChange(serializeContent(container));
+    const serialized = serializeContent(container);
+    lastSyncedValueRef.current = serialized;
+    onChange(serialized);
   }, [onChange, closePopup]);
 
   const handleSelect = useCallback(
@@ -211,7 +217,9 @@ export function EmojiTextField({
         );
       }
 
-      onChange(serializeContent(container));
+      const serialized = serializeContent(container);
+      lastSyncedValueRef.current = serialized;
+      onChange(serialized);
       closePopup();
     },
     [onChange, closePopup]
