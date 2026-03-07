@@ -33,6 +33,17 @@ enum StorageLocation: String, CaseIterable {
         case .local: return "local"
         }
     }
+
+    /// A brief description of what a Storage Space is, shown before the user
+    /// makes a location choice so they understand what they're creating.
+    var conceptDescription: String {
+        switch self {
+        case .cloud:
+            return "A Storage Space is a folder where your notes live. Keeping it in iCloud Drive lets you sync and access your notes across all your devices."
+        case .local:
+            return "A Storage Space is a folder where your notes live. Keeping it on this device means your notes stay private and work without an internet connection."
+        }
+    }
 }
 
 /// Action type for onboarding

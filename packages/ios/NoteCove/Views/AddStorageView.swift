@@ -1,5 +1,15 @@
 import SwiftUI
 
+/// Steps in the Add Storage flow.
+/// Extracted as a top-level type so it can be referenced from tests.
+enum AddStorageStep {
+    case locationChoice
+    case actionChoice
+    case createNewHint
+    case processing
+    case complete
+}
+
 /// Sheet for adding additional storage directories after onboarding
 struct AddStorageView: View {
     @Environment(\.dismiss) private var dismiss
@@ -7,13 +17,6 @@ struct AddStorageView: View {
     @State private var currentStep: AddStorageStep = .locationChoice
     @State private var selectedLocation: StorageLocation = .cloud
     @State private var selectedAction: OnboardingAction = .createNew
-
-    enum AddStorageStep {
-        case locationChoice
-        case actionChoice
-        case processing
-        case complete
-    }
 
     var body: some View {
         NavigationStack {
@@ -23,6 +26,8 @@ struct AddStorageView: View {
                     locationChoiceView
                 case .actionChoice:
                     actionChoiceView
+                case .createNewHint:
+                    createNewHintView
                 case .processing:
                     processingView
                 case .complete:
@@ -74,6 +79,12 @@ struct AddStorageView: View {
                     .font(.title2)
                     .fontWeight(.semibold)
                     .multilineTextAlignment(.center)
+
+                Text("A Storage Space is a folder on disk where your notes live.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
             }
 
             VStack(spacing: 16) {
@@ -171,7 +182,12 @@ struct AddStorageView: View {
     private func actionButton(_ action: OnboardingAction) -> some View {
         Button(action: {
             selectedAction = action
-            pickerHandler.presentPicker(forAction: action, location: selectedLocation)
+            if action == .createNew {
+                // Show hint explaining how to create a folder in the Files picker
+                currentStep = .createNewHint
+            } else {
+                pickerHandler.presentPicker(forAction: action, location: selectedLocation)
+            }
         }) {
             HStack(spacing: 16) {
                 Image(systemName: action.icon)
@@ -201,6 +217,68 @@ struct AddStorageView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - Create New Hint View
+
+    /// Shown before the Files picker for "Create New" to explain that the user
+    /// needs to create a folder inside the picker, not just select one.
+    private var createNewHintView: some View {
+        VStack(spacing: 32) {
+            Spacer()
+
+            VStack(spacing: 16) {
+                Image(systemName: "folder.badge.plus")
+                    .font(.system(size: 50))
+                    .foregroundStyle(.blue)
+
+                Text("Create a New Folder")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                    .multilineTextAlignment(.center)
+
+                VStack(spacing: 12) {
+                    Text("In the next screen, navigate to where you want your notes stored, then tap")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+
+                    Label("New Folder", systemImage: "folder.badge.plus")
+                        .font(.body.bold())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color(.secondarySystemBackground))
+                        )
+
+                    Text("to create a folder for your Storage Space, then open it to select it.")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal, 40)
+            }
+
+            Button(action: {
+                pickerHandler.presentPicker(forAction: .createNew, location: selectedLocation)
+            }) {
+                Text("Open Files Picker")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+            }
+            .glassButton(prominent: true)
+            .padding(.horizontal, 40)
+
+            Spacer()
+
+            Button("Back") {
+                currentStep = .actionChoice
+            }
+            .foregroundStyle(.secondary)
+            .padding(.bottom, 32)
+        }
     }
 
     // MARK: - Processing View

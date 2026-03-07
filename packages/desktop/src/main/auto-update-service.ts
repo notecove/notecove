@@ -117,7 +117,9 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
     try {
       const channel = autoUpdater.channel ?? 'latest';
       const feedUrl = (autoUpdater as unknown as { getFeedURL?: () => string }).getFeedURL?.();
-      this.logger.info(`[AutoUpdate] Feed URL: ${feedUrl ?? '(not yet resolved)'}, channel: ${channel}`);
+      this.logger.info(
+        `[AutoUpdate] Feed URL: ${feedUrl ?? '(not yet resolved)'}, channel: ${channel}`
+      );
     } catch {
       // getFeedURL may not be available on all providers
     }
