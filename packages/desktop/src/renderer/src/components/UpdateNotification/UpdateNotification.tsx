@@ -39,6 +39,10 @@ export function UpdateNotification(): React.ReactElement | null {
       setDismissed(false);
     });
 
+    const unsubNotAvailable = api.onUpdateNotAvailable(() => {
+      setState('idle');
+    });
+
     const unsubAvailable = api.onUpdateAvailable((info: UpdateInfo) => {
       setUpdateVersion(info.version);
       if (info.manualDownloadRequired) {
@@ -66,6 +70,7 @@ export function UpdateNotification(): React.ReactElement | null {
 
     return () => {
       unsubChecking();
+      unsubNotAvailable();
       unsubAvailable();
       unsubProgress();
       unsubDownloaded();

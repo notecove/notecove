@@ -40,6 +40,15 @@ export const updateApi = {
     return () => ipcRenderer.removeListener('update:available', listener);
   },
 
+  /** Listen for no update available (clears checking state) */
+  onUpdateNotAvailable: (callback: (info: { version: string }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, info: { version: string }): void => {
+      callback(info);
+    };
+    ipcRenderer.on('update:not-available', listener);
+    return () => ipcRenderer.removeListener('update:not-available', listener);
+  },
+
   /** Listen for download progress */
   onDownloadProgress: (
     callback: (progress: {

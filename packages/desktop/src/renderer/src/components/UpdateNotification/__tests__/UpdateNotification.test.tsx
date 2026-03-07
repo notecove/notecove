@@ -28,6 +28,12 @@ const mockUpdateApi = {
       delete listeners['available'];
     };
   }),
+  onUpdateNotAvailable: jest.fn((cb: UpdateCallback) => {
+    listeners['notAvailable'] = cb;
+    return () => {
+      delete listeners['notAvailable'];
+    };
+  }),
   onDownloadProgress: jest.fn((cb: UpdateCallback) => {
     listeners['progress'] = cb;
     return () => {
@@ -75,6 +81,22 @@ describe('UpdateNotification', () => {
     });
 
     expect(screen.getByText(/checking for updates/i)).toBeInTheDocument();
+  });
+
+  it('should hide banner when no update is available', () => {
+    render(<UpdateNotification />);
+
+    act(() => {
+      listeners['checking']?.();
+    });
+
+    expect(screen.getByText(/checking for updates/i)).toBeInTheDocument();
+
+    act(() => {
+      listeners['notAvailable']?.({ version: '0.3.5' });
+    });
+
+    expect(screen.queryByText(/checking for updates/i)).not.toBeInTheDocument();
   });
 
   it('should show download progress during download', () => {
@@ -148,6 +170,7 @@ describe('UpdateNotification', () => {
 
     expect(mockUpdateApi.onChecking).toHaveBeenCalledTimes(1);
     expect(mockUpdateApi.onUpdateAvailable).toHaveBeenCalledTimes(1);
+    expect(mockUpdateApi.onUpdateNotAvailable).toHaveBeenCalledTimes(1);
     expect(mockUpdateApi.onDownloadProgress).toHaveBeenCalledTimes(1);
     expect(mockUpdateApi.onUpdateDownloaded).toHaveBeenCalledTimes(1);
     expect(mockUpdateApi.onUpdateError).toHaveBeenCalledTimes(1);
@@ -156,12 +179,14 @@ describe('UpdateNotification', () => {
   it('should clean up listeners on unmount', () => {
     const unsubChecking = jest.fn();
     const unsubAvailable = jest.fn();
+    const unsubNotAvailable = jest.fn();
     const unsubProgress = jest.fn();
     const unsubDownloaded = jest.fn();
     const unsubError = jest.fn();
 
     mockUpdateApi.onChecking.mockReturnValueOnce(unsubChecking);
     mockUpdateApi.onUpdateAvailable.mockReturnValueOnce(unsubAvailable);
+    mockUpdateApi.onUpdateNotAvailable.mockReturnValueOnce(unsubNotAvailable);
     mockUpdateApi.onDownloadProgress.mockReturnValueOnce(unsubProgress);
     mockUpdateApi.onUpdateDownloaded.mockReturnValueOnce(unsubDownloaded);
     mockUpdateApi.onUpdateError.mockReturnValueOnce(unsubError);
@@ -171,6 +196,7 @@ describe('UpdateNotification', () => {
 
     expect(unsubChecking).toHaveBeenCalled();
     expect(unsubAvailable).toHaveBeenCalled();
+    expect(unsubNotAvailable).toHaveBeenCalled();
     expect(unsubProgress).toHaveBeenCalled();
     expect(unsubDownloaded).toHaveBeenCalled();
     expect(unsubError).toHaveBeenCalled();

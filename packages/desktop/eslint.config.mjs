@@ -108,8 +108,9 @@ export default tseslint.config(
   },
   {
     // ESLint's TypeScript parser struggles with types re-exported from .d.ts files
-    // TypeScript's own type checker handles these correctly (typecheck passes)
-    files: ['src/renderer/**/*.ts', 'src/renderer/**/*.tsx'],
+    // and some external packages (e.g. electron-updater). TypeScript's own type
+    // checker handles these correctly (typecheck passes).
+    files: ['src/renderer/**/*.ts', 'src/renderer/**/*.tsx', 'src/main/**/*.ts', 'src/preload/**/*.ts'],
     rules: {
       '@typescript-eslint/no-unsafe-return': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',

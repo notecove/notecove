@@ -44,6 +44,10 @@ export function registerUpdateHandlers(
     broadcastToAll('update:available', info);
   };
 
+  const onUpdateNotAvailable = (info: UpdateInfo): void => {
+    broadcastToAll('update:not-available', info);
+  };
+
   const onDownloadProgress = (progress: UpdateDownloadProgress): void => {
     broadcastToAll('update:download-progress', progress);
   };
@@ -58,6 +62,7 @@ export function registerUpdateHandlers(
 
   autoUpdateService.on('checking', onChecking);
   autoUpdateService.on('update-available', onUpdateAvailable);
+  autoUpdateService.on('update-not-available', onUpdateNotAvailable);
   autoUpdateService.on('download-progress', onDownloadProgress);
   autoUpdateService.on('update-downloaded', onUpdateDownloaded);
   autoUpdateService.on('update-error', onUpdateError);
@@ -65,6 +70,7 @@ export function registerUpdateHandlers(
   cleanupListeners = () => {
     autoUpdateService.off('checking', onChecking);
     autoUpdateService.off('update-available', onUpdateAvailable);
+    autoUpdateService.off('update-not-available', onUpdateNotAvailable);
     autoUpdateService.off('download-progress', onDownloadProgress);
     autoUpdateService.off('update-downloaded', onUpdateDownloaded);
     autoUpdateService.off('update-error', onUpdateError);

@@ -548,6 +548,7 @@ export const browserApiStub: typeof window.electronAPI = {
     installUpdate: notImplemented('update.installUpdate'),
     onChecking: stubEventSubscription,
     onUpdateAvailable: stubEventSubscription,
+    onUpdateNotAvailable: stubEventSubscription,
     onDownloadProgress: stubEventSubscription,
     onUpdateDownloaded: stubEventSubscription,
     onUpdateError: stubEventSubscription,

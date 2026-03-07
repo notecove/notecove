@@ -1384,6 +1384,7 @@ export const webClient: typeof window.electronAPI = {
     installUpdate: browserNotAvailable('update.installUpdate'),
     onChecking: noopSubscription,
     onUpdateAvailable: noopSubscription,
+    onUpdateNotAvailable: noopSubscription,
     onDownloadProgress: noopSubscription,
     onUpdateDownloaded: noopSubscription,
     onUpdateError: noopSubscription,

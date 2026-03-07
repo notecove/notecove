@@ -1296,6 +1296,7 @@ declare global {
             manualDownloadRequired?: boolean;
           }) => void
         ) => () => void;
+        onUpdateNotAvailable: (cb: (info: { version: string }) => void) => () => void;
         onDownloadProgress: (
           cb: (progress: {
             percent: number;
