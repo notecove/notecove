@@ -28,6 +28,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import FolderIcon from '@mui/icons-material/Folder';
 import DescriptionIcon from '@mui/icons-material/Description';
+import { FolderPickerList, type FolderData } from '../FolderPickerDialog/FolderPickerList';
 
 interface ImportDialogProps {
   open: boolean;
@@ -59,12 +60,8 @@ interface ImportProgress {
   errors: { type: string; item: string; message: string }[];
 }
 
-interface Folder {
-  id: string;
-  name: string;
-  parentId: string | null;
-  sdId: string;
-}
+// FolderData is imported from FolderPickerList — using it directly
+type Folder = FolderData;
 
 interface StorageDirectory {
   id: string;
@@ -343,17 +340,6 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
     onClose();
   };
 
-  // Get folder display name with path
-  const getFolderPath = (folder: Folder): string => {
-    const buildPath = (f: Folder): string => {
-      if (!f.parentId) return f.name;
-      const parent = folders.find((p) => p.id === f.parentId);
-      if (!parent) return f.name;
-      return `${buildPath(parent)} / ${f.name}`;
-    };
-    return buildPath(folder);
-  };
-
   // Render select step
   const renderSelectStep = () => (
     <>
@@ -446,26 +432,30 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
           </Select>
         </FormControl>
 
-        {/* Target folder */}
-        <FormControl fullWidth sx={{ mb: 3 }}>
-          <InputLabel>Import into folder</InputLabel>
-          <Select
-            value={selectedFolderId}
-            label="Import into folder"
-            onChange={(e) => {
-              setSelectedFolderId(e.target.value);
+        {/* Target folder — tree picker */}
+        <Box sx={{ mb: 3 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+            Import into folder
+          </Typography>
+          <Box
+            sx={{
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: 1,
+              overflow: 'hidden',
             }}
           >
-            <MenuItem value="">
-              <em>Root (All Notes)</em>
-            </MenuItem>
-            {folders.map((folder) => (
-              <MenuItem key={folder.id} value={folder.id}>
-                {getFolderPath(folder)}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+            <FolderPickerList
+              folders={[{ sdId: selectedSdId, sdName: '', folders }]}
+              selectedSdId={selectedSdId}
+              selectedFolderId={selectedFolderId === '' ? null : selectedFolderId}
+              onSelect={(_sdId, folderId) => {
+                setSelectedFolderId(folderId ?? '');
+              }}
+              maxHeight={240}
+            />
+          </Box>
+        </Box>
 
         {/* Options */}
         {scanResult?.isDirectory && (

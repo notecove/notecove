@@ -7,12 +7,7 @@
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Box, Typography, List, Button } from '@mui/material';
-import {
-  DeleteNoteDialog,
-  DeleteTaskDialog,
-  PermanentDeleteDialog,
-  TaskMoveDialog,
-} from './NotesListPanelDialogs';
+import { DeleteNoteDialog, DeleteTaskDialog, PermanentDeleteDialog } from './NotesListPanelDialogs';
 import { NoteContextMenu, TaskContextMenu } from './NotesListPanelContextMenus';
 import { DraggableNoteItem } from './DraggableNoteItem';
 import { getFolderPathForNote } from '@notecove/shared';
@@ -34,7 +29,6 @@ import { MoveToProjectDialog } from '../TaskDetailPanel/MoveToProjectDialog';
 import type { TaskCache } from '../../types/electron';
 import {
   type Note,
-  buildFolderPath,
   truncatePreview,
   formatDate,
   isAllNotesFolder,
@@ -606,12 +600,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     taskMoveDialogOpen,
     taskToMove,
     availableFolders,
-    selectedDestinationSdId,
-    selectedDestinationFolder,
     handleMoveTaskFromMenu,
-    handleConfirmTaskMove,
+    handleConfirmTaskMoveWithFolder,
     handleCancelTaskMove,
-    handleMoveSelectionChange,
     taskMoveToProjectDialogOpen,
     taskToMoveToProject,
     handleMoveTaskToProjectFromMenu,
@@ -1408,19 +1399,25 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         preSelectedFolderId={duplicatePreSelectedFolderId}
       />
 
-      {/* Task Move to Folder Dialog */}
-      <TaskMoveDialog
-        open={taskMoveDialogOpen}
-        availableFolders={availableFolders}
-        task={tasks.find((t) => t.id === taskToMove)}
-        taskCount={selectedTaskIds.size}
-        selectedSdId={selectedDestinationSdId}
-        selectedFolderId={selectedDestinationFolder}
-        onSelectionChange={handleMoveSelectionChange}
-        onCancel={handleCancelTaskMove}
-        onConfirm={() => void handleConfirmTaskMove()}
-        buildFolderPath={buildFolderPath}
-      />
+      {/* Task Move to Folder Dialog — uses FolderPickerDialog tree widget */}
+      {(() => {
+        const taskToMoveObj = tasks.find((t) => t.id === taskToMove);
+        // Only show folders from the task's SD (no cross-SD moves for tasks)
+        const taskSdFolders = availableFolders.filter((sd) => sd.sdId === taskToMoveObj?.sdId);
+        const taskCount = selectedTaskIds.size;
+        return (
+          <FolderPickerDialog
+            open={taskMoveDialogOpen}
+            title={taskCount > 0 ? `Move ${taskCount} Tasks to Folder` : 'Move Task to Folder'}
+            confirmLabel="Move"
+            folders={taskSdFolders}
+            preSelectedSdId={taskToMoveObj?.sdId}
+            preSelectedFolderId={taskToMoveObj?.folderId ?? null}
+            onClose={handleCancelTaskMove}
+            onConfirm={(sdId, folderId) => void handleConfirmTaskMoveWithFolder(sdId, folderId)}
+          />
+        );
+      })()}
 
       {/* Move to Project Dialog */}
       {taskMoveToProjectDialogOpen &&

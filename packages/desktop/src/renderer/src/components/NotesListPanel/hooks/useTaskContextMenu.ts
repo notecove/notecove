@@ -13,6 +13,9 @@ interface SimpleFolderGroup {
     id: string;
     name: string;
     parentId: string | null;
+    sdId: string;
+    order: number;
+    deleted: boolean;
   }[];
 }
 
@@ -217,6 +220,39 @@ export function useTaskContextMenu({
     setError,
   ]);
 
+  // Handle confirm task move with direct selection (used by FolderPickerDialog.onConfirm)
+  const handleConfirmTaskMoveWithFolder = useCallback(
+    async (destSdId: string, destFolderId: string | null) => {
+      if (!taskToMove) return;
+
+      try {
+        const tasksToMove = selectedTaskIds.size > 0 ? Array.from(selectedTaskIds) : [taskToMove];
+
+        // Check cross-SD constraint for all tasks
+        for (const id of tasksToMove) {
+          const task = tasks.find((t) => t.id === id);
+          if (task && task.sdId !== destSdId) {
+            setError('Cannot move tasks across storage directories');
+            return;
+          }
+        }
+
+        await Promise.all(tasksToMove.map((id) => window.electronAPI.task.move(id, destFolderId)));
+
+        setTaskMoveDialogOpen(false);
+        setTaskToMove(null);
+        setSelectedDestinationFolder(null);
+        setSelectedDestinationSdId(null);
+
+        setSelectedTaskIds(new Set());
+      } catch (err) {
+        console.error('[useTaskContextMenu] Failed to move task(s):', err);
+        setError(err instanceof Error ? err.message : 'Failed to move task(s)');
+      }
+    },
+    [taskToMove, tasks, selectedTaskIds, setSelectedTaskIds, setError]
+  );
+
   // Handle cancel task move
   const handleCancelTaskMove = useCallback(() => {
     setTaskMoveDialogOpen(false);
@@ -261,6 +297,7 @@ export function useTaskContextMenu({
     selectedDestinationFolder,
     handleMoveTaskFromMenu,
     handleConfirmTaskMove,
+    handleConfirmTaskMoveWithFolder,
     handleCancelTaskMove,
     handleMoveSelectionChange,
   };

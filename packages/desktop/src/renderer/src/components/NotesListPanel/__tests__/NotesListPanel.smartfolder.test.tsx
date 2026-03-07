@@ -21,7 +21,6 @@ jest.mock('../NotesListPanelDialogs', () => ({
   DeleteNoteDialog: () => null,
   DeleteTaskDialog: () => null,
   PermanentDeleteDialog: () => null,
-  TaskMoveDialog: () => null,
 }));
 jest.mock('../NotesListPanelContextMenus', () => ({
   NoteContextMenu: () => null,
