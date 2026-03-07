@@ -13,7 +13,13 @@
     "output": "release/${version}"
   },
   "files": [
-    "dist-electron/**/*",
+    // Use object form for dist-electron so electron-builder doesn't respect
+    // the root .gitignore (which excludes packages/desktop/dist-electron/).
+    {
+      "from": "dist-electron",
+      "to": "dist-electron",
+      "filter": ["**/*"]
+    },
     "package.json",
     "node_modules/**/*"
   ],
