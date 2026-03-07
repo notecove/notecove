@@ -6,7 +6,7 @@
   "buildDependenciesFromSource": false,
   "publish": {
     "provider": "generic",
-    "url": "https://notecove.com/updates/"
+    "url": "https://notecove.io/updates/"
   },
   "directories": {
     "buildResources": "build",

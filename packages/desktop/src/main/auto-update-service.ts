@@ -52,8 +52,13 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
     autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;
 
-    // Suppress electron-updater's own logging (we handle it)
-    autoUpdater.logger = null;
+    // Wire electron-updater's logger to ours so we can see URLs and debug info
+    autoUpdater.logger = {
+      info: (msg: unknown) => this.logger.info(`[electron-updater] ${String(msg)}`),
+      warn: (msg: unknown) => this.logger.warn(`[electron-updater] ${String(msg)}`),
+      error: (msg: unknown) => this.logger.error(`[electron-updater] ${String(msg)}`),
+      debug: (msg: unknown) => this.logger.debug?.(`[electron-updater] ${String(msg)}`),
+    };
 
     // On Linux, disable auto-download if not running from AppImage
     // (DEB/RPM users can't auto-update — they need to download manually)
@@ -107,6 +112,15 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
         this.logger.info(`[AutoUpdate] Automatic check failed (silent): ${error.message}`);
       }
     };
+
+    // Log the resolved update feed URL for diagnostics
+    try {
+      const channel = autoUpdater.channel ?? 'latest';
+      const feedUrl = (autoUpdater as unknown as { getFeedURL?: () => string }).getFeedURL?.();
+      this.logger.info(`[AutoUpdate] Feed URL: ${feedUrl ?? '(not yet resolved)'}, channel: ${channel}`);
+    } catch {
+      // getFeedURL may not be available on all providers
+    }
 
     // Register listeners on autoUpdater
     autoUpdater.on('update-available', this.boundOnUpdateAvailable);
