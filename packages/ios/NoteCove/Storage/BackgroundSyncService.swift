@@ -31,12 +31,20 @@ enum SyncState: Equatable {
 struct SyncProgress: Equatable {
     var totalNotes: Int
     var syncedNotes: Int
+    var totalTasks: Int
+    var syncedTasks: Int
     var pendingDownloads: Int
     var isDownloadingFromCloud: Bool
 
+    /// Combined total of notes and tasks
+    var totalItems: Int { totalNotes + totalTasks }
+
+    /// Combined synced count of notes and tasks
+    var syncedItems: Int { syncedNotes + syncedTasks }
+
     var fractionComplete: Double {
-        guard totalNotes > 0 else { return 0 }
-        return Double(syncedNotes) / Double(totalNotes)
+        guard totalItems > 0 else { return 0 }
+        return Double(syncedItems) / Double(totalItems)
     }
 }
 
@@ -174,18 +182,25 @@ final class BackgroundSyncService: ObservableObject {
             NSLog("⚠️ [BackgroundSyncService] Error syncing smart folders: %@", error.localizedDescription)
         }
 
-        // Get list of all note IDs
+        // Get list of all note IDs and task IDs upfront so the progress bar
+        // shows the combined total from the start (Option B: combined count)
         let noteIds = try listNoteIds(in: sdURL)
         let totalNotes = noteIds.count
         NSLog("📝 [BackgroundSyncService] Found %d notes to sync", totalNotes)
 
+        let taskIds = try crdtManager.listTaskIds()
+        let totalTasks = taskIds.count
+        NSLog("📝 [BackgroundSyncService] Found %d tasks to sync", totalTasks)
+
         var syncedCount = 0
         var pendingDownloadCount = 0
 
-        // Update state
+        // Update state with combined total so the progress bar shows notes+tasks
         syncState = .syncing(progress: SyncProgress(
             totalNotes: totalNotes,
             syncedNotes: 0,
+            totalTasks: totalTasks,
+            syncedTasks: 0,
             pendingDownloads: 0,
             isDownloadingFromCloud: false
         ))
@@ -216,6 +231,8 @@ final class BackgroundSyncService: ObservableObject {
             syncState = .syncing(progress: SyncProgress(
                 totalNotes: totalNotes,
                 syncedNotes: processedCount,
+                totalTasks: totalTasks,
+                syncedTasks: 0,
                 pendingDownloads: pendingDownloadCount,
                 isDownloadingFromCloud: pendingDownloadCount > 0
             ))
@@ -226,9 +243,14 @@ final class BackgroundSyncService: ObservableObject {
         let noteAvgMs = totalNotes > 0 ? notesMs / Double(totalNotes) : 0
         #endif
 
-        // Sync task metadata for all tasks (notes with isTask=true)
+        // Sync task metadata for all tasks (notes with isTask=true), tracking progress
         do {
-            let taskCount = try await syncTaskMetadata(sdId: sdId)
+            let taskCount = try await syncTaskMetadata(
+                sdId: sdId,
+                preloadedTaskIds: taskIds,
+                totalNotes: totalNotes,
+                pendingDownloadCount: pendingDownloadCount
+            )
             NSLog("✅ [BackgroundSyncService] Synced metadata for %d tasks", taskCount)
         } catch {
             NSLog("⚠️ [BackgroundSyncService] Error syncing task metadata: %@", error.localizedDescription)
@@ -1676,11 +1698,20 @@ final class BackgroundSyncService: ObservableObject {
         return noteIds
     }
 
-    /// Sync task metadata from task CRDT files to the tasks table
-    /// This scans the tasks directory and populates the tasks table
-    /// - Parameter sdId: The storage directory ID
+    /// Sync task metadata from task CRDT files to the tasks table.
+    /// Updates syncState progress so the UI shows combined notes+tasks progress.
+    /// - Parameters:
+    ///   - sdId: The storage directory ID
+    ///   - preloadedTaskIds: Task IDs already loaded by fullSync (avoids duplicate listTaskIds call)
+    ///   - totalNotes: Total notes already synced (for combined progress denominator)
+    ///   - pendingDownloadCount: Current pending download count (preserved in progress)
     /// - Returns: Number of tasks synced
-    private func syncTaskMetadata(sdId: String) async throws -> Int {
+    private func syncTaskMetadata(
+        sdId: String,
+        preloadedTaskIds: [String]? = nil,
+        totalNotes: Int = 0,
+        pendingDownloadCount: Int = 0
+    ) async throws -> Int {
         NSLog("🔄 [BackgroundSyncService] Syncing task metadata for SD: \(sdId)")
 
         // First, load all projects to get their slug prefixes
@@ -1691,9 +1722,10 @@ final class BackgroundSyncService: ObservableObject {
         }
         NSLog("📦 [BackgroundSyncService] Loaded \(projectSlugPrefixes.count) projects for slug computation")
 
-        // Get all task IDs from the tasks directory
-        let taskIds = try crdtManager.listTaskIds()
-        NSLog("📝 [BackgroundSyncService] Found \(taskIds.count) tasks in storage directory")
+        // Use pre-loaded task IDs when called from fullSync, otherwise load them now
+        let taskIds = try preloadedTaskIds ?? crdtManager.listTaskIds()
+        let totalTasks = taskIds.count
+        NSLog("📝 [BackgroundSyncService] Found \(totalTasks) tasks in storage directory")
 
         var syncedCount = 0
 
@@ -1739,8 +1771,21 @@ final class BackgroundSyncService: ObservableObject {
                 try dbManager.syncTaskRelationships(taskId: taskId, blockerIds: result.blockerIds, discoveredFromIds: result.discoveredFromIds)
 
                 syncedCount += 1
+
+                // Update combined progress so tasks appear in the progress bar
+                if preloadedTaskIds != nil {
+                    syncState = .syncing(progress: SyncProgress(
+                        totalNotes: totalNotes,
+                        syncedNotes: totalNotes, // notes phase complete
+                        totalTasks: totalTasks,
+                        syncedTasks: syncedCount,
+                        pendingDownloads: pendingDownloadCount,
+                        isDownloadingFromCloud: pendingDownloadCount > 0
+                    ))
+                }
+
                 if syncedCount % 10 == 0 {
-                    NSLog("📝 [BackgroundSyncService] Synced \(syncedCount)/\(taskIds.count) tasks...")
+                    NSLog("📝 [BackgroundSyncService] Synced \(syncedCount)/\(totalTasks) tasks...")
                 }
             } catch {
                 NSLog("⚠️ [BackgroundSyncService] Failed to sync task \(taskId): \(error)")

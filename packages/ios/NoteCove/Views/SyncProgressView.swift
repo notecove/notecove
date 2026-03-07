@@ -7,7 +7,7 @@ struct SyncProgressView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            Text("Syncing your notes...")
+            Text("Syncing your notes and tasks...")
                 .font(.title2)
                 .fontWeight(.semibold)
 
@@ -41,7 +41,7 @@ struct SyncProgressView: View {
                     .progressViewStyle(.linear)
                     .frame(width: 250)
 
-                Text("\(progress.syncedNotes)/\(progress.totalNotes)")
+                Text("\(progress.syncedItems)/\(progress.totalItems)")
                     .font(.headline)
                     .monospacedDigit()
             }
