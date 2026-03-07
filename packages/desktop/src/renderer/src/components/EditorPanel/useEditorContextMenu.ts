@@ -9,6 +9,7 @@ import { useState, useCallback } from 'react';
 import type { Editor } from '@tiptap/react';
 import { DOMSerializer } from '@tiptap/pm/model';
 import { sanitizeClipboardHtml } from '../../utils/clipboard-sanitizer';
+import { isUrl } from './utils/pasteUrlOverSelection';
 
 /**
  * Context menu state - includes position and selection bounds
@@ -182,6 +183,23 @@ export function useEditorContextMenu(editor: Editor | null): UseEditorContextMen
     const { from, to } = contextMenu;
 
     try {
+      // If text is selected and clipboard contains a URL, create a link
+      if (from !== to) {
+        const plainText = await navigator.clipboard.readText();
+        if (plainText && isUrl(plainText)) {
+          const url = plainText.trim();
+          editor
+            .chain()
+            .focus()
+            .setTextSelection({ from, to })
+            .setMark('link', { href: url, displayMode: 'link' })
+            .run();
+          console.log('[useEditorContextMenu] Paste URL as link over selection');
+          handleClose();
+          return;
+        }
+      }
+
       const items = await navigator.clipboard.read();
       let pasted = false;
 
@@ -229,6 +247,21 @@ export function useEditorContextMenu(editor: Editor | null): UseEditorContextMen
 
     try {
       const text = await navigator.clipboard.readText();
+
+      // If text is selected and clipboard contains a URL, create a link
+      if (from !== to && text && isUrl(text)) {
+        const url = text.trim();
+        editor
+          .chain()
+          .focus()
+          .setTextSelection({ from, to })
+          .setMark('link', { href: url, displayMode: 'link' })
+          .run();
+        console.log('[useEditorContextMenu] Paste URL as link over selection');
+        handleClose();
+        return;
+      }
+
       // Focus editor, set position (delete selection if any), and insert
       if (from !== to) {
         editor.chain().focus().setTextSelection({ from, to }).deleteSelection().run();

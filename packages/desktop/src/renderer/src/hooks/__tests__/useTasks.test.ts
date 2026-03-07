@@ -27,6 +27,9 @@ const mockOnDeleted = jest.fn().mockImplementation(() => {
 const mockOnPinned = jest.fn().mockImplementation(() => {
   return () => {};
 });
+const mockOnPermanentDeleted = jest.fn().mockImplementation(() => {
+  return () => {};
+});
 
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
@@ -37,6 +40,7 @@ Object.defineProperty(window, 'electronAPI', {
       onUpdated: mockOnUpdated,
       onDeleted: mockOnDeleted,
       onPinned: mockOnPinned,
+      onPermanentDeleted: mockOnPermanentDeleted,
     },
   },
 });

@@ -54,6 +54,7 @@ import {
 import { useScrollToCommentMark } from './useScrollToCommentMark';
 import { useTaskLinkPreview } from './useTaskLinkPreview';
 import { detectLinkContext, countLinksInParagraph } from './utils/linkContext';
+import { applyLinkToSelectionFromView } from './utils/pasteUrlOverSelection';
 import { ImageLightbox } from './ImageLightbox';
 import { PDFViewerWrapper, openPDFViewer } from './PDFViewerWrapper';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
@@ -417,6 +418,16 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       handlePaste: (view, event, _slice) => {
         const clipboardData = event.clipboardData;
         if (!clipboardData) return false;
+
+        // When text is selected and a URL is pasted, turn the selected text
+        // into a link instead of replacing it with a chip/unfurl
+        if (!view.state.selection.empty) {
+          const pastedText = clipboardData.getData('text/plain');
+          if (pastedText && applyLinkToSelectionFromView(view, pastedText)) {
+            event.preventDefault();
+            return true;
+          }
+        }
 
         // TODO: Add markdown table paste handling in Phase 7 (Copy/Paste)
         // For now, markdown tables can be created via the toolbar button

@@ -102,15 +102,14 @@ describe('useFolderDragDrop', () => {
         makeNode('recently-deleted', 0, 'Recently Deleted', { isSpecial: true }),
       ];
 
-      const dropOptions: DropOptions = {
+      const dropOptions = {
         dragSourceId: 'folder-1',
         dropTargetId: 0,
         dragSource: newTree[2]!,
-        dropTarget: undefined,
         destinationIndex: 2,
         relativeIndex: 2,
         monitor: {} as DropOptions['monitor'],
-      };
+      } as DropOptions;
 
       await act(async () => {
         await result.current.handleDrop(newTree, dropOptions);
@@ -137,15 +136,14 @@ describe('useFolderDragDrop', () => {
         makeNode('recently-deleted', 0, 'Recently Deleted', { isSpecial: true }),
       ];
 
-      const dropOptions: DropOptions = {
+      const dropOptions = {
         dragSourceId: 'folder-1',
         dropTargetId: 0,
         dragSource: newTree[2]!,
-        dropTarget: undefined,
         destinationIndex: 2,
         relativeIndex: 2,
         monitor: {} as DropOptions['monitor'],
-      };
+      } as DropOptions;
 
       await act(async () => {
         await result.current.handleDrop(newTree, dropOptions);
@@ -171,15 +169,14 @@ describe('useFolderDragDrop', () => {
         makeNode('recently-deleted', 0, 'Recently Deleted', { isSpecial: true }),
       ];
 
-      const dropOptions: DropOptions = {
+      const dropOptions = {
         dragSourceId: 'folder-2',
         dropTargetId: 'folder-1',
         dragSource: newTree[2]!,
         dropTarget: newTree[1]!,
         destinationIndex: 0,
-        relativeIndex: undefined,
         monitor: {} as DropOptions['monitor'],
-      };
+      } as DropOptions;
 
       await act(async () => {
         await result.current.handleDrop(newTree, dropOptions);
