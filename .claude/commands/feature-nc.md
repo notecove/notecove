@@ -17,7 +17,7 @@
    - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
    - The note title will be derived from the first line of content, so start the content with `# Prompt`
 5. **Create the top-level feature task:**
-   - Run `notecove task create "{Short feature description}" --json --project CLAU`
+   - Run `notecove task create "{Short feature description}" --folder {slugFolderId} --json --project CLAU`
    - Parse the JSON output to get `id` (the internal task ID) and `slug.full` (e.g., `CLAU-42`)
    - Save both the task ID and slug — this is the **parent task** for all plan steps
 
@@ -150,7 +150,7 @@ Top-level feature task (already created in Setup)
 
 For each task:
 
-1. Create it with `notecove task create "{title}" --parent {parentSlug} --json --project CLAU`
+1. Create it with `notecove task create "{title}" --folder {slugFolderId} --parent {parentSlug} --json --project CLAU`
 2. Parse the JSON output to extract `id` and `slug.full`
 3. Save these for use in the Plan note
 
@@ -367,7 +367,7 @@ When updating website documentation, remember that features are **platform-speci
 
 **Task operations:**
 
-- `notecove task create "{title}" --parent {parentSlug} --json --project CLAU` — create task
+- `notecove task create "{title}" --folder {slugFolderId} --parent {parentSlug} --json --project CLAU` — create task
 - `notecove task change {slug} --state {Todo|Doing|Done|Deferred} --project CLAU` — update state
 - `notecove task change {slug} --state {state} --json --project CLAU` — update state with JSON output
 - `notecove task show {slug} --project CLAU` — view task details
