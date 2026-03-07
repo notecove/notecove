@@ -201,6 +201,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
 
   // Refs to track current values for event handlers (avoids stale closure issues)
   const selectedNoteIdRef = useRef(selectedNoteId);
+  const selectedTaskIdRef = useRef(selectedTaskId);
   const selectedFolderIdRef = useRef(selectedFolderId);
   const activeSdIdRef = useRef(activeSdId);
   const minimalModeRef = useRef(minimalMode);
@@ -209,6 +210,10 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   useEffect(() => {
     selectedNoteIdRef.current = selectedNoteId;
   }, [selectedNoteId]);
+
+  useEffect(() => {
+    selectedTaskIdRef.current = selectedTaskId;
+  }, [selectedTaskId]);
 
   useEffect(() => {
     selectedFolderIdRef.current = selectedFolderId;
@@ -254,6 +259,20 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
             }
             console.log('[App] Clearing selectedNoteId - note no longer exists');
             setSelectedNoteId(null);
+          }
+        }
+
+        // Check if currently selected task belongs to deleted SD
+        if (selectedTaskIdRef.current) {
+          try {
+            const task = await window.electronAPI.task.get(selectedTaskIdRef.current);
+            if (!task || task.sdId === deletedSdId) {
+              console.log('[App] Clearing selectedTaskId - task belongs to deleted SD');
+              setSelectedTaskId(null);
+            }
+          } catch {
+            console.log('[App] Clearing selectedTaskId - task no longer exists');
+            setSelectedTaskId(null);
           }
         }
 

@@ -297,10 +297,75 @@ describe('SD Handlers', () => {
 
       await invokeHandler('sd:delete', mockEvent, 'test-sd');
 
-      expect(onStorageDirDeleted).toHaveBeenCalledWith('test-sd');
+      // Callback now receives (sdId, projects) — projects is the pre-fetched list
+      expect(onStorageDirDeleted).toHaveBeenCalledWith('test-sd', expect.any(Array));
       expect(mocks.database.deleteStorageDir).toHaveBeenCalledWith('test-sd');
       // Verify callback is called BEFORE database delete
       expect(callOrder).toEqual(['onStorageDirDeleted', 'deleteStorageDir']);
+
+      handlersWithCallback.destroy();
+      clearHandlerRegistry();
+    });
+
+    it('should broadcast project:deleted for each project in the SD when SD is deleted', async () => {
+      const mockEvent = {} as any;
+      const mockSend = jest.fn();
+      const mockWindow = {
+        isDestroyed: jest.fn().mockReturnValue(false),
+        webContents: { send: mockSend },
+      };
+      const { BrowserWindow } = await import('electron');
+      (BrowserWindow.getAllWindows as jest.Mock).mockReturnValue([mockWindow]);
+
+      const projects = [
+        { id: 'proj-1', name: 'Project One' },
+        { id: 'proj-2', name: 'Project Two' },
+      ];
+      mocks.database.getProjectRepository.mockReturnValue({
+        getProject: jest.fn().mockResolvedValue({ id: 'test-project-id', sdId: 'test-sd-id' }),
+        listProjects: jest.fn().mockResolvedValue(projects),
+        getStates: jest.fn().mockResolvedValue([]),
+        getTypes: jest.fn().mockResolvedValue([]),
+        syncStatesFromCrdt: jest.fn().mockResolvedValue(undefined),
+        syncTypesFromCrdt: jest.fn().mockResolvedValue(undefined),
+      });
+
+      await invokeHandler('sd:delete', mockEvent, 'test-sd');
+
+      expect(mockSend).toHaveBeenCalledWith('project:deleted', {
+        projectId: 'proj-1',
+        sdId: 'test-sd',
+      });
+      expect(mockSend).toHaveBeenCalledWith('project:deleted', {
+        projectId: 'proj-2',
+        sdId: 'test-sd',
+      });
+    });
+
+    it('should pass pre-fetched projects to onStorageDirDeleted callback', async () => {
+      const mockEvent = {} as any;
+      const projects = [{ id: 'proj-1', name: 'My Project' }];
+      mocks.database.getProjectRepository.mockReturnValue({
+        getProject: jest.fn().mockResolvedValue({ id: 'test-project-id', sdId: 'test-sd-id' }),
+        listProjects: jest.fn().mockResolvedValue(projects),
+        getStates: jest.fn().mockResolvedValue([]),
+        getTypes: jest.fn().mockResolvedValue([]),
+        syncStatesFromCrdt: jest.fn().mockResolvedValue(undefined),
+        syncTypesFromCrdt: jest.fn().mockResolvedValue(undefined),
+      });
+
+      handlers.destroy();
+      clearHandlerRegistry();
+
+      const onStorageDirDeleted = jest.fn().mockResolvedValue(undefined);
+      const realMocks = castMocksToReal(mocks);
+      const handlersWithCallback = new IPCHandlers(
+        buildHandlerDeps(realMocks, { onStorageDirDeleted })
+      );
+
+      await invokeHandler('sd:delete', mockEvent, 'test-sd');
+
+      expect(onStorageDirDeleted).toHaveBeenCalledWith('test-sd', projects);
 
       handlersWithCallback.destroy();
       clearHandlerRegistry();

@@ -7,7 +7,7 @@
 import { test, expect, _electron as electron } from '@playwright/test';
 import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync, rmSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
 
 let electronApp: ElectronApplication;
@@ -708,6 +708,55 @@ test.describe('Project Window Persistence', () => {
     // Verify the slug is reusable by creating a new project with the same slug
     const newProject = await createProject(sdId, 'Reused Slug Project', 'PURG');
     expect(newProject.slugPrefix).toBe('PURG');
+  });
+
+  test('should close project window when its SD is removed', async () => {
+    // Create a second SD at a temp directory
+    const secondSdPath = mkdtempSync(join(tmpdir(), 'notecove-e2e-second-sd-'));
+    mkdirSync(secondSdPath, { recursive: true });
+
+    const secondSdId = await page.evaluate(async (sdPath: string) => {
+      return (
+        window as unknown as {
+          electronAPI: { sd: { create: (n: string, p: string) => Promise<string> } };
+        }
+      ).electronAPI.sd.create('Second SD', sdPath);
+    }, secondSdPath);
+
+    // Wait for SD initialization
+    await page.waitForTimeout(2000);
+
+    // Create a project in the second SD
+    const project = await createProject(secondSdId, 'SD Removal Test Project', 'SDRM');
+
+    // Open a project window for it
+    await openProjectWindow(project.id);
+    await page.waitForTimeout(1000);
+
+    // Verify project window is open (main + project)
+    let windows = electronApp.windows();
+    expect(windows.length).toBe(2);
+
+    // Remove (delete) the second SD
+    await page.evaluate(async (sdId: string) => {
+      await (
+        window as unknown as { electronAPI: { sd: { delete: (id: string) => Promise<void> } } }
+      ).electronAPI.sd.delete(sdId);
+    }, secondSdId);
+
+    // Wait for window close to propagate
+    await page.waitForTimeout(2000);
+
+    // Verify the project window was closed
+    windows = electronApp.windows();
+    expect(windows.length).toBe(1);
+
+    // Cleanup second SD directory
+    try {
+      rmSync(secondSdPath, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
   });
 
   test('should close project window when project is archived', async () => {

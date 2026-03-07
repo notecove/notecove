@@ -947,13 +947,16 @@ void app.whenReady().then(async () => {
       createWindowFn: createWindow,
       onStorageDirCreated: handleNewStorageDir,
       // onStorageDirDeleted callback - clean up watchers, sync state, and cached data
-      onStorageDirDeleted: async (sdId: string): Promise<void> => {
+      // projects is the pre-fetched list from handleDeleteStorageDir (avoids double query)
+      onStorageDirDeleted: async (
+        sdId: string,
+        projects: { id: string; name: string }[]
+      ): Promise<void> => {
         console.log(`[SD Delete] Cleaning up SD: ${sdId}`);
 
         // Close any open project windows for projects in this SD
-        if (projectWindowManager && database) {
+        if (projectWindowManager) {
           try {
-            const projects = await database.getProjectRepository().listProjects(sdId);
             projectWindowManager.closeProjectWindowsForSD(sdId, projects);
           } catch (error) {
             console.error(`[SD Delete] Failed to close project windows for SD ${sdId}:`, error);

@@ -1,0 +1,178 @@
+/**
+ * useSelectionState Hook Tests
+ *
+ * Tests for SD-deletion-triggered task detail dismissal.
+ */
+
+import { renderHook, act, waitFor } from '@testing-library/react';
+import { useSelectionState } from '../useSelectionState';
+
+// Callbacks captured from mock subscriptions
+let onSdUpdatedCallback: ((data: { operation: string; sdId: string }) => void) | null = null;
+
+const mockSdOnUpdated = jest.fn().mockImplementation((cb) => {
+  onSdUpdatedCallback = cb;
+  return () => {
+    onSdUpdatedCallback = null;
+  };
+});
+
+const mockTaskGet = jest.fn();
+const mockNoteGetMetadata = jest.fn();
+const mockNoteOnDeleted = jest.fn().mockReturnValue(() => {});
+const mockNoteOnPermanentDeleted = jest.fn().mockReturnValue(() => {});
+const mockSdList = jest.fn().mockResolvedValue([]);
+const mockAppStateGet = jest.fn().mockResolvedValue(null);
+const mockAppStateSet = jest.fn().mockResolvedValue(undefined);
+
+Object.defineProperty(window, 'electronAPI', {
+  writable: true,
+  value: {
+    sd: {
+      onUpdated: mockSdOnUpdated,
+      list: mockSdList,
+    },
+    task: {
+      get: mockTaskGet,
+    },
+    note: {
+      getMetadata: mockNoteGetMetadata,
+      onDeleted: mockNoteOnDeleted,
+      onPermanentDeleted: mockNoteOnPermanentDeleted,
+    },
+    appState: {
+      get: mockAppStateGet,
+      set: mockAppStateSet,
+    },
+  },
+});
+
+const defaultConfig = {
+  minimalMode: false,
+  projectWindowMode: false,
+  initialNoteId: null,
+  initialHeadingId: null,
+  initialFolderId: null,
+};
+
+describe('useSelectionState — SD deletion clears selectedTaskId', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    onSdUpdatedCallback = null;
+    mockSdOnUpdated.mockImplementation((cb) => {
+      onSdUpdatedCallback = cb;
+      return () => {
+        onSdUpdatedCallback = null;
+      };
+    });
+    mockNoteOnDeleted.mockReturnValue(() => {});
+    mockNoteOnPermanentDeleted.mockReturnValue(() => {});
+    mockAppStateGet.mockResolvedValue(null);
+    mockSdList.mockResolvedValue([]);
+    mockNoteGetMetadata.mockRejectedValue(new Error('not found'));
+  });
+
+  it('clears selectedTaskId when the selected task belongs to the deleted SD', async () => {
+    mockTaskGet.mockResolvedValue({
+      id: 'task-1',
+      sdId: 'sd-to-delete',
+      projectId: 'proj-1',
+    });
+
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    // Select a task
+    act(() => {
+      result.current.setSelectedTaskId('task-1');
+    });
+
+    expect(result.current.selectedTaskId).toBe('task-1');
+
+    // Fire SD deletion event
+    await act(async () => {
+      onSdUpdatedCallback?.({ operation: 'delete', sdId: 'sd-to-delete' });
+    });
+
+    await waitFor(() => {
+      expect(result.current.selectedTaskId).toBeNull();
+    });
+  });
+
+  it('does not clear selectedTaskId when the task belongs to a different SD', async () => {
+    mockTaskGet.mockResolvedValue({
+      id: 'task-1',
+      sdId: 'other-sd',
+      projectId: 'proj-1',
+    });
+
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => {
+      result.current.setSelectedTaskId('task-1');
+    });
+
+    expect(result.current.selectedTaskId).toBe('task-1');
+
+    await act(async () => {
+      onSdUpdatedCallback?.({ operation: 'delete', sdId: 'sd-to-delete' });
+    });
+
+    // Should still be set
+    await waitFor(() => {
+      expect(result.current.selectedTaskId).toBe('task-1');
+    });
+  });
+
+  it('clears selectedTaskId when task.get fails (task no longer exists)', async () => {
+    mockTaskGet.mockRejectedValue(new Error('not found'));
+
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => {
+      result.current.setSelectedTaskId('task-1');
+    });
+
+    expect(result.current.selectedTaskId).toBe('task-1');
+
+    await act(async () => {
+      onSdUpdatedCallback?.({ operation: 'delete', sdId: 'sd-to-delete' });
+    });
+
+    await waitFor(() => {
+      expect(result.current.selectedTaskId).toBeNull();
+    });
+  });
+
+  it('does not affect selectedTaskId when operation is not delete', async () => {
+    mockTaskGet.mockResolvedValue({
+      id: 'task-1',
+      sdId: 'sd-1',
+      projectId: 'proj-1',
+    });
+
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => {
+      result.current.setSelectedTaskId('task-1');
+    });
+
+    await act(async () => {
+      onSdUpdatedCallback?.({ operation: 'rename', sdId: 'sd-1' });
+    });
+
+    expect(result.current.selectedTaskId).toBe('task-1');
+  });
+
+  it('does not call task.get when no task is selected', async () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    // No task selected
+    expect(result.current.selectedTaskId).toBeNull();
+
+    await act(async () => {
+      onSdUpdatedCallback?.({ operation: 'delete', sdId: 'sd-to-delete' });
+    });
+
+    expect(mockTaskGet).not.toHaveBeenCalled();
+  });
+});

@@ -113,7 +113,10 @@ export type OnStorageDirCreatedFn = (sdId: string, sdPath: string) => Promise<vo
  * Callback when a storage directory is deleted
  * Used to clean up watchers, sync state, and cached presence data
  */
-export type OnStorageDirDeletedFn = (sdId: string) => Promise<void>;
+export type OnStorageDirDeletedFn = (
+  sdId: string,
+  projects: { id: string; name: string }[]
+) => Promise<void>;
 
 /**
  * Dependencies required by IPC handlers

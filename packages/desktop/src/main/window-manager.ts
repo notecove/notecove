@@ -53,6 +53,7 @@ function getRendererPath(): string {
   return join(app.getAppPath(), 'dist-electron/renderer/index.html');
 }
 import type { Database } from '@notecove/shared';
+import type { SqliteDatabase } from './database';
 import { WindowStateManager } from './window-state-manager';
 import * as fs from 'fs/promises';
 
@@ -461,6 +462,16 @@ export async function restoreWindows(
         windowOpts.sdId = validatedSdId;
       }
       if (state.type === 'projectWindow' && state.projectId) {
+        // Validate project still exists before restoring (SD may have been removed)
+        const project = await (database as SqliteDatabase)
+          .getProjectRepository()
+          .getProject(state.projectId);
+        if (!project || project.deleted) {
+          console.log(
+            `[WindowState] Skipping project window - project ${state.projectId} not found or deleted`
+          );
+          continue;
+        }
         windowOpts.projectWindow = state.projectId;
       }
       createWindowFn(windowOpts);

@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "profileId": "aqqnyk7661b04vc3mgw8qv0ve0",
+  "scope": {
+    "projects": {
+      "mode": "allowlist",
+      "allowedSlugs": [
+        "CLAU"
+      ]
+    },
+    "storage": {
+      "mode": "folder-scoped",
+      "folderAccess": {
+        "mode": "allowlist",
+        "allowedFolderIds": [
+          "knchx798bdvbse19z24dj1dy0x"
+        ],
+        "inheritSubfolders": true
+      }
+    }
+  },
+  "sharedSecret": "ced96a94aadf021d111aadb2ceb1c260ddaec7b6271c27ee725d2007223064b8"
+}

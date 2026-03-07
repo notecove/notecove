@@ -9,6 +9,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import type { HandlerContext } from './types';
+import type { SqliteDatabase } from '../../database';
 import { setSDFolderIcon } from '../../sd-folder-icon';
 
 /**
@@ -102,12 +103,26 @@ function handleGetActiveStorageDir(ctx: HandlerContext) {
 
 function handleDeleteStorageDir(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, sdId: string): Promise<void> => {
+    // Fetch projects before deletion so we can pass them to the callback
+    // (avoids a second listProjects call inside onStorageDirDeleted) and
+    // so we can broadcast project:deleted events after deletion.
+    const projects = await (ctx.database as SqliteDatabase)
+      .getProjectRepository()
+      .listProjects(sdId);
+
     // Clean up watchers, sync state, and cached data before deleting from database
     if (ctx.onStorageDirDeleted) {
-      await ctx.onStorageDirDeleted(sdId);
+      await ctx.onStorageDirDeleted(sdId, projects);
     }
 
     await ctx.database.deleteStorageDir(sdId);
+
+    // Notify all renderers that each project in the SD is gone.
+    // This causes useProjects() to remove them from the sidebar immediately.
+    for (const project of projects) {
+      ctx.broadcastToAll('project:deleted', { projectId: project.id, sdId });
+    }
+
     ctx.broadcastToAll('sd:updated', { operation: 'delete', sdId });
   };
 }
