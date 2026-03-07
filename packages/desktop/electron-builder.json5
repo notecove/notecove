@@ -45,11 +45,18 @@
       "from": "../cli/dist-bundle",
       "to": "cli",
       "filter": ["cli.cjs", "notecove"]
-    }
+    },
   ],
   "mac": {
     "x64ArchFiles": "Contents/Resources/app.asar.unpacked/**",
     "category": "public.app-category.productivity",
+    "extraResources": [
+      {
+        // Swift helper for setting custom Finder folder icons
+        "from": "bin/set-folder-icon",
+        "to": "set-folder-icon"
+      }
+    ],
     "target": [
       {
         "target": "dmg",

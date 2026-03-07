@@ -117,23 +117,25 @@ export const StorageDirectorySettings: React.FC = () => {
 
   const handleAddSd = async () => {
     if (!newSdName.trim() || !newSdPath.trim()) {
-      setError('Name and path are required');
+      setError('Name and location are required');
       return;
     }
 
     try {
       setError(null);
-      await window.electronAPI.sd.create(newSdName.trim(), newSdPath.trim());
+      await window.electronAPI.sd.createNew(newSdName.trim(), newSdPath.trim());
       await loadSds();
       setAddDialogOpen(false);
       setNewSdName('');
       setNewSdPath('');
     } catch (err: unknown) {
       console.error('Failed to create SD:', err);
-      if (err instanceof Error && err.message.includes('UNIQUE constraint')) {
-        setError('A Storage Directory with this name or path already exists');
+      if (err instanceof Error && err.message.includes('already exists')) {
+        setError(err.message);
+      } else if (err instanceof Error && err.message.includes('UNIQUE constraint')) {
+        setError('A Storage Space with this name or path already exists');
       } else {
-        setError('Failed to create Storage Directory');
+        setError('Failed to create Storage Space');
       }
     }
   };
@@ -185,9 +187,8 @@ export const StorageDirectorySettings: React.FC = () => {
 
   const handleCloudStorageQuickAdd = (name: string, basePath: string) => {
     setNewSdName(name);
-    // Append /NoteCove to the cloud storage path
-    const noteCovePath = `${basePath}/NoteCove`;
-    setNewSdPath(noteCovePath);
+    // Pre-fill the parent location with the cloud storage root
+    setNewSdPath(basePath);
     setAddDialogOpen(true);
   };
 
@@ -262,7 +263,7 @@ export const StorageDirectorySettings: React.FC = () => {
   return (
     <Box>
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-        <Typography variant="h6">Storage Directories</Typography>
+        <Typography variant="h6">Storage Spaces</Typography>
         <Button
           variant="contained"
           startIcon={<AddIcon />}
@@ -270,7 +271,7 @@ export const StorageDirectorySettings: React.FC = () => {
             setAddDialogOpen(true);
           }}
         >
-          Add Directory
+          Add Space
         </Button>
       </Box>
 
@@ -287,8 +288,9 @@ export const StorageDirectorySettings: React.FC = () => {
       )}
 
       <Typography variant="body2" color="text.secondary" mb={2}>
-        Storage Directories sync your notes across devices. Each directory contains its own
-        collection of notes and folders.
+        Storage Spaces are dedicated folders on disk where your notes live. Place them in a cloud
+        folder (iCloud Drive, Dropbox, Google Drive) and they&apos;ll sync across all your devices
+        automatically.
       </Typography>
 
       {/* Cloud Storage Quick Add - hidden in paranoid mode */}
@@ -414,8 +416,12 @@ export const StorageDirectorySettings: React.FC = () => {
         maxWidth="sm"
         fullWidth
       >
-        <DialogTitle>Add Storage Directory</DialogTitle>
+        <DialogTitle>Add Storage Space</DialogTitle>
         <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            A Storage Space keeps your notes in a dedicated folder. Choose where to put it and give
+            it a name — we&apos;ll create the folder for you.
+          </Typography>
           <TextField
             autoFocus
             margin="dense"
@@ -432,14 +438,14 @@ export const StorageDirectorySettings: React.FC = () => {
           <Box display="flex" gap={1}>
             <TextField
               margin="dense"
-              label="Path"
+              label="Location"
               fullWidth
               variant="outlined"
               value={newSdPath}
               onChange={(e) => {
                 setNewSdPath(e.target.value);
               }}
-              placeholder="/path/to/directory"
+              placeholder="Choose where to create the folder"
             />
             <Button
               variant="outlined"
@@ -452,7 +458,8 @@ export const StorageDirectorySettings: React.FC = () => {
             </Button>
           </Box>
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            The directory will be created if it doesn&apos;t exist
+            A new folder named &quot;{newSdName.trim() || '…'}&quot; will be created inside the
+            chosen location.
           </Typography>
         </DialogContent>
         <DialogActions>

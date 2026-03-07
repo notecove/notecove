@@ -9,6 +9,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import type { HandlerContext } from './types';
+import { setSDFolderIcon } from '../../sd-folder-icon';
 
 /**
  * Register all SD-related IPC handlers
@@ -16,12 +17,14 @@ import type { HandlerContext } from './types';
 export function registerSDHandlers(ctx: HandlerContext): void {
   ipcMain.handle('sd:list', handleListStorageDirs(ctx));
   ipcMain.handle('sd:create', handleCreateStorageDir(ctx));
+  ipcMain.handle('sd:createNew', handleCreateNewStorageDir(ctx));
   ipcMain.handle('sd:setActive', handleSetActiveStorageDir(ctx));
   ipcMain.handle('sd:getActive', handleGetActiveStorageDir(ctx));
   ipcMain.handle('sd:delete', handleDeleteStorageDir(ctx));
   ipcMain.handle('sd:rename', handleRenameStorageDir(ctx));
   ipcMain.handle('sd:selectPath', handleSelectSDPath(ctx));
   ipcMain.handle('sd:getCloudStoragePaths', handleGetCloudStoragePaths(ctx));
+  ipcMain.handle('sd:setFolderIcon', handleSetFolderIcon(ctx));
 }
 
 /**
@@ -30,12 +33,14 @@ export function registerSDHandlers(ctx: HandlerContext): void {
 export function unregisterSDHandlers(): void {
   ipcMain.removeHandler('sd:list');
   ipcMain.removeHandler('sd:create');
+  ipcMain.removeHandler('sd:createNew');
   ipcMain.removeHandler('sd:setActive');
   ipcMain.removeHandler('sd:getActive');
   ipcMain.removeHandler('sd:delete');
   ipcMain.removeHandler('sd:rename');
   ipcMain.removeHandler('sd:selectPath');
   ipcMain.removeHandler('sd:getCloudStoragePaths');
+  ipcMain.removeHandler('sd:setFolderIcon');
 }
 
 // =============================================================================
@@ -140,6 +145,52 @@ function handleSelectSDPath(ctx: HandlerContext) {
     }
 
     return result.filePaths[0] ?? null;
+  };
+}
+
+function handleCreateNewStorageDir(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, name: string, parentPath: string): Promise<string> => {
+    const trimmedName = name.trim();
+
+    if (!trimmedName || trimmedName.includes('/') || trimmedName.includes('\\')) {
+      throw new Error('Invalid SD name: must be non-empty and contain no path separators');
+    }
+
+    const sdPath = path.join(parentPath, trimmedName);
+
+    try {
+      await fs.mkdir(sdPath, { recursive: false });
+    } catch (err: unknown) {
+      const e = err as NodeJS.ErrnoException;
+      if (e.code === 'EEXIST') {
+        throw new Error(`A folder named "${trimmedName}" already exists at that location`);
+      }
+      throw err;
+    }
+
+    // Reuse the existing SD init logic
+    const { migrateAndGetSdId } = await import('../../sd-id-migration');
+    const result = await migrateAndGetSdId(sdPath);
+    const id = result.id;
+
+    await ctx.database.createStorageDir(id, trimmedName, sdPath);
+
+    if (ctx.onStorageDirCreated) {
+      await ctx.onStorageDirCreated(id, sdPath);
+    }
+
+    ctx.broadcastToAll('sd:updated', { operation: 'create', sdId: id });
+
+    // Apply folder icon (fire-and-forget)
+    void setSDFolderIcon(sdPath);
+
+    return id;
+  };
+}
+
+function handleSetFolderIcon(_ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sdPath: string): Promise<void> => {
+    await setSDFolderIcon(sdPath);
   };
 }
 

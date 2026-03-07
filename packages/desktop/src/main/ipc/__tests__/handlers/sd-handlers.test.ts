@@ -28,6 +28,17 @@ jest.mock('electron', () => ({
       }
       return `/mock/${name}`;
     }),
+    getAppPath: jest.fn(() => '/mock/app/path'),
+  },
+}));
+
+// Mock child_process
+const mockExecFile = jest.fn();
+jest.mock('child_process', () => ({
+  execFile: (...args: unknown[]) => {
+    const callback = args[args.length - 1];
+    mockExecFile(...args);
+    if (typeof callback === 'function') callback(null, '', '');
   },
 }));
 
@@ -49,15 +60,17 @@ jest.mock('uuid', () => ({
 }));
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-// Mock fs/promises
+// Mock fs/promises — exported so tests can reconfigure per-case
+const mockFsAccess = jest.fn().mockRejectedValue({ code: 'ENOENT' });
+const mockFsMkdir = jest.fn().mockResolvedValue(undefined);
 jest.mock('fs/promises', () => ({
   ...jest.requireActual('fs/promises'),
   readdir: jest.fn().mockResolvedValue([]),
   readFile: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
   writeFile: jest.fn().mockResolvedValue(undefined),
   unlink: jest.fn().mockResolvedValue(undefined),
-  mkdir: jest.fn().mockResolvedValue(undefined),
-  access: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
+  mkdir: (...args: unknown[]) => mockFsMkdir(...args),
+  access: (...args: unknown[]) => mockFsAccess(...args),
 }));
 
 // Mock node-fs-adapter
@@ -302,6 +315,117 @@ describe('SD Handlers', () => {
       expect(result).toBeDefined();
       expect(typeof result).toBe('object');
       expect(Array.isArray(result)).toBe(false);
+    });
+  });
+
+  describe('sd:setFolderIcon', () => {
+    beforeEach(() => {
+      mockExecFile.mockClear();
+    });
+
+    it('should invoke the set-folder-icon binary with folder and icon paths on macOS', async () => {
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+
+      // Binary found, then icon found
+      mockFsAccess.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+
+      const mockEvent = {} as any;
+      await invokeHandler('sd:setFolderIcon', mockEvent, '/path/to/sd');
+
+      expect(mockExecFile).toHaveBeenCalledWith(
+        expect.stringContaining('set-folder-icon'),
+        expect.arrayContaining(['/path/to/sd', expect.stringContaining('sd-folder-icon')]),
+        expect.any(Function)
+      );
+
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+    });
+
+    it('should skip gracefully on non-macOS (linux/windows handled separately)', async () => {
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+
+      const mockEvent = {} as any;
+      // Should not throw
+      await expect(
+        invokeHandler('sd:setFolderIcon', mockEvent, '/path/to/sd')
+      ).resolves.not.toThrow();
+      // execFile should NOT be called for macOS-specific path
+      expect(mockExecFile).not.toHaveBeenCalledWith(
+        expect.stringContaining('set-folder-icon'),
+        expect.anything(),
+        expect.anything()
+      );
+
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+    });
+
+    it('should skip gracefully when binary is not found', async () => {
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+
+      // Binary not found in either path
+      mockFsAccess.mockRejectedValue({ code: 'ENOENT' });
+
+      const mockEvent = {} as any;
+      await expect(
+        invokeHandler('sd:setFolderIcon', mockEvent, '/path/to/sd')
+      ).resolves.not.toThrow();
+      expect(mockExecFile).not.toHaveBeenCalled();
+
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+    });
+  });
+
+  describe('sd:createNew', () => {
+    beforeEach(() => {
+      mockFsMkdir.mockClear();
+      mockFsMkdir.mockResolvedValue(undefined);
+    });
+
+    it('should create a subdirectory and initialize it as an SD', async () => {
+      const mockEvent = {} as any;
+      mocks.database.createStorageDir.mockResolvedValue(undefined);
+
+      await invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir');
+
+      expect(mockFsMkdir).toHaveBeenCalledWith('/parent/dir/MyNotes', { recursive: false });
+      expect(mocks.database.createStorageDir).toHaveBeenCalledWith(
+        expect.any(String),
+        'MyNotes',
+        '/parent/dir/MyNotes'
+      );
+    });
+
+    it('should reject names containing path separators', async () => {
+      const mockEvent = {} as any;
+
+      await expect(
+        invokeHandler('sd:createNew', mockEvent, 'My/Notes', '/parent/dir')
+      ).rejects.toThrow(/invalid/i);
+
+      expect(mockFsMkdir).not.toHaveBeenCalled();
+    });
+
+    it('should reject empty names', async () => {
+      const mockEvent = {} as any;
+
+      await expect(invokeHandler('sd:createNew', mockEvent, '  ', '/parent/dir')).rejects.toThrow(
+        /invalid/i
+      );
+
+      expect(mockFsMkdir).not.toHaveBeenCalled();
+    });
+
+    it('should throw if directory already exists', async () => {
+      const mockEvent = {} as any;
+      const err = Object.assign(new Error('EEXIST'), { code: 'EEXIST' });
+      mockFsMkdir.mockRejectedValueOnce(err);
+
+      await expect(
+        invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir')
+      ).rejects.toThrow(/already exists/i);
     });
   });
 });

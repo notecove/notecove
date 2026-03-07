@@ -25,6 +25,10 @@ export const sdApi = {
     >,
   create: (name: string, path: string): Promise<string> =>
     ipcRenderer.invoke('sd:create', name, path) as Promise<string>,
+  createNew: (name: string, parentPath: string): Promise<string> =>
+    ipcRenderer.invoke('sd:createNew', name, parentPath) as Promise<string>,
+  setFolderIcon: (sdPath: string): Promise<void> =>
+    ipcRenderer.invoke('sd:setFolderIcon', sdPath) as Promise<void>,
   setActive: (sdId: string): Promise<void> =>
     ipcRenderer.invoke('sd:setActive', sdId) as Promise<void>,
   getActive: (): Promise<string | null> =>

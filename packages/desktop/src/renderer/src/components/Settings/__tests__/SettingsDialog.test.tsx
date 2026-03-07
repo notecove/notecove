@@ -18,8 +18,11 @@ const mockElectronAPI = {
   sd: {
     list: jest.fn(),
     create: jest.fn(),
+    createNew: jest.fn(),
     setActive: jest.fn(),
     getActive: jest.fn(),
+    delete: jest.fn(),
+    rename: jest.fn(),
     selectPath: jest.fn(),
     getCloudStoragePaths: jest.fn().mockResolvedValue({}),
   },
@@ -174,7 +177,7 @@ describe('SettingsDialog', () => {
 
     // Initially on Storage Directories tab
     await waitFor(() => {
-      expect(screen.getByText(/Storage Directories sync your notes/i)).toBeInTheDocument();
+      expect(screen.getByText(/Storage Spaces are dedicated folders/i)).toBeInTheDocument();
     });
 
     // Click User tab

@@ -675,6 +675,8 @@ export const webClient: typeof window.electronAPI = {
       }
     },
     create: browserNotAvailable('sd.create'),
+    createNew: browserNotAvailable('sd.createNew'),
+    setFolderIcon: browserNotAvailable('sd.setFolderIcon'),
     setActive: browserNotAvailable('sd.setActive'),
     getActive: async () => {
       try {

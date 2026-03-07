@@ -333,6 +333,8 @@ declare global {
       sd: {
         list: () => Promise<SDListItem[]>;
         create: (name: string, path: string) => Promise<string>;
+        createNew: (name: string, parentPath: string) => Promise<string>;
+        setFolderIcon: (sdPath: string) => Promise<void>;
         setActive: (sdId: string) => Promise<void>;
         getActive: () => Promise<string | null>;
         delete: (sdId: string) => Promise<void>;

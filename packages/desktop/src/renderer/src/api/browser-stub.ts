@@ -106,6 +106,8 @@ export const browserApiStub: typeof window.electronAPI = {
   sd: {
     list: notImplemented('sd.list'),
     create: notImplemented('sd.create'),
+    createNew: notImplemented('sd.createNew'),
+    setFolderIcon: notImplemented('sd.setFolderIcon'),
     setActive: notImplemented('sd.setActive'),
     getActive: notImplemented('sd.getActive'),
     delete: notImplemented('sd.delete'),

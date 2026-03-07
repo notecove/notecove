@@ -692,6 +692,18 @@ void app.whenReady().then(async () => {
     }
     console.log('[Init] Note discovery complete');
 
+    // Apply custom folder icon to all registered SDs (idempotent, fire-and-forget)
+    void (async () => {
+      const { setSDFolderIcon } = await import('./sd-folder-icon');
+      for (const sd of allStorageDirs) {
+        try {
+          await setSDFolderIcon(sd.path);
+        } catch (err) {
+          console.warn(`[Init] Failed to set folder icon for SD ${sd.id}:`, err);
+        }
+      }
+    })();
+
     // Task discovery: Tasks are discovered via activity log + polling group
     // The activity sync callbacks in sd-watcher-callbacks.ts handle task|{id}|{seq} entries
     // and will load/import tasks when detected. The polling group provides backup discovery.

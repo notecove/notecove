@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e6ba8"/>
+      <stop offset="100%" stop-color="#0f3460"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.8"/>
+      <stop offset="50%" stop-color="#1abc9c"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.8"/>
+    </linearGradient>
+    <linearGradient id="tab" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2980b9"/>
+      <stop offset="100%" stop-color="#1e6ba8"/>
+    </linearGradient>
+    <clipPath id="folder-clip">
+      <path d="M56 176 L436 176 Q456 176 456 196 L456 428 Q456 448 436 448 L76 448 Q56 448 56 428 L56 176 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Folder tab: square bottom-left corner connects flush to body top-left -->
+  <path d="M56 176 L56 160 Q56 140 76 140 L200 140 Q214 140 222 152 L242 176 Z" fill="url(#tab)"/>
+
+  <!-- Folder body: square top-left, rounded other 3 corners -->
+  <path d="M56 176 L436 176 Q456 176 456 196 L456 428 Q456 448 436 448 L76 448 Q56 448 56 428 L56 176 Z" fill="url(#body)"/>
+
+  <!-- Document content lines -->
+  <rect x="120" y="240" width="160" height="12" rx="6" fill="white" opacity="0.3"/>
+  <rect x="120" y="266" width="120" height="12" rx="6" fill="white" opacity="0.2"/>
+  <rect x="120" y="292" width="140" height="12" rx="6" fill="white" opacity="0.15"/>
+
+  <!-- Teal checkmark circle -->
+  <circle cx="340" cy="320" r="48" fill="#1abc9c"/>
+  <path d="M318 320 l14 14 28-30" fill="none" stroke="white" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Wave across bottom (clipped to folder body) -->
+  <path d="M56 390 C96 368, 136 412, 176 390 S256 368, 296 390 S376 412, 416 390 L456 408 L456 448 L56 448 Z" fill="url(#wave)" opacity="0.5" clip-path="url(#folder-clip)"/>
+  <path d="M56 410 C86 392, 116 428, 156 410 S236 392, 276 410 S356 428, 396 410 L456 428 L456 448 L56 448 Z" fill="url(#wave)" opacity="0.35" clip-path="url(#folder-clip)"/>
+</svg>

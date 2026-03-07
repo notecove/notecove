@@ -11,8 +11,13 @@ const mockElectronAPI = {
   sd: {
     list: jest.fn(),
     create: jest.fn(),
+    createNew: jest.fn(),
     setActive: jest.fn(),
     getActive: jest.fn(),
+    delete: jest.fn(),
+    rename: jest.fn(),
+    selectPath: jest.fn(),
+    getCloudStoragePaths: jest.fn().mockResolvedValue({}),
   },
   user: {
     getCurrentProfile: jest.fn().mockResolvedValue({
@@ -34,6 +39,7 @@ beforeAll(() => {
 describe('StorageDirectorySettings', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockElectronAPI.sd.getCloudStoragePaths.mockResolvedValue({});
   });
 
   it('should load and display SDs on mount', async () => {
@@ -115,56 +121,56 @@ describe('StorageDirectorySettings', () => {
     });
   });
 
-  it('should open add SD dialog when Add Directory button is clicked', async () => {
+  it('should open add SD dialog when Add Space button is clicked', async () => {
     mockElectronAPI.sd.list.mockResolvedValue([]);
 
     render(<StorageDirectorySettings />);
 
     await waitFor(() => {
-      expect(screen.getByText('Add Directory')).toBeInTheDocument();
+      expect(screen.getByText('Add Space')).toBeInTheDocument();
     });
 
-    const addButton = screen.getByText('Add Directory');
+    const addButton = screen.getByText('Add Space');
     fireEvent.click(addButton);
 
     await waitFor(() => {
-      expect(screen.getByText('Add Storage Directory')).toBeInTheDocument();
+      expect(screen.getByText('Add Storage Space')).toBeInTheDocument();
       expect(screen.getByLabelText('Name')).toBeInTheDocument();
-      expect(screen.getByLabelText('Path')).toBeInTheDocument();
+      expect(screen.getByLabelText('Location')).toBeInTheDocument();
     });
   });
 
-  it('should create SD when Add button is clicked with valid inputs', async () => {
+  it('should create SD via createNew when Add button is clicked with valid inputs', async () => {
     mockElectronAPI.sd.list.mockResolvedValue([]);
-    mockElectronAPI.sd.create.mockResolvedValue('new-sd-id');
+    mockElectronAPI.sd.createNew.mockResolvedValue('new-sd-id');
 
     render(<StorageDirectorySettings />);
 
     await waitFor(() => {
-      expect(screen.getByText('Add Directory')).toBeInTheDocument();
+      expect(screen.getByText('Add Space')).toBeInTheDocument();
     });
 
     // Open add dialog
-    const addButton = screen.getByText('Add Directory');
+    const addButton = screen.getByText('Add Space');
     fireEvent.click(addButton);
 
     await waitFor(() => {
-      expect(screen.getByText('Add Storage Directory')).toBeInTheDocument();
+      expect(screen.getByText('Add Storage Space')).toBeInTheDocument();
     });
 
     // Fill in form
     const nameInput = screen.getByLabelText('Name');
-    const pathInput = screen.getByLabelText('Path');
+    const locationInput = screen.getByLabelText('Location');
 
     fireEvent.change(nameInput, { target: { value: 'Work' } });
-    fireEvent.change(pathInput, { target: { value: '/path/to/work' } });
+    fireEvent.change(locationInput, { target: { value: '/path/to' } });
 
     // Mock the list to return the new SD after creation
     mockElectronAPI.sd.list.mockResolvedValue([
       {
         id: 'new-sd-id',
         name: 'Work',
-        path: '/path/to/work',
+        path: '/path/to/Work',
         created: Date.now(),
         isActive: true,
       },
@@ -178,12 +184,12 @@ describe('StorageDirectorySettings', () => {
     }
 
     await waitFor(() => {
-      expect(mockElectronAPI.sd.create).toHaveBeenCalledWith('Work', '/path/to/work');
+      expect(mockElectronAPI.sd.createNew).toHaveBeenCalledWith('Work', '/path/to');
     });
 
     // Dialog should close
     await waitFor(() => {
-      expect(screen.queryByText('Add Storage Directory')).not.toBeInTheDocument();
+      expect(screen.queryByText('Add Storage Space')).not.toBeInTheDocument();
     });
   });
 
@@ -193,15 +199,15 @@ describe('StorageDirectorySettings', () => {
     render(<StorageDirectorySettings />);
 
     await waitFor(() => {
-      expect(screen.getByText('Add Directory')).toBeInTheDocument();
+      expect(screen.getByText('Add Space')).toBeInTheDocument();
     });
 
     // Open add dialog
-    const addButton = screen.getByText('Add Directory');
+    const addButton = screen.getByText('Add Space');
     fireEvent.click(addButton);
 
     await waitFor(() => {
-      expect(screen.getByText('Add Storage Directory')).toBeInTheDocument();
+      expect(screen.getByText('Add Storage Space')).toBeInTheDocument();
     });
 
     // Try to add without filling form
@@ -212,10 +218,10 @@ describe('StorageDirectorySettings', () => {
     }
 
     await waitFor(() => {
-      expect(screen.getByText('Name and path are required')).toBeInTheDocument();
+      expect(screen.getByText('Name and location are required')).toBeInTheDocument();
     });
 
-    expect(mockElectronAPI.sd.create).not.toHaveBeenCalled();
+    expect(mockElectronAPI.sd.createNew).not.toHaveBeenCalled();
   });
 
   it('should call setActive when Set Active button is clicked', async () => {
