@@ -12,6 +12,7 @@ import { stdin as input, stdout as output } from 'process';
 interface DeleteTaskOptions {
   project?: string;
   force?: boolean;
+  yes?: boolean;
 }
 
 export const deleteCommand = new Command('delete')
@@ -19,6 +20,7 @@ export const deleteCommand = new Command('delete')
   .argument('<slug>', 'Task slug (e.g., ABC-123)')
   .option('--project <slug>', 'Project slug prefix')
   .option('--force', 'Skip confirmation prompt')
+  .option('-y, --yes', 'Skip confirmation prompt (alias for --force)')
   .action(async (slug: string, options: DeleteTaskOptions) => {
     const { config } = getConfigOrFail();
     const projectSlug = getProjectSlug(config, options.project);
@@ -31,8 +33,8 @@ export const deleteCommand = new Command('delete')
       // Get task to show what we're deleting
       const task = await client.getTask(taskId);
 
-      // Confirmation prompt unless --force
-      if (!options.force) {
+      // Confirmation prompt unless --force or --yes
+      if (!options.force && !options.yes) {
         const rl = readline.createInterface({ input, output });
         const answer = await rl.question(
           chalk.yellow(
