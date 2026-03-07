@@ -72,6 +72,8 @@ export interface CreateWindowOptions {
   isFullScreen?: boolean;
   /** Preserved windowId from previous session (for state restoration) */
   savedWindowId?: string;
+  /** Background color to set before renderer loads, preventing white flash */
+  backgroundColor?: string;
 }
 
 /**
@@ -175,6 +177,7 @@ export function createWindow(
     show: false,
     autoHideMenuBar: false,
     title: windowTitle,
+    ...(options?.backgroundColor ? { backgroundColor: options.backgroundColor } : {}),
     webPreferences: {
       preload: getPreloadPath(),
       sandbox: false,

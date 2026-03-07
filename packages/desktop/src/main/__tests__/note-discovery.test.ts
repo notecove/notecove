@@ -6,7 +6,7 @@
  * correctly importing items that exist on disk but not in the database.
  */
 
-import { discoverNewItems } from '../note-discovery';
+import { discoverNewItems, discoverAllSDs } from '../note-discovery';
 import * as fs from 'fs/promises';
 import * as Y from 'yjs';
 
@@ -335,5 +335,81 @@ describe('discoverNewItems', () => {
       }),
       expect.anything()
     );
+  });
+});
+
+describe('discoverAllSDs', () => {
+  let mockDatabase: any; // NOSONAR - test mock
+  let mockCrdtManager: any; // NOSONAR - test mock
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    const mockTaskRepo = {
+      getTask: jest.fn().mockResolvedValue(null),
+      upsertTaskFromSync: jest.fn().mockResolvedValue({ id: 'test-task' }),
+      syncRelationshipsFromCRDT: jest.fn().mockResolvedValue(undefined),
+    };
+
+    mockDatabase = {
+      getNote: jest.fn().mockResolvedValue(null),
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+      upsertFolder: jest.fn().mockResolvedValue(undefined),
+      getTaskRepository: jest.fn().mockReturnValue(mockTaskRepo),
+    };
+
+    mockCrdtManager = {
+      loadNoteForImport: jest
+        .fn()
+        .mockResolvedValue({ doc: new Y.Doc(), vectorClock: {}, isTask: false }),
+      loadFolderTree: jest
+        .fn()
+        .mockResolvedValue({ getActiveFolders: jest.fn().mockReturnValue([]) }),
+      saveImportSnapshot: jest.fn().mockResolvedValue(undefined),
+    };
+
+    // Default: no directories exist (nothing to discover)
+    (fs.readdir as jest.Mock).mockRejectedValue(new Error('ENOENT'));
+    (fs.stat as jest.Mock).mockResolvedValue({ isDirectory: () => true } as any);
+    (fs.readFile as jest.Mock).mockResolvedValue('');
+  });
+
+  it('should call discoverNewItems for each SD and return total count', async () => {
+    const sds = [
+      { id: 'sd-1', path: '/sd1' },
+      { id: 'sd-2', path: '/sd2' },
+    ];
+
+    const totalDiscovered = await discoverAllSDs(sds, mockDatabase, mockCrdtManager);
+
+    // Both SDs processed (nothing to discover, so 0 total)
+    expect(totalDiscovered).toBe(0);
+  });
+
+  it('should continue processing remaining SDs if one fails', async () => {
+    const sds = [
+      { id: 'sd-fail', path: '/sd-fail' },
+      { id: 'sd-ok', path: '/sd-ok' },
+    ];
+
+    // First SD: setup a note so discoverNewItems succeeds but then throws
+    // We simulate the error by making loadNoteForImport throw for one SD
+    (fs.readdir as jest.Mock).mockImplementation(async (path: unknown) => {
+      const p = String(path);
+      if (p.includes('sd-fail') && p.endsWith('/notes')) throw new Error('Permission denied');
+      if (p.includes('sd-ok') && p.endsWith('/notes')) return ['a'] as any;
+      if (p.includes('sd-ok') && p.endsWith('/notes/a')) return ['b'] as any;
+      if (p.includes('sd-ok') && p.endsWith('/notes/a/b')) return ['noteid-ok'] as any;
+      throw new Error('ENOENT');
+    });
+
+    // sd-ok: note already in db (no upsert needed), but it's discovered
+    mockDatabase.getNote.mockResolvedValue({ id: 'noteid-ok' }); // already exists → skip import
+
+    const totalDiscovered = await discoverAllSDs(sds, mockDatabase, mockCrdtManager);
+
+    // sd-fail threw during readdir, sd-ok found 0 new items (already in db)
+    expect(totalDiscovered).toBe(0);
+    // Should NOT throw — errors are caught per-SD
   });
 });

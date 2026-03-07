@@ -60,7 +60,8 @@ import {
   type CreateWindowOptions,
 } from './window-manager';
 import { ensureDefaultNote } from './note-init';
-import { discoverNewNotes } from './note-discovery';
+import { discoverNewNotes, discoverAllSDs } from './note-discovery';
+import { getWindowBackgroundColor } from './window-background-color';
 import { getSelectedProfileMode, setSelectedProfileMode } from './profile-state';
 import { registerProtocolHandlers, setupProtocolHandlers } from './protocol-handlers';
 import { safeBroadcast } from './safe-broadcast';
@@ -153,18 +154,25 @@ let cachedFeatureFlags: FeatureFlagConfig | null = null;
 // Auto-update service
 let autoUpdateService: AutoUpdateService | null = null;
 
+/** Resolved theme background color — set before first window is created */
+let cachedWindowBackgroundColor: string | undefined;
+
 /**
  * Wrapper for createWindow that manages global state
  */
 function createWindow(options?: CreateWindowOptions): BrowserWindow {
-  const result = createWindowImpl(options, {
-    isPackaged: app.isPackaged,
-    selectedProfileName,
-    windowStateManager,
-    syncStatusWindow,
-    mainWindow,
-    allWindows,
-  });
+  const bgColor = options?.backgroundColor ?? cachedWindowBackgroundColor;
+  const result = createWindowImpl(
+    bgColor !== undefined ? { ...options, backgroundColor: bgColor } : { ...options },
+    {
+      isPackaged: app.isPackaged,
+      selectedProfileName,
+      windowStateManager,
+      syncStatusWindow,
+      mainWindow,
+      allWindows,
+    }
+  );
 
   // Track window
   allWindows.push(result.window);
@@ -677,20 +685,9 @@ void app.whenReady().then(async () => {
     }
     console.log('[Init] Smart folders loading complete');
 
-    // Discover existing notes in all SDs during startup
-    // This handles the case where a new profile points to an existing SD with notes
-    console.log('[Init] Discovering existing notes in all SDs...');
-    for (const sd of allStorageDirs) {
-      try {
-        const discovered = await discoverNewNotes(sd.id, sd.path, database, crdtManager);
-        if (discovered.size > 0) {
-          console.log(`[Init] Discovered ${discovered.size} notes in SD ${sd.id}`);
-        }
-      } catch (error: unknown) {
-        console.error(`[Init] Failed to discover notes in SD ${sd.id}:`, error);
-      }
-    }
-    console.log('[Init] Note discovery complete');
+    // Note/task discovery is deferred to the background Promise after window creation.
+    // On warm start the DB cache is trusted for display immediately (per ADR startup-sync-strategy).
+    // On cold start (new profile) items will appear progressively as background discovery completes.
 
     // Apply custom folder icon to all registered SDs (idempotent, fire-and-forget)
     void (async () => {
@@ -1156,6 +1153,9 @@ void app.whenReady().then(async () => {
       }
     }
 
+    // Resolve window background color from theme preset (prevents white flash)
+    cachedWindowBackgroundColor = await getWindowBackgroundColor(database);
+
     // Create menu
     createMenu();
 
@@ -1185,10 +1185,22 @@ void app.whenReady().then(async () => {
       createWindow();
     }
 
-    // Run initial syncs in background (non-blocking)
-    // This allows the window to appear immediately while sync happens in background
+    // Run initial syncs and item discovery in background (non-blocking).
+    // Windows appear immediately from the DB cache while this runs.
+    // Item discovery handles the case where a new profile points to an existing SD with notes/tasks.
     console.log(`[Init] Starting background sync for ${initialSyncFunctions.length} SD(s)...`);
-    void Promise.all(initialSyncFunctions.map((fn) => fn())).then(async () => {
+    const backgroundTasks = [
+      ...initialSyncFunctions,
+      async () => {
+        console.log('[Init] Background: discovering items in all SDs...');
+        const count = await discoverAllSDs(allStorageDirs, database!, crdtManager!);
+        if (count > 0) {
+          console.log(`[Init] Background: discovered ${count} new item(s) across all SDs`);
+        }
+        console.log('[Init] Background: item discovery complete');
+      },
+    ];
+    void Promise.all(backgroundTasks.map((fn) => fn())).then(async () => {
       console.log('[Init] All initial syncs complete');
 
       // Run cleanup and recovery AFTER syncs complete

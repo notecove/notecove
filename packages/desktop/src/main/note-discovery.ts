@@ -421,3 +421,32 @@ export async function discoverNewItems(
  * @deprecated Use discoverNewItems instead
  */
 export const discoverNewNotes = discoverNewItems;
+
+/**
+ * Discover new notes and tasks across all registered storage directories.
+ *
+ * Designed to run in the background after windows are created, so it does not
+ * block the initial render. Errors in individual SDs are caught and logged so
+ * one bad SD cannot prevent discovery in the others.
+ *
+ * @returns Total number of newly discovered items across all SDs
+ */
+export async function discoverAllSDs(
+  sds: Array<{ id: string; path: string }>,
+  database: Database,
+  crdtManager: CRDTManager
+): Promise<number> {
+  let total = 0;
+  for (const sd of sds) {
+    try {
+      const discovered = await discoverNewItems(sd.id, sd.path, database, crdtManager);
+      if (discovered.size > 0) {
+        console.log(`[discoverAllSDs] Discovered ${discovered.size} items in SD ${sd.id}`);
+        total += discovered.size;
+      }
+    } catch (error: unknown) {
+      console.error(`[discoverAllSDs] Failed to discover items in SD ${sd.id}:`, error);
+    }
+  }
+  return total;
+}
