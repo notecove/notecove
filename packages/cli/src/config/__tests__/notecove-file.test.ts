@@ -21,6 +21,7 @@ describe('notecove-file', () => {
   let tempDir: string;
   let originalCwd: string;
   let originalExit: typeof process.exit;
+  let originalHomedir: typeof os.homedir;
   let exitCode: number | undefined;
 
   beforeEach(() => {
@@ -29,6 +30,11 @@ describe('notecove-file', () => {
     // Resolve to real path (handles /var vs /private/var on macOS)
     tempDir = fs.realpathSync(tempDir);
     originalCwd = process.cwd();
+
+    // Mock os.homedir to prevent walk-up from finding real .notecove files
+    // (e.g. /private/tmp/.notecove on macOS)
+    originalHomedir = os.homedir;
+    (os as { homedir: () => string }).homedir = () => tempDir;
 
     // Mock process.exit for getConfigOrFail tests
     originalExit = process.exit;
@@ -42,6 +48,9 @@ describe('notecove-file', () => {
   afterEach(() => {
     // Restore original working directory
     process.chdir(originalCwd);
+
+    // Restore os.homedir
+    (os as { homedir: () => string }).homedir = originalHomedir;
 
     // Clean up temp directory
     try {
@@ -207,13 +216,17 @@ describe('notecove-file', () => {
       homeDir = fs.realpathSync(homeDir);
       writeNotecoveConfig(homeDir, config);
 
+      // Create a working directory INSIDE homeDir so walk-up stops at homeDir
+      // (prevents finding stray .notecove files in parent directories like /tmp/)
+      const workDir = path.join(homeDir, 'projects', 'myapp');
+      fs.mkdirSync(workDir, { recursive: true });
+
       // Mock os.homedir to return our temp dir
-      const originalHomedir = os.homedir;
       (os as { homedir: () => string }).homedir = () => homeDir;
 
       try {
-        // Change to a directory without config
-        process.chdir(tempDir);
+        // Change to a directory without config (but under homeDir)
+        process.chdir(workDir);
 
         const result = findNotecoveConfig();
 
@@ -221,8 +234,6 @@ describe('notecove-file', () => {
         expect(result?.config.projectSlugPrefix).toBe('HOME');
         expect(result?.path).toBe(path.join(homeDir, '.notecove'));
       } finally {
-        // Restore original homedir
-        (os as { homedir: () => string }).homedir = originalHomedir;
         // Clean up home temp dir
         fs.rmSync(homeDir, { recursive: true, force: true });
       }

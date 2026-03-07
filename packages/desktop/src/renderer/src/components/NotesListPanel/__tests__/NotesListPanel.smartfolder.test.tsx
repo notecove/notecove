@@ -143,6 +143,7 @@ const mockElectronAPI = {
     onCreated: jest.fn().mockReturnValue(noop),
     onUpdated: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
+    onPermanentDeleted: jest.fn().mockReturnValue(noop),
     onPinned: jest.fn().mockReturnValue(noop),
   },
   project: {

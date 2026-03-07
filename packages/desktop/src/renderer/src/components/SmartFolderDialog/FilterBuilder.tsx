@@ -211,7 +211,9 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
         .map(([k]) => k);
 
       const resolveNames = (ids: string[]): string[] | null => {
-        const names = ids.map((id) => tags.find((t) => t.id === id)?.name).filter(Boolean) as string[];
+        const names = ids
+          .map((id) => tags.find((t) => t.id === id)?.name)
+          .filter(Boolean) as string[];
         return names.length > 0 ? names : null;
       };
 

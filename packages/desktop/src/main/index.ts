@@ -830,7 +830,9 @@ void app.whenReady().then(async () => {
         // Migrate tag IDs → tag names for cross-profile compatibility
         const migrated = await migrateSmartFolderTagNames(sfDoc, database);
         if (migrated > 0) {
-          console.log(`[Init] Migrated ${migrated} smart folder(s) to name-based tag filter for SD: ${sd.id}`);
+          console.log(
+            `[Init] Migrated ${migrated} smart folder(s) to name-based tag filter for SD: ${sd.id}`
+          );
           await crdtManager.syncSmartFoldersToCache(sd.id);
         }
       } catch (error: unknown) {

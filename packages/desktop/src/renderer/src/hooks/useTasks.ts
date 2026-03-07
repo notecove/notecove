@@ -194,6 +194,12 @@ export function useFolderTasks(
       }
     });
 
+    const cleanupPermanentDeleted = window.electronAPI.task.onPermanentDeleted((taskId) => {
+      if (isActive) {
+        setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      }
+    });
+
     const cleanupPinned = window.electronAPI.task.onPinned((data) => {
       if (!isActive) return;
       setTasks((prev) => {
@@ -212,6 +218,7 @@ export function useFolderTasks(
       cleanupCreated();
       cleanupUpdated();
       cleanupDeleted();
+      cleanupPermanentDeleted();
       cleanupPinned();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -302,6 +309,12 @@ export function useAllTasks(
       }
     });
 
+    const cleanupPermanentDeleted = window.electronAPI.task.onPermanentDeleted((taskId) => {
+      if (isActive) {
+        setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      }
+    });
+
     const cleanupPinned = window.electronAPI.task.onPinned((data) => {
       if (!isActive) return;
       setTasks((prev) => {
@@ -319,6 +332,7 @@ export function useAllTasks(
       cleanupCreated();
       cleanupUpdated();
       cleanupDeleted();
+      cleanupPermanentDeleted();
       cleanupPinned();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -422,6 +436,12 @@ export function useProjectTasks(projectId: string | null, filter?: Partial<TaskF
       }
     });
 
+    const cleanupPermanentDeleted = window.electronAPI.task.onPermanentDeleted((taskId) => {
+      if (isActive) {
+        setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      }
+    });
+
     const cleanupPinned = window.electronAPI.task.onPinned((data) => {
       if (!isActive) return;
       setTasks((prev) =>
@@ -434,6 +454,7 @@ export function useProjectTasks(projectId: string | null, filter?: Partial<TaskF
       cleanupCreated();
       cleanupUpdated();
       cleanupDeleted();
+      cleanupPermanentDeleted();
       cleanupPinned();
     };
     // Intentionally listing specific filter properties to avoid unnecessary re-fetches

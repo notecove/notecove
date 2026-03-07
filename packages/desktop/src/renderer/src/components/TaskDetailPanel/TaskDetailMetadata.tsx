@@ -159,7 +159,6 @@ export function TaskDetailMetadata({ task, states, types, onUpdate }: TaskDetail
             ))}
           </Box>
         </Box>
-
       </Box>
 
       {/* Current state badge (visual indicator) */}

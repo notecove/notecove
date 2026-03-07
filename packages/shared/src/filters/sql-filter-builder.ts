@@ -159,14 +159,21 @@ function buildTagFilter(
   // Prefer name-based lookup (cross-profile compatible) over ID-based (profile-local)
   const includeNames = config.tagFilter.includeTagNames?.filter((n) => n.length > 0) ?? [];
   const excludeNames = config.tagFilter.excludeTagNames?.filter((n) => n.length > 0) ?? [];
-  const includeIds = includeNames.length === 0
-    ? (config.tagFilter.includeTagIds?.filter((id) => id.length > 0) ?? [])
-    : [];
-  const excludeIds = excludeNames.length === 0
-    ? (config.tagFilter.excludeTagIds?.filter((id) => id.length > 0) ?? [])
-    : [];
+  const includeIds =
+    includeNames.length === 0
+      ? (config.tagFilter.includeTagIds?.filter((id) => id.length > 0) ?? [])
+      : [];
+  const excludeIds =
+    excludeNames.length === 0
+      ? (config.tagFilter.excludeTagIds?.filter((id) => id.length > 0) ?? [])
+      : [];
 
-  if (includeNames.length === 0 && excludeNames.length === 0 && includeIds.length === 0 && excludeIds.length === 0) {
+  if (
+    includeNames.length === 0 &&
+    excludeNames.length === 0 &&
+    includeIds.length === 0 &&
+    excludeIds.length === 0
+  ) {
     return;
   }
 

@@ -329,13 +329,10 @@ test.describe.serial('smart folder cross-instance sync', () => {
     );
 
     // Verify profile A's smart folder finds the note
-    const profileAResults = await window1.evaluate(
-      async (sfId) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return (window as any).electronAPI.smartFolder.query(sfId);
-      },
-      sf.id
-    );
+    const profileAResults = await window1.evaluate(async (sfId) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return (window as any).electronAPI.smartFolder.query(sfId);
+    }, sf.id);
     expect(profileAResults.length).toBeGreaterThanOrEqual(1);
     console.log(`[SF Cross-Profile] Profile A results: ${profileAResults.length}`);
 
@@ -373,13 +370,10 @@ test.describe.serial('smart folder cross-instance sync', () => {
     // BUG REGRESSION: profile B must return results from the smart folder
     // Before fix: 0 results (stored ID is profile-A-only; doesn't exist in B's tags)
     // After fix:  ≥1 result (uses includeTagNames: ['xprofiletag'] → name-based JOIN)
-    const profileBResults = await window2.evaluate(
-      async (sfId) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return (window as any).electronAPI.smartFolder.query(sfId);
-      },
-      sf.id
-    );
+    const profileBResults = await window2.evaluate(async (sfId) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return (window as any).electronAPI.smartFolder.query(sfId);
+    }, sf.id);
 
     expect(profileBResults.length).toBeGreaterThanOrEqual(1);
     console.log(

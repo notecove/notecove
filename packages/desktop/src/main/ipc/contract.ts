@@ -164,6 +164,7 @@ export interface IPCEventContract {
   'note:modified-updated': [data: { noteId: string; modified: number }];
   'note:external-update': [data: { operation: string; noteIds: string[] }];
   'folder:updated': [folderId: string];
+  'task:permanentDeleted': [taskId: string];
 }
 
 // ---------------------------------------------------------------------------

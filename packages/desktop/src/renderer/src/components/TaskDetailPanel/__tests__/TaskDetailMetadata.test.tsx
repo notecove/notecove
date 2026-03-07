@@ -169,5 +169,4 @@ describe('TaskDetailMetadata', () => {
 
     expect(screen.getByText(/completed/i)).toBeInTheDocument();
   });
-
 });

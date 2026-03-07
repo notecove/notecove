@@ -169,7 +169,10 @@ function handleUpdateSmartFolder(ctx: HandlerContext) {
     const sfDoc = await getSmartFolderDoc(ctx, sdId);
 
     const enrichedUpdates = updates.filter
-      ? { ...updates, filter: await enrichFilterWithTagNames(updates.filter, ctx.database as SqliteDatabase) }
+      ? {
+          ...updates,
+          filter: await enrichFilterWithTagNames(updates.filter, ctx.database as SqliteDatabase),
+        }
       : updates;
 
     sfDoc.updateFolder(

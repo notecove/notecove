@@ -424,9 +424,7 @@ test.describe.serial('task CRDT metadata persistence', () => {
       await window2.waitForTimeout(5000);
 
       const taskAfter = await getTask(window2, task.id);
-      console.log(
-        `[CRDT Meta Test] Attempt ${attempt + 1}: priority=${taskAfter?.priority}`
-      );
+      console.log(`[CRDT Meta Test] Attempt ${attempt + 1}: priority=${taskAfter?.priority}`);
 
       if (taskAfter?.priority === 4) {
         syncedCorrectly = true;

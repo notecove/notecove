@@ -47,11 +47,9 @@ export async function migrateSmartFolderTagNames(
     if (!tagFilter) continue;
 
     const needsIncludeMigration =
-      (tagFilter.includeTagIds?.length ?? 0) > 0 &&
-      !(tagFilter.includeTagNames?.length ?? 0);
+      (tagFilter.includeTagIds?.length ?? 0) > 0 && !(tagFilter.includeTagNames?.length ?? 0);
     const needsExcludeMigration =
-      (tagFilter.excludeTagIds?.length ?? 0) > 0 &&
-      !(tagFilter.excludeTagNames?.length ?? 0);
+      (tagFilter.excludeTagIds?.length ?? 0) > 0 && !(tagFilter.excludeTagNames?.length ?? 0);
 
     if (!needsIncludeMigration && !needsExcludeMigration) continue;
 

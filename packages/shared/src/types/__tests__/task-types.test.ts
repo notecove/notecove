@@ -2,11 +2,7 @@
  * Tests for task-types constants and type guards
  */
 
-import {
-  DEFAULT_PRIORITY,
-  DEFAULT_TASK_METADATA,
-  type TaskPriority,
-} from '../task-types.js';
+import { DEFAULT_PRIORITY, DEFAULT_TASK_METADATA, type TaskPriority } from '../task-types.js';
 
 describe('task-types', () => {
   describe('DEFAULT_PRIORITY', () => {

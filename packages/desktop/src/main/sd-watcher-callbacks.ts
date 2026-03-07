@@ -736,7 +736,7 @@ export function createDeletionSyncCallbacks(
         }
 
         // Broadcast to all windows
-        safeBroadcast('note:permanentDeleted', { noteId: itemId, sdId });
+        safeBroadcast('note:permanentDeleted', itemId);
 
         console.log(`[DeletionSync] Successfully processed remote deletion for note ${itemId}`);
         return true;
@@ -775,7 +775,7 @@ export function createDeletionSyncCallbacks(
         }
 
         // Broadcast to all windows
-        safeBroadcast('task:permanentDeleted', { taskId: itemId, sdId });
+        safeBroadcast('task:permanentDeleted', itemId);
 
         console.log(
           `[DeletionSync] Successfully processed remote permanent deletion for task ${itemId}`
