@@ -411,6 +411,12 @@ export const browserApiStub: typeof window.electronAPI = {
     onChanged: stubEventSubscription,
   },
 
+  spellcheckSettings: {
+    onChanged: stubEventSubscription,
+    isWordMisspelled: () => false,
+    getWordSuggestions: () => [],
+  },
+
   fontSettings: {
     set: notImplemented('fontSettings.set'),
     onChanged: stubEventSubscription,

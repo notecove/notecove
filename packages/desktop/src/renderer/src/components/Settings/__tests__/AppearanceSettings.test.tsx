@@ -7,6 +7,7 @@ import '@testing-library/jest-dom';
 import { AppearanceSettings } from '../AppearanceSettings';
 import { CheckboxSettingsProvider } from '../../../contexts/CheckboxSettingsContext';
 import { WordCountSettingsProvider } from '../../../contexts/WordCountSettingsContext';
+import { SpellcheckSettingsProvider } from '../../../contexts/SpellcheckSettingsContext';
 import type { ThemePresetId } from '../../../themePresets';
 
 // Mock window.electronAPI
@@ -22,6 +23,13 @@ const mockElectronAPI = {
     onChanged: jest.fn(() => () => {
       /* unsubscribe */
     }),
+  },
+  spellcheckSettings: {
+    onChanged: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    isWordMisspelled: jest.fn().mockReturnValue(false),
+    getWordSuggestions: jest.fn().mockReturnValue([]),
   },
 };
 
@@ -39,6 +47,7 @@ beforeEach(() => {
     if (key === 'checkboxNopeEnabled') return Promise.resolve('true');
     if (key === 'wordCountEnabled') return Promise.resolve('false');
     if (key === 'wordCountIncludeSubfolders') return Promise.resolve('false');
+    if (key === 'spellcheckEnabled') return Promise.resolve('true');
     return Promise.resolve(null);
   });
 });
@@ -46,11 +55,13 @@ beforeEach(() => {
 // Wrapper with required providers
 function renderWithProvider(themePreset: ThemePresetId = 'light') {
   return render(
-    <CheckboxSettingsProvider>
-      <WordCountSettingsProvider>
-        <AppearanceSettings themePreset={themePreset} />
-      </WordCountSettingsProvider>
-    </CheckboxSettingsProvider>
+    <SpellcheckSettingsProvider>
+      <CheckboxSettingsProvider>
+        <WordCountSettingsProvider>
+          <AppearanceSettings themePreset={themePreset} />
+        </WordCountSettingsProvider>
+      </CheckboxSettingsProvider>
+    </SpellcheckSettingsProvider>
   );
 }
 
@@ -195,6 +206,39 @@ describe('AppearanceSettings', () => {
         expect(screen.getByLabelText('Strikethrough completed items')).not.toBeChecked();
         expect(screen.getByLabelText('Move completed items to bottom')).not.toBeChecked();
         expect(screen.getByLabelText('Enable nope state for checkboxes')).not.toBeChecked();
+      });
+    });
+  });
+
+  describe('Spellcheck toggle', () => {
+    it('should render spellcheck toggle', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Enable spellcheck')).toBeInTheDocument();
+      });
+    });
+
+    it('should show spellcheck toggle as checked by default', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Enable spellcheck')).toBeChecked();
+      });
+    });
+
+    it('should save spellcheck setting when toggled', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Enable spellcheck')).toBeInTheDocument();
+      });
+
+      const toggle = screen.getByLabelText('Enable spellcheck');
+      fireEvent.click(toggle);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.set).toHaveBeenCalledWith('spellcheckEnabled', 'false');
       });
     });
   });

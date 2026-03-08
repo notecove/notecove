@@ -47,6 +47,13 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
   },
+  spellcheckSettings: {
+    onChanged: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    isWordMisspelled: jest.fn().mockReturnValue(false),
+    getWordSuggestions: jest.fn().mockReturnValue([]),
+  },
   theme: {
     set: jest.fn().mockResolvedValue(undefined),
     onChanged: jest.fn(() => () => {

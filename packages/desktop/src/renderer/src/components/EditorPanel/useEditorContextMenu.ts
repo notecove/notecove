@@ -3,6 +3,7 @@
  *
  * Handles the right-click context menu with Cut, Copy, Paste operations.
  * Manages clipboard serialization and deserialization for rich text.
+ * Also handles spellcheck suggestions when right-clicking a misspelled word.
  */
 
 import { useState, useCallback } from 'react';
@@ -23,11 +24,23 @@ export interface ContextMenuState {
 }
 
 /**
+ * Info about a misspelled word found at right-click position
+ */
+export interface SpellSuggestionState {
+  word: string;
+  from: number;
+  to: number;
+  suggestions: string[];
+}
+
+/**
  * Return value from the useEditorContextMenu hook
  */
 export interface UseEditorContextMenuReturn {
   /** Current context menu state (null if closed) */
   contextMenu: ContextMenuState | null;
+  /** Spell suggestions for misspelled word at click position (null if none) */
+  spellSuggestions: SpellSuggestionState | null;
   /** Handler for the contextmenu event */
   handleContextMenu: (e: React.MouseEvent) => void;
   /** Close the context menu */
@@ -40,6 +53,59 @@ export interface UseEditorContextMenuReturn {
   handlePaste: () => Promise<void>;
   /** Paste as plain text operation */
   handlePasteAsPlainText: () => Promise<void>;
+  /** Accept a spell suggestion, replacing the misspelled word */
+  handleSuggestionAccept: (suggestion: string) => void;
+}
+
+/**
+ * Find the word at the given document position.
+ * Returns the word text and its from/to positions, or null if the position is not on a word.
+ */
+export function getWordAtPos(
+  editor: Editor,
+  pos: number
+): { word: string; from: number; to: number } | null {
+  const doc = editor.state.doc;
+
+  // Resolve the position to get context
+  let resolvedPos;
+  try {
+    resolvedPos = doc.resolve(pos);
+  } catch {
+    return null;
+  }
+
+  // Must be inside a text node
+  const parent = resolvedPos.parent;
+  if (!parent.isTextblock) return null;
+
+  // Get text content of the parent block and the offset within it
+  const textContent = parent.textContent;
+  const offsetInParent = resolvedPos.parentOffset;
+
+  // Check character at cursor - if it's not a word character, return null
+  const charAtCursor = textContent[offsetInParent] ?? textContent[offsetInParent - 1];
+  if (!charAtCursor || !/\w/.test(charAtCursor)) return null;
+
+  // Find start of word (scan left)
+  let wordStart = offsetInParent;
+  while (wordStart > 0 && /\w/.test(textContent[wordStart - 1] ?? '')) {
+    wordStart--;
+  }
+
+  // Find end of word (scan right)
+  let wordEnd = offsetInParent;
+  while (wordEnd < textContent.length && /\w/.test(textContent[wordEnd] ?? '')) {
+    wordEnd++;
+  }
+
+  if (wordStart === wordEnd) return null;
+
+  const word = textContent.slice(wordStart, wordEnd);
+  // Convert parent-relative offsets to document positions
+  // resolvedPos.start() gives the start of the parent node's content
+  const blockStart = resolvedPos.start();
+  return { word, from: blockStart + wordStart, to: blockStart + wordEnd };
 }
 
 /**
@@ -94,6 +160,7 @@ function readBlobAsText(blob: Blob): Promise<string> {
  * - Context menu state (position and selection bounds)
  * - Cut/Copy/Paste operations with rich text support
  * - Paste as plain text
+ * - Spellcheck suggestions for misspelled words
  *
  * @param editor - TipTap editor instance
  * @returns Context menu state and handlers
@@ -101,11 +168,14 @@ function readBlobAsText(blob: Blob): Promise<string> {
 export function useEditorContextMenu(editor: Editor | null): UseEditorContextMenuReturn {
   // Context menu state - includes selection bounds for clipboard operations
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  // Spell suggestions state - set when right-clicking a misspelled word
+  const [spellSuggestions, setSpellSuggestions] = useState<SpellSuggestionState | null>(null);
 
   /**
    * Handle context menu open
    * Shows custom context menu with Cut, Copy, Paste options
    * Captures selection bounds for clipboard operations since focus is lost when menu opens
+   * Also checks if cursor is on a misspelled word to show spell suggestions
    */
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
@@ -113,6 +183,22 @@ export function useEditorContextMenu(editor: Editor | null): UseEditorContextMen
       // Capture selection bounds - needed because editor loses focus when menu opens
       const { from, to } = editor?.state.selection ?? { from: 0, to: 0 };
       setContextMenu({ x: e.clientX, y: e.clientY, from, to });
+
+      // Check for misspelled word at click position (only when no text is selected)
+      setSpellSuggestions(null);
+      if (editor && from === to) {
+        const clickPos = editor.view.posAtCoords({ left: e.clientX, top: e.clientY });
+        if (clickPos) {
+          const wordInfo = getWordAtPos(editor, clickPos.pos);
+          if (wordInfo) {
+            const api = window.electronAPI?.spellcheckSettings;
+            if (api?.isWordMisspelled(wordInfo.word)) {
+              const suggestions = api.getWordSuggestions(wordInfo.word);
+              setSpellSuggestions({ ...wordInfo, suggestions });
+            }
+          }
+        }
+      }
     },
     [editor]
   );
@@ -122,7 +208,21 @@ export function useEditorContextMenu(editor: Editor | null): UseEditorContextMen
    */
   const handleClose = useCallback(() => {
     setContextMenu(null);
+    setSpellSuggestions(null);
   }, []);
+
+  /**
+   * Accept a spell suggestion — replaces the misspelled word with the chosen suggestion
+   */
+  const handleSuggestionAccept = useCallback(
+    (suggestion: string) => {
+      if (!editor || !spellSuggestions) return;
+      const { from, to } = spellSuggestions;
+      editor.chain().focus().setTextSelection({ from, to }).insertContent(suggestion).run();
+      handleClose();
+    },
+    [editor, spellSuggestions, handleClose]
+  );
 
   /**
    * Handle context menu Cut operation
@@ -277,11 +377,13 @@ export function useEditorContextMenu(editor: Editor | null): UseEditorContextMen
 
   return {
     contextMenu,
+    spellSuggestions,
     handleContextMenu,
     handleClose,
     handleCut,
     handleCopy,
     handlePaste,
     handlePasteAsPlainText,
+    handleSuggestionAccept,
   };
 }

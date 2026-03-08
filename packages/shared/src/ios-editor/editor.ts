@@ -782,6 +782,16 @@ export const NoteCoveEditor = {
     return editor?.isEditable ?? false;
   },
 
+  /**
+   * Enable or disable browser spellcheck on the editor's contenteditable element.
+   * When disabled, red squigglies will not appear under misspelled words.
+   */
+  setSpellcheck(enabled: boolean) {
+    if (editor) {
+      editor.view.dom.setAttribute('spellcheck', enabled ? 'true' : 'false');
+    }
+  },
+
   // MARK: - Inter-Note Links
 
   setNoteTitle(noteId: string, title: string, isBroken: boolean = false) {

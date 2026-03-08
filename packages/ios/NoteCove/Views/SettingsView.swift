@@ -146,6 +146,7 @@ struct SettingsView: View {
     @AppStorage("linkDisplayMode") private var linkDisplayMode: LinkDisplayMode = .unfurl
     @AppStorage("showWordCount") private var showWordCount: Bool = false
     @AppStorage("wordCountIncludeSubfolders") private var wordCountIncludeSubfolders: Bool = false
+    @AppStorage("spellcheckEnabled") private var spellcheckEnabled: Bool = true
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var appState: AppState
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -225,6 +226,10 @@ struct SettingsView: View {
                             Label(font.rawValue, systemImage: font.icon)
                                 .tag(font)
                         }
+                    }
+
+                    Toggle(isOn: $spellcheckEnabled) {
+                        Label("Spellcheck", systemImage: "textformat.abc.dottedunderline")
                     }
 
                     Toggle(isOn: $showWordCount) {

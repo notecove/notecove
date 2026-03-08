@@ -1245,6 +1245,13 @@ export const webClient: typeof window.electronAPI = {
     onChanged: noopSubscription,
   },
 
+  // Spellcheck settings not available in browser mode (desktop-only Chromium spellchecker)
+  spellcheckSettings: {
+    onChanged: noopSubscription,
+    isWordMisspelled: () => false,
+    getWordSuggestions: () => [],
+  },
+
   // Font settings are synced via appState in browser mode
   fontSettings: {
     set: browserNotAvailable('fontSettings.set'),

@@ -31,6 +31,10 @@ const mockOnPermanentDeleted = jest.fn().mockImplementation(() => {
   return () => {};
 });
 
+const mockOnPermanentDeleted = jest.fn().mockImplementation(() => {
+  return () => {};
+});
+
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
   value: {

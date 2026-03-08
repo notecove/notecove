@@ -211,6 +211,11 @@ const mockElectronAPI = {
   checkboxSettings: {
     onChanged: jest.fn((_callback: () => void) => () => {}),
   },
+  spellcheckSettings: {
+    onChanged: jest.fn((_callback: () => void) => () => {}),
+    isWordMisspelled: jest.fn().mockReturnValue(false),
+    getWordSuggestions: jest.fn().mockReturnValue([]),
+  },
   app: {
     getInfo: jest.fn().mockResolvedValue({
       version: '0.0.0',

@@ -1093,6 +1093,15 @@ void app.whenReady().then(async () => {
       );
     }
 
+    // Initialize spellchecker state from saved preference
+    {
+      const spellcheckVal = await database.getState('spellcheckEnabled');
+      const spellcheckEnabled = spellcheckVal !== 'false'; // default: true
+      const { session } = await import('electron');
+      session.defaultSession.setSpellCheckerEnabled(spellcheckEnabled);
+      console.log(`[Init] Spellchecker ${spellcheckEnabled ? 'enabled' : 'disabled'}`);
+    }
+
     // Initialize WebServerManager
     webServerManager = new WebServerManager({
       database,

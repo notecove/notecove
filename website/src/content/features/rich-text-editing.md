@@ -203,6 +203,23 @@ See the complete [keyboard shortcuts reference](/docs/guide/keyboard-shortcuts) 
 
 ## Advanced Features
 
+### Spellcheck
+
+NoteCove highlights misspelled words with red underlines and shows spelling suggestions in the right-click context menu.
+
+**Desktop:**
+
+- Red squigglies appear under misspelled words
+- Right-click a misspelled word to see suggested corrections
+- Click a suggestion to replace the word
+- Toggle spellcheck on/off in **Settings → Appearance → Spellcheck**
+
+**iOS:**
+
+- Spellcheck underlines are shown by the system
+- Use the iOS keyboard's built-in suggestion bar for corrections
+- Toggle spellcheck on/off in **Settings → Appearance → Spellcheck**
+
 ### Multi-Cursor Editing
 
 Edit multiple locations simultaneously:

@@ -178,6 +178,10 @@ struct TipTapWebView: UIViewRepresentable {
                 }
                 callJS("NoteCoveEditor.setLinkDisplayPreference('\(editorPref)')")
 
+                // Apply spellcheck setting from UserDefaults
+                let spellcheckEnabled = UserDefaults.standard.object(forKey: "spellcheckEnabled") as? Bool ?? true
+                callJS("NoteCoveEditor.setSpellcheck(\(spellcheckEnabled ? "true" : "false"))")
+
                 loadContent()
 
             case "loaded":

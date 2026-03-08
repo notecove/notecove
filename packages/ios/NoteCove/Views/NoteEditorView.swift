@@ -43,6 +43,7 @@ struct NoteEditorView: View {
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @AppStorage("bodyFontFamily") private var bodyFontFamily: BodyFontFamily = .system
     @AppStorage("showWordCount") private var showWordCount: Bool = false
+    @AppStorage("spellcheckEnabled") private var spellcheckEnabled: Bool = true
     @State private var wordCount: Int? = nil
 
     init(
@@ -250,6 +251,11 @@ struct NoteEditorView: View {
         .onChange(of: selectedPhoto) { _, newValue in
             if let photo = newValue {
                 handleSelectedPhoto(photo)
+            }
+        }
+        .onChange(of: spellcheckEnabled) { _, enabled in
+            if let webView = editorWebView {
+                webView.evaluateJavaScript("NoteCoveEditor.setSpellcheck(\(enabled ? "true" : "false"))") { _, _ in }
             }
         }
         .sheet(isPresented: $showCommentPanel) {

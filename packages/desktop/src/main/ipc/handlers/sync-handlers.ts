@@ -98,6 +98,17 @@ function handleSetAppState(ctx: HandlerContext) {
     if (CHECKBOX_SETTING_KEYS.includes(key)) {
       broadcastToAll('checkboxSettings:changed');
     }
+
+    // Broadcast spellcheck settings changes and toggle session spellchecker
+    if (key === 'spellcheckEnabled') {
+      const enabled = value !== 'false';
+      // Toggle Chromium's built-in spellchecker for all windows
+      const { BrowserWindow } = await import('electron');
+      for (const win of BrowserWindow.getAllWindows()) {
+        win.webContents.session.setSpellCheckerEnabled(enabled);
+      }
+      broadcastToAll('spellcheckSettings:changed');
+    }
   };
 }
 

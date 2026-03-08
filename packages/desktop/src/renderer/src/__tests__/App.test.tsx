@@ -304,6 +304,13 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
   },
+  spellcheckSettings: {
+    onChanged: jest.fn((_callback: () => void) => () => {
+      /* unsubscribe */
+    }),
+    isWordMisspelled: jest.fn().mockReturnValue(false),
+    getWordSuggestions: jest.fn().mockReturnValue([]),
+  },
   user: {
     getCurrentProfile: jest.fn().mockResolvedValue({
       profileId: 'test-profile-id',

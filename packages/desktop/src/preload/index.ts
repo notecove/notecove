@@ -41,6 +41,7 @@ import { themeApi } from './api/theme-api';
 import { oembedApi } from './api/oembed-api';
 import { checkboxSettingsApi } from './api/checkbox-settings-api';
 import { fontSettingsApi } from './api/font-settings-api';
+import { spellcheckSettingsApi } from './api/spellcheck-settings-api';
 import { taskApi } from './api/task-api';
 import { projectApi } from './api/project-api';
 import { cliAuthApi } from './api/cli-auth-api';
@@ -162,6 +163,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Font settings operations
   fontSettings: fontSettingsApi,
+
+  // Spellcheck settings and suggestions
+  spellcheckSettings: spellcheckSettingsApi,
 
   // Feature flags operations
   featureFlags: featureFlagsApi,

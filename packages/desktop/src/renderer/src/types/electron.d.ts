@@ -980,6 +980,12 @@ declare global {
         onChanged: (callback: (fontFamily: FontFamily) => void) => () => void;
       };
 
+      spellcheckSettings: {
+        onChanged: (callback: () => void) => () => void;
+        isWordMisspelled: (word: string) => boolean;
+        getWordSuggestions: (word: string) => string[];
+      };
+
       featureFlags: {
         getAll: () => Promise<FeatureFlagInfo[]>;
         get: (flag: FeatureFlag) => Promise<boolean>;

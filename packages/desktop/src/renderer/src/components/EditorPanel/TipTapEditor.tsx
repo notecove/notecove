@@ -59,6 +59,7 @@ import { ImageLightbox } from './ImageLightbox';
 import { PDFViewerWrapper, openPDFViewer } from './PDFViewerWrapper';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { useFontSettings } from '../../contexts/FontSettingsContext';
+import { useSpellcheckSettings } from '../../contexts/SpellcheckSettingsContext';
 import { ImageContextMenu } from './ImageContextMenu';
 import { PDFContextMenu, openPDFContextMenu } from './PDFContextMenu';
 import { TableSizePickerDialog } from './TableSizePickerDialog';
@@ -130,6 +131,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   const theme = useTheme();
   const { strikethrough } = useCheckboxSettings();
   const { fontFamilyCss } = useFontSettings();
+  const { spellcheckEnabled } = useSpellcheckSettings();
   const [yDoc] = useState(() => {
     // CRITICAL: Use noteId as GUID to match main process's Y.Doc
     // This ensures updates from renderer have matching client IDs that main process expects
@@ -413,6 +415,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     editorProps: {
       attributes: {
         class: 'prose prose-sm sm:prose lg:prose-lg xl:prose-2xl mx-auto focus:outline-none',
+        spellcheck: spellcheckEnabled ? 'true' : 'false',
       },
       // Handle paste from clipboard (markdown tables and images)
       handlePaste: (view, event, _slice) => {
@@ -919,12 +922,14 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   // Handle context menu (right-click)
   const {
     contextMenu,
+    spellSuggestions,
     handleContextMenu,
     handleClose: handleContextMenuClose,
     handleCut: handleContextMenuCut,
     handleCopy: handleContextMenuCopy,
     handlePaste: handleContextMenuPaste,
     handlePasteAsPlainText: handleContextMenuPasteAsPlainText,
+    handleSuggestionAccept: handleContextMenuSuggestionAccept,
   } = useEditorContextMenu(editor);
 
   // Handle link popovers (view, create, edit links)
@@ -936,6 +941,16 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
 
   // Handle task link previews (show preview card on click)
   useTaskLinkPreview({ onOpenTask: onTaskClick });
+
+  // Keep spellcheck attribute in sync with setting (initial set is via editorProps.attributes)
+  useEffect(() => {
+    if (!editor) return;
+    try {
+      editor.view.dom.setAttribute('spellcheck', spellcheckEnabled ? 'true' : 'false');
+    } catch {
+      // editor.view may not be mounted
+    }
+  }, [editor, spellcheckEnabled]);
 
   // Handle expand chip to unfurl card event
   useEffect(() => {
@@ -1771,6 +1786,20 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
           anchorReference="anchorPosition"
           anchorPosition={{ top: contextMenu.y, left: contextMenu.x }}
         >
+          {/* Spell suggestions — shown above clipboard items when right-clicking a misspelled word */}
+          {spellSuggestions &&
+            spellSuggestions.suggestions.length > 0 && [
+              ...spellSuggestions.suggestions.slice(0, 5).map((suggestion) => (
+                <MenuItem
+                  key={suggestion}
+                  onClick={() => handleContextMenuSuggestionAccept(suggestion)}
+                  sx={{ fontWeight: 600 }}
+                >
+                  {suggestion}
+                </MenuItem>
+              )),
+              <Divider key="spell-divider" />,
+            ]}
           <MenuItem onClick={() => void handleContextMenuCut()}>Cut</MenuItem>
           <MenuItem onClick={() => void handleContextMenuCopy()}>Copy</MenuItem>
           <MenuItem onClick={() => void handleContextMenuPaste()}>Paste</MenuItem>

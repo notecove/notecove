@@ -24,6 +24,7 @@ import {
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { useFontSettings } from '../../contexts/FontSettingsContext';
 import { useWordCountSettings } from '../../contexts/WordCountSettingsContext';
+import { useSpellcheckSettings } from '../../contexts/SpellcheckSettingsContext';
 import { FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
 import { THEME_PRESETS, type ThemePresetId } from '../../themePresets';
 
@@ -52,6 +53,12 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
     isLoading: wordCountLoading,
   } = useWordCountSettings();
 
+  const {
+    spellcheckEnabled,
+    setSpellcheckEnabled,
+    isLoading: spellcheckLoading,
+  } = useSpellcheckSettings();
+
   const handlePresetSelect = (presetId: ThemePresetId): void => {
     if (presetId === themePreset) return;
     void window.electronAPI.theme.set(presetId);
@@ -71,6 +78,10 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
 
   const handleNopeEnabledToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
     void setNopeEnabled(event.target.checked);
+  };
+
+  const handleSpellcheckToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
+    void setSpellcheckEnabled(event.target.checked);
   };
 
   const handleShowWordCountToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -188,6 +199,29 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
         </FormControl>
         <Typography variant="caption" color="text.secondary" display="block" mt={1}>
           Choose the font family for editor body text
+        </Typography>
+      </Box>
+
+      <Divider sx={{ my: 3 }} />
+
+      <Typography variant="subtitle1" mb={2}>
+        Spellcheck
+      </Typography>
+
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <FormControlLabel
+          control={
+            <Switch
+              checked={spellcheckEnabled}
+              onChange={handleSpellcheckToggle}
+              disabled={spellcheckLoading}
+            />
+          }
+          label="Enable spellcheck"
+        />
+
+        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+          Highlight misspelled words and show spelling suggestions in the right-click menu
         </Typography>
       </Box>
 
