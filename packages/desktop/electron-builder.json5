@@ -48,7 +48,7 @@
     },
   ],
   "mac": {
-    "x64ArchFiles": "Contents/Resources/app.asar.unpacked/**",
+    "x64ArchFiles": "{Contents/Resources/app.asar.unpacked/**,Contents/Resources/set-folder-icon}",
     "category": "public.app-category.productivity",
     "extraResources": [
       {
