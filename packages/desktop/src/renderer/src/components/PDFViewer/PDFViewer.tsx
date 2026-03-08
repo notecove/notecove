@@ -28,9 +28,12 @@ import {
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
+// Vite resolves this ?url import to the correct file:// path in the Electron bundle.
+// Must NOT use a protocol-relative URL (//unpkg.com/...) as that resolves to
+// file://unpkg.com/... in Electron's file:// context, which is invalid.
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
-// Configure PDF.js worker
-pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 interface PDFViewerProps {
   /** Whether the viewer is open */
