@@ -10,13 +10,18 @@
 #   ./scripts/upload-release.sh 0.4.0 /local/path/to/updates/
 #
 # This script uploads:
-#   - macOS: .zip file + latest-mac.yml
+#   - macOS: .dmg files, .zip files, latest-mac.yml
 #   - Linux: .AppImage file + latest-linux.yml
+#   - downloads.json manifest for the website download page
 #
 # The update server directory structure should be:
 #   updates/
+#     downloads.json
 #     latest-mac.yml
 #     latest-linux.yml
+#     NoteCove-0.4.0.dmg
+#     NoteCove-0.4.0-arm64.dmg
+#     NoteCove-0.4.0-universal.dmg
 #     NoteCove-0.4.0-arm64-mac.zip
 #     NoteCove-0.4.0-x64-mac.zip
 #     NoteCove-0.4.0-universal-mac.zip
@@ -55,6 +60,11 @@ echo ""
 # Collect files to upload
 FILES_TO_UPLOAD=()
 
+# macOS DMG files (for manual download from website)
+for f in "$RELEASE_DIR"/*.dmg; do
+  [[ -f "$f" ]] && FILES_TO_UPLOAD+=("$f")
+done
+
 # macOS ZIP files (for auto-update — electron-updater uses ZIP, not DMG)
 for f in "$RELEASE_DIR"/*.zip; do
   [[ -f "$f" ]] && FILES_TO_UPLOAD+=("$f")
@@ -79,6 +89,84 @@ if [[ ${#FILES_TO_UPLOAD[@]} -eq 0 ]]; then
   echo "Error: No release files found in $RELEASE_DIR"
   exit 1
 fi
+
+# --- Generate downloads.json manifest for the website ---
+echo "Generating downloads.json..."
+
+# Parse version and releaseDate from latest-mac.yml (or use defaults)
+RELEASE_DATE=""
+if [[ -f "$RELEASE_DIR/latest-mac.yml" ]]; then
+  RELEASE_DATE=$(grep '^releaseDate:' "$RELEASE_DIR/latest-mac.yml" | sed "s/^releaseDate: *'\\(.*\\)'/\\1/")
+fi
+if [[ -z "$RELEASE_DATE" ]]; then
+  RELEASE_DATE=$(date -u +"%Y-%m-%dT%H:%M:%S.000Z")
+fi
+
+# Helper: get file size in bytes (portable across macOS and Linux)
+file_size() {
+  if [[ "$(uname)" == "Darwin" ]]; then
+    stat -f%z "$1"
+  else
+    stat -c%s "$1"
+  fi
+}
+
+# Build download entries from actual files in the release directory
+DOWNLOADS_JSON="{"
+DOWNLOADS_JSON+="\"version\":\"$VERSION\","
+DOWNLOADS_JSON+="\"releaseDate\":\"$RELEASE_DATE\","
+DOWNLOADS_JSON+="\"baseUrl\":\"/updates/\","
+DOWNLOADS_JSON+="\"downloads\":{"
+
+FIRST_ENTRY=true
+
+# macOS arm64 DMG
+DMG_ARM64="$RELEASE_DIR/NoteCove-${VERSION}-arm64.dmg"
+if [[ -f "$DMG_ARM64" ]]; then
+  $FIRST_ENTRY || DOWNLOADS_JSON+=","
+  DOWNLOADS_JSON+="\"mac-arm64\":{\"url\":\"$(basename "$DMG_ARM64")\",\"size\":$(file_size "$DMG_ARM64")}"
+  FIRST_ENTRY=false
+fi
+
+# macOS x64 DMG (naming convention: NoteCove-VERSION.dmg for x64)
+DMG_X64="$RELEASE_DIR/NoteCove-${VERSION}.dmg"
+if [[ -f "$DMG_X64" ]]; then
+  $FIRST_ENTRY || DOWNLOADS_JSON+=","
+  DOWNLOADS_JSON+="\"mac-x64\":{\"url\":\"$(basename "$DMG_X64")\",\"size\":$(file_size "$DMG_X64")}"
+  FIRST_ENTRY=false
+fi
+
+# macOS universal DMG
+DMG_UNIVERSAL="$RELEASE_DIR/NoteCove-${VERSION}-universal.dmg"
+if [[ -f "$DMG_UNIVERSAL" ]]; then
+  $FIRST_ENTRY || DOWNLOADS_JSON+=","
+  DOWNLOADS_JSON+="\"mac-universal\":{\"url\":\"$(basename "$DMG_UNIVERSAL")\",\"size\":$(file_size "$DMG_UNIVERSAL")}"
+  FIRST_ENTRY=false
+fi
+
+# Linux x64 AppImage
+APPIMAGE="$RELEASE_DIR/NoteCove-${VERSION}.AppImage"
+if [[ -f "$APPIMAGE" ]]; then
+  $FIRST_ENTRY || DOWNLOADS_JSON+=","
+  DOWNLOADS_JSON+="\"linux-x64\":{\"url\":\"$(basename "$APPIMAGE")\",\"size\":$(file_size "$APPIMAGE")}"
+  FIRST_ENTRY=false
+fi
+
+DOWNLOADS_JSON+="}}"
+
+# Pretty-print with python if available, otherwise write compact JSON
+DOWNLOADS_FILE="$RELEASE_DIR/downloads.json"
+if command -v python3 &>/dev/null; then
+  echo "$DOWNLOADS_JSON" | python3 -m json.tool > "$DOWNLOADS_FILE"
+elif command -v python &>/dev/null; then
+  echo "$DOWNLOADS_JSON" | python -m json.tool > "$DOWNLOADS_FILE"
+else
+  echo "$DOWNLOADS_JSON" > "$DOWNLOADS_FILE"
+fi
+
+FILES_TO_UPLOAD+=("$DOWNLOADS_FILE")
+echo "  Generated: downloads.json"
+echo ""
 
 echo "Files to upload:"
 for f in "${FILES_TO_UPLOAD[@]}"; do
@@ -107,3 +195,4 @@ echo ""
 echo "Verify the update server:"
 echo "  curl -s ${DEST}latest-mac.yml | head -5"
 echo "  curl -s ${DEST}latest-linux.yml | head -5"
+echo "  curl -s ${DEST}downloads.json | python3 -m json.tool"
