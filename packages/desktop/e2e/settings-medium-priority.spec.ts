@@ -76,7 +76,7 @@ test.describe('Settings - Medium Priority Features', () => {
     await expect(settingsDialog).toBeVisible({ timeout: 5000 });
   });
 
-  test('should toggle dark mode and persist across restarts', async () => {
+  test('should select theme preset and persist across restarts', async () => {
     // Open Settings via keyboard shortcut
     const isMac = process.platform === 'darwin';
     const modifier = isMac ? 'Meta' : 'Control';
@@ -84,20 +84,20 @@ test.describe('Settings - Medium Priority Features', () => {
 
     // Navigate to Appearance tab
     await window.locator('button[role="tab"]', { hasText: 'Appearance' }).click();
+    await window.waitForTimeout(500);
 
-    // Dark mode switch should initially be unchecked (light mode)
-    const darkModeSwitch = window.locator('input[type="checkbox"]').first();
-    await expect(darkModeSwitch).not.toBeChecked();
+    // Light preset should be selected by default (aria-pressed="true")
+    const lightButton = window.locator('button[role="button"]', { hasText: 'Light' });
+    await expect(lightButton).toHaveAttribute('aria-pressed', 'true');
 
-    // Toggle dark mode switch
-    await darkModeSwitch.click();
-    await expect(darkModeSwitch).toBeChecked(); // Verify it toggled
+    // Click "VS Code Dark" preset
+    const darkButton = window.locator('button[role="button"]', { hasText: 'VS Code Dark' });
+    await darkButton.click();
+    await window.waitForTimeout(1000);
 
-    // Wait longer for theme to fully apply
-    await window.waitForTimeout(2000);
-
-    // Check that switch is still checked after waiting
-    await expect(darkModeSwitch).toBeChecked();
+    // Verify VS Code Dark is now selected and Light is deselected
+    await expect(darkButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(lightButton).toHaveAttribute('aria-pressed', 'false');
 
     // Close settings
     await window.locator('button', { hasText: 'Close' }).click();
@@ -107,9 +107,9 @@ test.describe('Settings - Medium Priority Features', () => {
 
     // Verify the value was actually saved to database before closing
     const savedValue = await window.evaluate(async () => {
-      return await window.electronAPI.appState.get('themeMode');
+      return await window.electronAPI.appState.get('themePreset');
     });
-    expect(savedValue).toBe('dark');
+    expect(savedValue).toBe('vs-code-dark');
 
     // Close and reopen the app
     await electronApp.close();
@@ -136,9 +136,9 @@ test.describe('Settings - Medium Priority Features', () => {
 
     // Verify value persisted in database after restart
     const loadedValue = await window.evaluate(async () => {
-      return await window.electronAPI.appState.get('themeMode');
+      return await window.electronAPI.appState.get('themePreset');
     });
-    expect(loadedValue).toBe('dark');
+    expect(loadedValue).toBe('vs-code-dark');
 
     // Open settings to verify UI reflects persisted theme
     await window.keyboard.press(`${modifier}+Comma`);
@@ -148,18 +148,13 @@ test.describe('Settings - Medium Priority Features', () => {
     await window.locator('button[role="tab"]', { hasText: 'Appearance' }).click();
     await window.waitForTimeout(500);
 
-    // Verify dark mode switch is still checked after restart
-    // Use multiple attempts since the UI update might be async
-    const darkModeSwitchAfterRestart = window.locator('input[type="checkbox"]').first();
-
-    let isChecked = false;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      isChecked = await darkModeSwitchAfterRestart.isChecked();
-      if (isChecked) break;
-      await window.waitForTimeout(500);
-    }
-
-    expect(isChecked).toBe(true);
+    // Verify VS Code Dark preset is still selected after restart
+    const darkButtonAfterRestart = window.locator('button[role="button"]', {
+      hasText: 'VS Code Dark',
+    });
+    await expect(darkButtonAfterRestart).toHaveAttribute('aria-pressed', 'true', {
+      timeout: 5000,
+    });
   });
 
   test('should change body font family and apply to editor', async () => {
@@ -306,17 +301,17 @@ test.describe('Settings - Medium Priority Features', () => {
         await dropboxButton.click();
 
         // Add SD dialog should open with pre-filled values
-        await expect(window.locator('text=Add Storage Directory')).toBeVisible();
+        await expect(window.locator('text=Add Storage Space')).toBeVisible();
 
         // Name field should be pre-filled with "Dropbox"
         const nameField = window.getByLabel('Name');
         await expect(nameField).toHaveValue('Dropbox');
 
-        // Path field should be pre-filled with the Dropbox path + /NoteCove
-        const pathField = window.getByLabel('Path');
+        // Path field should be pre-filled with the Dropbox parent path
+        // The SD will be created as a subdirectory: {Dropbox path}/{SD name}
+        const pathField = window.getByLabel('Location');
         const pathValue = await pathField.inputValue();
         expect(pathValue).toContain('Dropbox');
-        expect(pathValue).toContain('/NoteCove');
       } else {
         console.log('Dropbox button not visible - test skipped');
       }

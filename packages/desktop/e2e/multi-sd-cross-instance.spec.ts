@@ -117,9 +117,9 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton1.click();
     await window1.waitForTimeout(500);
 
-    // Click Add Directory button
+    // Click Add Space button
     console.log('[Test] Adding second SD...');
-    const addDirButton = window1.locator('button:has-text("Add Directory")');
+    const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
     await window1.waitForTimeout(300);
 
@@ -146,7 +146,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton2.click();
     await window2.waitForTimeout(500);
 
-    const addDirButton2 = window2.locator('button:has-text("Add Directory")');
+    const addDirButton2 = window2.locator('button:has-text("Add Space")');
     await addDirButton2.click();
     await window2.waitForTimeout(300);
 
@@ -209,7 +209,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton1.click();
     await window1.waitForTimeout(500);
 
-    const addDirButton = window1.locator('button:has-text("Add Directory")');
+    const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
     await window1.waitForTimeout(300);
 
@@ -234,7 +234,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton2.click();
     await window2.waitForTimeout(500);
 
-    const addDirButton2 = window2.locator('button:has-text("Add Directory")');
+    const addDirButton2 = window2.locator('button:has-text("Add Space")');
     await addDirButton2.click();
     await window2.waitForTimeout(300);
 
@@ -307,7 +307,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton1.click();
     await window1.waitForTimeout(500);
 
-    const addDirButton = window1.locator('button:has-text("Add Directory")');
+    const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
     await window1.waitForTimeout(300);
 
@@ -332,7 +332,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton2.click();
     await window2.waitForTimeout(500);
 
-    const addDirButton2 = window2.locator('button:has-text("Add Directory")');
+    const addDirButton2 = window2.locator('button:has-text("Add Space")');
     await addDirButton2.click();
     await window2.waitForTimeout(300);
 
@@ -429,7 +429,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton1.click();
     await window1.waitForTimeout(500);
 
-    const addDirButton = window1.locator('button:has-text("Add Directory")');
+    const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
     await window1.waitForTimeout(300);
 
@@ -473,7 +473,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton2.click();
     await window2.waitForTimeout(500);
 
-    const addDirButton2 = window2.locator('button:has-text("Add Directory")');
+    const addDirButton2 = window2.locator('button:has-text("Add Space")');
     await addDirButton2.click();
     await window2.waitForTimeout(300);
 
@@ -517,7 +517,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton1.click();
     await window1.waitForTimeout(500);
 
-    const addDirButton = window1.locator('button:has-text("Add Directory")');
+    const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
     await window1.waitForTimeout(300);
 
@@ -572,7 +572,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton1.click();
     await window1.waitForTimeout(500);
 
-    const addDirButton = window1.locator('button:has-text("Add Directory")');
+    const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
     await window1.waitForTimeout(300);
 
@@ -648,7 +648,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton1.click();
     await window1.waitForTimeout(500);
 
-    const addDirButton = window1.locator('button:has-text("Add Directory")');
+    const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
     await window1.waitForTimeout(300);
 
@@ -690,7 +690,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     await settingsButton2.click();
     await window2.waitForTimeout(500);
 
-    const addDirButton2 = window2.locator('button:has-text("Add Directory")');
+    const addDirButton2 = window2.locator('button:has-text("Add Space")');
     await addDirButton2.click();
     await window2.waitForTimeout(300);
 

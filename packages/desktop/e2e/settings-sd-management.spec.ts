@@ -106,7 +106,7 @@ test.describe('Settings - Storage Directory Management', () => {
     /**
      * MANUAL TEST INSTRUCTIONS:
      * 1. Open Settings via the Settings button
-     * 2. Click "Add Directory" button
+     * 2. Click "Add Space" button
      * 3. Click the "Browse..." button
      * 4. Verify that native OS folder picker dialog opens
      * 5. Select a folder
@@ -119,7 +119,7 @@ test.describe('Settings - Storage Directory Management', () => {
     console.log('⚠️  MANUAL TEST: Please verify file picker works manually');
     console.log('Instructions:');
     console.log('1. Open Settings via the Settings button');
-    console.log('2. Click "Add Directory" button');
+    console.log('2. Click "Add Space" button');
     console.log('3. Click the "Browse..." button');
     console.log('4. Verify that native OS folder picker dialog opens');
     console.log('5. Select a folder');
@@ -138,17 +138,17 @@ test.describe('Settings - Storage Directory Management', () => {
     const settingsButton = window.locator('button[title="Settings"]');
     await settingsButton.click();
 
-    // Click Add Directory
-    await window.locator('button', { hasText: 'Add Directory' }).click();
+    // Click Add Space
+    await window.locator('button', { hasText: 'Add Space' }).click();
     await window.waitForTimeout(500);
 
     // Wait for Add SD dialog
-    const addDialog = window.locator('[role="dialog"]', { hasText: 'Add Storage Directory' });
+    const addDialog = window.locator('[role="dialog"]', { hasText: 'Add Storage Space' });
     await expect(addDialog).toBeVisible();
 
     // Fill in the form (manual path entry)
     await addDialog.getByLabel('Name').fill('Test SD');
-    await addDialog.getByLabel('Path').fill(newSdPath);
+    await addDialog.getByLabel('Location').fill(newSdPath);
 
     // Click Add button (in the add dialog)
     await addDialog.locator('button', { hasText: 'Add' }).click();
@@ -156,8 +156,10 @@ test.describe('Settings - Storage Directory Management', () => {
 
     // Verify SD appears in the Settings dialog
     const settingsDialog = window.locator('[role="dialog"]', { hasText: 'Settings' });
-    await expect(settingsDialog.getByText('Test SD')).toBeVisible();
-    await expect(settingsDialog.getByText(newSdPath, { exact: true })).toBeVisible();
+    await expect(settingsDialog.getByRole('heading', { name: 'Test SD' })).toBeVisible();
+    // The SD is created as a subdirectory: parentPath/name
+    const fullSdPath = path.join(newSdPath, 'Test SD');
+    await expect(settingsDialog.getByText(fullSdPath, { exact: true })).toBeVisible();
 
     // Clean up
     await fs.rm(newSdPath, { recursive: true, force: true });

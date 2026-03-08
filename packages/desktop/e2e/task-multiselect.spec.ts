@@ -320,18 +320,15 @@ test.describe('Task Multiselect - Shift+Click + Batch Move', () => {
     await page.waitForTimeout(500);
 
     // Move dialog should appear with title "Move 3 Tasks to Folder"
-    await expect(page.locator('text=Move 3 Tasks to Folder')).toBeVisible({ timeout: 3000 });
+    const moveDialog = page.locator('[role="dialog"]', { hasText: 'Move 3 Tasks to Folder' });
+    await expect(moveDialog).toBeVisible({ timeout: 3000 });
+    // Wait for MUI dialog transition to complete
+    await page.waitForTimeout(500);
 
-    // Select the destination folder
-    const folderRadio = page.locator(`input[value*="${folderId}"]`);
-    if (await folderRadio.isVisible()) {
-      await folderRadio.click();
-      await page.waitForTimeout(300);
-    } else {
-      // Try clicking the label text instead
-      await page.locator('text=Destination Folder').click();
-      await page.waitForTimeout(300);
-    }
+    // Select the destination folder within the move dialog
+    const folderLabel = moveDialog.locator('text=Destination Folder').first();
+    await folderLabel.click({ force: true });
+    await page.waitForTimeout(300);
 
     // Click Move button
     const moveButton = page.locator('button:has-text("Move")');

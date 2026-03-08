@@ -181,17 +181,17 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     await page.locator('button[title="Settings"]').click();
     await page.waitForTimeout(500);
 
-    // Click Add Directory
-    await page.locator('button:has-text("Add Directory")').click();
+    // Click Add Space
+    await page.locator('button:has-text("Add Space")').click();
     await page.waitForTimeout(500);
 
     // Wait for Add SD dialog
-    const addDialog = page.locator('[role="dialog"]').filter({ hasText: 'Add Storage Directory' });
+    const addDialog = page.locator('[role="dialog"]').filter({ hasText: 'Add Storage Space' });
     await expect(addDialog).toBeVisible();
 
     // Fill in the form with the existing SD path
     await addDialog.getByLabel('Name').fill('Existing SD');
-    await addDialog.getByLabel('Path').fill(testSdPath);
+    await addDialog.getByLabel('Location').fill(testSdPath);
 
     // Click Add button
     await addDialog.locator('button:has-text("Add")').click();

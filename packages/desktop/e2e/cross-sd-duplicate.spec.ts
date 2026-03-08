@@ -99,7 +99,7 @@ async function addSecondSD(sdName: string, sdPath: string): Promise<void> {
   await settingsButton.click();
   await page.waitForTimeout(500);
 
-  const addDirButton = page.locator('button:has-text("Add Directory")');
+  const addDirButton = page.locator('button:has-text("Add Space")');
   await addDirButton.click();
   await page.waitForTimeout(300);
 

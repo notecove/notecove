@@ -483,14 +483,14 @@ describe('SD Handlers', () => {
       expect(mockFsMkdir).not.toHaveBeenCalled();
     });
 
-    it('should throw if directory already exists', async () => {
+    it('should register existing directory when EEXIST occurs', async () => {
       const mockEvent = {} as any;
       const err = Object.assign(new Error('EEXIST'), { code: 'EEXIST' });
       mockFsMkdir.mockRejectedValueOnce(err);
 
-      await expect(
-        invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir')
-      ).rejects.toThrow(/already exists/i);
+      // Should succeed by registering the existing directory instead of throwing
+      const result = await invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir');
+      expect(result).toBeTruthy();
     });
   });
 });

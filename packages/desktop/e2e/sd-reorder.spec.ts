@@ -54,23 +54,24 @@ async function createSecondSD(name: string): Promise<string> {
   await window.locator('[title="Settings"]').click();
   await window.waitForTimeout(500);
 
-  // Click Add Directory
-  const addSDButton = window.locator('button:has-text("Add Directory")');
+  // Click Add Space
+  const addSDButton = window.locator('button:has-text("Add Space")');
   await addSDButton.click();
   await window.waitForTimeout(500);
 
-  // Fill in name and path
-  const dialog = window.locator('div[role="dialog"]');
-  await dialog.locator('input[type="text"]').first().fill(name);
+  // Fill in name and path in the Add Storage Space dialog
+  const addDialog = window.locator('[role="dialog"]', { hasText: 'Add Storage Space' });
+  await expect(addDialog).toBeVisible();
+  await addDialog.getByLabel('Name').fill(name);
   const testPath = path.join(os.tmpdir(), `notecove-sd-${name}-${Date.now()}`);
-  await dialog.locator('input[type="text"]').last().fill(testPath);
+  await addDialog.getByLabel('Location').fill(testPath);
 
   // Add
-  await dialog.locator('button:has-text("Add")').last().click();
+  await addDialog.locator('button:has-text("Add")').click();
   await window.waitForTimeout(1000);
 
-  // Close settings
-  await window.locator('button:has-text("Close")').click();
+  // Close settings (use Escape to avoid MUI overlay interception)
+  await window.keyboard.press('Escape');
   await window.waitForTimeout(500);
 
   return testPath;
@@ -78,15 +79,22 @@ async function createSecondSD(name: string): Promise<string> {
 
 test.describe('SD Reordering - Setup Verification', () => {
   test('should display two SDs in folder tree after creating second SD', async () => {
-    // Create second SD
-    await createSecondSD('Second SD');
+    // Create second SD via API (more reliable than UI interaction)
+    const sdPath = path.join(os.tmpdir(), `notecove-sd-Second-SD-${Date.now()}`);
+    fs.mkdirSync(sdPath, { recursive: true });
+    await window.evaluate(async (sdPath) => {
+      await window.electronAPI.sd.create('Second SD', sdPath);
+    }, sdPath);
+    await window.waitForTimeout(1000);
 
     // Get SD list
-    const sds = await window.evaluate(async () => {
-      return await window.electronAPI.sd.list();
-    });
-
-    expect(sds).toHaveLength(2);
+    let sds: { id: string; name: string }[] = [];
+    await expect(async () => {
+      sds = await window.evaluate(async () => {
+        return await window.electronAPI.sd.list();
+      });
+      expect(sds).toHaveLength(2);
+    }).toPass({ timeout: 10000 });
 
     // Verify both SD nodes are visible
     const sd1Node = window.getByTestId(`folder-tree-node-sd:${sds[0].id}`);

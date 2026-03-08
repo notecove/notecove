@@ -10,6 +10,7 @@ import {
   markdownToProsemirror,
   prosemirrorJsonToYXmlFragment,
   generateBase32Id,
+  extractTitleFromDoc,
 } from '@notecove/shared';
 import type { CRDTManager } from './crdt';
 import * as fs from 'fs/promises';
@@ -93,44 +94,45 @@ export async function populateWelcomeContent(
 }
 
 /**
- * Check if there are activity logs from other instances in the SD
- * This indicates content may be syncing from another machine
- * @param sdPath Path to the storage directory
- * @param instanceId Our instance ID (to exclude our own log)
- * @returns Array of other instance IDs that have activity logs
+ * Scan a sharded notes directory and return all note IDs found.
+ * Handles the two-level sharding structure: notes/{shard1}/{shard2}/{noteId}/
  */
-async function getOtherInstanceActivityLogs(sdPath: string, instanceId: string): Promise<string[]> {
-  const activityDir = join(sdPath, 'activity');
+async function scanNotesDirectory(notesPath: string): Promise<string[]> {
+  const noteIds: string[] = [];
   try {
-    const files = await fs.readdir(activityDir);
-    const otherInstances: string[] = [];
+    const entries = await fs.readdir(notesPath);
+    for (const entry of entries) {
+      const entryPath = join(notesPath, entry);
+      const stats = await fs.stat(entryPath).catch(() => null);
+      if (!stats?.isDirectory()) continue;
 
-    for (const f of files) {
-      if (!f.endsWith('.log')) continue;
+      if (entry.length === 1) {
+        // First-level shard directory — scan for second level
+        const secondLevel = await fs.readdir(entryPath);
+        for (const sub of secondLevel) {
+          const subPath = join(entryPath, sub);
+          const subStats = await fs.stat(subPath).catch(() => null);
+          if (!subStats?.isDirectory() || sub.length !== 1) continue;
 
-      const baseName = f.replace('.log', '');
-      let fileInstanceId: string | null = null;
-
-      // Try new dot format: {profileId}.{instanceId}.log
-      const dotIndex = baseName.lastIndexOf('.');
-      if (dotIndex !== -1) {
-        fileInstanceId = baseName.slice(dotIndex + 1);
+          // Read actual note directories
+          const itemDirs = await fs.readdir(subPath);
+          for (const itemDir of itemDirs) {
+            const itemPath = join(subPath, itemDir);
+            const itemStats = await fs.stat(itemPath).catch(() => null);
+            if (itemStats?.isDirectory()) {
+              noteIds.push(itemDir);
+            }
+          }
+        }
       } else {
-        // Old format: just {instanceId}.log
-        fileInstanceId = baseName;
-      }
-
-      // Skip our own log
-      if (fileInstanceId && fileInstanceId !== instanceId) {
-        otherInstances.push(fileInstanceId);
+        // Flat structure — direct note directory
+        noteIds.push(entry);
       }
     }
-
-    return otherInstances;
   } catch {
-    // Activity directory might not exist yet
-    return [];
+    // notes dir might not exist yet
   }
+  return noteIds;
 }
 
 /**
@@ -147,7 +149,7 @@ async function getOtherInstanceActivityLogs(sdPath: string, instanceId: string):
 export async function ensureDefaultNote(
   db: Database,
   crdtMgr: CRDTManager,
-  instanceId: string | undefined,
+  _instanceId: string | undefined,
   profileMode: ProfileMode = 'local'
 ): Promise<void> {
   // Use secure mode for paranoid profiles to prevent unfurl/chip nodes
@@ -191,49 +193,46 @@ export async function ensureDefaultNote(
     return;
   }
 
-  // Check if there are activity logs from other instances that might have notes coming
+  // Get the SD path for checking note files on disk
   const sdRecord = await db.getStorageDir(sdId);
   if (!sdRecord) {
     throw new Error(`SD with id ${sdId} not found in database`);
   }
   const sdPath = sdRecord.path;
 
-  const otherActivityInstances = instanceId
-    ? await getOtherInstanceActivityLogs(sdPath, instanceId)
-    : [];
-
-  if (otherActivityInstances.length > 0) {
+  // Check for note CRDT files on disk. SD watchers haven't started yet, so SQL
+  // won't have these notes. If CRDT files exist, load one and select it to avoid
+  // creating a duplicate welcome note. The notes directory uses sharded storage
+  // (notes/{shard1}/{shard2}/{noteId}/), so we scan recursively.
+  const noteIdsOnDisk = await scanNotesDirectory(join(sdPath, 'notes'));
+  if (noteIdsOnDisk.length > 0) {
+    const firstNoteId = noteIdsOnDisk[0]!;
     console.log(
-      `[ensureDefaultNote] Found ${otherActivityInstances.length} other instance(s), waiting for sync...`
+      `[ensureDefaultNote] Found ${noteIdsOnDisk.length} note(s) on disk, loading: ${firstNoteId}`
     );
-
-    // Poll for notes to arrive (max 2 seconds in 200ms intervals)
-    const maxWaitMs = 2000;
-    const pollIntervalMs = 200;
-    const startTime = Date.now();
-
-    while (Date.now() - startTime < maxWaitMs) {
-      const reloadedNotes = await db.getActiveNotes();
-      if (reloadedNotes.length > 0) {
-        const firstNote = reloadedNotes[0];
-        if (firstNote) {
-          console.log('[ensureDefaultNote] Notes arrived from sync, selecting:', firstNote.id);
-          await db.setState('selectedNoteId', firstNote.id);
-          return;
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
-    }
-
-    console.log('[ensureDefaultNote] Timeout waiting for sync, checking again...');
-    const finalNotes = await db.getActiveNotes();
-    if (finalNotes.length > 0) {
-      const firstNote = finalNotes[0];
-      if (firstNote) {
-        console.log('[ensureDefaultNote] Notes found after wait, selecting:', firstNote.id);
-        await db.setState('selectedNoteId', firstNote.id);
-        return;
-      }
+    try {
+      await crdtMgr.loadNote(firstNoteId, sdId);
+      const doc = crdtMgr.getDocument(firstNoteId);
+      const title = doc ? extractTitleFromDoc(doc, 'content') : 'Untitled';
+      const now = Date.now();
+      await db.upsertNote({
+        id: firstNoteId,
+        title,
+        sdId,
+        folderId: null,
+        created: now,
+        modified: now,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+      await db.setState('selectedNoteId', firstNoteId);
+      console.log(`[ensureDefaultNote] Loaded note from disk: ${firstNoteId} (${title})`);
+      return;
+    } catch (loadErr) {
+      console.warn('[ensureDefaultNote] Failed to load note from disk:', loadErr);
+      // Fall through to create welcome note
     }
   }
 

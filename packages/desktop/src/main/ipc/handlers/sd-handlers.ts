@@ -178,9 +178,12 @@ function handleCreateNewStorageDir(ctx: HandlerContext) {
     } catch (err: unknown) {
       const e = err as NodeJS.ErrnoException;
       if (e.code === 'EEXIST') {
-        throw new Error(`A folder named "${trimmedName}" already exists at that location`);
+        // Directory already exists — register it as an existing SD instead of failing.
+        // This handles the case where another instance already created the SD at this path.
+        console.log(`[SD] Directory already exists at ${sdPath}, registering as existing SD`);
+      } else {
+        throw err;
       }
-      throw err;
     }
 
     // Reuse the existing SD init logic

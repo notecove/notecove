@@ -383,9 +383,8 @@ test.describe('Task Detail Panel', () => {
     // Verify slug is shown
     await expect(rightPanel.locator('text=dtl-')).toBeVisible({ timeout: 5000 });
 
-    // Verify title is editable (should be in an input)
-    const titleInput = rightPanel.locator('input[value="Task With Metadata"]');
-    await expect(titleInput).toBeVisible({ timeout: 5000 });
+    // Verify title is displayed in the detail panel
+    await expect(rightPanel.locator('text=Task With Metadata')).toBeVisible({ timeout: 5000 });
 
     // Verify state selector exists
     await expect(rightPanel.locator('text=State').first()).toBeVisible();
@@ -563,8 +562,9 @@ test.describe('Task Relationships', () => {
       await page.waitForTimeout(500);
 
       // Verify we're now viewing the parent task
-      const titleInput = rightPanel.locator('input[value="Parent Task To Navigate"]');
-      await expect(titleInput).toBeVisible({ timeout: 5000 });
+      await expect(rightPanel.locator('text=Parent Task To Navigate')).toBeVisible({
+        timeout: 5000,
+      });
     }
   });
 

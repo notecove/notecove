@@ -244,8 +244,9 @@ test.describe('Task Search', () => {
     const taskSlugInDetail = rightPanel.locator('text=clck-').first();
     await expect(taskSlugInDetail).toBeVisible({ timeout: 5000 });
 
-    // Verify we can see the editable title
-    const titleField = rightPanel.locator('input[value="ClickableSearchTask99999"]');
-    await expect(titleField).toBeVisible({ timeout: 5000 });
+    // Verify we can see the task title in the detail panel
+    await expect(rightPanel.locator('text=ClickableSearchTask99999')).toBeVisible({
+      timeout: 5000,
+    });
   });
 });

@@ -463,16 +463,21 @@ test.describe.serial('task concurrent conflicts', () => {
     await barrier(window1, window2);
 
     // Both blockers should be present (additive merge)
-    const b1 = await getBlockers(window1, target.id);
-    const b2 = await getBlockers(window2, target.id);
+    // Use retry assertions because the file watcher needs time to pick up
+    // the other instance's CRDT update, reload the doc, and update SQL cache
+    await expect(async () => {
+      const b1 = await getBlockers(window1, target.id);
+      expect(b1.length).toBeGreaterThanOrEqual(2);
+      expect(b1.find((b) => b.id === blockerX.id)).toBeTruthy();
+      expect(b1.find((b) => b.id === blockerY.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
-    // Both instances should see both blockers
-    expect(b1.length).toBeGreaterThanOrEqual(2);
-    expect(b2.length).toBeGreaterThanOrEqual(2);
-    expect(b1.find((b) => b.id === blockerX.id)).toBeTruthy();
-    expect(b1.find((b) => b.id === blockerY.id)).toBeTruthy();
-    expect(b2.find((b) => b.id === blockerX.id)).toBeTruthy();
-    expect(b2.find((b) => b.id === blockerY.id)).toBeTruthy();
+    await expect(async () => {
+      const b2 = await getBlockers(window2, target.id);
+      expect(b2.length).toBeGreaterThanOrEqual(2);
+      expect(b2.find((b) => b.id === blockerX.id)).toBeTruthy();
+      expect(b2.find((b) => b.id === blockerY.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     console.log('[Conflict] Task blocker add merged additively');
   });
