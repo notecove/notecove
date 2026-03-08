@@ -36,10 +36,12 @@ export interface WizardState {
   handle: string;
   /** Detected cloud providers */
   availableCloudProviders: CloudProvider[];
-  /** Default storage path (~/Documents/NoteCove) */
+  /** Default storage path used as starting directory for custom mode file picker */
   defaultStoragePath: string;
   /** Custom SD folder name (for custom mode — combined with storagePath as parent) */
   customSdName: string;
+  /** Base path where all profile storage directories live (e.g. ~/Library/Application Support/NoteCove/profiles on macOS) */
+  profilesBasePath: string;
 }
 
 /** Props for step components */

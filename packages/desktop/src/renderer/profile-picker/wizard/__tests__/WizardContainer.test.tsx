@@ -15,10 +15,13 @@ describe('WizardContainer', () => {
   };
   const defaultStoragePath = '/Users/test/Documents/NoteCove';
 
+  const profilesBasePath = '/Users/test/Library/Application Support/NoteCove/profiles';
+
   // Create a fresh mock API for each test
   const createMockAPI = () => ({
     getCloudStoragePaths: jest.fn().mockResolvedValue(defaultCloudPaths),
     getDefaultStoragePath: jest.fn().mockResolvedValue(defaultStoragePath),
+    getProfilesBasePath: jest.fn().mockResolvedValue(profilesBasePath),
     selectStoragePath: jest.fn().mockResolvedValue('/custom/path'),
     createProfileWithConfig: jest.fn().mockResolvedValue({
       id: 'new-profile-id',
@@ -55,6 +58,16 @@ describe('WizardContainer', () => {
       await waitFor(() => {
         expect(screen.getByText('Create New Profile')).toBeInTheDocument();
       });
+    });
+
+    it('should call getProfilesBasePath during initialization', async () => {
+      render(<WizardContainer onComplete={jest.fn()} onCancel={jest.fn()} />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Create New Profile')).toBeInTheDocument();
+      });
+
+      expect(mockProfilePickerAPI.getProfilesBasePath).toHaveBeenCalled();
     });
 
     it('should show error if profilePickerAPI is not available', async () => {
@@ -196,7 +209,6 @@ describe('WizardContainer', () => {
         expect(mockProfilePickerAPI.createProfileWithConfig).toHaveBeenCalledWith({
           name: 'My Local Profile',
           mode: 'local',
-          storagePath: defaultStoragePath,
           username: 'John',
         });
         expect(onComplete).toHaveBeenCalled();

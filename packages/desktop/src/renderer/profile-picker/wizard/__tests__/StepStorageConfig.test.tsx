@@ -11,6 +11,7 @@ import type { StepProps } from '../types';
 
 describe('StepStorageConfig', () => {
   const defaultStoragePath = '/Users/test/Documents/NoteCove';
+  const profilesBasePath = '/Users/test/Library/Application Support/NoteCove/profiles';
 
   const createState = (
     mode: 'local' | 'cloud' | 'paranoid' | 'custom',
@@ -28,6 +29,7 @@ describe('StepStorageConfig', () => {
     ],
     defaultStoragePath,
     customSdName: '',
+    profilesBasePath,
     ...extras,
   });
 
@@ -52,13 +54,15 @@ describe('StepStorageConfig', () => {
   });
 
   describe('Local mode', () => {
-    it('should show Local Storage title and NOT display a path', () => {
+    it('should show Local Storage title and display the profile storage path', () => {
       const props = createProps({ state: createState('local') });
       render(<StepStorageConfig {...props} />);
 
       expect(screen.getByText('Local Storage')).toBeInTheDocument();
-      // Should NOT show a storage path - users don't need to see it
+      // Should NOT show the old Documents/NoteCove path
       expect(screen.queryByText(defaultStoragePath)).not.toBeInTheDocument();
+      // Should show the profile-relative path template
+      expect(screen.getByText(`${profilesBasePath}/<profile-id>/storage`)).toBeInTheDocument();
     });
 
     it('should enable Next button for local mode (always valid)', () => {
@@ -103,6 +107,13 @@ describe('StepStorageConfig', () => {
 
       const nextButton = screen.getByText('Next');
       expect(nextButton).not.toBeDisabled();
+    });
+
+    it('should show profile storage path template for paranoid mode', () => {
+      const props = createProps({ state: createState('paranoid') });
+      render(<StepStorageConfig {...props} />);
+
+      expect(screen.getByText(`${profilesBasePath}/<profile-id>/storage`)).toBeInTheDocument();
     });
   });
 

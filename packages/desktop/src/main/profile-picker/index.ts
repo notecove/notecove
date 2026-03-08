@@ -332,10 +332,15 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
     return await getCloudStoragePaths();
   });
 
-  // Get default storage path
+  // Get default storage path (used as starting directory for custom mode file picker)
   ipcMain.handle('profile-picker:getDefaultStoragePath', () => {
     const homeDir = os.homedir();
     return join(homeDir, 'Documents', 'NoteCove');
+  });
+
+  // Get the profiles base path (where all profile directories live)
+  ipcMain.handle('profile-picker:getProfilesBasePath', () => {
+    return join(app.getPath('userData'), 'profiles');
   });
 
   // Select storage path via directory picker

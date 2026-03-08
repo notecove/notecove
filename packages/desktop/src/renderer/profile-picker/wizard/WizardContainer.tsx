@@ -59,6 +59,7 @@ export function WizardContainer({
     availableCloudProviders: [],
     defaultStoragePath: '',
     customSdName: '',
+    profilesBasePath: '',
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -73,9 +74,10 @@ export function WizardContainer({
       }
 
       try {
-        const [cloudPaths, defaultPath] = await Promise.all([
+        const [cloudPaths, defaultPath, profilesBasePath] = await Promise.all([
           window.profilePickerAPI.getCloudStoragePaths(),
           window.profilePickerAPI.getDefaultStoragePath(),
+          window.profilePickerAPI.getProfilesBasePath(),
         ]);
 
         const providers: CloudProvider[] = Object.entries(cloudPaths).map(([name, path]) => ({
@@ -87,6 +89,7 @@ export function WizardContainer({
           ...prev,
           availableCloudProviders: providers,
           defaultStoragePath: defaultPath,
+          profilesBasePath,
         }));
         setLoading(false);
       } catch (err) {
@@ -129,11 +132,10 @@ export function WizardContainer({
       throw new Error('Invalid wizard state');
     }
 
-    // Determine the storage path based on mode
+    // Determine the storage path based on mode.
+    // Local/paranoid: omit storagePath so the main process uses the profile directory.
     let storagePath: string | undefined;
-    if (state.mode === 'local' || state.mode === 'paranoid') {
-      storagePath = state.defaultStoragePath;
-    } else if (state.mode === 'cloud' && state.storagePath) {
+    if (state.mode === 'cloud' && state.storagePath) {
       storagePath = `${state.storagePath}/NoteCove`;
     } else if (state.mode === 'custom' && state.storagePath) {
       // For custom mode, pass the parent path — backend will construct and mkdir

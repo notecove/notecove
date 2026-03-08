@@ -48,6 +48,7 @@ interface ProfilePickerAPI {
   renameProfile: (profileId: string, newName: string) => Promise<void>;
   getCloudStoragePaths: () => Promise<Record<string, string>>;
   getDefaultStoragePath: () => Promise<string>;
+  getProfilesBasePath: () => Promise<string>;
   selectStoragePath: (defaultPath?: string) => Promise<string | null>;
 }
 

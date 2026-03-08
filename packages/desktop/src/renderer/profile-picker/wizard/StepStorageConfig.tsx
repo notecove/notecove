@@ -50,6 +50,13 @@ export function StepStorageConfig({
 
   const renderLocalOrParanoidConfig = (): React.ReactElement => (
     <>
+      <div style={wizardStyles.fieldGroup}>
+        <label style={wizardStyles.label}>Storage Location</label>
+        <div style={wizardStyles.pathDisplay}>
+          {`${state.profilesBasePath}/<profile-id>/storage`}
+        </div>
+      </div>
+
       <div style={wizardStyles.infoBox}>
         Your notes will be stored securely in the profile. You can backup the profile directory if
         needed.

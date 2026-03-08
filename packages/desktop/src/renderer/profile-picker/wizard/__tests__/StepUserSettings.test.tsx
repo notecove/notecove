@@ -21,6 +21,7 @@ describe('StepUserSettings', () => {
     availableCloudProviders: [],
     defaultStoragePath: '/Users/test/Documents/NoteCove',
     customSdName: '',
+    profilesBasePath: '/Users/test/Library/Application Support/NoteCove/profiles',
   };
 
   const createProps = (overrides: Partial<StepProps> = {}): StepProps => ({

@@ -100,6 +100,13 @@ contextBridge.exposeInMainWorld('profilePickerAPI', {
     ipcRenderer.invoke('profile-picker:getDefaultStoragePath') as Promise<string>,
 
   /**
+   * Get the base directory where all profile storage directories live
+   * @returns The profiles base path (e.g. ~/Library/Application Support/NoteCove/profiles on macOS)
+   */
+  getProfilesBasePath: (): Promise<string> =>
+    ipcRenderer.invoke('profile-picker:getProfilesBasePath') as Promise<string>,
+
+  /**
    * Show directory picker dialog for custom storage path
    * @param defaultPath - Optional default path to start from
    * @returns Selected path or null if cancelled
@@ -129,6 +136,7 @@ interface ProfilePickerAPI {
   renameProfile: (profileId: string, newName: string) => Promise<void>;
   getCloudStoragePaths: () => Promise<Record<string, string>>;
   getDefaultStoragePath: () => Promise<string>;
+  getProfilesBasePath: () => Promise<string>;
   selectStoragePath: (defaultPath?: string) => Promise<string | null>;
 }
 
