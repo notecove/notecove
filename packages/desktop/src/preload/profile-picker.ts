@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('profilePickerAPI', {
     name: string;
     mode: ProfileMode;
     storagePath?: string;
+    customSdName?: string;
     username?: string;
     handle?: string;
   }): Promise<Profile> =>
@@ -112,6 +113,7 @@ interface WizardConfig {
   name: string;
   mode: ProfileMode;
   storagePath?: string;
+  customSdName?: string;
   username?: string;
   handle?: string;
 }

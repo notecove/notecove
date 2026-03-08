@@ -24,6 +24,7 @@ describe('StepConfirmation', () => {
     handle: '',
     availableCloudProviders: [],
     defaultStoragePath,
+    customSdName: '',
     ...extras,
   });
 
@@ -109,13 +110,16 @@ describe('StepConfirmation', () => {
       expect(screen.getByText('iCloudDrive')).toBeInTheDocument();
     });
 
-    it('should show custom path for custom mode', () => {
+    it('should show constructed path for custom mode (parent/sdName)', () => {
       const props = createProps({
-        state: createState('custom', { storagePath: '/my/custom/path' }),
+        state: createState('custom', {
+          storagePath: '/my/custom/path',
+          customSdName: 'Work Notes',
+        }),
       });
       render(<StepConfirmation {...props} />);
 
-      expect(screen.getByText('/my/custom/path')).toBeInTheDocument();
+      expect(screen.getByText('/my/custom/path/Work Notes')).toBeInTheDocument();
     });
   });
 

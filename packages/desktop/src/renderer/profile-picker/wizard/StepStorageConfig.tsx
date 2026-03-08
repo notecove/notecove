@@ -42,7 +42,7 @@ export function StepStorageConfig({
       case 'cloud':
         return state.cloudProvider !== null && state.storagePath !== null;
       case 'custom':
-        return state.storagePath !== null;
+        return state.storagePath !== null && state.customSdName.trim().length > 0;
       default:
         return false;
     }
@@ -104,31 +104,69 @@ export function StepStorageConfig({
     </>
   );
 
+  const handleCustomSdNameChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
+    onStateChange({ customSdName: e.target.value });
+  };
+
   const renderCustomConfig = (): React.ReactElement => (
     <>
       <div style={wizardStyles.fieldGroup}>
-        <label style={wizardStyles.label}>Storage Location</label>
-        {state.storagePath ? (
-          <div style={wizardStyles.pathDisplay}>{state.storagePath}</div>
-        ) : (
-          <div style={{ ...wizardStyles.pathDisplay, color: '#999', fontStyle: 'italic' }}>
-            No folder selected
-          </div>
-        )}
+        <label style={wizardStyles.label}>Folder Name</label>
+        <input
+          type="text"
+          value={state.customSdName}
+          onChange={handleCustomSdNameChange}
+          placeholder="e.g., Work Notes, Personal"
+          style={{
+            padding: '10px 12px',
+            fontSize: '14px',
+            borderRadius: '6px',
+            border: '1px solid #ccc',
+            outline: 'none',
+            width: '100%',
+            boxSizing: 'border-box',
+          }}
+        />
       </div>
 
-      <button
-        type="button"
-        style={wizardStyles.buttonSecondary}
-        onClick={() => void handleSelectCustomPath()}
-      >
-        Choose Folder...
-      </button>
-
-      <div style={wizardStyles.infoBox}>
-        Select any folder on your computer. You can choose a cloud-synced folder (like Dropbox) or a
-        local folder.
+      <div style={wizardStyles.fieldGroup}>
+        <label style={wizardStyles.label}>Location</label>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          {state.storagePath ? (
+            <div style={{ ...wizardStyles.pathDisplay, flex: 1 }}>{state.storagePath}</div>
+          ) : (
+            <div
+              style={{
+                ...wizardStyles.pathDisplay,
+                flex: 1,
+                color: '#999',
+                fontStyle: 'italic',
+              }}
+            >
+              No location selected
+            </div>
+          )}
+          <button
+            type="button"
+            style={{ ...wizardStyles.buttonSecondary, flexShrink: 0 }}
+            onClick={() => void handleSelectCustomPath()}
+          >
+            Browse...
+          </button>
+        </div>
       </div>
+
+      {state.customSdName.trim() && state.storagePath ? (
+        <div style={wizardStyles.infoBox}>
+          A new folder named &quot;{state.customSdName.trim()}&quot; will be created inside the
+          chosen location.
+        </div>
+      ) : (
+        <div style={wizardStyles.infoBox}>
+          Choose a name for your notes folder and pick where to put it. We&apos;ll create the folder
+          for you.
+        </div>
+      )}
     </>
   );
 

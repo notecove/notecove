@@ -27,6 +27,7 @@ describe('StepStorageConfig', () => {
       { name: 'Dropbox', path: '/Users/test/Dropbox' },
     ],
     defaultStoragePath,
+    customSdName: '',
     ...extras,
   });
 
@@ -180,21 +181,21 @@ describe('StepStorageConfig', () => {
       expect(screen.getByText('Custom Storage')).toBeInTheDocument();
     });
 
-    it('should show "No folder selected" when no path is set', () => {
+    it('should show "No location selected" when no path is set', () => {
       const props = createProps({ state: createState('custom', { storagePath: null }) });
       render(<StepStorageConfig {...props} />);
 
-      expect(screen.getByText('No folder selected')).toBeInTheDocument();
+      expect(screen.getByText('No location selected')).toBeInTheDocument();
     });
 
-    it('should show Choose Folder button', () => {
+    it('should show Browse button for parent location', () => {
       const props = createProps({ state: createState('custom') });
       render(<StepStorageConfig {...props} />);
 
-      expect(screen.getByText('Choose Folder...')).toBeInTheDocument();
+      expect(screen.getByText('Browse...')).toBeInTheDocument();
     });
 
-    it('should call selectStoragePath when Choose Folder is clicked', async () => {
+    it('should call selectStoragePath when Browse is clicked', async () => {
       const onStateChange = jest.fn();
       const mockSelectPath = jest.fn().mockResolvedValue('/custom/selected/path');
       (window as unknown as Record<string, unknown>)['profilePickerAPI'] = {
@@ -204,8 +205,8 @@ describe('StepStorageConfig', () => {
       const props = createProps({ state: createState('custom'), onStateChange });
       render(<StepStorageConfig {...props} />);
 
-      const chooseFolderButton = screen.getByText('Choose Folder...');
-      fireEvent.click(chooseFolderButton);
+      const browseButton = screen.getByText('Browse...');
+      fireEvent.click(browseButton);
 
       await waitFor(() => {
         expect(mockSelectPath).toHaveBeenCalledWith(defaultStoragePath);
@@ -226,8 +227,8 @@ describe('StepStorageConfig', () => {
       const props = createProps({ state: createState('custom'), onStateChange });
       render(<StepStorageConfig {...props} />);
 
-      const chooseFolderButton = screen.getByText('Choose Folder...');
-      fireEvent.click(chooseFolderButton);
+      const browseButton = screen.getByText('Browse...');
+      fireEvent.click(browseButton);
 
       await waitFor(() => {
         expect(mockSelectPath).toHaveBeenCalled();
@@ -246,9 +247,19 @@ describe('StepStorageConfig', () => {
       expect(nextButton).toBeDisabled();
     });
 
-    it('should enable Next button when custom path is selected', () => {
+    it('should disable Next when path set but no name', () => {
       const props = createProps({
-        state: createState('custom', { storagePath: '/custom/path' }),
+        state: createState('custom', { storagePath: '/custom/path', customSdName: '' }),
+      });
+      render(<StepStorageConfig {...props} />);
+
+      const nextButton = screen.getByText('Next');
+      expect(nextButton).toBeDisabled();
+    });
+
+    it('should enable Next button when both name and path are set', () => {
+      const props = createProps({
+        state: createState('custom', { storagePath: '/custom/path', customSdName: 'My Notes' }),
       });
       render(<StepStorageConfig {...props} />);
 
@@ -256,13 +267,70 @@ describe('StepStorageConfig', () => {
       expect(nextButton).not.toBeDisabled();
     });
 
-    it('should show selected path', () => {
+    it('should show selected parent path', () => {
       const props = createProps({
         state: createState('custom', { storagePath: '/my/custom/folder' }),
       });
       render(<StepStorageConfig {...props} />);
 
       expect(screen.getByText('/my/custom/folder')).toBeInTheDocument();
+    });
+
+    it('should show name input for SD folder name', () => {
+      const props = createProps({ state: createState('custom') });
+      render(<StepStorageConfig {...props} />);
+
+      expect(screen.getByPlaceholderText(/e\.g\., Work Notes/i)).toBeInTheDocument();
+    });
+
+    it('should call onStateChange with customSdName when name is entered', () => {
+      const onStateChange = jest.fn();
+      const props = createProps({ state: createState('custom'), onStateChange });
+      render(<StepStorageConfig {...props} />);
+
+      const nameInput = screen.getByPlaceholderText(/e\.g\., Work Notes/i);
+      fireEvent.change(nameInput, { target: { value: 'My Notes' } });
+
+      expect(onStateChange).toHaveBeenCalledWith({ customSdName: 'My Notes' });
+    });
+
+    it('should show preview of constructed path when both name and parent are set', () => {
+      const props = createProps({
+        state: createState('custom', {
+          storagePath: '/Users/test/Dropbox',
+          customSdName: 'Work Notes',
+        }),
+      });
+      render(<StepStorageConfig {...props} />);
+
+      expect(
+        screen.getByText(/A new folder named "Work Notes" will be created/)
+      ).toBeInTheDocument();
+    });
+
+    it('should require both customSdName and storagePath to proceed', () => {
+      // Only storagePath set — should be disabled
+      const props1 = createProps({
+        state: createState('custom', { storagePath: '/some/path', customSdName: '' }),
+      });
+      const { unmount: u1 } = render(<StepStorageConfig {...props1} />);
+      expect(screen.getByText('Next')).toBeDisabled();
+      u1();
+
+      // Only customSdName set — should be disabled
+      const props2 = createProps({
+        state: createState('custom', { storagePath: null, customSdName: 'My Notes' }),
+      });
+      const { unmount: u2 } = render(<StepStorageConfig {...props2} />);
+      expect(screen.getByText('Next')).toBeDisabled();
+      u2();
+
+      // Both set — should be enabled
+      const props3 = createProps({
+        state: createState('custom', { storagePath: '/some/path', customSdName: 'My Notes' }),
+      });
+      render(<StepStorageConfig {...props3} />);
+      expect(screen.getByText('Next')).not.toBeDisabled();
     });
   });
 

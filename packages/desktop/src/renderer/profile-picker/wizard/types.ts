@@ -38,6 +38,8 @@ export interface WizardState {
   availableCloudProviders: CloudProvider[];
   /** Default storage path (~/Documents/NoteCove) */
   defaultStoragePath: string;
+  /** Custom SD folder name (for custom mode — combined with storagePath as parent) */
+  customSdName: string;
 }
 
 /** Props for step components */

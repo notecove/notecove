@@ -20,6 +20,7 @@ import {
 } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../storage/node-fs-adapter';
 import { initializeProfileDatabase } from '../profile-database-init';
+import { setSDFolderIcon } from '../sd-folder-icon';
 
 /**
  * Check if app.getAppPath() returns dist-electron/main (vs package root or asar).
@@ -249,6 +250,7 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
         name: string;
         mode: ProfileMode;
         storagePath?: string;
+        customSdName?: string;
         username?: string;
         handle?: string;
       }
@@ -297,8 +299,29 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
         throw new Error(`Storage path is required for ${config.mode} mode`);
       }
 
+      // For custom mode with sdName: create the subdirectory inside parent path
+      if (config.customSdName) {
+        const trimmedName = config.customSdName.trim();
+        if (!trimmedName || trimmedName.includes('/') || trimmedName.includes('\\')) {
+          throw new Error('Invalid SD name: must be non-empty and contain no path separators');
+        }
+        storagePath = join(storagePath, trimmedName);
+        try {
+          await fs.mkdir(storagePath, { recursive: false });
+        } catch (err: unknown) {
+          const e = err as NodeJS.ErrnoException;
+          if (e.code === 'EEXIST') {
+            throw new Error(`A folder named "${trimmedName}" already exists at that location`);
+          }
+          throw err;
+        }
+      }
+
       await initializeProfileDatabase(dbPath, storagePath);
       console.log(`[ProfilePicker] Created profile "${config.name}" with SD at ${storagePath}`);
+
+      // Apply folder icon (fire-and-forget, non-fatal)
+      void setSDFolderIcon(storagePath);
 
       return newProfile;
     }

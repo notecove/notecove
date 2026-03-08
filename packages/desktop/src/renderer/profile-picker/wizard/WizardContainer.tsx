@@ -58,6 +58,7 @@ export function WizardContainer({
     handle: '',
     availableCloudProviders: [],
     defaultStoragePath: '',
+    customSdName: '',
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +136,7 @@ export function WizardContainer({
     } else if (state.mode === 'cloud' && state.storagePath) {
       storagePath = `${state.storagePath}/NoteCove`;
     } else if (state.mode === 'custom' && state.storagePath) {
+      // For custom mode, pass the parent path — backend will construct and mkdir
       storagePath = state.storagePath;
     }
 
@@ -144,6 +146,7 @@ export function WizardContainer({
       name: string;
       mode: ProfileMode;
       storagePath?: string;
+      customSdName?: string;
       username?: string;
       handle?: string;
     } = {
@@ -153,6 +156,9 @@ export function WizardContainer({
 
     if (storagePath) {
       config.storagePath = storagePath;
+    }
+    if (state.mode === 'custom' && state.customSdName.trim()) {
+      config.customSdName = state.customSdName.trim();
     }
     if (state.username.trim()) {
       config.username = state.username.trim();

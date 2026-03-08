@@ -313,7 +313,7 @@ describe('WizardContainer', () => {
   });
 
   describe('Custom mode flow', () => {
-    it('should require custom path selection', async () => {
+    it('should require both SD name and parent path for custom mode', async () => {
       render(<WizardContainer onComplete={jest.fn()} onCancel={jest.fn()} />);
 
       // Step 1: Profile name
@@ -332,25 +332,94 @@ describe('WizardContainer', () => {
       fireEvent.click(screen.getByText('Custom').closest('div')!);
       fireEvent.click(screen.getByText('Next'));
 
-      // Step 3: Storage config - need to select path
+      // Step 3: Storage config - need name + parent path
       await waitFor(() => {
         expect(screen.getByText('Custom Storage')).toBeInTheDocument();
       });
 
-      expect(screen.getByText('No folder selected')).toBeInTheDocument();
+      // Should show name input and browse button
+      expect(screen.getByPlaceholderText(/e\.g\., Work Notes/i)).toBeInTheDocument();
       expect(screen.getByText('Next')).toBeDisabled();
 
-      // Click choose folder
-      fireEvent.click(screen.getByText('Choose Folder...'));
+      // Enter SD name
+      fireEvent.change(screen.getByPlaceholderText(/e\.g\., Work Notes/i), {
+        target: { value: 'My Notes' },
+      });
+
+      // Pick parent location
+      fireEvent.click(screen.getByText('Browse...'));
 
       await waitFor(() => {
         expect(mockProfilePickerAPI.selectStoragePath).toHaveBeenCalled();
       });
 
-      // After selection, path should be shown and Next enabled
+      // After both name + path are set, Next should be enabled
       await waitFor(() => {
         expect(screen.getByText('/custom/path')).toBeInTheDocument();
         expect(screen.getByText('Next')).not.toBeDisabled();
+      });
+    });
+
+    it('should pass customSdName in config when creating profile', async () => {
+      const onComplete = jest.fn();
+      render(<WizardContainer onComplete={onComplete} onCancel={jest.fn()} />);
+
+      // Navigate through wizard to custom mode
+      await waitFor(() => {
+        expect(screen.getByLabelText('Profile Name')).toBeInTheDocument();
+      });
+      fireEvent.change(screen.getByLabelText('Profile Name'), {
+        target: { value: 'Custom Profile' },
+      });
+      fireEvent.click(screen.getByText('Next'));
+
+      await waitFor(() => {
+        expect(screen.getByText('Choose Profile Mode')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Custom').closest('div')!);
+      fireEvent.click(screen.getByText('Next'));
+
+      await waitFor(() => {
+        expect(screen.getByText('Custom Storage')).toBeInTheDocument();
+      });
+
+      // Enter SD name
+      fireEvent.change(screen.getByPlaceholderText(/e\.g\., Work Notes/i), {
+        target: { value: 'Work Notes' },
+      });
+
+      // Pick parent location
+      fireEvent.click(screen.getByText('Browse...'));
+      await waitFor(() => {
+        expect(mockProfilePickerAPI.selectStoragePath).toHaveBeenCalled();
+      });
+
+      // Proceed through user settings to confirmation
+      await waitFor(() => {
+        expect(screen.getByText('Next')).not.toBeDisabled();
+      });
+      fireEvent.click(screen.getByText('Next'));
+
+      await waitFor(() => {
+        expect(screen.getByText('Your Identity')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Next'));
+
+      // Confirmation - create profile
+      await waitFor(() => {
+        expect(screen.getByText('Review & Create')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Create Profile'));
+
+      await waitFor(() => {
+        expect(mockProfilePickerAPI.createProfileWithConfig).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'Custom Profile',
+            mode: 'custom',
+            storagePath: '/custom/path',
+            customSdName: 'Work Notes',
+          })
+        );
       });
     });
   });

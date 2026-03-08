@@ -19,6 +19,7 @@ describe('StepModeSelection', () => {
     handle: '',
     availableCloudProviders: [],
     defaultStoragePath: '/Users/test/Documents/NoteCove',
+    customSdName: '',
   };
 
   const stateWithCloudProviders: StepProps['state'] = {
