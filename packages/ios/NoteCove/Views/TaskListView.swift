@@ -12,10 +12,12 @@ enum TaskViewMode: String, CaseIterable {
 struct TaskListView: View {
     @State private var project: Project
     private let projectId: String
+    @Binding var isProjectMaximized: Bool
 
-    init(project: Project) {
+    init(project: Project, isProjectMaximized: Binding<Bool> = .constant(false)) {
         self._project = State(initialValue: project)
         self.projectId = project.id
+        self._isProjectMaximized = isProjectMaximized
     }
 
     @State private var tasks: [NCTask] = []
@@ -131,6 +133,14 @@ struct TaskListView: View {
                         }
                     }) {
                         Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                    }
+
+                    // Maximize/Restore button — hides sidebar and project list
+                    Button(action: { isProjectMaximized.toggle() }) {
+                        Label(
+                            isProjectMaximized ? "Restore" : "Maximize",
+                            systemImage: isProjectMaximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+                        )
                     }
                 }
             }

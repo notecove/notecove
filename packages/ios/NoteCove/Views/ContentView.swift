@@ -27,6 +27,7 @@ struct ContentView: View {
     @State private var pendingHeadingId: String?  // Heading to scroll to after navigation
     @State private var tagFilters: [String: TagFilterState] = [:]  // Tag filtering state
     @State private var isEditorMaximized = false  // Maximize editor state (not persisted)
+    @State private var isProjectMaximized = false  // Maximize project task list state (not persisted)
     @State private var taskLinkDestination: TaskLinkDestination?  // Task to show when a task link is tapped
 
     var body: some View {
@@ -120,10 +121,14 @@ struct ContentView: View {
 
     private var mainNavigationView: some View {
         NavigationSplitView(columnVisibility: Binding(
-            get: { isEditorMaximized ? .detailOnly : columnVisibility },
+            get: {
+                if isEditorMaximized { return .detailOnly }
+                if isProjectMaximized && navState.isShowingProjects { return .detailOnly }
+                return columnVisibility
+            },
             set: { newValue in
-                // Only update columnVisibility if not maximized
-                if !isEditorMaximized {
+                // Only update columnVisibility when no maximize is active for the current mode
+                if !isEditorMaximized && !(isProjectMaximized && navState.isShowingProjects) {
                     columnVisibility = newValue
                 }
             }
@@ -186,7 +191,7 @@ struct ContentView: View {
                 // internal NavigationLinks (for TaskDetailView) have a stack to push onto.
                 NavigationStack(path: $taskDetailPath) {
                     if let project = navState.selectedProject {
-                        TaskListView(project: project)
+                        TaskListView(project: project, isProjectMaximized: $isProjectMaximized)
                     } else {
                         noProjectSelectedView
                     }

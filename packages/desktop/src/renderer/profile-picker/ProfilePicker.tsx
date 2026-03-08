@@ -20,45 +20,6 @@ interface Profile {
   lastUsed: number;
 }
 
-/** Data returned by getProfiles */
-interface ProfilesData {
-  profiles: Profile[];
-  defaultProfileId: string | null;
-  skipPicker: boolean;
-  isDevBuild: boolean;
-}
-
-/** Wizard configuration for creating a profile */
-interface WizardConfig {
-  name: string;
-  mode: ProfileMode;
-  storagePath?: string;
-  username?: string;
-  handle?: string;
-}
-
-/** Profile picker API interface */
-interface ProfilePickerAPI {
-  getProfiles: () => Promise<ProfilesData>;
-  selectProfile: (profileId: string, skipPicker: boolean) => Promise<void>;
-  cancel: () => Promise<void>;
-  createProfile: (name: string) => Promise<Profile>;
-  createProfileWithConfig: (config: WizardConfig) => Promise<Profile>;
-  deleteProfile: (profileId: string) => Promise<void>;
-  renameProfile: (profileId: string, newName: string) => Promise<void>;
-  getCloudStoragePaths: () => Promise<Record<string, string>>;
-  getDefaultStoragePath: () => Promise<string>;
-  getProfilesBasePath: () => Promise<string>;
-  selectStoragePath: (defaultPath?: string) => Promise<string | null>;
-}
-
-/** Declare the preload API type */
-declare global {
-  interface Window {
-    profilePickerAPI: ProfilePickerAPI | undefined;
-  }
-}
-
 export function ProfilePicker(): React.ReactElement {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
