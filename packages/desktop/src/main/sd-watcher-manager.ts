@@ -40,6 +40,7 @@ import { ProfilePresenceReader } from './profile-presence-reader';
 import { reindexTagsForNotes } from './sd-watcher-helpers';
 import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from './sd-watcher-callbacks';
 import type { SqliteDatabase } from './database';
+import type { ProjectWindowManager } from './project-window-manager';
 
 /**
  * Quiet period (in ms) before clearing active syncs after no new syncs arrive.
@@ -88,6 +89,7 @@ export class SDWatcherManager {
   private fullRepollInterval: NodeJS.Timeout | null = null;
   private lastFullRepollAt = 0;
   private database: Database | null = null;
+  private projectWindowManager: ProjectWindowManager | null = null;
 
   // Active sync tracking: notes currently being synced (remote changes detected)
   private activeSyncs = new Map<string, Set<string>>(); // sdId -> Set<noteId>
@@ -96,6 +98,13 @@ export class SDWatcherManager {
 
   constructor(profilePresenceReader: ProfilePresenceReader | null = null) {
     this.profilePresenceReader = profilePresenceReader;
+  }
+
+  /**
+   * Set the project window manager so deletion sync can close open project windows
+   */
+  setProjectWindowManager(manager: ProjectWindowManager): void {
+    this.projectWindowManager = manager;
   }
 
   /**
@@ -850,6 +859,7 @@ export class SDWatcherManager {
       },
       // Use polling group settings for max delay (default 60s), if available
       ...(pollingGroupMaxDelay !== undefined && { fastPathMaxDelayMs: pollingGroupMaxDelay }),
+      ...(this.projectWindowManager ? { projectWindowManager: this.projectWindowManager } : {}),
     });
 
     const activitySync = new ActivitySync(
@@ -872,6 +882,7 @@ export class SDWatcherManager {
       sdId,
       crdtManager,
       database: db,
+      ...(this.projectWindowManager ? { projectWindowManager: this.projectWindowManager } : {}),
     });
 
     const deletionSync = new DeletionSync(

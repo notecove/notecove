@@ -941,6 +941,7 @@ void app.whenReady().then(async () => {
     // Initialize ProjectWindowManager for managing project windows
     projectWindowManager = new ProjectWindowManager();
     projectWindowManager.setDatabase(database);
+    sdWatcherManager.setProjectWindowManager(projectWindowManager);
     console.log('[Init] ProjectWindowManager initialized');
 
     // Initialize IPC handlers (pass createWindow for testing support and SD callback)

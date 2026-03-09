@@ -233,6 +233,41 @@ test.describe.serial('project cross-instance field sync', () => {
 
     console.log('[Proj Sync] purge synced to B');
   });
+
+  test('window: open project window on B → closes automatically when project deleted on A', async () => {
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Window Close Proj', 'WCP');
+
+    // Wait for the project to sync to Instance B
+    await expect(async () => {
+      const projects = await listProjects(window2, sdId);
+      expect(projects.find((p) => p.id === project.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // Open a project window on Instance B
+    const baseWindowCount = instance2.windows().length;
+    await window2.evaluate(async (projectId: string) => {
+      const api = window as any;
+      await api.electronAPI.project.openWindow(projectId);
+    }, project.id);
+
+    // Verify the project window opened on Instance B
+    await expect(async () => {
+      expect(instance2.windows().length).toBeGreaterThan(baseWindowCount);
+    }).toPass({ timeout: 10000 });
+
+    console.log('[Proj Sync] project window opened on B');
+
+    // Delete the project on Instance A
+    await deleteProject(window1, project.id);
+
+    // Verify the project window on Instance B closes
+    await expect(async () => {
+      expect(instance2.windows().length).toBe(baseWindowCount);
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Proj Sync] project window closed on B after remote deletion from A');
+  });
 });
 
 // ==================== Cross-Instance State Sync ====================

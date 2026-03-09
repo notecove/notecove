@@ -25,6 +25,7 @@ import {
 } from '@notecove/shared';
 import { syncNoteIndexes } from './sync-note-indexes.js';
 import type { CRDTManager } from './crdt';
+import type { ProjectWindowManager } from './project-window-manager';
 import { getSyncMetrics } from './telemetry/sync-metrics';
 
 export interface ActivityCallbackContext {
@@ -41,12 +42,16 @@ export interface ActivityCallbackContext {
   ) => void;
   /** Optional max delay for fast path (default 60s) */
   fastPathMaxDelayMs?: number;
+  /** Optional manager to close project windows when a project is remotely deleted */
+  projectWindowManager?: ProjectWindowManager;
 }
 
 export interface DeletionCallbackContext {
   sdId: string;
   crdtManager: CRDTManager;
   database: Database;
+  /** Optional manager to close project windows when a project is remotely deleted */
+  projectWindowManager?: ProjectWindowManager;
 }
 
 /**
@@ -55,7 +60,7 @@ export interface DeletionCallbackContext {
 export function createActivitySyncCallbacks(
   context: ActivityCallbackContext
 ): ActivitySyncCallbacks {
-  const { sdId, sdPath, crdtManager, database, addToPollingGroup, fastPathMaxDelayMs } = context;
+  const { sdId, sdPath, crdtManager, database, addToPollingGroup, fastPathMaxDelayMs, projectWindowManager } = context;
 
   // Shared note reload logic used by both reloadNote and reloadItem
   const reloadNoteImpl = async (noteId: string, sdIdFromSync: string) => {
@@ -613,6 +618,23 @@ export function createActivitySyncCallbacks(
         try {
           // Reload projects from disk (reloadProjects handles both CRDT reload and DB sync)
           await crdtManager.reloadProjects(sdIdFromSync);
+
+          // Close any open windows for projects now marked as deleted
+          if (projectWindowManager) {
+            const projectsDoc = crdtManager.getProjectsDoc(sdIdFromSync);
+            if (projectsDoc) {
+              for (const project of projectsDoc.extractAllProjects()) {
+                if (project.deleted && projectWindowManager.hasProjectWindow(project.id)) {
+                  const win = projectWindowManager.getProjectWindow(project.id);
+                  if (win && !win.isDestroyed()) {
+                    win.close();
+                  }
+                  projectWindowManager.closeProjectWindow(project.id);
+                }
+              }
+            }
+          }
+
           // Broadcast project updated event
           safeBroadcast('project:updated', { sdId: sdIdFromSync });
         } catch (error) {
@@ -715,7 +737,7 @@ export function createActivitySyncCallbacks(
 export function createDeletionSyncCallbacks(
   context: DeletionCallbackContext
 ): DeletionSyncCallbacks {
-  const { sdId, crdtManager, database } = context;
+  const { sdId, crdtManager, database, projectWindowManager } = context;
 
   return {
     processRemoteDeletion: async (itemType: string, itemId: string) => {
@@ -801,6 +823,18 @@ export function createDeletionSyncCallbacks(
         console.log(`[DeletionSync] Project deletion for ${itemId}`);
         try {
           await crdtManager.reloadProjects(sdId);
+
+          // Close any open project window for this project (silently, no prompt)
+          if (projectWindowManager) {
+            const win = projectWindowManager.getProjectWindow(itemId);
+            if (win && !win.isDestroyed()) {
+              win.close();
+            }
+            if (win) {
+              projectWindowManager.closeProjectWindow(itemId);
+            }
+          }
+
           // Broadcast project deleted event
           safeBroadcast('project:deleted', { projectId: itemId, sdId });
           return true;

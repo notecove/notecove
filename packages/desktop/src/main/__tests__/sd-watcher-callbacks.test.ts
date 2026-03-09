@@ -5,8 +5,8 @@
  * the reloadItem callback behavior for tasks and notes.
  */
 
-import { createActivitySyncCallbacks } from '../sd-watcher-callbacks';
-import type { ActivityCallbackContext } from '../sd-watcher-callbacks';
+import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from '../sd-watcher-callbacks';
+import type { ActivityCallbackContext, DeletionCallbackContext } from '../sd-watcher-callbacks';
 
 // Mock electron
 jest.mock('electron', () => ({
@@ -249,6 +249,112 @@ describe('createActivitySyncCallbacks', () => {
       const result = await callbacks.checkItemExists!('task', 'zz1234567890abcdef12345678');
 
       expect(result).toBe(false);
+    });
+  });
+});
+
+describe('createDeletionSyncCallbacks', () => {
+  const mockSafeBroadcast = jest.fn();
+
+  beforeEach(() => {
+    mockSafeBroadcast.mockClear();
+  });
+
+  function createMockWindow() {
+    return {
+      isDestroyed: jest.fn().mockReturnValue(false),
+      close: jest.fn(),
+    };
+  }
+
+  function createMockProjectWindowManager(window?: ReturnType<typeof createMockWindow>) {
+    return {
+      getProjectWindow: jest.fn().mockReturnValue(window),
+      closeProjectWindow: jest.fn(),
+      hasProjectWindow: jest.fn().mockReturnValue(window !== undefined),
+    };
+  }
+
+  function createMockContext(
+    overrides?: Partial<DeletionCallbackContext>
+  ): { context: DeletionCallbackContext; crdtManager: any; database: any } {
+    const crdtManager = {
+      reloadProjects: jest.fn().mockResolvedValue(undefined),
+      loadFolderTree: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest.fn().mockReturnValue(null),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+    };
+    const database = {
+      getNote: jest.fn().mockResolvedValue(null),
+      deleteNote: jest.fn().mockResolvedValue(undefined),
+      getFolder: jest.fn().mockResolvedValue(null),
+      getStorageDir: jest.fn().mockResolvedValue(null),
+      getTaskRepository: jest.fn().mockReturnValue({ getTask: jest.fn().mockResolvedValue(null) }),
+    };
+
+    return {
+      context: {
+        sdId: 'test-sd',
+        crdtManager: crdtManager as any,
+        database: database as any,
+        ...overrides,
+      },
+      crdtManager,
+      database,
+    };
+  }
+
+  describe('processRemoteDeletion - project', () => {
+    it('should close and untrack an open project window when project is remotely deleted', async () => {
+      const mockWindow = createMockWindow();
+      const projectWindowManager = createMockProjectWindowManager(mockWindow);
+      const { context, crdtManager } = createMockContext({ projectWindowManager: projectWindowManager as any });
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('project', 'proj-123');
+
+      expect(result).toBe(true);
+      expect(crdtManager.reloadProjects).toHaveBeenCalledWith('test-sd');
+      expect(projectWindowManager.getProjectWindow).toHaveBeenCalledWith('proj-123');
+      expect(mockWindow.close).toHaveBeenCalled();
+      expect(projectWindowManager.closeProjectWindow).toHaveBeenCalledWith('proj-123');
+    });
+
+    it('should not throw when no project window is open for the deleted project', async () => {
+      const projectWindowManager = createMockProjectWindowManager(undefined);
+      const { context, crdtManager } = createMockContext({ projectWindowManager: projectWindowManager as any });
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('project', 'proj-no-window');
+
+      expect(result).toBe(true);
+      expect(crdtManager.reloadProjects).toHaveBeenCalledWith('test-sd');
+      expect(projectWindowManager.getProjectWindow).toHaveBeenCalledWith('proj-no-window');
+      // close should not be called when window doesn't exist
+      expect(projectWindowManager.closeProjectWindow).not.toHaveBeenCalled();
+    });
+
+    it('should not throw when projectWindowManager is not provided', async () => {
+      const { context, crdtManager } = createMockContext(); // no projectWindowManager
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('project', 'proj-456');
+
+      expect(result).toBe(true);
+      expect(crdtManager.reloadProjects).toHaveBeenCalledWith('test-sd');
+    });
+
+    it('should not call window.close() if the window is already destroyed', async () => {
+      const mockWindow = createMockWindow();
+      mockWindow.isDestroyed.mockReturnValue(true);
+      const projectWindowManager = createMockProjectWindowManager(mockWindow);
+      const { context } = createMockContext({ projectWindowManager: projectWindowManager as any });
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      await callbacks.processRemoteDeletion('project', 'proj-destroyed');
+
+      expect(mockWindow.close).not.toHaveBeenCalled();
+      expect(projectWindowManager.closeProjectWindow).toHaveBeenCalledWith('proj-destroyed');
     });
   });
 });
