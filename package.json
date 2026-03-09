@@ -32,8 +32,13 @@
   },
   "pnpm": {
     "supportedArchitectures": {
-      "os": ["darwin"],
-      "cpu": ["x64", "arm64"]
+      "os": [
+        "darwin"
+      ],
+      "cpu": [
+        "x64",
+        "arm64"
+      ]
     },
     "overrides": {
       "glob@>=10.2.0 <10.5.0": ">=10.5.0",

@@ -1231,33 +1231,6 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     };
   }, [editor]);
 
-  // Listen for Cmd/Ctrl+E to open emoji picker
-  useEffect(() => {
-    if (!editor) return;
-
-    const handleEmojiShortcut = (event: KeyboardEvent) => {
-      // Check for Cmd+E (Mac) or Ctrl+E (Windows/Linux)
-      if ((event.metaKey || event.ctrlKey) && event.key === 'e') {
-        event.preventDefault();
-        console.log('[TipTapEditor] Cmd/Ctrl+E pressed, opening emoji picker');
-        setEmojiPickerOpen(true);
-      }
-    };
-
-    // TipTap 3: editor.view throws if not mounted yet
-    let editorDom: HTMLElement;
-    try {
-      editorDom = editor.view.dom;
-    } catch {
-      return; // Editor not mounted yet
-    }
-    editorDom.addEventListener('keydown', handleEmojiShortcut);
-
-    return () => {
-      editorDom.removeEventListener('keydown', handleEmojiShortcut);
-    };
-  }, [editor]);
-
   // Listen for View Note JSON menu event
   useEffect(() => {
     if (!editor || !noteId) return;
