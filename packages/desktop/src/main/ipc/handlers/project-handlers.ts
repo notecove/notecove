@@ -120,6 +120,15 @@ function handleCreateProject(ctx: HandlerContext) {
     const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
+    // Validate slug uniqueness before touching CRDT
+    const slugAvailable = await projectRepo.isSlugPrefixAvailable(
+      input.sdId,
+      input.slugPrefix.toLowerCase()
+    );
+    if (!slugAvailable) {
+      throw new Error(`Slug prefix "${input.slugPrefix}" is already in use`);
+    }
+
     // Load ProjectsDoc for the SD (CRDT source of truth)
     const projectsDoc = await crdtManager.loadProjectsDoc(input.sdId);
 

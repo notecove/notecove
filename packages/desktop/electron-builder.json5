@@ -2,7 +2,11 @@
   "appId": "com.notecove.desktop",
   "productName": "NoteCove",
   "copyright": "Copyright © 2025 NoteCove Contributors",
-  "npmRebuild": false,
+  // Enable per-arch native module rebuild so cross-arch builds (e.g. x64 on
+  // Apple Silicon) get correctly compiled .node files instead of bundling the
+  // host arch's binaries.  buildDependenciesFromSource stays false so we still
+  // use prebuilt binaries where available (e.g. @img/sharp-*).
+  "npmRebuild": true,
   "buildDependenciesFromSource": false,
   "publish": {
     "provider": "generic",

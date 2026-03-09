@@ -162,20 +162,20 @@ export class ProjectsManager {
       return;
     }
 
-    try {
-      const projects = projectsDoc.extractAllProjects();
-      const projectRepo = this.database.getProjectRepository();
-      const boardRepo = this.database.getBoardRepository();
+    const projects = projectsDoc.extractAllProjects();
+    const projectRepo = this.database.getProjectRepository();
+    const boardRepo = this.database.getBoardRepository();
 
-      for (const project of projects) {
-        // Purged projects should not exist in SQLite — permanently delete tasks and hard-delete project
-        if (project.purged) {
-          await this.handlePurgedProjectDiscovery(sdId, project.id, projectRepo);
-          continue;
-        }
+    for (const project of projects) {
+      // Purged projects should not exist in SQLite — permanently delete tasks and hard-delete project
+      if (project.purged) {
+        await this.handlePurgedProjectDiscovery(sdId, project.id, projectRepo);
+        continue;
+      }
 
-        // Upsert project directly via SQL (bypass validation since CRDT is source of truth)
-        const db = this.database.getAdapter();
+      // Upsert project directly via SQL (bypass validation since CRDT is source of truth)
+      const db = this.database.getAdapter();
+      try {
         await db.exec(
           `INSERT INTO projects (id, sd_id, name, slug_prefix, description, default_folder_id, deleted, purged, created, modified)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -200,18 +200,29 @@ export class ProjectsManager {
             project.modified,
           ]
         );
-
-        // Sync states, types, and boards from CRDT
-        const states = projectsDoc.extractStates(project.id);
-        const types = projectsDoc.extractTypes(project.id);
-        const boards = projectsDoc.extractBoards(project.id);
-
-        await projectRepo.syncStatesFromCrdt(project.id, states);
-        await projectRepo.syncTypesFromCrdt(project.id, types);
-        await boardRepo.syncBoardsFromCrdt(project.id, boards);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes('UNIQUE') && msg.includes('slug_prefix')) {
+          // A different project in SQLite already holds this slug. Log prominently —
+          // this is a data-integrity issue (CRDT and SQLite are out of sync for this SD).
+          console.error(
+            `[ProjectsManager] CRDT/SQLite slug conflict for project ${project.id}` +
+              ` (${project.sdId}/${project.slugPrefix}): another row has this slug.` +
+              ` Skipping this project in cache sync. Investigate DB state.`
+          );
+          continue;
+        }
+        throw err;
       }
-    } catch (error) {
-      console.error(`Failed to sync projects to DB for ${sdId}:`, error);
+
+      // Sync states, types, and boards from CRDT
+      const states = projectsDoc.extractStates(project.id);
+      const types = projectsDoc.extractTypes(project.id);
+      const boards = projectsDoc.extractBoards(project.id);
+
+      await projectRepo.syncStatesFromCrdt(project.id, states);
+      await projectRepo.syncTypesFromCrdt(project.id, types);
+      await boardRepo.syncBoardsFromCrdt(project.id, boards);
     }
   }
 

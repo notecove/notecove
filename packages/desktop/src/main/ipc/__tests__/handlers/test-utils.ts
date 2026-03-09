@@ -261,6 +261,16 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
     getDocument: jest.fn().mockReturnValue(createMockYDoc()),
     getVectorClock: jest.fn().mockReturnValue({}),
     loadProjectsDoc: jest.fn().mockResolvedValue({
+      createProject: jest.fn().mockReturnValue({
+        id: 'new-project-id',
+        sdId: 'test-sd-id',
+        name: 'New Project',
+        slugPrefix: 'NP',
+        deleted: false,
+        purged: false,
+        created: Date.now(),
+        modified: Date.now(),
+      }),
       addState: jest.fn(),
       updateState: jest.fn(),
       removeState: jest.fn(),
@@ -372,6 +382,7 @@ export function createMockDatabase(): MockDatabase {
       getTypes: jest.fn().mockResolvedValue([]),
       syncStatesFromCrdt: jest.fn().mockResolvedValue(undefined),
       syncTypesFromCrdt: jest.fn().mockResolvedValue(undefined),
+      isSlugPrefixAvailable: jest.fn().mockResolvedValue(true),
     }),
     getBoardRepository: jest.fn().mockReturnValue({
       getBoards: jest.fn().mockResolvedValue([]),

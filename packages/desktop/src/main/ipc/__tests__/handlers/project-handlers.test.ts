@@ -101,6 +101,7 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
   let handlers: IPCHandlers;
   let mocks: AllMocks;
   let mockProjectsDoc: {
+    createProject: jest.Mock;
     addState: jest.Mock;
     updateState: jest.Mock;
     removeState: jest.Mock;
@@ -121,6 +122,7 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
     getTypes: jest.Mock;
     syncStatesFromCrdt: jest.Mock;
     syncTypesFromCrdt: jest.Mock;
+    isSlugPrefixAvailable: jest.Mock;
   };
   const mockEvent = createMockEvent();
 
@@ -160,6 +162,55 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
   afterEach(() => {
     handlers.destroy();
     clearHandlerRegistry();
+  });
+
+  // =========================================================================
+  // Create project handler
+  // =========================================================================
+
+  describe('Create project handler', () => {
+    const createInput = {
+      name: 'My Project',
+      slugPrefix: 'MP',
+      sdId: 'test-sd-id',
+      description: null,
+      defaultFolderId: null,
+    };
+
+    test('throws "already in use" when slug is taken (not cryptic cache error)', async () => {
+      mockProjectRepo.isSlugPrefixAvailable.mockResolvedValue(false);
+
+      await expect(invokeHandler('project:create', mockEvent, createInput)).rejects.toThrow(
+        /already in use/i
+      );
+
+      // CRDT must NOT be mutated when slug is invalid
+      expect(mockProjectsDoc.createProject).not.toHaveBeenCalled();
+    });
+
+    test('creates project successfully when slug is available', async () => {
+      mockProjectRepo.isSlugPrefixAvailable.mockResolvedValue(true);
+      mockProjectRepo.getProject.mockResolvedValue({
+        id: 'new-project-id',
+        sdId: 'test-sd-id',
+        name: 'My Project',
+        slugPrefix: 'mp',
+        deleted: false,
+        purged: false,
+        created: Date.now(),
+        modified: Date.now(),
+        stateCount: 0,
+        typeCount: 0,
+        taskCount: 0,
+        activeTaskCount: 0,
+      });
+
+      const result = await invokeHandler('project:create', mockEvent, createInput);
+
+      expect(mockProjectsDoc.createProject).toHaveBeenCalledWith(createInput);
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+      expect(result).toMatchObject({ id: 'new-project-id', sdId: 'test-sd-id' });
+    });
   });
 
   // =========================================================================
