@@ -24,6 +24,11 @@ jest.mock('../../SmartFolderDialog/SmartFolderDialog', () => ({
   SmartFolderDialog: () => null,
 }));
 
+// Mock TagsSection to avoid its internal dependencies
+jest.mock('../TagsSection', () => ({
+  TagsSection: () => <div data-testid="tags-section">TagsSection Mock</div>,
+}));
+
 // Mock electron API
 const mockAppStateGet = jest.fn();
 const mockAppStateSet = jest.fn();
@@ -71,10 +76,13 @@ global.window.electronAPI = {
   },
 } as unknown as typeof window.electronAPI;
 
-// Default props for tests (selectedFolderId and onFolderSelect are now required)
+// Default props for tests (selectedFolderId, onFolderSelect, and tag props are now required)
 const defaultProps = {
   selectedFolderId: null as string | null,
   onFolderSelect: jest.fn(),
+  tagFilters: {} as Record<string, 'include' | 'exclude'>,
+  onTagSelect: jest.fn(),
+  onClearTagFilters: jest.fn(),
 };
 
 describe('FolderPanel', () => {

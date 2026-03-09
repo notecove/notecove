@@ -66,6 +66,8 @@ const defaultProps = {
   onFolderSelect: jest.fn(),
   onCreateClick: jest.fn(),
   onEditClick: jest.fn(),
+  collapsed: false,
+  onToggleCollapse: jest.fn(),
 };
 
 describe('SmartFolderPanel', () => {
@@ -239,103 +241,32 @@ describe('SmartFolderPanel', () => {
     });
   });
 
-  it('collapses and expands on header click', async () => {
+  it('calls onToggleCollapse when header is clicked', () => {
+    const onToggleCollapse = jest.fn();
     mockUseSmartFolders.mockReturnValue({
       smartFolders: [createMockSmartFolder({ id: 'sf-1', name: 'Visible Item' })],
       loading: false,
       error: null,
     });
 
-    render(<SmartFolderPanel {...defaultProps} />);
+    render(<SmartFolderPanel {...defaultProps} onToggleCollapse={onToggleCollapse} />);
 
-    // Initially expanded
-    expect(screen.getByText('Visible Item')).toBeVisible();
-
-    // Click header to collapse
     fireEvent.click(screen.getByText('Smart Folders'));
 
-    await waitFor(() => {
-      expect(screen.queryByText('Visible Item')).not.toBeVisible();
-    });
-
-    // Click header to expand
-    fireEvent.click(screen.getByText('Smart Folders'));
-
-    await waitFor(() => {
-      expect(screen.getByText('Visible Item')).toBeVisible();
-    });
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1);
   });
 
-  describe('Expansion state persistence', () => {
-    const mockAppStateGet = window.electronAPI.appState.get as jest.Mock;
-    const mockAppStateSet = window.electronAPI.appState.set as jest.Mock;
+  describe('Collapsed state rendering', () => {
+    it('shows chevron-right icon when collapsed', () => {
+      render(<SmartFolderPanel {...defaultProps} collapsed={true} />);
 
-    it('loads saved collapsed state on mount', async () => {
-      mockAppStateGet.mockResolvedValue('false');
-      mockUseSmartFolders.mockReturnValue({
-        smartFolders: [createMockSmartFolder({ id: 'sf-1', name: 'Visible Item' })],
-        loading: false,
-        error: null,
-      });
-
-      render(<SmartFolderPanel {...defaultProps} />);
-
-      await waitFor(() => {
-        expect(mockAppStateGet).toHaveBeenCalledWith('smartFoldersSectionExpanded');
-      });
-
-      // Should start collapsed since saved state is 'false'
-      await waitFor(() => {
-        expect(screen.queryByText('Visible Item')).not.toBeVisible();
-      });
+      expect(screen.getByTestId('ChevronRightIcon')).toBeInTheDocument();
     });
 
-    it('defaults to expanded when no saved state exists', async () => {
-      mockAppStateGet.mockResolvedValue(null);
-      mockUseSmartFolders.mockReturnValue({
-        smartFolders: [createMockSmartFolder({ id: 'sf-1', name: 'Visible Item' })],
-        loading: false,
-        error: null,
-      });
+    it('shows expand-more icon when expanded', () => {
+      render(<SmartFolderPanel {...defaultProps} collapsed={false} />);
 
-      render(<SmartFolderPanel {...defaultProps} />);
-
-      await waitFor(() => {
-        expect(mockAppStateGet).toHaveBeenCalledWith('smartFoldersSectionExpanded');
-      });
-
-      // Should be expanded (default)
-      expect(screen.getByText('Visible Item')).toBeVisible();
-    });
-
-    it('saves state when toggled', async () => {
-      mockAppStateGet.mockResolvedValue(null);
-      mockUseSmartFolders.mockReturnValue({
-        smartFolders: [createMockSmartFolder({ id: 'sf-1', name: 'Visible Item' })],
-        loading: false,
-        error: null,
-      });
-
-      render(<SmartFolderPanel {...defaultProps} />);
-
-      // Wait for initial load
-      await waitFor(() => {
-        expect(mockAppStateGet).toHaveBeenCalledWith('smartFoldersSectionExpanded');
-      });
-
-      // Collapse
-      fireEvent.click(screen.getByText('Smart Folders'));
-
-      await waitFor(() => {
-        expect(mockAppStateSet).toHaveBeenCalledWith('smartFoldersSectionExpanded', 'false');
-      });
-
-      // Expand again
-      fireEvent.click(screen.getByText('Smart Folders'));
-
-      await waitFor(() => {
-        expect(mockAppStateSet).toHaveBeenCalledWith('smartFoldersSectionExpanded', 'true');
-      });
+      expect(screen.getByTestId('ExpandMoreIcon')).toBeInTheDocument();
     });
   });
 });

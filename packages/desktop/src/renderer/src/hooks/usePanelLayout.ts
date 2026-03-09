@@ -12,16 +12,10 @@ export interface PanelLayoutState {
   initialPanelSizes: number[] | undefined;
   leftSidebarSizes: number[] | undefined;
   panelSizesLoaded: boolean;
-  showFolderPanel: boolean;
-  setShowFolderPanel: React.Dispatch<React.SetStateAction<boolean>>;
-  showTagPanel: boolean;
-  setShowTagPanel: React.Dispatch<React.SetStateAction<boolean>>;
+  showLeftSidebar: boolean;
+  setShowLeftSidebar: React.Dispatch<React.SetStateAction<boolean>>;
   showNotesListPanel: boolean;
   setShowNotesListPanel: React.Dispatch<React.SetStateAction<boolean>>;
-  lastVisibleLeftPanels: { folder: boolean; tags: boolean };
-  setLastVisibleLeftPanels: React.Dispatch<
-    React.SetStateAction<{ folder: boolean; tags: boolean }>
-  >;
   hasSeenLeftPaneTooltip: boolean;
   setHasSeenLeftPaneTooltip: React.Dispatch<React.SetStateAction<boolean>>;
   hasSeenMiddlePaneTooltip: boolean;
@@ -36,12 +30,7 @@ export function usePanelLayout(windowId: string | null | undefined): PanelLayout
   const [initialPanelSizes, setInitialPanelSizes] = useState<number[] | undefined>(undefined);
   const [leftSidebarSizes, setLeftSidebarSizes] = useState<number[] | undefined>(undefined);
   const [panelSizesLoaded, setPanelSizesLoaded] = useState(false);
-  const [showFolderPanel, setShowFolderPanel] = useState(true);
-  const [showTagPanel, setShowTagPanel] = useState(true);
-  const [lastVisibleLeftPanels, setLastVisibleLeftPanels] = useState<{
-    folder: boolean;
-    tags: boolean;
-  }>({ folder: true, tags: true });
+  const [showLeftSidebar, setShowLeftSidebar] = useState(true);
   const [showNotesListPanel, setShowNotesListPanel] = useState(true);
   const [hasSeenLeftPaneTooltip, setHasSeenLeftPaneTooltip] = useState(false);
   const [hasSeenMiddlePaneTooltip, setHasSeenMiddlePaneTooltip] = useState(false);
@@ -50,7 +39,6 @@ export function usePanelLayout(windowId: string | null | undefined): PanelLayout
   useEffect(() => {
     const loadPanelLayout = async (): Promise<void> => {
       try {
-        // Try per-window state first if we have a windowId (restored window)
         if (windowId) {
           const savedState = await window.electronAPI.windowState.getSavedState(windowId);
           if (savedState?.panelLayout) {
@@ -58,7 +46,6 @@ export function usePanelLayout(windowId: string | null | undefined): PanelLayout
               panelSizes,
               leftSidebarSizes: sidebarSizes,
               showFolderPanel: folder,
-              showTagPanel: tag,
             } = savedState.panelLayout;
             if (panelSizes) {
               setInitialPanelSizes(panelSizes);
@@ -67,32 +54,24 @@ export function usePanelLayout(windowId: string | null | undefined): PanelLayout
               setLeftSidebarSizes(sidebarSizes);
             }
             if (folder !== undefined) {
-              setShowFolderPanel(folder);
+              setShowLeftSidebar(folder);
             }
-            if (tag !== undefined) {
-              setShowTagPanel(tag);
-            }
-            return; // Loaded from per-window state, done
+            return;
           }
         }
 
-        // Fall back to global appState for windows without windowId or no per-window state
         const [
           panelSizesResult,
           leftSidebarResult,
           showFolderResult,
-          showTagResult,
           showNotesListResult,
-          lastVisibleLeftPanelsResult,
           hasSeenLeftPaneTooltipResult,
           hasSeenMiddlePaneTooltipResult,
         ] = await Promise.all([
           window.electronAPI.appState.get(AppStateKey.PanelSizes),
           window.electronAPI.appState.get(AppStateKey.LeftSidebarPanelSizes),
           window.electronAPI.appState.get(AppStateKey.ShowFolderPanel),
-          window.electronAPI.appState.get(AppStateKey.ShowTagPanel),
           window.electronAPI.appState.get(AppStateKey.ShowNotesListPanel),
-          window.electronAPI.appState.get(AppStateKey.LastVisibleLeftPanels),
           window.electronAPI.appState.get(AppStateKey.HasSeenLeftPaneTooltip),
           window.electronAPI.appState.get(AppStateKey.HasSeenMiddlePaneTooltip),
         ]);
@@ -106,24 +85,10 @@ export function usePanelLayout(windowId: string | null | undefined): PanelLayout
           setLeftSidebarSizes(sizes);
         }
         if (showFolderResult !== null) {
-          setShowFolderPanel(showFolderResult === 'true');
-        }
-        if (showTagResult !== null) {
-          setShowTagPanel(showTagResult === 'true');
+          setShowLeftSidebar(showFolderResult === 'true');
         }
         if (showNotesListResult !== null) {
           setShowNotesListPanel(showNotesListResult === 'true');
-        }
-        if (lastVisibleLeftPanelsResult) {
-          try {
-            const parsed = JSON.parse(lastVisibleLeftPanelsResult) as {
-              folder: boolean;
-              tags: boolean;
-            };
-            setLastVisibleLeftPanels(parsed);
-          } catch {
-            // Ignore invalid JSON
-          }
         }
         if (hasSeenLeftPaneTooltipResult !== null) {
           setHasSeenLeftPaneTooltip(hasSeenLeftPaneTooltipResult === 'true');
@@ -137,7 +102,6 @@ export function usePanelLayout(windowId: string | null | undefined): PanelLayout
           error instanceof Error ? error.message : String(error)
         );
       } finally {
-        // Always mark as loaded so UI can render (with defaults if load failed)
         setPanelSizesLoaded(true);
       }
     };
@@ -145,26 +109,18 @@ export function usePanelLayout(windowId: string | null | undefined): PanelLayout
     void loadPanelLayout();
   }, [windowId]);
 
-  // Save panel visibility changes - per-window if windowId available, otherwise global appState
+  // Save left sidebar visibility
   useEffect(() => {
     if (!panelSizesLoaded) return;
 
     if (windowId) {
-      void window.electronAPI.windowState.reportPanelLayout(windowId, { showFolderPanel });
+      void window.electronAPI.windowState.reportPanelLayout(windowId, {
+        showFolderPanel: showLeftSidebar,
+      });
     } else {
-      void window.electronAPI.appState.set(AppStateKey.ShowFolderPanel, String(showFolderPanel));
+      void window.electronAPI.appState.set(AppStateKey.ShowFolderPanel, String(showLeftSidebar));
     }
-  }, [showFolderPanel, panelSizesLoaded, windowId]);
-
-  useEffect(() => {
-    if (!panelSizesLoaded) return;
-
-    if (windowId) {
-      void window.electronAPI.windowState.reportPanelLayout(windowId, { showTagPanel });
-    } else {
-      void window.electronAPI.appState.set(AppStateKey.ShowTagPanel, String(showTagPanel));
-    }
-  }, [showTagPanel, panelSizesLoaded, windowId]);
+  }, [showLeftSidebar, panelSizesLoaded, windowId]);
 
   // Save notes list panel visibility
   useEffect(() => {
@@ -175,16 +131,6 @@ export function usePanelLayout(windowId: string | null | undefined): PanelLayout
       String(showNotesListPanel)
     );
   }, [showNotesListPanel, panelSizesLoaded]);
-
-  // Save last visible left panels state
-  useEffect(() => {
-    if (!panelSizesLoaded) return;
-
-    void window.electronAPI.appState.set(
-      AppStateKey.LastVisibleLeftPanels,
-      JSON.stringify(lastVisibleLeftPanels)
-    );
-  }, [lastVisibleLeftPanels, panelSizesLoaded]);
 
   // Save tooltip seen states
   useEffect(() => {
@@ -206,7 +152,7 @@ export function usePanelLayout(windowId: string | null | undefined): PanelLayout
   }, [hasSeenMiddlePaneTooltip, panelSizesLoaded]);
 
   // Derived state
-  const leftPaneCollapsed = !showFolderPanel && !showTagPanel;
+  const leftPaneCollapsed = !showLeftSidebar;
   const middlePaneCollapsed = !showNotesListPanel;
 
   // Layout change handlers
@@ -233,14 +179,10 @@ export function usePanelLayout(windowId: string | null | undefined): PanelLayout
     initialPanelSizes,
     leftSidebarSizes,
     panelSizesLoaded,
-    showFolderPanel,
-    setShowFolderPanel,
-    showTagPanel,
-    setShowTagPanel,
+    showLeftSidebar,
+    setShowLeftSidebar,
     showNotesListPanel,
     setShowNotesListPanel,
-    lastVisibleLeftPanels,
-    setLastVisibleLeftPanels,
     hasSeenLeftPaneTooltip,
     setHasSeenLeftPaneTooltip,
     hasSeenMiddlePaneTooltip,

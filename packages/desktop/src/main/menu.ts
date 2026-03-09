@@ -404,7 +404,7 @@ export function createMenu(deps: MenuDependencies): void {
         },
         { type: 'separator' },
         {
-          label: 'Toggle Folder Panel',
+          label: 'Toggle Left Sidebar',
           accelerator: 'CmdOrCtrl+Shift+1',
           click: () => {
             const focusedWindow = BrowserWindow.getFocusedWindow();
@@ -412,18 +412,6 @@ export function createMenu(deps: MenuDependencies): void {
               focusedWindow.webContents.send('menu:toggle-folder-panel');
             } else if (mainWindow) {
               mainWindow.webContents.send('menu:toggle-folder-panel');
-            }
-          },
-        },
-        {
-          label: 'Toggle Tags Panel',
-          accelerator: 'CmdOrCtrl+Shift+2',
-          click: () => {
-            const focusedWindow = BrowserWindow.getFocusedWindow();
-            if (focusedWindow) {
-              focusedWindow.webContents.send('menu:toggle-tags-panel');
-            } else if (mainWindow) {
-              mainWindow.webContents.send('menu:toggle-tags-panel');
             }
           },
         },

@@ -17,10 +17,8 @@ export interface MenuHandlerDeps {
   setCliDialogMode: Dispatch<SetStateAction<'install' | 'uninstall' | 'status'>>;
   setHistoryPanelOpen: Dispatch<SetStateAction<boolean>>;
   setSearchPanelOpen: Dispatch<SetStateAction<boolean>>;
-  setShowFolderPanel: Dispatch<SetStateAction<boolean>>;
-  setShowTagPanel: Dispatch<SetStateAction<boolean>>;
+  setShowLeftSidebar: Dispatch<SetStateAction<boolean>>;
   setShowNotesListPanel: Dispatch<SetStateAction<boolean>>;
-  setLastVisibleLeftPanels: Dispatch<SetStateAction<{ folder: boolean; tags: boolean }>>;
   setExportTrigger: Dispatch<SetStateAction<'selected' | 'all' | null>>;
   setImportDialogOpen: Dispatch<SetStateAction<boolean>>;
   setSelectedNoteId: Dispatch<SetStateAction<string | null>>;
@@ -36,10 +34,8 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setCliDialogMode,
     setHistoryPanelOpen,
     setSearchPanelOpen,
-    setShowFolderPanel,
-    setShowTagPanel,
+    setShowLeftSidebar,
     setShowNotesListPanel,
-    setLastVisibleLeftPanels,
     setExportTrigger,
     setImportDialogOpen,
     setSelectedNoteId,
@@ -127,24 +123,9 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       }
     });
 
-    // Toggle Folder Panel - track visible state before hiding
+    // Toggle Left Sidebar (Cmd-Shift-1)
     const cleanupToggleFolderPanel = window.electronAPI.menu.onToggleFolderPanel(() => {
-      setShowFolderPanel((prev) => {
-        if (prev) {
-          setLastVisibleLeftPanels((last) => ({ ...last, folder: true }));
-        }
-        return !prev;
-      });
-    });
-
-    // Toggle Tags Panel - track visible state before hiding
-    const cleanupToggleTagsPanel = window.electronAPI.menu.onToggleTagsPanel(() => {
-      setShowTagPanel((prev) => {
-        if (prev) {
-          setLastVisibleLeftPanels((last) => ({ ...last, tags: true }));
-        }
-        return !prev;
-      });
+      setShowLeftSidebar((prev) => !prev);
     });
 
     // Toggle Notes List Panel
@@ -300,7 +281,6 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupFind();
       cleanupFindInNote();
       cleanupToggleFolderPanel();
-      cleanupToggleTagsPanel();
       cleanupToggleNotesListPanel();
       cleanupCreateSnapshot();
       cleanupItemInfo();
@@ -321,10 +301,8 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     selectedNoteId,
     selectedTaskId,
     setSearchPanelOpen,
-    setShowFolderPanel,
-    setShowTagPanel,
+    setShowLeftSidebar,
     setShowNotesListPanel,
-    setLastVisibleLeftPanels,
     setHistoryPanelOpen,
     setExportTrigger,
     setImportDialogOpen,

@@ -2,6 +2,7 @@
  * Projects Section Component
  *
  * Collapsible section in the FolderPanel that lists all projects.
+ * Panel-managed collapse: the parent controls collapse via react-resizable-panels.
  * Includes:
  * - + button to create new projects
  * - ... overflow menu with "Show Deleted" toggle
@@ -9,7 +10,7 @@
  * - Clicking a project opens a dedicated project window
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Box,
   Typography,
@@ -17,7 +18,6 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
-  Collapse,
   CircularProgress,
   IconButton,
   Menu,
@@ -42,18 +42,17 @@ import { useProjects } from '../../hooks/useTasks';
 import { CreateProjectDialog } from '../Settings/CreateProjectDialog';
 import { ProjectSettingsDialog } from '../Settings/ProjectSettingsDialog';
 
-export const ProjectsSection: React.FC = () => {
-  const [expanded, setExpanded] = useState(true);
+export interface ProjectsSectionProps {
+  /** Whether the section is collapsed (controlled by parent Panel) */
+  collapsed: boolean;
+  /** Toggle collapse state (calls parent to collapse/expand the Panel) */
+  onToggleCollapse: () => void;
+}
 
-  // Load persisted expansion state on mount
-  useEffect(() => {
-    void window.electronAPI.appState.get('projectsSectionExpanded').then((value) => {
-      if (value !== null) {
-        setExpanded(value !== 'false');
-      }
-    });
-  }, []);
-
+export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
+  collapsed,
+  onToggleCollapse,
+}) => {
   const [showDeleted, setShowDeleted] = useState(false);
   const { projects, loading } = useProjects(showDeleted);
 
@@ -87,11 +86,7 @@ export const ProjectsSection: React.FC = () => {
   } | null>(null);
 
   const handleToggle = () => {
-    const newExpanded = !expanded;
-    setExpanded(newExpanded);
-    window.electronAPI.appState.set('projectsSectionExpanded', String(newExpanded)).catch((err) => {
-      console.error('Failed to save projects section expanded state:', err);
-    });
+    onToggleCollapse();
   };
 
   const handleProjectClick = async (projectId: string) => {
@@ -177,20 +172,24 @@ export const ProjectsSection: React.FC = () => {
   const displayProjects = showDeleted ? [...activeProjects, ...deletedProjects] : activeProjects;
 
   return (
-    <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }} data-testid="projects-section">
-      {/* Section Header */}
+    <Box
+      sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}
+      data-testid="projects-section"
+    >
+      {/* Section Header - fixed height, always visible */}
       <ListItemButton
         onClick={handleToggle}
         sx={{
-          py: 1,
+          py: 0.5,
           px: 2,
+          flex: '0 0 auto',
           '&:hover': {
             backgroundColor: 'action.hover',
           },
         }}
       >
         <ListItemIcon sx={{ minWidth: 28 }}>
-          {expanded ? (
+          {!collapsed ? (
             <ExpandMoreIcon sx={{ fontSize: 18 }} />
           ) : (
             <ChevronRightIcon sx={{ fontSize: 18 }} />
@@ -248,8 +247,8 @@ export const ProjectsSection: React.FC = () => {
         </MenuItem>
       </Menu>
 
-      {/* Projects List */}
-      <Collapse in={expanded} timeout="auto">
+      {/* Projects List - scrollable content, hidden when panel is collapsed */}
+      <Box sx={{ flex: 1, overflow: 'auto', display: collapsed ? 'none' : undefined }}>
         {loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
             <CircularProgress size={20} />
@@ -323,7 +322,7 @@ export const ProjectsSection: React.FC = () => {
             ))}
           </List>
         )}
-      </Collapse>
+      </Box>
 
       {/* Per-item context menu */}
       <Menu anchorEl={itemMenuAnchor} open={Boolean(itemMenuAnchor)} onClose={handleItemMenuClose}>

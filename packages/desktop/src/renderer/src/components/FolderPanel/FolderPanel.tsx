@@ -1,8 +1,9 @@
 /**
  * Folder Panel Component
  *
- * Displays the folder tree navigation with selection and expansion state.
- * Phase 2.4.1: Basic display with persistent state.
+ * Displays the folder tree navigation with selection and expansion state,
+ * plus collapsible sections for Projects, Smart Folders, and Tags.
+ * Uses react-resizable-panels for resizable, independently scrollable sections.
  */
 
 import React, { useCallback, useEffect, useState, useRef } from 'react';
@@ -20,8 +21,13 @@ import {
 import { Add as AddIcon, Settings as SettingsIcon } from '@mui/icons-material';
 import { FolderTree } from './FolderTree';
 import { ProjectsSection } from './ProjectsSection';
+import { TagsSection } from './TagsSection';
+import { ResizeDivider } from './ResizeDivider';
 import { SmartFolderPanel } from '../SmartFolderPanel/SmartFolderPanel';
 import { SmartFolderDialog } from '../SmartFolderDialog/SmartFolderDialog';
+
+/** Default content area height for each section (in pixels) */
+const DEFAULT_SECTION_HEIGHT = 120;
 
 export interface FolderPanelProps {
   onOpenSettings?: () => void;
@@ -31,6 +37,16 @@ export interface FolderPanelProps {
   selectedFolderId: string | null;
   /** Callback when folder selection changes */
   onFolderSelect: (folderId: string | null) => void;
+  /** Tag filter state */
+  tagFilters: Record<string, 'include' | 'exclude'>;
+  /** Callback when a tag is selected/toggled */
+  onTagSelect: (tagId: string) => void;
+  /** Callback to clear all tag filters */
+  onClearTagFilters: () => void;
+  /** Callback when section layout changes (for persistence) */
+  onSectionLayoutChange?: (sizes: number[]) => void;
+  /** Initial section sizes in pixels */
+  initialSectionSizes?: number[];
 }
 
 export const FolderPanel: React.FC<FolderPanelProps> = ({
@@ -39,6 +55,11 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
   onActiveSdChange,
   selectedFolderId,
   onFolderSelect,
+  tagFilters,
+  onTagSelect,
+  onClearTagFilters,
+  onSectionLayoutChange: _onSectionLayoutChange,
+  initialSectionSizes: _initialSectionSizes,
 }) => {
   const [expandedFolderIds, setExpandedFolderIds] = useState<string[]>([]);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -53,6 +74,16 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
     smartFolderId?: string;
   }>({ open: false, mode: 'create' });
 
+  // Track collapsed state for sections
+  const [projectsCollapsed, setProjectsCollapsed] = useState(false);
+  const [smartFoldersCollapsed, setSmartFoldersCollapsed] = useState(false);
+  const [tagsCollapsed, setTagsCollapsed] = useState(false);
+
+  // Content area heights (in pixels)
+  const [projectsHeight, setProjectsHeight] = useState(DEFAULT_SECTION_HEIGHT);
+  const [smartFoldersHeight, setSmartFoldersHeight] = useState(DEFAULT_SECTION_HEIGHT);
+  const [tagsHeight, setTagsHeight] = useState(DEFAULT_SECTION_HEIGHT);
+
   const loadState = useCallback(async (): Promise<void> => {
     try {
       // Load active SD
@@ -61,26 +92,39 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
         onActiveSdChange(loadedActiveSdId);
       }
 
-      // Note: selectedFolderId is now controlled by parent (App.tsx) for window isolation
-
       // Load expanded folders
       const expandedState = await window.electronAPI.appState.get('expandedFolderIds');
       if (expandedState) {
         setExpandedFolderIds(JSON.parse(expandedState) as string[]);
       } else {
-        // No saved state - in multi-SD mode, the tree will handle default expansion
         setExpandedFolderIds([]);
       }
 
-      // Mark state as loaded
+      // Load section collapse states
+      const [projectsState, smartFoldersState, tagsState] = await Promise.all([
+        window.electronAPI.appState.get('projectsSectionExpanded'),
+        window.electronAPI.appState.get('smartFoldersSectionExpanded'),
+        window.electronAPI.appState.get('tagsSectionExpanded'),
+      ]);
+
+      // Restore collapsed states
+      if (projectsState === 'false') {
+        setProjectsCollapsed(true);
+      }
+      if (smartFoldersState === 'false') {
+        setSmartFoldersCollapsed(true);
+      }
+      if (tagsState === 'false') {
+        setTagsCollapsed(true);
+      }
+
       setStateLoaded(true);
     } catch (err) {
       console.error('Failed to load folder state:', err);
-      setStateLoaded(true); // Still mark as loaded even on error
+      setStateLoaded(true);
     }
   }, [onActiveSdChange]);
 
-  // Load persisted state on mount
   useEffect(() => {
     void loadState();
   }, [loadState]);
@@ -89,10 +133,8 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
   useEffect(() => {
     const unsubscribe = window.electronAPI.folder.onUpdated((data) => {
       console.log('[FolderPanel] Received folder:updated event:', data);
-      // Refresh the folder tree
       setRefreshTrigger((prev) => prev + 1);
     });
-
     return () => {
       unsubscribe();
     };
@@ -102,22 +144,17 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
   useEffect(() => {
     const unsubscribe = window.electronAPI.sd.onUpdated((data) => {
       console.log('[FolderPanel] Received sd:updated event:', data);
-      // Refresh the folder tree to show new SD or active SD change
       setRefreshTrigger((prev) => prev + 1);
-
-      // If SD was set active, update local state
       if (data.operation === 'setActive' && onActiveSdChange) {
         onActiveSdChange(data.sdId);
       }
     });
-
     return () => {
       unsubscribe();
     };
   }, [onActiveSdChange]);
 
   // Focus the folder name input when the create dialog opens
-  // Use setTimeout to wait for the dialog transition to complete
   useEffect(() => {
     if (!createDialogOpen) {
       return;
@@ -132,7 +169,6 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
 
   const handleFolderSelect = useCallback(
     (folderId: string | null): void => {
-      // Delegate to parent for window-isolated state management
       onFolderSelect(folderId);
     },
     [onFolderSelect]
@@ -140,8 +176,6 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
 
   const handleExpandedChange = useCallback((expandedIds: string[]): void => {
     setExpandedFolderIds(expandedIds);
-
-    // Persist expansion state
     window.electronAPI.appState
       .set('expandedFolderIds', JSON.stringify(expandedIds))
       .catch((err) => {
@@ -151,13 +185,8 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
 
   const handleActiveSdChange = async (sdId: string): Promise<void> => {
     try {
-      // Update parent state
       onActiveSdChange?.(sdId);
-
-      // Set as active in backend
       await window.electronAPI.sd.setActive(sdId);
-
-      // Persist in app state
       await window.electronAPI.appState.set('activeSdId', sdId);
     } catch (err) {
       console.error('Failed to change active SD:', err);
@@ -179,46 +208,35 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
   const handleCreateConfirm = async (): Promise<void> => {
     try {
       setCreateError(null);
-
-      // Must have an active SD to create a folder
       if (!activeSdId) {
         setCreateError('No active storage directory');
         return;
       }
 
-      // Determine parent folder
       let parentId: string | null = null;
       if (selectedFolderId) {
-        // Handle multi-SD special nodes
         if (
           selectedFolderId.startsWith('all-notes:') ||
           selectedFolderId.startsWith('recently-deleted:') ||
           selectedFolderId.startsWith('sd:') ||
           selectedFolderId.startsWith('smart-folder:')
         ) {
-          // Creating at root level of the SD
           parentId = null;
         } else {
-          // Creating as a subfolder
           parentId = selectedFolderId;
         }
       }
 
-      // Create folder via IPC
       const newFolderId = await window.electronAPI.folder.create(
         activeSdId,
         parentId,
         newFolderName
       );
 
-      // Close dialog
       setCreateDialogOpen(false);
       setNewFolderName('');
-
-      // Refresh folder tree
       setRefreshTrigger((prev) => prev + 1);
 
-      // Expand parent folder if creating subfolder
       if (parentId && !expandedFolderIds.includes(parentId)) {
         const newExpanded = [...expandedFolderIds, parentId];
         setExpandedFolderIds(newExpanded);
@@ -229,12 +247,55 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
           });
       }
 
-      // Select the new folder (parent handles persistence)
       onFolderSelect(newFolderId);
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Failed to create folder');
     }
   };
+
+  // Section collapse/expand handlers with persistence
+  const toggleProjects = useCallback(() => {
+    setProjectsCollapsed((prev) => {
+      const next = !prev;
+      void window.electronAPI.appState.set('projectsSectionExpanded', next ? 'false' : 'true');
+      return next;
+    });
+  }, []);
+
+  const toggleSmartFolders = useCallback(() => {
+    setSmartFoldersCollapsed((prev) => {
+      const next = !prev;
+      void window.electronAPI.appState.set('smartFoldersSectionExpanded', next ? 'false' : 'true');
+      return next;
+    });
+  }, []);
+
+  const toggleTags = useCallback(() => {
+    setTagsCollapsed((prev) => {
+      const next = !prev;
+      void window.electronAPI.appState.set('tagsSectionExpanded', next ? 'false' : 'true');
+      return next;
+    });
+  }, []);
+
+  // Resize handlers - each divider adjusts sections on BOTH sides.
+  // Divider 1 (FolderTree | Projects): folder tree is flex:1, so just negate
+  // the delta for projects (shrinking projects gives space to folder tree).
+  const handleResizeProjects = useCallback((deltaY: number) => {
+    setProjectsHeight((prev) => Math.max(40, prev - deltaY));
+  }, []);
+
+  // Divider 2 (Projects | SmartFolders): adjust both so folder tree stays same.
+  const handleResizeSmartFolders = useCallback((deltaY: number) => {
+    setProjectsHeight((prev) => Math.max(40, prev + deltaY));
+    setSmartFoldersHeight((prev) => Math.max(40, prev - deltaY));
+  }, []);
+
+  // Divider 3 (SmartFolders | Tags): adjust both so folder tree stays same.
+  const handleResizeTags = useCallback((deltaY: number) => {
+    setSmartFoldersHeight((prev) => Math.max(40, prev + deltaY));
+    setTagsHeight((prev) => Math.max(40, prev - deltaY));
+  }, []);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -247,6 +308,7 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          flexShrink: 0,
         }}
       >
         <Typography variant="h6">Folders</Typography>
@@ -262,9 +324,10 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
         </Box>
       </Box>
 
-      {/* Folder Tree */}
-      <Box sx={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-        <Box sx={{ flex: 1, overflow: 'auto' }}>
+      {/* Sections layout: folder tree absorbs remaining space, sections have fixed heights */}
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {/* Folder Tree - absorbs remaining space */}
+        <Box sx={{ flex: 1, overflow: 'auto', minHeight: 60 }}>
           {stateLoaded ? (
             <FolderTree
               selectedFolderId={selectedFolderId}
@@ -289,19 +352,69 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
           )}
         </Box>
 
-        {/* Projects Section */}
-        <ProjectsSection />
+        {/* Resize divider between folder tree and projects */}
+        <ResizeDivider onDrag={handleResizeProjects} />
 
-        {/* Smart Folders Section */}
-        <SmartFolderPanel
-          activeSdId={activeSdId}
-          selectedFolderId={selectedFolderId}
-          onFolderSelect={onFolderSelect}
-          onCreateClick={() => setSmartFolderDialog({ open: true, mode: 'create' })}
-          onEditClick={(smartFolderId) =>
-            setSmartFolderDialog({ open: true, mode: 'edit', smartFolderId })
-          }
-        />
+        {/* Projects Section - fixed height content */}
+        <Box
+          sx={{
+            flexShrink: 0,
+            height: projectsCollapsed ? 'auto' : projectsHeight,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
+          <ProjectsSection collapsed={projectsCollapsed} onToggleCollapse={toggleProjects} />
+        </Box>
+
+        {/* Resize divider between projects and smart folders */}
+        <ResizeDivider onDrag={handleResizeSmartFolders} />
+
+        {/* Smart Folders Section - fixed height content */}
+        <Box
+          sx={{
+            flexShrink: 0,
+            height: smartFoldersCollapsed ? 'auto' : smartFoldersHeight,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
+          <SmartFolderPanel
+            activeSdId={activeSdId}
+            selectedFolderId={selectedFolderId}
+            onFolderSelect={onFolderSelect}
+            onCreateClick={() => setSmartFolderDialog({ open: true, mode: 'create' })}
+            onEditClick={(smartFolderId) =>
+              setSmartFolderDialog({ open: true, mode: 'edit', smartFolderId })
+            }
+            collapsed={smartFoldersCollapsed}
+            onToggleCollapse={toggleSmartFolders}
+          />
+        </Box>
+
+        {/* Resize divider between smart folders and tags */}
+        <ResizeDivider onDrag={handleResizeTags} />
+
+        {/* Tags Section - fixed height content */}
+        <Box
+          sx={{
+            flexShrink: 0,
+            height: tagsCollapsed ? 'auto' : tagsHeight,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
+          <TagsSection
+            tagFilters={tagFilters}
+            onTagSelect={onTagSelect}
+            onClearFilters={onClearTagFilters}
+            collapsed={tagsCollapsed}
+            onToggleCollapse={toggleTags}
+          />
+        </Box>
       </Box>
 
       {/* Create Folder Dialog */}

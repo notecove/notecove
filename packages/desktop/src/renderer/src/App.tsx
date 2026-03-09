@@ -91,12 +91,8 @@ function App(): React.ReactElement {
     initialPanelSizes,
     leftSidebarSizes,
     panelSizesLoaded,
-    showFolderPanel,
-    setShowFolderPanel,
-    showTagPanel,
-    setShowTagPanel,
+    setShowLeftSidebar,
     setShowNotesListPanel,
-    setLastVisibleLeftPanels,
     leftPaneCollapsed,
     middlePaneCollapsed,
     handleLayoutChange,
@@ -179,10 +175,8 @@ function App(): React.ReactElement {
     setCliDialogMode,
     setHistoryPanelOpen,
     setSearchPanelOpen,
-    setShowFolderPanel,
-    setShowTagPanel,
+    setShowLeftSidebar,
     setShowNotesListPanel,
-    setLastVisibleLeftPanels,
     setExportTrigger,
     setImportDialogOpen,
     setSelectedNoteId,
@@ -443,10 +437,10 @@ function App(): React.ReactElement {
                                 tagFilters={tagFilters}
                                 onTagSelect={handleTagSelect}
                                 onClearTagFilters={handleClearTagFilters}
-                                showFolderPanel={showFolderPanel}
-                                showTagPanel={showTagPanel}
-                                {...(leftSidebarSizes ? { initialSizes: leftSidebarSizes } : {})}
-                                onLayoutChange={handleLeftSidebarLayoutChange}
+                                onSectionLayoutChange={handleLeftSidebarLayoutChange}
+                                {...(leftSidebarSizes
+                                  ? { initialSectionSizes: leftSidebarSizes }
+                                  : {})}
                               />
                             }
                             middlePanel={

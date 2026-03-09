@@ -5,7 +5,7 @@
  * Clicking a smart folder navigates to its filtered results view.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Box,
   Typography,
@@ -13,7 +13,6 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
-  Collapse,
   CircularProgress,
   IconButton,
   Menu,
@@ -62,6 +61,10 @@ export interface SmartFolderPanelProps {
   onFolderSelect: (folderId: string | null) => void;
   onCreateClick: () => void;
   onEditClick: (smartFolderId: string) => void;
+  /** Whether the section is collapsed (controlled by parent Panel) */
+  collapsed: boolean;
+  /** Toggle collapse state (calls parent to collapse/expand the Panel) */
+  onToggleCollapse: () => void;
 }
 
 export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
@@ -70,18 +73,9 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
   onFolderSelect,
   onCreateClick,
   onEditClick,
+  collapsed,
+  onToggleCollapse,
 }) => {
-  const [expanded, setExpanded] = useState(true);
-
-  // Load persisted expansion state on mount
-  useEffect(() => {
-    void window.electronAPI.appState.get('smartFoldersSectionExpanded').then((value) => {
-      if (value !== null) {
-        setExpanded(value !== 'false');
-      }
-    });
-  }, []);
-
   const { smartFolders, loading } = useSmartFolders(activeSdId);
 
   // Context menu state
@@ -95,13 +89,7 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
   const [deleteFolderName, setDeleteFolderName] = useState<string>('');
 
   const handleToggle = () => {
-    const newExpanded = !expanded;
-    setExpanded(newExpanded);
-    window.electronAPI.appState
-      .set('smartFoldersSectionExpanded', String(newExpanded))
-      .catch((err) => {
-        console.error('Failed to save smart folders section expanded state:', err);
-      });
+    onToggleCollapse();
   };
 
   const handleMenuOpen = (
@@ -170,20 +158,21 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
   };
 
   return (
-    <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
-      {/* Section Header */}
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      {/* Section Header - fixed height, always visible */}
       <ListItemButton
         onClick={handleToggle}
         sx={{
-          py: 1,
+          py: 0.5,
           px: 2,
+          flex: '0 0 auto',
           '&:hover': {
             backgroundColor: 'action.hover',
           },
         }}
       >
         <ListItemIcon sx={{ minWidth: 28 }}>
-          {expanded ? (
+          {!collapsed ? (
             <ExpandMoreIcon sx={{ fontSize: 18 }} />
           ) : (
             <ChevronRightIcon sx={{ fontSize: 18 }} />
@@ -214,8 +203,8 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
         </IconButton>
       </ListItemButton>
 
-      {/* Smart Folders List */}
-      <Collapse in={expanded} timeout="auto">
+      {/* Smart Folders List - scrollable content, hidden when panel is collapsed */}
+      <Box sx={{ flex: 1, overflow: 'auto', display: collapsed ? 'none' : undefined }}>
         {loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
             <CircularProgress size={20} />
@@ -270,7 +259,7 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
             })}
           </List>
         )}
-      </Collapse>
+      </Box>
 
       {/* Context Menu */}
       <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={handleMenuClose}>

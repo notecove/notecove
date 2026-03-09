@@ -91,8 +91,13 @@ describe('ProjectsSection', () => {
     mockPurgeProject.mockResolvedValue(0);
   });
 
+  const defaultSectionProps = {
+    collapsed: false,
+    onToggleCollapse: jest.fn(),
+  };
+
   it('renders Projects header', () => {
-    render(<ProjectsSection />);
+    render(<ProjectsSection {...defaultSectionProps} />);
 
     expect(screen.getByText('Projects')).toBeInTheDocument();
   });
@@ -104,7 +109,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection />);
+    render(<ProjectsSection {...defaultSectionProps} />);
 
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
   });
@@ -116,7 +121,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection />);
+    render(<ProjectsSection {...defaultSectionProps} />);
 
     expect(screen.getByText('No projects yet')).toBeInTheDocument();
   });
@@ -131,7 +136,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection />);
+    render(<ProjectsSection {...defaultSectionProps} />);
 
     expect(screen.getByText('Project Alpha')).toBeInTheDocument();
     expect(screen.getByText('Project Beta')).toBeInTheDocument();
@@ -148,7 +153,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection />);
+    render(<ProjectsSection {...defaultSectionProps} />);
 
     expect(screen.getByText('3')).toBeInTheDocument();
   });
@@ -163,7 +168,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection />);
+    render(<ProjectsSection {...defaultSectionProps} />);
 
     expect(screen.getByText('Active Project')).toBeInTheDocument();
     expect(screen.queryByText('Deleted Project')).not.toBeInTheDocument();
@@ -177,7 +182,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection />);
+    render(<ProjectsSection {...defaultSectionProps} />);
 
     fireEvent.click(screen.getByText('Clickable Project'));
 
@@ -186,33 +191,19 @@ describe('ProjectsSection', () => {
     });
   });
 
-  it('can collapse and expand the section', async () => {
+  it('calls onToggleCollapse when header is clicked', () => {
+    const onToggleCollapse = jest.fn();
     mockUseProjects.mockReturnValue({
       projects: [createMockProject({ id: 'proj-1', name: 'Test Project' })],
       loading: false,
       error: null,
     });
 
-    render(<ProjectsSection />);
+    render(<ProjectsSection collapsed={false} onToggleCollapse={onToggleCollapse} />);
 
-    // Initially expanded, project should be visible
-    expect(screen.getByText('Test Project')).toBeVisible();
-
-    // Click header to collapse
     fireEvent.click(screen.getByText('Projects'));
 
-    // Project should no longer be visible (collapsed)
-    await waitFor(() => {
-      expect(screen.queryByText('Test Project')).not.toBeVisible();
-    });
-
-    // Click header to expand again
-    fireEvent.click(screen.getByText('Projects'));
-
-    // Project should be visible again
-    await waitFor(() => {
-      expect(screen.getByText('Test Project')).toBeVisible();
-    });
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1);
   });
 
   it('logs error if openWindow fails', async () => {
@@ -226,7 +217,7 @@ describe('ProjectsSection', () => {
       error: null,
     });
 
-    render(<ProjectsSection />);
+    render(<ProjectsSection {...defaultSectionProps} />);
 
     fireEvent.click(screen.getByText('Project'));
 
@@ -242,13 +233,13 @@ describe('ProjectsSection', () => {
 
   describe('Create button', () => {
     it('shows + button in header', () => {
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       expect(screen.getByTitle('Create project')).toBeInTheDocument();
     });
 
     it('opens create project dialog when + button is clicked', async () => {
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       fireEvent.click(screen.getByTitle('Create project'));
 
@@ -260,13 +251,13 @@ describe('ProjectsSection', () => {
 
   describe('Overflow menu', () => {
     it('shows overflow menu button in header', () => {
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       expect(screen.getByTitle('Project options')).toBeInTheDocument();
     });
 
     it('opens menu with Show Deleted toggle', async () => {
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       fireEvent.click(screen.getByTitle('Project options'));
 
@@ -285,7 +276,7 @@ describe('ProjectsSection', () => {
         error: null,
       });
 
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       // Deleted project not visible initially
       expect(screen.queryByText('Deleted Project')).not.toBeInTheDocument();
@@ -312,7 +303,7 @@ describe('ProjectsSection', () => {
         error: null,
       });
 
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       const moreButtons = screen.getAllByTestId('MoreVertIcon');
       expect(moreButtons.length).toBeGreaterThan(0);
@@ -325,7 +316,7 @@ describe('ProjectsSection', () => {
         error: null,
       });
 
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       const moreButton = screen.getAllByTestId('MoreVertIcon')[0]!;
       fireEvent.click(moreButton.closest('button')!);
@@ -343,7 +334,7 @@ describe('ProjectsSection', () => {
         error: null,
       });
 
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       // Open three-dot menu
       const moreButton = screen.getAllByTestId('MoreVertIcon')[0]!;
@@ -369,7 +360,7 @@ describe('ProjectsSection', () => {
         error: null,
       });
 
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       // Open three-dot menu → Delete → Confirm
       const moreButton = screen.getAllByTestId('MoreVertIcon')[0]!;
@@ -395,7 +386,7 @@ describe('ProjectsSection', () => {
         error: null,
       });
 
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       // Enable show deleted
       fireEvent.click(screen.getByTitle('Project options'));
@@ -424,7 +415,7 @@ describe('ProjectsSection', () => {
         error: null,
       });
 
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       // Enable show deleted
       fireEvent.click(screen.getByTitle('Project options'));
@@ -453,7 +444,7 @@ describe('ProjectsSection', () => {
         error: null,
       });
 
-      render(<ProjectsSection />);
+      render(<ProjectsSection {...defaultSectionProps} />);
 
       // Enable show deleted
       fireEvent.click(screen.getByTitle('Project options'));
@@ -476,73 +467,29 @@ describe('ProjectsSection', () => {
     });
   });
 
-  describe('Expansion state persistence', () => {
-    it('loads saved collapsed state on mount', async () => {
-      mockAppStateGet.mockResolvedValue('false');
+  describe('Collapsed state rendering', () => {
+    it('shows chevron-right icon when collapsed', () => {
       mockUseProjects.mockReturnValue({
         projects: [createMockProject({ id: 'proj-1', name: 'Test Project' })],
         loading: false,
         error: null,
       });
 
-      render(<ProjectsSection />);
+      render(<ProjectsSection collapsed={true} onToggleCollapse={jest.fn()} />);
 
-      await waitFor(() => {
-        expect(mockAppStateGet).toHaveBeenCalledWith('projectsSectionExpanded');
-      });
-
-      // Should start collapsed since saved state is 'false'
-      await waitFor(() => {
-        expect(screen.queryByText('Test Project')).not.toBeVisible();
-      });
+      expect(screen.getByTestId('ChevronRightIcon')).toBeInTheDocument();
     });
 
-    it('defaults to expanded when no saved state exists', async () => {
-      mockAppStateGet.mockResolvedValue(null);
+    it('shows expand-more icon when expanded', () => {
       mockUseProjects.mockReturnValue({
         projects: [createMockProject({ id: 'proj-1', name: 'Test Project' })],
         loading: false,
         error: null,
       });
 
-      render(<ProjectsSection />);
+      render(<ProjectsSection collapsed={false} onToggleCollapse={jest.fn()} />);
 
-      await waitFor(() => {
-        expect(mockAppStateGet).toHaveBeenCalledWith('projectsSectionExpanded');
-      });
-
-      // Should be expanded (default)
-      expect(screen.getByText('Test Project')).toBeVisible();
-    });
-
-    it('saves state when toggled', async () => {
-      mockAppStateGet.mockResolvedValue(null);
-      mockUseProjects.mockReturnValue({
-        projects: [createMockProject({ id: 'proj-1', name: 'Test Project' })],
-        loading: false,
-        error: null,
-      });
-
-      render(<ProjectsSection />);
-
-      // Wait for initial load
-      await waitFor(() => {
-        expect(mockAppStateGet).toHaveBeenCalledWith('projectsSectionExpanded');
-      });
-
-      // Collapse
-      fireEvent.click(screen.getByText('Projects'));
-
-      await waitFor(() => {
-        expect(mockAppStateSet).toHaveBeenCalledWith('projectsSectionExpanded', 'false');
-      });
-
-      // Expand again
-      fireEvent.click(screen.getByText('Projects'));
-
-      await waitFor(() => {
-        expect(mockAppStateSet).toHaveBeenCalledWith('projectsSectionExpanded', 'true');
-      });
+      expect(screen.getByTestId('ExpandMoreIcon')).toBeInTheDocument();
     });
   });
 });
