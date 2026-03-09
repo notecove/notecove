@@ -142,9 +142,9 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
             )}
 
             {/* Type indicator */}
-            {task.typeId && (
+            {task.typeName && (
               <Chip
-                label={task.typeId}
+                label={task.typeName}
                 size="small"
                 variant="outlined"
                 sx={{

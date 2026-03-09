@@ -1499,14 +1499,25 @@ struct MoveToProjectSheet: View {
                         }
                     }
 
-                    // Type mapping
+                    // Type auto-mapped confirmation
+                    if !typeNeedsOverride,
+                       let typeId = task.typeId,
+                       let currentTypeName = currentProject.types.first(where: { $0.id == typeId })?.name {
+                        Text("Type \"\(currentTypeName)\" will be preserved.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    // Type mapping (only shown when no match found)
                     if typeNeedsOverride {
                         Section {
                             Text("No matching type found in target project.")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
+                            // "None" uses "" tag (not nil) so selecting it changes selectedTypeId
+                            // from nil (unset) to "" (explicit None), unblocking the Move button
                             Picker("Map to Type", selection: $selectedTypeId) {
-                                Text("None").tag(nil as String?)
+                                Text("None").tag("" as String?)
                                 ForEach(targetProject.types) { type in
                                     Text(type.name).tag(type.id as String?)
                                 }
@@ -1539,9 +1550,15 @@ struct MoveToProjectSheet: View {
                     Button("Move") {
                         guard let targetProject = selectedProject,
                               let stateId = selectedStateId else { return }
-                        onMove(targetProject, stateId, selectedTypeId)
+                        // Convert "" (explicit None sentinel) back to nil for the actual typeId
+                        let resolvedTypeId: String? = selectedTypeId == "" ? nil : selectedTypeId
+                        onMove(targetProject, stateId, resolvedTypeId)
                     }
-                    .disabled(selectedProject == nil || selectedStateId == nil)
+                    .disabled(
+                        selectedProject == nil ||
+                        selectedStateId == nil ||
+                        (typeNeedsOverride && selectedTypeId == nil)
+                    )
                 }
             }
             .onChange(of: selectedProjectId) { _, _ in

@@ -173,16 +173,25 @@ describe('TaskListCard', () => {
     expect(screen.queryByText('P3')).not.toBeInTheDocument();
   });
 
-  it('renders type chip when typeId exists', () => {
-    const task = createMockTask({ typeId: 'bug-type-id' });
+  it('renders type chip with typeName (not typeId)', () => {
+    const task = createMockTask({ typeId: 'abc123base32id', typeName: 'Bug' });
 
     render(<TaskListCard {...defaultProps} task={task} />);
 
-    expect(screen.getByText('bug-type-id')).toBeInTheDocument();
+    expect(screen.getByText('Bug')).toBeInTheDocument();
+    expect(screen.queryByText('abc123base32id')).not.toBeInTheDocument();
+  });
+
+  it('does not render type chip when typeName is null, even if typeId is set', () => {
+    const task = createMockTask({ typeId: 'abc123base32id', typeName: null });
+
+    render(<TaskListCard {...defaultProps} task={task} />);
+
+    expect(screen.queryByText('abc123base32id')).not.toBeInTheDocument();
   });
 
   it('does not render type chip when typeId is null', () => {
-    const task = createMockTask({ typeId: null });
+    const task = createMockTask({ typeId: null, typeName: null });
 
     render(<TaskListCard {...defaultProps} task={task} />);
 

@@ -64,6 +64,8 @@ export function MoveToProjectDialog({
   const [autoMappedStateId, setAutoMappedStateId] = useState<string | null>(null);
   const [stateNeedsOverride, setStateNeedsOverride] = useState(false);
   const [typeNeedsOverride, setTypeNeedsOverride] = useState(false);
+  // Track whether user has explicitly resolved the type override (picked a type or None)
+  const [typeOverrideResolved, setTypeOverrideResolved] = useState(false);
 
   // Load projects for this SD when dialog opens
   useEffect(() => {
@@ -75,6 +77,7 @@ export function MoveToProjectDialog({
     setTargetData(null);
     setStateOverride('');
     setTypeOverride('');
+    setTypeOverrideResolved(false);
 
     window.electronAPI.project
       .listBySd(task.sdId)
@@ -130,13 +133,16 @@ export function MoveToProjectDialog({
           if (matchedType) {
             setTypeNeedsOverride(false);
             setTypeOverride('');
+            setTypeOverrideResolved(false); // not needed, but reset for clarity
           } else {
             setTypeNeedsOverride(true);
-            setTypeOverride(''); // null = no type
+            setTypeOverride('');
+            setTypeOverrideResolved(false); // user must explicitly pick
           }
         } else {
           setTypeNeedsOverride(false);
           setTypeOverride('');
+          setTypeOverrideResolved(false);
         }
       })
       .catch((err: unknown) => {
@@ -189,7 +195,11 @@ export function MoveToProjectDialog({
     onClose,
   ]);
 
-  const canMove = selectedProjectId && (!stateNeedsOverride || stateOverride) && !moving;
+  const canMove =
+    selectedProjectId &&
+    (!stateNeedsOverride || stateOverride) &&
+    (!typeNeedsOverride || typeOverrideResolved) &&
+    !moving;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
@@ -289,6 +299,13 @@ export function MoveToProjectDialog({
               </Typography>
             )}
 
+            {/* Type auto-mapped confirmation */}
+            {targetData && !typeNeedsOverride && task.typeName && (
+              <Typography variant="body2" color="text.secondary">
+                Type &quot;{task.typeName}&quot; will be preserved.
+              </Typography>
+            )}
+
             {/* Type mapping */}
             {targetData && typeNeedsOverride && (
               <Box>
@@ -303,11 +320,10 @@ export function MoveToProjectDialog({
                     label="Map to Type"
                     onChange={(e) => {
                       setTypeOverride(e.target.value);
+                      setTypeOverrideResolved(true);
                     }}
                   >
-                    <MenuItem value="">
-                      <Typography color="text.secondary">None</Typography>
-                    </MenuItem>
+                    <MenuItem value="">None</MenuItem>
                     {targetData.types.map((t) => (
                       <MenuItem key={t.id} value={t.id}>
                         {t.name}
