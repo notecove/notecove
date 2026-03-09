@@ -102,6 +102,14 @@ struct ProjectDetailView: View {
                 }
 
                 HStack {
+                    Text("Storage")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(storageManager.getDirectory(id: project.sdId)?.name ?? project.sdId)
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack {
                     Text("Tasks")
                         .foregroundStyle(.secondary)
                     Spacer()

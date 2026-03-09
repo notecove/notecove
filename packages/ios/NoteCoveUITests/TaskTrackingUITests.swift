@@ -2216,4 +2216,41 @@ final class TaskTrackingUITests: XCTestCase {
             backButton.tap()
         }
     }
+
+    /// Test that SD name is shown in the Project Info section of Project Settings
+    func testProjectSettingsShowsSDName() throws {
+        let app = launchAppWithTestData()
+
+        // Navigate to projects
+        let projectsButton = app.buttons["Projects"]
+        guard projectsButton.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Projects button not found")
+        }
+        projectsButton.tap()
+        sleep(2)
+
+        guard app.cells.count > 0 else {
+            throw XCTSkip("No projects available")
+        }
+
+        // Swipe on first project to reveal settings action
+        let firstProject = app.cells.firstMatch
+        firstProject.swipeLeft()
+        sleep(1)
+
+        let settingsButton = app.buttons["Settings"]
+        guard settingsButton.waitForExistence(timeout: 2) else {
+            throw XCTSkip("Settings action not found")
+        }
+        settingsButton.tap()
+        sleep(2)
+
+        // Verify Project Settings view is open
+        let settingsTitle = app.navigationBars["Project Settings"]
+        XCTAssertTrue(settingsTitle.waitForExistence(timeout: 3), "Project Settings should open")
+
+        // Verify "Storage" label is present in the Project Info section
+        let storageLabel = app.staticTexts["Storage"]
+        XCTAssertTrue(storageLabel.waitForExistence(timeout: 3), "Storage label should be visible in Project Info section")
+    }
 }

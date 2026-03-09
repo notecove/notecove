@@ -26,6 +26,7 @@ import {
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useProject, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
+import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { StateConfigList } from './StateConfigList';
 import { TypeConfigList } from './TypeConfigList';
 
@@ -46,6 +47,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   onClose,
 }) => {
   const { project, loading: projectLoading } = useProject(projectId);
+  const { getSdName } = useStorageDirectories();
   const {
     states,
     loading: statesLoading,
@@ -190,6 +192,19 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
           }}
         >
           {project.slugPrefix}
+        </Typography>
+        <Typography
+          variant="caption"
+          sx={{
+            bgcolor: 'action.selected',
+            px: 1,
+            py: 0.5,
+            borderRadius: 0.5,
+            ml: 1,
+            color: 'text.secondary',
+          }}
+        >
+          {getSdName(project.sdId) ?? project.sdId}
         </Typography>
       </Box>
 

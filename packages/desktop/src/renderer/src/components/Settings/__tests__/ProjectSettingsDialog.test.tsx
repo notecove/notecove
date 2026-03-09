@@ -2,13 +2,26 @@
  * ProjectSettingsDialog Tests
  */
 
+import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ProjectSettingsDialog } from '../ProjectSettingsDialog';
+import { StorageDirectoryProvider } from '../../../contexts/StorageDirectoryContext';
 
 const noop = () => {};
 
 const mockElectronAPI = {
+  sd: {
+    list: jest.fn().mockResolvedValue([{ id: 'sd-1', name: 'My SD' }]),
+    onAdded: jest.fn().mockReturnValue(() => {}),
+    onUpdated: jest.fn().mockReturnValue(() => {}),
+    onRemoved: jest.fn().mockReturnValue(() => {}),
+  },
+  folder: {
+    list: jest.fn().mockResolvedValue([]),
+    listAll: jest.fn().mockResolvedValue([]),
+    onUpdated: jest.fn().mockReturnValue(() => {}),
+  },
   project: {
     list: jest.fn().mockResolvedValue([]),
     get: jest.fn().mockResolvedValue({
@@ -36,9 +49,6 @@ const mockElectronAPI = {
     onTypesReordered: jest.fn().mockReturnValue(noop),
     onPurged: jest.fn().mockReturnValue(noop),
   },
-  folder: {
-    list: jest.fn().mockResolvedValue([]),
-  },
 };
 
 beforeAll(() => {
@@ -50,14 +60,19 @@ describe('ProjectSettingsDialog', () => {
     jest.clearAllMocks();
   });
 
+  const renderWithProvider = (ui: React.ReactElement) =>
+    render(<StorageDirectoryProvider>{ui}</StorageDirectoryProvider>);
+
   it('should not render when projectId is null', () => {
-    render(<ProjectSettingsDialog open={true} projectId={null} onClose={jest.fn()} />);
+    renderWithProvider(<ProjectSettingsDialog open={true} projectId={null} onClose={jest.fn()} />);
 
     expect(screen.queryByText('Settings')).not.toBeInTheDocument();
   });
 
   it('should render ProjectSettingsPanel when open with projectId', async () => {
-    render(<ProjectSettingsDialog open={true} projectId="proj-1" onClose={jest.fn()} />);
+    renderWithProvider(
+      <ProjectSettingsDialog open={true} projectId="proj-1" onClose={jest.fn()} />
+    );
 
     await waitFor(() => {
       expect(screen.getByText('Test Project Settings')).toBeInTheDocument();
@@ -65,8 +80,20 @@ describe('ProjectSettingsDialog', () => {
   });
 
   it('should not be visible when open is false', () => {
-    render(<ProjectSettingsDialog open={false} projectId="proj-1" onClose={jest.fn()} />);
+    renderWithProvider(
+      <ProjectSettingsDialog open={false} projectId="proj-1" onClose={jest.fn()} />
+    );
 
     expect(screen.queryByText('Test Project Settings')).not.toBeInTheDocument();
+  });
+
+  it('should show SD name in header', async () => {
+    renderWithProvider(
+      <ProjectSettingsDialog open={true} projectId="proj-1" onClose={jest.fn()} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('My SD')).toBeInTheDocument();
+    });
   });
 });
