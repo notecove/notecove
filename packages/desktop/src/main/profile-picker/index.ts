@@ -301,18 +301,24 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
       }
 
       // For custom mode with sdName: create the subdirectory inside parent path,
-      // unless the parent path itself is already an existing SD.
+      // unless the parent path or the combined path is already an existing SD.
       if (config.customSdName) {
         const trimmedName = config.customSdName.trim();
         if (!trimmedName || trimmedName.includes('/') || trimmedName.includes('\\')) {
           throw new Error('Invalid SD name: must be non-empty and contain no path separators');
         }
         const parentIsExistingSd = await checkIsExistingSd(storagePath);
+        const combinedPath = join(storagePath, trimmedName);
+        const combinedIsExistingSd = !parentIsExistingSd && (await checkIsExistingSd(combinedPath));
+
         if (parentIsExistingSd) {
           // Use the selected folder directly — don't create a nested subdirectory.
           // storagePath remains unchanged; the user-provided name is used as the display name.
+        } else if (combinedIsExistingSd) {
+          // The parent+name path is an existing SD — use it directly.
+          storagePath = combinedPath;
         } else {
-          storagePath = join(storagePath, trimmedName);
+          storagePath = combinedPath;
           try {
             await fs.mkdir(storagePath, { recursive: false });
           } catch (err: unknown) {

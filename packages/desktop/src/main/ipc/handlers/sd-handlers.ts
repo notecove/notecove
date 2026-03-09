@@ -174,22 +174,19 @@ function handleCreateNewStorageDir(ctx: HandlerContext) {
       throw new Error('Invalid SD name: must be non-empty and contain no path separators');
     }
 
-    // Check whether the user selected an existing SD folder as the location.
-    // If so, use it directly rather than creating a nested subdirectory inside it.
+    // Check whether the user selected an existing SD folder as the location,
+    // or whether the combined parent+name path is an existing SD.
     const parentIsExistingSd = await checkIsExistingSd(parentPath);
+    const combinedPath = path.join(parentPath, trimmedName);
+    const combinedIsExistingSd = !parentIsExistingSd && (await checkIsExistingSd(combinedPath));
 
     let sdPath: string;
     if (parentIsExistingSd) {
       sdPath = parentPath;
-
-      // Fail fast if this SD is already registered in the database.
-      const existingSds = await ctx.database.getAllStorageDirs();
-      const alreadyRegistered = existingSds.some((sd) => sd.path === sdPath);
-      if (alreadyRegistered) {
-        throw new Error('This Storage Space is already added');
-      }
+    } else if (combinedIsExistingSd) {
+      sdPath = combinedPath;
     } else {
-      sdPath = path.join(parentPath, trimmedName);
+      sdPath = combinedPath;
 
       try {
         await fs.mkdir(sdPath, { recursive: false });
@@ -209,6 +206,13 @@ function handleCreateNewStorageDir(ctx: HandlerContext) {
     const { migrateAndGetSdId } = await import('../../sd-id-migration');
     const result = await migrateAndGetSdId(sdPath);
     const id = result.id;
+
+    // Check for duplicates by SD_ID (handles symlinks pointing to the same SD)
+    const existingSds = await ctx.database.getAllStorageDirs();
+    const alreadyRegistered = existingSds.some((sd) => sd.id === id);
+    if (alreadyRegistered) {
+      throw new Error('This Storage Space is already added');
+    }
 
     await ctx.database.createStorageDir(id, trimmedName, sdPath);
 

@@ -21,7 +21,7 @@ describe('StepProfileName', () => {
     defaultStoragePath: '/Users/test/Documents/NoteCove',
     customSdName: '',
     profilesBasePath: '/Users/test/Library/Application Support/NoteCove/profiles',
-    isExistingSd: false,
+    existingSdPath: null,
   };
 
   const createProps = (overrides: Partial<StepProps> = {}): StepProps => ({

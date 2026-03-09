@@ -542,8 +542,21 @@ describe('SD Handlers', () => {
 
     it('should throw a friendly error when parentPath SD is already registered in DB', async () => {
       const mockEvent = {} as any;
+      const existingSdUuid = 'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5';
+
+      // Write SD_ID file so migrateAndGetSdId reads the same UUID
+      const nodeFs = await import('../../../storage/node-fs-adapter');
+      const adapter = new nodeFs.NodeFileSystemAdapter();
+      await adapter.writeFile('/existing/sd/SD_ID', new TextEncoder().encode(existingSdUuid));
+
       mocks.database.getAllStorageDirs.mockResolvedValue([
-        { id: 'sd1', name: 'Old Name', path: '/existing/sd', created: 1000, isActive: true },
+        {
+          id: existingSdUuid,
+          name: 'Old Name',
+          path: '/existing/sd',
+          created: 1000,
+          isActive: true,
+        },
       ]);
 
       // Make fs.access resolve for SD_ID check (parentPath is an existing SD)
@@ -551,6 +564,93 @@ describe('SD Handlers', () => {
 
       await expect(
         invokeHandler('sd:createNew', mockEvent, 'Work', '/existing/sd')
+      ).rejects.toThrow('This Storage Space is already added');
+    });
+
+    it('should use combined path directly when parent+name is an existing SD', async () => {
+      const mockEvent = {} as any;
+      mocks.database.getAllStorageDirs.mockResolvedValue([]);
+      mocks.database.createStorageDir.mockResolvedValue(undefined);
+
+      // Parent is NOT an existing SD (SD_ID and .sd-id both missing)
+      mockFsAccess
+        .mockRejectedValueOnce({ code: 'ENOENT' }) // /parent/dir/SD_ID
+        .mockRejectedValueOnce({ code: 'ENOENT' }) // /parent/dir/.sd-id
+        // Combined path IS an existing SD
+        .mockResolvedValueOnce(undefined); // /parent/dir/MyNotes/SD_ID
+
+      await invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir');
+
+      // Should NOT create a subdirectory
+      expect(mockFsMkdir).not.toHaveBeenCalled();
+      // Should register the combined path directly
+      expect(mocks.database.createStorageDir).toHaveBeenCalledWith(
+        expect.any(String),
+        'MyNotes',
+        '/parent/dir/MyNotes'
+      );
+    });
+
+    it('should throw when parent+name is an existing SD already registered by SD_ID', async () => {
+      const mockEvent = {} as any;
+      const existingSdUuid = 'b2c3d4e5-f6a7-4b8c-9d0e-f1a2b3c4d5e6';
+
+      // Write SD_ID file so migrateAndGetSdId reads the matching UUID
+      const nodeFs = await import('../../../storage/node-fs-adapter');
+      const adapter = new nodeFs.NodeFileSystemAdapter();
+      await adapter.writeFile(
+        '/parent/dir/MyNotes/SD_ID',
+        new TextEncoder().encode(existingSdUuid)
+      );
+
+      mocks.database.getAllStorageDirs.mockResolvedValue([
+        {
+          id: existingSdUuid,
+          name: 'Old Name',
+          path: '/other/path/to/same/sd',
+          created: 1000,
+          isActive: true,
+        },
+      ]);
+
+      // Parent is NOT an existing SD
+      mockFsAccess
+        .mockRejectedValueOnce({ code: 'ENOENT' }) // /parent/dir/SD_ID
+        .mockRejectedValueOnce({ code: 'ENOENT' }) // /parent/dir/.sd-id
+        // Combined path IS an existing SD
+        .mockResolvedValueOnce(undefined); // /parent/dir/MyNotes/SD_ID
+
+      await expect(
+        invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir')
+      ).rejects.toThrow('This Storage Space is already added');
+    });
+
+    it('should check SD_ID for duplicates in EEXIST case', async () => {
+      const mockEvent = {} as any;
+      const existingSdUuid = 'c3d4e5f6-a7b8-4c9d-0e1f-a2b3c4d5e6f7';
+      const err = Object.assign(new Error('EEXIST'), { code: 'EEXIST' });
+      mockFsMkdir.mockRejectedValueOnce(err);
+
+      // Write SD_ID file so migrateAndGetSdId reads the matching UUID
+      const nodeFs = await import('../../../storage/node-fs-adapter');
+      const adapter = new nodeFs.NodeFileSystemAdapter();
+      await adapter.writeFile(
+        '/parent/dir/MyNotes/SD_ID',
+        new TextEncoder().encode(existingSdUuid)
+      );
+
+      mocks.database.getAllStorageDirs.mockResolvedValue([
+        {
+          id: existingSdUuid,
+          name: 'Existing',
+          path: '/other/path',
+          created: 1000,
+          isActive: true,
+        },
+      ]);
+
+      await expect(
+        invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir')
       ).rejects.toThrow('This Storage Space is already added');
     });
   });

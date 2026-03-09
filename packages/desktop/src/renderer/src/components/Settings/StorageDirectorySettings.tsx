@@ -9,7 +9,7 @@
  * - Display active indicator
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
   List,
@@ -86,6 +86,48 @@ export const StorageDirectorySettings: React.FC = () => {
     open: false,
     message: '',
   });
+
+  // Debounce timer for existing SD detection
+  const sdCheckTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Debounced check: when name or path changes, detect existing SD
+  useEffect(() => {
+    if (!addDialogOpen || !newSdPath.trim()) return;
+
+    if (sdCheckTimer.current) {
+      clearTimeout(sdCheckTimer.current);
+    }
+
+    const name = newSdName.trim();
+
+    sdCheckTimer.current = setTimeout(() => {
+      void (async () => {
+        const path = newSdPath.trim();
+        if (!path) return;
+
+        // Check if the selected path itself is an existing SD
+        const directIsExisting = await window.electronAPI.sd.checkExistingSd(path);
+        if (directIsExisting) {
+          setNewSdIsExisting(true);
+          return;
+        }
+
+        // Check if the combined path (parent + name) is an existing SD
+        if (name) {
+          const combinedIsExisting = await window.electronAPI.sd.checkExistingSd(`${path}/${name}`);
+          setNewSdIsExisting(combinedIsExisting);
+        } else {
+          setNewSdIsExisting(false);
+        }
+      })();
+    }, 300);
+
+    return () => {
+      if (sdCheckTimer.current) {
+        clearTimeout(sdCheckTimer.current);
+      }
+    };
+  }, [newSdName, newSdPath, addDialogOpen]);
 
   // Load SDs on mount
   useEffect(() => {
@@ -176,6 +218,11 @@ export const StorageDirectorySettings: React.FC = () => {
   };
 
   const handleBrowsePath = async () => {
+    // Cancel any pending debounce — Browse result takes precedence
+    if (sdCheckTimer.current) {
+      clearTimeout(sdCheckTimer.current);
+    }
+
     try {
       // Start at the current path if one is already entered
       const selectedPath = await window.electronAPI.sd.selectPath(newSdPath.trim() || undefined);
@@ -459,7 +506,6 @@ export const StorageDirectorySettings: React.FC = () => {
               value={newSdPath}
               onChange={(e) => {
                 setNewSdPath(e.target.value);
-                setNewSdIsExisting(false);
               }}
               placeholder="Choose where to create the folder"
             />

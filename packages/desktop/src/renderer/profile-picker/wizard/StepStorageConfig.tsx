@@ -7,7 +7,7 @@
  * - Custom: Directory picker
  */
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { StepProps } from './types';
 import { wizardStyles } from './styles';
 
@@ -18,8 +18,57 @@ export function StepStorageConfig({
   onBack,
   onCancel,
 }: StepProps): React.ReactElement {
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Debounced check: when name or path changes, check if either the path itself
+  // or the combined path (path + name) is an existing SD.
+  useEffect(() => {
+    if (!window.profilePickerAPI || state.mode !== 'custom' || !state.storagePath) {
+      return;
+    }
+
+    if (debounceTimer.current) {
+      clearTimeout(debounceTimer.current);
+    }
+
+    const name = state.customSdName.trim();
+
+    debounceTimer.current = setTimeout(() => {
+      void (async () => {
+        if (!window.profilePickerAPI || !state.storagePath) return;
+
+        // Check if the selected path itself is an existing SD
+        const directIsExisting = await window.profilePickerAPI.checkExistingSd(state.storagePath);
+        if (directIsExisting) {
+          onStateChange({ existingSdPath: state.storagePath });
+          return;
+        }
+
+        // Check if the combined path (parent + name) is an existing SD
+        if (name) {
+          const combinedPath = `${state.storagePath}/${name}`;
+          const combinedIsExisting = await window.profilePickerAPI.checkExistingSd(combinedPath);
+          onStateChange({ existingSdPath: combinedIsExisting ? combinedPath : null });
+        } else {
+          onStateChange({ existingSdPath: null });
+        }
+      })();
+    }, 300);
+
+    return () => {
+      if (debounceTimer.current) {
+        clearTimeout(debounceTimer.current);
+      }
+    };
+  }, [state.customSdName, state.storagePath, state.mode]);
+
   const handleSelectCustomPath = async (): Promise<void> => {
     if (!window.profilePickerAPI) return;
+
+    // Cancel any pending debounce — Browse result takes precedence
+    if (debounceTimer.current) {
+      clearTimeout(debounceTimer.current);
+    }
 
     const selectedPath = await window.profilePickerAPI.selectStoragePath(state.defaultStoragePath);
     if (selectedPath) {
@@ -31,7 +80,11 @@ export function StepStorageConfig({
           ? (selectedPath.split('/').filter(Boolean).pop() ?? '')
           : state.customSdName;
 
-      onStateChange({ storagePath: selectedPath, isExistingSd, customSdName: baseName });
+      onStateChange({
+        storagePath: selectedPath,
+        existingSdPath: isExistingSd ? selectedPath : null,
+        customSdName: baseName,
+      });
     }
   };
 
@@ -173,7 +226,7 @@ export function StepStorageConfig({
 
       {state.customSdName.trim() && state.storagePath ? (
         <div style={wizardStyles.infoBox}>
-          {state.isExistingSd
+          {state.existingSdPath
             ? 'This folder is already a NoteCove Storage Space. It will be added with the name you provide.'
             : `A new folder named "${state.customSdName.trim()}" will be created inside the chosen location.`}
         </div>

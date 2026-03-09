@@ -30,7 +30,7 @@ describe('StepStorageConfig', () => {
     defaultStoragePath,
     customSdName: '',
     profilesBasePath,
-    isExistingSd: false,
+    existingSdPath: null,
     ...extras,
   });
 
@@ -230,7 +230,7 @@ describe('StepStorageConfig', () => {
       await waitFor(() => {
         expect(onStateChange).toHaveBeenCalledWith({
           storagePath: '/custom/selected/path',
-          isExistingSd: false,
+          existingSdPath: null,
           customSdName: '',
         });
       });
