@@ -692,6 +692,7 @@ export const webClient: typeof window.electronAPI = {
     delete: browserNotAvailable('sd.delete'),
     rename: browserNotAvailable('sd.rename'),
     selectPath: browserNotAvailable('sd.selectPath'),
+    checkExistingSd: browserNotAvailable('sd.checkExistingSd'),
     getCloudStoragePaths: browserNotAvailable('sd.getCloudStoragePaths'),
     onOpenSettings: noopSubscription,
     onUpdated: (callback) =>

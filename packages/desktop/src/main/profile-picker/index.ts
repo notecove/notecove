@@ -7,7 +7,7 @@
  */
 
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { join } from 'path';
+import { join, basename } from 'path';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import { is } from '@electron-toolkit/utils';
@@ -21,6 +21,7 @@ import {
 import { NodeFileSystemAdapter } from '../storage/node-fs-adapter';
 import { initializeProfileDatabase } from '../profile-database-init';
 import { setSDFolderIcon } from '../sd-folder-icon';
+import { checkIsExistingSd } from '../sd-id-migration';
 
 /**
  * Check if app.getAppPath() returns dist-electron/main (vs package root or asar).
@@ -299,25 +300,36 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
         throw new Error(`Storage path is required for ${config.mode} mode`);
       }
 
-      // For custom mode with sdName: create the subdirectory inside parent path
+      // For custom mode with sdName: create the subdirectory inside parent path,
+      // unless the parent path itself is already an existing SD.
       if (config.customSdName) {
         const trimmedName = config.customSdName.trim();
         if (!trimmedName || trimmedName.includes('/') || trimmedName.includes('\\')) {
           throw new Error('Invalid SD name: must be non-empty and contain no path separators');
         }
-        storagePath = join(storagePath, trimmedName);
-        try {
-          await fs.mkdir(storagePath, { recursive: false });
-        } catch (err: unknown) {
-          const e = err as NodeJS.ErrnoException;
-          if (e.code === 'EEXIST') {
-            throw new Error(`A folder named "${trimmedName}" already exists at that location`);
+        const parentIsExistingSd = await checkIsExistingSd(storagePath);
+        if (parentIsExistingSd) {
+          // Use the selected folder directly — don't create a nested subdirectory.
+          // storagePath remains unchanged; the user-provided name is used as the display name.
+        } else {
+          storagePath = join(storagePath, trimmedName);
+          try {
+            await fs.mkdir(storagePath, { recursive: false });
+          } catch (err: unknown) {
+            const e = err as NodeJS.ErrnoException;
+            if (e.code === 'EEXIST') {
+              throw new Error(`A folder named "${trimmedName}" already exists at that location`);
+            }
+            throw err;
           }
-          throw err;
         }
       }
 
-      await initializeProfileDatabase(dbPath, storagePath);
+      const sdDisplayName =
+        config.customSdName?.trim() ||
+        (config.mode !== 'local' && config.mode !== 'paranoid' ? basename(storagePath) : null) ||
+        'Default';
+      await initializeProfileDatabase(dbPath, storagePath, sdDisplayName);
       console.log(`[ProfilePicker] Created profile "${config.name}" with SD at ${storagePath}`);
 
       // Apply folder icon (fire-and-forget, non-fatal)
@@ -371,6 +383,11 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
       return result.filePaths[0] ?? null;
     }
   );
+
+  // Check whether a folder is an existing NoteCove Storage Space
+  ipcMain.handle('profile-picker:checkExistingSd', async (_event, folderPath: string) => {
+    return checkIsExistingSd(folderPath);
+  });
 }
 
 /**

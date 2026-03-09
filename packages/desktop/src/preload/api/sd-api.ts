@@ -38,6 +38,8 @@ export const sdApi = {
     ipcRenderer.invoke('sd:rename', sdId, newName) as Promise<void>,
   selectPath: (defaultPath?: string): Promise<string | null> =>
     ipcRenderer.invoke('sd:selectPath', defaultPath) as Promise<string | null>,
+  checkExistingSd: (folderPath: string): Promise<boolean> =>
+    ipcRenderer.invoke('sd:checkExistingSd', folderPath) as Promise<boolean>,
   getCloudStoragePaths: (): Promise<Record<string, string>> =>
     ipcRenderer.invoke('sd:getCloudStoragePaths') as Promise<Record<string, string>>,
 

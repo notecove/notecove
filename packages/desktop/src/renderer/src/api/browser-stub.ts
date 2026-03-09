@@ -113,6 +113,7 @@ export const browserApiStub: typeof window.electronAPI = {
     delete: notImplemented('sd.delete'),
     rename: notImplemented('sd.rename'),
     selectPath: notImplemented('sd.selectPath'),
+    checkExistingSd: notImplemented('sd.checkExistingSd'),
     getCloudStoragePaths: notImplemented('sd.getCloudStoragePaths'),
     onOpenSettings: stubEventSubscription,
     onUpdated: stubEventSubscription,

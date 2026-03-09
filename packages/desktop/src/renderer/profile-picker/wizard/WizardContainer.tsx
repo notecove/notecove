@@ -60,6 +60,7 @@ export function WizardContainer({
     defaultStoragePath: '',
     customSdName: '',
     profilesBasePath: '',
+    isExistingSd: false,
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

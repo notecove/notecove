@@ -42,6 +42,8 @@ export interface WizardState {
   customSdName: string;
   /** Base path where all profile storage directories live (e.g. ~/Library/Application Support/NoteCove/profiles on macOS) */
   profilesBasePath: string;
+  /** True when the selected storagePath (custom mode) is already an existing SD */
+  isExistingSd: boolean;
 }
 
 /** Props for step components */

@@ -21,6 +21,7 @@ describe('StepModeSelection', () => {
     defaultStoragePath: '/Users/test/Documents/NoteCove',
     customSdName: '',
     profilesBasePath: '/Users/test/Library/Application Support/NoteCove/profiles',
+    isExistingSd: false,
   };
 
   const stateWithCloudProviders: StepProps['state'] = {

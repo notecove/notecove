@@ -11,6 +11,7 @@ import * as os from 'os';
 import type { HandlerContext } from './types';
 import type { SqliteDatabase } from '../../database';
 import { setSDFolderIcon } from '../../sd-folder-icon';
+import { checkIsExistingSd } from '../../sd-id-migration';
 
 /**
  * Register all SD-related IPC handlers
@@ -26,6 +27,7 @@ export function registerSDHandlers(ctx: HandlerContext): void {
   ipcMain.handle('sd:selectPath', handleSelectSDPath(ctx));
   ipcMain.handle('sd:getCloudStoragePaths', handleGetCloudStoragePaths(ctx));
   ipcMain.handle('sd:setFolderIcon', handleSetFolderIcon(ctx));
+  ipcMain.handle('sd:checkExistingSd', handleCheckExistingSd(ctx));
 }
 
 /**
@@ -42,6 +44,7 @@ export function unregisterSDHandlers(): void {
   ipcMain.removeHandler('sd:selectPath');
   ipcMain.removeHandler('sd:getCloudStoragePaths');
   ipcMain.removeHandler('sd:setFolderIcon');
+  ipcMain.removeHandler('sd:checkExistingSd');
 }
 
 // =============================================================================
@@ -171,18 +174,34 @@ function handleCreateNewStorageDir(ctx: HandlerContext) {
       throw new Error('Invalid SD name: must be non-empty and contain no path separators');
     }
 
-    const sdPath = path.join(parentPath, trimmedName);
+    // Check whether the user selected an existing SD folder as the location.
+    // If so, use it directly rather than creating a nested subdirectory inside it.
+    const parentIsExistingSd = await checkIsExistingSd(parentPath);
 
-    try {
-      await fs.mkdir(sdPath, { recursive: false });
-    } catch (err: unknown) {
-      const e = err as NodeJS.ErrnoException;
-      if (e.code === 'EEXIST') {
-        // Directory already exists — register it as an existing SD instead of failing.
-        // This handles the case where another instance already created the SD at this path.
-        console.log(`[SD] Directory already exists at ${sdPath}, registering as existing SD`);
-      } else {
-        throw err;
+    let sdPath: string;
+    if (parentIsExistingSd) {
+      sdPath = parentPath;
+
+      // Fail fast if this SD is already registered in the database.
+      const existingSds = await ctx.database.getAllStorageDirs();
+      const alreadyRegistered = existingSds.some((sd) => sd.path === sdPath);
+      if (alreadyRegistered) {
+        throw new Error('This Storage Space is already added');
+      }
+    } else {
+      sdPath = path.join(parentPath, trimmedName);
+
+      try {
+        await fs.mkdir(sdPath, { recursive: false });
+      } catch (err: unknown) {
+        const e = err as NodeJS.ErrnoException;
+        if (e.code === 'EEXIST') {
+          // Directory already exists — register it as an existing SD instead of failing.
+          // This handles the case where another instance already created the SD at this path.
+          console.log(`[SD] Directory already exists at ${sdPath}, registering as existing SD`);
+        } else {
+          throw err;
+        }
       }
     }
 
@@ -203,6 +222,12 @@ function handleCreateNewStorageDir(ctx: HandlerContext) {
     void setSDFolderIcon(sdPath);
 
     return id;
+  };
+}
+
+function handleCheckExistingSd(_ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, folderPath: string): Promise<boolean> => {
+    return checkIsExistingSd(folderPath);
   };
 }
 

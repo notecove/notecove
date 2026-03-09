@@ -26,6 +26,7 @@ describe('StepConfirmation', () => {
     defaultStoragePath,
     customSdName: '',
     profilesBasePath: '/Users/test/Library/Application Support/NoteCove/profiles',
+    isExistingSd: false,
     ...extras,
   });
 

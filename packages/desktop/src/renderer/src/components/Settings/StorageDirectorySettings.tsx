@@ -57,6 +57,7 @@ export const StorageDirectorySettings: React.FC = () => {
   const [sdToRemove, setSdToRemove] = useState<StorageDirectory | null>(null);
   const [newSdName, setNewSdName] = useState('');
   const [newSdPath, setNewSdPath] = useState('');
+  const [newSdIsExisting, setNewSdIsExisting] = useState(false);
   const [cloudPaths, setCloudPaths] = useState<Record<string, string>>({});
   const { mode: profileMode } = useProfileMode();
 
@@ -128,9 +129,12 @@ export const StorageDirectorySettings: React.FC = () => {
       setAddDialogOpen(false);
       setNewSdName('');
       setNewSdPath('');
+      setNewSdIsExisting(false);
     } catch (err: unknown) {
       console.error('Failed to create SD:', err);
-      if (err instanceof Error && err.message.includes('already exists')) {
+      if (err instanceof Error && err.message === 'This Storage Space is already added') {
+        setError('This Storage Space is already added to NoteCove.');
+      } else if (err instanceof Error && err.message.includes('already exists')) {
         setError(err.message);
       } else if (err instanceof Error && err.message.includes('UNIQUE constraint')) {
         setError('A Storage Space with this name or path already exists');
@@ -178,6 +182,16 @@ export const StorageDirectorySettings: React.FC = () => {
       if (selectedPath) {
         setNewSdPath(selectedPath);
         setError(null);
+
+        // Check whether the selected folder is itself an existing SD
+        const isExisting = await window.electronAPI.sd.checkExistingSd(selectedPath);
+        setNewSdIsExisting(isExisting);
+
+        // Auto-fill name with folder basename when existing SD detected and name is blank
+        if (isExisting && !newSdName.trim()) {
+          const baseName = selectedPath.split('/').filter(Boolean).pop() ?? '';
+          setNewSdName(baseName);
+        }
       }
     } catch (err) {
       console.error('Failed to select path:', err);
@@ -412,6 +426,7 @@ export const StorageDirectorySettings: React.FC = () => {
         open={addDialogOpen}
         onClose={() => {
           setAddDialogOpen(false);
+          setNewSdIsExisting(false);
         }}
         maxWidth="sm"
         fullWidth
@@ -444,6 +459,7 @@ export const StorageDirectorySettings: React.FC = () => {
               value={newSdPath}
               onChange={(e) => {
                 setNewSdPath(e.target.value);
+                setNewSdIsExisting(false);
               }}
               placeholder="Choose where to create the folder"
             />
@@ -458,8 +474,9 @@ export const StorageDirectorySettings: React.FC = () => {
             </Button>
           </Box>
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            A new folder named &quot;{newSdName.trim() || '…'}&quot; will be created inside the
-            chosen location.
+            {newSdIsExisting
+              ? 'This folder is already a NoteCove Storage Space. It will be added with the name you provide.'
+              : `A new folder named "${newSdName.trim() || '…'}" will be created inside the chosen location.`}
           </Typography>
         </DialogContent>
         <DialogActions>

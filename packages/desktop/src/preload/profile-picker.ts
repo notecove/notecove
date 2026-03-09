@@ -113,6 +113,14 @@ contextBridge.exposeInMainWorld('profilePickerAPI', {
    */
   selectStoragePath: (defaultPath?: string): Promise<string | null> =>
     ipcRenderer.invoke('profile-picker:selectStoragePath', defaultPath) as Promise<string | null>,
+
+  /**
+   * Check whether a folder is an existing NoteCove Storage Space
+   * @param folderPath - The folder path to check
+   * @returns True if the folder contains an SD_ID file
+   */
+  checkExistingSd: (folderPath: string): Promise<boolean> =>
+    ipcRenderer.invoke('profile-picker:checkExistingSd', folderPath) as Promise<boolean>,
 });
 
 /** Wizard configuration for creating a profile */
@@ -138,6 +146,7 @@ interface ProfilePickerAPI {
   getDefaultStoragePath: () => Promise<string>;
   getProfilesBasePath: () => Promise<string>;
   selectStoragePath: (defaultPath?: string) => Promise<string | null>;
+  checkExistingSd: (folderPath: string) => Promise<boolean>;
 }
 
 // Type declaration for window

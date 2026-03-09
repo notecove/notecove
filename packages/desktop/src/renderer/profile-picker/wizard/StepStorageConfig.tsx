@@ -23,7 +23,15 @@ export function StepStorageConfig({
 
     const selectedPath = await window.profilePickerAPI.selectStoragePath(state.defaultStoragePath);
     if (selectedPath) {
-      onStateChange({ storagePath: selectedPath });
+      const isExistingSd = await window.profilePickerAPI.checkExistingSd(selectedPath);
+
+      // Auto-fill folder name from basename when existing SD detected and name is blank
+      const baseName =
+        isExistingSd && !state.customSdName.trim()
+          ? (selectedPath.split('/').filter(Boolean).pop() ?? '')
+          : state.customSdName;
+
+      onStateChange({ storagePath: selectedPath, isExistingSd, customSdName: baseName });
     }
   };
 
@@ -165,8 +173,9 @@ export function StepStorageConfig({
 
       {state.customSdName.trim() && state.storagePath ? (
         <div style={wizardStyles.infoBox}>
-          A new folder named &quot;{state.customSdName.trim()}&quot; will be created inside the
-          chosen location.
+          {state.isExistingSd
+            ? 'This folder is already a NoteCove Storage Space. It will be added with the name you provide.'
+            : `A new folder named "${state.customSdName.trim()}" will be created inside the chosen location.`}
         </div>
       ) : (
         <div style={wizardStyles.infoBox}>

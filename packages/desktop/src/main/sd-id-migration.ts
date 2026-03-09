@@ -21,6 +21,27 @@ export interface SdIdMigrationResult {
 }
 
 const LEGACY_SD_ID_FILENAME = '.sd-id';
+const SD_ID_FILENAME = 'SD_ID';
+
+/**
+ * Check whether a folder is already an existing NoteCove Storage Space.
+ * Returns true if the folder contains an SD_ID or legacy .sd-id file.
+ */
+export async function checkIsExistingSd(folderPath: string): Promise<boolean> {
+  const sdIdPath = path.join(folderPath, SD_ID_FILENAME);
+  const legacyPath = path.join(folderPath, LEGACY_SD_ID_FILENAME);
+  try {
+    await fs.access(sdIdPath);
+    return true;
+  } catch {
+    try {
+      await fs.access(legacyPath);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
 
 // UUID v4 validation regex
 const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

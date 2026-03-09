@@ -23,6 +23,7 @@ describe('WizardContainer', () => {
     getDefaultStoragePath: jest.fn().mockResolvedValue(defaultStoragePath),
     getProfilesBasePath: jest.fn().mockResolvedValue(profilesBasePath),
     selectStoragePath: jest.fn().mockResolvedValue('/custom/path'),
+    checkExistingSd: jest.fn().mockResolvedValue(false),
     createProfileWithConfig: jest.fn().mockResolvedValue({
       id: 'new-profile-id',
       name: 'Test Profile',

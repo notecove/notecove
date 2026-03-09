@@ -55,7 +55,9 @@ export function StepConfirmation({
       return `${state.storagePath}/NoteCove`;
     }
     if (state.mode === 'custom' && state.storagePath && state.customSdName.trim()) {
-      return `${state.storagePath}/${state.customSdName.trim()}`;
+      return state.isExistingSd
+        ? state.storagePath
+        : `${state.storagePath}/${state.customSdName.trim()}`;
     }
     return state.storagePath ?? 'Not configured';
   };

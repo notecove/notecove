@@ -30,6 +30,7 @@ describe('StepStorageConfig', () => {
     defaultStoragePath,
     customSdName: '',
     profilesBasePath,
+    isExistingSd: false,
     ...extras,
   });
 
@@ -46,6 +47,7 @@ describe('StepStorageConfig', () => {
     // Mock window.profilePickerAPI
     (window as unknown as Record<string, unknown>)['profilePickerAPI'] = {
       selectStoragePath: jest.fn().mockResolvedValue('/custom/path'),
+      checkExistingSd: jest.fn().mockResolvedValue(false),
     };
   });
 
@@ -209,8 +211,10 @@ describe('StepStorageConfig', () => {
     it('should call selectStoragePath when Browse is clicked', async () => {
       const onStateChange = jest.fn();
       const mockSelectPath = jest.fn().mockResolvedValue('/custom/selected/path');
+      const mockCheckExistingSd = jest.fn().mockResolvedValue(false);
       (window as unknown as Record<string, unknown>)['profilePickerAPI'] = {
         selectStoragePath: mockSelectPath,
+        checkExistingSd: mockCheckExistingSd,
       };
 
       const props = createProps({ state: createState('custom'), onStateChange });
@@ -224,7 +228,11 @@ describe('StepStorageConfig', () => {
       });
 
       await waitFor(() => {
-        expect(onStateChange).toHaveBeenCalledWith({ storagePath: '/custom/selected/path' });
+        expect(onStateChange).toHaveBeenCalledWith({
+          storagePath: '/custom/selected/path',
+          isExistingSd: false,
+          customSdName: '',
+        });
       });
     });
 
@@ -233,6 +241,7 @@ describe('StepStorageConfig', () => {
       const mockSelectPath = jest.fn().mockResolvedValue(null);
       (window as unknown as Record<string, unknown>)['profilePickerAPI'] = {
         selectStoragePath: mockSelectPath,
+        checkExistingSd: jest.fn().mockResolvedValue(false),
       };
 
       const props = createProps({ state: createState('custom'), onStateChange });
