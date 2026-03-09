@@ -8,6 +8,17 @@ import { SmartFolderDialog } from '../SmartFolderDialog';
 
 const noop = () => {};
 
+const mockSdAPI = {
+  list: jest.fn().mockResolvedValue([]),
+  getActive: jest.fn().mockResolvedValue('sd-1'),
+  setActive: jest.fn(),
+  onUpdated: jest.fn().mockReturnValue(noop),
+  onInitProgress: jest.fn().mockReturnValue(noop),
+  onInitComplete: jest.fn().mockReturnValue(noop),
+  onInitError: jest.fn().mockReturnValue(noop),
+  onOpenSettings: jest.fn().mockReturnValue(noop),
+};
+
 const mockSmartFolderAPI = {
   list: jest.fn().mockResolvedValue([]),
   get: jest.fn(),
@@ -49,6 +60,7 @@ beforeAll(() => {
       smartFolder: mockSmartFolderAPI,
       folder: mockFolderAPI,
       tag: mockTagAPI,
+      sd: mockSdAPI,
     },
     writable: true,
   });
@@ -56,12 +68,13 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSdAPI.list.mockResolvedValue([]);
 });
 
 const defaultProps = {
   open: true,
   mode: 'create' as const,
-  sdId: 'sd-1',
+  defaultSdId: 'sd-1',
   onClose: jest.fn(),
   onSaved: jest.fn(),
 };
@@ -195,5 +208,106 @@ describe('SmartFolderDialog', () => {
     render(<SmartFolderDialog {...defaultProps} />);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(defaultProps.onClose).toHaveBeenCalled();
+  });
+
+  describe('SD selector', () => {
+    const twoSDs = [
+      { id: 'sd-1', name: 'Work', path: '/work', created: 0, isActive: true },
+      { id: 'sd-2', name: 'Personal', path: '/personal', created: 0, isActive: false },
+    ];
+
+    it('shows SD as read-only label (not dropdown) when only one SD exists', async () => {
+      mockSdAPI.list.mockResolvedValue([
+        { id: 'sd-1', name: 'Work', path: '/work', created: 0, isActive: true },
+      ]);
+      render(<SmartFolderDialog {...defaultProps} />);
+      await waitFor(() => expect(mockSdAPI.list).toHaveBeenCalled());
+      // No dropdown
+      expect(screen.queryByLabelText(/Storage Directory/i)).not.toBeInTheDocument();
+      // But the SD name is shown as text
+      await waitFor(() => expect(screen.getByText('Work')).toBeInTheDocument());
+    });
+
+    it('shows SD selector in create mode when multiple SDs exist', async () => {
+      mockSdAPI.list.mockResolvedValue(twoSDs);
+      render(<SmartFolderDialog {...defaultProps} />);
+      await waitFor(() => {
+        expect(screen.getByLabelText(/Storage Directory/i)).toBeInTheDocument();
+      });
+    });
+
+    it('defaults SD selector to defaultSdId prop', async () => {
+      mockSdAPI.list.mockResolvedValue(twoSDs);
+      render(<SmartFolderDialog {...defaultProps} defaultSdId="sd-2" />);
+      await waitFor(() => {
+        expect(screen.getByLabelText(/Storage Directory/i)).toBeInTheDocument();
+      });
+      // sd-2 = Personal should be selected
+      expect(screen.getByText('Personal')).toBeInTheDocument();
+    });
+
+    it('shows read-only SD name in edit mode (no dropdown)', async () => {
+      mockSdAPI.list.mockResolvedValue(twoSDs);
+      mockSmartFolderAPI.get.mockResolvedValue({
+        id: 'sf-1',
+        sdId: 'sd-1',
+        name: 'My Folder',
+        icon: 'filter',
+        filterJson: JSON.stringify({
+          version: 1,
+          itemTypes: ['note', 'task'],
+          folderIds: null,
+          includeSubfolders: true,
+          tagFilter: null,
+          textSearch: null,
+          createdAfter: null,
+          createdBefore: null,
+          modifiedAfter: null,
+          modifiedBefore: null,
+          combineMode: 'and',
+        }),
+        sortJson: JSON.stringify({ field: 'modified', direction: 'desc' }),
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+      });
+      render(<SmartFolderDialog {...defaultProps} mode="edit" smartFolderId="sf-1" />);
+      await waitFor(() => expect(mockSmartFolderAPI.get).toHaveBeenCalled());
+      // In edit mode: no dropdown, but SD name shown as text
+      expect(screen.queryByLabelText(/Storage Directory/i)).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByText(/Work/)).toBeInTheDocument();
+      });
+    });
+
+    it('passes selected SD to create IPC call when SD is changed', async () => {
+      mockSdAPI.list.mockResolvedValue(twoSDs);
+      mockSmartFolderAPI.create.mockResolvedValue({ id: 'sf-new' });
+      render(<SmartFolderDialog {...defaultProps} />);
+
+      await waitFor(() => {
+        expect(screen.getByLabelText(/Storage Directory/i)).toBeInTheDocument();
+      });
+
+      // Change SD to sd-2
+      fireEvent.mouseDown(screen.getByLabelText(/Storage Directory/i));
+      fireEvent.click(screen.getByText('Personal'));
+
+      // Submit
+      fireEvent.change(screen.getByRole('textbox', { name: /Name/ }), {
+        target: { value: 'Test' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+      await waitFor(() => {
+        expect(mockSmartFolderAPI.create).toHaveBeenCalledWith(
+          'sd-2',
+          'Test',
+          expect.any(String),
+          expect.any(Object),
+          expect.any(Object)
+        );
+      });
+    });
   });
 });

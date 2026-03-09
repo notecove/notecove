@@ -10,19 +10,17 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
   Checkbox,
-  FormControl,
   FormControlLabel,
   FormGroup,
   FormLabel,
-  InputLabel,
   Radio,
   RadioGroup,
-  Select,
   TextField,
   Typography,
 } from '@mui/material';
 import type { FilterConfig, TaskFilterConfig } from '@notecove/shared';
 import { TagChips, type TagChipData } from '../TagPanel/TagChips';
+import { FolderCheckboxTree, type FolderData } from './FolderCheckboxTree';
 
 interface FilterBuilderProps {
   value: FilterConfig;
@@ -30,14 +28,8 @@ interface FilterBuilderProps {
   sdId: string;
 }
 
-interface FolderOption {
-  id: string;
-  name: string;
-  parentId: string | null;
-}
-
 export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, sdId }) => {
-  const [folders, setFolders] = useState<FolderOption[]>([]);
+  const [folders, setFolders] = useState<FolderData[]>([]);
   const [tags, setTags] = useState<TagChipData[]>([]);
 
   // Load folders for folder scope section
@@ -47,8 +39,13 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
         const list = await window.electronAPI.folder.list(sdId);
         setFolders(
           list
-            .filter((f: FolderOption & { deleted?: boolean }) => !f.deleted)
-            .map((f: FolderOption) => ({ id: f.id, name: f.name, parentId: f.parentId }))
+            .filter((f: FolderData & { deleted?: boolean }) => !f.deleted)
+            .map((f: FolderData) => ({
+              id: f.id,
+              name: f.name,
+              parentId: f.parentId,
+              order: f.order ?? 0,
+            }))
         );
       } catch {
         // Silently fail - folder scope will just show empty list
@@ -325,32 +322,13 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
           <FormControlLabel value="specific" control={<Radio />} label="Specific folders" />
         </RadioGroup>
         {folderScopeMode === 'specific' && folders.length > 0 && (
-          <FormControl size="small" fullWidth sx={{ mt: 1 }}>
-            <InputLabel id="folder-scope-label">Folders</InputLabel>
-            <Select
-              labelId="folder-scope-label"
-              label="Folders"
-              multiple
-              native
-              value={value.folderIds ?? []}
-              onChange={(e) => {
-                const options = (e.target as unknown as HTMLSelectElement).options;
-                const selected: string[] = [];
-                for (let i = 0; i < options.length; i++) {
-                  if (options[i]?.selected) {
-                    selected.push(options[i]!.value);
-                  }
-                }
-                handleFolderIdsChange(selected);
-              }}
-            >
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </Select>
-          </FormControl>
+          <Box sx={{ mt: 1 }}>
+            <FolderCheckboxTree
+              folders={folders}
+              selectedIds={value.folderIds ?? []}
+              onChange={handleFolderIdsChange}
+            />
+          </Box>
         )}
         <FormControlLabel
           control={

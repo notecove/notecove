@@ -2,7 +2,8 @@
  * SmartFolderDialog Component
  *
  * Dialog for creating and editing smart folders.
- * Contains name input, icon picker, and tabbed Filters/Sort sections.
+ * Contains name input, icon picker, SD selector (create mode, multi-SD only),
+ * and tabbed Filters/Sort sections.
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -20,6 +21,11 @@ import {
   ToggleButtonGroup,
   CircularProgress,
   Alert,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  Typography,
 } from '@mui/material';
 import FolderIcon from '@mui/icons-material/Folder';
 import StarIcon from '@mui/icons-material/Star';
@@ -40,11 +46,17 @@ import {
 import { FilterBuilder } from './FilterBuilder';
 import { SortBuilder } from './SortBuilder';
 
+interface SDInfo {
+  id: string;
+  name: string;
+}
+
 interface SmartFolderDialogProps {
   open: boolean;
   mode: 'create' | 'edit';
   smartFolderId?: string;
-  sdId: string;
+  /** Default SD to use in create mode; locked SD shown in edit mode. */
+  defaultSdId: string;
   onClose: () => void;
   onSaved?: (smartFolderId: string) => void;
 }
@@ -68,7 +80,7 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
   open,
   mode,
   smartFolderId,
-  sdId,
+  defaultSdId,
   onClose,
   onSaved,
 }) => {
@@ -81,7 +93,27 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Reset form on open
+  // SD selector state
+  const [selectedSdId, setSelectedSdId] = useState<string>(defaultSdId);
+  const [sdList, setSdList] = useState<SDInfo[]>([]);
+  // Derive the display name from sdList (works for both create and edit modes)
+  const selectedSdName = sdList.find((s) => s.id === selectedSdId)?.name ?? null;
+
+  // Load SD list (used for the create-mode dropdown)
+  useEffect(() => {
+    if (!open) return;
+    const load = async () => {
+      try {
+        const list = await window.electronAPI.sd.list();
+        setSdList(list.map((s) => ({ id: s.id, name: s.name })));
+      } catch {
+        // Silently fail — SD selector just won't show
+      }
+    };
+    void load();
+  }, [open]);
+
+  // Reset form on open (create mode)
   useEffect(() => {
     if (!open) return;
 
@@ -93,8 +125,9 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
       setActiveTab(0);
       setError(null);
       setLoading(false);
+      setSelectedSdId(defaultSdId);
     }
-  }, [open, mode]);
+  }, [open, mode, defaultSdId]);
 
   // Load existing smart folder in edit mode
   useEffect(() => {
@@ -113,6 +146,8 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
         setIcon(data.icon as SmartFolderIcon);
         setFilter(JSON.parse(data.filterJson) as FilterConfig);
         setSort(JSON.parse(data.sortJson) as SortConfig);
+        // selectedSdId drives the read-only SD name display via selectedSdName derived value
+        setSelectedSdId(data.sdId);
       } catch (err) {
         if (isActive) {
           setError(err instanceof Error ? err.message : 'Failed to load smart folder');
@@ -128,6 +163,12 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
     };
   }, [open, mode, smartFolderId]);
 
+  const handleSdChange = (newSdId: string) => {
+    setSelectedSdId(newSdId);
+    // Reset folder scope to "all folders" — previous selections belong to the old SD
+    setFilter((prev) => ({ ...prev, folderIds: null }));
+  };
+
   const handleSave = useCallback(async () => {
     if (!name.trim()) return;
 
@@ -137,7 +178,7 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
     try {
       if (mode === 'create') {
         const result = await window.electronAPI.smartFolder.create(
-          sdId,
+          selectedSdId,
           name.trim(),
           icon,
           filter,
@@ -145,7 +186,7 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
         );
         onSaved?.(result.id);
       } else if (smartFolderId) {
-        await window.electronAPI.smartFolder.update(smartFolderId, sdId, {
+        await window.electronAPI.smartFolder.update(smartFolderId, selectedSdId, {
           name: name.trim(),
           icon,
           filter,
@@ -159,9 +200,12 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
     } finally {
       setSaving(false);
     }
-  }, [name, icon, filter, sort, mode, smartFolderId, sdId, onSaved, onClose]);
+  }, [name, icon, filter, sort, mode, smartFolderId, selectedSdId, onSaved, onClose]);
 
   const canSave = name.trim().length > 0 && !saving && !loading;
+  // Show dropdown when creating with multiple SDs; show read-only label when creating with 1 SD or editing
+  const showSdDropdown = mode === 'create' && sdList.length >= 2;
+  const showSdLabel = !showSdDropdown && selectedSdName !== null;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -192,6 +236,33 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
                 inputProps={{ maxLength: SMART_FOLDER_NAME_MAX_LENGTH }}
               />
 
+              {/* SD Selector — create mode, multi-SD only */}
+              {showSdDropdown && (
+                <FormControl size="small" fullWidth>
+                  <InputLabel id="sd-selector-label">Storage Directory</InputLabel>
+                  <Select
+                    labelId="sd-selector-label"
+                    label="Storage Directory"
+                    value={selectedSdId}
+                    onChange={(e) => handleSdChange(e.target.value)}
+                    disabled={saving}
+                  >
+                    {sdList.map((sd) => (
+                      <MenuItem key={sd.id} value={sd.id}>
+                        {sd.name}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
+
+              {/* SD read-only label — single-SD create mode, or edit mode */}
+              {showSdLabel && (
+                <Typography variant="body2" color="text.secondary">
+                  Storage Directory: <strong>{selectedSdName}</strong>
+                </Typography>
+              )}
+
               {/* Icon Picker */}
               <ToggleButtonGroup
                 value={icon}
@@ -216,7 +287,9 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
               </Tabs>
 
               {/* Tab Panels */}
-              {activeTab === 0 && <FilterBuilder value={filter} onChange={setFilter} sdId={sdId} />}
+              {activeTab === 0 && (
+                <FilterBuilder value={filter} onChange={setFilter} sdId={selectedSdId} />
+              )}
               {activeTab === 1 && <SortBuilder value={sort} onChange={setSort} />}
             </>
           )}

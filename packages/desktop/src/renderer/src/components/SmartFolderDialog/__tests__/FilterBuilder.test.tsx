@@ -241,6 +241,60 @@ describe('FilterBuilder', () => {
     });
   });
 
+  it('shows folders as checkboxes (not a native select) when specific folders mode is active', async () => {
+    mockFolderList.mockResolvedValue([
+      { id: 'f-1', name: 'Alpha', parentId: null, sdId: 'sd-1', order: 0, deleted: false },
+      { id: 'f-2', name: 'Beta', parentId: null, sdId: 'sd-1', order: 1, deleted: false },
+    ]);
+    const filter: FilterConfig = { ...defaultFilter, folderIds: [] };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Alpha')).toBeInTheDocument();
+      expect(screen.getByText('Beta')).toBeInTheDocument();
+    });
+    // Should be checkboxes, not a <select> element
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('renders child folders indented under parents in specific folders mode', async () => {
+    mockFolderList.mockResolvedValue([
+      { id: 'f-1', name: 'Parent', parentId: null, sdId: 'sd-1', order: 0, deleted: false },
+      { id: 'f-2', name: 'Child', parentId: 'f-1', sdId: 'sd-1', order: 0, deleted: false },
+    ]);
+    const filter: FilterConfig = { ...defaultFilter, folderIds: [] };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Parent')).toBeInTheDocument();
+      expect(screen.getByText('Child')).toBeInTheDocument();
+    });
+
+    const childEl = screen.getByText('Child').closest('[data-depth]');
+    const parentEl = screen.getByText('Parent').closest('[data-depth]');
+    expect(Number(childEl?.getAttribute('data-depth'))).toBeGreaterThan(
+      Number(parentEl?.getAttribute('data-depth'))
+    );
+  });
+
+  it('calls onChange when a folder checkbox is clicked', async () => {
+    mockFolderList.mockResolvedValue([
+      { id: 'f-1', name: 'Alpha', parentId: null, sdId: 'sd-1', order: 0, deleted: false },
+    ]);
+    const filter: FilterConfig = { ...defaultFilter, folderIds: [] };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+
+    await waitFor(() => expect(screen.getByText('Alpha')).toBeInTheDocument());
+
+    const checkboxes = screen.getAllByRole('checkbox');
+    const alphaCheckbox = checkboxes.find((cb) =>
+      cb.closest('label')?.textContent?.includes('Alpha')
+    )!;
+    fireEvent.click(alphaCheckbox);
+
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ folderIds: ['f-1'] }));
+  });
+
   it('renders include subfolders checkbox', () => {
     render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
     expect(screen.getByLabelText('Include subfolders')).toBeInTheDocument();

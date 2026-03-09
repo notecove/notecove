@@ -347,7 +347,7 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
           {...(smartFolderDialog.smartFolderId && {
             smartFolderId: smartFolderDialog.smartFolderId,
           })}
-          sdId={activeSdId}
+          defaultSdId={activeSdId}
           onClose={() => setSmartFolderDialog({ open: false, mode: 'create' })}
           onSaved={(smartFolderId) => {
             onFolderSelect(`smart-folder:${smartFolderId}`);
