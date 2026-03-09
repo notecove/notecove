@@ -231,7 +231,6 @@ export function createMenu(deps: MenuDependencies): void {
         },
         {
           label: 'New Folder',
-          accelerator: 'CmdOrCtrl+Shift+N',
           click: () => {
             // TODO: Create new folder
             if (mainWindow) {

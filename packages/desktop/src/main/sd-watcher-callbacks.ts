@@ -60,7 +60,15 @@ export interface DeletionCallbackContext {
 export function createActivitySyncCallbacks(
   context: ActivityCallbackContext
 ): ActivitySyncCallbacks {
-  const { sdId, sdPath, crdtManager, database, addToPollingGroup, fastPathMaxDelayMs, projectWindowManager } = context;
+  const {
+    sdId,
+    sdPath,
+    crdtManager,
+    database,
+    addToPollingGroup,
+    fastPathMaxDelayMs,
+    projectWindowManager,
+  } = context;
 
   // Shared note reload logic used by both reloadNote and reloadItem
   const reloadNoteImpl = async (noteId: string, sdIdFromSync: string) => {

@@ -10,7 +10,6 @@ Master NoteCove with these keyboard shortcuts.
 | Action       | macOS         | Windows/Linux  |
 | ------------ | ------------- | -------------- |
 | New note     | `Cmd+N`       | `Ctrl+N`       |
-| New folder   | `Cmd+Shift+N` | `Ctrl+Shift+N` |
 | New window   | `Cmd+Shift+W` | `Ctrl+Shift+W` |
 | Close window | `Cmd+W`       | `Ctrl+W`       |
 | Settings     | `Cmd+,`       | `Ctrl+,`       |

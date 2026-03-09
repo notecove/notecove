@@ -275,9 +275,11 @@ describe('createDeletionSyncCallbacks', () => {
     };
   }
 
-  function createMockContext(
-    overrides?: Partial<DeletionCallbackContext>
-  ): { context: DeletionCallbackContext; crdtManager: any; database: any } {
+  function createMockContext(overrides?: Partial<DeletionCallbackContext>): {
+    context: DeletionCallbackContext;
+    crdtManager: any;
+    database: any;
+  } {
     const crdtManager = {
       reloadProjects: jest.fn().mockResolvedValue(undefined),
       loadFolderTree: jest.fn().mockResolvedValue(undefined),
@@ -308,7 +310,9 @@ describe('createDeletionSyncCallbacks', () => {
     it('should close and untrack an open project window when project is remotely deleted', async () => {
       const mockWindow = createMockWindow();
       const projectWindowManager = createMockProjectWindowManager(mockWindow);
-      const { context, crdtManager } = createMockContext({ projectWindowManager: projectWindowManager as any });
+      const { context, crdtManager } = createMockContext({
+        projectWindowManager: projectWindowManager as any,
+      });
 
       const callbacks = createDeletionSyncCallbacks(context);
       const result = await callbacks.processRemoteDeletion('project', 'proj-123');
@@ -322,7 +326,9 @@ describe('createDeletionSyncCallbacks', () => {
 
     it('should not throw when no project window is open for the deleted project', async () => {
       const projectWindowManager = createMockProjectWindowManager(undefined);
-      const { context, crdtManager } = createMockContext({ projectWindowManager: projectWindowManager as any });
+      const { context, crdtManager } = createMockContext({
+        projectWindowManager: projectWindowManager as any,
+      });
 
       const callbacks = createDeletionSyncCallbacks(context);
       const result = await callbacks.processRemoteDeletion('project', 'proj-no-window');
