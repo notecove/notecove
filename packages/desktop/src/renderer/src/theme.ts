@@ -18,9 +18,10 @@ export const createAppTheme = (preset: ThemePreset) => {
       secondary: {
         main: '#1976D2',
       },
-      ...(colors.textPrimary && {
+      ...((colors.textPrimary ?? colors.textSecondary) && {
         text: {
-          primary: colors.textPrimary,
+          ...(colors.textPrimary && { primary: colors.textPrimary }),
+          ...(colors.textSecondary && { secondary: colors.textSecondary }),
         },
       }),
       background: {

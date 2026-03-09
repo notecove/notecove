@@ -6,6 +6,7 @@
  */
 
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { ThemeProvider, useTheme } from '@mui/material/styles';
 import { createFloatingPopup, type FloatingPopup } from './extensions/utils/floating-popup';
 import { TaskLinkPreviewCard } from './TaskLinkPreviewCard';
 import type { TaskCache } from '../../types/electron';
@@ -61,6 +62,7 @@ interface UseTaskLinkPreviewOptions {
  */
 export function useTaskLinkPreview(options: UseTaskLinkPreviewOptions = {}): void {
   const { onOpenTask } = options;
+  const theme = useTheme();
   const [previewState, setPreviewState] = useState<TaskLinkPreviewState | null>(null);
   const popupRef = useRef<FloatingPopup | null>(null);
 
@@ -224,13 +226,15 @@ export function useTaskLinkPreview(options: UseTaskLinkPreviewOptions = {}): voi
       const root = createRoot(container);
 
       root.render(
-        <TaskLinkPreviewCard
-          slug={slug}
-          task={task}
-          isLoading={isLoading}
-          onOpenTask={(taskId) => void handleOpenTask(taskId)}
-          onClose={closePopup}
-        />
+        <ThemeProvider theme={theme}>
+          <TaskLinkPreviewCard
+            slug={slug}
+            task={task}
+            isLoading={isLoading}
+            onOpenTask={(taskId) => void handleOpenTask(taskId)}
+            onClose={closePopup}
+          />
+        </ThemeProvider>
       );
     });
 
@@ -241,5 +245,5 @@ export function useTaskLinkPreview(options: UseTaskLinkPreviewOptions = {}): voi
         popupRef.current = null;
       }
     };
-  }, [previewState, closePopup, handleOpenTask]);
+  }, [previewState, closePopup, handleOpenTask, theme]);
 }

@@ -15,6 +15,7 @@ export interface ThemePreset {
   mode: PaletteMode;
   colors: {
     textPrimary?: string;
+    textSecondary?: string;
     backgroundDefault: string;
     backgroundPaper: string;
     primaryMain: string;
@@ -38,6 +39,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     mode: 'dark',
     colors: {
       textPrimary: '#D4D4D4',
+      textSecondary: '#9D9D9D',
       backgroundDefault: '#1E1E1E',
       backgroundPaper: '#252526',
       primaryMain: '#2196F3',
@@ -49,6 +51,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     mode: 'dark',
     colors: {
       textPrimary: '#C9D1D9',
+      textSecondary: '#8B949E',
       backgroundDefault: '#0D1117',
       backgroundPaper: '#161B22',
       primaryMain: '#58A6FF',
@@ -60,6 +63,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     mode: 'dark',
     colors: {
       textPrimary: '#D6C9A8',
+      textSecondary: '#9B9180',
       backgroundDefault: '#1C1814',
       backgroundPaper: '#241E18',
       primaryMain: '#E09B50',

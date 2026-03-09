@@ -23,6 +23,7 @@ describe('Theme', () => {
 
       expect(darkTheme.palette.mode).toBe('dark');
       expect(darkTheme.palette.text.primary).toBe('#D4D4D4');
+      expect(darkTheme.palette.text.secondary).toBe('#9D9D9D');
       expect(darkTheme.palette.background.default).toBe('#1E1E1E');
       expect(darkTheme.palette.background.paper).toBe('#252526');
       expect(darkTheme.palette.primary.main).toBe('#2196F3');
@@ -34,6 +35,7 @@ describe('Theme', () => {
 
       expect(darkTheme.palette.mode).toBe('dark');
       expect(darkTheme.palette.text.primary).toBe('#C9D1D9');
+      expect(darkTheme.palette.text.secondary).toBe('#8B949E');
       expect(darkTheme.palette.background.default).toBe('#0D1117');
       expect(darkTheme.palette.background.paper).toBe('#161B22');
       expect(darkTheme.palette.primary.main).toBe('#58A6FF');
@@ -45,6 +47,7 @@ describe('Theme', () => {
 
       expect(darkTheme.palette.mode).toBe('dark');
       expect(darkTheme.palette.text.primary).toBe('#D6C9A8');
+      expect(darkTheme.palette.text.secondary).toBe('#9B9180');
       expect(darkTheme.palette.background.default).toBe('#1C1814');
       expect(darkTheme.palette.background.paper).toBe('#241E18');
       expect(darkTheme.palette.primary.main).toBe('#E09B50');
