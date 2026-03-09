@@ -243,7 +243,7 @@ async function importTask(
 
   const taskRepo = (database as SqliteDatabase).getTaskRepository();
   // Pass database so upsertTaskFromSync also populates note_tags (for smart folder tag filters)
-  await taskRepo.upsertTaskFromSync(
+  const syncedTask = await taskRepo.upsertTaskFromSync(
     {
       id: taskId,
       title: resolvedTitle,
@@ -272,7 +272,14 @@ async function importTask(
 
   await crdtManager.saveImportSnapshot(sdId, taskId, doc, vectorClock, true);
 
-  safeBroadcast('task:created', { sdId, taskId, projectId: crdtMetadata.projectId });
+  // Include full task so UI can add it reactively without re-fetching
+  safeBroadcast('task:created', {
+    task: syncedTask ?? undefined,
+    sdId,
+    taskId,
+    projectId: crdtMetadata.projectId,
+    folderId: crdtMetadata.folderId ?? null,
+  });
   if (crdtMetadata.deleted) {
     safeBroadcast('task:deleted', {
       taskId,

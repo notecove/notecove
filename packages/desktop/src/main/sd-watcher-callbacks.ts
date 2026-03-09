@@ -462,11 +462,13 @@ export function createActivitySyncCallbacks(
             await taskRepo.syncRelationshipsFromCRDT(itemId, blockers, discoveredFrom);
 
             if (syncedTask) {
-              // Broadcast task:created event
+              // Broadcast task:created event (include full task so UI can add it reactively)
               safeBroadcast('task:created', {
+                task: syncedTask,
                 sdId: sdIdFromSync,
                 taskId: itemId,
                 projectId: crdtMetadata.projectId,
+                folderId: crdtMetadata.folderId ?? null,
               });
 
               // If task was created already deleted, also broadcast deleted event
