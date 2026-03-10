@@ -1022,12 +1022,21 @@ export function useProjects(includeDeleted = false) {
       }
     });
 
+    // Re-fetch projects when an SD is added or removed, since its projects
+    // are synced to the DB cache without individual project:created events
+    const cleanupSdUpdated = window.electronAPI.sd.onUpdated((data) => {
+      if (isActive && (data.operation === 'create' || data.operation === 'delete')) {
+        void loadProjects();
+      }
+    });
+
     return () => {
       isActive = false;
       cleanupCreated();
       cleanupUpdated();
       cleanupDeleted();
       cleanupPurged?.();
+      cleanupSdUpdated();
     };
   }, [includeDeleted]);
 
