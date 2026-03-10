@@ -111,6 +111,21 @@ export function createActivitySyncCallbacks(
         }
 
         const crdtMetadata = noteDoc?.getMetadata();
+
+        // Guard: skip items that are actually tasks. This can happen when
+        // fullScanAllNotes calls reloadNote for all loaded documents, including
+        // tasks whose CRDTs were loaded by a prior reloadItem attempt that threw
+        // (e.g., because the project hadn't synced yet). Without this check,
+        // we'd create an orphan note record without a matching tasks record,
+        // causing the task to appear as an unclickable ghost note card.
+        if (crdtMetadata?.isTask) {
+          console.log(
+            `[ActivitySync] Skipping ${noteId} in reloadNote — item is a task, not a note`
+          );
+          await crdtManager.unloadNote(noteId);
+          return;
+        }
+
         const folderId = crdtMetadata?.folderId ?? null;
         const isDeleted = crdtMetadata?.deleted ?? false;
 

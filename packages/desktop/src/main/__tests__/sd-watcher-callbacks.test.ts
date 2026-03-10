@@ -39,6 +39,8 @@ describe('createActivitySyncCallbacks', () => {
       length: contentLength,
       forEach: jest.fn(),
       toArray: jest.fn().mockReturnValue([]),
+      get: jest.fn().mockReturnValue(null),
+      toString: jest.fn().mockReturnValue(''),
     };
     return {
       getXmlFragment: jest.fn().mockReturnValue(mockXmlFragment),
@@ -196,6 +198,83 @@ describe('createActivitySyncCallbacks', () => {
       expect(taskRepo.upsertTaskFromSync).not.toHaveBeenCalled();
       // Should unload the document
       expect(crdtManager.unloadNote).toHaveBeenCalledWith(taskId);
+    });
+  });
+
+  describe('reloadNote - should not create orphan note records for tasks', () => {
+    it('should skip items with isTask metadata when called via reloadNote', async () => {
+      const { context, crdtManager, database } = createMockContext();
+      const taskId = 'task-appearing-as-note-123';
+      const sdId = 'test-sd';
+
+      // Setup: CRDT metadata indicates this is a task, not a note
+      const metadata = {
+        isTask: true,
+        projectId: 'project-1',
+        title: 'Ghost Task',
+        sdId,
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        stateId: null,
+        priority: null,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        listPosition: null,
+        boardPositions: null,
+      };
+      const mockNoteDoc = createMockNoteDoc(metadata);
+      const mockYDoc = createMockYDoc(3);
+
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(mockYDoc);
+      // No existing note in database
+      database.getNote.mockResolvedValue(null);
+
+      const callbacks = createActivitySyncCallbacks(context);
+
+      // Act: call reloadNote directly (as fullScanAllNotes would)
+      await callbacks.reloadNote(taskId, sdId);
+
+      // Assert: should NOT have created a note record for this task
+      expect(database.upsertNote).not.toHaveBeenCalled();
+    });
+
+    it('should still create note records for actual notes', async () => {
+      const { context, crdtManager, database } = createMockContext();
+      const noteId = 'real-note-id-1234567890';
+      const sdId = 'test-sd';
+
+      // Setup: CRDT metadata indicates this is a regular note
+      const metadata = {
+        isTask: false,
+        folderId: 'folder-1',
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+      };
+      const mockNoteDoc = createMockNoteDoc(metadata);
+      const mockYDoc = createMockYDoc(3);
+
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(mockYDoc);
+      database.getNote.mockResolvedValue(null);
+
+      const callbacks = createActivitySyncCallbacks(context);
+
+      await callbacks.reloadNote(noteId, sdId);
+
+      // Assert: should have created a note record
+      expect(database.upsertNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: noteId,
+          sdId,
+        })
+      );
     });
   });
 
