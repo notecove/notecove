@@ -214,9 +214,9 @@ test.describe('Task Multiselect - Cmd+Click + Batch Delete', () => {
     const deleteOption = page.locator('[role="menuitem"]:has-text("Delete 2 tasks")');
     await expect(deleteOption).toBeVisible({ timeout: 3000 });
 
-    // Pin option should NOT be visible in multiselect
-    const pinOption = page.locator('[role="menuitem"]:has-text("Pin")');
-    await expect(pinOption).not.toBeVisible();
+    // Pin option should be visible as batch action "Pin 2 tasks"
+    const pinOption = page.locator('[role="menuitem"]:has-text("Pin 2 tasks")');
+    await expect(pinOption).toBeVisible();
 
     // Click "Delete 2 tasks"
     await deleteOption.click();

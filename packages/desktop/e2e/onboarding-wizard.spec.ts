@@ -222,17 +222,17 @@ test.describe('Onboarding Wizard', () => {
     // Step 2: Mode Selection
     await selectMode('Custom');
 
-    // Step 3: Storage Config (should show "No folder selected" initially)
+    // Step 3: Storage Config (should show "No location selected" initially)
     await pickerPage.waitForSelector('text=Custom Storage', { timeout: 5000 });
-    await expect(pickerPage.locator('text=No folder selected')).toBeVisible();
+    await expect(pickerPage.locator('text=No location selected')).toBeVisible();
 
     // Next should be disabled until path is selected
     const nextButton = pickerPage.locator('button:has-text("Next")');
     await expect(nextButton).toBeDisabled();
 
     // Note: We can't test the actual folder picker dialog in E2E without mocking
-    // For now, verify that clicking Choose Folder button is present
-    await expect(pickerPage.locator('button:has-text("Choose Folder...")')).toBeVisible();
+    // For now, verify that clicking Browse button is present
+    await expect(pickerPage.locator('button:has-text("Browse...")')).toBeVisible();
   }, 60000);
 
   test('should navigate back through wizard steps', async () => {
