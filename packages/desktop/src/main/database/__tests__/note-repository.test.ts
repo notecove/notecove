@@ -213,6 +213,19 @@ describe('NoteRepository', () => {
         const results = await repository.searchNotes('first');
         expect(results.some((r) => r.noteId === testNote1Id)).toBe(true);
       });
+
+      it('should not throw when query contains a comma', async () => {
+        // Commas are special operators in FTS5 syntax; they must be sanitized
+        await expect(repository.searchNotes('hello, world')).resolves.not.toThrow();
+        await expect(repository.searchNotes(',')).resolves.not.toThrow();
+        await expect(repository.searchNotes('foo,bar')).resolves.not.toThrow();
+      });
+
+      it('should not throw when query contains other FTS5 special characters', async () => {
+        await expect(repository.searchNotes('test@email.com')).resolves.not.toThrow();
+        await expect(repository.searchNotes('C++')).resolves.not.toThrow();
+        await expect(repository.searchNotes("it's")).resolves.not.toThrow();
+      });
     });
   });
 

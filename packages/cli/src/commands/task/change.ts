@@ -53,7 +53,7 @@ export function createChangeCommand() {
     .option('--json', 'Output as JSON')
     .action(async (slug: string, options: ChangeTaskOptions) => {
       const { config } = getConfigOrFail();
-      const projectSlug = getProjectSlug(config, options.project);
+      const projectSlug = getProjectSlug(config, options.project, slug);
       const client = await getClient(config);
 
       // Validate that at least one option is provided

@@ -616,7 +616,17 @@ describe('TaskRepository', () => {
 
       // These queries contain FTS5 special characters that would cause syntax errors
       // if not properly escaped: backtick, caret, asterisk, parentheses
-      const specialQueries = ['test`query', 'test^query', 'test(query)', 'test*query'];
+      const specialQueries = [
+        'test`query',
+        'test^query',
+        'test(query)',
+        'test*query',
+        '50,000',
+        "it's",
+        'test@email.com',
+        'C++',
+        ',',
+      ];
 
       for (const query of specialQueries) {
         // Should not throw an error

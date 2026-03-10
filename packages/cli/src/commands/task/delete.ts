@@ -23,7 +23,7 @@ export const deleteCommand = new Command('delete')
   .option('-y, --yes', 'Skip confirmation prompt (alias for --force)')
   .action(async (slug: string, options: DeleteTaskOptions) => {
     const { config } = getConfigOrFail();
-    const projectSlug = getProjectSlug(config, options.project);
+    const projectSlug = getProjectSlug(config, options.project, slug);
     const client = await getClient(config);
 
     try {

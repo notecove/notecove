@@ -44,12 +44,14 @@ import { NotesListPanelHeader } from './NotesListPanelHeader';
 import {
   useNotesListSelection,
   useTasksListSelection,
+  useIntermixedSelection,
   useNotesListFiltering,
   useNoteContextMenu,
   useNoteEvents,
   useTaskContextMenu,
   useNotesData,
 } from './hooks';
+import type { IntermixedEntry } from './hooks';
 
 interface NotesListPanelProps {
   selectedNoteId: string | null;
@@ -590,6 +592,35 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     clearTaskSelection();
   }, [clearNoteSelection, clearTaskSelection]);
 
+  // Compute simplified entries for intermixed selection (smart folder + intermixed views)
+  const intermixedEntries = useMemo((): IntermixedEntry[] => {
+    if (isSmartFolderView) {
+      return displayedSmartFolderItems.map((item) => ({
+        type: item.itemType,
+        id: item.id,
+      }));
+    }
+    if (viewFilter === 'all' && !isSpecial) {
+      return intermixedItems.map((entry) => ({
+        type: entry.type,
+        id: entry.item.id,
+      }));
+    }
+    return [];
+  }, [isSmartFolderView, displayedSmartFolderItems, viewFilter, isSpecial, intermixedItems]);
+
+  // Use intermixed selection for cross-type shift-click in mixed views
+  const { handleClick: handleIntermixedClick } = useIntermixedSelection({
+    items: intermixedEntries,
+    setSelectedNoteIds,
+    setSelectedTaskIds,
+    onNoteSelect,
+    onTaskSelect: (taskId: string) => {
+      onTaskSelect?.(taskId);
+    },
+    selectedFolderId,
+  });
+
   // Use task context menu hook
   const {
     taskContextMenu,
@@ -1047,7 +1078,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                       isSingleSelected={selectedNoteId === item.id}
                       selectedNoteIds={selectedNoteIds}
                       onClick={(event) => {
-                        handleNoteClick(item.id, sfIdx, event);
+                        handleIntermixedClick('note', item.id, sfIdx, event);
                       }}
                       onContextMenu={(e) => {
                         handleContextMenu(e, item.id);
@@ -1086,9 +1117,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                       isMultiSelected={selectedTaskIds.has(item.id)}
                       selectedTaskIds={selectedTaskIds}
                       onClick={(event) => {
-                        if (onTaskSelect) {
-                          rawHandleTaskMultiClick(item.id, sfIdx, event);
-                        }
+                        handleIntermixedClick('task', item.id, sfIdx, event);
                       }}
                       onContextMenu={(e) => {
                         handleTaskContextMenu(e, item.id);
@@ -1129,7 +1158,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                     </Typography>
                   </Box>
                 ) : (
-                  intermixedItems.map((entry) =>
+                  intermixedItems.map((entry, mixedIdx) =>
                     entry.type === 'note' ? (
                       <List key={entry.item.id} disablePadding>
                         <DraggableNoteItem
@@ -1138,7 +1167,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           isSingleSelected={selectedNoteId === entry.item.id}
                           selectedNoteIds={selectedNoteIds}
                           onClick={(event) => {
-                            handleNoteClick(entry.item.id, entry.index, event);
+                            handleIntermixedClick('note', entry.item.id, mixedIdx, event);
                           }}
                           onContextMenu={(e) => {
                             handleContextMenu(e, entry.item.id);
@@ -1165,7 +1194,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           isMultiSelected={selectedTaskIds.has(entry.item.id)}
                           selectedTaskIds={selectedTaskIds}
                           onClick={(event) => {
-                            rawHandleTaskMultiClick(entry.item.id, entry.index, event);
+                            handleIntermixedClick('task', entry.item.id, mixedIdx, event);
                           }}
                           onContextMenu={(e) => {
                             handleTaskContextMenu(e, entry.item.id);

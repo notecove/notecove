@@ -3,6 +3,7 @@ import { APIClient } from '../client/api-client.js';
 import type { NotecoveConfig } from '../config/types.js';
 import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
+import { parseTaskSlug } from '@notecove/shared';
 import chalk from 'chalk';
 
 export async function getClient(config: NotecoveConfig): Promise<APIClient> {
@@ -28,9 +29,14 @@ export { getConfigOrFail, findNotecoveConfig };
 /**
  * Resolve the effective project slug prefix.
  * When the config has multi-project auth (mode 'all' or multiple slugs),
- * the --project flag is required. Exits with a clear error if not provided.
+ * the --project flag is required — unless the project can be inferred from
+ * a task slug argument (e.g., "NOTE-abc" implies project "NOTE").
  */
-export function getProjectSlug(config: NotecoveConfig, projectOption?: string): string {
+export function getProjectSlug(
+  config: NotecoveConfig,
+  projectOption?: string,
+  slugHint?: string
+): string {
   if (projectOption) {
     return projectOption;
   }
@@ -39,6 +45,25 @@ export function getProjectSlug(config: NotecoveConfig, projectOption?: string): 
   const isMultiProject = scope.projects.mode === 'all' || scope.projects.allowedSlugs.length > 1;
 
   if (isMultiProject) {
+    // Try to extract project prefix from slug hint
+    if (slugHint) {
+      const parsed = parseTaskSlug(slugHint);
+      if (parsed) {
+        const extractedPrefix = parsed.projectSlugPrefix; // already lowercased
+
+        if (scope.projects.mode === 'all') {
+          // Any project is valid — use the original casing from the slug
+          return slugHint.split('-')[0];
+        }
+
+        // Check if extracted prefix matches an allowed slug (case-insensitive)
+        const match = scope.projects.allowedSlugs.find((s) => s.toLowerCase() === extractedPrefix);
+        if (match) {
+          return match;
+        }
+      }
+    }
+
     const availableSlugs =
       scope.projects.mode === 'all' ? '(all projects)' : scope.projects.allowedSlugs.join(', ');
 

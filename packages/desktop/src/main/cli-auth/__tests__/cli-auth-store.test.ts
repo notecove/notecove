@@ -68,6 +68,18 @@ describe('CLIAuthorization v2', () => {
       expect(result!.sharedSecret).toBe('secret-abc');
     });
 
+    it('should write authorizations file with owner-only permissions (0600)', () => {
+      const auth = makeAuth();
+
+      storeCLIAuthorization(auth);
+
+      expect(mockFs.writeFileSync).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(String),
+        expect.objectContaining({ mode: 0o600 })
+      );
+    });
+
     it('should serialize scope with all project access', () => {
       const auth = makeAuth({
         scope: makeScope({

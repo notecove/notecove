@@ -77,6 +77,16 @@ describe('notecove-file', () => {
       expect(parsed).toEqual(config);
     });
 
+    it('should write config file with owner-only permissions (0600)', () => {
+      const config = makeConfigFile();
+
+      const configPath = writeNotecoveConfig(tempDir, config);
+
+      const stats = fs.statSync(configPath);
+      const mode = stats.mode & 0o777;
+      expect(mode).toBe(0o600);
+    });
+
     it('should write pretty-printed JSON', () => {
       const config = makeConfigFile();
 

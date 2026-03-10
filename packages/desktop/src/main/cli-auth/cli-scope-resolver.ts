@@ -76,15 +76,22 @@ export async function resolveAccessScope(
         folderIds = new Set<string>();
         if (scope.storage.folderAccess) {
           for (const fid of scope.storage.folderAccess.allowedFolderIds) {
+            folderIds.add(fid);
+
             const folder = await database.getFolder(fid);
             if (folder) {
-              folderIds.add(folder.id);
               sdIds.add(folder.sdId);
-
-              // If inheritSubfolders, add all child folders recursively
-              if (scope.storage.folderAccess.inheritSubfolders) {
-                await addChildFolders(database, fid, folderIds);
+            } else {
+              // Folder not in DB cache yet — fall back to project SDs
+              // This handles the case where folder cache hasn't been populated
+              for (const id of projectSdIds) {
+                sdIds.add(id);
               }
+            }
+
+            // If inheritSubfolders, add all child folders recursively
+            if (scope.storage.folderAccess.inheritSubfolders) {
+              await addChildFolders(database, fid, folderIds);
             }
           }
         }

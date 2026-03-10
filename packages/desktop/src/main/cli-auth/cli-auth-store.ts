@@ -89,7 +89,10 @@ function saveAuthorizations(authorizations: CLIAuthorization[]): void {
   // Ensure directory exists
   fs.mkdirSync(dir, { recursive: true });
 
-  fs.writeFileSync(filePath, JSON.stringify(authorizations, null, 2), 'utf-8');
+  fs.writeFileSync(filePath, JSON.stringify(authorizations, null, 2), {
+    encoding: 'utf-8',
+    mode: 0o600,
+  });
 }
 
 /**

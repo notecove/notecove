@@ -158,8 +158,8 @@ function buildFts5Query(query: string): string {
     .filter((word) => word.length > 0)
     .map((word) => {
       // Quote terms containing special FTS5 characters
-      // This includes: hyphen, colon, dot, backtick, caret, parentheses, asterisk
-      const needsQuoting = /[-:.`^()*]/.test(word);
+      // Includes: / . - ' , ; % ? = ` + @ : ^ $ ( ) { } [ ] \ | ! & ~ < > *
+      const needsQuoting = /[/@:.^$(){}[\]\\|!&~<>'\-,;%?=`+*]/.test(word);
       const escaped = word.replace(/"/g, '""'); // Escape any quotes
       if (needsQuoting) {
         // Put wildcard outside the quotes for prefix matching

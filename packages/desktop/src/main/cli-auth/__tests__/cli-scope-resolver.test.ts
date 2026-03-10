@@ -201,7 +201,7 @@ describe('resolveAccessScope', () => {
       expect(result.folderIds).toEqual(new Set(['f1', 'f2', 'f3']));
     });
 
-    it('should skip stale folder IDs gracefully', async () => {
+    it('should still authorize folder IDs not in DB cache (falls back to project SDs)', async () => {
       const scope: CLIAccessScope = {
         projects: { mode: 'allowlist', allowedSlugs: ['ALPHA'] },
         storage: {
@@ -217,7 +217,34 @@ describe('resolveAccessScope', () => {
 
       const result = await resolveAccessScope(scope, db);
 
-      expect(result.folderIds).toEqual(new Set(['f1']));
+      // Both folder IDs should be in the set (nonexistent is still a valid configured folder)
+      expect(result.folderIds).toEqual(new Set(['f1', 'nonexistent']));
+      // SD should be derived from f1's folder record + project SDs as fallback for nonexistent
+      expect(result.sdIds).toEqual(new Set(['sd-a']));
+    });
+
+    it('should authorize notes when folder cache is empty but projects have SDs', async () => {
+      // Simulates the bug: folder-scoped access with folder not in DB cache
+      const scope: CLIAccessScope = {
+        projects: { mode: 'allowlist', allowedSlugs: ['ALPHA'] },
+        storage: {
+          mode: 'folder-scoped',
+          folderAccess: {
+            mode: 'allowlist',
+            allowedFolderIds: ['uncached-folder'],
+            inheritSubfolders: true,
+          },
+        },
+      };
+      // No folders in DB cache at all
+      const db = makeMockDatabase({ projects: mockProjects, folders: [] });
+
+      const result = await resolveAccessScope(scope, db);
+
+      // Folder should still be in the authorized set
+      expect(result.folderIds!.has('uncached-folder')).toBe(true);
+      // SD should fall back to project SDs
+      expect(result.sdIds).toEqual(new Set(['sd-a']));
     });
   });
 

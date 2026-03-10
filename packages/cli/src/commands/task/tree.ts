@@ -73,7 +73,7 @@ export const treeCommand = new Command('tree')
   .action(async (slug: string, options: TreeOptions) => {
     const { config } = getConfigOrFail();
     const client = await getClient(config);
-    const projectSlug = getProjectSlug(config, options.project);
+    const projectSlug = getProjectSlug(config, options.project, slug);
     const maxDepth = options.depth || 5;
 
     try {

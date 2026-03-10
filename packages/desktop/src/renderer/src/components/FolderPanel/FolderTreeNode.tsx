@@ -200,7 +200,17 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
       </Box>
 
       {/* Text and active indicator */}
-      <ListItemText primary={node.text} />
+      <ListItemText
+        primary={node.text}
+        sx={{
+          overflow: 'hidden',
+          '& .MuiListItemText-primary': {
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          },
+        }}
+      />
 
       {/* Note count badge */}
       {(() => {

@@ -168,14 +168,13 @@ describe('Note Query Handlers', () => {
       expect(result.modifiedAt).toBeDefined();
     });
 
-    it('should return sdId from database record', async () => {
+    it('should prefer CRDT sdId over stale database sdId', async () => {
       const mockEvent = {} as any;
       const noteId = 'note-456';
-      const expectedSdId = 'my-custom-sd';
       const mockNote = {
         id: noteId,
         title: 'Another Note',
-        sdId: expectedSdId,
+        sdId: 'old-stale-sd',
         folderId: 'folder-1',
         deleted: false,
         pinned: false,
@@ -186,7 +185,7 @@ describe('Note Query Handlers', () => {
       };
       const crdtMetadata = {
         id: noteId,
-        sdId: expectedSdId,
+        sdId: 'correct-current-sd',
         folderId: 'folder-1',
         deleted: false,
         pinned: false,
@@ -201,7 +200,7 @@ describe('Note Query Handlers', () => {
 
       const result = await invokeHandler<{ sdId: string }>('note:getMetadata', mockEvent, noteId);
 
-      expect(result.sdId).toBe(expectedSdId);
+      expect(result.sdId).toBe('correct-current-sd');
     });
   });
 

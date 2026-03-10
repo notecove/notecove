@@ -27,7 +27,7 @@ export const showCommand = new Command('show')
         ? 'json'
         : ((options.format || 'markdown') as ContentFormat);
       const { config } = getConfigOrFail();
-      const projectSlug = getProjectSlug(config, options.project);
+      const projectSlug = getProjectSlug(config, options.project, slug);
       const client = await getClient(config);
 
       try {

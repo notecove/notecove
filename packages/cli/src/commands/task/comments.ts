@@ -34,7 +34,7 @@ commentsCommand
   .option('--json', 'Output as JSON')
   .action(async (slug: string, options: ListCommentsOptions) => {
     const { config } = getConfigOrFail();
-    const projectSlug = getProjectSlug(config, options.project);
+    const projectSlug = getProjectSlug(config, options.project, slug);
     const client = await getClient(config);
 
     try {
@@ -112,7 +112,7 @@ commentsCommand
   .option('--json', 'Output as JSON')
   .action(async (slug: string, content: string, options: AddCommentOptions) => {
     const { config } = getConfigOrFail();
-    const projectSlug = getProjectSlug(config, options.project);
+    const projectSlug = getProjectSlug(config, options.project, slug);
     const client = await getClient(config);
 
     try {
@@ -152,7 +152,7 @@ commentsCommand
   .option('--json', 'Output as JSON')
   .action(async (slug: string, threadId: string, content: string, options: ReplyCommentOptions) => {
     const { config } = getConfigOrFail();
-    const projectSlug = getProjectSlug(config, options.project);
+    const projectSlug = getProjectSlug(config, options.project, slug);
     const client = await getClient(config);
 
     try {

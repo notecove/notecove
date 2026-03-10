@@ -88,4 +88,68 @@ describe('getProjectSlug', () => {
     );
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('(all projects)'));
   });
+
+  describe('slug hint extraction', () => {
+    it('extracts project prefix from slug hint when multi-project allowlist', () => {
+      const config = makeConfig({
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['NOTE', 'CLAU'] },
+          storage: { mode: 'none' },
+        },
+      });
+      expect(getProjectSlug(config, undefined, 'NOTE-abc')).toBe('NOTE');
+    });
+
+    it('matches slug hint case-insensitively against allowedSlugs', () => {
+      const config = makeConfig({
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['NOTE', 'CLAU'] },
+          storage: { mode: 'none' },
+        },
+      });
+      // slug "note-abc" should match allowedSlug "NOTE"
+      expect(getProjectSlug(config, undefined, 'note-abc')).toBe('NOTE');
+    });
+
+    it('accepts any slug prefix when mode is "all"', () => {
+      const config = makeConfig({
+        scope: {
+          projects: { mode: 'all', allowedSlugs: [] },
+          storage: { mode: 'none' },
+        },
+        projectSlugPrefix: '',
+      });
+      expect(getProjectSlug(config, undefined, 'MYPROJ-abc')).toBe('MYPROJ');
+    });
+
+    it('exits when slug hint has unrecognized project prefix', () => {
+      const config = makeConfig({
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['NOTE', 'CLAU'] },
+          storage: { mode: 'none' },
+        },
+      });
+      expect(() => getProjectSlug(config, undefined, 'UNKNOWN-abc')).toThrow('process.exit(1)');
+    });
+
+    it('exits when slug hint is not a valid task slug format', () => {
+      const config = makeConfig({
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['NOTE', 'CLAU'] },
+          storage: { mode: 'none' },
+        },
+      });
+      expect(() => getProjectSlug(config, undefined, 'not-a-slug')).toThrow('process.exit(1)');
+    });
+
+    it('prefers --project option over slug hint', () => {
+      const config = makeConfig({
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['NOTE', 'CLAU'] },
+          storage: { mode: 'none' },
+        },
+      });
+      expect(getProjectSlug(config, 'CLAU', 'NOTE-abc')).toBe('CLAU');
+    });
+  });
 });

@@ -87,9 +87,15 @@ export function useNoteContextMenu({
         setSelectedNoteIds((prev) => new Set([...prev, noteId]));
       }
 
+      // Clamp position to keep context menu within viewport
+      const menuWidth = 220;
+      const menuHeight = 300;
+      const x = Math.min(event.clientX - 2, window.innerWidth - menuWidth);
+      const y = Math.min(event.clientY - 4, window.innerHeight - menuHeight);
+
       setContextMenu({
-        mouseX: event.clientX - 2,
-        mouseY: event.clientY - 4,
+        mouseX: Math.max(0, x),
+        mouseY: Math.max(0, y),
         noteId,
       });
     },

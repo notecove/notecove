@@ -36,6 +36,7 @@ import {
   Edit as EditIcon,
 } from '@mui/icons-material';
 import type { CommentThread, CommentReply, CommentReaction } from '@notecove/shared/comments';
+import { decodeAnchorPosition } from '../../utils/comment-anchors';
 import { ReactionPicker } from './ReactionPicker';
 import { ReactionDisplay } from './ReactionDisplay';
 import { MentionAutocomplete, type MentionUser } from './MentionAutocomplete';
@@ -169,37 +170,20 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
         })
       );
 
-      // Sort threads by their anchor position in the document
+      // Sort threads by their anchor position in the document.
+      // Supports both legacy (4-byte integer) and new (RelativePosition) formats.
+      // For RelativePosition anchors without a Y.Doc to resolve against,
+      // falls back to creation time ordering.
       threadsWithDetails.sort((a, b) => {
-        // Decode anchorStart from Uint8Array using DataView for proper byte alignment
-        // Handle invalid anchorStart defensively
-        let posA = 0;
-        let posB = 0;
-        try {
-          if (a.anchorStart.byteLength >= 4) {
-            const view = new DataView(
-              a.anchorStart.buffer,
-              a.anchorStart.byteOffset,
-              a.anchorStart.byteLength
-            );
-            posA = view.getUint32(0, true); // true = little-endian
-          }
-        } catch {
-          // Fall back to 0 if decoding fails
-        }
-        try {
-          if (b.anchorStart.byteLength >= 4) {
-            const view = new DataView(
-              b.anchorStart.buffer,
-              b.anchorStart.byteOffset,
-              b.anchorStart.byteLength
-            );
-            posB = view.getUint32(0, true); // true = little-endian
-          }
-        } catch {
-          // Fall back to 0 if decoding fails
-        }
-        return posA - posB;
+        const posA = decodeAnchorPosition(a.anchorStart);
+        const posB = decodeAnchorPosition(b.anchorStart);
+
+        // If both positions resolved, sort by position
+        if (posA !== null && posB !== null) return posA - posB;
+        // If neither resolved, sort by creation time
+        if (posA === null && posB === null) return a.created - b.created;
+        // Resolved positions come first
+        return posA !== null ? -1 : 1;
       });
 
       setThreads(threadsWithDetails);

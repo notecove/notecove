@@ -7,6 +7,10 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import type { Editor } from '@tiptap/react';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- comment anchors need Yjs types
+import * as Y from 'yjs';
+import { absolutePositionToRelativePosition, ySyncPluginKey } from 'y-prosemirror';
+import { encodeRelativeAnchor, encodeLegacyAnchor } from '../../utils/comment-anchors';
 
 /**
  * User profile for comment authorship
@@ -101,10 +105,26 @@ export function useEditorComments(
     console.log('[useEditorComments] Adding comment for selection:', { from, to, text });
 
     try {
-      // Encode positions as simple Uint8Array for now
-      // Future enhancement: Use Yjs RelativePosition for anchors that survive text edits
-      const anchorStart = new Uint8Array(new Uint32Array([from]).buffer);
-      const anchorEnd = new Uint8Array(new Uint32Array([to]).buffer);
+      // Encode positions as Yjs RelativePosition so anchors survive text edits.
+      // Falls back to legacy integer encoding if the sync plugin state isn't available.
+      let anchorStart: Uint8Array;
+      let anchorEnd: Uint8Array;
+
+      const syncState = ySyncPluginKey.getState(editor.state);
+      const binding = syncState?.binding;
+      if (binding) {
+        const yXmlFragment = binding.type as Y.XmlFragment;
+        const mapping = binding.mapping;
+        const relStart = absolutePositionToRelativePosition(from, yXmlFragment, mapping);
+        const relEnd = absolutePositionToRelativePosition(to, yXmlFragment, mapping);
+        anchorStart = encodeRelativeAnchor(relStart);
+        anchorEnd = encodeRelativeAnchor(relEnd);
+      } else {
+        // Fallback: legacy integer encoding
+        console.warn('[useEditorComments] Y.js sync plugin not available, using legacy anchor');
+        anchorStart = encodeLegacyAnchor(from);
+        anchorEnd = encodeLegacyAnchor(to);
+      }
 
       // Create the comment thread via IPC
       const result = await window.electronAPI.comment.addThread(noteId, {
