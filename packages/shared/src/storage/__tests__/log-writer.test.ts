@@ -309,6 +309,48 @@ describe('LogWriter', () => {
     });
   });
 
+  describe('findAppendableFile (dot-delimited format)', () => {
+    it('should find and append to existing dot-delimited file after restart', async () => {
+      const fs = createMockFs();
+
+      // First writer creates a dot-delimited file
+      const writer1 = new LogWriter('/logs', 'profile-abc', 'inst-abc', fs);
+      await writer1.appendRecord(1000, 1, new Uint8Array([0x01]));
+      const firstFile = writer1.getCurrentFile()!;
+      expect(firstFile).toContain('profile-abc.inst-abc.');
+      const offsetAfterFirst = writer1.getCurrentOffset();
+
+      // Simulate restart: create new writer with same profile+instance
+      const writer2 = new LogWriter('/logs', 'profile-abc', 'inst-abc', fs);
+      await writer2.appendRecord(2000, 2, new Uint8Array([0x02]));
+
+      // Should have appended to the SAME file, not created a new one
+      expect(writer2.getCurrentFile()).toBe(firstFile);
+      expect(writer2.getCurrentOffset()).toBeGreaterThan(offsetAfterFirst);
+
+      // Verify both records are in the same file
+      const data = fs.files.get(firstFile)!;
+      const parsed = parseLogFile(data);
+      expect(parsed.records.length).toBe(2);
+      expect(parsed.records[0]!.sequence).toBe(1);
+      expect(parsed.records[1]!.sequence).toBe(2);
+    });
+
+    it('should not create duplicate files on restart', async () => {
+      const fs = createMockFs();
+
+      const writer1 = new LogWriter('/logs', 'my-profile', 'my-instance', fs);
+      await writer1.appendRecord(1000, 1, new Uint8Array([0x01]));
+
+      const writer2 = new LogWriter('/logs', 'my-profile', 'my-instance', fs);
+      await writer2.appendRecord(2000, 2, new Uint8Array([0x02]));
+
+      // Should only have one log file
+      const logFiles = [...fs.files.keys()].filter((f) => f.endsWith('.crdtlog'));
+      expect(logFiles.length).toBe(1);
+    });
+  });
+
   describe('getCurrentFile and getCurrentOffset', () => {
     it('should return null before any writes', () => {
       const fs = createMockFs();

@@ -27,7 +27,10 @@ interface FolderInfo {
 function readAllLogRecords(logDir: string): { data: Uint8Array; sequence: number; file: string }[] {
   if (!fs.existsSync(logDir)) return [];
 
-  const files = fs.readdirSync(logDir).filter((f) => f.endsWith('.crdtlog')).sort();
+  const files = fs
+    .readdirSync(logDir)
+    .filter((f) => f.endsWith('.crdtlog'))
+    .sort();
   const records: { data: Uint8Array; sequence: number; file: string }[] = [];
 
   for (const file of files) {
@@ -62,7 +65,9 @@ function loadFolderTree(sdPath: string): FolderInfo[] {
   const records = readAllLogRecords(logsDir);
 
   console.log(`\n=== Folder CRDT Analysis ===`);
-  console.log(`Log files: ${fs.existsSync(logsDir) ? fs.readdirSync(logsDir).filter((f) => f.endsWith('.crdtlog')).length : 0}`);
+  console.log(
+    `Log files: ${fs.existsSync(logsDir) ? fs.readdirSync(logsDir).filter((f) => f.endsWith('.crdtlog')).length : 0}`
+  );
   console.log(`Total records across all logs: ${records.length}`);
 
   const doc = new Y.Doc();
@@ -70,7 +75,9 @@ function loadFolderTree(sdPath: string): FolderInfo[] {
     try {
       Y.applyUpdate(doc, record.data);
     } catch (e) {
-      console.warn(`  Warning: Failed to apply update from ${record.file} seq ${record.sequence}: ${e}`);
+      console.warn(
+        `  Warning: Failed to apply update from ${record.file} seq ${record.sequence}: ${e}`
+      );
     }
   }
 
@@ -140,12 +147,17 @@ function getDeletedIds(sdPath: string): Set<string> {
   return deletedIds;
 }
 
-function checkNoteContent(sdPath: string, noteId: string): { hasLogs: boolean; hasSnapshots: boolean; logRecordCount: number } {
+function checkNoteContent(
+  sdPath: string,
+  noteId: string
+): { hasLogs: boolean; hasSnapshots: boolean; logRecordCount: number } {
   const notePath = getShardedNotePath(sdPath, noteId);
   const logsDir = path.join(notePath, 'logs');
   const snapshotsDir = path.join(notePath, 'snapshots');
 
-  const hasLogs = fs.existsSync(logsDir) && fs.readdirSync(logsDir).filter((f) => f.endsWith('.crdtlog')).length > 0;
+  const hasLogs =
+    fs.existsSync(logsDir) &&
+    fs.readdirSync(logsDir).filter((f) => f.endsWith('.crdtlog')).length > 0;
   const hasSnapshots = fs.existsSync(snapshotsDir) && fs.readdirSync(snapshotsDir).length > 0;
 
   let logRecordCount = 0;
@@ -163,7 +175,10 @@ function getShardedNotePath(sdPath: string, noteId: string): string {
   return path.join(sdPath, 'notes', first, second, noteId);
 }
 
-function loadNoteDoc(sdPath: string, noteId: string): { hasContent: boolean; folderId: string | null; isTask: boolean } | null {
+function loadNoteDoc(
+  sdPath: string,
+  noteId: string
+): { hasContent: boolean; folderId: string | null; isTask: boolean } | null {
   const notePath = getShardedNotePath(sdPath, noteId);
   const logsDir = path.join(notePath, 'logs');
   const snapshotsDir = path.join(notePath, 'snapshots');
@@ -172,7 +187,11 @@ function loadNoteDoc(sdPath: string, noteId: string): { hasContent: boolean; fol
 
   // Try snapshots first
   if (fs.existsSync(snapshotsDir)) {
-    const snapFiles = fs.readdirSync(snapshotsDir).filter((f) => f.endsWith('.snapshot')).sort().reverse();
+    const snapFiles = fs
+      .readdirSync(snapshotsDir)
+      .filter((f) => f.endsWith('.snapshot'))
+      .sort()
+      .reverse();
     // For simplicity, skip compressed snapshots in this diagnostic
   }
 
@@ -230,12 +249,18 @@ console.log(`Orphaned folders (active but parent missing/deleted): ${orphanedFol
 if (activeFolders.length > 0) {
   console.log(`\nActive folder tree:`);
   // Print tree
-  const rootFolders = activeFolders.filter((f) => f.parentId === null).sort((a, b) => a.order - b.order);
+  const rootFolders = activeFolders
+    .filter((f) => f.parentId === null)
+    .sort((a, b) => a.order - b.order);
   function printTree(folder: FolderInfo, indent: number) {
     const prefix = '  '.repeat(indent);
     const orphanMark = orphanedFolders.includes(folder) ? ' [ORPHANED]' : '';
-    console.log(`${prefix}- ${folder.name} (id: ${folder.id.substring(0, 8)}..., order: ${folder.order})${orphanMark}`);
-    const children = activeFolders.filter((f) => f.parentId === folder.id).sort((a, b) => a.order - b.order);
+    console.log(
+      `${prefix}- ${folder.name} (id: ${folder.id.substring(0, 8)}..., order: ${folder.order})${orphanMark}`
+    );
+    const children = activeFolders
+      .filter((f) => f.parentId === folder.id)
+      .sort((a, b) => a.order - b.order);
     for (const child of children) {
       printTree(child, indent + 1);
     }
@@ -247,7 +272,11 @@ if (activeFolders.length > 0) {
   if (orphanedFolders.length > 0) {
     console.log(`\nOrphaned folders (not in tree):`);
     for (const f of orphanedFolders) {
-      const parentInfo = f.parentId ? (folderMap.get(f.parentId) ? `parent "${folderMap.get(f.parentId)!.name}" deleted=${folderMap.get(f.parentId)!.deleted}` : `parent ${f.parentId.substring(0, 8)}... MISSING`) : 'null parent';
+      const parentInfo = f.parentId
+        ? folderMap.get(f.parentId)
+          ? `parent "${folderMap.get(f.parentId)!.name}" deleted=${folderMap.get(f.parentId)!.deleted}`
+          : `parent ${f.parentId.substring(0, 8)}... MISSING`
+        : 'null parent';
       console.log(`  - ${f.name} (${parentInfo})`);
     }
   }
@@ -282,9 +311,15 @@ const folderIdCounts = new Map<string, number>();
 for (const noteId of liveNoteIds) {
   try {
     const info = loadNoteDoc(sdPath, noteId);
-    if (!info) { failedToLoad++; continue; }
+    if (!info) {
+      failedToLoad++;
+      continue;
+    }
     if (!info.hasContent) emptyContentCount++;
-    if (info.isTask) { taskCount++; continue; }
+    if (info.isTask) {
+      taskCount++;
+      continue;
+    }
     if (info.folderId) {
       withFolderCount++;
       folderIdCounts.set(info.folderId, (folderIdCounts.get(info.folderId) || 0) + 1);
@@ -317,7 +352,9 @@ for (const [folderId, count] of folderIdCounts) {
     invalidFolderRefs += count;
     missingFolderIds.add(folderId);
     const status = folder ? 'DELETED' : 'MISSING from CRDT';
-    console.log(`  Folder ${folderId.substring(0, 12)}... is ${status} (${count} notes reference it)`);
+    console.log(
+      `  Folder ${folderId.substring(0, 12)}... is ${status} (${count} notes reference it)`
+    );
   }
 }
 

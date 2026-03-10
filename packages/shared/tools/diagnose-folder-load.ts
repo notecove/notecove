@@ -22,7 +22,9 @@ const fsAdapter: FileSystemAdapter = {
   writeFile: async (filePath: string, data: Uint8Array) => fs.writeFileSync(filePath, data),
   deleteFile: async (filePath: string) => fs.unlinkSync(filePath),
   exists: async (filePath: string) => fs.existsSync(filePath),
-  mkdir: async (dirPath: string) => { fs.mkdirSync(dirPath, { recursive: true }); },
+  mkdir: async (dirPath: string) => {
+    fs.mkdirSync(dirPath, { recursive: true });
+  },
   listFiles: async (dirPath: string) => fs.readdirSync(dirPath),
   stat: async (filePath: string) => {
     const s = fs.statSync(filePath);
@@ -112,7 +114,8 @@ async function main() {
   console.log(`  Folders in Y.Map: ${foldersMap1.size}`);
 
   // Count active vs deleted
-  let active1 = 0, deleted1 = 0;
+  let active1 = 0,
+    deleted1 = 0;
   foldersMap1.forEach((folderMap) => {
     if (folderMap.get('deleted')) deleted1++;
     else active1++;
@@ -145,10 +148,14 @@ async function main() {
   console.log(`  getVisibleFolders(): ${visibleFolders.length}`);
 
   if (visibleFolders.length !== activeFolders.length) {
-    console.log(`\n  WARNING: ${activeFolders.length - visibleFolders.length} folders hidden by hasDeletedAncestor check!`);
-    const hiddenFolders = activeFolders.filter(f => !visibleFolders.find(v => v.id === f.id));
+    console.log(
+      `\n  WARNING: ${activeFolders.length - visibleFolders.length} folders hidden by hasDeletedAncestor check!`
+    );
+    const hiddenFolders = activeFolders.filter((f) => !visibleFolders.find((v) => v.id === f.id));
     for (const f of hiddenFolders) {
-      console.log(`    - ${f.name} (id: ${f.id.substring(0, 12)}..., parentId: ${f.parentId?.substring(0, 12)}...)`);
+      console.log(
+        `    - ${f.name} (id: ${f.id.substring(0, 12)}..., parentId: ${f.parentId?.substring(0, 12)}...)`
+      );
     }
   }
 

@@ -22,10 +22,7 @@ import {
   createNote,
   listNotes,
 } from './cross-machine-sync-helpers';
-import {
-  waitForFolderInSidebar,
-  verifyFolderHierarchy,
-} from './utils/ui-verification-helpers';
+import { waitForFolderInSidebar, verifyFolderHierarchy } from './utils/ui-verification-helpers';
 
 test.describe.serial('folder cold start - fresh profile on existing SD', () => {
   test.setTimeout(300000); // 5 minutes

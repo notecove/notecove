@@ -174,14 +174,27 @@ export class LogWriter {
   private async findAppendableFile(): Promise<{ path: string; appendOffset: number } | null> {
     const files = await this.fs.listFiles(this.logDir);
 
-    // Match both old format (instanceId_timestamp.crdtlog) and
-    // new format (profileId_instanceId_timestamp.crdtlog)
+    // Match all filename formats:
+    // - Current dot format: {profileId}.{instanceId}.{timestamp}.crdtlog
+    // - Legacy underscore format: {profileId}_{instanceId}_{timestamp}.crdtlog
+    // - Oldest format: {instanceId}_{timestamp}.crdtlog
     const matchingFiles: { filename: string; timestamp: number }[] = [];
 
     for (const filename of files) {
       if (!filename.endsWith('.crdtlog')) continue;
 
-      // Try new format: {profileId}_{instanceId}_{timestamp}.crdtlog
+      // Try current dot format: {profileId}.{instanceId}.{timestamp}.crdtlog
+      // Uses . as delimiter since profileId/instanceId can contain underscores (base64url)
+      const dotMatch = filename.match(/^(.+)\.([^.]+)\.(\d+)\.crdtlog$/);
+      if (dotMatch) {
+        const [, fileProfileId, fileInstanceId, ts] = dotMatch;
+        if (fileProfileId === this.profileId && fileInstanceId === this.instanceId) {
+          matchingFiles.push({ filename, timestamp: parseInt(ts!, 10) });
+          continue;
+        }
+      }
+
+      // Try legacy underscore format: {profileId}_{instanceId}_{timestamp}.crdtlog
       const newMatch = filename.match(/^(.+)_(.+)_(\d+)\.crdtlog$/);
       if (newMatch) {
         const [, fileProfileId, fileInstanceId, ts] = newMatch;
@@ -191,7 +204,7 @@ export class LogWriter {
         }
       }
 
-      // Try old format: {instanceId}_{timestamp}.crdtlog (for backward compat)
+      // Try oldest format: {instanceId}_{timestamp}.crdtlog (for backward compat)
       const oldMatch = filename.match(/^(.+)_(\d+)\.crdtlog$/);
       if (oldMatch) {
         const [, fileInstanceId, ts] = oldMatch;

@@ -44,11 +44,7 @@ async function deleteSD(window: Page, sdId: string): Promise<void> {
  * Add an existing SD by path via IPC (sd:create handler)
  * This reads the SD_ID file from the path and registers the SD.
  */
-async function addExistingSD(
-  window: Page,
-  name: string,
-  sdPath: string
-): Promise<string> {
+async function addExistingSD(window: Page, name: string, sdPath: string): Promise<string> {
   return window.evaluate(
     async ({ name, sdPath }) => {
       const api = window as unknown as {
@@ -72,9 +68,7 @@ async function listSDs(
     const api = window as unknown as {
       electronAPI: {
         sd: {
-          list: () => Promise<
-            { id: string; name: string; path: string; isActive: boolean }[]
-          >;
+          list: () => Promise<{ id: string; name: string; path: string; isActive: boolean }[]>;
         };
       };
     };
@@ -85,15 +79,23 @@ async function listSDs(
 /**
  * List ALL folders across all SDs via IPC (same as folder:listAll)
  */
-async function listAllFolders(
-  window: Page
-): Promise<{ sdId: string; sdName: string; folders: { id: string; name: string; parentId: string | null }[] }[]> {
+async function listAllFolders(window: Page): Promise<
+  {
+    sdId: string;
+    sdName: string;
+    folders: { id: string; name: string; parentId: string | null }[];
+  }[]
+> {
   return window.evaluate(async () => {
     const api = window as unknown as {
       electronAPI: {
         folder: {
           listAll: () => Promise<
-            { sdId: string; sdName: string; folders: { id: string; name: string; parentId: string | null }[] }[]
+            {
+              sdId: string;
+              sdName: string;
+              folders: { id: string; name: string; parentId: string | null }[];
+            }[]
           >;
         };
       };
@@ -202,7 +204,10 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
 
       // Verify SD is gone from list
       const sdsAfterDelete = await listSDs(window);
-      console.log('[Remove/Re-add] SDs after delete:', sdsAfterDelete.map((s) => s.id));
+      console.log(
+        '[Remove/Re-add] SDs after delete:',
+        sdsAfterDelete.map((s) => s.id)
+      );
       expect(sdsAfterDelete.find((s) => s.id === sdId)).toBeUndefined();
 
       // ===== Phase 3: Re-add the same SD =====
@@ -274,9 +279,7 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
         try {
           await Promise.race([
             app.close(),
-            new Promise((_, reject) =>
-              setTimeout(() => reject(new Error('timeout')), 10000)
-            ),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000)),
           ]);
         } catch {
           /* ignore close errors */
@@ -331,7 +334,10 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
 
       // ===== Phase 3: Verify =====
       const foldersAfter = await listFolders(window, readdedId);
-      console.log('[Remove/Re-add Notes] Folders after re-add:', foldersAfter.map((f) => f.name));
+      console.log(
+        '[Remove/Re-add Notes] Folders after re-add:',
+        foldersAfter.map((f) => f.name)
+      );
       expect(foldersAfter.length).toBeGreaterThanOrEqual(1);
 
       const notesAfter = await listNotes(window, readdedId);
@@ -345,9 +351,7 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
         try {
           await Promise.race([
             app.close(),
-            new Promise((_, reject) =>
-              setTimeout(() => reject(new Error('timeout')), 10000)
-            ),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000)),
           ]);
         } catch {
           /* ignore */

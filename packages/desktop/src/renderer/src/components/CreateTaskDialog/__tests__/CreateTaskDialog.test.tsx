@@ -30,6 +30,9 @@ const mockElectronAPI = {
     onTypeRemoved: jest.fn().mockReturnValue(noop),
     onTypesReordered: jest.fn().mockReturnValue(noop),
   },
+  sd: {
+    onUpdated: jest.fn().mockReturnValue(noop),
+  },
 };
 
 beforeEach(() => {

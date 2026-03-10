@@ -122,8 +122,10 @@ export class ProjectsManager {
     update: Uint8Array,
     origin: unknown
   ): Promise<void> {
-    // Don't persist updates that originated from loading (would create duplicate files)
-    if (origin === 'load') {
+    // Don't persist updates that originated from loading or reloading
+    // (would create duplicate files; 'reload' full-state snapshots are especially
+    // dangerous as they can overwrite projects from other instances)
+    if (origin === 'load' || origin === 'reload') {
       return;
     }
 

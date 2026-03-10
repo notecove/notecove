@@ -12,7 +12,9 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 
 async function main() {
-  const sdPath = process.argv[2] ?? '/Users/drew/Library/Mobile Documents/com~apple~CloudDocs/notecove-prod-0.3.x';
+  const sdPath =
+    process.argv[2] ??
+    '/Users/drew/Library/Mobile Documents/com~apple~CloudDocs/notecove-prod-0.3.x';
   const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
   const userDataDir = await mkdtemp(join(tmpdir(), 'notecove-prod-cold-test-'));
 
@@ -34,9 +36,16 @@ async function main() {
   app.on('console', (msg) => {
     const text = msg.text();
     // Log interesting lines
-    if (text.includes('[Init]') || text.includes('[Storage]') || text.includes('discoverNewItems') ||
-        text.includes('folder') || text.includes('Folder') || text.includes('ERROR') ||
-        text.includes('Failed') || text.includes('error')) {
+    if (
+      text.includes('[Init]') ||
+      text.includes('[Storage]') ||
+      text.includes('discoverNewItems') ||
+      text.includes('folder') ||
+      text.includes('Folder') ||
+      text.includes('ERROR') ||
+      text.includes('Failed') ||
+      text.includes('error')
+    ) {
       console.log('[App]:', text);
     }
   });
@@ -70,8 +79,18 @@ async function main() {
         console.log(`  - ${f.name} (parent: ${f.parentId ?? 'root'})`);
       }
     } else {
-      console.log(`  First 5: ${sdFolders.folders.slice(0, 5).map((f: any) => f.name).join(', ')}`);
-      console.log(`  Last 5: ${sdFolders.folders.slice(-5).map((f: any) => f.name).join(', ')}`);
+      console.log(
+        `  First 5: ${sdFolders.folders
+          .slice(0, 5)
+          .map((f: any) => f.name)
+          .join(', ')}`
+      );
+      console.log(
+        `  Last 5: ${sdFolders.folders
+          .slice(-5)
+          .map((f: any) => f.name)
+          .join(', ')}`
+      );
     }
   }
 
@@ -95,7 +114,9 @@ async function main() {
       app.close(),
       new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000)),
     ]);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 main().catch(console.error);

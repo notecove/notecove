@@ -12,7 +12,10 @@ const fsAdapter: FileSystemAdapter = {
   exists: async (p: string) => fs.existsSync(p),
   mkdir: async () => {},
   listFiles: async (p: string) => fs.readdirSync(p),
-  stat: async (p: string) => { const s = fs.statSync(p); return { size: s.size, mtime: s.mtime.getTime() }; },
+  stat: async (p: string) => {
+    const s = fs.statSync(p);
+    return { size: s.size, mtime: s.mtime.getTime() };
+  },
   joinPath: (...parts: string[]) => path.join(...parts),
   rename: async () => {},
 };
