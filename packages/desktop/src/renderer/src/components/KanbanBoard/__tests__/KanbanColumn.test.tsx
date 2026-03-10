@@ -50,6 +50,7 @@ const createMockTask = (overrides: Partial<KanbanTask> = {}): KanbanTask => ({
   modified: Date.now(),
   isTerminal: false,
   pinned: false,
+  hasDescription: false,
   ...overrides,
 });
 

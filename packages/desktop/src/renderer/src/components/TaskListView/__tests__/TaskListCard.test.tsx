@@ -47,7 +47,7 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   deleted: false,
   pinned: false,
   parentTaskId: null,
-  description: null,
+  contentPreview: '',
   typeId: null,
   position: 'a0',
   listPosition: null,
@@ -285,5 +285,29 @@ describe('TaskListCard', () => {
 
     // Should not show priority or type chips
     expect(screen.queryByText(/P[0-9]/)).not.toBeInTheDocument();
+  });
+
+  describe('description indicator', () => {
+    it('renders asterisk when task has non-empty contentPreview', () => {
+      const task = createMockTask({ contentPreview: 'Some description text' });
+      render(<TaskListCard {...defaultProps} task={task} />);
+
+      expect(screen.getByLabelText('Has description')).toBeInTheDocument();
+      expect(screen.getByLabelText('Has description')).toHaveTextContent('*');
+    });
+
+    it('does not render asterisk when task has empty contentPreview', () => {
+      const task = createMockTask({ contentPreview: '' });
+      render(<TaskListCard {...defaultProps} task={task} />);
+
+      expect(screen.queryByLabelText('Has description')).not.toBeInTheDocument();
+    });
+
+    it('does not render asterisk when contentPreview is only whitespace', () => {
+      const task = createMockTask({ contentPreview: '   ' });
+      render(<TaskListCard {...defaultProps} task={task} />);
+
+      expect(screen.queryByLabelText('Has description')).not.toBeInTheDocument();
+    });
   });
 });

@@ -204,9 +204,9 @@ async function importTask(
     return false;
   }
 
-  // Tasks can have empty content — title is in metadata
+  // Tasks can have empty content — title is in metadata (not in content fragment)
   const content = doc.getXmlFragment('content');
-  const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
+  const { contentText, contentPreview } = extractTextAndSnippet(content, 200, false);
 
   const taskTitle = crdtMetadata.title ?? 'Untitled Task';
 

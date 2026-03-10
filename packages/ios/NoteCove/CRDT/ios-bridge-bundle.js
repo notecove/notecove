@@ -10892,7 +10892,17 @@ ${err2.toString()}`);
     });
     return lines.join("\n");
   }
+  var ATTACHMENT_PLACEHOLDERS = {
+    notecoveImage: "[image]",
+    notecovePdf: "[pdf]",
+    notecoveVideo: "[video]",
+    oembedUnfurl: "[embed]"
+  };
   function extractTextFromElement2(element2) {
+    const placeholder = ATTACHMENT_PLACEHOLDERS[element2.nodeName];
+    if (placeholder) {
+      return placeholder;
+    }
     let text2 = "";
     element2.forEach((child) => {
       if (child instanceof YXmlText) {
@@ -10903,9 +10913,9 @@ ${err2.toString()}`);
     });
     return text2;
   }
-  function extractSnippet(text2, maxLength = 200) {
+  function extractSnippet(text2, maxLength = 200, skipTitle = true) {
     const lines = text2.split("\n");
-    const contentLines = lines.slice(1);
+    const contentLines = skipTitle ? lines.slice(1) : lines;
     const nonEmptyLines = contentLines.filter((line) => line.trim().length > 0);
     let content = nonEmptyLines.join("\n");
     const taskLinkRegex = new RegExp(TASK_LINK_PATTERN.source, "gi");
@@ -12067,7 +12077,7 @@ ${err2.toString()}`);
     }
     const title = extractTitleFromFragment(content);
     const fullText = extractTextFromFragment(content);
-    const preview = extractSnippet(fullText, 200);
+    const preview = extractSnippet(fullText, 200, !isTask);
     if (isTask) {
       console.log(`[ios-bridge] Extracted title: "${title}"`);
       console.log(

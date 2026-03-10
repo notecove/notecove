@@ -434,7 +434,7 @@ export function createActivitySyncCallbacks(
             // Extract content for caching
             // Note: tasks can legitimately have empty content (title is stored in metadata, not content)
             const content = doc.getXmlFragment('content');
-            const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
+            const { contentText, contentPreview } = extractTextAndSnippet(content, 200, false);
             // Read title from CRDT metadata (tasks store title separately from content)
             const taskTitle = crdtMetadata?.title ?? 'Untitled Task';
 
@@ -525,7 +525,7 @@ export function createActivitySyncCallbacks(
               const newTitle = crdtMetadata?.title ?? 'Untitled Task';
 
               const content = doc.getXmlFragment('content');
-              const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
+              const { contentText, contentPreview } = extractTextAndSnippet(content, 200, false);
 
               const linkResolver = async (linkNoteId: string) => {
                 const linkedNote = await database.getNote(linkNoteId);

@@ -13,7 +13,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0
@@ -31,7 +32,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE t.project_id = ?
@@ -50,7 +52,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE t.project_id = ? AND t.state_id = ?
@@ -69,7 +72,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE t.note_id = ?
@@ -307,7 +311,8 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE t.project_id = ?
@@ -326,7 +331,8 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE t.project_id = ? AND t.state_id = ?
@@ -345,7 +351,8 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 1
@@ -367,7 +374,8 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE t.parent_task_id = ? AND n.deleted = 0
@@ -436,7 +444,8 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0 AND n.folder_id = ?
@@ -454,7 +463,8 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0 AND n.sd_id = ?
@@ -472,7 +482,8 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0 AND n.folder_id = ?
@@ -490,7 +501,8 @@ extension DatabaseManager {
                        t.parent_task_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
-                       t.created, t.modified
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
                 WHERE n.deleted = 0 AND n.sd_id = ?

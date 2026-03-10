@@ -140,6 +140,105 @@ describe('extractTextFromFragment', () => {
     expect(text).toBe('First line\nSecond line');
   });
 
+  it('should emit placeholder for notecoveImage atom nodes', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    const h1 = new Y.XmlElement('heading');
+    h1.insert(0, [new Y.XmlText('Title')]);
+
+    const img = new Y.XmlElement('notecoveImage');
+    img.setAttribute('imageId', 'abc123');
+
+    fragment.insert(0, [h1, img]);
+
+    const text = extractTextFromFragment(fragment);
+    expect(text).toBe('Title\n[image]');
+  });
+
+  it('should emit placeholder for notecovePdf atom nodes', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    const h1 = new Y.XmlElement('heading');
+    h1.insert(0, [new Y.XmlText('Title')]);
+
+    const pdf = new Y.XmlElement('notecovePdf');
+    pdf.setAttribute('attachmentId', 'pdf123');
+
+    fragment.insert(0, [h1, pdf]);
+
+    const text = extractTextFromFragment(fragment);
+    expect(text).toBe('Title\n[pdf]');
+  });
+
+  it('should emit placeholder for notecoveVideo atom nodes', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    const h1 = new Y.XmlElement('heading');
+    h1.insert(0, [new Y.XmlText('Title')]);
+
+    const video = new Y.XmlElement('notecoveVideo');
+    video.setAttribute('attachmentId', 'vid123');
+
+    fragment.insert(0, [h1, video]);
+
+    const text = extractTextFromFragment(fragment);
+    expect(text).toBe('Title\n[video]');
+  });
+
+  it('should emit placeholder for oembedUnfurl atom nodes', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    const h1 = new Y.XmlElement('heading');
+    h1.insert(0, [new Y.XmlText('Title')]);
+
+    const embed = new Y.XmlElement('oembedUnfurl');
+    embed.setAttribute('url', 'https://example.com');
+
+    fragment.insert(0, [h1, embed]);
+
+    const text = extractTextFromFragment(fragment);
+    expect(text).toBe('Title\n[embed]');
+  });
+
+  it('should produce non-empty contentPreview for attachment-only body', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    const h1 = new Y.XmlElement('heading');
+    h1.insert(0, [new Y.XmlText('Task Title')]);
+
+    const img = new Y.XmlElement('notecoveImage');
+    img.setAttribute('imageId', 'img456');
+
+    fragment.insert(0, [h1, img]);
+
+    const { contentPreview } = extractTextAndSnippet(fragment, 200);
+    expect(contentPreview).toBe('[image]');
+    expect(contentPreview.trim()).not.toBe('');
+  });
+
+  it('should handle mixed text and attachment nodes', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    const p1 = new Y.XmlElement('paragraph');
+    p1.insert(0, [new Y.XmlText('Some text')]);
+
+    const img = new Y.XmlElement('notecoveImage');
+
+    const p2 = new Y.XmlElement('paragraph');
+    p2.insert(0, [new Y.XmlText('More text')]);
+
+    fragment.insert(0, [p1, img, p2]);
+
+    const text = extractTextFromFragment(fragment);
+    expect(text).toBe('Some text\n[image]\nMore text');
+  });
+
   it('should handle mixed XmlElement and XmlText nodes', () => {
     const doc = new Y.Doc();
     const fragment = doc.getXmlFragment('test');
@@ -217,6 +316,24 @@ describe('extractSnippet', () => {
     const snippet = extractSnippet(text, 200);
     expect(snippet).toBe('Task A and Note B');
   });
+
+  it('should not skip first line when skipTitle is false (task content)', () => {
+    const text = '[[550e8400-e29b-41d4-a716-446655440000|Some Note]]';
+    const snippet = extractSnippet(text, 200, false);
+    expect(snippet).toBe('Some Note');
+  });
+
+  it('should return all lines when skipTitle is false', () => {
+    const text = 'First line\nSecond line\nThird line';
+    const snippet = extractSnippet(text, 200, false);
+    expect(snippet).toBe('First line\nSecond line\nThird line');
+  });
+
+  it('should still filter empty lines when skipTitle is false', () => {
+    const text = '\n\nActual content\n\nMore content';
+    const snippet = extractSnippet(text, 200, false);
+    expect(snippet).toBe('Actual content\nMore content');
+  });
 });
 
 describe('extractTextAndSnippet', () => {
@@ -239,6 +356,20 @@ describe('extractTextAndSnippet', () => {
 
     expect(contentText).toBe('Document Title\nFirst paragraph of content.\nSecond paragraph.');
     expect(contentPreview).toBe('First paragraph of content.\nSecond paragraph.');
+  });
+
+  it('should not skip first line for task content (skipTitle=false)', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    // Task content: no title in fragment, just body
+    const p1 = new Y.XmlElement('paragraph');
+    p1.insert(0, [new Y.XmlText('Only body line')]);
+
+    fragment.insert(0, [p1]);
+
+    const { contentPreview } = extractTextAndSnippet(fragment, 200, false);
+    expect(contentPreview).toBe('Only body line');
   });
 
   it('should handle document with empty paragraphs between content', () => {

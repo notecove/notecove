@@ -103,6 +103,19 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
               }}
             >
               <EmojiText text={title} />
+              {(task.contentPreview || '').trim() !== '' && (
+                <Typography
+                  component="span"
+                  aria-label="Has description"
+                  sx={{
+                    color: 'text.secondary',
+                    ml: 0.5,
+                    fontWeight: 400,
+                  }}
+                >
+                  *
+                </Typography>
+              )}
             </Typography>
           </Box>
 

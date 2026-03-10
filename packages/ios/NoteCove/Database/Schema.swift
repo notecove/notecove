@@ -522,6 +522,7 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     var discoveredFromCount: Int  // iOS-specific cached field
     var created: Int64
     var modified: Int64
+    var hasDescription: Bool  // Derived from content_preview being non-empty
 
     static let databaseTableName = "tasks"
 
@@ -543,6 +544,7 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case blockerCount = "blocker_count"
         case discoveredFromCount = "discovered_from_count"
         case created, modified
+        case hasDescription = "has_description"
     }
 
     enum Columns: String, ColumnExpression {
@@ -554,6 +556,7 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case childCount = "child_count", blockerCount = "blocker_count"
         case discoveredFromCount = "discovered_from_count"
         case created, modified
+        case hasDescription = "has_description"
     }
 }
 

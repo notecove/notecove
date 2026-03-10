@@ -49,16 +49,30 @@ export function extractTextFromFragment(fragment: Y.XmlFragment): string {
   return lines.join('\n');
 }
 
+/** Atom node types that should emit placeholder text for content detection. */
+const ATTACHMENT_PLACEHOLDERS: Record<string, string> = {
+  notecoveImage: '[image]',
+  notecovePdf: '[pdf]',
+  notecoveVideo: '[video]',
+  oembedUnfurl: '[embed]',
+};
+
 /**
  * Extract all text from a Yjs XmlElement recursively.
  *
  * Concatenates text from all child nodes without adding separators,
- * preserving the natural flow of inline content.
+ * preserving the natural flow of inline content. Atom nodes (attachments,
+ * embeds) emit placeholder text so content detection treats them as non-empty.
  *
  * @param element - The Y.XmlElement to extract text from
  * @returns Plain text content
  */
 function extractTextFromElement(element: Y.XmlElement): string {
+  const placeholder = ATTACHMENT_PLACEHOLDERS[element.nodeName];
+  if (placeholder) {
+    return placeholder;
+  }
+
   let text = '';
 
   element.forEach((child) => {
@@ -83,11 +97,11 @@ function extractTextFromElement(element: Y.XmlElement): string {
  * @param maxLength - Maximum length of the snippet (default 200)
  * @returns The snippet text
  */
-export function extractSnippet(text: string, maxLength = 200): string {
+export function extractSnippet(text: string, maxLength = 200, skipTitle = true): string {
   const lines = text.split('\n');
 
-  // Skip first line (title)
-  const contentLines = lines.slice(1);
+  // Skip first line (title) for notes; tasks store title in metadata so content has no title line
+  const contentLines = skipTitle ? lines.slice(1) : lines;
 
   // Filter out empty/whitespace-only lines
   const nonEmptyLines = contentLines.filter((line) => line.trim().length > 0);
@@ -117,10 +131,11 @@ export function extractSnippet(text: string, maxLength = 200): string {
  */
 export function extractTextAndSnippet(
   fragment: Y.XmlFragment,
-  snippetMaxLength = 200
+  snippetMaxLength = 200,
+  skipTitle = true
 ): { contentText: string; contentPreview: string } {
   const contentText = extractTextFromFragment(fragment);
-  const contentPreview = extractSnippet(contentText, snippetMaxLength);
+  const contentPreview = extractSnippet(contentText, snippetMaxLength, skipTitle);
 
   return { contentText, contentPreview };
 }

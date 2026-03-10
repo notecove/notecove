@@ -34,6 +34,7 @@ const createMockTask = (overrides: Partial<TaskCardData> = {}): TaskCardData => 
   modified: Date.now() - 3600000, // 1 hour ago
   isTerminal: false,
   pinned: false,
+  hasDescription: false,
   ...overrides,
 });
 
@@ -265,6 +266,23 @@ describe('TaskCard', () => {
       render(<TaskCard task={task} />);
 
       expect(screen.getByText('Work SD / Projects / Q1')).toBeInTheDocument();
+    });
+  });
+
+  describe('description indicator', () => {
+    it('renders asterisk when task has description', () => {
+      const task = createMockTask({ hasDescription: true });
+      render(<TaskCard task={task} />);
+
+      expect(screen.getByLabelText('Has description')).toBeInTheDocument();
+      expect(screen.getByLabelText('Has description')).toHaveTextContent('*');
+    });
+
+    it('does not render asterisk when task has no description', () => {
+      const task = createMockTask({ hasDescription: false });
+      render(<TaskCard task={task} />);
+
+      expect(screen.queryByLabelText('Has description')).not.toBeInTheDocument();
     });
   });
 });

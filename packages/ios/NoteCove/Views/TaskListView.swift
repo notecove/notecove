@@ -481,9 +481,17 @@ struct TaskRowView: View {
                 }
 
                 // Title
-                Text(EmojiRenderer.render(task.title.isEmpty ? "Untitled Task" : task.title))
-                    .font(.body)
-                    .lineLimit(2)
+                HStack(spacing: 2) {
+                    Text(EmojiRenderer.render(task.title.isEmpty ? "Untitled Task" : task.title))
+                        .font(.body)
+                        .lineLimit(2)
+
+                    if task.hasDescription {
+                        Text("*")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
                 // Type and relationships
                 HStack(spacing: 12) {

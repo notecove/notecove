@@ -299,9 +299,10 @@ export function extractNoteMetadata(noteId: string): NoteInfo {
   // Extract title using the helper
   const title = extractTitleFromFragment(content);
 
-  // Extract preview text using shared utilities (strips formatting tags, skips title)
+  // Extract preview text using shared utilities (strips formatting tags, skips title for notes)
+  // Tasks store title in metadata, not in content fragment, so don't skip the first line
   const fullText = extractTextFromFragment(content);
-  const preview = extractSnippet(fullText, 200);
+  const preview = extractSnippet(fullText, 200, !isTask);
 
   if (isTask) {
     console.log(`[ios-bridge] Extracted title: "${title}"`);

@@ -36,6 +36,8 @@ export interface TaskCardData {
   isTerminal: boolean;
   /** Whether the task is pinned */
   pinned: boolean;
+  /** Whether the task has a non-empty description body */
+  hasDescription: boolean;
   /** Folder path for display (e.g., "Projects / Work" or "SD Name / Folder") */
   folderPath?: string | null;
 }
@@ -227,6 +229,19 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         }}
       >
         <EmojiText text={task.title || 'Untitled Task'} />
+        {task.hasDescription && (
+          <Typography
+            component="span"
+            aria-label="Has description"
+            sx={{
+              color: 'text.secondary',
+              ml: 0.5,
+              fontWeight: 400,
+            }}
+          >
+            *
+          </Typography>
+        )}
       </Typography>
 
       {/* Folder path */}

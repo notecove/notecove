@@ -33,6 +33,7 @@ const baseTask = {
   typeName: null,
   hasUncompletedBlockers: false,
   childCount: 0,
+  hasDescription: false,
   folderPath: null as string | null,
 };
 

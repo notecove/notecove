@@ -252,7 +252,7 @@ export class TaskRepository {
 
     // Extract content preview from initial content
     const contentText = input.content ?? '';
-    const contentPreview = contentText ? extractSnippet(contentText, 200) : '';
+    const contentPreview = contentText ? extractSnippet(contentText, 200, false) : '';
 
     // Insert note record (sdId comes from the project)
     await this.adapter.exec(
@@ -1021,7 +1021,7 @@ export class TaskRepository {
         n.modified,
         n.deleted,
         n.pinned,
-        n.content_preview,
+        CASE WHEN n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '' THEN n.content_preview ELSE COALESCE(n.content_text, '') END AS content_preview,
         t.project_id,
         t.state_id,
         t.priority,
@@ -1131,7 +1131,7 @@ export class TaskRepository {
         n.modified,
         n.deleted,
         n.pinned,
-        n.content_preview,
+        CASE WHEN n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '' THEN n.content_preview ELSE COALESCE(n.content_text, '') END AS content_preview,
         t.project_id,
         t.state_id,
         t.priority,
@@ -1831,7 +1831,7 @@ export class TaskRepository {
         n.modified,
         n.deleted,
         n.pinned,
-        n.content_preview,
+        CASE WHEN n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '' THEN n.content_preview ELSE COALESCE(n.content_text, '') END AS content_preview,
         t.project_id,
         t.state_id,
         t.priority,

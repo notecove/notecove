@@ -39,10 +39,18 @@ struct KanbanTaskCard: View {
                     }
 
                     // Title
-                    Text(EmojiRenderer.render(task.title.isEmpty ? "Untitled Task" : task.title))
-                        .font(.subheadline)
-                        .lineLimit(2)
-                        .foregroundStyle(.primary)
+                    HStack(spacing: 2) {
+                        Text(EmojiRenderer.render(task.title.isEmpty ? "Untitled Task" : task.title))
+                            .font(.subheadline)
+                            .lineLimit(2)
+                            .foregroundStyle(.primary)
+
+                        if task.hasDescription {
+                            Text("*")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
 
                     // Bottom row: type + badges
                     HStack(spacing: 8) {

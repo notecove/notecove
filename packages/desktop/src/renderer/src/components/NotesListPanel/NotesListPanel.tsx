@@ -1079,6 +1079,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                         modified: item.modified,
                         isTerminal: item.isTerminal || false,
                         pinned: item.pinned,
+                        hasDescription: (item.contentPreview || '').trim() !== '',
                         folderPath: getNoteFolderPath(item.folderId, item.sdId),
                       }}
                       selected={selectedTaskId === item.id}
@@ -1157,6 +1158,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                             ...entry.item,
                             sdId: entry.item.sdId,
                             folderId: entry.item.folderId,
+                            hasDescription: (entry.item.contentPreview || '').trim() !== '',
                             folderPath: getNoteFolderPath(entry.item.folderId, entry.item.sdId),
                           }}
                           selected={selectedTaskId === entry.item.id}
@@ -1244,6 +1246,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                             ...task,
                             sdId: task.sdId,
                             folderId: task.folderId,
+                            hasDescription: (task.contentPreview || '').trim() !== '',
                             folderPath: getNoteFolderPath(task.folderId, task.sdId),
                           }}
                           selected={selectedTaskId === task.id}

@@ -87,6 +87,9 @@ struct NCTask: Identifiable, Hashable, Equatable {
     var createdAt: Date
     var modifiedAt: Date
 
+    // Whether the task has a non-empty description body
+    var hasDescription: Bool
+
     // Soft delete status (synced from CRDT)
     var deleted: Bool
 
@@ -110,6 +113,7 @@ struct NCTask: Identifiable, Hashable, Equatable {
         discoveredFromCount: Int = 0,
         createdAt: Date,
         modifiedAt: Date,
+        hasDescription: Bool = false,
         deleted: Bool = false
     ) {
         self.id = id
@@ -128,6 +132,7 @@ struct NCTask: Identifiable, Hashable, Equatable {
         self.discoveredFromCount = discoveredFromCount
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
+        self.hasDescription = hasDescription
         self.deleted = deleted
     }
 
@@ -171,6 +176,8 @@ extension NCTask {
 
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(row["created"] as? Int64 ?? 0) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(row["modified"] as? Int64 ?? 0) / 1000)
+        let contentPreview = row["content_preview"] as? String ?? ""
+        self.hasDescription = !contentPreview.trimmingCharacters(in: .whitespaces).isEmpty
         self.deleted = (row["deleted"] as? Int ?? 0) != 0
     }
 }
@@ -209,6 +216,9 @@ extension NCTask {
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(taskInfo.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(taskInfo.modified) / 1000)
 
+        // Description indicator: TaskInfo has preview field
+        self.hasDescription = !taskInfo.preview.trimmingCharacters(in: .whitespaces).isEmpty
+
         // Soft delete status
         self.deleted = taskInfo.deleted
     }
@@ -241,6 +251,7 @@ extension NCTask {
         self.discoveredFromCount = record.discoveredFromCount
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(record.modified) / 1000)
+        self.hasDescription = record.hasDescription
         self.deleted = false  // TaskRecord comes from query that filters deleted=0
     }
 }

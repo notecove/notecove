@@ -91,6 +91,7 @@ function mapTaskToKanbanTask(
     modified: task.modified,
     isTerminal: state?.isTerminal ?? false,
     pinned: task.pinned,
+    hasDescription: (task.contentPreview || '').trim() !== '',
     folderPath,
     // Additional fields for drag
     taskId: task.id,
