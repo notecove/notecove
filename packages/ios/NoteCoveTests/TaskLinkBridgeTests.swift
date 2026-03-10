@@ -48,7 +48,7 @@ final class TaskLinkBridgeTests: XCTestCase {
         let task = NCTask(
             id: id, sdId: sdId, title: title, folderId: nil,
             projectId: projectId, stateId: stateId, typeId: nil, priority: nil,
-            color: nil, parentTaskId: nil, slugShort: slugShort, slugFull: slugFull,
+            parentTaskId: nil, slugShort: slugShort, slugFull: slugFull,
             childCount: 0, blockerCount: 0, discoveredFromCount: 0,
             createdAt: Date(), modifiedAt: Date()
         )

@@ -6,6 +6,7 @@ import {
   isFilterEmpty,
   createEmptyFilter,
   countMatchingCriteria,
+  KANBAN_NO_TYPE_SENTINEL,
   type FilterableTask,
   type KanbanColumnFilter,
 } from '../kanban-filter.js';
@@ -131,10 +132,32 @@ describe('kanban-filter', () => {
         expect(matchesFilter(sampleTask, filter)).toBe(false);
       });
 
-      it('should not match when task has no type', () => {
+      it('should not match when task has no type and sentinel is not in filter', () => {
         const taskNoType: FilterableTask = { ...sampleTask, typeId: null };
         const filter: KanbanColumnFilter = { typeIds: ['type-bug'] };
         expect(matchesFilter(taskNoType, filter)).toBe(false);
+      });
+
+      it('should match untyped task when __no_type__ sentinel is in typeIds', () => {
+        const taskNoType: FilterableTask = { ...sampleTask, typeId: null };
+        const filter: KanbanColumnFilter = { typeIds: [KANBAN_NO_TYPE_SENTINEL] };
+        expect(matchesFilter(taskNoType, filter)).toBe(true);
+      });
+
+      it('should match untyped task when __no_type__ sentinel is mixed with real types', () => {
+        const taskNoType: FilterableTask = { ...sampleTask, typeId: null };
+        const filter: KanbanColumnFilter = { typeIds: ['type-bug', KANBAN_NO_TYPE_SENTINEL] };
+        expect(matchesFilter(taskNoType, filter)).toBe(true);
+      });
+
+      it('should match typed task normally when __no_type__ sentinel is also present', () => {
+        const filter: KanbanColumnFilter = { typeIds: ['type-bug', KANBAN_NO_TYPE_SENTINEL] };
+        expect(matchesFilter(sampleTask, filter)).toBe(true);
+      });
+
+      it('should not match typed task when only __no_type__ sentinel is in filter', () => {
+        const filter: KanbanColumnFilter = { typeIds: [KANBAN_NO_TYPE_SENTINEL] };
+        expect(matchesFilter(sampleTask, filter)).toBe(false);
       });
     });
 

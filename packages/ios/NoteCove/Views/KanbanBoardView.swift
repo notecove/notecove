@@ -55,11 +55,16 @@ struct KanbanBoardView: View {
         }
 
         for task in tasks {
-            // 1. Check explicit position first
+            let isTerminal = project.states.first(where: { $0.id == task.stateId })?.isTerminal ?? false
+
+            // 1. Check explicit position first, but verify it still matches the column's filter
             if let pos = taskPositions[task.id],
-               result[pos.columnId] != nil {
-                result[pos.columnId]!.append(task)
-                continue
+               let column = board.columns.first(where: { $0.id == pos.columnId }) {
+                let filter = column.filter.flatMap { KanbanFilterMatcher.parseFilter(json: $0) }
+                if KanbanFilterMatcher.countMatchingCriteria(task: task, filter: filter, isTerminal: isTerminal) >= 0 {
+                    result[column.id]!.append(task)
+                    continue
+                }
             }
 
             // 2. Fall back to filter matching

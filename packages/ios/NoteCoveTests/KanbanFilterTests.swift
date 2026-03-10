@@ -20,7 +20,6 @@ final class KanbanFilterTests: XCTestCase {
             stateId: stateId,
             typeId: typeId,
             priority: priority,
-            color: nil,
             parentTaskId: nil,
             slugShort: "TST-1",
             slugFull: "task/TST/1",
@@ -69,9 +68,32 @@ final class KanbanFilterTests: XCTestCase {
         XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
     }
 
-    func testTypeIdFilterDoesNotMatchNilType() {
+    func testTypeIdFilterDoesNotMatchNilTypeWithoutSentinel() {
         let filter = KanbanColumnFilter(typeIds: ["bug"])
         let task = makeTask(typeId: nil)
+
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
+    }
+
+    func testNoTypeSentinelMatchesNilType() {
+        let filter = KanbanColumnFilter(typeIds: [kanbanNoTypeSentinel])
+        let task = makeTask(typeId: nil)
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
+    }
+
+    func testNoTypeSentinelMixedWithRealTypes() {
+        let filter = KanbanColumnFilter(typeIds: ["bug", kanbanNoTypeSentinel])
+        let untypedTask = makeTask(typeId: nil)
+        let bugTask = makeTask(typeId: "bug")
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: untypedTask, filter: filter, isTerminal: false))
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: bugTask, filter: filter, isTerminal: false))
+    }
+
+    func testNoTypeSentinelDoesNotMatchTypedTask() {
+        let filter = KanbanColumnFilter(typeIds: [kanbanNoTypeSentinel])
+        let task = makeTask(typeId: "bug")
 
         XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
     }

@@ -7,6 +7,9 @@
 
 import type { TaskPriority } from '../types/task-types.js';
 
+/** Sentinel value for matching tasks with no type assigned */
+export const KANBAN_NO_TYPE_SENTINEL = '__no_type__';
+
 /**
  * Filter criteria for custom Kanban columns
  */
@@ -112,10 +115,16 @@ export function matchesFilter(
     }
   }
 
-  // Check typeIds (OR logic)
+  // Check typeIds (OR logic) - supports __no_type__ sentinel for tasks with null typeId
   if (parsedFilter.typeIds && parsedFilter.typeIds.length > 0) {
-    if (!task.typeId || !parsedFilter.typeIds.includes(task.typeId)) {
-      return false;
+    if (task.typeId) {
+      if (!parsedFilter.typeIds.includes(task.typeId)) {
+        return false;
+      }
+    } else {
+      if (!parsedFilter.typeIds.includes(KANBAN_NO_TYPE_SENTINEL)) {
+        return false;
+      }
     }
   }
 

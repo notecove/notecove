@@ -190,28 +190,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           );
         }
       } else {
-        // Custom boards: check for explicit position first, then fall back to filter matching
-        const explicitPosition = positionsByTaskId.get(task.id);
-
-        if (explicitPosition && explicitPosition.columnId) {
-          // Task has an explicit position - use it
-          const column = board.columns.find((c) => c.id === explicitPosition.columnId);
-          if (column) {
-            const kanbanTask = mapTaskToKanbanTask(
-              task,
-              states,
-              projectSlugPrefix,
-              projectId,
-              allFolders,
-              getSdName,
-              activeSdId
-            );
-            result[column.id]?.push(kanbanTask);
-            continue; // Skip filter matching
-          }
-        }
-
-        // Fall back to filter matching - task appears in the MOST SPECIFIC matching column
+        // Custom boards: build filterable task for filter checking
         const state = states.find((s) => s.id === task.stateId);
         const filterableTask = {
           stateId: task.stateId,
@@ -225,7 +204,27 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           hasGreatGrandchildren: task.hasGreatGrandchildren,
         };
 
-        // Find the best matching column (most criteria matched)
+        // Check for explicit position first, but verify it still matches the column's filter
+        const explicitPosition = positionsByTaskId.get(task.id);
+
+        if (explicitPosition && explicitPosition.columnId) {
+          const column = board.columns.find((c) => c.id === explicitPosition.columnId);
+          if (column && countMatchingCriteria(filterableTask, column.filter) >= 0) {
+            const kanbanTask = mapTaskToKanbanTask(
+              task,
+              states,
+              projectSlugPrefix,
+              projectId,
+              allFolders,
+              getSdName,
+              activeSdId
+            );
+            result[column.id]?.push(kanbanTask);
+            continue; // Explicit position is valid and matches filter
+          }
+        }
+
+        // Fall back to filter matching - task appears in the MOST SPECIFIC matching column
         let bestColumn: KanbanColumnConfig | null = null;
         let bestScore = -1;
 

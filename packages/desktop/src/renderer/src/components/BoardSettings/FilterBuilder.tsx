@@ -24,7 +24,12 @@ import type {
   StateConfig,
   TypeConfig,
 } from '@notecove/shared';
-import { parseFilter, serializeFilter, isFilterEmpty } from '@notecove/shared';
+import {
+  parseFilter,
+  serializeFilter,
+  isFilterEmpty,
+  KANBAN_NO_TYPE_SENTINEL,
+} from '@notecove/shared';
 
 // Depth labels for display
 const DEPTH_OPTIONS: Array<{ value: TaskDepthFilter; label: string }> = [
@@ -256,6 +261,21 @@ export function FilterBuilder({ filter, onChange, states, types }: FilterBuilder
                   label={<Typography variant="body2">{type.name}</Typography>}
                 />
               ))}
+            <FormControlLabel
+              key={KANBAN_NO_TYPE_SENTINEL}
+              control={
+                <Checkbox
+                  checked={filterState.typeIds?.includes(KANBAN_NO_TYPE_SENTINEL) ?? false}
+                  onChange={() => handleToggleType(KANBAN_NO_TYPE_SENTINEL)}
+                  size="small"
+                />
+              }
+              label={
+                <Typography variant="body2" sx={{ fontStyle: 'italic' }}>
+                  (No type)
+                </Typography>
+              }
+            />
           </FormGroup>
         </FormControl>
       )}

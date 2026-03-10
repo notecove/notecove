@@ -87,7 +87,7 @@ final class ReconciliationTests: XCTestCase {
         let task1 = NCTask(
             id: "task-1", sdId: "sd-1", title: "Active Task",
             folderId: nil, projectId: "proj-1", stateId: "state-1",
-            typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+            typeId: nil, priority: nil, parentTaskId: nil,
             slugShort: "TSK-1", slugFull: "TSK-1:full",
             childCount: 0, blockerCount: 0, discoveredFromCount: 0,
             createdAt: now, modifiedAt: now
@@ -95,7 +95,7 @@ final class ReconciliationTests: XCTestCase {
         let task2 = NCTask(
             id: "task-2", sdId: "sd-1", title: "Another Task",
             folderId: nil, projectId: "proj-1", stateId: "state-1",
-            typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+            typeId: nil, priority: nil, parentTaskId: nil,
             slugShort: "TSK-2", slugFull: "TSK-2:full",
             childCount: 0, blockerCount: 0, discoveredFromCount: 0,
             createdAt: now, modifiedAt: now

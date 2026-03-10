@@ -202,7 +202,6 @@ final class TaskTrackingIntegrationTests: XCTestCase {
             stateId: "state-1",
             typeId: "type-1",
             priority: .p2,
-            color: nil,
             parentTaskId: nil,
             slugShort: "TST-123",
             slugFull: "task/TST/123",
@@ -252,22 +251,22 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         let tasks = [
             NCTask(id: "task-1", sdId: "test-sd", title: "Task 1", folderId: nil,
                  projectId: "proj-a", stateId: "state-1", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "PA-1", slugFull: "task/PA/1",
+                 parentTaskId: nil, slugShort: "PA-1", slugFull: "task/PA/1",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             NCTask(id: "task-2", sdId: "test-sd", title: "Task 2", folderId: nil,
                  projectId: "proj-a", stateId: "state-1", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "PA-2", slugFull: "task/PA/2",
+                 parentTaskId: nil, slugShort: "PA-2", slugFull: "task/PA/2",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             NCTask(id: "task-3", sdId: "test-sd", title: "Task 3", folderId: nil,
                  projectId: "proj-a", stateId: "state-2", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "PA-3", slugFull: "task/PA/3",
+                 parentTaskId: nil, slugShort: "PA-3", slugFull: "task/PA/3",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             NCTask(id: "task-4", sdId: "test-sd", title: "Task 4", folderId: nil,
                  projectId: "proj-b", stateId: "state-1", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "PB-1", slugFull: "task/PB/1",
+                 parentTaskId: nil, slugShort: "PB-1", slugFull: "task/PB/1",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date())
         ]
@@ -303,22 +302,22 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         let tasks = [
             NCTask(id: "task-1", sdId: "test-sd", title: "Task 1", folderId: nil,
                  projectId: "proj-a", stateId: "state-todo", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "PA-1", slugFull: "task/PA/1",
+                 parentTaskId: nil, slugShort: "PA-1", slugFull: "task/PA/1",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             NCTask(id: "task-2", sdId: "test-sd", title: "Task 2", folderId: nil,
                  projectId: "proj-a", stateId: "state-todo", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "PA-2", slugFull: "task/PA/2",
+                 parentTaskId: nil, slugShort: "PA-2", slugFull: "task/PA/2",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             NCTask(id: "task-3", sdId: "test-sd", title: "Task 3", folderId: nil,
                  projectId: "proj-a", stateId: "state-done", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "PA-3", slugFull: "task/PA/3",
+                 parentTaskId: nil, slugShort: "PA-3", slugFull: "task/PA/3",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date()),
             NCTask(id: "task-4", sdId: "test-sd", title: "Task 4", folderId: nil,
                  projectId: "proj-a", stateId: "state-progress", typeId: nil, priority: nil,
-                 color: nil, parentTaskId: nil, slugShort: "PA-4", slugFull: "task/PA/4",
+                 parentTaskId: nil, slugShort: "PA-4", slugFull: "task/PA/4",
                  childCount: 0, blockerCount: 0, discoveredFromCount: 0,
                  createdAt: Date(), modifiedAt: Date())
         ]
@@ -368,7 +367,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         let task = NCTask(
             id: "test-task", sdId: "test-sd", title: "Test Task", folderId: nil,
             projectId: "test-project", stateId: "state-1",
-            typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+            typeId: nil, priority: nil, parentTaskId: nil,
             slugShort: "TST-42", slugFull: "task/TST/42",
             childCount: 0, blockerCount: 0, discoveredFromCount: 0,
             createdAt: Date(), modifiedAt: Date()
@@ -397,7 +396,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         let task = NCTask(
             id: "test-task", sdId: "test-sd", title: "Test Task", folderId: nil,
             projectId: "test-project", stateId: "state-1",
-            typeId: nil, priority: .p1, color: nil, parentTaskId: nil,
+            typeId: nil, priority: .p1, parentTaskId: nil,
             slugShort: "TST-1", slugFull: "task/TST/1",
             childCount: 3, blockerCount: 2, discoveredFromCount: 1,
             createdAt: Date(), modifiedAt: Date()
@@ -428,7 +427,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         let task = NCTask(
             id: "test-task", sdId: "test-sd", title: "Test Task", folderId: nil,
             projectId: "test-project", stateId: "state-1",
-            typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+            typeId: nil, priority: nil, parentTaskId: nil,
             slugShort: "TST-1", slugFull: "task/TST/1",
             childCount: 0, blockerCount: 0, discoveredFromCount: 0,
             createdAt: Date(), modifiedAt: Date()
@@ -542,7 +541,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
             let task = NCTask(
                 id: "task-\(i)", sdId: sdId, title: "Task \(i)", folderId: nil,
                 projectId: projectId, stateId: "state-1",
-                typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+                typeId: nil, priority: nil, parentTaskId: nil,
                 slugShort: "PT-\(i)", slugFull: "PT-\(i)",
                 createdAt: Date(), modifiedAt: Date()
             )
@@ -568,7 +567,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         let task1 = NCTask(
             id: "task-active", sdId: sdId, title: "Active Task", folderId: nil,
             projectId: projectId, stateId: "state-1",
-            typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+            typeId: nil, priority: nil, parentTaskId: nil,
             slugShort: "PT2-1", slugFull: "PT2-1",
             createdAt: Date(), modifiedAt: Date()
         )
@@ -577,7 +576,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         let task2 = NCTask(
             id: "task-deleted", sdId: sdId, title: "Deleted Task", folderId: nil,
             projectId: projectId, stateId: "state-1",
-            typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+            typeId: nil, priority: nil, parentTaskId: nil,
             slugShort: "PT2-2", slugFull: "PT2-2",
             createdAt: Date(), modifiedAt: Date(), deleted: true
         )
@@ -626,7 +625,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         let task = NCTask(
             id: "hd-task-1", sdId: sdId, title: "A Task", folderId: nil,
             projectId: projectId, stateId: "state-1",
-            typeId: nil, priority: nil, color: nil, parentTaskId: nil,
+            typeId: nil, priority: nil, parentTaskId: nil,
             slugShort: "HDT-1", slugFull: "HDT-1",
             createdAt: Date(), modifiedAt: Date()
         )

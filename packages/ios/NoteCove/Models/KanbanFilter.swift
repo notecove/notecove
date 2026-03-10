@@ -16,6 +16,10 @@ struct KanbanColumnFilter {
     var isTerminal: Bool?
 }
 
+/// Sentinel value for matching tasks with no type assigned.
+/// Matches the TypeScript `KANBAN_NO_TYPE_SENTINEL` constant.
+let kanbanNoTypeSentinel = "__no_type__"
+
 /// Pure functions for matching tasks against Kanban column filters.
 enum KanbanFilterMatcher {
 
@@ -34,10 +38,16 @@ enum KanbanFilterMatcher {
             }
         }
 
-        // typeIds: OR within array
+        // typeIds: OR within array - supports __no_type__ sentinel for tasks with nil typeId
         if let typeIds = filter.typeIds, !typeIds.isEmpty {
-            guard let typeId = task.typeId, typeIds.contains(typeId) else {
-                return false
+            if let typeId = task.typeId {
+                if !typeIds.contains(typeId) {
+                    return false
+                }
+            } else {
+                if !typeIds.contains(kanbanNoTypeSentinel) {
+                    return false
+                }
             }
         }
 
