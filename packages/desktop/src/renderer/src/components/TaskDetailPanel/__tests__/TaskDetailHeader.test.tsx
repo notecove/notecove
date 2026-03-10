@@ -127,11 +127,20 @@ describe('TaskDetailHeader', () => {
     expect(screen.getByText(/Modified:/)).toBeInTheDocument();
   });
 
-  it('does not render close button', () => {
+  it('renders dismiss button that calls onDismiss when clicked', () => {
+    const onDismiss = jest.fn();
+    render(<TaskDetailHeader task={mockTask} project={mockProject} onDismiss={onDismiss} />);
+
+    const dismissButton = screen.getByLabelText('Dismiss');
+    expect(dismissButton).toBeInTheDocument();
+    fireEvent.click(dismissButton);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not render dismiss button when onDismiss is not provided', () => {
     render(<TaskDetailHeader task={mockTask} project={mockProject} />);
 
-    // Close button was removed - no longer part of the component
-    expect(screen.queryByLabelText('Close')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Dismiss')).not.toBeInTheDocument();
   });
 
   it('copies slug to clipboard when copy button clicked', async () => {

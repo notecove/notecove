@@ -117,7 +117,7 @@ export function TaskDetailPanel({
         onMoveToProject={() => {
           setMoveDialogOpen(true);
         }}
-        {...(onClose ? { onDelete: onClose } : {})}
+        {...(onClose ? { onDelete: onClose, onDismiss: onClose } : {})}
       />
 
       {moveDialogOpen && (

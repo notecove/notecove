@@ -6,6 +6,8 @@ import React, { useMemo } from 'react';
 import { CssBaseline, ThemeProvider, Box } from '@mui/material';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
+
+import './hmr-cleanup';
 import { createAppTheme } from './theme';
 import './i18n';
 import { ThreePanelLayout } from './components/Layout/ThreePanelLayout';

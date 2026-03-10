@@ -21,6 +21,7 @@ import {
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove';
+import CloseIcon from '@mui/icons-material/Close';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
@@ -34,6 +35,7 @@ interface TaskDetailHeaderProps {
   onDelete?: () => void;
   onTitleUpdate?: (title: string) => void;
   onMoveToProject?: () => void;
+  onDismiss?: () => void;
 }
 
 /**
@@ -56,6 +58,7 @@ export function TaskDetailHeader({
   onDelete,
   onTitleUpdate,
   onMoveToProject,
+  onDismiss,
 }: TaskDetailHeaderProps) {
   const [showCopied, setShowCopied] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -220,6 +223,15 @@ export function TaskDetailHeader({
               <DeleteIcon fontSize="small" />
             </IconButton>
           </Tooltip>
+
+          {/* Dismiss button */}
+          {onDismiss && (
+            <Tooltip title="Dismiss">
+              <IconButton size="small" onClick={onDismiss} aria-label="Dismiss">
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
         </Box>
       </Box>
 

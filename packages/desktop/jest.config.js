@@ -40,6 +40,8 @@ module.exports = {
     // Mock Vite ?url asset imports (not supported in Jest)
     '^pdfjs-dist/build/pdf\\.worker\\.min\\.mjs\\?url$':
       '<rootDir>/src/__mocks__/pdf-worker-url.ts',
+    // Mock Vite HMR cleanup (uses import.meta.hot which Jest can't parse)
+    '.*/hmr-cleanup$': '<rootDir>/src/__mocks__/empty-module.ts',
   },
   transformIgnorePatterns: [
     '/node_modules/(?!(@minoru/react-dnd-treeview|react-dnd|dnd-core|@react-dnd|uuid))',

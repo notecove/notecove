@@ -180,15 +180,48 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
         onClearSearch={handleClearSearch}
       />
 
-      {/* Two-panel layout: main content + task detail */}
-      <ResizableSplitter
-        key={viewMode} // Re-initialize splitter when view mode changes
-        initialWidth={viewMode === 'kanban' ? kanbanSplitWidth : listSplitWidth}
-        minWidth={200}
-        maxWidth={1000}
-        onWidthChange={handleSplitWidthChange}
-        leftPanel={
-          viewMode === 'kanban' ? (
+      {/* Two-panel layout: main content + task detail (or full-width when no task selected) */}
+      {selectedTaskId ? (
+        <ResizableSplitter
+          key={viewMode} // Re-initialize splitter when view mode changes
+          initialWidth={viewMode === 'kanban' ? kanbanSplitWidth : listSplitWidth}
+          minWidth={200}
+          maxWidth={1000}
+          onWidthChange={handleSplitWidthChange}
+          leftPanel={
+            viewMode === 'kanban' ? (
+              <ProjectKanbanView
+                projectId={projectId}
+                selectedTaskId={selectedTaskId}
+                onTaskSelect={handleTaskSelect}
+                onTaskDoubleClick={handleTaskSelect}
+                hideProjectName={true}
+                searchQuery={searchQuery}
+              />
+            ) : (
+              <TaskListView
+                projectId={projectId}
+                selectedTaskId={selectedTaskId}
+                onTaskSelect={handleTaskSelect}
+                onTaskDoubleClick={handleTaskSelect}
+                searchQuery={searchQuery}
+              />
+            )
+          }
+          rightPanel={
+            <TaskDetailPanel
+              taskId={selectedTaskId}
+              onTaskClick={handleTaskSelect}
+              onNavigateToNote={handleNavigateToNote}
+              onClose={() => handleTaskSelect(null)}
+              showSearchPanel={searchPanelOpen}
+              onSearchPanelClose={() => setSearchPanelOpen(false)}
+            />
+          }
+        />
+      ) : (
+        <Box sx={{ flex: 1, overflow: 'hidden' }}>
+          {viewMode === 'kanban' ? (
             <ProjectKanbanView
               projectId={projectId}
               selectedTaskId={selectedTaskId}
@@ -205,35 +238,9 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
               onTaskDoubleClick={handleTaskSelect}
               searchQuery={searchQuery}
             />
-          )
-        }
-        rightPanel={
-          selectedTaskId ? (
-            <TaskDetailPanel
-              taskId={selectedTaskId}
-              onTaskClick={handleTaskSelect}
-              onNavigateToNote={handleNavigateToNote}
-              onClose={() => handleTaskSelect(null)}
-              showSearchPanel={searchPanelOpen}
-              onSearchPanelClose={() => setSearchPanelOpen(false)}
-            />
-          ) : (
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'text.secondary',
-                p: 3,
-                textAlign: 'center',
-                height: '100%',
-              }}
-            >
-              Select a task to view details
-            </Box>
-          )
-        }
-      />
+          )}
+        </Box>
+      )}
     </Box>
   );
 };
