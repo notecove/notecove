@@ -139,6 +139,9 @@ function initProfileStorage(appDataDir: string): ProfileStorage {
  * Register IPC handlers for the profile picker
  */
 function registerIPCHandlers(options: ProfilePickerOptions): void {
+  // Remove any existing handlers first (safe for re-entry when switching profiles)
+  unregisterIPCHandlers();
+
   const storage = initProfileStorage(options.appDataDir);
 
   // Get list of profiles
@@ -409,7 +412,9 @@ function unregisterIPCHandlers(): void {
   ipcMain.removeHandler('profile-picker:renameProfile');
   ipcMain.removeHandler('profile-picker:getCloudStoragePaths');
   ipcMain.removeHandler('profile-picker:getDefaultStoragePath');
+  ipcMain.removeHandler('profile-picker:getProfilesBasePath');
   ipcMain.removeHandler('profile-picker:selectStoragePath');
+  ipcMain.removeHandler('profile-picker:checkExistingSd');
 }
 
 /**
