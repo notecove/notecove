@@ -8,7 +8,7 @@ import { app, BrowserWindow, ipcMain } from 'electron';
 // This makes global.gc() available, which prevents V8 major GC pauses (5-7s)
 // when creating/destroying many Yjs documents in sequence.
 app.commandLine.appendSwitch('js-flags', '--expose-gc');
-import { join } from 'path';
+import nodePath, { join } from 'path';
 import { BetterSqliteAdapter, SqliteDatabase } from './database';
 import {
   AppendLogManager,
@@ -69,7 +69,11 @@ import { discoverNewNotes, discoverAllSDs } from './note-discovery';
 import { migrateSmartFolderTagNames } from './crdt/smart-folder-tag-migration';
 import { getWindowBackgroundColor } from './window-background-color';
 import { getSelectedProfileMode, setSelectedProfileMode } from './profile-state';
-import { registerProtocolHandlers, setupProtocolHandlers } from './protocol-handlers';
+import {
+  registerProtocolHandlers,
+  setupProtocolHandlers,
+  type PathValidator,
+} from './protocol-handlers';
 import { safeBroadcast } from './safe-broadcast';
 import {
   registerWindowAllClosedHandler,
@@ -434,7 +438,19 @@ function createMenu(): void {
 void app.whenReady().then(async () => {
   try {
     // Set up custom protocol handlers (nc-video://, etc.)
-    setupProtocolHandlers();
+    // Path validator for nc-video:// protocol - validates paths are within registered SDs
+    const isPathWithinSD: PathValidator = async (resolvedPath: string) => {
+      if (!database) return false;
+      try {
+        const sds = await database.getAllStorageDirs();
+        return sds.some(
+          (sd) => resolvedPath === sd.path || resolvedPath.startsWith(sd.path + nodePath.sep)
+        );
+      } catch {
+        return false;
+      }
+    };
+    setupProtocolHandlers(isPathWithinSD);
 
     // Hide dock icon in headless/test mode to prevent visual artifacts during E2E tests
     if (process.env['E2E_HEADLESS'] === '1' || process.env['NODE_ENV'] === 'test') {
@@ -1192,6 +1208,11 @@ void app.whenReady().then(async () => {
       appDataDir: app.getPath('userData'),
       webServerManager,
       createMenu,
+      getAllStorageDirPaths: async () => {
+        if (!database) return [];
+        const sds = await database.getAllStorageDirs();
+        return sds.map((sd) => sd.path);
+      },
     });
 
     // Register IPC handler for opening sync status window

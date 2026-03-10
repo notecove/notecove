@@ -87,6 +87,14 @@ function createMockFs(): FileSystemAdapter & {
       };
     },
 
+    async rename(oldPath: string, newPath: string): Promise<void> {
+      const data = files.get(oldPath);
+      if (data) {
+        files.set(newPath, data);
+        files.delete(oldPath);
+      }
+    },
+
     // Additional method for seek+write (used for status byte update)
     async seekWrite(path: string, offset: number, data: Uint8Array): Promise<void> {
       const existing = files.get(path);
@@ -352,6 +360,41 @@ describe('SnapshotWriter', () => {
       } finally {
         Date.now = originalNow;
       }
+    });
+
+    it('should use atomic temp+rename for compressed snapshots', async () => {
+      const fs = createMockFs();
+      const documentState = new Uint8Array([0x01, 0x02, 0x03]);
+      const renameCalls: Array<{ oldPath: string; newPath: string }> = [];
+
+      const originalRename = fs.rename.bind(fs);
+      fs.rename = async (oldPath: string, newPath: string) => {
+        renameCalls.push({ oldPath, newPath });
+        return originalRename(oldPath, newPath);
+      };
+
+      const mockCompress = async (data: Uint8Array): Promise<Uint8Array> => {
+        const compressed = new Uint8Array(4 + data.length);
+        compressed.set([0x28, 0xb5, 0x2f, 0xfd], 0);
+        compressed.set(data, 4);
+        return compressed;
+      };
+
+      const filePath = await SnapshotWriter.write('/snapshots', 'inst-abc', [], documentState, fs, {
+        profileId: 'profile-123',
+        compress: mockCompress,
+      });
+
+      // Should have used temp+rename pattern
+      expect(renameCalls).toHaveLength(1);
+      expect(renameCalls[0].oldPath).toBe(`${filePath}.tmp`);
+      expect(renameCalls[0].newPath).toBe(filePath);
+
+      // Temp file should not remain
+      expect(fs.files.has(`${filePath}.tmp`)).toBe(false);
+
+      // Final file should exist with compressed content
+      expect(fs.files.has(filePath)).toBe(true);
     });
 
     it('should use old format when profileId is not provided', async () => {

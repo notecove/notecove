@@ -140,8 +140,8 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
         break;
 
       case 'priority':
-        // Sort by priority (highest first: 5 -> 1)
-        sortFn = (a, b) => (b.priority ?? 0) - (a.priority ?? 0);
+        // Sort by priority (highest first: 1 -> 5, null last)
+        sortFn = (a, b) => (a.priority ?? 6) - (b.priority ?? 6);
         break;
 
       case 'state':

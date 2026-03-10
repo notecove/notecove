@@ -351,7 +351,7 @@ describe('KanbanBoard', () => {
         {
           id: MOCK_UUIDS.col1,
           name: 'High Priority',
-          filter: '{"priorities": [4, 5]}',
+          filter: '{"priorities": [1, 2]}',
           color: '#EF4444',
           order: 0,
         },
@@ -376,7 +376,7 @@ describe('KanbanBoard', () => {
       const highPriorityTask = createMockTask({
         id: MOCK_UUIDS.task1,
         title: 'High Priority Task',
-        priority: 5,
+        priority: 1,
       });
       const normalTask = createMockTask({
         id: MOCK_UUIDS.task2,
@@ -419,12 +419,12 @@ describe('KanbanBoard', () => {
     });
 
     it('task appears in first matching column only when scores are equal', () => {
-      // A task with priority 5 AND blockers should appear in High Priority (first by order)
+      // A task with priority 1 (highest) AND blockers should appear in High Priority (first by order)
       // Both columns have score 1, so first column wins
       const dualTask = createMockTask({
         id: MOCK_UUIDS.task1,
         title: 'Priority and Blocked',
-        priority: 5,
+        priority: 1,
         hasUncompletedBlockers: true,
       });
 
@@ -454,7 +454,7 @@ describe('KanbanBoard', () => {
           {
             id: MOCK_UUIDS.col2,
             name: 'High Priority',
-            filter: '{"priorities": [4, 5]}',
+            filter: '{"priorities": [1, 2]}',
             color: '#EF4444',
             order: 1,
           },
@@ -471,7 +471,7 @@ describe('KanbanBoard', () => {
       const highPriorityTask = createMockTask({
         id: MOCK_UUIDS.task1,
         title: 'Important Task',
-        priority: 5,
+        priority: 1,
         hasUncompletedBlockers: false,
       });
       const blockedTask = createMockTask({

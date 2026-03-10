@@ -64,4 +64,8 @@ export class NodeFileSystemAdapter implements FileSystemAdapter {
   basename(filePath: string): string {
     return path.basename(filePath);
   }
+
+  async rename(oldPath: string, newPath: string): Promise<void> {
+    await fs.rename(oldPath, newPath);
+  }
 }

@@ -123,10 +123,10 @@ export interface FileSystemAdapter {
   seekWrite?(path: string, offset: number, data: Uint8Array): Promise<void>;
 
   /**
-   * Rename a file or directory (optional)
-   * Used for profile ID migration.
+   * Rename a file or directory.
+   * Used for atomic writes and profile ID migration.
    */
-  rename?(oldPath: string, newPath: string): Promise<void>;
+  rename(oldPath: string, newPath: string): Promise<void>;
 }
 
 /**

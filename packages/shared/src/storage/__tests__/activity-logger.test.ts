@@ -35,6 +35,13 @@ describe('ActivityLogger', () => {
       exists: jest.fn(),
       joinPath: jest.fn((...parts) => parts.join('/')),
       deleteFile: jest.fn(),
+      rename: jest.fn(async (oldPath: string, newPath: string) => {
+        const data = files.get(oldPath);
+        if (data) {
+          files.set(newPath, data);
+          files.delete(oldPath);
+        }
+      }),
     } as jest.Mocked<FileSystemAdapter>;
 
     logger = new ActivityLogger(mockFs, activityDir);
@@ -655,23 +662,7 @@ describe('ActivityLogger', () => {
       jest.clearAllMocks();
     });
 
-    it('should fall back to direct write when rename is not available', async () => {
-      // No rename on the fs adapter
-      delete (mockFs as Partial<FileSystemAdapter>).rename;
-
-      const lines =
-        Array.from({ length: 15000 }, (_, i) => `note|note-${i}|${i}`).join('\n') + '\n';
-      mockFs.readFile.mockResolvedValue(new TextEncoder().encode(lines));
-
-      await logger.compact();
-
-      // Should write directly to the log path (not via temp+rename)
-      // eslint-disable-next-line @typescript-eslint/unbound-method
-      expect(mockFs.writeFile).toHaveBeenCalledWith(logger.getLogPath(), expect.any(Uint8Array));
-    });
-
     it('should handle error during compaction gracefully', async () => {
-      mockFs.rename = jest.fn();
       mockFs.readFile.mockRejectedValue(new Error('disk full'));
       const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
 

@@ -14,11 +14,11 @@ interface PriorityIndicatorProps {
 }
 
 const PRIORITY_COLORS: Record<TaskPriority, string> = {
-  1: '#9CA3AF', // Gray - lowest
-  2: '#60A5FA', // Blue - low
+  1: '#EF4444', // Red - highest
+  2: '#F97316', // Orange - high
   3: '#FBBF24', // Yellow - medium
-  4: '#F97316', // Orange - high
-  5: '#EF4444', // Red - highest
+  4: '#60A5FA', // Blue - low
+  5: '#9CA3AF', // Gray - lowest
 };
 
 export const PriorityIndicator: React.FC<PriorityIndicatorProps> = ({
@@ -47,7 +47,8 @@ export const PriorityIndicator: React.FC<PriorityIndicatorProps> = ({
             sx={{
               width: `${barWidth}px`,
               height: `${Math.round((level / 5) * barHeight)}px`,
-              backgroundColor: level <= priority ? PRIORITY_COLORS[priority] : 'action.disabled',
+              backgroundColor:
+                level <= 6 - priority ? PRIORITY_COLORS[priority] : 'action.disabled',
               borderRadius: '1px',
               transition: 'background-color 0.2s',
             }}

@@ -31,17 +31,30 @@ export function registerProtocolHandlers(): void {
   ]);
 }
 
+/** Validator function that checks if a path is within a registered SD directory */
+export type PathValidator = (filePath: string) => Promise<boolean> | boolean;
+
 /**
  * Set up protocol handlers after app is ready
  * Called in app.whenReady()
+ * @param isPathAllowed - validator that checks if a file path is within a registered SD directory
  */
-export function setupProtocolHandlers(): void {
+export function setupProtocolHandlers(isPathAllowed?: PathValidator): void {
   // Handle nc-video:// protocol
-  protocol.handle('nc-video', (request) => {
+  protocol.handle('nc-video', async (request) => {
     try {
       // Extract file path from nc-video://path/to/video.mp4
       const url = new URL(request.url);
       const filePath = decodeURIComponent(url.pathname);
+
+      // Security: validate path is within a registered SD directory
+      if (isPathAllowed) {
+        const resolved = path.resolve(filePath);
+        if (!(await Promise.resolve(isPathAllowed(resolved)))) {
+          console.error(`[Protocol] Path validation failed: ${filePath}`);
+          return new Response('Forbidden', { status: 403 });
+        }
+      }
 
       // Security check: ensure file exists and is readable
       if (!fs.existsSync(filePath)) {

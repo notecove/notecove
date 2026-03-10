@@ -1,0 +1,140 @@
+import { ipcMain, shell } from 'electron';
+import { registerBasicIPCHandlers } from '../app-ipc-setup';
+
+// Mock electron modules
+jest.mock('electron', () => ({
+  ipcMain: {
+    handle: jest.fn(),
+  },
+  shell: {
+    openExternal: jest.fn(),
+    openPath: jest.fn(),
+  },
+  clipboard: {
+    writeText: jest.fn(),
+    readText: jest.fn(),
+    write: jest.fn(),
+  },
+}));
+
+jest.mock('../profile-picker', () => ({
+  getProfileStorage: jest.fn().mockReturnValue({
+    loadProfiles: jest.fn().mockResolvedValue({ profiles: [] }),
+  }),
+}));
+
+describe('registerBasicIPCHandlers', () => {
+  const mockDeps = {
+    selectedProfileId: 'test-profile',
+    instanceId: 'test-instance',
+    isPackaged: false,
+    appVersion: '1.0.0',
+    appDataDir: '/tmp/test',
+    webServerManager: null,
+    createMenu: jest.fn(),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('shell:openExternal', () => {
+    it('should allow http:// URLs', async () => {
+      registerBasicIPCHandlers(mockDeps);
+
+      const handlers = (ipcMain.handle as jest.Mock).mock.calls;
+      const openExternalHandler = handlers.find(
+        (call: unknown[]) => call[0] === 'shell:openExternal'
+      );
+      expect(openExternalHandler).toBeDefined();
+
+      const handler = openExternalHandler![1] as (event: unknown, url: string) => Promise<void>;
+      await handler({}, 'http://example.com');
+      expect(shell.openExternal).toHaveBeenCalledWith('http://example.com');
+    });
+
+    it('should allow https:// URLs', async () => {
+      registerBasicIPCHandlers(mockDeps);
+
+      const handlers = (ipcMain.handle as jest.Mock).mock.calls;
+      const openExternalHandler = handlers.find(
+        (call: unknown[]) => call[0] === 'shell:openExternal'
+      );
+      const handler = openExternalHandler![1] as (event: unknown, url: string) => Promise<void>;
+      await handler({}, 'https://example.com');
+      expect(shell.openExternal).toHaveBeenCalledWith('https://example.com');
+    });
+
+    it('should reject file:// URLs', async () => {
+      registerBasicIPCHandlers(mockDeps);
+
+      const handlers = (ipcMain.handle as jest.Mock).mock.calls;
+      const openExternalHandler = handlers.find(
+        (call: unknown[]) => call[0] === 'shell:openExternal'
+      );
+      const handler = openExternalHandler![1] as (event: unknown, url: string) => Promise<void>;
+      await expect(handler({}, 'file:///etc/passwd')).rejects.toThrow();
+      expect(shell.openExternal).not.toHaveBeenCalled();
+    });
+
+    it('should reject javascript: URLs', async () => {
+      registerBasicIPCHandlers(mockDeps);
+
+      const handlers = (ipcMain.handle as jest.Mock).mock.calls;
+      const openExternalHandler = handlers.find(
+        (call: unknown[]) => call[0] === 'shell:openExternal'
+      );
+      const handler = openExternalHandler![1] as (event: unknown, url: string) => Promise<void>;
+      await expect(handler({}, 'javascript:alert(1)')).rejects.toThrow();
+      expect(shell.openExternal).not.toHaveBeenCalled();
+    });
+
+    it('should reject URLs with no scheme', async () => {
+      registerBasicIPCHandlers(mockDeps);
+
+      const handlers = (ipcMain.handle as jest.Mock).mock.calls;
+      const openExternalHandler = handlers.find(
+        (call: unknown[]) => call[0] === 'shell:openExternal'
+      );
+      const handler = openExternalHandler![1] as (event: unknown, url: string) => Promise<void>;
+      await expect(handler({}, 'not-a-url')).rejects.toThrow();
+      expect(shell.openExternal).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('shell:openPath', () => {
+    const depsWithSdPaths = {
+      ...mockDeps,
+      getAllStorageDirPaths: jest.fn().mockReturnValue(['/Users/test/Documents/NoteCove']),
+    };
+
+    function getHandler(channel: string) {
+      const handlers = (ipcMain.handle as jest.Mock).mock.calls;
+      const entry = handlers.find((call: unknown[]) => call[0] === channel);
+      return entry![1] as (event: unknown, path: string) => Promise<string>;
+    }
+
+    it('should allow paths within a registered SD directory', async () => {
+      registerBasicIPCHandlers(depsWithSdPaths);
+      const handler = getHandler('shell:openPath');
+      await handler({}, '/Users/test/Documents/NoteCove/notes/note1.md');
+      expect(shell.openPath).toHaveBeenCalledWith('/Users/test/Documents/NoteCove/notes/note1.md');
+    });
+
+    it('should reject paths outside SD directories', async () => {
+      registerBasicIPCHandlers(depsWithSdPaths);
+      const handler = getHandler('shell:openPath');
+      await expect(handler({}, '/etc/passwd')).rejects.toThrow();
+      expect(shell.openPath).not.toHaveBeenCalled();
+    });
+
+    it('should reject path traversal attempts', async () => {
+      registerBasicIPCHandlers(depsWithSdPaths);
+      const handler = getHandler('shell:openPath');
+      await expect(
+        handler({}, '/Users/test/Documents/NoteCove/../../../etc/passwd')
+      ).rejects.toThrow();
+      expect(shell.openPath).not.toHaveBeenCalled();
+    });
+  });
+});

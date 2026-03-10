@@ -97,8 +97,10 @@ export class SnapshotWriter {
     // Apply compression if provided (for new format)
     if (compress && useNewFormat) {
       const compressedContent = await compress(fileContent);
-      // Write compressed file directly (no status byte update needed)
-      await fs.writeFile(filePath, compressedContent);
+      // Crash-safe: write to temp file, then atomically rename to final path
+      const tempPath = `${filePath}.tmp`;
+      await fs.writeFile(tempPath, compressedContent);
+      await fs.rename(tempPath, filePath);
       return filePath;
     }
 

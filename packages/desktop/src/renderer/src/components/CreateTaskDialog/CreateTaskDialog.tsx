@@ -29,11 +29,11 @@ import { getIconForType } from '../Settings/TypeConfigList';
 
 // Priority labels for display
 const PRIORITY_LABELS: Record<TaskPriority, string> = {
-  1: 'Lowest',
-  2: 'Low',
+  1: 'Highest',
+  2: 'High',
   3: 'Medium',
-  4: 'High',
-  5: 'Highest',
+  4: 'Low',
+  5: 'Lowest',
 };
 
 interface CreateTaskDialogProps {

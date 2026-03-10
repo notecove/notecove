@@ -86,6 +86,10 @@ class NodeFsAdapter implements FileSystemAdapter {
       ctimeMs: stats.ctimeMs,
     };
   }
+
+  async rename(oldPath: string, newPath: string): Promise<void> {
+    await fs.rename(oldPath, newPath);
+  }
 }
 
 /**

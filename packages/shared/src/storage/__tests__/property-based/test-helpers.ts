@@ -221,6 +221,14 @@ export function createMockFs(): MockFs {
     basename(filePath: string): string {
       return filePath.split('/').pop() || '';
     },
+
+    async rename(oldPath: string, newPath: string): Promise<void> {
+      const data = files.get(oldPath);
+      if (data) {
+        files.set(newPath, data);
+        files.delete(oldPath);
+      }
+    },
   };
 }
 

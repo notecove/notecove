@@ -10,7 +10,7 @@ import type { UUID } from '../types.js';
 
 /**
  * Task priority levels (1-5)
- * 1 = Lowest, 5 = Highest
+ * 1 = Highest (most urgent), 5 = Lowest (least urgent)
  */
 export type TaskPriority = 1 | 2 | 3 | 4 | 5;
 

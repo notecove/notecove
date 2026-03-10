@@ -31,11 +31,11 @@ interface TaskDetailMetadataProps {
 }
 
 const PRIORITY_LABELS: Record<1 | 2 | 3 | 4 | 5, string> = {
-  1: 'Lowest',
-  2: 'Low',
+  1: 'Highest',
+  2: 'High',
   3: 'Medium',
-  4: 'High',
-  5: 'Highest',
+  4: 'Low',
+  5: 'Lowest',
 };
 
 export function TaskDetailMetadata({ task, states, types, onUpdate }: TaskDetailMetadataProps) {

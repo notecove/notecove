@@ -20,6 +20,7 @@ const createMockFs = (): jest.Mocked<FileSystemAdapter> => ({
   basename: jest.fn((p: string) => p.split('/').pop() ?? p),
   stat: jest.fn(),
   deleteFile: jest.fn(),
+  rename: jest.fn(),
 });
 
 describe('StorageInspectorService', () => {

@@ -155,9 +155,15 @@ export class FolderTreeDoc {
    */
   hasDeletedAncestor(folderId: UUID, folderMap?: Map<UUID, FolderData>): boolean {
     const map = folderMap ?? new Map(this.getAllFolders().map((f) => [f.id, f]));
+    const visited = new Set<UUID>();
     let currentId: UUID | null = folderId;
 
     while (currentId !== null) {
+      if (visited.has(currentId)) {
+        return true; // Cycle detected — treat as invalid ancestry
+      }
+      visited.add(currentId);
+
       const folder = map.get(currentId);
       if (!folder) {
         return true;

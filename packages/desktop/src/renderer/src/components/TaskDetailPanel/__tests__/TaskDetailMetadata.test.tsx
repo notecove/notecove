@@ -120,7 +120,7 @@ describe('TaskDetailMetadata', () => {
       />
     );
 
-    // Get all priority buttons and find the High one
+    // Get all priority buttons and find the High one (priority 2 = "High")
     const priorityButtons = screen.getAllByRole('button', { name: /Set priority to/i });
     const highButton = priorityButtons.find(
       (btn) =>
@@ -131,7 +131,7 @@ describe('TaskDetailMetadata', () => {
     fireEvent.click(highButton!);
 
     await waitFor(() => {
-      expect(onUpdate).toHaveBeenCalledWith({ priority: 4 });
+      expect(onUpdate).toHaveBeenCalledWith({ priority: 2 });
     });
   });
 

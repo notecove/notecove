@@ -93,11 +93,11 @@ struct DeletedTaskRowView: View {
 
     private func priorityColor(_ priority: TaskPriority) -> Color {
         switch priority {
-        case .p5: return .red
-        case .p4: return .orange
-        case .p3: return .yellow
-        case .p2: return .blue
-        case .p1: return .gray
+        case .p1: return .red
+        case .p2: return .orange
+        case .p3: return .blue
+        case .p4: return .gray
+        case .p5: return .gray.opacity(0.6)
         }
     }
 

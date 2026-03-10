@@ -305,7 +305,7 @@ test.describe.serial('task CRDT metadata persistence', () => {
     await window2.waitForTimeout(8000);
 
     // Set priority in instance 1
-    await updateTask(window1, task.id, { priority: 5 }); // P5 = highest
+    await updateTask(window1, task.id, { priority: 5 }); // P5 = lowest
     console.log('[CRDT Meta Test] Set priority to 5');
 
     // Wait for sync

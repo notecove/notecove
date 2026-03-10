@@ -6,6 +6,7 @@
  */
 
 import { ipcMain, shell, clipboard } from 'electron';
+import * as path from 'path';
 import type { WebServerManager } from './web-server/manager';
 import { getProfileStorage } from './profile-picker';
 
@@ -17,6 +18,8 @@ export interface IPCSetupDependencies {
   appDataDir: string;
   webServerManager: WebServerManager | null;
   createMenu: () => void;
+  /** Returns all registered storage directory paths. Used for path validation. */
+  getAllStorageDirPaths?: () => Promise<string[]> | string[];
 }
 
 /**
@@ -61,12 +64,32 @@ export function registerBasicIPCHandlers(deps: IPCSetupDependencies): void {
 
   // Register shell IPC handler for opening external URLs (for About dialog license link)
   ipcMain.handle('shell:openExternal', async (_event, url: string) => {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      throw new Error(`Invalid URL: ${url}`);
+    }
+    const scheme = parsedUrl.protocol.toLowerCase();
+    if (scheme !== 'http:' && scheme !== 'https:') {
+      throw new Error(`Blocked URL scheme: ${scheme}. Only http: and https: are allowed.`);
+    }
     await shell.openExternal(url);
   });
 
   // Register shell IPC handler for opening local files in default app
-  ipcMain.handle('shell:openPath', async (_event, path: string) => {
-    return await shell.openPath(path);
+  ipcMain.handle('shell:openPath', async (_event, filePath: string) => {
+    if (deps.getAllStorageDirPaths) {
+      const resolved = path.resolve(filePath);
+      const sdPaths = await Promise.resolve(deps.getAllStorageDirPaths());
+      const isWithinSD = sdPaths.some(
+        (sdPath) => resolved === sdPath || resolved.startsWith(sdPath + path.sep)
+      );
+      if (!isWithinSD) {
+        throw new Error(`Access denied: path is not within a registered storage directory.`);
+      }
+    }
+    return await shell.openPath(filePath);
   });
 
   // Register clipboard IPC handlers (for copy functionality and testing)

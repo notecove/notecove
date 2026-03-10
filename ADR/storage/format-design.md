@@ -266,13 +266,21 @@ New snapshots are written with zstd compression (`.snapshot.zst`). The entire fi
 
 #### Write Protocol
 
+**Compressed snapshots (`.snapshot.zst`):**
+
+1. Assemble complete file in memory (header + vector clock + document state) with status = `0x01`
+2. Compress the entire file as a single zstd frame
+3. Write compressed data to temporary file (`{filename}.tmp`)
+4. Atomically rename temp file to final path
+
+**Uncompressed snapshots (`.snapshot`, legacy):**
+
 1. Write header with status = `0x00`
 2. Write vector clock
 3. Write document state
 4. `fsync()` to disk
 5. Seek to offset 5, write status = `0x01`
 6. `fsync()` to disk
-7. If compressed: compress the complete file to `.snapshot.zst`, delete uncompressed
 
 **Readers MUST skip snapshots with status = `0x00`** (incomplete write).
 

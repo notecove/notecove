@@ -1027,6 +1027,37 @@ describe('FolderTreeDoc', () => {
 
       treeDoc.destroy();
     });
+
+    it('should terminate and return true when parent chain has a cycle', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      // Construct a folderMap with a cycle: A→B→A
+      const folderA: FolderData = {
+        id: 'a' as UUID,
+        name: 'A',
+        parentId: 'b' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const folderB: FolderData = {
+        id: 'b' as UUID,
+        name: 'B',
+        parentId: 'a' as UUID,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const folderMap = new Map<UUID, FolderData>([
+        ['a' as UUID, folderA],
+        ['b' as UUID, folderB],
+      ]);
+
+      // Should terminate (not infinite loop) and return true (cycle = invalid ancestry)
+      expect(treeDoc.hasDeletedAncestor('a' as UUID, folderMap)).toBe(true);
+
+      treeDoc.destroy();
+    });
   });
 
   describe('getVisibleFolders', () => {
