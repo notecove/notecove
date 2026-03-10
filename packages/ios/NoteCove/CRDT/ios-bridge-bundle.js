@@ -9674,8 +9674,13 @@ ${err2.toString()}`);
      */
     hasDeletedAncestor(folderId, folderMap) {
       const map2 = folderMap ?? new Map(this.getAllFolders().map((f) => [f.id, f]));
+      const visited = /* @__PURE__ */ new Set();
       let currentId = folderId;
       while (currentId !== null) {
+        if (visited.has(currentId)) {
+          return true;
+        }
+        visited.add(currentId);
         const folder = map2.get(currentId);
         if (!folder) {
           return true;
