@@ -312,10 +312,10 @@ test.describe('Task Multiselect - Shift+Click + Batch Move', () => {
     await page.waitForTimeout(500);
 
     // Context menu should show batch move text
-    const moveOption = page.locator('[role="menuitem"]:has-text("Move 3 tasks to")');
+    const moveOption = page.locator('[role="menuitem"]:has-text("Move 3 tasks to folder")');
     await expect(moveOption).toBeVisible({ timeout: 3000 });
 
-    // Click "Move 3 tasks to..."
+    // Click "Move 3 tasks to folder..."
     await moveOption.click();
     await page.waitForTimeout(500);
 
