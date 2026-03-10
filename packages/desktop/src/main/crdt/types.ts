@@ -128,6 +128,13 @@ export interface CRDTManager {
   reloadFolderTree(sdId: string): Promise<void>;
 
   /**
+   * Remove an SD's folder tree from the in-memory cache.
+   * Called when an SD is deleted so re-adding it reloads from disk.
+   * @param sdId Sync Directory ID
+   */
+  removeFolderTree(sdId: string): void;
+
+  /**
    * Load a projects document for an SD
    * @param sdId Sync Directory ID
    * @returns Promise resolving to the ProjectsDoc instance

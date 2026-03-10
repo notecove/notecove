@@ -1000,6 +1000,11 @@ void app.whenReady().then(async () => {
           storageManager.unregisterSD(sdId);
         }
 
+        // Remove cached folder tree so re-adding this SD reloads from disk
+        if (crdtManager) {
+          crdtManager.removeFolderTree(sdId);
+        }
+
         // Clean up cached profile presence data
         if (database) {
           await database.deleteProfilePresenceCacheBySd(sdId);

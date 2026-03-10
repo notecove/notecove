@@ -151,11 +151,13 @@ export function createSDInitHandler(
       // 6. Scan for existing notes on disk and load them into database
       console.log(`[Init] Step 6: Scanning for existing notes`);
       try {
-        const notesDir = join(sdPath, 'notes');
-        const noteDirectories = await fsAdapter.listFiles(notesDir);
+        // Use SyncDirectoryStructure.listNotes() which properly traverses the
+        // sharded directory structure (notes/{shard1}/{shard2}/{noteId}/)
+        const noteDirectories = await newSdStructure.listNotes();
         let loadedCount = 0;
 
-        // Filter to count only valid note IDs (same logic as loading loop)
+        // Filter out system/junk files — accept any alphanumeric ID format
+        // (UUIDs, CUIDs, base32 IDs, etc.)
         const isValidNoteId = (id: string): boolean => {
           return (
             !id.startsWith('.') &&
@@ -165,8 +167,7 @@ export function createSDInitHandler(
             !id.includes('\r') &&
             id !== 'desktop.ini' &&
             id !== 'Thumbs.db' &&
-            !/\s\(\d+\)$/.test(id) &&
-            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+            !/\s\(\d+\)$/.test(id)
           );
         };
 
@@ -175,7 +176,7 @@ export function createSDInitHandler(
         sendProgress(6, 6, `Loading ${totalNotes} notes and indexing tags...`);
 
         for (const noteId of noteDirectories) {
-          // Skip invalid note IDs and system files
+          // Skip system files
           if (!isValidNoteId(noteId)) {
             console.log(`[Init] Skipping invalid/system file: ${noteId}`);
             continue;

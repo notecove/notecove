@@ -176,6 +176,21 @@ export class FolderTreeManager {
   }
 
   /**
+   * Remove a specific SD's folder tree from the cache.
+   * Called when an SD is deleted so that re-adding the same SD
+   * will reload from disk instead of returning a stale cached doc.
+   */
+  removeFolderTree(sdId: string): void {
+    const folderTree = this.folderTrees.get(sdId);
+    if (folderTree) {
+      folderTree.destroy();
+      this.folderTrees.delete(sdId);
+      this.folderReloadQueues.delete(sdId);
+      console.log(`[FolderTreeManager] Removed folder tree for SD: ${sdId}`);
+    }
+  }
+
+  /**
    * Destroy all folder trees and clean up resources
    */
   destroy(): void {

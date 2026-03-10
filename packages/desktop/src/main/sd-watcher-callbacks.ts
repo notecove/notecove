@@ -684,6 +684,11 @@ export function createActivitySyncCallbacks(
       return crdtManager.checkCRDTLogExists(itemId, sdId, instanceId, expectedSequence, itemType);
     },
     checkItemExists: (itemType: string, itemId: string) => {
+      // Folders and projects are singletons stored under folders/logs and projects/logs
+      // — they don't have sharded item directories, so always return true
+      if (itemType === 'folder' || itemType === 'project' || itemType === 'smart-folder') {
+        return Promise.resolve(true);
+      }
       // Check if the item directory exists on disk using sharded paths
       // If it doesn't exist, the item was permanently deleted and we should skip syncing
       const baseDir = itemType === 'task' ? 'tasks' : 'notes';
