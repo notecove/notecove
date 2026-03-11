@@ -12947,7 +12947,7 @@ ${err2.toString()}`);
       }
       metadataMap.set("modified", Date.now());
     }, "user");
-    assertNoEntryCountViolation(projectsDoc, "updateProject")
+    assertNoEntryCountViolation(projectsDoc, "updateProject");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12976,7 +12976,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation")
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13006,7 +13006,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation")
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13028,7 +13028,7 @@ ${err2.toString()}`);
       metadataMap.set("deleted", true);
       metadataMap.set("modified", Date.now());
     }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation")
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13060,7 +13060,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation")
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13089,7 +13089,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation")
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13126,7 +13126,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation")
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13155,7 +13155,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation")
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13177,7 +13177,7 @@ ${err2.toString()}`);
       metadataMap.set("deleted", false);
       metadataMap.set("modified", Date.now());
     }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation")
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
