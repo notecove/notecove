@@ -57,14 +57,14 @@ describe('TaskListView', () => {
   });
 
   it('renders component without crashing', () => {
-    render(
+    const { container } = render(
       <DndWrapper>
         <TaskListView {...defaultProps} />
       </DndWrapper>
     );
 
-    // Component should render without error
-    expect(true).toBe(true);
+    // Component should render a non-empty DOM tree
+    expect(container.firstChild).toBeTruthy();
   });
 
   describe('Search Query', () => {

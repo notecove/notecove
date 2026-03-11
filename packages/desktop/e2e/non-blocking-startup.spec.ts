@@ -161,12 +161,9 @@ test.describe('Non-Blocking Startup', () => {
 
     console.log(`[Sync Status Test] Window appeared in ${elapsedMs}ms`);
 
-    // Wait for app to be ready
-    await window.waitForSelector('.ProseMirror', { timeout: 15000 });
-
-    // TODO: Once sync:getSyncStatus IPC is implemented, verify we can call it
-    // For now, just verify the app starts correctly
-    expect(true).toBe(true);
+    // Wait for app to be ready and verify the editor rendered
+    const editor = window.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 15000 });
 
     console.log('[Sync Status Test] Test passed!');
   });

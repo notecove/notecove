@@ -357,10 +357,11 @@ describe('ActivitySync', () => {
 
   describe('cleanupOrphanedLogs', () => {
     it('should be a no-op (FileSystemAdapter limitations)', async () => {
-      // This method was removed in the implementation due to FileSystemAdapter limitations
-      // The test documents the intended behavior
-      await sync.cleanupOrphanedLogs();
-      expect(true).toBe(true);
+      // This method is intentionally a no-op due to FileSystemAdapter limitations.
+      // Verify it resolves without calling any filesystem methods.
+      const result = await sync.cleanupOrphanedLogs();
+      expect(result).toBeUndefined();
+      expect(mockFs.listFiles).not.toHaveBeenCalled();
     });
   });
 

@@ -31,14 +31,16 @@ jest.mock('@shared/storage', () => {
           applyUpdate: jest.fn(
             (
               update: Uint8Array,
-              _instanceId: string,
-              _sequence: number,
-              _offset: number,
-              _file: string,
+              instanceId: string,
+              sequence: number,
+              offset: number,
+              file: string,
               origin?: unknown
             ) => {
               // Actually apply the update to the doc with origin
               Y.applyUpdate(doc, update, origin);
+              // Update vector clock to match real DocumentSnapshot behavior
+              vectorClock[instanceId] = { sequence, offset, file };
             }
           ),
           getSnapshot: jest.fn().mockResolvedValue({ state: new Uint8Array(), vectorClock: {} }),
@@ -73,14 +75,16 @@ jest.mock('@shared/storage', () => {
           applyUpdate: jest.fn(
             (
               update: Uint8Array,
-              _instanceId: string,
-              _sequence: number,
-              _offset: number,
-              _file: string,
+              instanceId: string,
+              sequence: number,
+              offset: number,
+              file: string,
               origin?: unknown
             ) => {
               // Actually apply the update to the doc with origin
               Y.applyUpdate(doc, update, origin);
+              // Update vector clock to match real DocumentSnapshot behavior
+              vectorClock[instanceId] = { sequence, offset, file };
             }
           ),
           getSnapshot: jest.fn().mockResolvedValue({ state: new Uint8Array(), vectorClock: {} }),
@@ -1131,9 +1135,8 @@ describe('CRDTManagerImpl - Concurrent applyUpdate Race Condition', () => {
   let mockStorageManager: jest.Mocked<AppendLogManager>;
   let mockDatabase: jest.Mocked<SqliteDatabase>;
 
-  // Import the real DocumentSnapshot to get actual sequence validation
-  const RealStorage: typeof import('@shared/storage') = jest.requireActual('@shared/storage');
-  const { DocumentSnapshot } = RealStorage;
+  // Import the real DocumentSnapshot type for accessing internal state
+  type RealDocumentSnapshot = import('@shared/storage').DocumentSnapshot;
 
   beforeEach(() => {
     jest.useRealTimers(); // Need real timers for async operations
@@ -1150,6 +1153,10 @@ describe('CRDTManagerImpl - Concurrent applyUpdate Race Condition', () => {
       saveNoteSnapshot: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<AppendLogManager>;
 
+    // Mock database with getTaskRepository so loadNote's isTask() check works
+    const mockTaskRepo = {
+      getTask: jest.fn().mockResolvedValue(null),
+    };
     mockDatabase = {
       getNote: jest.fn().mockResolvedValue({
         id: 'test-note',
@@ -1159,6 +1166,7 @@ describe('CRDTManagerImpl - Concurrent applyUpdate Race Condition', () => {
       }),
       getNotes: jest.fn().mockResolvedValue([]),
       upsertNote: jest.fn().mockResolvedValue(undefined),
+      getTaskRepository: jest.fn().mockReturnValue(mockTaskRepo),
     } as unknown as jest.Mocked<SqliteDatabase>;
 
     manager = new CRDTManagerImpl(mockStorageManager, mockDatabase);
@@ -1168,129 +1176,106 @@ describe('CRDTManagerImpl - Concurrent applyUpdate Race Condition', () => {
     manager.destroy();
   });
 
-  // TODO: This test was broken before the recent changes and needs investigation
-  // The test times out waiting for applyUpdate promises to resolve
-  // See task-storage-refactor branch investigation
-  it.skip('should serialize concurrent applyUpdate calls to prevent sequence violations', async () => {
-    // Create a real DocumentSnapshot to get actual sequence validation
-    const realSnapshot = DocumentSnapshot.createEmpty();
-    const sharedDoc = realSnapshot.getDoc();
-
-    // Set up loadNote to return our controlled snapshot
+  it('should serialize concurrent applyUpdate calls to prevent sequence violations', async () => {
+    // Set up loadNote to return an empty doc (loadNoteWithRetry will create a
+    // DocumentSnapshot from this, then destroy the doc — so we use a fresh Y.Doc)
     mockStorageManager.loadNote.mockResolvedValue({
-      doc: sharedDoc,
+      doc: new Y.Doc(),
       vectorClock: {},
     });
 
-    // Manually set up the internal state with our real snapshot
-    // We need to access the manager's internal state, which requires some workaround
     await manager.loadNote('test-note', 'test-sd');
 
-    // Get the loaded state and replace its snapshot with our real one
-    // This is a bit hacky but necessary to test with real sequence validation
+    // Access the manager's internal snapshot (created by loadNoteWithRetry)
     const state = (
-      manager as unknown as { documents: Map<string, { snapshot: typeof realSnapshot }> }
+      manager as unknown as {
+        documents: Map<string, { snapshot: RealDocumentSnapshot }>;
+      }
     ).documents.get('test-note');
-    if (state) {
-      state.snapshot = realSnapshot;
-    }
+    expect(state).toBeDefined();
 
-    // Create three updates with different content
-    const sourceDoc1 = new Y.Doc();
-    sourceDoc1.getText('test').insert(0, 'A');
-    const update1 = Y.encodeStateAsUpdate(sourceDoc1);
+    // Create three incremental updates. Each builds on the previous state
+    // so that when applied in order to an empty doc, they produce valid CRDT state.
+    const sourceDoc = new Y.Doc();
+    sourceDoc.getText('test').insert(0, 'A');
+    const update1 = Y.encodeStateAsUpdate(sourceDoc);
 
-    const sourceDoc2 = new Y.Doc();
-    Y.applyUpdate(sourceDoc2, update1); // Apply previous state first
-    sourceDoc2.getText('test').insert(1, 'B');
-    const update2 = Y.encodeStateAsUpdate(sourceDoc2);
+    sourceDoc.getText('test').insert(1, 'B');
+    const update2Full = Y.encodeStateAsUpdate(sourceDoc);
 
-    const sourceDoc3 = new Y.Doc();
-    Y.applyUpdate(sourceDoc3, update2); // Apply previous state first
-    sourceDoc3.getText('test').insert(2, 'C');
-    const update3 = Y.encodeStateAsUpdate(sourceDoc3);
+    sourceDoc.getText('test').insert(2, 'C');
+    const update3Full = Y.encodeStateAsUpdate(sourceDoc);
 
-    // Set up writeNoteUpdate to return promises we can control
-    // Each call will create a new promise that we can resolve later
+    // We need the full state updates (not incremental diffs) because the manager's
+    // snapshot applies Y.applyUpdate which handles deduplication internally.
+
+    // Set up writeNoteUpdate with controlled promises to observe serialization
     type ResolverType = (value: { sequence: number; offset: number; file: string }) => void;
     const resolvers: ResolverType[] = [];
-    const writeNotifications: Array<() => void> = [];
     let callCount = 0;
 
-    // Set up notification promises BEFORE any operations start
-    let notifyWrite1: () => void;
-    let notifyWrite2: () => void;
-    let notifyWrite3: () => void;
-    const write1Called = new Promise<void>((resolve) => {
-      notifyWrite1 = resolve;
-    });
-    const write2Called = new Promise<void>((resolve) => {
-      notifyWrite2 = resolve;
-    });
-    const write3Called = new Promise<void>((resolve) => {
-      notifyWrite3 = resolve;
-    });
-    writeNotifications.push(notifyWrite1!, notifyWrite2!, notifyWrite3!);
+    // Create notification promises so we can wait for each writeNoteUpdate call
+    const writeCallPromises: Array<Promise<void>> = [];
+    const writeCallResolvers: Array<() => void> = [];
+    for (let i = 0; i < 3; i++) {
+      writeCallPromises.push(
+        new Promise<void>((resolve) => {
+          writeCallResolvers.push(resolve);
+        })
+      );
+    }
 
     mockStorageManager.writeNoteUpdate.mockImplementation(() => {
-      callCount++;
-      const myCallNumber = callCount;
-      return new Promise((resolve) => {
-        resolvers.push((value) => {
-          console.log(`[Test] Resolving write #${myCallNumber} with sequence ${value.sequence}`);
-          resolve(value);
+      const myCallNumber = callCount++;
+      if (myCallNumber < 3) {
+        // Controlled promises for the 3 applyUpdate calls
+        return new Promise((resolve) => {
+          resolvers.push(resolve);
+          writeCallResolvers[myCallNumber]?.();
         });
-        // Notify test that this call has been made
-        if (writeNotifications.length > 0) {
-          const notify = writeNotifications.shift()!;
-          notify();
-        }
-      });
+      }
+      // Auto-resolve any extra calls (e.g., from handleUpdate triggered by metadata changes)
+      return Promise.resolve({ sequence: myCallNumber + 1, offset: 0, file: 'extra.log' });
     });
 
-    // Start three concurrent applyUpdate calls (simulating rapid typing via IPC)
-    const promise1 = manager.applyUpdate('test-note', update1);
-    const promise2 = manager.applyUpdate('test-note', update2);
-    const promise3 = manager.applyUpdate('test-note', update3);
+    // Use skipTimestampUpdate to prevent noteDoc.updateMetadata from triggering
+    // handleUpdate → writeNoteUpdate calls that interleave with our controlled promises.
+    // We're testing operation queue serialization, not timestamp behavior.
+    const promise1 = manager.applyUpdate('test-note', update1, true);
+    const promise2 = manager.applyUpdate('test-note', update2Full, true);
+    const promise3 = manager.applyUpdate('test-note', update3Full, true);
 
-    // With the fix: Operations are serialized, so only #1 has called writeNoteUpdate.
-    // We need to resolve them in the order they reach writeNoteUpdate (which is now sequential).
-    //
-    // This test verifies that the queue correctly serializes the operations.
-    // Before the fix, all three would have started concurrently and we could
-    // resolve them out of order, causing sequence violations.
+    // With the operation queue: calls are serialized, so only #1 reaches
+    // writeNoteUpdate initially. Each subsequent call waits for the previous
+    // one to complete before proceeding.
 
     // Wait for first operation to reach writeNoteUpdate
-    await write1Called;
+    await writeCallPromises[0];
     expect(resolvers.length).toBe(1); // Only first operation has started
-    console.log('[Test] Resolving write #1 with sequence 1');
     resolvers[0]!({ sequence: 1, offset: 0, file: 'test1.log' });
 
-    // Wait for second operation to start and reach writeNoteUpdate
-    await write2Called;
-    expect(resolvers.length).toBe(2); // Second operation has now started
-    console.log('[Test] Resolving write #2 with sequence 2');
+    // Wait for second operation to start (it was queued behind the first)
+    await writeCallPromises[1];
+    expect(resolvers.length).toBe(2);
     resolvers[1]!({ sequence: 2, offset: 100, file: 'test2.log' });
 
-    // Wait for third operation to start and reach writeNoteUpdate
-    await write3Called;
-    expect(resolvers.length).toBe(3); // Third operation has now started
-    console.log('[Test] Resolving write #3 with sequence 3');
+    // Wait for third operation
+    await writeCallPromises[2];
+    expect(resolvers.length).toBe(3);
     resolvers[2]!({ sequence: 3, offset: 200, file: 'test3.log' });
 
-    // All three should complete without errors because the queue ensures
-    // operations are processed in order
+    // All three should complete without sequence violation errors
     await Promise.all([promise1, promise2, promise3]);
 
-    // Verify all updates were applied in the correct order
-    const vectorClock = realSnapshot.getVectorClock();
+    // Verify all updates were applied in correct order via vector clock
+    const vectorClock = state!.snapshot.getVectorClock();
     expect(vectorClock['test-instance']?.sequence).toBe(3);
 
+    // Verify writeNoteUpdate was called 3 times for the applyUpdate operations
+    expect(mockStorageManager.writeNoteUpdate).toHaveBeenCalledTimes(3);
+
     // Clean up
-    sourceDoc1.destroy();
-    sourceDoc2.destroy();
-    sourceDoc3.destroy();
-    realSnapshot.destroy();
+    sourceDoc.destroy();
   }, 10000); // 10 second timeout
 });
 

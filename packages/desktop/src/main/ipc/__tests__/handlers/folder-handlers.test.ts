@@ -1150,15 +1150,24 @@ describe('Folder Handlers', () => {
   });
 
   describe('folder:emitSelected', () => {
-    it('should broadcast folder selection', async () => {
+    it('should broadcast folder selection to all windows', async () => {
       const mockEvent = {} as any;
       const folderId = 'folder-123';
 
+      // Mock BrowserWindow to capture broadcasts
+      const { BrowserWindow } = await import('electron');
+      const mockWindow = {
+        webContents: {
+          send: jest.fn(),
+          isDestroyed: jest.fn().mockReturnValue(false),
+        },
+        isDestroyed: jest.fn().mockReturnValue(false),
+      };
+      (BrowserWindow.getAllWindows as jest.Mock).mockReturnValue([mockWindow]);
+
       await invokeHandler('folder:emitSelected', mockEvent, folderId);
 
-      // handleEmitFolderSelected uses broadcastToAll, which is tested via window mock
-      // We just verify it doesn't throw
-      expect(true).toBe(true);
+      expect(mockWindow.webContents.send).toHaveBeenCalledWith('folder:selected', folderId);
     });
   });
 

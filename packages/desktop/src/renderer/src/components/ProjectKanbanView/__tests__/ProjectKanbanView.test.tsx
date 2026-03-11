@@ -106,13 +106,14 @@ describe('ProjectKanbanView', () => {
   });
 
   it('renders component without crashing', () => {
-    render(
+    const { container } = render(
       <DndWrapper>
         <ProjectKanbanView {...defaultProps} />
       </DndWrapper>
     );
 
-    expect(true).toBe(true);
+    // Component should render a non-empty DOM tree
+    expect(container.firstChild).toBeTruthy();
   });
 
   describe('Defensive rendering', () => {

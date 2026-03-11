@@ -12,37 +12,43 @@ describe('getTipTapEditorStyles', () => {
   const lightTheme = createTheme({ palette: { mode: 'light' } });
   const darkTheme = createTheme({ palette: { mode: 'dark' } });
 
-  // Helper to extract task item styles from the nested structure
-  // Task items are at: ProseMirror > li[data-type="taskItem"] > &[data-checked="X"] > .task-content
+  /**
+   * Walk a nested CSS-in-JS style object by matching key fragments.
+   * Each segment is matched against object keys using `includes()`,
+   * so you can write e.g. 'taskItem' instead of '& li[data-type="taskItem"]'.
+   */
+  function resolveStylePath(
+    styles: Record<string, unknown>,
+    ...segments: string[]
+  ): Record<string, unknown> | undefined {
+    let current: Record<string, unknown> | undefined = styles;
+    for (const segment of segments) {
+      if (!current) return undefined;
+      const key = Object.keys(current).find((k) => k.includes(segment));
+      if (!key) return undefined;
+      current = current[key] as Record<string, unknown> | undefined;
+    }
+    return current;
+  }
+
   function getTaskItemContentStyles(
     styles: Record<string, unknown>,
     checkedState: 'checked' | 'nope'
   ): Record<string, unknown> | undefined {
-    const proseMirrorStyles = styles['& .ProseMirror'] as Record<string, unknown>;
-    const taskItemStyles = proseMirrorStyles['& li[data-type="taskItem"]'] as Record<
-      string,
-      unknown
-    >;
-    const checkedStyles = taskItemStyles[`&[data-checked="${checkedState}"]`] as
-      | Record<string, unknown>
-      | undefined;
-    return checkedStyles?.['& .task-content'] as Record<string, unknown> | undefined;
+    return resolveStylePath(styles, 'ProseMirror', 'taskItem', `"${checkedState}"`, 'task-content');
   }
 
-  // Helper to get checkbox styles
   function getTaskItemCheckboxStyles(
     styles: Record<string, unknown>,
     checkedState: 'checked' | 'nope'
   ): Record<string, unknown> | undefined {
-    const proseMirrorStyles = styles['& .ProseMirror'] as Record<string, unknown>;
-    const taskItemStyles = proseMirrorStyles['& li[data-type="taskItem"]'] as Record<
-      string,
-      unknown
-    >;
-    const checkedStyles = taskItemStyles[`&[data-checked="${checkedState}"]`] as
-      | Record<string, unknown>
-      | undefined;
-    return checkedStyles?.['& .task-checkbox'] as Record<string, unknown> | undefined;
+    return resolveStylePath(
+      styles,
+      'ProseMirror',
+      'taskItem',
+      `"${checkedState}"`,
+      'task-checkbox'
+    );
   }
 
   describe('EDITOR_MAX_WIDTH constant', () => {
@@ -61,37 +67,24 @@ describe('getTipTapEditorStyles', () => {
 
   describe('ProseMirror max-width styles', () => {
     it('applies max-width to ProseMirror element in light theme', () => {
-      const styles = getTipTapEditorStyles(lightTheme);
-
-      // Access the nested ProseMirror styles
-      const proseMirrorStyles = (styles as Record<string, unknown>)['& .ProseMirror'] as Record<
-        string,
-        unknown
-      >;
+      const styles = getTipTapEditorStyles(lightTheme) as Record<string, unknown>;
+      const proseMirrorStyles = resolveStylePath(styles, 'ProseMirror');
 
       expect(proseMirrorStyles).toBeDefined();
-      expect(proseMirrorStyles['maxWidth']).toBe(EDITOR_MAX_WIDTH);
+      expect(proseMirrorStyles!['maxWidth']).toBe(EDITOR_MAX_WIDTH);
     });
 
     it('applies max-width to ProseMirror element in dark theme', () => {
-      const styles = getTipTapEditorStyles(darkTheme);
-
-      const proseMirrorStyles = (styles as Record<string, unknown>)['& .ProseMirror'] as Record<
-        string,
-        unknown
-      >;
+      const styles = getTipTapEditorStyles(darkTheme) as Record<string, unknown>;
+      const proseMirrorStyles = resolveStylePath(styles, 'ProseMirror');
 
       expect(proseMirrorStyles).toBeDefined();
-      expect(proseMirrorStyles['maxWidth']).toBe(EDITOR_MAX_WIDTH);
+      expect(proseMirrorStyles!['maxWidth']).toBe(EDITOR_MAX_WIDTH);
     });
 
     it('centers ProseMirror content with auto margins', () => {
-      const styles = getTipTapEditorStyles(lightTheme);
-
-      const proseMirrorStyles = (styles as Record<string, unknown>)['& .ProseMirror'] as Record<
-        string,
-        unknown
-      >;
+      const styles = getTipTapEditorStyles(lightTheme) as Record<string, unknown>;
+      const proseMirrorStyles = resolveStylePath(styles, 'ProseMirror')!;
 
       expect(proseMirrorStyles['marginLeft']).toBe('auto');
       expect(proseMirrorStyles['marginRight']).toBe('auto');
