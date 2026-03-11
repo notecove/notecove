@@ -65,7 +65,7 @@ export function prosemirrorJsonToYXmlFragment(
     if (json.content) {
       insertNodesIntoParent(fragment, json.content);
     }
-  });
+  }, 'user');
 }
 
 /**

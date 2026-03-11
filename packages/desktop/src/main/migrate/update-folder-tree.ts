@@ -157,7 +157,7 @@ export async function updateFolderTree(
 
         folderTreeDoc.folders.set(newFolderId, folderMap);
       }
-    });
+    }, 'migration');
 
     // Capture the update
     const update = Y.encodeStateAsUpdate(folderTreeDoc.doc);

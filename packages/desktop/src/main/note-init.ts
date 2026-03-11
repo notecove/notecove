@@ -89,7 +89,7 @@ export async function populateWelcomeContent(
       text.insert(0, 'Your notes, beautifully organized and always in sync.');
       paragraph.insert(0, [text]);
       fragment.insert(0, [heading, paragraph]);
-    });
+    }, 'user');
   }
 }
 

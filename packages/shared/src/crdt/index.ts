@@ -56,3 +56,4 @@ export {
   extractSnippet,
   extractTextAndSnippet,
 } from './text-extractor.js';
+export { type UpdateOrigin, UPDATE_ORIGINS } from './update-origin.js';

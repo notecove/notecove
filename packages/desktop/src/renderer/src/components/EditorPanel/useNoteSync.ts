@@ -10,6 +10,7 @@ import type { Editor } from '@tiptap/react';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Editor sync requires local Yjs doc
 import * as Y from 'yjs';
 import { clearNoteTitleCache, prefetchNoteTitles } from './extensions/InterNoteLink';
+import type { UpdateOrigin } from '@shared/crdt';
 
 /**
  * Options for the useNoteSync hook
@@ -32,7 +33,7 @@ export interface UseNoteSyncRefs {
   /** Ref to track the currently loaded note ID */
   loadedNoteIdRef: MutableRefObject<string | null>;
   /** Ref to the Yjs update handler (for temporary disabling during load) */
-  updateHandlerRef: MutableRefObject<((update: Uint8Array, origin: unknown) => void) | null>;
+  updateHandlerRef: MutableRefObject<((update: Uint8Array, origin: UpdateOrigin) => void) | null>;
   /** Set of pending update hashes (to detect own updates bouncing back) */
   pendingUpdatesRef: MutableRefObject<Set<string>>;
   /** Timer ref for sync indicator */
@@ -98,7 +99,7 @@ export function useNoteSync(
       return;
     }
 
-    const updateHandler = (update: Uint8Array, origin: unknown) => {
+    const updateHandler = (update: Uint8Array, origin: UpdateOrigin) => {
       // Log for e2e tests that verify update handler is called
       console.log(
         `[useNoteSync] updateHandler called, origin=${String(origin)}, size=${update.length}`

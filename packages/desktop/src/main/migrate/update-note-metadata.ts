@@ -143,7 +143,7 @@ export async function updateNoteMetadata(
       noteDoc.doc.transact(() => {
         noteDoc.metadata.set('folderId', newFolderId);
         noteDoc.metadata.set('modified', Date.now());
-      });
+      }, 'migration');
 
       // Capture the update
       const update = Y.encodeStateAsUpdate(noteDoc.doc);

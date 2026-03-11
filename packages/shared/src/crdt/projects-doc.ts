@@ -7,6 +7,7 @@
 
 import * as Y from 'yjs';
 import type { UUID } from '../types.js';
+import type { UpdateOrigin } from './update-origin.js';
 import type {
   Project,
   StateConfig,
@@ -119,7 +120,7 @@ export class ProjectsDoc {
 
       // Add project to projects map
       this.projects.set(projectId, projectMap);
-    });
+    }, 'user');
 
     return this.extractProject(projectId)!;
   }
@@ -188,7 +189,7 @@ export class ProjectsDoc {
 
       // Add project to projects map
       this.projects.set(data.id, projectMap);
-    });
+    }, 'user');
   }
 
   /**
@@ -212,7 +213,7 @@ export class ProjectsDoc {
         metadataMap.set('defaultFolderId', updates.defaultFolderId);
       }
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -228,7 +229,7 @@ export class ProjectsDoc {
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('deleted', true);
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -246,7 +247,7 @@ export class ProjectsDoc {
       metadataMap.set('purged', true);
       metadataMap.set('deleted', true);
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -266,7 +267,7 @@ export class ProjectsDoc {
     this.doc.transact(() => {
       metadataMap.set('deleted', false);
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -350,7 +351,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -385,7 +386,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -409,7 +410,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -434,7 +435,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -481,7 +482,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -513,7 +514,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -537,7 +538,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -562,7 +563,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -603,7 +604,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -636,7 +637,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -660,7 +661,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -720,7 +721,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -770,7 +771,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -801,7 +802,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -833,7 +834,7 @@ export class ProjectsDoc {
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   // ============================================================================
@@ -850,7 +851,7 @@ export class ProjectsDoc {
   /**
    * Apply an update from another instance
    */
-  applyUpdate(update: Uint8Array, origin: unknown = 'remote'): void {
+  applyUpdate(update: Uint8Array, origin: UpdateOrigin = 'remote'): void {
     Y.applyUpdate(this.doc, update, origin);
   }
 

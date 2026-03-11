@@ -49,6 +49,8 @@ export {
   extractTextFromFragment,
   extractSnippet,
   extractTextAndSnippet,
+  type UpdateOrigin,
+  UPDATE_ORIGINS,
 } from './crdt/index.js';
 export * from './storage/index.js';
 export * from './database/index.js';

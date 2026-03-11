@@ -475,7 +475,7 @@ export function updateProject(
       metadataMap.set('defaultFolderId', defaultFolderId);
     }
     metadataMap.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -522,7 +522,7 @@ export function addProjectState(
     // Update modified timestamp
     const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
     metadataMap.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -569,7 +569,7 @@ export function addProjectType(
     // Update modified timestamp
     const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
     metadataMap.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -599,7 +599,7 @@ export function deleteProject(sdId: string, projectId: string): string {
   projectsDoc.doc.transact(() => {
     metadataMap.set('deleted', true);
     metadataMap.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -650,7 +650,7 @@ export function updateProjectState(
     // Update modified timestamp
     const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
     metadataMap.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -690,7 +690,7 @@ export function removeProjectState(sdId: string, projectId: string, stateId: str
     // Update modified timestamp
     const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
     metadataMap.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -745,7 +745,7 @@ export function updateProjectType(
     // Update modified timestamp
     const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
     metadataMap.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -785,7 +785,7 @@ export function removeProjectType(sdId: string, projectId: string, typeId: strin
     // Update modified timestamp
     const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
     metadataMap.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -815,7 +815,7 @@ export function restoreProject(sdId: string, projectId: string): string {
   projectsDoc.doc.transact(() => {
     metadataMap.set('deleted', false);
     metadataMap.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);

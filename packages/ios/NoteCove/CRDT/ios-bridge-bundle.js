@@ -8975,7 +8975,7 @@ ${err2.toString()}`);
           const paragraph = new YXmlElement("paragraph");
           this.content.insert(0, [paragraph]);
         }
-      });
+      }, "user");
     }
     /**
      * Get current note metadata
@@ -9141,7 +9141,7 @@ ${err2.toString()}`);
         threadMap.set("replies", new YArray());
         threadMap.set("reactions", new YArray());
         this.comments.set(id2, threadMap);
-      });
+      }, "user");
       return id2;
     }
     /**
@@ -9166,7 +9166,7 @@ ${err2.toString()}`);
           threadMap.set("resolvedAt", updates.resolvedAt);
         }
         threadMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Delete a comment thread.
@@ -9210,7 +9210,7 @@ ${err2.toString()}`);
         replyMap.set("created", reply.created);
         replyMap.set("modified", reply.modified);
         repliesArray.push([replyMap]);
-      });
+      }, "user");
       return id2;
     }
     /**
@@ -9232,7 +9232,7 @@ ${err2.toString()}`);
             break;
           }
         }
-      });
+      }, "user");
     }
     /**
      * Delete a reply.
@@ -9285,7 +9285,7 @@ ${err2.toString()}`);
         reactionMap.set("authorName", reaction.authorName);
         reactionMap.set("created", reaction.created);
         reactionsArray.push([reactionMap]);
-      });
+      }, "user");
       return id2;
     }
     /**
@@ -9496,7 +9496,7 @@ ${err2.toString()}`);
         if (!blockers.includes(blockerId)) {
           blockersArray.push([blockerId]);
         }
-      });
+      }, "user");
     }
     /**
      * Remove a blocker task ID from this task's blockers list.
@@ -9526,7 +9526,7 @@ ${err2.toString()}`);
         if (!discoveredFrom.includes(sourceTaskId)) {
           discoveredFromArray.push([sourceTaskId]);
         }
-      });
+      }, "user");
     }
     /**
      * Remove a discoveredFrom task ID from this task's discoveredFrom list.
@@ -9589,7 +9589,7 @@ ${err2.toString()}`);
         if (updates.deleted !== void 0) {
           folder.set("deleted", updates.deleted);
         }
-      });
+      }, "user");
     }
     /**
      * Get a folder by ID
@@ -9763,7 +9763,7 @@ ${err2.toString()}`);
             folderMap.set("order", index);
           }
         });
-      });
+      }, "user");
     }
     /**
      * Get the current state as an update
@@ -9886,7 +9886,7 @@ ${err2.toString()}`);
         const boardsArray = new YArray();
         projectMap.set("boards", boardsArray);
         this.projects.set(projectId, projectMap);
-      });
+      }, "user");
       return this.extractProject(projectId);
     }
     /**
@@ -9937,7 +9937,7 @@ ${err2.toString()}`);
         }
         projectMap.set("boards", boardsArray);
         this.projects.set(data.id, projectMap);
-      });
+      }, "user");
     }
     /**
      * Update project metadata
@@ -9959,7 +9959,7 @@ ${err2.toString()}`);
           metadataMap.set("defaultFolderId", updates.defaultFolderId);
         }
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Delete a project (soft delete)
@@ -9973,7 +9973,7 @@ ${err2.toString()}`);
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("deleted", true);
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Purge a project — marks it as permanently deleted (irreversible)
@@ -9989,7 +9989,7 @@ ${err2.toString()}`);
         metadataMap.set("purged", true);
         metadataMap.set("deleted", true);
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Restore a deleted project
@@ -10006,7 +10006,7 @@ ${err2.toString()}`);
       this.doc.transact(() => {
         metadataMap.set("deleted", false);
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Extract a single project
@@ -10079,7 +10079,7 @@ ${err2.toString()}`);
         statesArray.push([stateMap]);
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Update an existing state
@@ -10111,7 +10111,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Remove a state from a project
@@ -10132,7 +10132,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Reorder states in a project
@@ -10154,7 +10154,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Extract all states for a project
@@ -10195,7 +10195,7 @@ ${err2.toString()}`);
         typesArray.push([typeMap]);
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Update an existing type
@@ -10224,7 +10224,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Remove a type from a project
@@ -10245,7 +10245,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Reorder types in a project
@@ -10267,7 +10267,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Extract all types for a project
@@ -10302,7 +10302,7 @@ ${err2.toString()}`);
         boardsArray.push([boardMap]);
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Update a Kanban board
@@ -10328,7 +10328,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Remove a Kanban board from a project
@@ -10349,7 +10349,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Extract all boards for a project
@@ -10403,7 +10403,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Update a column in a board
@@ -10445,7 +10445,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Remove a column from a board
@@ -10473,7 +10473,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     /**
      * Reorder columns in a board
@@ -10502,7 +10502,7 @@ ${err2.toString()}`);
         }
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     // ============================================================================
     // SERIALIZATION
@@ -10671,7 +10671,7 @@ ${err2.toString()}`);
         folderMap.set("deleted", false);
         folderMap.set("itemPositions", new YMap());
         this.smartFolders.set(folderId, folderMap);
-      });
+      }, "user");
       return this.getFolder(folderId);
     }
     updateFolder(folderId, updates) {
@@ -10693,7 +10693,7 @@ ${err2.toString()}`);
           folderMap.set("sort", JSON.stringify(updates.sort));
         }
         folderMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     deleteFolder(folderId) {
       const folderMap = this.smartFolders.get(folderId);
@@ -10703,7 +10703,7 @@ ${err2.toString()}`);
       this.doc.transact(() => {
         folderMap.set("deleted", true);
         folderMap.set("modified", Date.now());
-      });
+      }, "user");
     }
     getFolder(folderId) {
       const folderMap = this.smartFolders.get(folderId);
@@ -10733,7 +10733,7 @@ ${err2.toString()}`);
       this.doc.transact(() => {
         const positionsMap = folderMap.get("itemPositions");
         positionsMap.set(itemId, position);
-      });
+      }, "user");
     }
     removeItemPosition(folderId, itemId) {
       const folderMap = this.smartFolders.get(folderId);
@@ -10743,7 +10743,7 @@ ${err2.toString()}`);
       this.doc.transact(() => {
         const positionsMap = folderMap.get("itemPositions");
         positionsMap.delete(itemId);
-      });
+      }, "user");
     }
     getItemPositions(folderId) {
       const folderMap = this.smartFolders.get(folderId);
@@ -12826,7 +12826,7 @@ ${err2.toString()}`);
         metadataMap.set("defaultFolderId", defaultFolderId);
       }
       metadataMap.set("modified", Date.now());
-    });
+    }, "user");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12854,7 +12854,7 @@ ${err2.toString()}`);
       statesArray.push([stateMap]);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
-    });
+    }, "user");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12883,7 +12883,7 @@ ${err2.toString()}`);
       typesArray.push([typeMap]);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
-    });
+    }, "user");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12904,7 +12904,7 @@ ${err2.toString()}`);
     projectsDoc.doc.transact(() => {
       metadataMap.set("deleted", true);
       metadataMap.set("modified", Date.now());
-    });
+    }, "user");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12935,7 +12935,7 @@ ${err2.toString()}`);
       }
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
-    });
+    }, "user");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12963,7 +12963,7 @@ ${err2.toString()}`);
       }
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
-    });
+    }, "user");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12999,7 +12999,7 @@ ${err2.toString()}`);
       }
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
-    });
+    }, "user");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13027,7 +13027,7 @@ ${err2.toString()}`);
       }
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
-    });
+    }, "user");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13048,7 +13048,7 @@ ${err2.toString()}`);
     projectsDoc.doc.transact(() => {
       metadataMap.set("deleted", false);
       metadataMap.set("modified", Date.now());
-    });
+    }, "user");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13250,7 +13250,7 @@ ${err2.toString()}`);
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("title", title);
       noteDoc.metadata.set("modified", Date.now());
-    });
+    }, "user");
     const update = encodeStateAsUpdate(noteDoc.doc);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
@@ -13263,7 +13263,7 @@ ${err2.toString()}`);
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("stateId", stateId);
       noteDoc.metadata.set("modified", Date.now());
-    });
+    }, "user");
     const update = encodeStateAsUpdate(noteDoc.doc);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
@@ -13279,7 +13279,7 @@ ${err2.toString()}`);
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("priority", priority);
       noteDoc.metadata.set("modified", Date.now());
-    });
+    }, "user");
     const update = encodeStateAsUpdate(noteDoc.doc);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
@@ -13292,7 +13292,7 @@ ${err2.toString()}`);
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("typeId", typeId);
       noteDoc.metadata.set("modified", Date.now());
-    });
+    }, "user");
     const update = encodeStateAsUpdate(noteDoc.doc);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
@@ -13305,7 +13305,7 @@ ${err2.toString()}`);
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("parentTaskId", parentTaskId);
       noteDoc.metadata.set("modified", Date.now());
-    });
+    }, "user");
     const update = encodeStateAsUpdate(noteDoc.doc);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
@@ -13326,7 +13326,7 @@ ${err2.toString()}`);
         blockers.push([blockerTaskId]);
       }
       noteDoc.metadata.set("modified", Date.now());
-    });
+    }, "user");
     const update = encodeStateAsUpdate(noteDoc.doc);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
@@ -13347,7 +13347,7 @@ ${err2.toString()}`);
         }
       }
       noteDoc.metadata.set("modified", Date.now());
-    });
+    }, "user");
     const update = encodeStateAsUpdate(noteDoc.doc);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
@@ -13368,7 +13368,7 @@ ${err2.toString()}`);
         discoveredFrom.push([sourceTaskId]);
       }
       noteDoc.metadata.set("modified", Date.now());
-    });
+    }, "user");
     const update = encodeStateAsUpdate(noteDoc.doc);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
@@ -13389,7 +13389,7 @@ ${err2.toString()}`);
         }
       }
       noteDoc.metadata.set("modified", Date.now());
-    });
+    }, "user");
     const update = encodeStateAsUpdate(noteDoc.doc);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
@@ -13450,7 +13450,7 @@ ${err2.toString()}`);
       noteDoc.metadata.set("boardPositions", null);
       noteDoc.metadata.set("listPosition", null);
       noteDoc.metadata.set("modified", Date.now());
-    });
+    }, "user");
     const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };

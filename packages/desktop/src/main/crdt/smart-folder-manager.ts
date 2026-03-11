@@ -11,6 +11,7 @@
 
 import * as Y from 'yjs';
 import { SmartFolderDoc } from '@notecove/shared';
+import type { UpdateOrigin } from '@shared/crdt';
 import type { AppendLogManager, ActivityLogger } from '@shared/storage';
 import type { SqliteDatabase } from '../database/database';
 
@@ -39,7 +40,7 @@ export class SmartFolderManager {
     const sfDoc = new SmartFolderDoc(sdId);
 
     // Set up update listener to write changes to disk
-    sfDoc.doc.on('update', (update: Uint8Array, origin: unknown) => {
+    sfDoc.doc.on('update', (update: Uint8Array, origin: UpdateOrigin) => {
       this.handleUpdate(sdId, update, origin).catch((error: Error) => {
         console.error(`Failed to handle smart folder update for ${sdId}:`, error);
       });
@@ -148,7 +149,11 @@ export class SmartFolderManager {
   /**
    * Handle SmartFolderDoc update by writing to disk and recording activity.
    */
-  private async handleUpdate(sdId: string, update: Uint8Array, origin: unknown): Promise<void> {
+  private async handleUpdate(
+    sdId: string,
+    update: Uint8Array,
+    origin: UpdateOrigin
+  ): Promise<void> {
     // Don't persist updates from loading or reloading (already on disk)
     if (origin === 'load' || origin === 'reload') {
       return;

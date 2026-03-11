@@ -8,6 +8,7 @@ import {
 } from '../comments/types.js';
 import { extractHeadingsFromFragment, type HeadingInfo } from '../utils/heading-extractor.js';
 import { getMetadataFromMap, setMetadataToMap, updateMetadataInMap } from './field-registry.js';
+import type { UpdateOrigin } from './update-origin.js';
 
 /**
  * Event types for comment changes detected by CRDT observers
@@ -73,7 +74,7 @@ export class NoteDoc {
         const paragraph = new Y.XmlElement('paragraph');
         this.content.insert(0, [paragraph]);
       }
-    });
+    }, 'user');
   }
 
   /**
@@ -108,7 +109,10 @@ export class NoteDoc {
    * @param updates The metadata fields to update
    * @param origin Optional origin to pass to the transaction (for preventing double writes)
    */
-  updateMetadata(updates: Partial<Omit<NoteMetadata, 'id' | 'created'>>, origin?: unknown): void {
+  updateMetadata(
+    updates: Partial<Omit<NoteMetadata, 'id' | 'created'>>,
+    origin?: UpdateOrigin
+  ): void {
     this.doc.transact(() => {
       updateMetadataInMap(this.metadata, updates);
     }, origin);
@@ -168,7 +172,7 @@ export class NoteDoc {
    * @param update - The Yjs update bytes
    * @param origin - Optional origin for the transaction (defaults to 'remote')
    */
-  applyUpdate(update: Uint8Array, origin: unknown = 'remote'): void {
+  applyUpdate(update: Uint8Array, origin: UpdateOrigin = 'remote'): void {
     Y.applyUpdate(this.doc, update, origin);
   }
 
@@ -269,7 +273,7 @@ export class NoteDoc {
       threadMap.set('reactions', new Y.Array<Y.Map<unknown>>());
 
       this.comments.set(id, threadMap);
-    });
+    }, 'user');
 
     return id;
   }
@@ -300,7 +304,7 @@ export class NoteDoc {
         threadMap.set('resolvedAt', updates.resolvedAt);
       }
       threadMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -353,7 +357,7 @@ export class NoteDoc {
       replyMap.set('modified', reply.modified);
 
       repliesArray.push([replyMap]);
-    });
+    }, 'user');
 
     return id;
   }
@@ -383,7 +387,7 @@ export class NoteDoc {
           break;
         }
       }
-    });
+    }, 'user');
   }
 
   /**
@@ -447,7 +451,7 @@ export class NoteDoc {
       reactionMap.set('created', reaction.created);
 
       reactionsArray.push([reactionMap]);
-    });
+    }, 'user');
 
     return id;
   }
@@ -545,6 +549,7 @@ export class NoteDoc {
 
     // Helper: check if a Y.js transaction origin represents a remote change.
     // 'remote' = standard Y.js remote origin; 'sync' = from syncFromOtherInstances().
+    // Accept unknown because Yjs transaction.origin is typed as any
     const isRemoteOrigin = (origin: unknown): boolean => origin === 'remote' || origin === 'sync';
 
     // Track thread-level observers so we can clean them up
@@ -712,7 +717,7 @@ export class NoteDoc {
       if (!blockers.includes(blockerId)) {
         blockersArray.push([blockerId]);
       }
-    });
+    }, 'user');
   }
 
   /**
@@ -747,7 +752,7 @@ export class NoteDoc {
       if (!discoveredFrom.includes(sourceTaskId)) {
         discoveredFromArray.push([sourceTaskId]);
       }
-    });
+    }, 'user');
   }
 
   /**

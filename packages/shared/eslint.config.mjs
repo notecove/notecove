@@ -1,12 +1,23 @@
 import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import globals from 'globals';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+const exhaustiveUpdateOrigin = require('../eslint-rules/exhaustive-update-origin.cjs');
 
 export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
     files: ['**/*.ts'],
+    plugins: {
+      notecove: {
+        rules: {
+          'exhaustive-update-origin': exhaustiveUpdateOrigin,
+        },
+      },
+    },
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -25,6 +36,7 @@ export default tseslint.config(
       '@typescript-eslint/explicit-module-boundary-types': 'off',
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-non-null-assertion': 'warn',
+      'notecove/exhaustive-update-origin': 'error',
     },
   },
   {

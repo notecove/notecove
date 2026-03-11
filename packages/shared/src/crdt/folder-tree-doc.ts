@@ -1,5 +1,6 @@
 import * as Y from 'yjs';
 import type { UUID, FolderData } from '../types.js';
+import type { UpdateOrigin } from './update-origin.js';
 
 /**
  * CRDT document for folder tree within a single Sync Directory (SD)
@@ -19,7 +20,7 @@ export class FolderTreeDoc {
    * @param folder Folder data
    * @param origin Optional origin for the transaction (e.g., 'load' to prevent persistence)
    */
-  createFolder(folder: FolderData, origin?: unknown): void {
+  createFolder(folder: FolderData, origin?: UpdateOrigin): void {
     this.doc.transact(() => {
       const folderMap = new Y.Map<unknown>();
       folderMap.set('id', folder.id);
@@ -55,7 +56,7 @@ export class FolderTreeDoc {
       if (updates.deleted !== undefined) {
         folder.set('deleted', updates.deleted);
       }
-    });
+    }, 'user');
   }
 
   /**
@@ -272,7 +273,7 @@ export class FolderTreeDoc {
           folderMap.set('order', index);
         }
       });
-    });
+    }, 'user');
   }
 
   /**
@@ -287,7 +288,7 @@ export class FolderTreeDoc {
    * @param update Update bytes
    * @param origin Optional origin (e.g., 'load', 'external') to prevent re-persistence
    */
-  applyUpdate(update: Uint8Array, origin?: unknown): void {
+  applyUpdate(update: Uint8Array, origin?: UpdateOrigin): void {
     Y.applyUpdate(this.doc, update, origin);
   }
 

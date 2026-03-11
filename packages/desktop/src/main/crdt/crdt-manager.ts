@@ -7,7 +7,7 @@
 
 import * as Y from 'yjs';
 import type { CRDTManager, DocumentState, SyncEvent } from './types';
-import { NoteDoc, FolderTreeDoc, ProjectsDoc } from '@shared/crdt';
+import { NoteDoc, FolderTreeDoc, ProjectsDoc, type UpdateOrigin } from '@shared/crdt';
 import type { SmartFolderDoc } from '@notecove/shared';
 import { DocumentSnapshot } from '@shared/storage';
 import type { AppendLogManager } from '@shared/storage';
@@ -256,7 +256,7 @@ export class CRDTManagerImpl implements CRDTManager {
         }
 
         // Set up update listener to write changes to disk
-        doc.on('update', (update: Uint8Array, origin: unknown) => {
+        doc.on('update', (update: Uint8Array, origin: UpdateOrigin) => {
           // Skip handling if this update came from reload (to avoid duplicate writes)
           // The updates from reload are already on disk, we just need to broadcast them
           if (origin === 'reload') {
@@ -940,7 +940,7 @@ export class CRDTManagerImpl implements CRDTManager {
       // CRITICAL: Re-attach the update event listener to the new Y.Doc
       // The old listener was attached to the destroyed doc
       const newDoc = state.snapshot.getDoc();
-      newDoc.on('update', (update: Uint8Array, origin: unknown) => {
+      newDoc.on('update', (update: Uint8Array, origin: UpdateOrigin) => {
         // Skip handling if this update came from reload (to avoid duplicate writes)
         if (origin === 'reload') {
           console.log(`[CRDT Manager] Skipping disk write for reload origin on note ${noteId}`);

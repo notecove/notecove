@@ -6,7 +6,7 @@
  */
 
 import * as Y from 'yjs';
-import { ProjectsDoc } from '@shared/crdt';
+import { ProjectsDoc, type UpdateOrigin } from '@shared/crdt';
 import { getShardedPath } from '@notecove/shared';
 import type { AppendLogManager, ActivityLogger } from '@shared/storage';
 import type { DeletionLogger } from '@notecove/shared';
@@ -46,7 +46,7 @@ export class ProjectsManager {
     const projectsDoc = new ProjectsDoc(sdId);
 
     // Set up update listener to write changes to disk
-    projectsDoc.doc.on('update', (update: Uint8Array, origin: unknown) => {
+    projectsDoc.doc.on('update', (update: Uint8Array, origin: UpdateOrigin) => {
       this.handleProjectsUpdate(sdId, update, origin).catch((error: Error) => {
         console.error(`Failed to handle projects update for ${sdId}:`, error);
       });
@@ -120,7 +120,7 @@ export class ProjectsManager {
   private async handleProjectsUpdate(
     sdId: string,
     update: Uint8Array,
-    origin: unknown
+    origin: UpdateOrigin
   ): Promise<void> {
     // Don't persist updates that originated from loading or reloading
     // (would create duplicate files; 'reload' full-state snapshots are especially

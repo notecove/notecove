@@ -4,6 +4,10 @@ import reactPlugin from 'eslint-plugin-react';
 import reactHooksPlugin from 'eslint-plugin-react-hooks';
 import boundaries from 'eslint-plugin-boundaries';
 import globals from 'globals';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+const exhaustiveUpdateOrigin = require('../eslint-rules/exhaustive-update-origin.cjs');
 
 export default tseslint.config(
   eslint.configs.recommended,
@@ -14,6 +18,11 @@ export default tseslint.config(
       react: reactPlugin,
       'react-hooks': reactHooksPlugin,
       boundaries,
+      notecove: {
+        rules: {
+          'exhaustive-update-origin': exhaustiveUpdateOrigin,
+        },
+      },
     },
     languageOptions: {
       ecmaVersion: 'latest',
@@ -54,6 +63,7 @@ export default tseslint.config(
       '@typescript-eslint/use-unknown-in-catch-callback-variable': 'off',
       'react/react-in-jsx-scope': 'off',
       'react/prop-types': 'off',
+      'notecove/exhaustive-update-origin': 'error',
       // Architectural boundary enforcement (ADR/architecture/data-flow.md)
       // Renderer must not import from main process code
       'boundaries/element-types': [

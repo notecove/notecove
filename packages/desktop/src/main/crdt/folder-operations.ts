@@ -6,7 +6,7 @@
  */
 
 import * as Y from 'yjs';
-import { FolderTreeDoc } from '@shared/crdt';
+import { FolderTreeDoc, type UpdateOrigin } from '@shared/crdt';
 import type { AppendLogManager, ActivityLogger } from '@shared/storage';
 
 export class FolderTreeManager {
@@ -33,7 +33,7 @@ export class FolderTreeManager {
     const folderTree = new FolderTreeDoc(sdId);
 
     // Set up update listener to write changes to disk
-    folderTree.doc.on('update', (update: Uint8Array, origin: unknown) => {
+    folderTree.doc.on('update', (update: Uint8Array, origin: UpdateOrigin) => {
       this.handleFolderUpdate(sdId, update, origin).catch((error: Error) => {
         console.error(`Failed to handle folder update for ${sdId}:`, error);
       });
@@ -139,7 +139,7 @@ export class FolderTreeManager {
   private async handleFolderUpdate(
     sdId: string,
     update: Uint8Array,
-    origin: unknown
+    origin: UpdateOrigin
   ): Promise<void> {
     // Don't persist updates that originated from loading (would create duplicate files)
     if (origin === 'load') {

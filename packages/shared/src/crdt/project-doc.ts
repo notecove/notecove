@@ -8,6 +8,7 @@
 
 import * as Y from 'yjs';
 import type { UUID } from '../types.js';
+import type { UpdateOrigin } from './update-origin.js';
 import type {
   Project,
   StateConfig,
@@ -79,7 +80,7 @@ export class ProjectDoc {
         typeMap.set('order', type.order);
         projectDoc.types.push([typeMap]);
       }
-    });
+    }, 'user');
 
     return projectDoc;
   }
@@ -185,7 +186,7 @@ export class ProjectDoc {
         this.metadata.set('defaultFolderId', updates.defaultFolderId);
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -195,7 +196,7 @@ export class ProjectDoc {
     this.doc.transact(() => {
       this.metadata.set('deleted', true);
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -205,7 +206,7 @@ export class ProjectDoc {
     this.doc.transact(() => {
       this.metadata.set('deleted', false);
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   // ============================================================================
@@ -225,7 +226,7 @@ export class ProjectDoc {
       stateMap.set('order', state.order);
       this.states.push([stateMap]);
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -252,7 +253,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -268,7 +269,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -285,7 +286,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   // ============================================================================
@@ -306,7 +307,7 @@ export class ProjectDoc {
       typeMap.set('order', type.order);
       this.types.push([typeMap]);
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -330,7 +331,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -346,7 +347,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -363,7 +364,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   // ============================================================================
@@ -401,7 +402,7 @@ export class ProjectDoc {
 
       this.boards.push([boardMap]);
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -422,7 +423,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -438,7 +439,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   // ============================================================================
@@ -472,7 +473,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -513,7 +514,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -536,7 +537,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   /**
@@ -560,7 +561,7 @@ export class ProjectDoc {
         }
       }
       this.metadata.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   // ============================================================================
@@ -577,7 +578,7 @@ export class ProjectDoc {
   /**
    * Apply an update from another instance
    */
-  applyUpdate(update: Uint8Array, origin: unknown = 'remote'): void {
+  applyUpdate(update: Uint8Array, origin: UpdateOrigin = 'remote'): void {
     Y.applyUpdate(this.doc, update, origin);
   }
 

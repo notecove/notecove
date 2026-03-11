@@ -165,7 +165,7 @@ export function updateTaskTitle(noteId: string, title: string): { updateBase64: 
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('title', title);
     noteDoc.metadata.set('modified', Date.now());
-  });
+  }, 'user');
 
   // Encode the update
   const update = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -192,7 +192,7 @@ export function updateTaskState(noteId: string, stateId: string): { updateBase64
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('stateId', stateId);
     noteDoc.metadata.set('modified', Date.now());
-  });
+  }, 'user');
 
   // Encode the update
   const update = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -222,7 +222,7 @@ export function updateTaskPriority(noteId: string, priority: number): { updateBa
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('priority', priority);
     noteDoc.metadata.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = Y.encodeStateAsUpdate(noteDoc.doc);
   const updateBase64 = uint8ArrayToBase64(update);
@@ -247,7 +247,7 @@ export function updateTaskType(noteId: string, typeId: string | null): { updateB
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('typeId', typeId);
     noteDoc.metadata.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = Y.encodeStateAsUpdate(noteDoc.doc);
   const updateBase64 = uint8ArrayToBase64(update);
@@ -275,7 +275,7 @@ export function setTaskParent(
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('parentTaskId', parentTaskId);
     noteDoc.metadata.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = Y.encodeStateAsUpdate(noteDoc.doc);
   const updateBase64 = uint8ArrayToBase64(update);
@@ -313,7 +313,7 @@ export function addBlockingTask(noteId: string, blockerTaskId: string): { update
     }
 
     noteDoc.metadata.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = Y.encodeStateAsUpdate(noteDoc.doc);
   const updateBase64 = uint8ArrayToBase64(update);
@@ -351,7 +351,7 @@ export function removeBlockingTask(
     }
 
     noteDoc.metadata.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = Y.encodeStateAsUpdate(noteDoc.doc);
   const updateBase64 = uint8ArrayToBase64(update);
@@ -392,7 +392,7 @@ export function addDiscoveredFromTask(
     }
 
     noteDoc.metadata.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = Y.encodeStateAsUpdate(noteDoc.doc);
   const updateBase64 = uint8ArrayToBase64(update);
@@ -430,7 +430,7 @@ export function removeDiscoveredFromTask(
     }
 
     noteDoc.metadata.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = Y.encodeStateAsUpdate(noteDoc.doc);
   const updateBase64 = uint8ArrayToBase64(update);
@@ -600,7 +600,7 @@ export function moveTaskToProject(
     noteDoc.metadata.set('boardPositions', null);
     noteDoc.metadata.set('listPosition', null);
     noteDoc.metadata.set('modified', Date.now());
-  });
+  }, 'user');
 
   const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);

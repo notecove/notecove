@@ -11,6 +11,7 @@
  */
 
 import * as Y from 'yjs';
+import type { UpdateOrigin } from '../crdt/update-origin.js';
 
 /** Vector clock format stored with snapshots */
 export interface VectorClock {
@@ -119,7 +120,7 @@ export class DocumentSnapshot {
     sequence: number,
     offset: number,
     file: string,
-    origin?: unknown
+    origin?: UpdateOrigin
   ): void {
     // Validate sequence is next in order for this instance
     const current = this.vectorClock[instanceId];
@@ -156,8 +157,8 @@ export class DocumentSnapshot {
     // CRITICAL: Recreate with the same guid to maintain consistent client IDs
     this.doc = new Y.Doc(currentGuid ? { guid: currentGuid } : undefined);
 
-    // Apply new state
-    Y.applyUpdate(this.doc, encodedState);
+    // Apply new state with 'reload' origin to suppress persistence in update handlers
+    Y.applyUpdate(this.doc, encodedState, 'reload');
 
     // Replace vector clock
     this.vectorClock = { ...vectorClock };

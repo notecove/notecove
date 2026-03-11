@@ -7,6 +7,7 @@
 
 import * as Y from 'yjs';
 import type { UUID } from '../types.js';
+import type { UpdateOrigin } from './update-origin.js';
 import type {
   SmartFolder,
   SmartFolderIcon,
@@ -68,7 +69,7 @@ export class SmartFolderDoc {
       folderMap.set('itemPositions', new Y.Map<string>());
 
       this.smartFolders.set(folderId, folderMap);
-    });
+    }, 'user');
 
     return this.getFolder(folderId)!;
   }
@@ -93,7 +94,7 @@ export class SmartFolderDoc {
         folderMap.set('sort', JSON.stringify(updates.sort));
       }
       folderMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   deleteFolder(folderId: UUID): void {
@@ -105,7 +106,7 @@ export class SmartFolderDoc {
     this.doc.transact(() => {
       folderMap.set('deleted', true);
       folderMap.set('modified', Date.now());
-    });
+    }, 'user');
   }
 
   getFolder(folderId: UUID): SmartFolder | null {
@@ -140,7 +141,7 @@ export class SmartFolderDoc {
     this.doc.transact(() => {
       const positionsMap = folderMap.get('itemPositions') as Y.Map<string>;
       positionsMap.set(itemId, position);
-    });
+    }, 'user');
   }
 
   removeItemPosition(folderId: UUID, itemId: string): void {
@@ -152,7 +153,7 @@ export class SmartFolderDoc {
     this.doc.transact(() => {
       const positionsMap = folderMap.get('itemPositions') as Y.Map<string>;
       positionsMap.delete(itemId);
-    });
+    }, 'user');
   }
 
   getItemPositions(folderId: UUID): Record<string, string> {
@@ -187,7 +188,7 @@ export class SmartFolderDoc {
     return Y.encodeStateAsUpdate(this.doc);
   }
 
-  applyUpdate(update: Uint8Array, origin: unknown = 'remote'): void {
+  applyUpdate(update: Uint8Array, origin: UpdateOrigin = 'remote'): void {
     Y.applyUpdate(this.doc, update, origin);
   }
 

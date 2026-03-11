@@ -466,7 +466,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
                     firstElement.insert(0, [textNode]);
                   }
                 }
-              });
+              }, 'user');
               break;
             }
           }
@@ -813,7 +813,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
               const paragraph = new Y.XmlElement('paragraph');
               contentFragment.push([paragraph]);
             }
-          });
+          }, 'user');
           break;
         }
       }
@@ -2030,7 +2030,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
                     firstElement.insert(0, [textNode]);
                   }
                 }
-              });
+              }, 'user');
               break;
             }
           }
@@ -2219,7 +2219,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
                   break;
                 }
               }
-            });
+            }, 'user');
           } else if (appendContent !== undefined) {
             // Append content
             doc.transact(() => {
@@ -2249,7 +2249,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
                   break;
                 }
               }
-            });
+            }, 'user');
           }
 
           // Update content_text and content_preview

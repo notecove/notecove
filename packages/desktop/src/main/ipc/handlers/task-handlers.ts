@@ -250,7 +250,7 @@ function handleCreateTask(ctx: HandlerContext) {
               firstElement.insert(0, [textNode]);
             }
           }
-        });
+        }, 'user');
       }
     } else {
       ctx.logger.error(`[Task] Failed to get NoteDoc/Document for ${task.id} after loading`);
