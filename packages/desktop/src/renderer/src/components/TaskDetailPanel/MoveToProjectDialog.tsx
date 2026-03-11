@@ -134,6 +134,11 @@ export function MoveToProjectDialog({
             setTypeNeedsOverride(false);
             setTypeOverride('');
             setTypeOverrideResolved(false); // not needed, but reset for clarity
+          } else if (types.length === 0) {
+            // Target project has no types — auto-clear
+            setTypeNeedsOverride(true);
+            setTypeOverride('');
+            setTypeOverrideResolved(true);
           } else {
             setTypeNeedsOverride(true);
             setTypeOverride('');
@@ -306,8 +311,8 @@ export function MoveToProjectDialog({
               </Typography>
             )}
 
-            {/* Type mapping */}
-            {targetData && typeNeedsOverride && (
+            {/* Type mapping — show dropdown when target has types, info message when it doesn't */}
+            {targetData && typeNeedsOverride && targetData.types.length > 0 && (
               <Box>
                 <Alert severity="info" sx={{ mb: 1 }}>
                   No matching type &quot;{task.typeName}&quot; found in target project.
@@ -323,7 +328,6 @@ export function MoveToProjectDialog({
                       setTypeOverrideResolved(true);
                     }}
                   >
-                    <MenuItem value="">None</MenuItem>
                     {targetData.types.map((t) => (
                       <MenuItem key={t.id} value={t.id}>
                         {t.name}
@@ -332,6 +336,13 @@ export function MoveToProjectDialog({
                   </Select>
                 </FormControl>
               </Box>
+            )}
+
+            {/* Type auto-cleared when target has no types */}
+            {targetData && typeNeedsOverride && targetData.types.length === 0 && (
+              <Alert severity="info">
+                Task type will be cleared (target project has no types).
+              </Alert>
             )}
 
             {/* Subtask warning */}

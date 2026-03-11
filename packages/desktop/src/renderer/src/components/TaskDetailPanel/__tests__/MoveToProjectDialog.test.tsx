@@ -204,6 +204,58 @@ describe('MoveToProjectDialog — type override blocking', () => {
   });
 });
 
+describe('MoveToProjectDialog — type None option removed when target has types', () => {
+  it('does not show "None" option in type dropdown when target project has types', async () => {
+    const task = mockTask({ typeId: 'type-a1', typeName: 'Bug' });
+    // Target has types but no 'Bug' → typeNeedsOverride=true
+    mockGetTypes.mockResolvedValue(mockTargetTypes);
+    mockGetStates.mockResolvedValue(mockTargetStatesWithMatch);
+
+    render(<MoveToProjectDialog {...defaultProps} task={task} />);
+
+    await waitFor(() => expect(screen.getByLabelText('Target Project')).toBeInTheDocument());
+    const projectSelect = screen.getByLabelText('Target Project');
+    fireEvent.mouseDown(projectSelect);
+    const projectOption = await screen.findByText('Project B');
+    fireEvent.click(projectOption);
+
+    await waitFor(() => expect(screen.getByText(/No matching type/)).toBeInTheDocument());
+
+    // Open the type dropdown
+    const typeSelect = screen.getByLabelText('Map to Type');
+    fireEvent.mouseDown(typeSelect);
+
+    // "None" should NOT be present as an option
+    await waitFor(() => expect(screen.getByText('Story')).toBeInTheDocument());
+    expect(screen.queryByText('None')).not.toBeInTheDocument();
+  });
+
+  it('auto-clears type when target project has no types', async () => {
+    const task = mockTask({ typeId: 'type-a1', typeName: 'Bug' });
+    // Target has NO types
+    mockGetTypes.mockResolvedValue([]);
+    mockGetStates.mockResolvedValue(mockTargetStatesWithMatch);
+
+    render(<MoveToProjectDialog {...defaultProps} task={task} />);
+
+    await waitFor(() => expect(screen.getByLabelText('Target Project')).toBeInTheDocument());
+    const projectSelect = screen.getByLabelText('Target Project');
+    fireEvent.mouseDown(projectSelect);
+    const projectOption = await screen.findByText('Project B');
+    fireEvent.click(projectOption);
+
+    // Should show info message about type being cleared
+    await waitFor(() => expect(screen.getByText(/type will be cleared/i)).toBeInTheDocument());
+
+    // Type dropdown should NOT be shown
+    expect(screen.queryByLabelText('Map to Type')).not.toBeInTheDocument();
+
+    // Move button should be enabled (type auto-resolved)
+    const moveButton = screen.getByRole('button', { name: 'Move' });
+    expect(moveButton).not.toBeDisabled();
+  });
+});
+
 describe('MoveToProjectDialog — type preservation message', () => {
   it('shows "Type will be preserved" when type auto-maps successfully', async () => {
     const task = mockTask({ typeId: 'type-a-bug', typeName: 'Bug' });
