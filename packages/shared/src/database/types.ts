@@ -150,7 +150,11 @@ export interface NoteCacheOperations {
   /**
    * Get all notes in a folder
    */
-  getNotesByFolder(folderId: UUID | null, tagFilter?: TagFilter): Promise<NoteCache[]>;
+  getNotesByFolder(
+    folderId: UUID | null,
+    tagFilter?: TagFilter,
+    sdId?: string
+  ): Promise<NoteCache[]>;
 
   /**
    * Get all notes in an SD

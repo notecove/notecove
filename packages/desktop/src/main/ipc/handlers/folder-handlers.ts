@@ -329,7 +329,7 @@ function handleDeleteFolder(ctx: HandlerContext) {
 
       // Move all notes from all deleted folders to the parent folder
       for (const deletedFolderId of allFolderIds) {
-        const notes = await database.getNotesByFolder(deletedFolderId);
+        const notes = await database.getNotesByFolder(deletedFolderId, undefined, sdId);
         for (const note of notes) {
           await moveNoteToFolder(ctx, note, parentFolderId);
         }
@@ -348,7 +348,7 @@ function handleDeleteFolder(ctx: HandlerContext) {
       }
     } else if (mode === 'reparent') {
       // Move notes from this folder to parent
-      const notes = await database.getNotesByFolder(folderId);
+      const notes = await database.getNotesByFolder(folderId, undefined, sdId);
       for (const note of notes) {
         await moveNoteToFolder(ctx, note, parentFolderId);
       }

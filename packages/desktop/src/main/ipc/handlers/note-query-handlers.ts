@@ -112,7 +112,7 @@ function handleListNotes(ctx: HandlerContext) {
     ) {
       notes = await database.getDeletedNotes(sdId, tagFilter);
     } else if (folderId !== undefined) {
-      notes = await database.getNotesByFolder(folderId, tagFilter);
+      notes = await database.getNotesByFolder(folderId, tagFilter, sdId);
     } else {
       notes = await database.getNotesBySd(sdId, tagFilter);
     }
@@ -711,7 +711,7 @@ async function collectFolderIds(
 function handleGetFolderWordCount(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    _sdId: string,
+    sdId: string,
     folderId: string,
     includeSubfolders: boolean
   ): Promise<number> => {
@@ -721,7 +721,7 @@ function handleGetFolderWordCount(ctx: HandlerContext) {
 
     let totalWordCount = 0;
     for (const id of folderIds) {
-      const notes = await database.getNotesByFolder(id);
+      const notes = await database.getNotesByFolder(id, undefined, sdId);
       for (const note of notes) {
         totalWordCount += countWords(note.contentText);
       }

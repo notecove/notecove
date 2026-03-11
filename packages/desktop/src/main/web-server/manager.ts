@@ -412,7 +412,7 @@ export class WebServerManager {
       noteList: async (sdId: string, folderId?: string | null) => {
         let notes: NoteCache[];
         if (folderId) {
-          notes = await db.getNotesByFolder(folderId);
+          notes = await db.getNotesByFolder(folderId, undefined, sdId);
         } else {
           notes = await db.getNotesBySd(sdId);
           // Filter out deleted notes

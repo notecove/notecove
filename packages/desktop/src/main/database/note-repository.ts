@@ -173,25 +173,31 @@ export class NoteRepository {
     return titleMap;
   }
 
-  async getNotesByFolder(folderId: UUID | null, tagFilter?: TagFilter): Promise<NoteCache[]> {
+  async getNotesByFolder(
+    folderId: UUID | null,
+    tagFilter?: TagFilter,
+    sdId?: string
+  ): Promise<NoteCache[]> {
     const tagSQL = buildTagFilterSQL('notes.id', tagFilter);
     const params: (string | number)[] = [];
+    const sdClause = sdId ? ' AND notes.sd_id = ?' : '';
 
     let sql: string;
     if (folderId === null) {
       sql = `SELECT notes.* FROM notes
            LEFT JOIN tasks ON tasks.note_id = notes.id
-           WHERE notes.folder_id IS NULL AND notes.deleted = 0 AND tasks.note_id IS NULL
+           WHERE notes.folder_id IS NULL AND notes.deleted = 0 AND tasks.note_id IS NULL${sdClause}
            ${tagSQL.clause}
            ORDER BY notes.modified DESC`;
     } else {
       sql = `SELECT notes.* FROM notes
            LEFT JOIN tasks ON tasks.note_id = notes.id
-           WHERE notes.folder_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL
+           WHERE notes.folder_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL${sdClause}
            ${tagSQL.clause}
            ORDER BY notes.modified DESC`;
       params.push(folderId);
     }
+    if (sdId) params.push(sdId);
     params.push(...tagSQL.params);
 
     const rows = await this.adapter.all<{

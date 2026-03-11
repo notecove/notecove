@@ -65,7 +65,7 @@ describe('note.getFolderWordCount', () => {
 
     const result = await handler({} as Event, 'sd1', 'folder1', false);
     expect(result).toBe(7); // 4 + 3
-    expect(database.getNotesByFolder).toHaveBeenCalledWith('folder1');
+    expect(database.getNotesByFolder).toHaveBeenCalledWith('folder1', undefined, 'sd1');
   });
 
   it('should include sub-folder notes when includeSubfolders is true', async () => {

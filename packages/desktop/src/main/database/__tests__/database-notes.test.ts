@@ -66,6 +66,56 @@ describe('SqliteDatabase - Notes', () => {
       expect(orphans[0]!.id).toBe('orphan-1');
     });
 
+    it('should filter getNotesByFolder by sdId when provided', async () => {
+      // Bug: notes from different SDs sharing the same folderId bleed across SDs
+      const sharedFolderId = 'shared-folder' as UUID;
+      const noteInSd1 = createTestNote({
+        id: 'note-sd1' as UUID,
+        sdId: 'sd-1',
+        folderId: sharedFolderId,
+      });
+      const noteInSd2 = createTestNote({
+        id: 'note-sd2' as UUID,
+        sdId: 'sd-2',
+        folderId: sharedFolderId,
+      });
+      await ctx.db.upsertNote(noteInSd1);
+      await ctx.db.upsertNote(noteInSd2);
+
+      // Without sdId filter, both notes are returned
+      const allNotes = await ctx.db.getNotesByFolder(sharedFolderId);
+      expect(allNotes).toHaveLength(2);
+
+      // With sdId filter, only the note from sd-1 is returned
+      const sd1Notes = await ctx.db.getNotesByFolder(sharedFolderId, undefined, 'sd-1');
+      expect(sd1Notes).toHaveLength(1);
+      expect(sd1Notes[0]!.id).toBe('note-sd1');
+
+      // With sdId filter, only the note from sd-2 is returned
+      const sd2Notes = await ctx.db.getNotesByFolder(sharedFolderId, undefined, 'sd-2');
+      expect(sd2Notes).toHaveLength(1);
+      expect(sd2Notes[0]!.id).toBe('note-sd2');
+    });
+
+    it('should filter getNotesByFolder with null folderId by sdId', async () => {
+      const orphanInSd1 = createTestNote({
+        id: 'orphan-sd1' as UUID,
+        sdId: 'sd-1',
+        folderId: null,
+      });
+      const orphanInSd2 = createTestNote({
+        id: 'orphan-sd2' as UUID,
+        sdId: 'sd-2',
+        folderId: null,
+      });
+      await ctx.db.upsertNote(orphanInSd1);
+      await ctx.db.upsertNote(orphanInSd2);
+
+      const sd1Orphans = await ctx.db.getNotesByFolder(null, undefined, 'sd-1');
+      expect(sd1Orphans).toHaveLength(1);
+      expect(sd1Orphans[0]!.id).toBe('orphan-sd1');
+    });
+
     it('should get notes by SD', async () => {
       const testNote = createTestNote();
       await ctx.db.upsertNote(testNote);
