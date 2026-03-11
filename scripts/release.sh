@@ -41,6 +41,19 @@ fi
 echo "=== NoteCove Release Build ==="
 echo ""
 
+# Check notarization credentials
+if [[ -z "${APPLE_ID:-}" || -z "${APPLE_APP_SPECIFIC_PASSWORD:-}" ]]; then
+  echo "Error: macOS notarization requires these environment variables:"
+  echo "  APPLE_ID                    - Your Apple Developer email"
+  echo "  APPLE_APP_SPECIFIC_PASSWORD - App-specific password (xxxx-xxxx-xxxx-xxxx)"
+  echo ""
+  echo "Generate an app-specific password at:"
+  echo "  https://account.apple.com → Sign-In and Security → App-Specific Passwords"
+  exit 1
+fi
+echo "Notarization credentials: OK (APPLE_ID=$APPLE_ID)"
+echo ""
+
 # Step 1: Version bump
 if [[ "$VERSION" == "patch" || "$VERSION" == "minor" || "$VERSION" == "major" ]]; then
   echo "Bumping $VERSION version..."

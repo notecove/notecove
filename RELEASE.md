@@ -65,23 +65,21 @@ Use `--check` in CI to catch version drift.
   export CSC_IDENTITY_AUTO_DISCOVERY=true  # or set CSC_NAME to your cert name
   ```
 
-#### Notarization (optional but recommended)
+#### Notarization (required)
 
-For macOS notarization (required for Gatekeeper-approved distribution):
+macOS notarization is required for Gatekeeper-approved distribution (without it, users see a
+"NoteCove Not Opened" warning). The team ID (`29MP97KQH3`) is configured in `electron-builder.json5`.
+
+Set these environment variables before building (e.g. in your shell profile):
 
 ```bash
 export APPLE_ID="your@apple.id"
 export APPLE_APP_SPECIFIC_PASSWORD="xxxx-xxxx-xxxx-xxxx"
-export APPLE_TEAM_ID="XXXXXXXXXX"
 ```
 
-To set up notarization in electron-builder, add to `electron-builder.json5`:
+Generate an app-specific password at [account.apple.com](https://account.apple.com) → Sign-In and Security → App-Specific Passwords.
 
-```json5
-"afterSign": "scripts/notarize.js"
-```
-
-And create `scripts/notarize.js` (see [electron-builder docs](https://www.electron.build/code-signing)).
+The `release.sh` script will fail fast if these are not set.
 
 ### Quick Method (script)
 
