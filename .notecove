@@ -5,8 +5,8 @@
     "projects": {
       "mode": "allowlist",
       "allowedSlugs": [
-        "NOTE",
-        "CLAU"
+        "CLAU",
+        "NOTE"
       ]
     },
     "storage": {
@@ -20,5 +20,5 @@
       }
     }
   },
-  "sharedSecret": "b7765f681a2c7b8bf130cf1ad04f00f32427c660bfaa99e792743045646d9bda"
+  "sharedSecret": "0a3ea6318aa677e56fe38f5d6ff931025bdb8413025992720a4f36fef80e3336"
 }

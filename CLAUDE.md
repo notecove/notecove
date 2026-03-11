@@ -124,6 +124,7 @@ When working on features or fixing bugs, you may need context from our ADRs loca
 - **Database schema / iOS migrations**: Read `ADR/architecture/ios-desktop-schema-alignment.md`
 - **Testing/Verification work**: Read `ADR/testing/` for testing strategies and patterns
 - **Adding new entity types or fields**: Read `ADR/testing/sync-test-guardrails.md` for the complete checklist of files to create/update and sync test requirements
+- **Debugging data issues or investigating corruption**: Read `ADR/debugging/README.md` for the debugging runbook — maps symptoms to diagnostic tools and workflows. Primary tool: `notecove-admin crdt-health <sd-path>`
 - **If unsure**: Spawn an Explore subagent to determine which ADRs are relevant to your work
 
 **When NOT to read ADRs:**
