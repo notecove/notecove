@@ -186,6 +186,21 @@ function findHashtags(doc: PMNode): DecorationSet {
 }
 
 /**
+ * Check if a position in the text falls inside wikilink brackets [[...]].
+ * Used to prevent decorating heading references (e.g., #heading in [[noteId#heading|Title]])
+ * as hashtags.
+ */
+function isInsideWikilink(text: string, index: number): boolean {
+  // Search backward from the match position for [[ without an intervening ]]
+  const before = text.substring(0, index);
+  const lastOpen = before.lastIndexOf('[[');
+  if (lastOpen === -1) return false;
+  const lastClose = before.lastIndexOf(']]');
+  // If [[ is after ]] (or no ]] found), we're inside a wikilink
+  return lastOpen > lastClose;
+}
+
+/**
  * Find hashtags within a specific range of the document.
  *
  * @param doc - The document node
@@ -224,6 +239,12 @@ function findHashtagsInRange(doc: PMNode, rangeFrom: number, rangeTo: number): D
         // Skip if this looks like a heading ID (h_XXXXXXXX format)
         // These appear in same-note heading links like [[#h_abc12xyz]]
         if (isValidHeadingId(tagWithoutHash)) {
+          continue;
+        }
+
+        // Skip hashtags inside wikilink brackets [[...]]
+        // The # in [[noteId#headingId|Title]] is a heading reference, not a hashtag
+        if (isInsideWikilink(text, match.index)) {
           continue;
         }
 

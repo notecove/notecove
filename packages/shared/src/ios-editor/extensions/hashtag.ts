@@ -25,6 +25,19 @@ function isValidHeadingId(tag: string): boolean {
 }
 
 /**
+ * Check if a position in the text falls inside wikilink brackets [[...]].
+ * Used to prevent decorating heading references (e.g., #heading in [[noteId#heading|Title]])
+ * as hashtags.
+ */
+function isInsideWikilink(text: string, index: number): boolean {
+  const before = text.substring(0, index);
+  const lastOpen = before.lastIndexOf('[[');
+  if (lastOpen === -1) return false;
+  const lastClose = before.lastIndexOf(']]');
+  return lastOpen > lastClose;
+}
+
+/**
  * Find all hashtags in the document and create decorations
  */
 export function findHashtags(doc: ProseMirrorNode): DecorationSet {
@@ -54,6 +67,11 @@ export function findHashtags(doc: ProseMirrorNode): DecorationSet {
 
       // Skip if this looks like a heading ID
       if (isValidHeadingId(tagWithoutHash)) {
+        continue;
+      }
+
+      // Skip hashtags inside wikilink brackets [[...]]
+      if (isInsideWikilink(text, match.index)) {
         continue;
       }
 
