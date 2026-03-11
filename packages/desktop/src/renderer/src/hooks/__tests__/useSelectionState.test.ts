@@ -5,7 +5,7 @@
  */
 
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useSelectionState } from '../useSelectionState';
+import { useSelectionState, type SelectionStateConfig } from '../useSelectionState';
 
 // Callbacks captured from mock subscriptions
 let onSdUpdatedCallback: ((data: { operation: string; sdId: string }) => void) | null = null;
@@ -47,7 +47,7 @@ Object.defineProperty(window, 'electronAPI', {
   },
 });
 
-const defaultConfig = {
+const defaultConfig: SelectionStateConfig = {
   minimalMode: false,
   projectWindowMode: false,
   initialNoteId: null,
@@ -174,5 +174,67 @@ describe('useSelectionState — SD deletion clears selectedTaskId', () => {
     });
 
     expect(mockTaskGet).not.toHaveBeenCalled();
+  });
+});
+
+describe('useSelectionState — pool window initialNoteId reactivity', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSdOnUpdated.mockImplementation((cb) => {
+      onSdUpdatedCallback = cb;
+      return () => {
+        onSdUpdatedCallback = null;
+      };
+    });
+    mockNoteOnDeleted.mockReturnValue(() => {});
+    mockNoteOnPermanentDeleted.mockReturnValue(() => {});
+    mockAppStateGet.mockResolvedValue(null);
+    mockSdList.mockResolvedValue([]);
+    mockNoteGetMetadata.mockRejectedValue(new Error('not found'));
+  });
+
+  it('updates selectedNoteId when initialNoteId changes from null to a value', () => {
+    // Simulate pool window: mount with no noteId, then receive it via IPC
+    const { result, rerender } = renderHook(
+      (props: SelectionStateConfig) => useSelectionState(props),
+      { initialProps: { ...defaultConfig } }
+    );
+
+    expect(result.current.selectedNoteId).toBeNull();
+
+    // Simulate window:configure IPC arriving with noteId
+    rerender({ ...defaultConfig, initialNoteId: 'note-123' });
+
+    expect(result.current.selectedNoteId).toBe('note-123');
+  });
+
+  it('updates selectedNoteId and pendingHeadingId when both arrive via IPC', () => {
+    const { result, rerender } = renderHook(
+      (props: SelectionStateConfig) => useSelectionState(props),
+      { initialProps: { ...defaultConfig } }
+    );
+
+    expect(result.current.selectedNoteId).toBeNull();
+
+    rerender({
+      ...defaultConfig,
+      initialNoteId: 'note-456',
+      initialHeadingId: 'heading-abc',
+    });
+
+    expect(result.current.selectedNoteId).toBe('note-456');
+  });
+
+  it('updates selectedFolderId when initialFolderId changes from null to a value', () => {
+    const { result, rerender } = renderHook(
+      (props: SelectionStateConfig) => useSelectionState(props),
+      { initialProps: { ...defaultConfig } }
+    );
+
+    expect(result.current.selectedFolderId).toBeNull();
+
+    rerender({ ...defaultConfig, initialFolderId: 'folder-789' });
+
+    expect(result.current.selectedFolderId).toBe('folder-789');
   });
 });

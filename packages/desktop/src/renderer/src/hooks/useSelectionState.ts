@@ -91,8 +91,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
       folderFromUrlParam.current = true;
       setSelectedFolderId(initialFolderId);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [initialNoteId, initialHeadingId, initialFolderId]);
 
   // Debug: Log when activeSdId changes
   useEffect(() => {
