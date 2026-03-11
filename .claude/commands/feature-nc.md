@@ -1,3 +1,19 @@
+---
+allowed-tools:
+  - Read(///tmp/**)
+  - Read(///private/tmp/**)
+  - Write(///tmp/**)
+  - Write(///private/tmp/**)
+  - Bash(notecove folder *)
+  - Bash(notecove note *)
+  - Bash(notecove task *)
+  - Bash(mktemp *)
+  - Bash(rm /tmp/nc-*)
+  - Bash(rm /private/tmp/nc-*)
+  - Bash(git checkout -b *)
+  - Bash(git branch *)
+---
+
 # Feature Implementation Workflow
 
 **Task:** $ARGUMENTS
@@ -6,6 +22,11 @@
 
 ## Setup
 
+0. **Check if argument is a Notecove task reference:**
+   - If `$ARGUMENTS` matches the pattern `NOTE-{something}` (or contains a reference like "see NOTE-{something}"), treat it as a Notecove task ID
+   - Read the task: `notecove task show {slug} --project NOTE --json` to get the full task details (title + body + comments)
+   - The task body is your actual feature description — use it as the basis for deriving the slug and all subsequent steps
+   - Always read both `title` and the body content (from `contentJson.content` or the plain-text `contentText`) since the title alone may not contain everything you need
 1. Derive a kebab-case slug from the task description (e.g., "rename an SD" → `rename-sd`)
 2. Create and checkout git branch: `{slug}`
 3. **Create Notecove folder structure:**
@@ -13,13 +34,22 @@
    - If `Claude` folder does not exist, create it: `notecove folder create Claude --json` — parse the JSON output to get the folder ID
    - Create the feature subfolder: `notecove folder create "{slug}" --parent {claudeFolderId} --json` — save the returned folder ID as `{slugFolderId}` for all subsequent note creation
 4. **Save the original prompt** as a note:
-   - Write the $ARGUMENTS text to a temp file
+   - Write the $ARGUMENTS text (or the resolved task body if from step 0) to a temp file created with `mktemp /tmp/nc-prompt-XXXXXX.md`
    - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
    - The note title will be derived from the first line of content, so start the content with `# Prompt`
+   - Clean up the temp file after the note is created
 5. **Create the top-level feature task:**
    - Run `notecove task create "{Short feature description}" --folder {slugFolderId} --json --project CLAU`
    - Parse the JSON output to get `id` (the internal task ID) and `slug.full` (e.g., `CLAU-42`)
    - Save both the task ID and slug — this is the **parent task** for all plan steps
+
+**Temp file handling:**
+
+- Always use `mktemp /tmp/nc-{purpose}-XXXXXX.md` (via Bash) to generate a unique temp file path (multiple /feature-nc sessions may run concurrently)
+- **Use the Write tool** to write content to the temp file — do NOT use heredocs, `cat <<EOF`, or `echo` redirection via Bash
+- **Use the Read tool** to read temp files when needed — do NOT use `cat` via Bash
+- `/tmp` and `/private/tmp` are both pre-authorized for Read and Write (no user prompt needed)
+- Clean up temp files after use (via Bash `rm`)
 
 **Important state to track throughout the workflow:**
 
@@ -38,6 +68,11 @@
 - Comments are attached to specific text selections and are NOT visible in the markdown output — you MUST use `--json` to see them
 - Treat both inline edits and comments as user feedback that must be addressed
 
+**Reading tasks:**
+
+- When referencing any Notecove task, always read the **full task** (title + body + comments) — the title alone often doesn't contain everything you need
+- Use `notecove task show {slug} --json --project {project}` to get everything in one call: title is in `title`, body is in `contentText` (plain text) or `contentJson.content` (XML), and comments are in `comments`
+
 ---
 
 ## Phase 1: Analysis & Questions
@@ -49,8 +84,8 @@ Your task is NOT to implement yet, but to fully understand and prepare.
 - Analyze and understand the existing codebase thoroughly
 - Determine exactly how this feature integrates, including dependencies, structure, edge cases (within reason), and constraints
 - Clearly identify anything unclear or ambiguous in the description or current implementation
-- Write all questions or ambiguities as a Notecove note:
-  - Write content to a temp file, starting with `# Questions 1: {topic}`
+- Write all questions or ambiguities as a Notecove note (do NOT repeat questions in the chat — only put them in the note):
+  - Write content to a temp file (via `mktemp`), starting with `# Questions 1: {topic}`
   - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
   - Save the note ID in case the note needs to be edited later
 
@@ -123,7 +158,11 @@ For each suggested strategy, reference the relevant doc in `ADR/testing/` for im
 - You may create additional "Questions {N}: {topic}" notes for follow-up questions
 - Continue until all ambiguities are resolved
 
-**⏸ CHECKPOINT**: When you have no more questions, say "No more questions. Say 'continue' for Phase 2"
+**Checkpoint behavior:**
+
+- **If you have no questions at all**: Skip this checkpoint entirely and proceed directly to Phase 2. Tell the user "No questions — proceeding to Phase 2."
+- **If you have questions**: Create the Questions note (questions go in the note only, not in chat). Tell the user you have questions and wait for answers.
+- **After reading answers**: If all questions are resolved, proceed to Phase 2 automatically. Only pause if questions remain unanswered.
 
 ---
 
@@ -162,7 +201,7 @@ After creating all tasks, compose the Plan note content:
 - Include overall progress percentage at the top
 - For each task, include a task link using the format `[[T:taskId|Step title]]` — this renders as a clickable chip in Notecove that shows the task's current state color (grey for Todo, green for Done)
   - To get `taskId`: take the `id` from JSON output (e.g., `CLAU-7td:85ffaxwcs6naswax37va3g1`), strip the `CLAU-` prefix, remove the colon → `7td85ffaxwcs6naswax37va3g1`
-- Write content to a temp file and create the note: `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
+- Write content to a temp file (via `mktemp`) and create the note: `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
 - Save the Plan note ID for later editing
 
 **Plan Note Template Example:**
