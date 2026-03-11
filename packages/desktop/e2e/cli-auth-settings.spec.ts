@@ -9,89 +9,55 @@
  * - Revoke single key with confirmation
  * - Revoke all keys with confirmation
  *
- * NOTE: These tests MUST run serially because they share a global file
- * (cli-authorizations.json) that cannot be isolated per-test.
+ * Auth data is seeded via a test-only IPC handler (cli-auth:store) that
+ * is registered when NODE_ENV=test. Each test gets its own isolated temp
+ * user-data dir with its own DB.
  */
 
 import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
+import type { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
-import { tmpdir, homedir } from 'os';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
 
 let electronApp: ElectronApplication;
 let page: Page;
 let testUserDataDir: string;
 
-/** Path to the global CLI authorizations file */
-const authFilePath = join(
-  homedir(),
-  'Library',
-  'Application Support',
-  'Notecove',
-  'cli-authorizations.json'
-);
-
-/** Saved original auth file content for restoration */
-let originalAuthContent: string | null = null;
-let backedUp = false;
-
 /** Sample CLI authorization entries for testing */
 const testAuthorizations = [
   {
-    version: 2,
+    sharedSecret: 'secret-alpha-abc123',
+    cwd: '/tmp/test-project-alpha',
     scope: {
       projects: { mode: 'allowlist', allowedSlugs: ['PROJ1', 'PROJ2'] },
       storage: { mode: 'none' },
     },
-    cwd: '/tmp/test-project-alpha',
-    sharedSecret: 'secret-alpha-abc123',
     createdAt: Date.now() - 86400000, // 1 day ago
   },
   {
-    version: 2,
+    sharedSecret: 'secret-beta-def456',
+    cwd: '/tmp/test-project-beta',
     scope: {
       projects: { mode: 'all', allowedSlugs: [] },
       storage: { mode: 'all' },
     },
-    cwd: '/tmp/test-project-beta',
-    sharedSecret: 'secret-beta-def456',
     createdAt: Date.now() - 3600000, // 1 hour ago
   },
 ];
 
-function backupAuthFile(): void {
-  if (backedUp) return; // Only backup once
-  try {
-    if (existsSync(authFilePath)) {
-      originalAuthContent = readFileSync(authFilePath, 'utf-8');
-    } else {
-      originalAuthContent = null;
-    }
-    backedUp = true;
-  } catch {
-    originalAuthContent = null;
-    backedUp = true;
+/**
+ * Seed CLI authorization entries via the test-only cli-auth:store IPC handler.
+ * This calls storeCLIAuthorization in the main process through the app's own DB connection.
+ */
+async function seedAuthEntries(entries: typeof testAuthorizations): Promise<void> {
+  for (const entry of entries) {
+    await page.evaluate(async (auth) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = (window as any).electronAPI;
+      await api.cliAuth.storeAuthorization(auth);
+    }, entry);
   }
-}
-
-function seedAuthFile(entries: unknown[]): void {
-  const dir = join(homedir(), 'Library', 'Application Support', 'Notecove');
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(authFilePath, JSON.stringify(entries, null, 2), 'utf-8');
-}
-
-function restoreAuthFile(): void {
-  try {
-    if (originalAuthContent !== null) {
-      writeFileSync(authFilePath, originalAuthContent, 'utf-8');
-    } else if (existsSync(authFilePath)) {
-      rmSync(authFilePath, { force: true });
-    }
-  } catch {
-    // Best effort cleanup
-  }
-  backedUp = false;
 }
 
 async function openSettingsAndNavigateToCLIKeys(): Promise<void> {
@@ -106,9 +72,6 @@ async function openSettingsAndNavigateToCLIKeys(): Promise<void> {
   await settingsDialog.locator('button[role="tab"]', { hasText: 'CLI Keys' }).click();
   await page.waitForTimeout(500);
 }
-
-// Force serial execution — all tests share the global auth file
-test.describe.configure({ mode: 'serial' });
 
 test.beforeEach(async () => {
   const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
@@ -129,9 +92,6 @@ test.beforeEach(async () => {
 }, 60000);
 
 test.afterEach(async () => {
-  // Restore the original auth file
-  restoreAuthFile();
-
   try {
     await Promise.race([
       electronApp.close(),
@@ -162,10 +122,7 @@ test.describe('CLI Auth Settings Tab', () => {
   });
 
   test('shows empty state when no CLI keys exist', async () => {
-    // Ensure no auth entries
-    backupAuthFile();
-    seedAuthFile([]);
-
+    // No seeding — DB has empty cli_authorizations table
     await openSettingsAndNavigateToCLIKeys();
 
     // Should show heading
@@ -178,8 +135,7 @@ test.describe('CLI Auth Settings Tab', () => {
   });
 
   test('displays CLI auth entries with scope details', async () => {
-    backupAuthFile();
-    seedAuthFile(testAuthorizations);
+    await seedAuthEntries(testAuthorizations);
 
     await openSettingsAndNavigateToCLIKeys();
 
@@ -201,9 +157,8 @@ test.describe('CLI Auth Settings Tab', () => {
   });
 
   test('secret is masked by default and can be revealed', async () => {
-    backupAuthFile();
     // Use only ONE auth entry to avoid multiple masked-secret matches
-    seedAuthFile([testAuthorizations[0]]);
+    await seedAuthEntries([testAuthorizations[0]]);
 
     await openSettingsAndNavigateToCLIKeys();
 
@@ -234,8 +189,7 @@ test.describe('CLI Auth Settings Tab', () => {
   });
 
   test('revoke single key with confirmation dialog', async () => {
-    backupAuthFile();
-    seedAuthFile(testAuthorizations);
+    await seedAuthEntries(testAuthorizations);
 
     await openSettingsAndNavigateToCLIKeys();
 
@@ -264,8 +218,7 @@ test.describe('CLI Auth Settings Tab', () => {
   });
 
   test('revoke all keys with confirmation dialog', async () => {
-    backupAuthFile();
-    seedAuthFile(testAuthorizations);
+    await seedAuthEntries(testAuthorizations);
 
     await openSettingsAndNavigateToCLIKeys();
 

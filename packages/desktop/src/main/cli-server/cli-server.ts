@@ -4,8 +4,9 @@ import fs from 'fs';
 import path from 'path';
 import {
   getCLIAuthorization,
-  CLIAuthorization,
-  CLIAccessScope,
+  touchCLIAuthorizationLastUsed,
+  type CLIAuthorization,
+  type CLIAccessScope,
 } from '../cli-auth/cli-auth-store.js';
 import { handleCLIAuthRequest } from '../cli-auth/cli-auth-handler.js';
 import { resolveAccessScope, ResolvedAccessScope } from '../cli-auth/cli-scope-resolver.js';
@@ -224,11 +225,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         storage: { mode: 'all' },
       };
       request.cliAuth = {
-        version: 2,
         scope: testScope,
         sharedSecret: 'test-secret',
         cwd: process.cwd(),
         createdAt: Date.now(),
+        lastUsedAt: null,
       };
       // Resolve scope for test mode too
       if (handlerContext?.database) {
@@ -244,7 +245,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const auth = getCLIAuthorization(secret);
+    if (!handlerContext?.database) {
+      reply.code(503).send({ error: 'Database not ready' });
+      return;
+    }
+
+    const db = (handlerContext.database as SqliteDatabase).getAdapter();
+    const auth = await getCLIAuthorization(db, secret);
 
     if (!auth) {
       reply.code(401).send({ error: 'Invalid authorization' });
@@ -254,18 +261,19 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     // Attach auth to request for use in handlers
     request.cliAuth = auth;
 
-    // Resolve scope to concrete IDs if database is available
-    if (handlerContext?.database) {
-      try {
-        request.resolvedScope = await resolveAccessScope(
-          auth.scope,
-          handlerContext.database as SqliteDatabase
-        );
-      } catch (err) {
-        console.error('[CLI Server] Failed to resolve access scope:', err);
-        reply.code(500).send({ error: 'Failed to resolve access scope' });
-        return;
-      }
+    // Update last-used timestamp (fire-and-forget)
+    touchCLIAuthorizationLastUsed(db, secret).catch(() => {});
+
+    // Resolve scope to concrete IDs
+    try {
+      request.resolvedScope = await resolveAccessScope(
+        auth.scope,
+        handlerContext.database as SqliteDatabase
+      );
+    } catch (err) {
+      console.error('[CLI Server] Failed to resolve access scope:', err);
+      reply.code(500).send({ error: 'Failed to resolve access scope' });
+      return;
     }
   });
 
@@ -279,14 +287,21 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   }>('/cli/auth', async (request, reply) => {
     const { projectSlugPrefix, cwd, scope } = request.body;
 
-    // Validate and resolve scope if provided and server is ready
-    if (scope && handlerContext) {
+    if (!handlerContext?.database) {
+      reply.code(503).send({ error: 'Database not ready' });
+      return;
+    }
+
+    const authDb = (handlerContext.database as SqliteDatabase).getAdapter();
+
+    // Validate and resolve scope if provided
+    if (scope) {
       try {
         const { resolvedScope, resolvedDetails } = await validateAndResolveScope(
           scope,
           handlerContext.database as SqliteDatabase
         );
-        return handleCLIAuthRequest(projectSlugPrefix, cwd, resolvedScope, resolvedDetails);
+        return handleCLIAuthRequest(authDb, projectSlugPrefix, cwd, resolvedScope, resolvedDetails);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         reply.code(400).send({ error: message });
@@ -294,7 +309,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
     }
 
-    return handleCLIAuthRequest(projectSlugPrefix, cwd, scope);
+    return handleCLIAuthRequest(authDb, projectSlugPrefix, cwd, scope);
   });
 
   // Health check endpoint

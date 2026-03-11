@@ -1,6 +1,4 @@
-import fs from 'fs';
-import path from 'path';
-import os from 'os';
+import type { DatabaseAdapter } from '@notecove/shared';
 
 export interface FolderAccessConfig {
   mode: 'all' | 'allowlist';
@@ -25,116 +23,89 @@ export interface CLIAccessScope {
 }
 
 export interface CLIAuthorization {
-  version: 2;
   scope: CLIAccessScope;
   cwd: string;
   sharedSecret: string;
   createdAt: number;
+  lastUsedAt: number | null;
 }
 
-function isV2Authorization(obj: unknown): obj is CLIAuthorization {
-  return (
-    typeof obj === 'object' &&
-    obj !== null &&
-    (obj as Record<string, unknown>)['version'] === 2 &&
-    typeof (obj as Record<string, unknown>)['scope'] === 'object'
+/** DB row shape */
+interface CLIAuthRow {
+  shared_secret: string;
+  cwd: string;
+  scope_json: string;
+  created_at: number;
+  last_used_at: number | null;
+}
+
+function rowToAuth(row: CLIAuthRow): CLIAuthorization {
+  return {
+    sharedSecret: row.shared_secret,
+    cwd: row.cwd,
+    scope: JSON.parse(row.scope_json) as CLIAccessScope,
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at,
+  };
+}
+
+/**
+ * Store a CLI authorization. Upserts by cwd — if an entry for the same
+ * working directory already exists, it is replaced (old secret deleted).
+ */
+export async function storeCLIAuthorization(
+  db: DatabaseAdapter,
+  auth: Omit<CLIAuthorization, 'lastUsedAt'>
+): Promise<void> {
+  // Delete any existing entry for this cwd (upsert by cwd)
+  await db.exec('DELETE FROM cli_authorizations WHERE cwd = ?', [auth.cwd]);
+
+  await db.exec(
+    'INSERT INTO cli_authorizations (shared_secret, cwd, scope_json, created_at, last_used_at) VALUES (?, ?, ?, ?, NULL)',
+    [auth.sharedSecret, auth.cwd, JSON.stringify(auth.scope), auth.createdAt]
   );
-}
-
-/**
- * Get the path to the CLI authorizations file.
- */
-function getAuthorizationsPath(): string {
-  const homeDir = os.homedir();
-  let configDir: string;
-
-  switch (process.platform) {
-    case 'darwin':
-      configDir = path.join(homeDir, 'Library', 'Application Support', 'Notecove');
-      break;
-    case 'win32':
-      configDir = path.join(process.env['APPDATA'] || homeDir, 'Notecove');
-      break;
-    case 'linux':
-      configDir = path.join(homeDir, '.config', 'notecove');
-      break;
-    default:
-      configDir = path.join(homeDir, '.notecove');
-  }
-
-  return path.join(configDir, 'cli-authorizations.json');
-}
-
-/**
- * Load all CLI authorizations from disk, filtering out old v1 entries.
- */
-function loadAuthorizations(): CLIAuthorization[] {
-  try {
-    const filePath = getAuthorizationsPath();
-    const content = fs.readFileSync(filePath, 'utf-8');
-    const parsed = JSON.parse(content) as unknown[];
-    return parsed.filter(isV2Authorization);
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Save CLI authorizations to disk.
- */
-function saveAuthorizations(authorizations: CLIAuthorization[]): void {
-  const filePath = getAuthorizationsPath();
-  const dir = path.dirname(filePath);
-
-  // Ensure directory exists
-  fs.mkdirSync(dir, { recursive: true });
-
-  fs.writeFileSync(filePath, JSON.stringify(authorizations, null, 2), {
-    encoding: 'utf-8',
-    mode: 0o600,
-  });
-}
-
-/**
- * Store a new CLI authorization.
- */
-export function storeCLIAuthorization(auth: CLIAuthorization): void {
-  const authorizations = loadAuthorizations();
-
-  // Check if authorization already exists for this cwd
-  const existingIndex = authorizations.findIndex((a) => a.cwd === auth.cwd);
-
-  if (existingIndex >= 0) {
-    // Update existing authorization
-    authorizations[existingIndex] = auth;
-  } else {
-    // Add new authorization
-    authorizations.push(auth);
-  }
-
-  saveAuthorizations(authorizations);
 }
 
 /**
  * Get a CLI authorization by shared secret.
  */
-export function getCLIAuthorization(sharedSecret: string): CLIAuthorization | null {
-  const authorizations = loadAuthorizations();
-  return authorizations.find((a) => a.sharedSecret === sharedSecret) || null;
+export async function getCLIAuthorization(
+  db: DatabaseAdapter,
+  sharedSecret: string
+): Promise<CLIAuthorization | null> {
+  const row = await db.get<CLIAuthRow>('SELECT * FROM cli_authorizations WHERE shared_secret = ?', [
+    sharedSecret,
+  ]);
+  return row ? rowToAuth(row) : null;
 }
 
 /**
  * Revoke a CLI authorization by working directory.
  */
-export function revokeCLIAuthorization(cwd: string): void {
-  const authorizations = loadAuthorizations();
-  const filtered = authorizations.filter((a) => a.cwd !== cwd);
-  saveAuthorizations(filtered);
+export async function revokeCLIAuthorization(db: DatabaseAdapter, cwd: string): Promise<void> {
+  await db.exec('DELETE FROM cli_authorizations WHERE cwd = ?', [cwd]);
 }
 
 /**
  * List all CLI authorizations.
  */
-export function listCLIAuthorizations(): CLIAuthorization[] {
-  return loadAuthorizations();
+export async function listCLIAuthorizations(db: DatabaseAdapter): Promise<CLIAuthorization[]> {
+  const rows = await db.all<CLIAuthRow>(
+    'SELECT * FROM cli_authorizations ORDER BY created_at DESC'
+  );
+  return rows.map(rowToAuth);
+}
+
+/**
+ * Update last_used_at timestamp for a CLI authorization.
+ * Called on each successful auth check to track active keys.
+ */
+export async function touchCLIAuthorizationLastUsed(
+  db: DatabaseAdapter,
+  sharedSecret: string
+): Promise<void> {
+  await db.exec('UPDATE cli_authorizations SET last_used_at = ? WHERE shared_secret = ?', [
+    Date.now(),
+    sharedSecret,
+  ]);
 }

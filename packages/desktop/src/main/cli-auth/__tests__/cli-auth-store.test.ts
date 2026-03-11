@@ -1,19 +1,22 @@
 /**
- * Tests for CLI auth store - v2 auth model with access scoping
+ * Tests for CLI auth store - database-backed auth model with access scoping
  */
 
-import fs from 'fs';
 import {
-  type CLIAuthorization,
-  type CLIAccessScope,
+  createTestDatabase,
+  cleanupTestDatabase,
+  type TestDatabaseContext,
+} from '../../database/__tests__/test-utils';
+import type { CLIAccessScope } from '../cli-auth-store';
+import {
   storeCLIAuthorization,
   getCLIAuthorization,
   revokeCLIAuthorization,
   listCLIAuthorizations,
+  touchCLIAuthorizationLastUsed,
 } from '../cli-auth-store';
 
-jest.mock('fs');
-const mockFs = fs as jest.Mocked<typeof fs>;
+let ctx: TestDatabaseContext;
 
 function makeScope(overrides?: Partial<CLIAccessScope>): CLIAccessScope {
   return {
@@ -23,253 +26,229 @@ function makeScope(overrides?: Partial<CLIAccessScope>): CLIAccessScope {
   };
 }
 
-function makeAuth(overrides?: Partial<CLIAuthorization>): CLIAuthorization {
-  return {
-    version: 2,
-    scope: makeScope(),
-    cwd: '/tmp/test',
-    sharedSecret: 'secret-abc',
-    createdAt: 1000,
-    ...overrides,
-  };
-}
+beforeEach(async () => {
+  ctx = await createTestDatabase();
+});
 
-describe('CLIAuthorization v2', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    // Default: no existing file
-    mockFs.readFileSync.mockImplementation(() => {
-      throw new Error('ENOENT');
-    });
-    mockFs.mkdirSync.mockReturnValue(undefined);
-    mockFs.writeFileSync.mockReturnValue(undefined);
-  });
+afterEach(async () => {
+  await cleanupTestDatabase(ctx);
+});
 
-  describe('serialization', () => {
-    it('should round-trip a v2 authorization through store and load', () => {
-      const auth = makeAuth();
-      let stored: string | undefined;
-
-      mockFs.writeFileSync.mockImplementation((_path, data) => {
-        stored = data as string;
-      });
-      mockFs.readFileSync.mockImplementation(() => {
-        if (!stored) throw new Error('ENOENT');
-        return stored;
+describe('CLI Auth Store (database-backed)', () => {
+  describe('store and get', () => {
+    it('should store and retrieve an authorization by secret', async () => {
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope(),
+        cwd: '/tmp/test',
+        sharedSecret: 'secret-abc',
+        createdAt: 1000,
       });
 
-      storeCLIAuthorization(auth);
-      const result = getCLIAuthorization('secret-abc');
+      const result = await getCLIAuthorization(ctx.db.getAdapter(), 'secret-abc');
 
       expect(result).not.toBeNull();
-      expect(result!.version).toBe(2);
-      expect(result!.scope).toEqual(auth.scope);
+      expect(result!.scope).toEqual(makeScope());
       expect(result!.cwd).toBe('/tmp/test');
       expect(result!.sharedSecret).toBe('secret-abc');
+      expect(result!.createdAt).toBe(1000);
     });
 
-    it('should write authorizations file with owner-only permissions (0600)', () => {
-      const auth = makeAuth();
+    it('should return null for unknown secret', async () => {
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope(),
+        cwd: '/tmp/test',
+        sharedSecret: 'secret-abc',
+        createdAt: 1000,
+      });
 
-      storeCLIAuthorization(auth);
-
-      expect(mockFs.writeFileSync).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.any(String),
-        expect.objectContaining({ mode: 0o600 })
-      );
+      const result = await getCLIAuthorization(ctx.db.getAdapter(), 'unknown-secret');
+      expect(result).toBeNull();
     });
 
-    it('should serialize scope with all project access', () => {
-      const auth = makeAuth({
-        scope: makeScope({
-          projects: { mode: 'all', allowedSlugs: [] },
-        }),
-      });
-      let stored: string | undefined;
-
-      mockFs.writeFileSync.mockImplementation((_path, data) => {
-        stored = data as string;
-      });
-      mockFs.readFileSync.mockImplementation(() => stored!);
-
-      storeCLIAuthorization(auth);
-      const parsed = JSON.parse(stored!);
-      expect(parsed[0].scope.projects.mode).toBe('all');
+    it('should return null when no authorizations exist', async () => {
+      const result = await getCLIAuthorization(ctx.db.getAdapter(), 'any-secret');
+      expect(result).toBeNull();
     });
 
-    it('should serialize scope with sd-scoped storage access', () => {
-      const auth = makeAuth({
-        scope: makeScope({
-          storage: { mode: 'sd-scoped', allowedSdIds: ['sd-1', 'sd-2'] },
-        }),
+    it('should store scope with all project access', async () => {
+      const scope = makeScope({
+        projects: { mode: 'all', allowedSlugs: [] },
       });
-      let stored: string | undefined;
 
-      mockFs.writeFileSync.mockImplementation((_path, data) => {
-        stored = data as string;
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope,
+        cwd: '/tmp/test',
+        sharedSecret: 'secret-all',
+        createdAt: 1000,
       });
-      mockFs.readFileSync.mockImplementation(() => stored!);
 
-      storeCLIAuthorization(auth);
-      const parsed = JSON.parse(stored!);
-      expect(parsed[0].scope.storage.mode).toBe('sd-scoped');
-      expect(parsed[0].scope.storage.allowedSdIds).toEqual(['sd-1', 'sd-2']);
+      const result = await getCLIAuthorization(ctx.db.getAdapter(), 'secret-all');
+      expect(result!.scope.projects.mode).toBe('all');
     });
 
-    it('should serialize scope with folder-scoped storage access', () => {
-      const auth = makeAuth({
-        scope: makeScope({
-          storage: {
-            mode: 'folder-scoped',
-            allowedSdIds: ['sd-1'],
-            folderAccess: {
-              mode: 'allowlist',
-              allowedFolderIds: ['folder-1', 'folder-2'],
-              inheritSubfolders: true,
-            },
+    it('should store scope with folder-scoped storage access', async () => {
+      const scope = makeScope({
+        storage: {
+          mode: 'folder-scoped',
+          allowedSdIds: ['sd-1'],
+          folderAccess: {
+            mode: 'allowlist',
+            allowedFolderIds: ['folder-1', 'folder-2'],
+            inheritSubfolders: true,
           },
-        }),
+        },
       });
-      let stored: string | undefined;
 
-      mockFs.writeFileSync.mockImplementation((_path, data) => {
-        stored = data as string;
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope,
+        cwd: '/tmp/test',
+        sharedSecret: 'secret-folder',
+        createdAt: 1000,
       });
-      mockFs.readFileSync.mockImplementation(() => stored!);
 
-      storeCLIAuthorization(auth);
-      const parsed = JSON.parse(stored!);
-      expect(parsed[0].scope.storage.mode).toBe('folder-scoped');
-      expect(parsed[0].scope.storage.folderAccess.allowedFolderIds).toEqual([
+      const result = await getCLIAuthorization(ctx.db.getAdapter(), 'secret-folder');
+      expect(result!.scope.storage.mode).toBe('folder-scoped');
+      expect(result!.scope.storage.folderAccess!.allowedFolderIds).toEqual([
         'folder-1',
         'folder-2',
       ]);
     });
   });
 
-  describe('lookup', () => {
-    it('should find authorization by shared secret', () => {
-      const auth1 = makeAuth({ sharedSecret: 'secret-1', cwd: '/tmp/a' });
-      const auth2 = makeAuth({ sharedSecret: 'secret-2', cwd: '/tmp/b' });
-
-      mockFs.readFileSync.mockReturnValue(JSON.stringify([auth1, auth2]));
-
-      const result = getCLIAuthorization('secret-2');
-      expect(result).not.toBeNull();
-      expect(result!.cwd).toBe('/tmp/b');
-    });
-
-    it('should return null for unknown secret', () => {
-      mockFs.readFileSync.mockReturnValue(JSON.stringify([makeAuth()]));
-
-      const result = getCLIAuthorization('unknown-secret');
-      expect(result).toBeNull();
-    });
-
-    it('should return null when no authorizations file exists', () => {
-      const result = getCLIAuthorization('any-secret');
-      expect(result).toBeNull();
-    });
-  });
-
-  describe('store', () => {
-    it('should update existing authorization for same cwd', () => {
-      const existing = makeAuth({ sharedSecret: 'old-secret', cwd: '/tmp/test' });
-      mockFs.readFileSync.mockReturnValue(JSON.stringify([existing]));
-
-      let stored: string | undefined;
-      mockFs.writeFileSync.mockImplementation((_path, data) => {
-        stored = data as string;
+  describe('upsert by cwd', () => {
+    it('should replace existing authorization for same cwd', async () => {
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope(),
+        cwd: '/tmp/test',
+        sharedSecret: 'old-secret',
+        createdAt: 1000,
       });
 
-      const updated = makeAuth({ sharedSecret: 'new-secret', cwd: '/tmp/test' });
-      storeCLIAuthorization(updated);
-
-      const parsed = JSON.parse(stored!);
-      expect(parsed).toHaveLength(1);
-      expect(parsed[0].sharedSecret).toBe('new-secret');
-    });
-
-    it('should add new authorization for different cwd', () => {
-      const existing = makeAuth({ cwd: '/tmp/a' });
-      mockFs.readFileSync.mockReturnValue(JSON.stringify([existing]));
-
-      let stored: string | undefined;
-      mockFs.writeFileSync.mockImplementation((_path, data) => {
-        stored = data as string;
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope({ projects: { mode: 'all', allowedSlugs: [] } }),
+        cwd: '/tmp/test',
+        sharedSecret: 'new-secret',
+        createdAt: 2000,
       });
 
-      const newAuth = makeAuth({ cwd: '/tmp/b', sharedSecret: 'secret-b' });
-      storeCLIAuthorization(newAuth);
+      // Old secret should be gone
+      const oldResult = await getCLIAuthorization(ctx.db.getAdapter(), 'old-secret');
+      expect(oldResult).toBeNull();
 
-      const parsed = JSON.parse(stored!);
-      expect(parsed).toHaveLength(2);
+      // New secret should work
+      const newResult = await getCLIAuthorization(ctx.db.getAdapter(), 'new-secret');
+      expect(newResult).not.toBeNull();
+      expect(newResult!.scope.projects.mode).toBe('all');
+
+      // Should only have one entry
+      const all = await listCLIAuthorizations(ctx.db.getAdapter());
+      expect(all).toHaveLength(1);
+    });
+
+    it('should add new authorization for different cwd', async () => {
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope(),
+        cwd: '/tmp/a',
+        sharedSecret: 'secret-a',
+        createdAt: 1000,
+      });
+
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope(),
+        cwd: '/tmp/b',
+        sharedSecret: 'secret-b',
+        createdAt: 2000,
+      });
+
+      const all = await listCLIAuthorizations(ctx.db.getAdapter());
+      expect(all).toHaveLength(2);
     });
   });
 
   describe('revoke', () => {
-    it('should remove authorization by cwd', () => {
-      const auth1 = makeAuth({ cwd: '/tmp/a', sharedSecret: 'a' });
-      const auth2 = makeAuth({ cwd: '/tmp/b', sharedSecret: 'b' });
-      mockFs.readFileSync.mockReturnValue(JSON.stringify([auth1, auth2]));
-
-      let stored: string | undefined;
-      mockFs.writeFileSync.mockImplementation((_path, data) => {
-        stored = data as string;
+    it('should remove authorization by cwd', async () => {
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope(),
+        cwd: '/tmp/a',
+        sharedSecret: 'secret-a',
+        createdAt: 1000,
       });
 
-      revokeCLIAuthorization('/tmp/a');
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope(),
+        cwd: '/tmp/b',
+        sharedSecret: 'secret-b',
+        createdAt: 2000,
+      });
 
-      const parsed = JSON.parse(stored!);
-      expect(parsed).toHaveLength(1);
-      expect(parsed[0].cwd).toBe('/tmp/b');
+      await revokeCLIAuthorization(ctx.db.getAdapter(), '/tmp/a');
+
+      const all = await listCLIAuthorizations(ctx.db.getAdapter());
+      expect(all).toHaveLength(1);
+      expect(all[0]!.cwd).toBe('/tmp/b');
+    });
+
+    it('should be no-op when cwd not found', async () => {
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope(),
+        cwd: '/tmp/a',
+        sharedSecret: 'secret-a',
+        createdAt: 1000,
+      });
+
+      await revokeCLIAuthorization(ctx.db.getAdapter(), '/tmp/nonexistent');
+
+      const all = await listCLIAuthorizations(ctx.db.getAdapter());
+      expect(all).toHaveLength(1);
     });
   });
 
   describe('list', () => {
-    it('should return all authorizations', () => {
-      const auth1 = makeAuth({ cwd: '/tmp/a', sharedSecret: 'a' });
-      const auth2 = makeAuth({ cwd: '/tmp/b', sharedSecret: 'b' });
-      mockFs.readFileSync.mockReturnValue(JSON.stringify([auth1, auth2]));
+    it('should return all authorizations', async () => {
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope(),
+        cwd: '/tmp/a',
+        sharedSecret: 'secret-a',
+        createdAt: 1000,
+      });
 
-      const result = listCLIAuthorizations();
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope(),
+        cwd: '/tmp/b',
+        sharedSecret: 'secret-b',
+        createdAt: 2000,
+      });
+
+      const result = await listCLIAuthorizations(ctx.db.getAdapter());
       expect(result).toHaveLength(2);
     });
 
-    it('should return empty array when no file exists', () => {
-      const result = listCLIAuthorizations();
+    it('should return empty array when no authorizations exist', async () => {
+      const result = await listCLIAuthorizations(ctx.db.getAdapter());
       expect(result).toEqual([]);
     });
   });
 
-  describe('old format rejection', () => {
-    it('should reject v1 authorizations (no version field) on lookup', () => {
-      const oldAuth = {
-        projectSlugPrefix: 'PROJ',
+  describe('lastUsedAt', () => {
+    it('should update last_used_at on touch', async () => {
+      await storeCLIAuthorization(ctx.db.getAdapter(), {
+        scope: makeScope(),
         cwd: '/tmp/test',
-        sharedSecret: 'old-secret',
+        sharedSecret: 'secret-abc',
         createdAt: 1000,
-      };
-      mockFs.readFileSync.mockReturnValue(JSON.stringify([oldAuth]));
+      });
 
-      const result = getCLIAuthorization('old-secret');
-      expect(result).toBeNull();
-    });
+      // Initially null
+      const before = await getCLIAuthorization(ctx.db.getAdapter(), 'secret-abc');
+      expect(before!.lastUsedAt).toBeNull();
 
-    it('should reject v1 authorizations on list', () => {
-      const oldAuth = {
-        projectSlugPrefix: 'PROJ',
-        cwd: '/tmp/test',
-        sharedSecret: 'old-secret',
-        createdAt: 1000,
-      };
-      const newAuth = makeAuth({ sharedSecret: 'new-secret' });
-      mockFs.readFileSync.mockReturnValue(JSON.stringify([oldAuth, newAuth]));
+      // Touch it
+      const now = Date.now();
+      await touchCLIAuthorizationLastUsed(ctx.db.getAdapter(), 'secret-abc');
 
-      const result = listCLIAuthorizations();
-      expect(result).toHaveLength(1);
-      expect(result[0]!.sharedSecret).toBe('new-secret');
+      const after = await getCLIAuthorization(ctx.db.getAdapter(), 'secret-abc');
+      expect(after!.lastUsedAt).not.toBeNull();
+      expect(after!.lastUsedAt).toBeGreaterThanOrEqual(now - 1000);
     });
   });
 });

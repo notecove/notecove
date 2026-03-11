@@ -594,6 +594,7 @@ export interface OEmbedFetchCache {
  * - v25: Added note_task_links table for tracking task references in notes
  * - v26: Added smart folder tables (smart_folders, smart_folder_sync_state, smart_folder_item_positions), list_position column to notes
  * - v30: Removed color column from tasks table
+ * - v31: Added cli_authorizations table (replaces shared JSON file)
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -601,7 +602,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 30;
+export const SCHEMA_VERSION = 31;
 
 /**
  * SQL schema definitions
@@ -1401,5 +1402,26 @@ export const SCHEMA_SQL = {
     );
 
     CREATE INDEX IF NOT EXISTS idx_smart_folder_item_positions_folder ON smart_folder_item_positions(smart_folder_id);
+  `,
+
+  // ============================================================================
+  // CLI AUTHORIZATIONS (v31)
+  // ============================================================================
+
+  /**
+   * CLI authorizations table
+   * Stores CLI access tokens per profile (replaces shared cli-authorizations.json file)
+   * Each entry grants a CLI client access with a specific scope
+   */
+  cliAuthorizations: `
+    CREATE TABLE IF NOT EXISTS cli_authorizations (
+      shared_secret TEXT PRIMARY KEY,
+      cwd TEXT NOT NULL,
+      scope_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      last_used_at INTEGER
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_cli_authorizations_cwd ON cli_authorizations(cwd);
   `,
 };

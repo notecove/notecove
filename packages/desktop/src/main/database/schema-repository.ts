@@ -137,6 +137,9 @@ export class SchemaRepository {
     await this.adapter.exec(SCHEMA_SQL.smartFolders);
     await this.adapter.exec(SCHEMA_SQL.smartFolderSyncState);
     await this.adapter.exec(SCHEMA_SQL.smartFolderItemPositions);
+
+    // CLI authorizations (v31)
+    await this.adapter.exec(SCHEMA_SQL.cliAuthorizations);
   }
 
   /**
@@ -284,6 +287,11 @@ export class SchemaRepository {
     // Migration v29 -> v30: Remove color column from tasks table
     if (fromVersion < 30) {
       await this.migrateToVersion30();
+    }
+
+    // Migration v30 -> v31: Add cli_authorizations table
+    if (fromVersion < 31) {
+      await this.migrateToVersion31();
     }
 
     // Add future migrations here following the pattern:
@@ -1015,6 +1023,21 @@ export class SchemaRepository {
 
     await this.recordVersion(30, 'Removed color column from tasks table');
     console.log('[Database] Migration to v30 complete');
+  }
+
+  /**
+   * Migration to version 31:
+   * - Add cli_authorizations table (replaces shared cli-authorizations.json file)
+   * - Each profile stores its own CLI auth entries in the database
+   */
+  private async migrateToVersion31(): Promise<void> {
+    console.log('[Database] Migrating to v31: Adding cli_authorizations table');
+
+    await this.adapter.exec(SCHEMA_SQL.cliAuthorizations);
+    console.log('[Database] Created cli_authorizations table');
+
+    await this.recordVersion(31, 'Added cli_authorizations table for per-profile CLI auth');
+    console.log('[Database] Migration to v31 complete');
   }
 
   // ===========================================================================

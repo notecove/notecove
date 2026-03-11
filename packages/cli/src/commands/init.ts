@@ -79,16 +79,16 @@ export const initCommand = new Command('init')
         storage: buildStorageAccess(options),
       };
 
-      // Check if already configured
+      // Check for existing config — warn but proceed (re-init is allowed)
       try {
         const existing = findNotecoveConfig();
         if (existing) {
-          console.log(chalk.yellow(`Already configured at ${existing.path}`));
-          console.log('Delete the file to reconfigure.');
-          return;
+          console.log(
+            chalk.yellow(`Existing config found at ${existing.path} — will be replaced.`)
+          );
         }
       } catch {
-        // Old format or invalid - we'll overwrite it
+        // Old format or invalid - will be overwritten
       }
 
       // Find running instance for this profile

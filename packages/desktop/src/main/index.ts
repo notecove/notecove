@@ -513,8 +513,8 @@ void app.whenReady().then(async () => {
     // Register legal IPC handlers (needed for legal dialog)
     registerLegalHandlers();
 
-    // Register CLI auth IPC handlers
-    registerCLIAuthHandlers();
+    // Register CLI auth IPC handlers (DB getter is lazy — DB may not be ready yet)
+    registerCLIAuthHandlers(() => database?.getAdapter() ?? null);
 
     // Profile selection - skip if in test mode
     // Test mode is indicated by TEST_STORAGE_DIR, TEST_DB_PATH, or NODE_ENV=test

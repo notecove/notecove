@@ -1,10 +1,7 @@
 import { dialog } from 'electron';
 import crypto from 'crypto';
-import {
-  storeCLIAuthorization,
-  type CLIAuthorization,
-  type CLIAccessScope,
-} from './cli-auth-store.js';
+import type { DatabaseAdapter } from '@notecove/shared';
+import { storeCLIAuthorization, type CLIAccessScope } from './cli-auth-store.js';
 import type { ResolvedScopeDetails } from './cli-scope-validation.js';
 
 export interface CLIAuthRequest {
@@ -100,6 +97,7 @@ export function formatScopeDetail(
  * @param resolvedDetails Human-readable details from validation (optional)
  */
 export async function handleCLIAuthRequest(
+  db: DatabaseAdapter,
   projectSlugPrefix: string,
   cwd: string,
   scope?: CLIAccessScope,
@@ -131,14 +129,12 @@ export async function handleCLIAuthRequest(
   if (result.response === 0) {
     const sharedSecret = crypto.randomBytes(32).toString('hex');
 
-    const auth: CLIAuthorization = {
-      version: 2,
+    await storeCLIAuthorization(db, {
       scope: resolvedScope,
       cwd,
       sharedSecret,
       createdAt: Date.now(),
-    };
-    storeCLIAuthorization(auth);
+    });
 
     return { approved: true, sharedSecret, resolvedScope };
   }
@@ -150,7 +146,7 @@ export async function handleCLIAuthRequest(
  * Approve a CLI auth request, generate shared secret, and store authorization.
  * Used by IPC handler for renderer-initiated approvals.
  */
-export function approveCLIAuthRequest(requestId: string): void {
+export async function approveCLIAuthRequest(db: DatabaseAdapter, requestId: string): Promise<void> {
   const request = pendingRequests.get(requestId);
   if (!request) return;
 
@@ -160,14 +156,12 @@ export function approveCLIAuthRequest(requestId: string): void {
   const resolvedScope = request.scope || defaultScopeFromSlug(request.projectSlugPrefix);
 
   // Store authorization
-  const auth: CLIAuthorization = {
-    version: 2,
+  await storeCLIAuthorization(db, {
     scope: resolvedScope,
     cwd: request.cwd,
     sharedSecret,
     createdAt: Date.now(),
-  };
-  storeCLIAuthorization(auth);
+  });
 
   request.resolve({ approved: true, sharedSecret });
   pendingRequests.delete(requestId);

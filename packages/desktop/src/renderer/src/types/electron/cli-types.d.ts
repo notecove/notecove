@@ -102,11 +102,11 @@ export interface CLIAccessScope {
  * CLI authorization
  */
 export interface CLIAuthorization {
-  version: 2;
   scope: CLIAccessScope;
   cwd: string;
   sharedSecret: string;
   createdAt: number;
+  lastUsedAt: number | null;
 }
 
 /**

@@ -53,4 +53,14 @@ export const cliAuthApi = {
    */
   revokeAuthorization: (cwd: string): Promise<void> =>
     ipcRenderer.invoke('cli-auth:revoke', cwd) as Promise<void>,
+
+  /**
+   * Store a CLI authorization (test-only, registered when NODE_ENV=test).
+   */
+  storeAuthorization: (auth: {
+    sharedSecret: string;
+    cwd: string;
+    scope: unknown;
+    createdAt: number;
+  }): Promise<void> => ipcRenderer.invoke('cli-auth:store', auth) as Promise<void>,
 };
