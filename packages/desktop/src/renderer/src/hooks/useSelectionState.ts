@@ -373,6 +373,18 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     };
   }, []); // Empty deps - the handler uses refs for current values
 
+  // Deselect task when it's deleted (handles case where onClose is not passed to TaskDetailPanel)
+  useEffect(() => {
+    const cleanupTaskDeleted = window.electronAPI.task.onDeleted((data) => {
+      if (selectedTaskIdRef.current === data.taskId) {
+        console.log('[App] Clearing selectedTaskId - task was deleted');
+        setSelectedTaskId(null);
+      }
+    });
+
+    return cleanupTaskDeleted;
+  }, []);
+
   // Callbacks
   const handleNoteLoaded = useCallback(() => {
     setNewlyCreatedNoteId((currentNewlyCreatedId) => {

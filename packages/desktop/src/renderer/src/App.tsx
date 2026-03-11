@@ -468,9 +468,6 @@ function App(): React.ReactElement {
                                   taskId={selectedTaskId}
                                   onTaskClick={handleTaskSelect}
                                   onNavigateToNote={handleNavigateToNote}
-                                  onClose={() => {
-                                    handleTaskSelect(null);
-                                  }}
                                   showSearchPanel={searchPanelOpen}
                                   onSearchPanelClose={() => {
                                     setSearchPanelOpen(false);

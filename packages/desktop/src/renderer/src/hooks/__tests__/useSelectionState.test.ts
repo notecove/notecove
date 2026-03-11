@@ -9,11 +9,19 @@ import { useSelectionState, type SelectionStateConfig } from '../useSelectionSta
 
 // Callbacks captured from mock subscriptions
 let onSdUpdatedCallback: ((data: { operation: string; sdId: string }) => void) | null = null;
+let onTaskDeletedCallback: ((data: { taskId: string; projectId: string }) => void) | null = null;
 
 const mockSdOnUpdated = jest.fn().mockImplementation((cb) => {
   onSdUpdatedCallback = cb;
   return () => {
     onSdUpdatedCallback = null;
+  };
+});
+
+const mockTaskOnDeleted = jest.fn().mockImplementation((cb) => {
+  onTaskDeletedCallback = cb;
+  return () => {
+    onTaskDeletedCallback = null;
   };
 });
 
@@ -34,6 +42,7 @@ Object.defineProperty(window, 'electronAPI', {
     },
     task: {
       get: mockTaskGet,
+      onDeleted: mockTaskOnDeleted,
     },
     note: {
       getMetadata: mockNoteGetMetadata,
@@ -59,10 +68,17 @@ describe('useSelectionState — SD deletion clears selectedTaskId', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     onSdUpdatedCallback = null;
+    onTaskDeletedCallback = null;
     mockSdOnUpdated.mockImplementation((cb) => {
       onSdUpdatedCallback = cb;
       return () => {
         onSdUpdatedCallback = null;
+      };
+    });
+    mockTaskOnDeleted.mockImplementation((cb) => {
+      onTaskDeletedCallback = cb;
+      return () => {
+        onTaskDeletedCallback = null;
       };
     });
     mockNoteOnDeleted.mockReturnValue(() => {});
@@ -177,13 +193,88 @@ describe('useSelectionState — SD deletion clears selectedTaskId', () => {
   });
 });
 
-describe('useSelectionState — pool window initialNoteId reactivity', () => {
+describe('useSelectionState — task.onDeleted clears selectedTaskId', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    onSdUpdatedCallback = null;
+    onTaskDeletedCallback = null;
     mockSdOnUpdated.mockImplementation((cb) => {
       onSdUpdatedCallback = cb;
       return () => {
         onSdUpdatedCallback = null;
+      };
+    });
+    mockTaskOnDeleted.mockImplementation((cb) => {
+      onTaskDeletedCallback = cb;
+      return () => {
+        onTaskDeletedCallback = null;
+      };
+    });
+    mockNoteOnDeleted.mockReturnValue(() => {});
+    mockNoteOnPermanentDeleted.mockReturnValue(() => {});
+    mockAppStateGet.mockResolvedValue(null);
+    mockSdList.mockResolvedValue([]);
+    mockNoteGetMetadata.mockRejectedValue(new Error('not found'));
+  });
+
+  it('clears selectedTaskId when the selected task is deleted', async () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => {
+      result.current.setSelectedTaskId('task-1');
+    });
+
+    expect(result.current.selectedTaskId).toBe('task-1');
+
+    act(() => {
+      onTaskDeletedCallback?.({ taskId: 'task-1', projectId: 'proj-1' });
+    });
+
+    expect(result.current.selectedTaskId).toBeNull();
+  });
+
+  it('does not clear selectedTaskId when a different task is deleted', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => {
+      result.current.setSelectedTaskId('task-1');
+    });
+
+    act(() => {
+      onTaskDeletedCallback?.({ taskId: 'task-2', projectId: 'proj-1' });
+    });
+
+    expect(result.current.selectedTaskId).toBe('task-1');
+  });
+
+  it('does nothing when no task is selected', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    expect(result.current.selectedTaskId).toBeNull();
+
+    act(() => {
+      onTaskDeletedCallback?.({ taskId: 'task-1', projectId: 'proj-1' });
+    });
+
+    expect(result.current.selectedTaskId).toBeNull();
+  });
+});
+
+describe('useSelectionState — pool window initialNoteId reactivity', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    onSdUpdatedCallback = null;
+    onTaskDeletedCallback = null;
+    mockSdOnUpdated.mockImplementation((cb) => {
+      onSdUpdatedCallback = cb;
+      return () => {
+        onSdUpdatedCallback = null;
+      };
+    });
+    mockTaskOnDeleted.mockImplementation((cb) => {
+      onTaskDeletedCallback = cb;
+      return () => {
+        onTaskDeletedCallback = null;
       };
     });
     mockNoteOnDeleted.mockReturnValue(() => {});
