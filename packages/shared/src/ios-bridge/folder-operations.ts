@@ -248,6 +248,15 @@ export function createFolder(
     throw new Error('No update generated from createFolder');
   }
 
+  // Write-ahead validation: refuse to return update if entry count dropped
+  if (folderTree.hasEntryCountViolation()) {
+    throw new Error(
+      `[CRDT-INTEGRITY] FolderTreeDoc entry count violation after createFolder ` +
+        `(${folderTree.getEntryCount()} < ${folderTree.getEntryCountHighWaterMark()}). ` +
+        `Refusing to persist to prevent data loss.`
+    );
+  }
+
   return {
     folderId,
     updateBase64: uint8ArrayToBase64(updateBytes),
@@ -277,6 +286,14 @@ export function renameFolder(sdId: string, folderId: string, newName: string): s
 
   if (!updateBytes) {
     throw new Error('No update generated from renameFolder');
+  }
+
+  if (folderTree.hasEntryCountViolation()) {
+    throw new Error(
+      `[CRDT-INTEGRITY] FolderTreeDoc entry count violation after renameFolder ` +
+        `(${folderTree.getEntryCount()} < ${folderTree.getEntryCountHighWaterMark()}). ` +
+        `Refusing to persist to prevent data loss.`
+    );
   }
 
   return uint8ArrayToBase64(updateBytes);
@@ -312,6 +329,14 @@ export function deleteFolder(
 
   if (!updateBytes) {
     throw new Error('No update generated from deleteFolder');
+  }
+
+  if (folderTree.hasEntryCountViolation()) {
+    throw new Error(
+      `[CRDT-INTEGRITY] FolderTreeDoc entry count violation after deleteFolder ` +
+        `(${folderTree.getEntryCount()} < ${folderTree.getEntryCountHighWaterMark()}). ` +
+        `Refusing to persist to prevent data loss.`
+    );
   }
 
   return {
@@ -354,6 +379,14 @@ export function moveFolder(sdId: string, folderId: string, newParentId: string |
     throw new Error('No update generated from moveFolder');
   }
 
+  if (folderTree.hasEntryCountViolation()) {
+    throw new Error(
+      `[CRDT-INTEGRITY] FolderTreeDoc entry count violation after moveFolder ` +
+        `(${folderTree.getEntryCount()} < ${folderTree.getEntryCountHighWaterMark()}). ` +
+        `Refusing to persist to prevent data loss.`
+    );
+  }
+
   return uint8ArrayToBase64(updateBytes);
 }
 
@@ -380,6 +413,14 @@ export function reorderFolder(sdId: string, folderId: string, newIndex: number):
 
   if (!updateBytes) {
     throw new Error('No update generated from reorderFolder');
+  }
+
+  if (folderTree.hasEntryCountViolation()) {
+    throw new Error(
+      `[CRDT-INTEGRITY] FolderTreeDoc entry count violation after reorderFolder ` +
+        `(${folderTree.getEntryCount()} < ${folderTree.getEntryCountHighWaterMark()}). ` +
+        `Refusing to persist to prevent data loss.`
+    );
   }
 
   return uint8ArrayToBase64(updateBytes);

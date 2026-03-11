@@ -9,10 +9,21 @@ import type { UpdateOrigin } from './update-origin.js';
 export class FolderTreeDoc {
   readonly doc: Y.Doc;
   readonly folders: Y.Map<Y.Map<unknown>>;
+  private _entryCountHighWaterMark = 0;
 
   constructor(sdId: string) {
     this.doc = new Y.Doc({ guid: `folder-tree:${sdId}` });
     this.folders = this.doc.getMap('folders');
+    this._observeEntryCount();
+  }
+
+  private _observeEntryCount(): void {
+    this.folders.observe(() => {
+      const current = this.folders.size;
+      if (current > this._entryCountHighWaterMark) {
+        this._entryCountHighWaterMark = current;
+      }
+    });
   }
 
   /**
@@ -289,7 +300,31 @@ export class FolderTreeDoc {
    * @param origin Optional origin (e.g., 'load', 'external') to prevent re-persistence
    */
   applyUpdate(update: Uint8Array, origin?: UpdateOrigin): void {
+    const countBefore = this.folders.size;
     Y.applyUpdate(this.doc, update, origin);
+    const countAfter = this.folders.size;
+
+    if (countAfter < countBefore) {
+      console.error(
+        `[CRDT-INTEGRITY] FolderTreeDoc entry count decreased: ${countBefore} → ${countAfter} (origin: ${String(origin)}). ` +
+          `This indicates data loss — an incomplete state may have been applied.`
+      );
+    }
+  }
+
+  /** Current number of entries in the Y.Map (including soft-deleted) */
+  getEntryCount(): number {
+    return this.folders.size;
+  }
+
+  /** Highest entry count ever observed for this doc instance */
+  getEntryCountHighWaterMark(): number {
+    return this._entryCountHighWaterMark;
+  }
+
+  /** Returns true if current entry count is below the high-water mark */
+  hasEntryCountViolation(): boolean {
+    return this.folders.size < this._entryCountHighWaterMark;
   }
 
   /**

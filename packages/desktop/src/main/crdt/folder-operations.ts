@@ -17,7 +17,8 @@ export class FolderTreeManager {
 
   constructor(
     private storageManager: AppendLogManager,
-    private getActivityLogger: (sdId: string) => ActivityLogger | undefined
+    private getActivityLogger: (sdId: string) => ActivityLogger | undefined,
+    private onIntegrityViolation?: (sdId: string, details: string) => void
   ) {}
 
   /**
@@ -143,6 +144,17 @@ export class FolderTreeManager {
   ): Promise<void> {
     // Don't persist updates that originated from loading (would create duplicate files)
     if (origin === 'load') {
+      return;
+    }
+
+    // Write-ahead validation: refuse to persist if entry count has dropped
+    const folderTree = this.folderTrees.get(sdId);
+    if (folderTree?.hasEntryCountViolation()) {
+      const details =
+        `Folder entry count ${folderTree.getEntryCount()} is below high-water mark ` +
+        `${folderTree.getEntryCountHighWaterMark()}. Refusing to persist to prevent data loss.`;
+      console.error(`[CRDT-INTEGRITY] FolderTreeManager (SD: ${sdId}): ${details}`);
+      this.onIntegrityViolation?.(sdId, details);
       return;
     }
 

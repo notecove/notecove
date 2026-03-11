@@ -22,6 +22,7 @@ import { ProjectsManager } from './project-operations';
 import { SmartFolderManager } from './smart-folder-manager';
 import { SnapshotManager } from './snapshot-manager';
 import { appendFileSync } from 'fs';
+import { dialog } from 'electron';
 
 // Debug logging to file for E2E testing
 function debugLog(message: string): void {
@@ -67,15 +68,43 @@ export class CRDTManagerImpl implements CRDTManager {
     private storageManager: AppendLogManager,
     private database?: SqliteDatabase
   ) {
+    // Integrity violation handler — shows a native dialog to alert the user
+    const onIntegrityViolation = (sdId: string, details: string) => {
+      console.error(`[CRDT-INTEGRITY] Violation in SD ${sdId}: ${details}`);
+      dialog
+        .showMessageBox({
+          type: 'warning',
+          title: 'Data Integrity Notice',
+          message: 'A data integrity issue was detected.',
+          detail:
+            'NoteCove detected an inconsistency in your data. Your data on disk is safe — ' +
+            'the problematic write was blocked. You can continue using the app normally.\n\n' +
+            'If this happens repeatedly, please contact support.\n\n' +
+            `Technical details: ${details}`,
+          buttons: ['OK'],
+        })
+        .catch(() => {
+          // Dialog may fail if no window is available — that's OK, the console.error is sufficient
+        });
+    };
+
     // Create delegated managers
-    this.folderTreeManager = new FolderTreeManager(storageManager, (sdId) =>
-      this.activityLoggers.get(sdId)
+    this.folderTreeManager = new FolderTreeManager(
+      storageManager,
+      (sdId) => this.activityLoggers.get(sdId),
+      onIntegrityViolation
     );
-    this.projectsManager = new ProjectsManager(storageManager, database, (sdId) =>
-      this.activityLoggers.get(sdId)
+    this.projectsManager = new ProjectsManager(
+      storageManager,
+      database,
+      (sdId) => this.activityLoggers.get(sdId),
+      onIntegrityViolation
     );
-    this.smartFolderManager = new SmartFolderManager(storageManager, database, (sdId) =>
-      this.activityLoggers.get(sdId)
+    this.smartFolderManager = new SmartFolderManager(
+      storageManager,
+      database,
+      (sdId) => this.activityLoggers.get(sdId),
+      onIntegrityViolation
     );
     this.snapshotManager = new SnapshotManager(
       this.documents,

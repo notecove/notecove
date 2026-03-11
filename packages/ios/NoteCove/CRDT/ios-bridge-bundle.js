@@ -9548,8 +9548,18 @@ ${err2.toString()}`);
     constructor(sdId) {
       __publicField(this, "doc");
       __publicField(this, "folders");
+      __publicField(this, "_entryCountHighWaterMark", 0);
       this.doc = new Doc({ guid: `folder-tree:${sdId}` });
       this.folders = this.doc.getMap("folders");
+      this._observeEntryCount();
+    }
+    _observeEntryCount() {
+      this.folders.observe(() => {
+        const current = this.folders.size;
+        if (current > this._entryCountHighWaterMark) {
+          this._entryCountHighWaterMark = current;
+        }
+      });
     }
     /**
      * Create a new folder
@@ -9777,7 +9787,26 @@ ${err2.toString()}`);
      * @param origin Optional origin (e.g., 'load', 'external') to prevent re-persistence
      */
     applyUpdate(update, origin) {
+      const countBefore = this.folders.size;
       applyUpdate(this.doc, update, origin);
+      const countAfter = this.folders.size;
+      if (countAfter < countBefore) {
+        console.error(
+          `[CRDT-INTEGRITY] FolderTreeDoc entry count decreased: ${countBefore} \u2192 ${countAfter} (origin: ${String(origin)}). This indicates data loss \u2014 an incomplete state may have been applied.`
+        );
+      }
+    }
+    /** Current number of entries in the Y.Map (including soft-deleted) */
+    getEntryCount() {
+      return this.folders.size;
+    }
+    /** Highest entry count ever observed for this doc instance */
+    getEntryCountHighWaterMark() {
+      return this._entryCountHighWaterMark;
+    }
+    /** Returns true if current entry count is below the high-water mark */
+    hasEntryCountViolation() {
+      return this.folders.size < this._entryCountHighWaterMark;
     }
     /**
      * Load from existing state
@@ -9812,8 +9841,18 @@ ${err2.toString()}`);
     constructor(_sdId, existingDoc) {
       __publicField(this, "doc");
       __publicField(this, "projects");
+      __publicField(this, "_entryCountHighWaterMark", 0);
       this.doc = existingDoc ?? new Doc();
       this.projects = this.doc.getMap("projects");
+      this._observeEntryCount();
+    }
+    _observeEntryCount() {
+      this.projects.observe(() => {
+        const current = this.projects.size;
+        if (current > this._entryCountHighWaterMark) {
+          this._entryCountHighWaterMark = current;
+        }
+      });
     }
     /**
      * Create and initialize a new project document for an SD
@@ -10517,7 +10556,26 @@ ${err2.toString()}`);
      * Apply an update from another instance
      */
     applyUpdate(update, origin = "remote") {
+      const countBefore = this.projects.size;
       applyUpdate(this.doc, update, origin);
+      const countAfter = this.projects.size;
+      if (countAfter < countBefore) {
+        console.error(
+          `[CRDT-INTEGRITY] ProjectsDoc entry count decreased: ${countBefore} \u2192 ${countAfter} (origin: ${String(origin)}). This indicates data loss \u2014 an incomplete state may have been applied.`
+        );
+      }
+    }
+    /** Current number of entries in the Y.Map (including purged) */
+    getEntryCount() {
+      return this.projects.size;
+    }
+    /** Highest entry count ever observed for this doc instance */
+    getEntryCountHighWaterMark() {
+      return this._entryCountHighWaterMark;
+    }
+    /** Returns true if current entry count is below the high-water mark */
+    hasEntryCountViolation() {
+      return this.projects.size < this._entryCountHighWaterMark;
     }
     /**
      * Destroy the document and free resources
@@ -10636,8 +10694,18 @@ ${err2.toString()}`);
     constructor(_sdId, existingDoc) {
       __publicField(this, "doc");
       __publicField(this, "smartFolders");
+      __publicField(this, "_entryCountHighWaterMark", 0);
       this.doc = existingDoc ?? new Doc();
       this.smartFolders = this.doc.getMap("smartFolders");
+      this._observeEntryCount();
+    }
+    _observeEntryCount() {
+      this.smartFolders.observe(() => {
+        const current = this.smartFolders.size;
+        if (current > this._entryCountHighWaterMark) {
+          this._entryCountHighWaterMark = current;
+        }
+      });
     }
     static create(sdId) {
       return new _SmartFolderDoc(sdId);
@@ -10772,7 +10840,26 @@ ${err2.toString()}`);
       return encodeStateAsUpdate(this.doc);
     }
     applyUpdate(update, origin = "remote") {
+      const countBefore = this.smartFolders.size;
       applyUpdate(this.doc, update, origin);
+      const countAfter = this.smartFolders.size;
+      if (countAfter < countBefore) {
+        console.error(
+          `[CRDT-INTEGRITY] SmartFolderDoc entry count decreased: ${countBefore} \u2192 ${countAfter} (origin: ${String(origin)}). This indicates data loss \u2014 an incomplete state may have been applied.`
+        );
+      }
+    }
+    /** Current number of entries in the Y.Map (including soft-deleted) */
+    getEntryCount() {
+      return this.smartFolders.size;
+    }
+    /** Highest entry count ever observed for this doc instance */
+    getEntryCountHighWaterMark() {
+      return this._entryCountHighWaterMark;
+    }
+    /** Returns true if current entry count is below the high-water mark */
+    hasEntryCountViolation() {
+      return this.smartFolders.size < this._entryCountHighWaterMark;
     }
     destroy() {
       this.doc.destroy();
@@ -12414,6 +12501,11 @@ ${err2.toString()}`);
     if (!updateBytes) {
       throw new Error("No update generated from createFolder");
     }
+    if (folderTree.hasEntryCountViolation()) {
+      throw new Error(
+        `[CRDT-INTEGRITY] FolderTreeDoc entry count violation after createFolder (${folderTree.getEntryCount()} < ${folderTree.getEntryCountHighWaterMark()}). Refusing to persist to prevent data loss.`
+      );
+    }
     return {
       folderId,
       updateBase64: uint8ArrayToBase64(updateBytes)
@@ -12437,6 +12529,11 @@ ${err2.toString()}`);
     if (!updateBytes) {
       throw new Error("No update generated from renameFolder");
     }
+    if (folderTree.hasEntryCountViolation()) {
+      throw new Error(
+        `[CRDT-INTEGRITY] FolderTreeDoc entry count violation after renameFolder (${folderTree.getEntryCount()} < ${folderTree.getEntryCountHighWaterMark()}). Refusing to persist to prevent data loss.`
+      );
+    }
     return uint8ArrayToBase64(updateBytes);
   }
   function deleteFolder(sdId, folderId) {
@@ -12458,6 +12555,11 @@ ${err2.toString()}`);
     }
     if (!updateBytes) {
       throw new Error("No update generated from deleteFolder");
+    }
+    if (folderTree.hasEntryCountViolation()) {
+      throw new Error(
+        `[CRDT-INTEGRITY] FolderTreeDoc entry count violation after deleteFolder (${folderTree.getEntryCount()} < ${folderTree.getEntryCountHighWaterMark()}). Refusing to persist to prevent data loss.`
+      );
     }
     return {
       updateBase64: uint8ArrayToBase64(updateBytes),
@@ -12487,6 +12589,11 @@ ${err2.toString()}`);
     if (!updateBytes) {
       throw new Error("No update generated from moveFolder");
     }
+    if (folderTree.hasEntryCountViolation()) {
+      throw new Error(
+        `[CRDT-INTEGRITY] FolderTreeDoc entry count violation after moveFolder (${folderTree.getEntryCount()} < ${folderTree.getEntryCountHighWaterMark()}). Refusing to persist to prevent data loss.`
+      );
+    }
     return uint8ArrayToBase64(updateBytes);
   }
   function reorderFolder(sdId, folderId, newIndex) {
@@ -12507,6 +12614,11 @@ ${err2.toString()}`);
     if (!updateBytes) {
       throw new Error("No update generated from reorderFolder");
     }
+    if (folderTree.hasEntryCountViolation()) {
+      throw new Error(
+        `[CRDT-INTEGRITY] FolderTreeDoc entry count violation after reorderFolder (${folderTree.getEntryCount()} < ${folderTree.getEntryCountHighWaterMark()}). Refusing to persist to prevent data loss.`
+      );
+    }
     return uint8ArrayToBase64(updateBytes);
   }
   function generateFolderId() {
@@ -12514,6 +12626,13 @@ ${err2.toString()}`);
   }
 
   // src/ios-bridge/project-operations.ts
+  function assertNoEntryCountViolation(projectsDoc, operation) {
+    if (projectsDoc.hasEntryCountViolation()) {
+      throw new Error(
+        `[CRDT-INTEGRITY] ProjectsDoc entry count violation after ${operation} (${projectsDoc.getEntryCount()} < ${projectsDoc.getEntryCountHighWaterMark()}). Refusing to persist to prevent data loss.`
+      );
+    }
+  }
   function createProjectsDoc(sdId) {
     console.log(`[createProjectsDoc] Called with sdId: ${sdId}`);
     try {
@@ -12791,6 +12910,7 @@ ${err2.toString()}`);
         boards
       };
       projectsDoc.createProjectFromData(projectData);
+      assertNoEntryCountViolation(projectsDoc, "createProject");
       const update = projectsDoc.encodeStateAsUpdate();
       return uint8ArrayToBase64(update);
     } catch (error) {
@@ -12827,6 +12947,7 @@ ${err2.toString()}`);
       }
       metadataMap.set("modified", Date.now());
     }, "user");
+    assertNoEntryCountViolation(projectsDoc, "updateProject")
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12855,6 +12976,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
+    assertNoEntryCountViolation(projectsDoc, "projectMutation")
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12884,6 +13006,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
+    assertNoEntryCountViolation(projectsDoc, "projectMutation")
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12905,6 +13028,7 @@ ${err2.toString()}`);
       metadataMap.set("deleted", true);
       metadataMap.set("modified", Date.now());
     }, "user");
+    assertNoEntryCountViolation(projectsDoc, "projectMutation")
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12936,6 +13060,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
+    assertNoEntryCountViolation(projectsDoc, "projectMutation")
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -12964,6 +13089,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
+    assertNoEntryCountViolation(projectsDoc, "projectMutation")
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13000,6 +13126,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
+    assertNoEntryCountViolation(projectsDoc, "projectMutation")
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13028,6 +13155,7 @@ ${err2.toString()}`);
       const metadataMap = projectMap.get("metadata");
       metadataMap.set("modified", Date.now());
     }, "user");
+    assertNoEntryCountViolation(projectsDoc, "projectMutation")
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13049,6 +13177,7 @@ ${err2.toString()}`);
       metadataMap.set("deleted", false);
       metadataMap.set("modified", Date.now());
     }, "user");
+    assertNoEntryCountViolation(projectsDoc, "projectMutation")
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13058,6 +13187,7 @@ ${err2.toString()}`);
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
     projectsDoc.purgeProject(projectId);
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13067,6 +13197,7 @@ ${err2.toString()}`);
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
     projectsDoc.addBoard(projectId, board);
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13076,6 +13207,7 @@ ${err2.toString()}`);
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
     projectsDoc.updateBoard(projectId, boardId, updates);
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13085,6 +13217,7 @@ ${err2.toString()}`);
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
     projectsDoc.removeBoard(projectId, boardId);
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13094,6 +13227,7 @@ ${err2.toString()}`);
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
     projectsDoc.addColumn(projectId, boardId, column);
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13103,6 +13237,7 @@ ${err2.toString()}`);
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
     projectsDoc.updateColumn(projectId, boardId, columnId, updates);
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13112,6 +13247,7 @@ ${err2.toString()}`);
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
     projectsDoc.removeColumn(projectId, boardId, columnId);
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -13121,6 +13257,7 @@ ${err2.toString()}`);
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
     projectsDoc.reorderColumns(projectId, boardId, columnIds);
+    assertNoEntryCountViolation(projectsDoc, "projectMutation");
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
   }
@@ -15009,6 +15146,11 @@ ${err2.toString()}`);
       if (!updateBytes) {
         throw new Error("No update captured from createFolder");
       }
+      if (doc2.hasEntryCountViolation()) {
+        throw new Error(
+          `[CRDT-INTEGRITY] SmartFolderDoc entry count violation after createFolder (${doc2.getEntryCount()} < ${doc2.getEntryCountHighWaterMark()}). Refusing to persist to prevent data loss.`
+        );
+      }
       return {
         folderId: folder.id,
         updateBase64: uint8ArrayToBase64(updateBytes)
@@ -15038,6 +15180,11 @@ ${err2.toString()}`);
       if (!updateBytes) {
         throw new Error("No update captured from updateFolder");
       }
+      if (doc2.hasEntryCountViolation()) {
+        throw new Error(
+          `[CRDT-INTEGRITY] SmartFolderDoc entry count violation after updateFolder (${doc2.getEntryCount()} < ${doc2.getEntryCountHighWaterMark()}). Refusing to persist to prevent data loss.`
+        );
+      }
       return uint8ArrayToBase64(updateBytes);
     } finally {
       doc2.doc.off("update", updateHandler);
@@ -15057,6 +15204,11 @@ ${err2.toString()}`);
       doc2.deleteFolder(folderId);
       if (!updateBytes) {
         throw new Error("No update captured from deleteFolder");
+      }
+      if (doc2.hasEntryCountViolation()) {
+        throw new Error(
+          `[CRDT-INTEGRITY] SmartFolderDoc entry count violation after deleteFolder (${doc2.getEntryCount()} < ${doc2.getEntryCountHighWaterMark()}). Refusing to persist to prevent data loss.`
+        );
       }
       return uint8ArrayToBase64(updateBytes);
     } finally {

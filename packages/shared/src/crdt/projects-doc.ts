@@ -26,12 +26,23 @@ import { generateBase32Id } from '../utils/id-generation.js';
 export class ProjectsDoc {
   readonly doc: Y.Doc;
   readonly projects: Y.Map<Y.Map<unknown>>;
+  private _entryCountHighWaterMark = 0;
 
   constructor(_sdId: UUID, existingDoc?: Y.Doc) {
     // Note: sdId is kept for API compatibility but not used for guid.
     // Yjs will use the guid from the applied update data.
     this.doc = existingDoc ?? new Y.Doc();
     this.projects = this.doc.getMap('projects');
+    this._observeEntryCount();
+  }
+
+  private _observeEntryCount(): void {
+    this.projects.observe(() => {
+      const current = this.projects.size;
+      if (current > this._entryCountHighWaterMark) {
+        this._entryCountHighWaterMark = current;
+      }
+    });
   }
 
   /**
@@ -852,7 +863,31 @@ export class ProjectsDoc {
    * Apply an update from another instance
    */
   applyUpdate(update: Uint8Array, origin: UpdateOrigin = 'remote'): void {
+    const countBefore = this.projects.size;
     Y.applyUpdate(this.doc, update, origin);
+    const countAfter = this.projects.size;
+
+    if (countAfter < countBefore) {
+      console.error(
+        `[CRDT-INTEGRITY] ProjectsDoc entry count decreased: ${countBefore} → ${countAfter} (origin: ${String(origin)}). ` +
+          `This indicates data loss — an incomplete state may have been applied.`
+      );
+    }
+  }
+
+  /** Current number of entries in the Y.Map (including purged) */
+  getEntryCount(): number {
+    return this.projects.size;
+  }
+
+  /** Highest entry count ever observed for this doc instance */
+  getEntryCountHighWaterMark(): number {
+    return this._entryCountHighWaterMark;
+  }
+
+  /** Returns true if current entry count is below the high-water mark */
+  hasEntryCountViolation(): boolean {
+    return this.projects.size < this._entryCountHighWaterMark;
   }
 
   /**

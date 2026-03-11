@@ -14,6 +14,20 @@ import { parseLogFilenameHelper } from './file-utils.js';
 import { openProjectsDocs, projectsVectorClocks } from './state.js';
 
 /**
+ * Write-ahead validation: check ProjectsDoc entry count integrity.
+ * Throws if the entry count has dropped below its high-water mark.
+ */
+function assertNoEntryCountViolation(projectsDoc: ProjectsDoc, operation: string): void {
+  if (projectsDoc.hasEntryCountViolation()) {
+    throw new Error(
+      `[CRDT-INTEGRITY] ProjectsDoc entry count violation after ${operation} ` +
+        `(${projectsDoc.getEntryCount()} < ${projectsDoc.getEntryCountHighWaterMark()}). ` +
+        `Refusing to persist to prevent data loss.`
+    );
+  }
+}
+
+/**
  * Create a new projects document.
  */
 export function createProjectsDoc(sdId: string): void {
@@ -423,6 +437,8 @@ export function createProject(
     // Create project in CRDT
     projectsDoc.createProjectFromData(projectData);
 
+    assertNoEntryCountViolation(projectsDoc, 'createProject');
+
     // Return update as base64
     const update = projectsDoc.encodeStateAsUpdate();
     return uint8ArrayToBase64(update);
@@ -477,6 +493,8 @@ export function updateProject(
     metadataMap.set('modified', Date.now());
   }, 'user');
 
+  assertNoEntryCountViolation(projectsDoc, 'updateProject');
+
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
 }
@@ -523,6 +541,8 @@ export function addProjectState(
     const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
     metadataMap.set('modified', Date.now());
   }, 'user');
+
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -571,6 +591,8 @@ export function addProjectType(
     metadataMap.set('modified', Date.now());
   }, 'user');
 
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
+
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
 }
@@ -600,6 +622,8 @@ export function deleteProject(sdId: string, projectId: string): string {
     metadataMap.set('deleted', true);
     metadataMap.set('modified', Date.now());
   }, 'user');
+
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -652,6 +676,8 @@ export function updateProjectState(
     metadataMap.set('modified', Date.now());
   }, 'user');
 
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
+
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
 }
@@ -691,6 +717,8 @@ export function removeProjectState(sdId: string, projectId: string, stateId: str
     const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
     metadataMap.set('modified', Date.now());
   }, 'user');
+
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -747,6 +775,8 @@ export function updateProjectType(
     metadataMap.set('modified', Date.now());
   }, 'user');
 
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
+
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
 }
@@ -787,6 +817,8 @@ export function removeProjectType(sdId: string, projectId: string, typeId: strin
     metadataMap.set('modified', Date.now());
   }, 'user');
 
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
+
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
 }
@@ -817,6 +849,8 @@ export function restoreProject(sdId: string, projectId: string): string {
     metadataMap.set('modified', Date.now());
   }, 'user');
 
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
+
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
 }
@@ -832,6 +866,8 @@ export function purgeProject(sdId: string, projectId: string): string {
   }
 
   projectsDoc.purgeProject(projectId);
+
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -849,6 +885,8 @@ export function addBoard(sdId: string, projectId: string, board: KanbanBoardConf
   }
 
   projectsDoc.addBoard(projectId, board);
+
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -870,6 +908,8 @@ export function updateBoard(
 
   projectsDoc.updateBoard(projectId, boardId, updates);
 
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
+
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
 }
@@ -884,6 +924,8 @@ export function removeBoard(sdId: string, projectId: string, boardId: string): s
   }
 
   projectsDoc.removeBoard(projectId, boardId);
+
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
@@ -911,6 +953,8 @@ export function addBoardColumn(
 
   projectsDoc.addColumn(projectId, boardId, column as KanbanColumnConfig);
 
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
+
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
 }
@@ -932,6 +976,8 @@ export function updateBoardColumn(
 
   projectsDoc.updateColumn(projectId, boardId, columnId, updates);
 
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
+
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
 }
@@ -952,6 +998,8 @@ export function removeBoardColumn(
 
   projectsDoc.removeColumn(projectId, boardId, columnId);
 
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
+
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);
 }
@@ -971,6 +1019,8 @@ export function reorderBoardColumns(
   }
 
   projectsDoc.reorderColumns(projectId, boardId, columnIds);
+
+  assertNoEntryCountViolation(projectsDoc, 'projectMutation');
 
   const update = projectsDoc.encodeStateAsUpdate();
   return uint8ArrayToBase64(update);

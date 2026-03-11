@@ -25,10 +25,21 @@ import { generateBase32Id } from '../utils/id-generation.js';
 export class SmartFolderDoc {
   readonly doc: Y.Doc;
   readonly smartFolders: Y.Map<Y.Map<unknown>>;
+  private _entryCountHighWaterMark = 0;
 
   constructor(_sdId: UUID, existingDoc?: Y.Doc) {
     this.doc = existingDoc ?? new Y.Doc();
     this.smartFolders = this.doc.getMap('smartFolders');
+    this._observeEntryCount();
+  }
+
+  private _observeEntryCount(): void {
+    this.smartFolders.observe(() => {
+      const current = this.smartFolders.size;
+      if (current > this._entryCountHighWaterMark) {
+        this._entryCountHighWaterMark = current;
+      }
+    });
   }
 
   static create(sdId: UUID): SmartFolderDoc {
@@ -189,7 +200,31 @@ export class SmartFolderDoc {
   }
 
   applyUpdate(update: Uint8Array, origin: UpdateOrigin = 'remote'): void {
+    const countBefore = this.smartFolders.size;
     Y.applyUpdate(this.doc, update, origin);
+    const countAfter = this.smartFolders.size;
+
+    if (countAfter < countBefore) {
+      console.error(
+        `[CRDT-INTEGRITY] SmartFolderDoc entry count decreased: ${countBefore} → ${countAfter} (origin: ${String(origin)}). ` +
+          `This indicates data loss — an incomplete state may have been applied.`
+      );
+    }
+  }
+
+  /** Current number of entries in the Y.Map (including soft-deleted) */
+  getEntryCount(): number {
+    return this.smartFolders.size;
+  }
+
+  /** Highest entry count ever observed for this doc instance */
+  getEntryCountHighWaterMark(): number {
+    return this._entryCountHighWaterMark;
+  }
+
+  /** Returns true if current entry count is below the high-water mark */
+  hasEntryCountViolation(): boolean {
+    return this.smartFolders.size < this._entryCountHighWaterMark;
   }
 
   destroy(): void {

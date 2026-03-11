@@ -91,8 +91,14 @@ async function selectProject(
   const projectItem = page.locator(`text=${projectName}`).first();
   await expect(projectItem).toBeVisible({ timeout: 5000 });
 
+  // Track existing windows so we can identify the NEW one
+  const existingWindows = new Set(electronApp.windows());
+
   // Set up the window event listener BEFORE clicking, so we don't miss it
-  const windowPromise = electronApp.waitForEvent('window', { timeout: 15000 });
+  const windowPromise = electronApp.waitForEvent('window', {
+    timeout: 15000,
+    predicate: (newPage: Page) => !existingWindows.has(newPage),
+  });
 
   await projectItem.click();
 
@@ -194,8 +200,8 @@ test.describe.serial('Task List View Reordering', () => {
     await firstTaskCard.click();
     await projectWindow.waitForTimeout(500);
 
-    // Find and click move down button
-    const moveDownButton = firstTaskCard.locator('[aria-label="Move task down"]');
+    // Find and click move down button (buttons are siblings of the card, inside the parent wrapper)
+    const moveDownButton = firstTaskCard.locator('..').locator('[aria-label="Move task down"]');
     await expect(moveDownButton).toBeVisible({ timeout: 5000 });
     console.log('[List Reorder Test] Clicking move down button');
     await moveDownButton.click();
@@ -246,8 +252,8 @@ test.describe.serial('Task List View Reordering', () => {
     await secondTaskCard.click();
     await projectWindow.waitForTimeout(500);
 
-    // Find and click move up button
-    const moveUpButton = secondTaskCard.locator('[aria-label="Move task up"]');
+    // Find and click move up button (buttons are siblings of the card, inside the parent wrapper)
+    const moveUpButton = secondTaskCard.locator('..').locator('[aria-label="Move task up"]');
     await expect(moveUpButton).toBeVisible({ timeout: 5000 });
     console.log('[Arrow Up Test] Clicking move up button');
     await moveUpButton.click();

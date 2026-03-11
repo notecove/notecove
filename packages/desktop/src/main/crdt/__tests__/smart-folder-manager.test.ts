@@ -22,6 +22,9 @@ const mockSmartFolderDocInstances: Array<{
   getFolder: jest.Mock;
   getItemPositions: jest.Mock;
   destroy: jest.Mock;
+  hasEntryCountViolation: jest.Mock;
+  getEntryCount: jest.Mock;
+  getEntryCountHighWaterMark: jest.Mock;
 }> = [];
 
 jest.mock('@notecove/shared', () => {
@@ -37,6 +40,9 @@ jest.mock('@notecove/shared', () => {
         getFolder: jest.fn().mockReturnValue(null),
         getItemPositions: jest.fn().mockReturnValue({}),
         destroy: jest.fn(),
+        hasEntryCountViolation: jest.fn().mockReturnValue(false),
+        getEntryCount: jest.fn().mockReturnValue(0),
+        getEntryCountHighWaterMark: jest.fn().mockReturnValue(0),
       };
       mockSmartFolderDocInstances.push(instance);
       return instance;
@@ -169,6 +175,9 @@ describe('SmartFolderManager', () => {
           getFolder: jest.fn().mockReturnValue(null),
           getItemPositions: jest.fn().mockReturnValue({}),
           destroy: jest.fn(),
+          hasEntryCountViolation: jest.fn().mockReturnValue(false),
+          getEntryCount: jest.fn().mockReturnValue(0),
+          getEntryCountHighWaterMark: jest.fn().mockReturnValue(0),
         };
         mockSmartFolderDocInstances.push(instance);
         return instance;
@@ -321,6 +330,9 @@ describe('SmartFolderManager', () => {
           getFolder: jest.fn().mockReturnValue(null),
           getItemPositions: jest.fn().mockReturnValue({}),
           destroy: jest.fn(),
+          hasEntryCountViolation: jest.fn().mockReturnValue(false),
+          getEntryCount: jest.fn().mockReturnValue(0),
+          getEntryCountHighWaterMark: jest.fn().mockReturnValue(0),
         };
         mockSmartFolderDocInstances.push(instance);
         return instance;

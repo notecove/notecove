@@ -207,6 +207,14 @@ export function createSmartFolder(
       throw new Error('No update captured from createFolder');
     }
 
+    if (doc.hasEntryCountViolation()) {
+      throw new Error(
+        `[CRDT-INTEGRITY] SmartFolderDoc entry count violation after createFolder ` +
+          `(${doc.getEntryCount()} < ${doc.getEntryCountHighWaterMark()}). ` +
+          `Refusing to persist to prevent data loss.`
+      );
+    }
+
     return {
       folderId: folder.id,
       updateBase64: uint8ArrayToBase64(updateBytes),
@@ -253,6 +261,14 @@ export function updateSmartFolder(
       throw new Error('No update captured from updateFolder');
     }
 
+    if (doc.hasEntryCountViolation()) {
+      throw new Error(
+        `[CRDT-INTEGRITY] SmartFolderDoc entry count violation after updateFolder ` +
+          `(${doc.getEntryCount()} < ${doc.getEntryCountHighWaterMark()}). ` +
+          `Refusing to persist to prevent data loss.`
+      );
+    }
+
     return uint8ArrayToBase64(updateBytes);
   } finally {
     doc.doc.off('update', updateHandler);
@@ -280,6 +296,14 @@ export function deleteSmartFolder(sdId: string, folderId: string): string {
 
     if (!updateBytes) {
       throw new Error('No update captured from deleteFolder');
+    }
+
+    if (doc.hasEntryCountViolation()) {
+      throw new Error(
+        `[CRDT-INTEGRITY] SmartFolderDoc entry count violation after deleteFolder ` +
+          `(${doc.getEntryCount()} < ${doc.getEntryCountHighWaterMark()}). ` +
+          `Refusing to persist to prevent data loss.`
+      );
     }
 
     return uint8ArrayToBase64(updateBytes);

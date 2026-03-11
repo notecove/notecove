@@ -7,10 +7,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Box, Typography } from '@mui/material';
-import {
-  Home as HomeIcon,
-  ChevronRight as ChevronRightIcon,
-} from '@mui/icons-material';
+import { Home as HomeIcon, ChevronRight as ChevronRightIcon } from '@mui/icons-material';
 
 interface TaskBreadcrumbProps {
   sdId: string | undefined;

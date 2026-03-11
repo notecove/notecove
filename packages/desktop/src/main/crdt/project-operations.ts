@@ -20,7 +20,8 @@ export class ProjectsManager {
   constructor(
     private storageManager: AppendLogManager,
     private database: SqliteDatabase | undefined,
-    private getActivityLogger: (sdId: string) => ActivityLogger | undefined
+    private getActivityLogger: (sdId: string) => ActivityLogger | undefined,
+    private onIntegrityViolation?: (sdId: string, details: string) => void
   ) {}
 
   /**
@@ -126,6 +127,17 @@ export class ProjectsManager {
     // (would create duplicate files; 'reload' full-state snapshots are especially
     // dangerous as they can overwrite projects from other instances)
     if (origin === 'load' || origin === 'reload') {
+      return;
+    }
+
+    // Write-ahead validation: refuse to persist if entry count has dropped
+    const projectsDoc = this.projectsDocs.get(sdId);
+    if (projectsDoc?.hasEntryCountViolation()) {
+      const details =
+        `Projects entry count ${projectsDoc.getEntryCount()} is below high-water mark ` +
+        `${projectsDoc.getEntryCountHighWaterMark()}. Refusing to persist to prevent data loss.`;
+      console.error(`[CRDT-INTEGRITY] ProjectsManager (SD: ${sdId}): ${details}`);
+      this.onIntegrityViolation?.(sdId, details);
       return;
     }
 

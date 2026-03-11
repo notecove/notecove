@@ -29,9 +29,9 @@ import {
   generateBase32Id,
   extractTitleFromFragment,
   type ProseMirrorNode,
-  FolderTreeDoc,
   validateSlugPrefix,
 } from '@notecove/shared';
+import { FolderTreeDoc } from '@shared/crdt';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {

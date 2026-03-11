@@ -23,7 +23,8 @@ export class SmartFolderManager {
   constructor(
     private storageManager: AppendLogManager,
     private database: SqliteDatabase | undefined,
-    private getActivityLogger: (sdId: string) => ActivityLogger | undefined
+    private getActivityLogger: (sdId: string) => ActivityLogger | undefined,
+    private onIntegrityViolation?: (sdId: string, details: string) => void
   ) {}
 
   /**
@@ -156,6 +157,17 @@ export class SmartFolderManager {
   ): Promise<void> {
     // Don't persist updates from loading or reloading (already on disk)
     if (origin === 'load' || origin === 'reload') {
+      return;
+    }
+
+    // Write-ahead validation: refuse to persist if entry count has dropped
+    const sfDoc = this.smartFolderDocs.get(sdId);
+    if (sfDoc?.hasEntryCountViolation()) {
+      const details =
+        `Smart folder entry count ${sfDoc.getEntryCount()} is below high-water mark ` +
+        `${sfDoc.getEntryCountHighWaterMark()}. Refusing to persist to prevent data loss.`;
+      console.error(`[CRDT-INTEGRITY] SmartFolderManager (SD: ${sdId}): ${details}`);
+      this.onIntegrityViolation?.(sdId, details);
       return;
     }
 
