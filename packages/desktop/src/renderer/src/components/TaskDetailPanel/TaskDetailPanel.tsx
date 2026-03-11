@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { Box, CircularProgress, Alert } from '@mui/material';
 import { useTask, useProject, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
+import { TaskBreadcrumb } from './TaskBreadcrumb';
 import { TaskDetailHeader } from './TaskDetailHeader';
 import { TaskDetailMetadata } from './TaskDetailMetadata';
 import { MoveToProjectDialog } from './MoveToProjectDialog';
@@ -110,6 +111,8 @@ export function TaskDetailPanel({
         bgcolor: 'background.paper',
       }}
     >
+      <TaskBreadcrumb sdId={task.sdId} folderId={task.folderId} />
+
       <TaskDetailHeader
         task={task}
         project={project}
