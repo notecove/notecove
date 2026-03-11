@@ -179,6 +179,11 @@ describe('SyncDirectoryStructure', () => {
       expect(fs.getDir('/test/sd/profiles')).toBe(true);
       expect(fs.getDir('/test/sd/projects')).toBe(true);
       // Note: folders/ subdirectories (folder-tree/, projects/) are created on-demand
+
+      // Should write SD_VERSION file
+      const versionData = await fs.readFile('/test/sd/SD_VERSION');
+      const version = new TextDecoder().decode(versionData);
+      expect(version).toBe('1');
     });
   });
 

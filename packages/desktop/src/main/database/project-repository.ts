@@ -561,6 +561,22 @@ export class ProjectRepository {
         );
       }
 
+      // Reassign tasks whose state_id no longer exists to the first non-terminal state
+      // (or first state overall if all are terminal). This handles the case where a state
+      // is removed on another instance and tasks we haven't synced yet still reference it.
+      if (states.length > 0) {
+        const defaultState =
+          states.filter((s) => !s.isTerminal).sort((a, b) => a.order - b.order)[0] ??
+          states.sort((a, b) => a.order - b.order)[0]!;
+
+        const stateIds = states.map((s) => s.id);
+        const placeholders = stateIds.map(() => '?').join(', ');
+        await this.adapter.exec(
+          `UPDATE tasks SET state_id = ? WHERE project_id = ? AND state_id NOT IN (${placeholders})`,
+          [defaultState.id, projectId, ...stateIds]
+        );
+      }
+
       await this.adapter.commit();
     } catch (error) {
       await this.adapter.rollback();

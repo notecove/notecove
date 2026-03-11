@@ -9,8 +9,10 @@ import * as os from 'os';
  * Tests:
  * - dump-activity.ts with new and legacy formats, malformed entries
  * - dump-deletion.ts with vector clocks and conflicts
- * - validate-storage.ts with broken directory structure
  * - validate-media.ts with orphaned files and metadata issues
+ *
+ * Note: validate-storage.ts, diagnose-sd.ts, and check-folder-sdids.ts have been
+ * replaced by `notecove-admin crdt-health` in packages/admin-cli/.
  */
 
 describe('Debug Tools', () => {
@@ -247,115 +249,6 @@ describe('Debug Tools', () => {
       expect(output.conflicts.length).toBe(1);
       expect(output.conflicts[0].itemId).toBe('abc123');
       expect(output.conflicts[0].occurrences).toBe(3);
-    });
-  });
-
-  describe('validate-storage.ts', () => {
-    it('should validate correct storage structure', () => {
-      const sdDir = path.join(testDir, 'sd');
-      const noteId = '01234567890abcdefghjkmnpqr'; // 26 char valid Base32 ID (Crockford alphabet)
-      const shard1 = noteId[0];
-      const shard2 = noteId[1];
-
-      // Create correct structure
-      const notePath = path.join(sdDir, 'notes', shard1, shard2, noteId);
-      fs.mkdirSync(path.join(notePath, 'logs'), { recursive: true });
-      fs.mkdirSync(path.join(notePath, 'snapshots'), { recursive: true });
-
-      const result = execTool('validate-storage', ['--json', sdDir]);
-      expect(result.exitCode).toBe(0);
-
-      const output = JSON.parse(result.stdout);
-
-      // Debug: log issues if any
-      if (output.summary.totalIssues > 0) {
-        console.log('Unexpected issues found:', JSON.stringify(output.issues, null, 2));
-      }
-
-      expect(output.summary.totalIssues).toBe(0);
-      expect(output.details.shardingErrors).toBe(0);
-      expect(output.details.structureViolations).toBe(0);
-    });
-
-    it('should detect sharding errors', () => {
-      const sdDir = path.join(testDir, 'sd');
-      const noteId = '01234567890abcdefghjkmnpqr'; // 26 char valid Base32 ID
-      const correctShard1 = noteId[0];
-      const correctShard2 = noteId[1];
-
-      // Create note in WRONG shard directory
-      const wrongPath = path.join(sdDir, 'notes', 'x', 'y', noteId);
-      fs.mkdirSync(path.join(wrongPath, 'logs'), { recursive: true });
-      fs.mkdirSync(path.join(wrongPath, 'snapshots'), { recursive: true });
-
-      const result = execTool('validate-storage', ['--json', sdDir]);
-      expect(result.exitCode).toBe(0);
-
-      const output = JSON.parse(result.stdout);
-      expect(output.details.shardingErrors).toBeGreaterThan(0);
-
-      const shardingIssue = output.issues.find((i: any) => i.type === 'sharding');
-      expect(shardingIssue).toBeDefined();
-      expect(shardingIssue.message).toContain('wrong shard');
-    });
-
-    it('should detect invalid Base32 IDs', () => {
-      const sdDir = path.join(testDir, 'sd');
-
-      // Create note with invalid ID (contains 'i' and 'l' which are not in Crockford alphabet)
-      const invalidId = 'invalid-id-with-dashes!!';
-      const notePath = path.join(sdDir, 'notes', 'i', 'n', invalidId);
-      fs.mkdirSync(path.join(notePath, 'logs'), { recursive: true });
-
-      const result = execTool('validate-storage', ['--json', sdDir]);
-      expect(result.exitCode).toBe(0);
-
-      const output = JSON.parse(result.stdout);
-      expect(output.details.invalidIds).toBeGreaterThan(0);
-    });
-
-    it('should detect missing required directories', () => {
-      const sdDir = path.join(testDir, 'sd');
-      const noteId = '01234567890abcdefghjkmnpqr'; // 26 char valid Base32 ID
-      const shard1 = noteId[0];
-      const shard2 = noteId[1];
-
-      // Create note directory but missing logs/ and snapshots/
-      const notePath = path.join(sdDir, 'notes', shard1, shard2, noteId);
-      fs.mkdirSync(notePath, { recursive: true });
-
-      const result = execTool('validate-storage', ['--json', sdDir]);
-      expect(result.exitCode).toBe(0);
-
-      const output = JSON.parse(result.stdout);
-      expect(output.details.structureViolations).toBeGreaterThan(0);
-
-      const structureIssues = output.issues.filter((i: any) => i.type === 'structure');
-      expect(structureIssues.some((i: any) => i.message.includes('logs'))).toBe(true);
-      expect(structureIssues.some((i: any) => i.message.includes('snapshots'))).toBe(true);
-    });
-
-    it('should detect missing attachment metadata files', () => {
-      const sdDir = path.join(testDir, 'sd');
-      const noteId = '01234567890abcdefghjkmnpqr'; // 26 char valid Base32 ID
-      const shard1 = noteId[0];
-      const shard2 = noteId[1];
-
-      // Create note with attachments but missing metadata
-      const notePath = path.join(sdDir, 'notes', shard1, shard2, noteId);
-      const attachmentsPath = path.join(notePath, 'attachments');
-      fs.mkdirSync(path.join(notePath, 'logs'), { recursive: true });
-      fs.mkdirSync(path.join(notePath, 'snapshots'), { recursive: true });
-      fs.mkdirSync(attachmentsPath, { recursive: true });
-
-      // Create media file without metadata
-      fs.writeFileSync(path.join(attachmentsPath, '0.png'), 'fake image data');
-
-      const result = execTool('validate-storage', ['--json', sdDir]);
-      expect(result.exitCode).toBe(0);
-
-      const output = JSON.parse(result.stdout);
-      expect(output.details.missingMetadata).toBeGreaterThan(0);
     });
   });
 

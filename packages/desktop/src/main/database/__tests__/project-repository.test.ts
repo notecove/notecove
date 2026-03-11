@@ -9,7 +9,7 @@ import { BetterSqliteAdapter } from '../adapter';
 import { SqliteDatabase } from '../database';
 import { ProjectRepository, type ProjectCache } from '../project-repository';
 import { TaskRepository } from '../task-repository';
-import type { UUID } from '@notecove/shared';
+import type { UUID, StateConfig } from '@notecove/shared';
 import { DEFAULT_STATES, DEFAULT_TYPES } from '@notecove/shared';
 import { __resetMock as resetUuidMock } from '../../../__mocks__/uuid';
 
@@ -533,6 +533,92 @@ describe('ProjectRepository', () => {
 
       const reordered = await repository.getTypes(project.id);
       expect(reordered.map((t) => t.id)).toEqual(reversedOrder);
+    });
+  });
+
+  describe('syncStatesFromCrdt', () => {
+    let project: ProjectCache;
+    let taskRepository: TaskRepository;
+
+    beforeEach(async () => {
+      project = await repository.createProject({
+        name: 'My Project',
+        slugPrefix: 'myproj',
+        sdId: testSdId,
+      });
+      taskRepository = new TaskRepository(adapter);
+    });
+
+    it('should reassign tasks with removed state to first non-terminal state', async () => {
+      // Create a task in the "doing" state
+      const states = await repository.getStates(project.id);
+      const doingState = states.find((s) => s.name === 'Doing')!;
+      const todoState = states.find((s) => s.name === 'To Do')!;
+
+      const task = await taskRepository.createTask({
+        title: 'Test Task',
+        projectId: project.id,
+        sdId: testSdId,
+        stateId: doingState.id,
+      });
+
+      // Sync with states that don't include "Doing"
+      const newStates: StateConfig[] = [
+        { id: todoState.id, name: 'To Do', color: todoState.color, isTerminal: false, order: 0 },
+        { id: 'done', name: 'Done', color: '#00FF00', isTerminal: true, order: 1 },
+      ];
+
+      await repository.syncStatesFromCrdt(project.id, newStates);
+
+      // Task should have been reassigned to "To Do" (first non-terminal state)
+      const updatedTask = await taskRepository.getTask(task.id);
+      expect(updatedTask).toBeDefined();
+      expect(updatedTask!.stateId).toBe(todoState.id);
+    });
+
+    it('should not modify tasks whose state still exists', async () => {
+      const states = await repository.getStates(project.id);
+      const todoState = states.find((s) => s.name === 'To Do')!;
+
+      const task = await taskRepository.createTask({
+        title: 'Test Task',
+        projectId: project.id,
+        sdId: testSdId,
+      });
+
+      // Sync with same states
+      const newStates: StateConfig[] = states.map((s) => ({
+        id: s.id,
+        name: s.name,
+        color: s.color,
+        isTerminal: s.isTerminal,
+        order: s.order,
+      }));
+
+      await repository.syncStatesFromCrdt(project.id, newStates);
+
+      const updatedTask = await taskRepository.getTask(task.id);
+      expect(updatedTask!.stateId).toBe(todoState.id);
+    });
+
+    it('should handle case where all states are terminal by using first state', async () => {
+      const task = await taskRepository.createTask({
+        title: 'Test Task',
+        projectId: project.id,
+        sdId: testSdId,
+      });
+
+      // Sync with only terminal states (edge case)
+      const newStates: StateConfig[] = [
+        { id: 'closed', name: 'Closed', color: '#00FF00', isTerminal: true, order: 0 },
+        { id: 'wontfix', name: "Won't Fix", color: '#FF0000', isTerminal: true, order: 1 },
+      ];
+
+      await repository.syncStatesFromCrdt(project.id, newStates);
+
+      // Task should fall back to first state overall
+      const updatedTask = await taskRepository.getTask(task.id);
+      expect(updatedTask!.stateId).toBe('closed');
     });
   });
 });

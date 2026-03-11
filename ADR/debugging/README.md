@@ -1,0 +1,139 @@
+# Debugging Runbook
+
+This document helps agents diagnose and resolve data issues in NoteCove Storage Directories. It maps symptoms to diagnostic tools and provides step-by-step workflows.
+
+## Quick Reference
+
+| Tool                                   | Purpose                           | Location                                 |
+| -------------------------------------- | --------------------------------- | ---------------------------------------- |
+| `notecove-admin crdt-health <sd-path>` | Comprehensive SD health check     | `packages/admin-cli/`                    |
+| `dump-crdtlog`                         | Inspect individual CRDT log files | `packages/shared/tools/dump-crdtlog.ts`  |
+| `dump-snapshot`                        | Inspect snapshot files            | `packages/shared/tools/dump-snapshot.ts` |
+| `dump-activity`                        | Inspect activity logs             | `packages/shared/tools/dump-activity.ts` |
+| `dump-deletion`                        | Inspect deletion logs             | `packages/shared/tools/dump-deletion.ts` |
+
+## `notecove-admin crdt-health`
+
+The primary diagnostic tool. Runs all checks against one or more Storage Directories.
+
+### Usage
+
+```bash
+# Basic health check
+notecove-admin crdt-health /path/to/sd
+
+# Multiple SDs
+notecove-admin crdt-health /path/to/sd1 /path/to/sd2
+
+# Only show warnings and errors
+notecove-admin crdt-health --level WARNING /path/to/sd
+
+# Machine-readable output
+notecove-admin crdt-health --json /path/to/sd
+```
+
+### What It Checks
+
+| Check                         | Category     | What It Detects                                                      |
+| ----------------------------- | ------------ | -------------------------------------------------------------------- |
+| SD validation                 | `structure`  | Missing SD_ID/SD_VERSION, missing directories                        |
+| Singleton CRDT loading        | `singleton`  | Entry counts for folders/projects/smart-folders, sdId consistency    |
+| Storage structure             | `structure`  | Invalid Base32 IDs, incorrect sharding, broken attachment metadata   |
+| Entity enumeration            | `content`    | Note/task counts on disk vs deletion logs                            |
+| Content validity              | `content`    | Empty content notes, notes without folder assignment                 |
+| Cross-reference validation    | `reference`  | Orphaned folder/project/state/type/parent-task references            |
+| Full state snapshot detection | `snapshot`   | Log entries that are full state dumps (destructive potential)        |
+| Cross-instance divergence     | `divergence` | Sequence gaps, entry count differences, merged state inconsistencies |
+
+### Severity Levels
+
+| Level     | Meaning                                     | Action Required                   |
+| --------- | ------------------------------------------- | --------------------------------- |
+| `INFO`    | Normal status report                        | None — informational only         |
+| `WARNING` | Potential issue that may not cause problems | Investigate if symptoms match     |
+| `ERROR`   | Definite data integrity issue               | Must be investigated and resolved |
+
+### Output Interpretation
+
+#### Singleton Findings
+
+- **"No log records found"** (WARNING): The singleton CRDT directory has no .crdtlog files. Could indicate a fresh/empty SD or missing data.
+- **"Multiple sdId values"** (WARNING): Folder entries reference different SDs. This shouldn't happen in a healthy SD.
+- **Entry counts** (INFO): Shows total/active/deleted for each singleton type.
+
+#### Structure Findings
+
+- **"Invalid Base32 ID"** (ERROR): Item ID doesn't match the Crockford Base32 format (26 chars, lowercase, excludes i/l/o/u). May indicate data corruption or manual file creation.
+- **"Item in wrong shard directory"** (ERROR): Item's directory doesn't match the first two chars of its ID. Can cause items to be invisible to the app.
+- **"Missing attachment metadata"** (ERROR): A media file exists without its corresponding `.meta.json`. The attachment won't display correctly.
+
+#### Reference Findings
+
+- **"references non-existent project"** (ERROR): A task points to a project that doesn't exist in the singleton CRDT.
+- **"references non-existent folder"** (WARNING): An entity's folder reference doesn't exist. Notes still appear in "All Notes"; tasks still appear in their project.
+- **"references deleted folder/project"** (WARNING): An entity points to a soft-deleted parent. May be intentional (cascade not yet applied).
+- **"references non-existent state/type"** (WARNING): A task's state or type ID doesn't match any state/type defined in its project. Invalid states are auto-defaulted to the first non-terminal state during sync.
+- **"references non-existent parent task"** (WARNING): A subtask's parent doesn't exist. The subtask still appears in its project, just not nested.
+
+#### Snapshot Findings
+
+- **"Full state snapshot detected"** (ERROR): A log entry contains a complete state dump instead of an incremental update. This can be destructive if it overwrites concurrent changes from other instances. The details include the file, record index, and coverage ratio.
+
+#### Divergence Findings
+
+- **"Sequence gap detected"** (WARNING): An instance's sequence numbers have gaps, indicating missing updates. Could be caused by incomplete sync.
+- **"Instance subset has N entries vs M fully merged"** (WARNING): Loading only one instance's logs produces fewer entries than the full merge. Indicates the instances haven't fully converged.
+
+## Symptom -> Tool Mapping
+
+### "Notes/tasks disappeared"
+
+1. Run `notecove-admin crdt-health /path/to/sd` — check for orphaned references
+2. Check deletion logs: look for `content` findings showing deletion counts
+3. If notes are on disk but not visible, check `reference` findings for broken folder references
+
+### "Folder tree looks wrong"
+
+1. Run `notecove-admin crdt-health --level WARNING /path/to/sd`
+2. Look for `singleton` findings about folder counts
+3. Look for `reference` findings about orphaned folders (non-existent/deleted parents)
+4. Check `singleton` findings for multiple sdId values
+
+### "Sync issues between devices"
+
+1. Run `notecove-admin crdt-health /path/to/sd` on each device's SD
+2. Compare `divergence` findings — look for sequence gaps and entry count differences
+3. Check `snapshot` findings — full state snapshots can cause sync conflicts
+4. Compare singleton entry counts between devices
+
+### "Data corruption suspected"
+
+1. Run full health check: `notecove-admin crdt-health /path/to/sd`
+2. Focus on `ERROR` level: `notecove-admin crdt-health --level ERROR /path/to/sd`
+3. Check `structure` findings for invalid IDs and sharding errors
+4. Check `snapshot` findings for destructive full-state entries
+5. For individual log inspection: `npx tsx packages/shared/tools/dump-crdtlog.ts <log-file>`
+
+### "Project/task states seem broken"
+
+1. Run health check and look for `reference` findings
+2. Specifically check for "non-existent state in project" and "non-existent type in project" errors
+3. These indicate the project's state/type configuration was modified after tasks were created
+
+## Finding the SD Path
+
+Storage Directories are located in the cloud sync folder configured by the user. Common locations:
+
+- **Google Drive**: `~/Google Drive/My Drive/NoteCove/` or similar
+- **Dropbox**: `~/Dropbox/NoteCove/`
+- **iCloud**: `~/Library/Mobile Documents/com~apple~CloudDocs/NoteCove/`
+- **Local**: Wherever the user configured it
+
+Each SD has an `SD_ID` file at its root that identifies it.
+
+## Related Documentation
+
+- [Storage Format Design](../storage/format-design.md) — File format specification
+- [Storage Supplemental](../storage/supplemental.md) — Additional storage design decisions
+- [Yjs Sync Architecture](../storage/yjs-sync-architecture.md) — How sync works across instances
+- [CRDT Inspection Patterns](../testing/crdt-inspection.md) — Testing patterns for CRDT validation

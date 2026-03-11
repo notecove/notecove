@@ -13,6 +13,7 @@ import type {
 } from './types.js';
 import type { UUID } from '../types.js';
 import { getShardedPath } from '../utils/sharding.js';
+import { CURRENT_SD_VERSION, VERSION_FILE } from './versioning/types.js';
 
 /**
  * Sync Directory structure manager
@@ -115,6 +116,11 @@ export class SyncDirectoryStructure {
     await this.fs.mkdir(paths.activity);
     await this.fs.mkdir(paths.profiles);
     await this.fs.mkdir(paths.projects);
+
+    // Write SD_VERSION file so health checks and version gating work
+    const versionPath = this.fs.joinPath(paths.root, VERSION_FILE);
+    const encoder = new TextEncoder();
+    await this.fs.writeFile(versionPath, encoder.encode(String(CURRENT_SD_VERSION)));
 
     // Note: folders/ directory is created but subdirectories (folder-tree/, projects/)
     // are created on-demand when first used
