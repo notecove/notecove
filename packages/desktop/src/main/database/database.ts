@@ -291,6 +291,10 @@ export class SqliteDatabase implements Database {
     return this.tagRepo.getTagsForNote(noteId);
   }
 
+  async getTagsForNotes(noteIds: UUID[]): Promise<Record<string, Tag[]>> {
+    return this.tagRepo.getTagsForNotes(noteIds);
+  }
+
   async addTagToNote(noteId: UUID, tagId: UUID): Promise<void> {
     return this.tagRepo.addTagToNote(noteId, tagId);
   }

@@ -87,6 +87,40 @@ describe('SqliteDatabase - Tags', () => {
       expect(tags).toHaveLength(0);
     });
 
+    it('should get tags for multiple notes in bulk', async () => {
+      const note1 = createTestNote({ id: 'note-1' as UUID, folderId: null });
+      const note2 = createTestNote({ id: 'note-2' as UUID, folderId: null });
+      const note3 = createTestNote({ id: 'note-3' as UUID, folderId: null });
+      await ctx.db.upsertNote(note1);
+      await ctx.db.upsertNote(note2);
+      await ctx.db.upsertNote(note3);
+
+      const tagA = await ctx.db.createTag('alpha');
+      const tagB = await ctx.db.createTag('beta');
+      await ctx.db.addTagToNote('note-1' as UUID, tagA.id);
+      await ctx.db.addTagToNote('note-1' as UUID, tagB.id);
+      await ctx.db.addTagToNote('note-2' as UUID, tagB.id);
+      // note-3 has no tags
+
+      const result = await ctx.db.getTagsForNotes([
+        'note-1' as UUID,
+        'note-2' as UUID,
+        'note-3' as UUID,
+      ]);
+
+      expect(Object.keys(result)).toHaveLength(3);
+      expect(result['note-1']).toHaveLength(2);
+      expect(result['note-1']!.map((t) => t.name)).toEqual(['alpha', 'beta']);
+      expect(result['note-2']).toHaveLength(1);
+      expect(result['note-2']![0]!.name).toBe('beta');
+      expect(result['note-3']).toHaveLength(0);
+    });
+
+    it('should return empty object for empty noteIds array', async () => {
+      const result = await ctx.db.getTagsForNotes([]);
+      expect(result).toEqual({});
+    });
+
     it('should get notes with tag', async () => {
       const tag = await ctx.db.createTag('test-tag');
       const note = createTestNote({ id: 'note-1' as UUID, folderId: null });

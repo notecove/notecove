@@ -501,6 +501,17 @@ export const webClient: typeof window.electronAPI = {
         return [];
       }
     },
+    getForNotes: async (noteIds: string[]) => {
+      try {
+        return await apiRequest<Record<string, { id: string; name: string }[]>>(
+          'POST',
+          '/api/tags/for-notes',
+          { noteIds }
+        );
+      } catch {
+        return {};
+      }
+    },
   },
 
   link: {

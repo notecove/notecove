@@ -80,6 +80,7 @@ export const browserApiStub: typeof window.electronAPI = {
 
   tag: {
     getAll: notImplemented('tag.getAll'),
+    getForNotes: notImplemented('tag.getForNotes'),
   },
 
   link: {

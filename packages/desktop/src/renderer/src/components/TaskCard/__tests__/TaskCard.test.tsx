@@ -269,6 +269,34 @@ describe('TaskCard', () => {
     });
   });
 
+  describe('tags', () => {
+    it('renders tags when provided', () => {
+      const tags = [
+        { id: 'tag-1', name: 'work' },
+        { id: 'tag-2', name: 'urgent' },
+      ];
+      const task = createMockTask({ tags });
+      render(<TaskCard task={task} />);
+
+      expect(screen.getByText('#work')).toBeInTheDocument();
+      expect(screen.getByText('#urgent')).toBeInTheDocument();
+    });
+
+    it('does not render tag chips when tags is empty', () => {
+      const task = createMockTask({ tags: [] });
+      render(<TaskCard task={task} />);
+
+      expect(screen.queryByTestId('card-tag-chips')).not.toBeInTheDocument();
+    });
+
+    it('does not render tag chips when tags is undefined', () => {
+      const task = createMockTask();
+      render(<TaskCard task={task} />);
+
+      expect(screen.queryByTestId('card-tag-chips')).not.toBeInTheDocument();
+    });
+  });
+
   describe('description indicator', () => {
     it('renders asterisk when task has description', () => {
       const task = createMockTask({ hasDescription: true });

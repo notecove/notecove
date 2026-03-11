@@ -201,6 +201,27 @@ describe('Misc Handlers', () => {
     });
   });
 
+  describe('tag:getForNotes', () => {
+    it('should return tags for multiple notes', async () => {
+      const mockEvent = {} as any;
+      const noteIds = ['note-1', 'note-2'];
+      const tagsMap = {
+        'note-1': [
+          { id: 'tag-1', name: 'work' },
+          { id: 'tag-2', name: 'urgent' },
+        ],
+        'note-2': [{ id: 'tag-1', name: 'work' }],
+      };
+
+      mocks.database.getTagsForNotes.mockResolvedValue(tagsMap);
+
+      const result = await invokeHandler('tag:getForNotes', mockEvent, noteIds);
+
+      expect(result).toEqual(tagsMap);
+      expect(mocks.database.getTagsForNotes).toHaveBeenCalledWith(noteIds);
+    });
+  });
+
   describe('link:getBacklinks', () => {
     it('should return backlinks for a note', async () => {
       const mockEvent = {} as any;

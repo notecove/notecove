@@ -54,6 +54,31 @@ export class TagRepository {
     return rows;
   }
 
+  async getTagsForNotes(noteIds: UUID[]): Promise<Record<string, Tag[]>> {
+    if (noteIds.length === 0) return {};
+
+    const placeholders = noteIds.map(() => '?').join(',');
+    const rows = await this.adapter.all<{ note_id: string; id: string; name: string }>(
+      `SELECT nt.note_id, t.id, t.name FROM tags t
+       INNER JOIN note_tags nt ON t.id = nt.tag_id
+       WHERE nt.note_id IN (${placeholders})
+       ORDER BY t.name COLLATE NOCASE`,
+      [...noteIds]
+    );
+
+    const result: Record<string, Tag[]> = {};
+    for (const noteId of noteIds) {
+      result[noteId] = [];
+    }
+    for (const row of rows) {
+      const arr = result[row.note_id];
+      if (arr) {
+        arr.push({ id: row.id, name: row.name });
+      }
+    }
+    return result;
+  }
+
   async getTagsForNote(noteId: UUID): Promise<Tag[]> {
     const rows = await this.adapter.all<{ id: string; name: string }>(
       `SELECT t.id, t.name FROM tags t

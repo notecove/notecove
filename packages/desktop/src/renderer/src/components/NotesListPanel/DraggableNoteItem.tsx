@@ -21,6 +21,7 @@ import {
   DragIndicator as DragIndicatorIcon,
 } from '@mui/icons-material';
 import { EmojiText } from '../EmojiText/EmojiText';
+import { CardTagChips } from '../CardTagChips';
 
 // Drag types for react-dnd
 export const ItemTypes = {
@@ -51,6 +52,7 @@ interface DraggableNoteItemProps {
   truncatePreview: (text: string) => string;
   formatDate: (timestamp: number) => string;
   folderPath: string | null;
+  tags?: { id: string; name: string }[];
   isManualSort?: boolean;
   onReorder?: (dragId: string, hoverId: string) => void;
   /** Called when drag ends. Pass null to signal cancellation (e.g. folder move). */
@@ -67,6 +69,7 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
   truncatePreview,
   formatDate,
   folderPath,
+  tags,
   isManualSort = false,
   onReorder,
   onReorderEnd,
@@ -234,6 +237,11 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
               >
                 {formatDate(note.modified)}
               </Typography>
+              {tags && tags.length > 0 && (
+                <Box component="span" sx={{ display: 'block', marginTop: 0.25 }}>
+                  <CardTagChips tags={tags} />
+                </Box>
+              )}
               {folderPath && (
                 <Box
                   component="span"

@@ -67,10 +67,20 @@ jest.mock('../../../hooks/useWindowState', () => ({
   }),
 }));
 
+const noop = () => {};
+
 // Mock electronAPI
 const mockElectronAPI = {
   task: {
     getBoardPositions: jest.fn().mockResolvedValue([]),
+  },
+  note: {
+    onUpdated: jest.fn().mockReturnValue(noop),
+    onTitleUpdated: jest.fn().mockReturnValue(noop),
+    onExternalUpdate: jest.fn().mockReturnValue(noop),
+  },
+  tag: {
+    getForNotes: jest.fn().mockResolvedValue({}),
   },
 };
 

@@ -69,6 +69,7 @@ export function initializeMiscServices(): void {
 export function registerMiscHandlers(ctx: HandlerContext): void {
   // Tag operations
   ipcMain.handle('tag:getAll', handleGetAllTags(ctx));
+  ipcMain.handle('tag:getForNotes', handleGetTagsForNotes(ctx));
 
   // Link operations
   ipcMain.handle('link:getBacklinks', handleGetBacklinks(ctx));
@@ -116,6 +117,7 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
  */
 export function unregisterMiscHandlers(): void {
   ipcMain.removeHandler('tag:getAll');
+  ipcMain.removeHandler('tag:getForNotes');
 
   ipcMain.removeHandler('link:getBacklinks');
   ipcMain.removeHandler('link:searchNotesForAutocomplete');
@@ -155,6 +157,15 @@ function handleGetAllTags(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent
   ): Promise<{ id: string; name: string; count: number }[]> => {
     return await ctx.database.getAllTags();
+  };
+}
+
+function handleGetTagsForNotes(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteIds: string[]
+  ): Promise<Record<string, { id: string; name: string }[]>> => {
+    return await ctx.database.getTagsForNotes(noteIds);
   };
 }
 

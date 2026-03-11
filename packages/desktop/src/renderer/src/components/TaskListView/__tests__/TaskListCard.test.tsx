@@ -1,5 +1,7 @@
 /**
  * TaskListCard Component Tests
+ *
+ * TaskListCard mirrors the kanban TaskCard layout with up/down reorder arrows.
  */
 
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -13,7 +15,7 @@ beforeAll(() => {
   if (!registry.get('smile')) {
     registry.register({
       shortcode: 'smile',
-      unicode: '😊',
+      unicode: '\u{1F60A}',
       category: 'smileys',
       tags: [],
       name: 'Smile',
@@ -34,10 +36,14 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   projectId: MOCK_UUIDS.project,
   projectSlugPrefix: 'PROJ',
   title: 'Test Task',
+  sdId: 'sd-1',
+  folderId: null,
   stateId: MOCK_UUIDS.state,
+  stateName: 'To Do',
+  stateColor: '#888888',
+  isTerminal: false,
   priority: 3,
   typeName: null,
-  color: null,
   hasUncompletedBlockers: false,
   childCount: 0,
   hasGrandchildren: false,
@@ -60,6 +66,8 @@ const createMockState = (overrides: Partial<StateConfig> = {}): StateConfig => (
   id: MOCK_UUIDS.state,
   name: 'To Do',
   color: '#888888',
+  order: 0,
+  isTerminal: false,
   ...overrides,
 });
 
@@ -83,183 +91,151 @@ describe('TaskListCard', () => {
 
   it('renders task title', () => {
     render(<TaskListCard {...defaultProps} />);
-
     expect(screen.getByText('Test Task')).toBeInTheDocument();
   });
 
-  it('renders "Untitled task" when title is empty', () => {
+  it('renders "Untitled Task" when title is empty', () => {
     const task = createMockTask({ title: '' });
-
     render(<TaskListCard {...defaultProps} task={task} />);
-
-    expect(screen.getByText('Untitled task')).toBeInTheDocument();
+    expect(screen.getByText('Untitled Task')).toBeInTheDocument();
   });
 
-  it('renders task slug', () => {
+  it('renders task slug in monospace', () => {
     render(<TaskListCard {...defaultProps} />);
-
-    // Slug format is PROJECT-123ABC
     expect(screen.getByText(/PROJ-/)).toBeInTheDocument();
   });
 
-  it('renders state badge', () => {
-    render(<TaskListCard {...defaultProps} />);
+  it('renders state color as left border', () => {
+    const state = createMockState({ color: '#22C55E' });
+    render(<TaskListCard {...defaultProps} state={state} />);
+    const container = screen.getByTestId('task-card');
+    expect(container).toHaveStyle('border-left-color: #22C55E');
+  });
 
-    expect(screen.getByText('To Do')).toBeInTheDocument();
+  it('renders priority indicator bars', () => {
+    const task = createMockTask({ priority: 4 });
+    render(<TaskListCard {...defaultProps} task={task} />);
+    expect(screen.getByRole('img', { name: 'Priority 4 of 5' })).toBeInTheDocument();
+  });
+
+  it('renders type badge when type is set', () => {
+    const task = createMockTask({ typeName: 'Bug' });
+    render(<TaskListCard {...defaultProps} task={task} />);
+    expect(screen.getByText('Bug')).toBeInTheDocument();
+  });
+
+  it('does not render type badge when typeName is null', () => {
+    const task = createMockTask({ typeName: null });
+    render(<TaskListCard {...defaultProps} task={task} />);
+    expect(screen.queryByText('Bug')).not.toBeInTheDocument();
   });
 
   it('applies selected styling when selected', () => {
-    const { container } = render(<TaskListCard {...defaultProps} isSelected={true} />);
-
-    const card = container.firstChild as HTMLElement;
-    // When selected, backgroundColor should change (theme-dependent)
-    // Just check that the card exists and renders without error
-    expect(card).toBeInTheDocument();
+    render(<TaskListCard {...defaultProps} isSelected={true} />);
+    const container = screen.getByTestId('task-card');
+    expect(container).toHaveStyle('border-color: #1976d2');
   });
 
-  it('applies line-through styling when completed', () => {
+  it('applies reduced opacity for completed tasks', () => {
     render(<TaskListCard {...defaultProps} isCompleted={true} />);
+    const container = screen.getByTestId('task-card');
+    expect(container).toHaveStyle('opacity: 0.6');
+  });
 
-    // EmojiText wraps the title in a span inside the Typography element;
-    // traverse to the Typography (nearest p ancestor) to check its style
+  it('applies strikethrough to title for completed tasks', () => {
+    render(<TaskListCard {...defaultProps} isCompleted={true} />);
     const titleElement = screen.getByText('Test Task').closest('p');
-    // Check for line-through decoration
     expect(titleElement).toHaveStyle({ textDecoration: 'line-through' });
+  });
+
+  it('does not apply completed styling for non-completed tasks', () => {
+    render(<TaskListCard {...defaultProps} isCompleted={false} />);
+    const container = screen.getByTestId('task-card');
+    expect(container).toHaveStyle('opacity: 1');
+    const titleElement = screen.getByText('Test Task').closest('p');
+    expect(titleElement).toHaveStyle('text-decoration: none');
   });
 
   it('calls onSelect when clicked', () => {
     const onSelect = jest.fn();
-
     render(<TaskListCard {...defaultProps} onSelect={onSelect} />);
-
-    const card = screen.getByTestId('task-card');
-    fireEvent.click(card);
-
+    fireEvent.click(screen.getByTestId('task-card'));
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
   it('calls onDoubleClick when double-clicked', () => {
     const onDoubleClick = jest.fn();
-
     render(<TaskListCard {...defaultProps} onDoubleClick={onDoubleClick} />);
-
-    const card = screen.getByTestId('task-card');
-    fireEvent.doubleClick(card);
-
+    fireEvent.doubleClick(screen.getByTestId('task-card'));
     expect(onDoubleClick).toHaveBeenCalledTimes(1);
   });
 
-  it('renders priority chip for high priority tasks', () => {
-    const task = createMockTask({ priority: 1 });
-
+  it('renders blocking indicator when task has uncompleted blockers', () => {
+    const task = createMockTask({ hasUncompletedBlockers: true });
     render(<TaskListCard {...defaultProps} task={task} />);
-
-    expect(screen.getByText('P1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Has uncompleted blockers')).toBeInTheDocument();
   });
 
-  it('renders priority chip for low priority tasks', () => {
-    const task = createMockTask({ priority: 5 });
-
+  it('renders child count badge when task has children', () => {
+    const task = createMockTask({ childCount: 5 });
     render(<TaskListCard {...defaultProps} task={task} />);
-
-    expect(screen.getByText('P5')).toBeInTheDocument();
+    expect(screen.getByText('5')).toBeInTheDocument();
+    expect(screen.getByLabelText('5 subtasks')).toBeInTheDocument();
   });
 
-  it('does not render priority chip for default priority (3)', () => {
-    const task = createMockTask({ priority: 3 });
-
+  it('renders pin indicator when pinned', () => {
+    const task = createMockTask({ pinned: true });
     render(<TaskListCard {...defaultProps} task={task} />);
-
-    expect(screen.queryByText('P3')).not.toBeInTheDocument();
+    expect(screen.getByTestId('PushPinIcon')).toBeInTheDocument();
   });
 
-  it('renders type chip with typeName (not typeId)', () => {
-    const task = createMockTask({ typeId: 'abc123base32id', typeName: 'Bug' });
-
+  it('displays relative time for modified timestamp', () => {
+    const task = createMockTask({ modified: Date.now() - 3600000 });
     render(<TaskListCard {...defaultProps} task={task} />);
-
-    expect(screen.getByText('Bug')).toBeInTheDocument();
-    expect(screen.queryByText('abc123base32id')).not.toBeInTheDocument();
-  });
-
-  it('does not render type chip when typeName is null, even if typeId is set', () => {
-    const task = createMockTask({ typeId: 'abc123base32id', typeName: null });
-
-    render(<TaskListCard {...defaultProps} task={task} />);
-
-    expect(screen.queryByText('abc123base32id')).not.toBeInTheDocument();
-  });
-
-  it('does not render type chip when typeId is null', () => {
-    const task = createMockTask({ typeId: null, typeName: null });
-
-    render(<TaskListCard {...defaultProps} task={task} />);
-
-    // Should only show state chip "To Do", not a type chip
-    const chips = screen.queryAllByRole('button', { name: /P[0-9]/ });
-    expect(chips.length).toBe(0); // No priority chip since priority is 3
+    expect(screen.getByText('1h ago')).toBeInTheDocument();
   });
 
   it('renders move up button when canMoveUp is true', () => {
     render(<TaskListCard {...defaultProps} canMoveUp={true} />);
-
     expect(screen.getByLabelText('Move task up')).toBeInTheDocument();
   });
 
   it('disables move up button when canMoveUp is false', () => {
     render(<TaskListCard {...defaultProps} canMoveUp={false} />);
-
-    const moveUpButton = screen.getByLabelText('Move task up');
-    expect(moveUpButton).toBeDisabled();
+    expect(screen.getByLabelText('Move task up')).toBeDisabled();
   });
 
   it('renders move down button when canMoveDown is true', () => {
     render(<TaskListCard {...defaultProps} canMoveDown={true} />);
-
     expect(screen.getByLabelText('Move task down')).toBeInTheDocument();
   });
 
   it('disables move down button when canMoveDown is false', () => {
     render(<TaskListCard {...defaultProps} canMoveDown={false} />);
-
-    const moveDownButton = screen.getByLabelText('Move task down');
-    expect(moveDownButton).toBeDisabled();
+    expect(screen.getByLabelText('Move task down')).toBeDisabled();
   });
 
   it('calls onMoveUp when move up button is clicked', () => {
     const onMoveUp = jest.fn();
-
     render(<TaskListCard {...defaultProps} onMoveUp={onMoveUp} canMoveUp={true} />);
-
-    const moveUpButton = screen.getByLabelText('Move task up');
-    fireEvent.click(moveUpButton);
-
+    fireEvent.click(screen.getByLabelText('Move task up'));
     expect(onMoveUp).toHaveBeenCalledTimes(1);
   });
 
   it('calls onMoveDown when move down button is clicked', () => {
     const onMoveDown = jest.fn();
-
     render(<TaskListCard {...defaultProps} onMoveDown={onMoveDown} canMoveDown={true} />);
-
-    const moveDownButton = screen.getByLabelText('Move task down');
-    fireEvent.click(moveDownButton);
-
+    fireEvent.click(screen.getByLabelText('Move task down'));
     expect(onMoveDown).toHaveBeenCalledTimes(1);
   });
 
   it('prevents click event propagation when move buttons are clicked', () => {
     const onSelect = jest.fn();
     const onMoveUp = jest.fn();
-
     render(
       <TaskListCard {...defaultProps} onSelect={onSelect} onMoveUp={onMoveUp} canMoveUp={true} />
     );
-
-    const moveUpButton = screen.getByLabelText('Move task up');
-    fireEvent.click(moveUpButton);
-
-    // onMoveUp should be called, but onSelect should not (due to stopPropagation)
+    fireEvent.click(screen.getByLabelText('Move task up'));
     expect(onMoveUp).toHaveBeenCalledTimes(1);
     expect(onSelect).not.toHaveBeenCalled();
   });
@@ -267,31 +243,14 @@ describe('TaskListCard', () => {
   it('renders emoji shortcode in title as emoji character', () => {
     const task = createMockTask({ title: 'Fix the :smile: bug' });
     const { container } = render(<TaskListCard {...defaultProps} task={task} />);
-    expect(container.textContent).toContain('😊');
+    expect(container.textContent).toContain('\u{1F60A}');
     expect(container.textContent).not.toContain(':smile:');
-  });
-
-  it('renders minimal card when no optional metadata is present', () => {
-    const minimalTask = createMockTask({
-      priority: 3, // Default priority (won't show chip)
-      typeId: null,
-    });
-
-    render(<TaskListCard {...defaultProps} task={minimalTask} />);
-
-    // Should show title, slug, and state
-    expect(screen.getByText('Test Task')).toBeInTheDocument();
-    expect(screen.getByText('To Do')).toBeInTheDocument();
-
-    // Should not show priority or type chips
-    expect(screen.queryByText(/P[0-9]/)).not.toBeInTheDocument();
   });
 
   describe('description indicator', () => {
     it('renders asterisk when task has non-empty contentPreview', () => {
       const task = createMockTask({ contentPreview: 'Some description text' });
       render(<TaskListCard {...defaultProps} task={task} />);
-
       expect(screen.getByLabelText('Has description')).toBeInTheDocument();
       expect(screen.getByLabelText('Has description')).toHaveTextContent('*');
     });
@@ -299,15 +258,47 @@ describe('TaskListCard', () => {
     it('does not render asterisk when task has empty contentPreview', () => {
       const task = createMockTask({ contentPreview: '' });
       render(<TaskListCard {...defaultProps} task={task} />);
-
       expect(screen.queryByLabelText('Has description')).not.toBeInTheDocument();
     });
+  });
 
-    it('does not render asterisk when contentPreview is only whitespace', () => {
-      const task = createMockTask({ contentPreview: '   ' });
-      render(<TaskListCard {...defaultProps} task={task} />);
+  describe('tags', () => {
+    it('renders tags when provided', () => {
+      const tags = [
+        { id: 'tag-1', name: 'work' },
+        { id: 'tag-2', name: 'urgent' },
+      ];
+      render(<TaskListCard {...defaultProps} tags={tags} />);
+      expect(screen.getByText('#work')).toBeInTheDocument();
+      expect(screen.getByText('#urgent')).toBeInTheDocument();
+    });
 
-      expect(screen.queryByLabelText('Has description')).not.toBeInTheDocument();
+    it('does not render tag chips when tags is empty', () => {
+      render(<TaskListCard {...defaultProps} tags={[]} />);
+      expect(screen.queryByTestId('card-tag-chips')).not.toBeInTheDocument();
+    });
+
+    it('does not render tag chips when tags is undefined', () => {
+      render(<TaskListCard {...defaultProps} />);
+      expect(screen.queryByTestId('card-tag-chips')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('folder path', () => {
+    it('renders folder path when provided', () => {
+      render(<TaskListCard {...defaultProps} folderPath="Projects / Work" />);
+      expect(screen.getByText('Projects / Work')).toBeInTheDocument();
+      expect(screen.getByTestId('FolderIcon')).toBeInTheDocument();
+    });
+
+    it('does not render folder path when null', () => {
+      render(<TaskListCard {...defaultProps} folderPath={null} />);
+      expect(screen.queryByTestId('FolderIcon')).not.toBeInTheDocument();
+    });
+
+    it('does not render folder path when undefined', () => {
+      render(<TaskListCard {...defaultProps} />);
+      expect(screen.queryByTestId('FolderIcon')).not.toBeInTheDocument();
     });
   });
 });

@@ -286,6 +286,11 @@ export interface TagOperations {
   getTagsForNote(noteId: UUID): Promise<Tag[]>;
 
   /**
+   * Get tags for multiple notes in bulk
+   */
+  getTagsForNotes(noteIds: UUID[]): Promise<Record<string, Tag[]>>;
+
+  /**
    * Add a tag to a note
    */
   addTagToNote(noteId: UUID, tagId: UUID): Promise<void>;

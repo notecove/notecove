@@ -31,6 +31,17 @@ jest.mock('../../../hooks/useTasks', () => ({
   useProjectTypes: () => ({ types: [], loading: false }),
 }));
 
+jest.mock('../../../hooks/useNoteTags', () => ({
+  useNoteTags: () => ({}),
+}));
+
+jest.mock('../../../contexts/StorageDirectoryContext', () => ({
+  useStorageDirectories: () => ({
+    getSdName: () => undefined,
+    getAllFolders: () => [],
+  }),
+}));
+
 describe('TaskListView', () => {
   const defaultProps = {
     projectId: MOCK_PROJECT_ID,

@@ -20,12 +20,15 @@ import {
 import { generateKeyBetween } from 'fractional-indexing';
 import { DraggableTaskListCard } from './DraggableTaskListCard';
 import { ListTaskDragLayer } from './ListTaskDragLayer';
+import { getFolderPathForNote } from '@notecove/shared';
 import {
   useProjectTasks,
   useProjectStates,
   useProjectTypes,
   useSearchTasks,
 } from '../../hooks/useTasks';
+import { useNoteTags } from '../../hooks/useNoteTags';
+import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import type { TaskCache } from '../../types/electron';
 import { arrayMove } from '../../utils/array-move';
 
@@ -67,6 +70,33 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   const { types } = useProjectTypes(projectId);
   const [sortMode, setSortMode] = useState<SortMode>('manual');
   const [isMaterializing, setIsMaterializing] = useState(false);
+
+  // Bulk-fetch tags for all visible tasks
+  const taskIds = useMemo(
+    () => tasks.filter((t) => t != null && !t.deleted).map((t) => t.id),
+    [tasks]
+  );
+  const tagsMap = useNoteTags(taskIds);
+
+  // Get folder context for folder path display
+  const { getSdName, getAllFolders } = useStorageDirectories();
+  const allFolders = useMemo(() => getAllFolders(), [getAllFolders]);
+
+  // Determine active SD from the first task
+  const activeSdId = useMemo(() => {
+    const firstTask = tasks.find((t) => t != null && !t.deleted);
+    return firstTask?.sdId ?? null;
+  }, [tasks]);
+
+  // Helper to compute folder path for a task
+  const getTaskFolderPath = useCallback(
+    (folderId: string | null, sdId: string): string | null => {
+      const includeSdName = activeSdId != null && sdId !== activeSdId;
+      const sdName = includeSdName ? (getSdName(sdId) ?? sdId) : undefined;
+      return getFolderPathForNote(folderId, sdName, allFolders);
+    },
+    [activeSdId, getSdName, allFolders]
+  );
 
   // Deselect task if it's filtered out by search
   useEffect(() => {
@@ -515,6 +545,8 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                 onMoveDown={() => handleMoveDown(task.id)}
                 canMoveUp={index > 0 && !isMaterializing}
                 canMoveDown={index < sortedTasks.length - 1 && !isMaterializing}
+                {...(tagsMap[task.id] && { tags: tagsMap[task.id] })}
+                folderPath={getTaskFolderPath(task.folderId ?? null, task.sdId)}
               />
             );
           })}

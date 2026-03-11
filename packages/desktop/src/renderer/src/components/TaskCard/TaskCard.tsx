@@ -8,6 +8,7 @@
 import React from 'react';
 import { Box, Typography, Chip, Tooltip } from '@mui/material';
 import { EmojiText } from '../EmojiText/EmojiText';
+import { CardTagChips } from '../CardTagChips';
 import {
   Warning as BlockedIcon,
   SubdirectoryArrowRight as ChildIcon,
@@ -40,6 +41,8 @@ export interface TaskCardData {
   hasDescription: boolean;
   /** Folder path for display (e.g., "Projects / Work" or "SD Name / Folder") */
   folderPath?: string | null;
+  /** Tags associated with this task */
+  tags?: { id: string; name: string }[];
 }
 
 interface TaskCardProps {
@@ -243,6 +246,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           </Typography>
         )}
       </Typography>
+
+      {/* Tags */}
+      {task.tags && task.tags.length > 0 && (
+        <Box sx={{ mb: 0.5 }}>
+          <CardTagChips tags={task.tags} />
+        </Box>
+      )}
 
       {/* Folder path */}
       {task.folderPath && (

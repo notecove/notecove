@@ -85,6 +85,7 @@ export const mockElectronAPI = {
     updateListPosition: jest.fn().mockResolvedValue(undefined),
     updateFolderListPosition: jest.fn().mockResolvedValue(undefined),
     onCreated: jest.fn().mockReturnValue(noop),
+    onUpdated: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
     onRestored: jest.fn().mockReturnValue(noop),
     onPermanentDeleted: jest.fn().mockReturnValue(noop),
@@ -139,6 +140,8 @@ export const mockElectronAPI = {
   tag: {
     getAll: jest.fn().mockResolvedValue([]),
     getNotesWithTags: jest.fn().mockResolvedValue([]),
+    getForNotes: jest.fn().mockResolvedValue({}),
+    onUpdated: jest.fn().mockReturnValue(noop),
   },
   appState: {
     get: jest.fn().mockImplementation((key: string) => {
@@ -236,6 +239,7 @@ export function setupMocks(): void {
   mockElectronAPI.note.updateListPosition.mockResolvedValue(undefined);
   mockElectronAPI.note.updateFolderListPosition.mockResolvedValue(undefined);
   mockElectronAPI.note.onCreated.mockReturnValue(noop);
+  mockElectronAPI.note.onUpdated.mockReturnValue(noop);
   mockElectronAPI.note.onDeleted.mockReturnValue(noop);
   mockElectronAPI.note.onRestored.mockReturnValue(noop);
   mockElectronAPI.note.onPermanentDeleted.mockReturnValue(noop);
@@ -281,6 +285,7 @@ export function setupMocks(): void {
   ]);
   mockElectronAPI.tag.getAll.mockResolvedValue([]);
   mockElectronAPI.tag.getNotesWithTags.mockResolvedValue([]);
+  mockElectronAPI.tag.getForNotes.mockResolvedValue({});
   mockElectronAPI.appState.set.mockResolvedValue(undefined);
   mockElectronAPI.task.list.mockResolvedValue([]);
   mockElectronAPI.task.update.mockResolvedValue({});

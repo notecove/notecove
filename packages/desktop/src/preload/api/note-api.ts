@@ -361,6 +361,10 @@ export const historyApi = {
 export const tagApi = {
   getAll: (): Promise<{ id: string; name: string; count: number }[]> =>
     ipcRenderer.invoke('tag:getAll') as Promise<{ id: string; name: string; count: number }[]>,
+  getForNotes: (noteIds: string[]): Promise<Record<string, { id: string; name: string }[]>> =>
+    ipcRenderer.invoke('tag:getForNotes', noteIds) as Promise<
+      Record<string, { id: string; name: string }[]>
+    >,
 };
 
 export const linkApi = {

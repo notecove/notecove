@@ -35,6 +35,7 @@ const mockElectronAPI = {
     searchUnified: jest.fn(),
     getCountForFolder: jest.fn(),
     onCreated: jest.fn().mockReturnValue(noop),
+    onUpdated: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
     onRestored: jest.fn().mockReturnValue(noop),
     onPermanentDeleted: jest.fn().mockReturnValue(noop),
@@ -59,6 +60,7 @@ const mockElectronAPI = {
   tag: {
     getAll: jest.fn().mockResolvedValue([]),
     getNotesWithTags: jest.fn().mockResolvedValue([]),
+    getForNotes: jest.fn().mockResolvedValue({}),
     onUpdated: jest.fn().mockReturnValue(noop),
   },
   appState: {

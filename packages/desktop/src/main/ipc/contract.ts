@@ -114,6 +114,10 @@ export interface IPCCommandContract {
     params: [];
     result: { id: string; name: string; count: number }[];
   };
+  'tag:getForNotes': {
+    params: [noteIds: string[]];
+    result: Record<string, { id: string; name: string }[]>;
+  };
   'link:getBacklinks': { params: [noteId: string]; result: NoteCache[] };
   'link:getHeadingsForNote': { params: [noteId: string]; result: HeadingInfo[] };
 }

@@ -98,4 +98,24 @@ describe('DraggableNoteItem', () => {
     screen.getByTestId('note-list-item').click();
     expect(handleClick).toHaveBeenCalled();
   });
+
+  it('renders tags when provided', () => {
+    const tags = [
+      { id: 'tag-1', name: 'work' },
+      { id: 'tag-2', name: 'urgent' },
+    ];
+    renderWithDnd(<DraggableNoteItem {...baseProps} tags={tags} />);
+    expect(screen.getByText('#work')).toBeInTheDocument();
+    expect(screen.getByText('#urgent')).toBeInTheDocument();
+  });
+
+  it('does not render tags section when tags is empty', () => {
+    renderWithDnd(<DraggableNoteItem {...baseProps} tags={[]} />);
+    expect(screen.queryByTestId('card-tag-chips')).not.toBeInTheDocument();
+  });
+
+  it('does not render tags section when tags is undefined', () => {
+    renderWithDnd(<DraggableNoteItem {...baseProps} />);
+    expect(screen.queryByTestId('card-tag-chips')).not.toBeInTheDocument();
+  });
 });

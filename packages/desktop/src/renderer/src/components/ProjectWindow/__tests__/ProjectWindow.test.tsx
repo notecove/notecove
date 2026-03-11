@@ -47,6 +47,11 @@ jest.mock('../../CreateTaskDialog', () => ({
   CreateTaskDialog: () => null,
 }));
 
+// Mock useNoteTags to avoid window.electronAPI.note.onUpdated dependency
+jest.mock('../../../hooks/useNoteTags', () => ({
+  useNoteTags: () => ({}),
+}));
+
 // Wrapper component with DndProvider
 const DndWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <DndProvider backend={HTML5Backend}>{children}</DndProvider>

@@ -303,6 +303,7 @@ declare global {
 
       tag: {
         getAll: () => Promise<TagInfo[]>;
+        getForNotes: (noteIds: string[]) => Promise<Record<string, { id: string; name: string }[]>>;
       };
 
       link: {

@@ -52,6 +52,7 @@ import {
   useNotesData,
 } from './hooks';
 import type { IntermixedEntry } from './hooks';
+import { useNoteTags } from '../../hooks/useNoteTags';
 
 interface NotesListPanelProps {
   selectedNoteId: string | null;
@@ -351,6 +352,16 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
 
   const displayedNotes = reorderedNotes ?? filteredNotes;
   const displayedTasks = reorderedTasks ?? filteredTasks;
+
+  // Collect all visible note+task IDs for bulk tag fetching
+  const allVisibleIds = useMemo(() => {
+    if (isSmartFolderView) {
+      return displayedSmartFolderItems.map((item) => item.id);
+    }
+    return [...displayedNotes.map((n) => n.id), ...displayedTasks.map((t) => t.id)];
+  }, [isSmartFolderView, displayedSmartFolderItems, displayedNotes, displayedTasks]);
+
+  const tagsMap = useNoteTags(allVisibleIds);
 
   // Intermixed list: merge notes and tasks into a single sorted list
   // Each item is tagged with its type so we can render the right component
@@ -1086,6 +1097,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                       truncatePreview={truncatePreview}
                       formatDate={formatDate}
                       folderPath={getNoteFolderPath(item.folderId, item.sdId)}
+                      {...(tagsMap[item.id] && { tags: tagsMap[item.id] })}
                     />
                   </List>
                 ) : (
@@ -1112,6 +1124,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                         pinned: item.pinned,
                         hasDescription: (item.contentPreview || '').trim() !== '',
                         folderPath: getNoteFolderPath(item.folderId, item.sdId),
+                        ...(tagsMap[item.id] && { tags: tagsMap[item.id] }),
                       }}
                       selected={selectedTaskId === item.id}
                       isMultiSelected={selectedTaskIds.has(item.id)}
@@ -1175,6 +1188,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           truncatePreview={truncatePreview}
                           formatDate={formatDate}
                           folderPath={getNoteFolderPath(entry.item.folderId, entry.item.sdId)}
+                          {...(tagsMap[entry.item.id] && { tags: tagsMap[entry.item.id] })}
                           isManualSort={isFolderManualSort}
                           onReorder={handleNoteReorder}
                           onReorderEnd={handleNoteReorderEnd}
@@ -1189,6 +1203,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                             folderId: entry.item.folderId,
                             hasDescription: (entry.item.contentPreview || '').trim() !== '',
                             folderPath: getNoteFolderPath(entry.item.folderId, entry.item.sdId),
+                            ...(tagsMap[entry.item.id] && { tags: tagsMap[entry.item.id] }),
                           }}
                           selected={selectedTaskId === entry.item.id}
                           isMultiSelected={selectedTaskIds.has(entry.item.id)}
@@ -1244,6 +1259,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           truncatePreview={truncatePreview}
                           formatDate={formatDate}
                           folderPath={getNoteFolderPath(note.folderId, note.sdId)}
+                          {...(tagsMap[note.id] && { tags: tagsMap[note.id] })}
                           isManualSort={isFolderManualSort}
                           onReorder={handleNoteReorder}
                           onReorderEnd={handleNoteReorderEnd}
@@ -1277,6 +1293,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                             folderId: task.folderId,
                             hasDescription: (task.contentPreview || '').trim() !== '',
                             folderPath: getNoteFolderPath(task.folderId, task.sdId),
+                            ...(tagsMap[task.id] && { tags: tagsMap[task.id] }),
                           }}
                           selected={selectedTaskId === task.id}
                           isMultiSelected={selectedTaskIds.has(task.id)}
@@ -1332,6 +1349,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           truncatePreview={truncatePreview}
                           formatDate={formatDate}
                           folderPath={getNoteFolderPath(note.folderId, note.sdId)}
+                          {...(tagsMap[note.id] && { tags: tagsMap[note.id] })}
                           isManualSort={isFolderManualSort}
                           onReorder={handleNoteReorder}
                           onReorderEnd={handleNoteReorderEnd}

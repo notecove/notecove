@@ -40,6 +40,10 @@ interface DraggableTaskListCardProps {
   onMoveDown?: () => void;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
+  /** Tags associated with this task */
+  tags?: { id: string; name: string }[];
+  /** Folder path for display */
+  folderPath?: string | null;
 }
 
 export const DraggableTaskListCard: React.FC<DraggableTaskListCardProps> = ({
@@ -56,6 +60,8 @@ export const DraggableTaskListCard: React.FC<DraggableTaskListCardProps> = ({
   onMoveDown,
   canMoveUp,
   canMoveDown,
+  tags,
+  folderPath,
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [dropPosition, setDropPosition] = React.useState<'before' | 'after' | null>(null);
@@ -192,6 +198,8 @@ export const DraggableTaskListCard: React.FC<DraggableTaskListCardProps> = ({
         {...(onMoveDown && { onMoveDown })}
         {...(canMoveUp !== undefined && { canMoveUp })}
         {...(canMoveDown !== undefined && { canMoveDown })}
+        {...(tags && { tags })}
+        {...(folderPath && { folderPath })}
       />
     </Box>
   );

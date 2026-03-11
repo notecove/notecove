@@ -20,6 +20,25 @@ jest.mock('../../../contexts/StorageDirectoryContext', () => ({
   }),
 }));
 
+const noop = () => {};
+
+// Mock electronAPI for useNoteTags hook
+const mockElectronAPI = {
+  note: {
+    onUpdated: jest.fn().mockReturnValue(noop),
+    onTitleUpdated: jest.fn().mockReturnValue(noop),
+    onExternalUpdate: jest.fn().mockReturnValue(noop),
+  },
+  tag: {
+    getForNotes: jest.fn().mockResolvedValue({}),
+  },
+};
+
+Object.defineProperty(window, 'electronAPI', {
+  value: mockElectronAPI,
+  writable: true,
+});
+
 // Wrapper component with DndProvider
 const DndWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <DndProvider backend={HTML5Backend}>{children}</DndProvider>
@@ -113,6 +132,11 @@ describe('KanbanBoard', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // Restore mock implementations cleared by clearAllMocks
+    mockElectronAPI.note.onUpdated.mockReturnValue(noop);
+    mockElectronAPI.note.onTitleUpdated.mockReturnValue(noop);
+    mockElectronAPI.note.onExternalUpdate.mockReturnValue(noop);
+    mockElectronAPI.tag.getForNotes.mockResolvedValue({});
   });
 
   it('renders all columns', () => {
