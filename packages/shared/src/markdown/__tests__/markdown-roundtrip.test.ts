@@ -121,6 +121,30 @@ Content`;
       expect(text).toBe('See [[__import_title__:My Note]] for details.');
     });
 
+    it('should NOT convert task links [[T:...]] to import markers', () => {
+      const markdown = 'Task link: [[T:abc123def456|My Task]] and note link: [[My Note]]';
+      const doc = markdownToProsemirror(markdown);
+
+      processWikilinks(doc);
+
+      const text = doc.content![0].content![0].text;
+      // Task links should be left unchanged
+      expect(text).toContain('[[T:abc123def456|My Task]]');
+      // Note links should still be converted
+      expect(text).toContain('[[__import_title__:My Note]]');
+    });
+
+    it('should NOT convert task links with various formats', () => {
+      const markdown = 'See [[T:7td85ffaxwcs6naswax37va3g1|Setup auth]] and [[T:short|X]]';
+      const doc = markdownToProsemirror(markdown);
+
+      processWikilinks(doc);
+
+      const text = doc.content![0].content![0].text;
+      expect(text).toContain('[[T:7td85ffaxwcs6naswax37va3g1|Setup auth]]');
+      expect(text).toContain('[[T:short|X]]');
+    });
+
     it('should convert heading wikilinks to intermediate markers', () => {
       const markdown = 'See [[My Note#Introduction]] for details.';
       const doc = markdownToProsemirror(markdown);
