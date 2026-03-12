@@ -178,6 +178,66 @@ describe('NotesListPanel - Search', () => {
       unmount();
     });
 
+    it('should fetch notes for the new folder after clearing search on folder change', async () => {
+      jest.useRealTimers();
+
+      const folderNotes = [
+        {
+          id: 'note-in-folder',
+          title: 'Note in Folder',
+          sdId: 'default',
+          folderId: 'folder-123',
+          created: Date.now(),
+          modified: Date.now(),
+          deleted: false,
+          pinned: false,
+          contentPreview: 'Preview',
+          contentText: 'Content',
+        },
+      ];
+
+      // Start with a search query active
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'searchQuery') return Promise.resolve('test search');
+        if (key === 'selectedFolderId') return Promise.resolve('all-notes');
+        return Promise.resolve(null);
+      });
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.search.mockResolvedValue([]);
+
+      const { unmount, rerender } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      // Wait for search to be populated
+      await waitFor(() => {
+        const searchInput = screen.getByPlaceholderText('Search notes...');
+        expect(searchInput).toHaveValue('test search');
+      });
+
+      // Clear mocks to track new calls after folder change
+      mockElectronAPI.note.list.mockClear();
+      mockElectronAPI.note.list.mockResolvedValue(folderNotes);
+
+      // Change folder selection while search is active
+      rerender(<NotesListPanel {...defaultProps} selectedFolderId="folder-123" />);
+
+      // Search should be cleared
+      await waitFor(() => {
+        const searchInput = screen.getByPlaceholderText('Search notes...');
+        expect(searchInput).toHaveValue('');
+      });
+
+      // CRITICAL: note.list should be called for the new folder
+      // This is the bug: search clearing and note fetching race condition
+      await waitFor(() => {
+        expect(mockElectronAPI.note.list).toHaveBeenCalledWith('default', 'folder-123', undefined);
+      });
+
+      unmount();
+    });
+
     it('should clear persisted searchQuery in app state when folder is selected', async () => {
       jest.useRealTimers();
 

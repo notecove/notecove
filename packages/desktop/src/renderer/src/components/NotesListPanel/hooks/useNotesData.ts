@@ -369,6 +369,11 @@ export function useNotesData({
 
     // Only clear if the folder actually changed
     if (previousFolderIdRef.current !== selectedFolderId) {
+      // Check if search was active before clearing — if so, the primary fetch effect
+      // (above) would have skipped because searchQueryRef.current was non-empty.
+      // We need to explicitly fetch notes for the new folder after clearing search.
+      const wasSearchActive = searchQueryRef.current.trim() !== '';
+
       setSearchQuery('');
       void saveSearchQuery('');
       setIsSearching(false);
@@ -379,9 +384,15 @@ export function useNotesData({
         searchTimeoutRef.current = null;
       }
 
+      // Fetch notes for the new folder if search was active (avoiding double-fetch
+      // when search wasn't active, since the primary effect already handles that case)
+      if (wasSearchActive && selectedFolderId !== null) {
+        void fetchNotes(selectedFolderId);
+      }
+
       previousFolderIdRef.current = selectedFolderId;
     }
-  }, [selectedFolderId, setSearchQuery, saveSearchQuery, setIsSearching, searchTimeoutRef]);
+  }, [selectedFolderId, setSearchQuery, saveSearchQuery, setIsSearching, searchTimeoutRef, fetchNotes, searchQueryRef]);
 
   return {
     loading,
