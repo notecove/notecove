@@ -206,9 +206,6 @@ describe('NotesListPanel - Date Filter', () => {
       expect(screen.getByLabelText('Modified')).toBeInTheDocument();
     });
 
-    // Wait a tick for all async operations to settle
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
     // Open dropdown and select "Today"
     const dropdown = screen.getByLabelText('Modified');
     fireEvent.mouseDown(dropdown);

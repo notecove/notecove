@@ -14,6 +14,7 @@ import {
   findTaskLinkEndingAt,
   findTaskLinkStartingAt,
 } from '../TaskLink';
+import { waitForCondition, flushPromises } from '../../../../__tests__/test-utils';
 
 // Full-length task IDs (22-26 char base32)
 const TASK_ID_1 = '7zjn42r72k7cgzy589m7jy7f7f';
@@ -118,7 +119,7 @@ describe('TaskLink Extension', () => {
       });
 
       // Wait for decorations to be applied
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countTaskLinkWidgets() === 1);
 
       // Should have exactly one task link widget
       expect(countTaskLinkWidgets()).toBe(1);
@@ -133,7 +134,7 @@ describe('TaskLink Extension', () => {
         content: `<p>See [[T:${TASK_ID_1}|Task One]] and [[T:${TASK_ID_2}|Task Two]]</p>`,
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countTaskLinkWidgets() === 2);
 
       expect(countTaskLinkWidgets()).toBe(2);
       expect(countHiddenLinks()).toBe(2);
@@ -145,7 +146,7 @@ describe('TaskLink Extension', () => {
         content: `<p>First [[T:${TASK_ID_1}|Task One]]</p><p>Second [[T:${TASK_ID_2}|Task Two]]</p>`,
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countTaskLinkWidgets() === 2);
 
       expect(countTaskLinkWidgets()).toBe(2);
     });
@@ -156,7 +157,7 @@ describe('TaskLink Extension', () => {
         content: '<p>Note link [[550e8400-e29b-41d4-a716-446655440000|My Note]]</p>',
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await flushPromises();
 
       expect(countTaskLinkWidgets()).toBe(0);
     });
@@ -167,7 +168,7 @@ describe('TaskLink Extension', () => {
         content: `<p>Lowercase [[t:${TASK_ID_1}|Test Task]]</p>`,
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countTaskLinkWidgets() === 1);
 
       expect(countTaskLinkWidgets()).toBe(1);
     });
@@ -180,7 +181,7 @@ describe('TaskLink Extension', () => {
         content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countTaskLinkWidgets() === 1);
 
       const widget = editor.view.dom.querySelector('.task-link');
       expect(widget).not.toBeNull();
@@ -195,7 +196,7 @@ describe('TaskLink Extension', () => {
         content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countTaskLinkWidgets() === 1);
 
       const widget = editor.view.dom.querySelector('.task-link');
       expect(widget).not.toBeNull();
@@ -208,7 +209,7 @@ describe('TaskLink Extension', () => {
         content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countTaskLinkWidgets() === 1);
 
       const widget = editor.view.dom.querySelector('.task-link');
       expect(widget).not.toBeNull();
@@ -223,14 +224,14 @@ describe('TaskLink Extension', () => {
         content: `<p>text [[T:${TASK_ID_1}|Test Task]]</p>`,
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countTaskLinkWidgets() === 1);
       expect(countTaskLinkWidgets()).toBe(1);
 
       // Type some text at the beginning
       editor.commands.setTextSelection(1);
       editor.commands.insertContent('prefix ');
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countTaskLinkWidgets() === 1);
 
       // Should still have exactly one widget
       expect(countTaskLinkWidgets()).toBe(1);
@@ -244,7 +245,7 @@ describe('TaskLink Extension', () => {
         content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await waitForCondition(() => mockElectronAPI.task.get.mock.calls.length > 0);
 
       // Should have called task.get with the full taskId
       expect(mockElectronAPI.task.get).toHaveBeenCalledWith(TASK_ID_1);

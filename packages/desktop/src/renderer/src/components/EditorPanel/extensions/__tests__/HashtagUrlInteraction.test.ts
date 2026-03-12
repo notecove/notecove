@@ -9,6 +9,7 @@ import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Hashtag } from '../Hashtag';
 import { WebLink } from '../WebLink';
+import { flushPromises, waitForCondition } from '../../../../__tests__/test-utils';
 
 // Mock window.electronAPI
 const mockElectronAPI = {
@@ -50,7 +51,7 @@ describe('Hashtag + URL interaction', () => {
     editor.commands.insertContent('#work See https://example.com#section then #project ');
 
     // Wait for decoration processing
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await waitForCondition(() => editor.view.dom.querySelectorAll('.hashtag').length === 3);
 
     // Check the DOM for hashtag decorations
     const view = editor.view;
@@ -76,12 +77,12 @@ describe('Hashtag + URL interaction', () => {
     const text = '#work See https://example.com#section then #project ';
     for (const char of text) {
       editor.commands.insertContent(char);
-      // Tiny delay to simulate typing
-      await new Promise((resolve) => setTimeout(resolve, 1));
+      // Flush to simulate typing
+      await flushPromises();
     }
 
-    // Wait for autolink processing
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // Wait for autolink processing and hashtag decorations
+    await waitForCondition(() => editor.view.dom.querySelectorAll('.hashtag').length === 2);
 
     const view = editor.view;
     const hashtagElements = view.dom.querySelectorAll('.hashtag');

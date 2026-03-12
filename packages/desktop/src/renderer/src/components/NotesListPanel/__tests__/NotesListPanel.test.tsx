@@ -365,9 +365,6 @@ describe('NotesListPanel', () => {
       expect(screen.getByText('Note in root')).toBeInTheDocument();
     });
 
-    // Give context time to load (even though no folders to display)
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
     // Check that no folder icon is present (folder path not displayed)
     const folderIcons = container.querySelectorAll('[data-testid="FolderIcon"]');
     expect(folderIcons.length).toBe(0);

@@ -10,6 +10,7 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { CutLine } from '../CutLine';
+import { waitForCondition } from '../../../../__tests__/test-utils';
 
 // Mock clipboard API
 const mockClipboard = {
@@ -65,7 +66,7 @@ describe('CutLine Extension', () => {
       expect(result).toBe(true);
 
       // Wait for async clipboard operation
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => mockClipboard.writeText.mock.calls.length > 0);
 
       // Line should be copied to clipboard with newline
       expect(mockClipboard.writeText).toHaveBeenCalledWith('Second line\n');
@@ -88,7 +89,7 @@ describe('CutLine Extension', () => {
       const result = editor.commands.cutLine();
 
       expect(result).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => mockClipboard.writeText.mock.calls.length > 0);
 
       expect(mockClipboard.writeText).toHaveBeenCalledWith('First line\n');
 
@@ -109,7 +110,7 @@ describe('CutLine Extension', () => {
       const result = editor.commands.cutLine();
 
       expect(result).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => mockClipboard.writeText.mock.calls.length > 0);
 
       expect(mockClipboard.writeText).toHaveBeenCalledWith('Last line\n');
 
@@ -144,7 +145,7 @@ describe('CutLine Extension', () => {
       const result = editor.commands.cutLine();
 
       expect(result).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => mockClipboard.writeText.mock.calls.length > 0);
 
       // Empty line should still copy a newline
       expect(mockClipboard.writeText).toHaveBeenCalledWith('\n');
@@ -161,7 +162,7 @@ describe('CutLine Extension', () => {
       const result = editor.commands.cutLine();
 
       expect(result).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => mockClipboard.writeText.mock.calls.length > 0);
 
       expect(mockClipboard.writeText).toHaveBeenCalledWith('Only line\n');
 
@@ -198,7 +199,7 @@ describe('CutLine Extension', () => {
       const result = editor.commands.cutLine();
 
       expect(result).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => mockClipboard.writeText.mock.calls.length > 0);
 
       expect(mockClipboard.writeText).toHaveBeenCalledWith('My Heading\n');
 
@@ -219,7 +220,7 @@ describe('CutLine Extension', () => {
       const result = editor.commands.cutLine();
 
       expect(result).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => mockClipboard.writeText.mock.calls.length > 0);
 
       expect(mockClipboard.writeText).toHaveBeenCalledWith('Second item\n');
 

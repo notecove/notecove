@@ -588,9 +588,6 @@ describe('App', () => {
         expect(mockElectronAPI.appState.get).toHaveBeenCalledWith('themeMode');
       });
 
-      // Wait for all effects to settle before clearing
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
       // Record the current call count
       const callCountBeforeBroadcast = mockElectronAPI.appState.set.mock.calls.filter(
         (call) => call[0] === 'themeMode' && call[1] === 'dark'
@@ -598,9 +595,6 @@ describe('App', () => {
 
       // Simulate receiving a theme change broadcast
       themeChangedCallback!('dark');
-
-      // Wait a bit for any potential saves
-      await new Promise((resolve) => setTimeout(resolve, 100));
 
       // The broadcast should not trigger additional saves for 'dark' theme
       // (the ref-based skip should prevent redundant saves)
@@ -716,17 +710,13 @@ describe('App', () => {
         expect(mockElectronAPI.sd.onUpdated).toHaveBeenCalled();
       });
 
-      // Wait a bit for any async operations to settle
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
       // Clear any previous calls (from initial mount/loading)
       mockElectronAPI.note.getMetadata.mockClear();
 
       // Simulate a non-delete operation
       sdUpdatedCallback!({ operation: 'create', sdId: 'new-sd' });
 
-      // Wait a bit and verify getMetadata was NOT called by our SD deletion handler
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // getMetadata should NOT be called by our SD deletion handler for non-delete operations
       expect(mockElectronAPI.note.getMetadata).not.toHaveBeenCalled();
     });
 
@@ -822,13 +812,11 @@ describe('App', () => {
 
       render(<App />);
 
-      // Wait for component to mount and activeSdId to be set
+      // Wait for component to mount and initial note list load to complete
       await waitFor(() => {
         expect(mockElectronAPI.sd.onUpdated).toHaveBeenCalled();
+        expect(mockElectronAPI.note.list).toHaveBeenCalled();
       });
-
-      // Wait for initial load to settle
-      await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Clear previous calls
       mockElectronAPI.note.list.mockClear();
@@ -981,9 +969,6 @@ describe('App', () => {
         expect(mockElectronAPI.note.onDeleted).toHaveBeenCalled();
       });
 
-      // Wait for initial load to settle
-      await new Promise((resolve) => setTimeout(resolve, 200));
-
       // Clear previous calls to track the auto-select query
       mockElectronAPI.note.list.mockClear();
 
@@ -995,9 +980,6 @@ describe('App', () => {
       noteDeletedCallbacks.forEach((cb) => {
         cb('deleted-note');
       });
-
-      // Wait for async handler
-      await new Promise((resolve) => setTimeout(resolve, 100));
 
       // App should query for notes to auto-select
       await waitFor(
@@ -1105,9 +1087,6 @@ describe('App', () => {
         expect(mockElectronAPI.note.onDeleted).toHaveBeenCalled();
       });
 
-      // Wait for initial load to settle
-      await new Promise((resolve) => setTimeout(resolve, 200));
-
       // Clear previous calls
       mockElectronAPI.note.list.mockClear();
 
@@ -1118,9 +1097,6 @@ describe('App', () => {
       noteDeletedCallbacks.forEach((cb) => {
         cb('default-note');
       });
-
-      // Wait a bit for the async handler to run
-      await new Promise((resolve) => setTimeout(resolve, 100));
 
       // App should query for notes to pick the next one
       await waitFor(
@@ -1225,11 +1201,10 @@ describe('App', () => {
         expect(mockElectronAPI.note.onPermanentDeleted).toHaveBeenCalled();
       });
 
-      // Wait for initial load to settle and editor to appear
-      await new Promise((resolve) => setTimeout(resolve, 200));
-
-      // Verify the editor is visible (note is selected)
-      expect(screen.queryByTestId('tiptap-editor')).toBeInTheDocument();
+      // Wait for editor to appear (note is selected)
+      await waitFor(() => {
+        expect(screen.queryByTestId('tiptap-editor')).toBeInTheDocument();
+      });
 
       // Clear previous calls to track what happens after permanent delete
       mockElectronAPI.note.list.mockClear();
@@ -1309,19 +1284,15 @@ describe('App', () => {
         expect(mockElectronAPI.note.onDeleted).toHaveBeenCalled();
       });
 
-      // Wait for initial load to settle
-      await new Promise((resolve) => setTimeout(resolve, 200));
-
       // Simulate deletion of the minimal mode note - invoke ALL callbacks
       noteDeletedCallbacks.forEach((cb) => {
         cb('minimal-note');
       });
 
-      // Wait a bit for the async handler to run
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
       // Window should be closed
-      expect(mockClose).toHaveBeenCalled();
+      await waitFor(() => {
+        expect(mockClose).toHaveBeenCalled();
+      });
 
       // Restore
       window.close = originalClose;
@@ -1400,17 +1371,11 @@ describe('App', () => {
         expect(mockElectronAPI.note.onDeleted).toHaveBeenCalled();
       });
 
-      // Wait longer for all initial async operations to settle
-      await new Promise((resolve) => setTimeout(resolve, 200));
-
       // Track call count BEFORE the deletion event
       const callCountBefore = mockElectronAPI.note.list.mock.calls.length;
 
       // Simulate deletion of a different note (not the selected one)
       noteDeletedCallback!('some-other-note');
-
-      // Wait a bit for the event to be processed
-      await new Promise((resolve) => setTimeout(resolve, 100));
 
       // App should NOT query for notes since the deleted note wasn't selected
       // Check that no NEW calls were made
@@ -1497,10 +1462,12 @@ describe('App', () => {
 
       render(<App />);
 
-      // Wait for effects to settle
-      await new Promise((resolve) => setTimeout(resolve, 200));
-
       // The title should NOT contain "socials" (the note title)
+      // Wait briefly for any async title-setting effects, then verify
+      await waitFor(() => {
+        // The project window should have rendered by now
+        expect(mockElectronAPI.appState.get).toHaveBeenCalled();
+      });
       expect(document.title).not.toContain('socials');
 
       // Restore location

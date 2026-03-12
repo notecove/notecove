@@ -11,6 +11,7 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { SearchAndReplace } from '../SearchAndReplace';
+import { flushPromises, waitForCondition } from '../../../../__tests__/test-utils';
 import {
   Hashtag,
   getHashtagDecorationRegenerationCount,
@@ -156,10 +157,10 @@ describe('Decoration Flickering', () => {
       const text = '#start some text #middle more text #end';
       for (const char of text) {
         editor.commands.insertContent(char);
-        await new Promise((resolve) => setTimeout(resolve, 1));
+        await flushPromises();
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => editor.view.dom.querySelectorAll('.hashtag').length === 3);
 
       const hashtagElements = editor.view.dom.querySelectorAll('.hashtag');
       const tagNames = Array.from(hashtagElements).map((el) => el.getAttribute('data-tag'));
@@ -183,7 +184,7 @@ describe('Decoration Flickering', () => {
       });
 
       // Wait for async title fetches to complete
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await waitForCondition(() => getDecorationRegenerationCount() >= 1);
     });
 
     it('should regenerate decorations when initializing (baseline)', async () => {
@@ -192,16 +193,14 @@ describe('Decoration Flickering', () => {
     });
 
     it('should regenerate decorations exactly once per document change', async () => {
-      // Wait for any pending fetches
-      await new Promise((resolve) => setTimeout(resolve, 50));
       const initialCount = getDecorationRegenerationCount();
 
       // Type at the beginning of the document
       editor.commands.setTextSelection(1);
       editor.commands.insertContent('X');
 
-      // Wait a tick for any async operations
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      // Wait for decoration regeneration
+      await waitForCondition(() => getDecorationRegenerationCount() > initialCount);
 
       const afterTypingCount = getDecorationRegenerationCount();
 
@@ -225,18 +224,18 @@ describe('Decoration Flickering', () => {
       });
 
       // Wait for async operations
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await waitForCondition(() => getDecorationRegenerationCount() >= 1);
     });
 
     it('should NOT regenerate hashtag decorations when searching', async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await flushPromises();
       const initialHashtagCount = getHashtagDecorationRegenerationCount();
 
       // Simulate typing in find dialog (sets search term without modifying document)
       editor.commands.setSearchTerm('test');
 
-      // Wait a tick
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      // Flush any async processing
+      await flushPromises();
 
       const afterSearchCount = getHashtagDecorationRegenerationCount();
 
@@ -246,14 +245,14 @@ describe('Decoration Flickering', () => {
     });
 
     it('should NOT regenerate link decorations when searching', async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await flushPromises();
       const initialLinkCount = getDecorationRegenerationCount();
 
       // Simulate typing in find dialog
       editor.commands.setSearchTerm('test');
 
-      // Wait a tick
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      // Flush any async processing
+      await flushPromises();
 
       const afterSearchCount = getDecorationRegenerationCount();
 
@@ -263,7 +262,7 @@ describe('Decoration Flickering', () => {
     });
 
     it('should NOT regenerate link decorations on each search keystroke', async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await flushPromises();
       const initialLinkCount = getDecorationRegenerationCount();
 
       // Simulate multiple keystrokes in find dialog
@@ -272,8 +271,8 @@ describe('Decoration Flickering', () => {
       editor.commands.setSearchTerm('tes');
       editor.commands.setSearchTerm('test');
 
-      // Wait for any async operations
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Flush any async operations
+      await flushPromises();
 
       const afterSearchCount = getDecorationRegenerationCount();
 
@@ -295,7 +294,7 @@ describe('Decoration Flickering', () => {
       });
 
       // Wait for initial render
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => getDecorationRegenerationCount() >= 1);
       const countAfterInit = getDecorationRegenerationCount();
 
       // Now simulate one note title being fetched
@@ -313,7 +312,7 @@ describe('Decoration Flickering', () => {
       tr.setMeta('forceDecoration', true);
       editor.view.dispatch(tr);
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushPromises();
       const countAfterForce = getDecorationRegenerationCount();
 
       // Current behavior: forceDecoration regenerates ALL decorations

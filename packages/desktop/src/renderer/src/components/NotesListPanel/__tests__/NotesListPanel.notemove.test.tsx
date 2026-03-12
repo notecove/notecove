@@ -126,9 +126,6 @@ describe('NotesListPanel - Note Move Handling in All Notes view', () => {
       expect(screen.getByText('Test Note')).toBeInTheDocument();
     });
 
-    // Wait for context to load
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
     // Initially no folder path should be displayed
     expect(screen.queryByText('Projects')).not.toBeInTheDocument();
 
@@ -329,9 +326,6 @@ describe('NotesListPanel - Note Move Handling in All Notes view', () => {
     await waitFor(() => {
       expect(screen.getByText('Test Note')).toBeInTheDocument();
     });
-
-    // Wait for context to load
-    await new Promise((resolve) => setTimeout(resolve, 100));
 
     // Simulate note being moved to a folder
     noteMovedCallbacks.forEach((cb) => {

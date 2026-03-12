@@ -5,7 +5,7 @@
  * Tests sorting via the useNotesListFiltering hook directly and via component render.
  */
 
-import { render, screen, within, act, renderHook } from '@testing-library/react';
+import { render, screen, within, act, renderHook, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import {
   setupMocks,
@@ -41,8 +41,8 @@ describe('NotesListPanel sorting', () => {
       );
     });
 
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 100));
+    await waitFor(() => {
+      expect(screen.getByText('Apple')).toBeInTheDocument();
     });
 
     const list = screen.getByTestId('notes-list');
@@ -70,8 +70,8 @@ describe('NotesListPanel sorting', () => {
       );
     });
 
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 100));
+    await waitFor(() => {
+      expect(screen.getByText('Cherry')).toBeInTheDocument();
     });
 
     const list = screen.getByTestId('notes-list');
@@ -237,11 +237,10 @@ describe('useNotesListFiltering sorting', () => {
     });
 
     // Wait for async load
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+    await waitFor(() => {
+      expect(result.current.sortOption).toBe('created-desc');
     });
 
-    expect(result.current.sortOption).toBe('created-desc');
     expect(result.current.viewFilter).toBe('notes');
     expect(result.current.dateFilter).toBe('week');
   });
@@ -264,11 +263,10 @@ describe('useNotesListFiltering sorting', () => {
       rerender({ folderId: 'folder-no-prefs' });
     });
 
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+    await waitFor(() => {
+      expect(result.current.sortOption).toBe('modified-desc');
     });
 
-    expect(result.current.sortOption).toBe('modified-desc');
     expect(result.current.viewFilter).toBe('all');
     expect(result.current.dateFilter).toBe('any');
   });

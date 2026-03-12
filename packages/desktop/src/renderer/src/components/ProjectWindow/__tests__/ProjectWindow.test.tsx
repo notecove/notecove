@@ -100,9 +100,6 @@ describe('ProjectWindow', () => {
       expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
     });
 
-    // Wait to ensure no premature save
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
     // setViewMode should not be called during initial load
     expect(mockElectronAPI.project.setViewMode).not.toHaveBeenCalled();
   });

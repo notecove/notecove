@@ -10,6 +10,7 @@ import { act } from 'react';
 import * as Y from 'yjs';
 import { useNoteSync } from '../useNoteSync';
 import type { Editor } from '@tiptap/react';
+import { flushPromises } from '../../../__tests__/test-utils';
 
 // Mock the InterNoteLink module
 jest.mock('../extensions/InterNoteLink', () => ({
@@ -91,7 +92,7 @@ describe('useNoteSync', () => {
       await act(async () => {
         unmount();
         // Wait for promises to settle
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await flushPromises();
       });
 
       // Y.Doc should have the state applied even though component unmounted
@@ -122,7 +123,7 @@ describe('useNoteSync', () => {
 
       await act(async () => {
         unmount();
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await flushPromises();
       });
 
       // Loading state should have been set to true initially
@@ -160,7 +161,7 @@ describe('useNoteSync', () => {
 
       // Wait for load to complete
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await flushPromises();
       });
 
       // Verify first load happened
@@ -213,7 +214,7 @@ describe('useNoteSync', () => {
 
       // Should NOT call load or getState since Y.Doc already has content
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await flushPromises();
       });
 
       expect(mockElectronAPI.note.load).not.toHaveBeenCalled();

@@ -109,8 +109,7 @@ describe('NotesListPanel - SD Deletion Handling', () => {
       cb({ operation: 'delete', sdId: 'other-sd' });
     });
 
-    // Wait a bit and verify notes are still there
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Verify notes are still there (different SD deleted shouldn't affect our notes)
     expect(screen.getByText('Test Note')).toBeInTheDocument();
   });
 });

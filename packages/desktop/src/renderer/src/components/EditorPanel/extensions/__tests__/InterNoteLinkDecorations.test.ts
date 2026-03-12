@@ -12,6 +12,7 @@ import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { InterNoteLink, clearNoteTitleCache } from '../InterNoteLink';
 import { TriStateTaskItem } from '../TriStateTaskItem';
+import { waitForCondition } from '../../../../__tests__/test-utils';
 
 // Sample UUID for testing - matches the LINK_PATTERN format
 const TEST_UUID = '550e8400-e29b-41d4-a716-446655440000';
@@ -101,7 +102,7 @@ describe('InterNoteLink Decoration Management', () => {
       });
 
       // Wait for async title fetch
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countLinkWidgets() === 1);
 
       // Should have exactly 1 widget element
       expect(countLinkWidgets()).toBe(1);
@@ -119,7 +120,7 @@ describe('InterNoteLink Decoration Management', () => {
       });
 
       // Wait for async title fetch
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countLinkWidgets() === 1);
 
       // Position cursor at start of "sometext" (after paragraph open)
       editor.commands.setTextSelection(1);
@@ -129,14 +130,14 @@ describe('InterNoteLink Decoration Management', () => {
 
       // Type a character
       typeText('a');
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => countLinkWidgets() === 1);
 
       // Should still have exactly 1 widget
       expect(countLinkWidgets()).toBe(1);
 
       // Type another character
       typeText('b');
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => countLinkWidgets() === 1);
 
       // Should still have exactly 1 widget
       expect(countLinkWidgets()).toBe(1);
@@ -173,7 +174,7 @@ describe('InterNoteLink Decoration Management', () => {
       `);
 
       // Wait for async title fetch
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await waitForCondition(() => countLinkWidgets() === 2);
 
       // Should have 2 widgets (one for each link)
       expect(countLinkWidgets()).toBe(2);
@@ -197,14 +198,14 @@ describe('InterNoteLink Decoration Management', () => {
 
       // Type a character - this is where the bug manifests
       typeText('x');
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => countLinkWidgets() === 2);
 
       // BUG: Without fix, this count would be > 2 due to widget duplication
       expect(countLinkWidgets()).toBe(2);
 
       // Type another character - each keystroke was adding more duplicates
       typeText('y');
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => countLinkWidgets() === 2);
 
       // Should still have exactly 2 widgets
       expect(countLinkWidgets()).toBe(2);
@@ -222,7 +223,7 @@ describe('InterNoteLink Decoration Management', () => {
       });
 
       // Wait for async title fetch
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countLinkWidgets() === 2);
 
       // Verify initial state: 2 widgets (one per link)
       expect(countLinkWidgets()).toBe(2);
@@ -232,7 +233,7 @@ describe('InterNoteLink Decoration Management', () => {
 
       // Type multiple characters
       typeText('abc');
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => countLinkWidgets() === 2);
 
       // Should still have exactly 2 widget elements
       expect(countLinkWidgets()).toBe(2);
@@ -250,7 +251,7 @@ describe('InterNoteLink Decoration Management', () => {
       });
 
       // Wait for async title fetch
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(() => countLinkWidgets() === 2);
 
       // Verify initial state
       expect(countLinkWidgets()).toBe(2);
@@ -262,7 +263,7 @@ describe('InterNoteLink Decoration Management', () => {
 
       // Type a space between them
       typeText(' ');
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => countLinkWidgets() === 2);
 
       // Should still have exactly 2 widgets
       expect(countLinkWidgets()).toBe(2);

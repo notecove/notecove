@@ -8,6 +8,7 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { NotecoveImage, type ImageNodeAttrs } from '../Image';
+import { flushPromises, waitForCondition } from '../../../../__tests__/test-utils';
 
 // Mock window.electronAPI
 const mockGetDataUrl = jest.fn();
@@ -354,7 +355,7 @@ describe('NotecoveImage Extension', () => {
       });
 
       // Wait a tick for initial render
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushPromises();
 
       // Image API should NOT have been called yet (not visible)
       expect(mockThumbnailGetDataUrl).not.toHaveBeenCalled();
@@ -364,7 +365,7 @@ describe('NotecoveImage Extension', () => {
       MockIntersectionObserver.triggerIntersection(true);
 
       // Wait for async load
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => mockThumbnailGetDataUrl.mock.calls.length > 0);
 
       // Now thumbnail API should have been called
       expect(mockThumbnailGetDataUrl).toHaveBeenCalledWith('sd-1', 'lazy-test-id');
@@ -384,7 +385,7 @@ describe('NotecoveImage Extension', () => {
         ],
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushPromises();
 
       // Find the image wrapper in the DOM
       const wrapper = container.querySelector('.notecove-image');
@@ -412,11 +413,11 @@ describe('NotecoveImage Extension', () => {
         ],
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushPromises();
 
       // Trigger visibility
       MockIntersectionObserver.triggerIntersection(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => mockThumbnailGetDataUrl.mock.calls.length > 0);
 
       // Thumbnail API should be called, not the full image API
       expect(mockThumbnailGetDataUrl).toHaveBeenCalledWith('sd-1', 'thumb-test');
@@ -440,11 +441,13 @@ describe('NotecoveImage Extension', () => {
         ],
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushPromises();
 
       // Trigger visibility
       MockIntersectionObserver.triggerIntersection(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(
+        () => !!container.querySelector('.notecove-image .notecove-image--fade-in')
+      );
 
       // Find the image element
       const wrapper = container.querySelector('.notecove-image');
@@ -470,18 +473,18 @@ describe('NotecoveImage Extension', () => {
         ],
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushPromises();
 
       // First intersection - loads the image
       MockIntersectionObserver.triggerIntersection(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => mockThumbnailGetDataUrl.mock.calls.length > 0);
 
       // Clear mocks
       mockThumbnailGetDataUrl.mockClear();
 
       // Second intersection should NOT trigger another load
       MockIntersectionObserver.triggerIntersection(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushPromises();
 
       // Should not have been called again
       expect(mockThumbnailGetDataUrl).not.toHaveBeenCalled();
@@ -528,20 +531,20 @@ describe('NotecoveImage Extension', () => {
         ],
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushPromises();
 
       // Trigger visibility
       MockIntersectionObserver.triggerIntersection(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => {
+        const el = container.querySelector<HTMLElement>('.notecove-image .notecove-image-error');
+        return el !== null && el.style.display !== 'none';
+      });
 
       // Error placeholder should be visible
       const wrapper = container.querySelector('.notecove-image');
-      const errorPlaceholder = wrapper?.querySelector('.notecove-image-error');
+      const errorPlaceholder = wrapper?.querySelector('.notecove-image-error') as HTMLElement;
       expect(errorPlaceholder).toBeTruthy();
-
-      // Check that it's visible (not display: none)
-      const style = window.getComputedStyle(errorPlaceholder!);
-      expect(style.display).not.toBe('none');
+      expect(errorPlaceholder.style.display).not.toBe('none');
     });
 
     it('should display imageId in error placeholder for debugging', async () => {
@@ -561,11 +564,14 @@ describe('NotecoveImage Extension', () => {
         ],
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushPromises();
 
       // Trigger visibility
       MockIntersectionObserver.triggerIntersection(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(() => {
+        const el = container.querySelector('.notecove-image .notecove-image-error');
+        return !!el && (el.textContent ?? '').includes('debug-image-id-12345');
+      });
 
       // Error placeholder should contain the imageId
       const wrapper = container.querySelector('.notecove-image');
@@ -590,11 +596,13 @@ describe('NotecoveImage Extension', () => {
         ],
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushPromises();
 
       // Trigger visibility
       MockIntersectionObserver.triggerIntersection(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(
+        () => !!container.querySelector('.notecove-image .notecove-image-error')
+      );
 
       // Error placeholder should be visible
       const wrapper = container.querySelector('.notecove-image');
@@ -619,11 +627,13 @@ describe('NotecoveImage Extension', () => {
         ],
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushPromises();
 
       // Trigger visibility
       MockIntersectionObserver.triggerIntersection(true);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await waitForCondition(
+        () => !!container.querySelector('.notecove-image .notecove-image-error')
+      );
 
       // Error placeholder should have title attribute explaining the situation
       const wrapper = container.querySelector('.notecove-image');
