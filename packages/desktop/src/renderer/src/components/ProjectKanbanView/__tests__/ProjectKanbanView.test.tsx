@@ -170,5 +170,29 @@ describe('ProjectKanbanView', () => {
         expect(screen.getByText('No matching tasks')).toBeInTheDocument();
       });
     });
+
+    it('does not deselect task when it is filtered out by search', async () => {
+      const onTaskSelect = jest.fn();
+      mockUseSearchTasks.mockReturnValue({ tasks: [], loading: false });
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView
+            {...defaultProps}
+            selectedTaskId="some-task-id"
+            onTaskSelect={onTaskSelect}
+            searchQuery="nonexistent"
+          />
+        </DndWrapper>
+      );
+
+      // Wait for any effects to run
+      await waitFor(() => {
+        expect(screen.getByText('No matching tasks')).toBeInTheDocument();
+      });
+
+      // Should NOT deselect - detail panel should stay open
+      expect(onTaskSelect).not.toHaveBeenCalledWith(null);
+    });
   });
 });

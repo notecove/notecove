@@ -129,7 +129,7 @@ describe('TaskListView', () => {
       expect(screen.getByText('No matching tasks')).toBeInTheDocument();
     });
 
-    it('deselects task when it is filtered out by search', () => {
+    it('does not deselect task when it is filtered out by search', () => {
       const onTaskSelect = jest.fn();
       mockUseSearchTasks.mockReturnValue({ tasks: [], loading: false });
 
@@ -144,7 +144,8 @@ describe('TaskListView', () => {
         </DndWrapper>
       );
 
-      expect(onTaskSelect).toHaveBeenCalledWith(null);
+      // Should NOT deselect - detail panel should stay open
+      expect(onTaskSelect).not.toHaveBeenCalledWith(null);
     });
 
     it('does not deselect task when not in search mode', () => {

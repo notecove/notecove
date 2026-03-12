@@ -5,13 +5,12 @@
  * Features two-panel layout: main content (Kanban/List) + task detail pane.
  */
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Box } from '@mui/material';
 import { ProjectKanbanView } from '../ProjectKanbanView';
 import { TaskListView } from '../TaskListView';
 import { TaskDetailPanel } from '../TaskDetailPanel';
 import { ProjectWindowHeader } from './ProjectWindowHeader';
-import { ResizableSplitter } from '../common/ResizableSplitter';
 
 interface ProjectWindowProps {
   /** Project ID to display */
@@ -84,16 +83,42 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
     setViewMode((prev) => (prev === 'kanban' ? 'list' : 'kanban'));
   }, []);
 
-  const handleSplitWidthChange = useCallback(
-    (width: number) => {
-      if (viewMode === 'kanban') {
-        setKanbanSplitWidth(width);
-      } else {
-        setListSplitWidth(width);
-      }
-    },
-    [viewMode]
-  );
+  const splitWidth = viewMode === 'kanban' ? kanbanSplitWidth : listSplitWidth;
+  const setSplitWidth = viewMode === 'kanban' ? setKanbanSplitWidth : setListSplitWidth;
+
+  // Divider drag state
+  const [isDraggingDivider, setIsDraggingDivider] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const handleDividerMouseDown = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsDraggingDivider(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isDraggingDivider) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!containerRef.current) return;
+      const containerRect = containerRef.current.getBoundingClientRect();
+      const newWidth = Math.max(200, Math.min(1000, containerRect.right - e.clientX));
+      setSplitWidth(newWidth);
+    };
+
+    const handleMouseUp = () => setIsDraggingDivider(false);
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [isDraggingDivider, setSplitWidth]);
 
   const handleSearchChange = useCallback((query: string) => {
     setSearchQuery(query);
@@ -180,46 +205,9 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
         onClearSearch={handleClearSearch}
       />
 
-      {/* Two-panel layout: main content + task detail (or full-width when no task selected) */}
-      {selectedTaskId ? (
-        <ResizableSplitter
-          key={viewMode} // Re-initialize splitter when view mode changes
-          initialWidth={viewMode === 'kanban' ? kanbanSplitWidth : listSplitWidth}
-          minWidth={200}
-          maxWidth={1000}
-          onWidthChange={handleSplitWidthChange}
-          leftPanel={
-            viewMode === 'kanban' ? (
-              <ProjectKanbanView
-                projectId={projectId}
-                selectedTaskId={selectedTaskId}
-                onTaskSelect={handleTaskSelect}
-                onTaskDoubleClick={handleTaskSelect}
-                hideProjectName={true}
-                searchQuery={searchQuery}
-              />
-            ) : (
-              <TaskListView
-                projectId={projectId}
-                selectedTaskId={selectedTaskId}
-                onTaskSelect={handleTaskSelect}
-                onTaskDoubleClick={handleTaskSelect}
-                searchQuery={searchQuery}
-              />
-            )
-          }
-          rightPanel={
-            <TaskDetailPanel
-              taskId={selectedTaskId}
-              onTaskClick={handleTaskSelect}
-              onNavigateToNote={handleNavigateToNote}
-              onClose={() => handleTaskSelect(null)}
-              showSearchPanel={searchPanelOpen}
-              onSearchPanelClose={() => setSearchPanelOpen(false)}
-            />
-          }
-        />
-      ) : (
+      {/* Two-panel layout: view always in stable position, detail panel alongside */}
+      <Box ref={containerRef} sx={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+        {/* Left panel - always stable (never remounts on selection change) */}
         <Box sx={{ flex: 1, overflow: 'hidden' }}>
           {viewMode === 'kanban' ? (
             <ProjectKanbanView
@@ -240,7 +228,34 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
             />
           )}
         </Box>
-      )}
+
+        {/* Draggable divider + detail panel (only when a task is selected) */}
+        {selectedTaskId && (
+          <>
+            <Box
+              onMouseDown={handleDividerMouseDown}
+              sx={{
+                width: 8,
+                cursor: 'col-resize',
+                backgroundColor: isDraggingDivider ? 'primary.main' : 'divider',
+                transition: isDraggingDivider ? 'none' : 'background-color 0.2s',
+                '&:hover': { backgroundColor: 'primary.light' },
+                flexShrink: 0,
+              }}
+            />
+            <Box sx={{ width: splitWidth, overflow: 'hidden', flexShrink: 0 }}>
+              <TaskDetailPanel
+                taskId={selectedTaskId}
+                onTaskClick={handleTaskSelect}
+                onNavigateToNote={handleNavigateToNote}
+                onClose={() => handleTaskSelect(null)}
+                showSearchPanel={searchPanelOpen}
+                onSearchPanelClose={() => setSearchPanelOpen(false)}
+              />
+            </Box>
+          </>
+        )}
+      </Box>
     </Box>
   );
 };

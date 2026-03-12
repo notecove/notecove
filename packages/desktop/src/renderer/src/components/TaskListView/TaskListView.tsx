@@ -6,7 +6,7 @@
  * Phase 5: List View Implementation
  */
 
-import React, { useCallback, useMemo, useState, useEffect } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Box,
   Typography,
@@ -97,16 +97,6 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
     },
     [activeSdId, getSdName, allFolders]
   );
-
-  // Deselect task if it's filtered out by search
-  useEffect(() => {
-    if (isSearchMode && selectedTaskId && !tasksLoading) {
-      const selectedTaskInResults = tasks.some((t) => t.id === selectedTaskId);
-      if (!selectedTaskInResults) {
-        onTaskSelect(null);
-      }
-    }
-  }, [isSearchMode, selectedTaskId, tasks, tasksLoading, onTaskSelect]);
 
   // Create state lookup map
   const stateMap = useMemo(() => new Map(states.map((s) => [s.id, s])), [states]);

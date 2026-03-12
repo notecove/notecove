@@ -154,16 +154,6 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     reportVisibleTasks(visibleTasks);
   }, [tasks, reportVisibleTasks]);
 
-  // Deselect task if it's filtered out by search
-  useEffect(() => {
-    if (isSearchMode && selectedTaskId && !tasksLoading) {
-      const selectedTaskInResults = tasks.some((t) => t.id === selectedTaskId);
-      if (!selectedTaskInResults) {
-        onTaskSelect(null);
-      }
-    }
-  }, [isSearchMode, selectedTaskId, tasks, tasksLoading, onTaskSelect]);
-
   // Select the active board (use selectedBoardId or default to first)
   const activeBoard = boards.find((b) => b.id === selectedBoardId) ?? boards[0] ?? null;
 
