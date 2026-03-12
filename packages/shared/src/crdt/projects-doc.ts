@@ -17,6 +17,17 @@ import type {
   CreateProjectInput,
   UpdateProjectInput,
 } from '../types/project-types.js';
+
+export interface InvariantViolation {
+  type: 'count-decreased' | 'id-missing' | 'modified-regressed';
+  details: string;
+}
+
+interface InvariantSnapshot {
+  projectIds: Set<string>;
+  modifiedTimestamps: Map<string, number>;
+  count: number;
+}
 import { DEFAULT_STATES, DEFAULT_TYPES } from '../types/project-types.js';
 import { generateBase32Id } from '../utils/id-generation.js';
 
@@ -27,6 +38,7 @@ export class ProjectsDoc {
   readonly doc: Y.Doc;
   readonly projects: Y.Map<Y.Map<unknown>>;
   private _entryCountHighWaterMark = 0;
+  private _invariantSnapshot: InvariantSnapshot | null = null;
 
   constructor(_sdId: UUID, existingDoc?: Y.Doc) {
     // Note: sdId is kept for API compatibility but not used for guid.
@@ -888,6 +900,97 @@ export class ProjectsDoc {
   /** Returns true if current entry count is below the high-water mark */
   hasEntryCountViolation(): boolean {
     return this.projects.size < this._entryCountHighWaterMark;
+  }
+
+  // ============================================================================
+  // INVARIANT ASSERTIONS
+  // ============================================================================
+
+  /**
+   * Capture a snapshot of current project state for later invariant checking.
+   * Call this BEFORE applying updates (e.g., before reload).
+   * On initial load, call AFTER applying to establish baseline.
+   */
+  captureInvariantSnapshot(): void {
+    const projectIds = new Set<string>();
+    const modifiedTimestamps = new Map<string, number>();
+
+    for (const [projectId] of this.projects) {
+      projectIds.add(projectId);
+      const projectMap = this.projects.get(projectId);
+      if (projectMap) {
+        const metadataMap = projectMap.get('metadata') as Y.Map<unknown> | undefined;
+        if (metadataMap) {
+          const modified = metadataMap.get('modified') as number | undefined;
+          if (modified !== undefined) {
+            modifiedTimestamps.set(projectId, modified);
+          }
+        }
+      }
+    }
+
+    this._invariantSnapshot = {
+      projectIds,
+      modifiedTimestamps,
+      count: this.projects.size,
+    };
+  }
+
+  /**
+   * Check current state against previously captured snapshot for invariant violations.
+   * Returns empty array if no snapshot exists (first load) or no violations found.
+   */
+  checkInvariantViolations(): InvariantViolation[] {
+    if (!this._invariantSnapshot) {
+      return [];
+    }
+
+    const violations: InvariantViolation[] = [];
+    const snapshot = this._invariantSnapshot;
+    const currentCount = this.projects.size;
+
+    // Check 1: Project count monotonically non-decreasing
+    if (currentCount < snapshot.count) {
+      violations.push({
+        type: 'count-decreased',
+        details:
+          `Project count decreased from ${snapshot.count} to ${currentCount}. ` +
+          `Projects can be soft-deleted but never removed from the Y.Map.`,
+      });
+    }
+
+    // Check 2: All previous project IDs still present
+    for (const previousId of snapshot.projectIds) {
+      if (!this.projects.has(previousId)) {
+        violations.push({
+          type: 'id-missing',
+          details:
+            `Project ID ${previousId} was present in previous load but is now missing. ` +
+            `Projects should never be removed from the Y.Map.`,
+        });
+      }
+    }
+
+    // Check 3: Modified timestamps non-regressing
+    for (const [projectId, previousModified] of snapshot.modifiedTimestamps) {
+      const projectMap = this.projects.get(projectId);
+      if (projectMap) {
+        const metadataMap = projectMap.get('metadata') as Y.Map<unknown> | undefined;
+        if (metadataMap) {
+          const currentModified = metadataMap.get('modified') as number | undefined;
+          if (currentModified !== undefined && currentModified < previousModified) {
+            violations.push({
+              type: 'modified-regressed',
+              details:
+                `Project ${projectId} modified timestamp regressed from ${previousModified} ` +
+                `to ${currentModified}. Timestamps should be monotonically non-decreasing.`,
+            });
+          }
+        }
+      }
+    }
+
+    return violations;
   }
 
   /**

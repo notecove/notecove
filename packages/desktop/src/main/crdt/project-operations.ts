@@ -76,6 +76,9 @@ export class ProjectsManager {
       Y.applyUpdate(projectsDoc.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
       loadResult.doc.destroy();
 
+      // Establish invariant baseline after initial load
+      projectsDoc.captureInvariantSnapshot();
+
       // Sync to SQLite cache
       await this.syncProjectsToDb(sdId);
     } catch (error) {
@@ -98,6 +101,9 @@ export class ProjectsManager {
     }
 
     try {
+      // Capture snapshot BEFORE applying reload update
+      projectsDoc.captureInvariantSnapshot();
+
       // Load full state from storage
       const loadResult = await this.storageManager.loadProjects(sdId);
 
@@ -105,6 +111,18 @@ export class ProjectsManager {
       const encodedState = Y.encodeStateAsUpdate(loadResult.doc);
       Y.applyUpdate(projectsDoc.doc, encodedState, 'reload');
       loadResult.doc.destroy();
+
+      // Check invariants AFTER applying reload
+      const violations = projectsDoc.checkInvariantViolations();
+      if (violations.length > 0) {
+        for (const violation of violations) {
+          console.error(
+            `[CRDT-INTEGRITY] ProjectsManager (SD: ${sdId}): ${violation.type} — ${violation.details}`
+          );
+        }
+        const summary = violations.map((v) => `${v.type}: ${v.details}`).join('; ');
+        this.onIntegrityViolation?.(sdId, summary);
+      }
 
       console.log(`[ProjectsManager] Reloaded projects for SD ${sdId}`);
 
@@ -139,6 +157,21 @@ export class ProjectsManager {
       console.error(`[CRDT-INTEGRITY] ProjectsManager (SD: ${sdId}): ${details}`);
       this.onIntegrityViolation?.(sdId, details);
       return;
+    }
+
+    // Extended invariant checks: ID presence and modified timestamp regression
+    if (projectsDoc) {
+      const violations = projectsDoc.checkInvariantViolations();
+      if (violations.length > 0) {
+        for (const violation of violations) {
+          console.error(
+            `[CRDT-INTEGRITY] ProjectsManager (SD: ${sdId}): ${violation.type} — ${violation.details}`
+          );
+        }
+        const summary = violations.map((v) => `${v.type}: ${v.details}`).join('; ');
+        this.onIntegrityViolation?.(sdId, summary);
+        return;
+      }
     }
 
     // Write update to disk

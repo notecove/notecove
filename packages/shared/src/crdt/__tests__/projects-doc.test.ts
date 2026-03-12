@@ -934,4 +934,224 @@ describe('ProjectsDoc', () => {
       expect(synced!.description).toBe('Synced description');
     });
   });
+
+  describe('invariant snapshot and violation checks', () => {
+    it('should return no violations when no snapshot exists (first load)', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      projectsDoc.createProject({ name: 'P1', slugPrefix: 'P1', sdId: testSdId });
+
+      const violations = projectsDoc.checkInvariantViolations();
+      expect(violations).toEqual([]);
+    });
+
+    it('should capture snapshot of current project IDs and modified timestamps', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const p1 = projectsDoc.createProject({ name: 'P1', slugPrefix: 'P1', sdId: testSdId });
+      const p2 = projectsDoc.createProject({ name: 'P2', slugPrefix: 'P2', sdId: testSdId });
+
+      projectsDoc.captureInvariantSnapshot();
+
+      // After capturing, checking with same state should return no violations
+      const violations = projectsDoc.checkInvariantViolations();
+      expect(violations).toEqual([]);
+
+      // Verify projects are still extractable (snapshot doesn't affect state)
+      expect(projectsDoc.extractProject(p1.id)).not.toBeNull();
+      expect(projectsDoc.extractProject(p2.id)).not.toBeNull();
+    });
+
+    it('should detect missing project ID after reload', () => {
+      // Create doc with two projects, snapshot, then simulate reload with only one
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const p1 = projectsDoc.createProject({ name: 'P1', slugPrefix: 'P1', sdId: testSdId });
+      projectsDoc.createProject({ name: 'P2', slugPrefix: 'P2', sdId: testSdId });
+
+      projectsDoc.captureInvariantSnapshot();
+
+      // Simulate a corrupt reload: create a new doc with only one project
+      const corruptDoc = new Y.Doc();
+      const corruptProjects = corruptDoc.getMap('projects');
+      corruptDoc.transact(() => {
+        const projectMap = new Y.Map<unknown>();
+        const metadataMap = new Y.Map<unknown>();
+        metadataMap.set('id', p1.id);
+        metadataMap.set('name', 'P1');
+        metadataMap.set('slugPrefix', 'P1');
+        metadataMap.set('sdId', testSdId);
+        metadataMap.set('deleted', false);
+        metadataMap.set('purged', false);
+        metadataMap.set('created', Date.now());
+        metadataMap.set('modified', Date.now());
+        projectMap.set('metadata', metadataMap);
+        projectMap.set('states', new Y.Array());
+        projectMap.set('types', new Y.Array());
+        projectMap.set('boards', new Y.Array());
+        corruptProjects.set(p1.id, projectMap);
+      });
+
+      // NOTE: In real Yjs, applyUpdate is a CRDT merge, so it won't remove entries.
+      // This test verifies the detection logic works when entries ARE somehow missing.
+      // We test this by creating a fresh doc and transferring the snapshot.
+      const freshDoc = new ProjectsDoc(testSdId);
+      const fp1 = freshDoc.createProject({ name: 'P1', slugPrefix: 'P1', sdId: testSdId });
+      freshDoc.createProject({ name: 'P2', slugPrefix: 'P2', sdId: testSdId });
+      freshDoc.captureInvariantSnapshot();
+
+      // Now delete directly from Y.Map to simulate corruption (bypassing CRDT safety)
+      freshDoc.projects.delete(fp1.id);
+
+      const violations = freshDoc.checkInvariantViolations();
+      expect(violations.length).toBeGreaterThanOrEqual(1);
+
+      const idViolation = violations.find((v) => v.type === 'id-missing');
+      expect(idViolation).toBeDefined();
+      expect(idViolation!.details).toContain(fp1.id);
+    });
+
+    it('should detect project count decrease', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const p1 = projectsDoc.createProject({ name: 'P1', slugPrefix: 'P1', sdId: testSdId });
+      projectsDoc.createProject({ name: 'P2', slugPrefix: 'P2', sdId: testSdId });
+
+      projectsDoc.captureInvariantSnapshot();
+
+      // Remove a project entry directly to simulate data loss
+      projectsDoc.projects.delete(p1.id);
+
+      const violations = projectsDoc.checkInvariantViolations();
+      const countViolation = violations.find((v) => v.type === 'count-decreased');
+      expect(countViolation).toBeDefined();
+      expect(countViolation!.details).toContain('2');
+      expect(countViolation!.details).toContain('1');
+    });
+
+    it('should detect modified timestamp regression', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+
+      // Create project with a known modified timestamp
+      projectsDoc.createProjectFromData({
+        id: 'proj-1',
+        name: 'P1',
+        slugPrefix: 'P1',
+        sdId: testSdId,
+        description: null,
+        defaultFolderId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 5000,
+        states: [],
+        types: [],
+        boards: [],
+      });
+
+      projectsDoc.captureInvariantSnapshot();
+
+      // Simulate timestamp regression by directly modifying the Y.Map
+      const projectMap = projectsDoc.projects.get('proj-1')!;
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', 3000); // regressed from 5000 to 3000
+
+      const violations = projectsDoc.checkInvariantViolations();
+      const tsViolation = violations.find((v) => v.type === 'modified-regressed');
+      expect(tsViolation).toBeDefined();
+      expect(tsViolation!.details).toContain('proj-1');
+      expect(tsViolation!.details).toContain('5000');
+      expect(tsViolation!.details).toContain('3000');
+    });
+
+    it('should report multiple violations simultaneously', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+
+      projectsDoc.createProjectFromData({
+        id: 'proj-1',
+        name: 'P1',
+        slugPrefix: 'P1',
+        sdId: testSdId,
+        description: null,
+        defaultFolderId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 5000,
+        states: [],
+        types: [],
+        boards: [],
+      });
+
+      projectsDoc.createProjectFromData({
+        id: 'proj-2',
+        name: 'P2',
+        slugPrefix: 'P2',
+        sdId: testSdId,
+        description: null,
+        defaultFolderId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 8000,
+        states: [],
+        types: [],
+        boards: [],
+      });
+
+      projectsDoc.captureInvariantSnapshot();
+
+      // Delete one project AND regress timestamp on the other
+      projectsDoc.projects.delete('proj-1');
+      const projectMap = projectsDoc.projects.get('proj-2')!;
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', 2000);
+
+      const violations = projectsDoc.checkInvariantViolations();
+
+      // Should have: count-decreased, id-missing, modified-regressed
+      const types = violations.map((v) => v.type);
+      expect(types).toContain('count-decreased');
+      expect(types).toContain('id-missing');
+      expect(types).toContain('modified-regressed');
+      expect(violations.length).toBe(3);
+    });
+
+    it('should not report violations when projects are added (count increases)', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      projectsDoc.createProject({ name: 'P1', slugPrefix: 'P1', sdId: testSdId });
+
+      projectsDoc.captureInvariantSnapshot();
+
+      // Add a new project — this should be fine
+      projectsDoc.createProject({ name: 'P2', slugPrefix: 'P2', sdId: testSdId });
+
+      const violations = projectsDoc.checkInvariantViolations();
+      expect(violations).toEqual([]);
+    });
+
+    it('should not report violations when modified timestamp advances', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+
+      projectsDoc.createProjectFromData({
+        id: 'proj-1',
+        name: 'P1',
+        slugPrefix: 'P1',
+        sdId: testSdId,
+        description: null,
+        defaultFolderId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 5000,
+        states: [],
+        types: [],
+        boards: [],
+      });
+
+      projectsDoc.captureInvariantSnapshot();
+
+      // Advance the modified timestamp — this should be fine
+      projectsDoc.updateProject('proj-1', { name: 'Updated P1' });
+
+      const violations = projectsDoc.checkInvariantViolations();
+      expect(violations).toEqual([]);
+    });
+  });
 });

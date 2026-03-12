@@ -4,7 +4,7 @@
 
 export { NoteDoc, type CommentChangeEvent, type CommentChangeEventType } from './note-doc.js';
 export { FolderTreeDoc } from './folder-tree-doc.js';
-export { ProjectsDoc } from './projects-doc.js';
+export { ProjectsDoc, type InvariantViolation } from './projects-doc.js';
 export { SmartFolderDoc } from './smart-folder-doc.js';
 export {
   UpdateType,
