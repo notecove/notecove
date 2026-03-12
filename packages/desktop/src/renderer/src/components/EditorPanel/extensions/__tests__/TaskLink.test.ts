@@ -74,6 +74,9 @@ const mockElectronAPI = {
     onDeleted: jest.fn().mockReturnValue(() => {}),
     onStateChanged: jest.fn().mockReturnValue(() => {}),
   },
+  project: {
+    onStateUpdated: jest.fn().mockReturnValue(() => {}),
+  },
 };
 
 if (!global.window) {
@@ -214,6 +217,67 @@ describe('TaskLink Extension', () => {
       const widget = editor.view.dom.querySelector('.task-link');
       expect(widget).not.toBeNull();
       expect(widget?.getAttribute('role')).toBe('link');
+    });
+  });
+
+  describe('project state color updates', () => {
+    it('should update cached task data when project state color changes', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>Check out [[T:${TASK_ID_1}|Test Task]]</p>`,
+      });
+
+      // Wait for the fetch to fire and resolve
+      await waitForCondition(() => mockElectronAPI.task.get.mock.calls.length > 0);
+      await flushPromises();
+
+      // Verify the onStateUpdated subscription was registered
+      expect(mockElectronAPI.project.onStateUpdated).toHaveBeenCalled();
+      const stateUpdatedCallback = mockElectronAPI.project.onStateUpdated.mock.calls[0][0];
+
+      // Simulate a project state color change
+      stateUpdatedCallback({
+        projectId: 'test-project-id',
+        state: { id: 'open', name: 'Active', color: '#FF0000', order: 0, isTerminal: false },
+        updates: { color: '#FF0000', name: 'Active' },
+      });
+
+      // Wait for re-decoration — the widget should now show 'Active' (updated state name)
+      await waitForCondition(() => {
+        const w = editor.view.dom.querySelector('.task-link');
+        return w !== null && w.textContent !== null && w.textContent.includes('Active');
+      });
+
+      const widget = editor.view.dom.querySelector('.task-link') as HTMLElement;
+      expect(widget.textContent).toContain('Active');
+      expect(widget.style.borderColor).toBe('#ff0000');
+    });
+
+    it('should not update tasks with a different stateId', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>Check out [[T:${TASK_ID_1}|Test Task]]</p>`,
+      });
+
+      // Wait for fetch to fire
+      await waitForCondition(() => mockElectronAPI.task.get.mock.calls.length > 0);
+      await flushPromises();
+
+      const stateUpdatedCallback = mockElectronAPI.project.onStateUpdated.mock.calls[0][0];
+
+      // Simulate a color change for a DIFFERENT state (not 'open')
+      stateUpdatedCallback({
+        projectId: 'test-project-id',
+        state: { id: 'closed', name: 'Closed', color: '#999999', order: 1, isTerminal: true },
+        updates: { color: '#999999' },
+      });
+
+      await flushPromises();
+
+      // Widget should NOT show 'Closed' — it should remain unchanged
+      const widget = editor.view.dom.querySelector('.task-link');
+      expect(widget).not.toBeNull();
+      expect(widget!.textContent).not.toContain('Closed');
     });
   });
 

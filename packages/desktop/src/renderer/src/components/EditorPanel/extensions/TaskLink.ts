@@ -501,6 +501,7 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
     let cleanupUpdated: (() => void) | null = null;
     let cleanupDeleted: (() => void) | null = null;
     let cleanupStateChanged: (() => void) | null = null;
+    let cleanupProjectStateUpdated: (() => void) | null = null;
 
     return [
       new Plugin({
@@ -567,6 +568,27 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
             });
           }
 
+          // Subscribe to project state definition changes (color, name, isTerminal)
+          if (typeof window !== 'undefined' && window.electronAPI?.project) {
+            cleanupProjectStateUpdated = window.electronAPI.project.onStateUpdated((data) => {
+              const { state: updatedState } = data;
+              let needsRefresh = false;
+              for (const [, cached] of taskCache) {
+                if (cached.stateId === updatedState.id) {
+                  cached.stateColor = updatedState.color;
+                  cached.stateName = updatedState.name;
+                  cached.isTerminal = updatedState.isTerminal;
+                  needsRefresh = true;
+                }
+              }
+              if (needsRefresh && editorView && !editorView.isDestroyed) {
+                const tr = editorView.state.tr;
+                tr.setMeta('forceTaskLinkDecoration', true);
+                editorView.dispatch(tr);
+              }
+            });
+          }
+
           return {
             destroy() {
               editorView = null;
@@ -581,6 +603,10 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
               if (cleanupDeleted) {
                 cleanupDeleted();
                 cleanupDeleted = null;
+              }
+              if (cleanupProjectStateUpdated) {
+                cleanupProjectStateUpdated();
+                cleanupProjectStateUpdated = null;
               }
             },
           };
