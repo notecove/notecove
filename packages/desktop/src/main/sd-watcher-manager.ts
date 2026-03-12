@@ -96,6 +96,10 @@ export class SDWatcherManager {
   private activeSyncTimers = new Map<string, NodeJS.Timeout>(); // sdId -> timer for clearing syncs
   private onActiveSyncsChangedCallback: (() => void) | null = null;
 
+  // SDs that have been removed — prevents race conditions where async operations
+  // (e.g., runFullRepoll) re-add entries after cleanupWatchers cleared them
+  private removedSDs = new Set<string>();
+
   constructor(profilePresenceReader: ProfilePresenceReader | null = null) {
     this.profilePresenceReader = profilePresenceReader;
   }
@@ -120,6 +124,7 @@ export class SDWatcherManager {
    */
   addActiveSyncs(sdId: string, noteIds: Set<string>): void {
     if (noteIds.size === 0) return;
+    if (this.removedSDs.has(sdId)) return;
 
     let sdSyncs = this.activeSyncs.get(sdId);
     if (!sdSyncs) {
@@ -344,6 +349,9 @@ export class SDWatcherManager {
     const taskRepo = (this.database as SqliteDatabase).getTaskRepository();
 
     for (const sd of allSDs) {
+      // Skip SDs that have been removed (race condition guard)
+      if (this.removedSDs.has(sd.id)) continue;
+
       try {
         // Get all notes for this SD (non-deleted only)
         const notes = await this.database.getNotesBySd(sd.id);
@@ -526,11 +534,15 @@ export class SDWatcherManager {
     }
 
     for (const [sdId, noteIds] of openBySd) {
-      this.pollingGroup.setOpenItems(sdId, 'note', noteIds);
+      if (!this.removedSDs.has(sdId)) {
+        this.pollingGroup.setOpenItems(sdId, 'note', noteIds);
+      }
     }
 
     for (const [sdId, noteIds] of visibleBySd) {
-      this.pollingGroup.setItemsInLists(sdId, 'note', noteIds);
+      if (!this.removedSDs.has(sdId)) {
+        this.pollingGroup.setItemsInLists(sdId, 'note', noteIds);
+      }
     }
   }
 
@@ -553,7 +565,9 @@ export class SDWatcherManager {
     }
 
     for (const [sdId, taskIds] of visibleBySd) {
-      this.pollingGroup.setItemsInLists(sdId, 'task', taskIds);
+      if (!this.removedSDs.has(sdId)) {
+        this.pollingGroup.setItemsInLists(sdId, 'task', taskIds);
+      }
     }
   }
 
@@ -570,6 +584,7 @@ export class SDWatcherManager {
       console.warn('[SDWatcherManager] Cannot add to polling group - not initialized');
       return;
     }
+    if (this.removedSDs.has(sdId)) return;
 
     this.pollingGroup.add({
       itemId,
@@ -597,6 +612,7 @@ export class SDWatcherManager {
       console.warn('[SDWatcherManager] Cannot add to polling group - not initialized');
       return;
     }
+    if (this.removedSDs.has(sdId)) return;
 
     this.pollingGroup.add({
       itemId,
@@ -747,6 +763,7 @@ export class SDWatcherManager {
       // Polling group may not be initialized yet during early startup
       return;
     }
+    if (this.removedSDs.has(sdId)) return;
 
     this.pollingGroup.add({
       itemId: noteId,
@@ -814,6 +831,9 @@ export class SDWatcherManager {
     crdtManager: CRDTManager,
     db: Database
   ): Promise<SetupSDWatchersResult> {
+    // If this SD was previously removed, allow it to be set up again
+    this.removedSDs.delete(sdId);
+
     console.log(`[Init] Setting up watchers for SD: ${sdId} at ${sdPath}`);
 
     // folderLogsPath and projectsLogsPath removed - watchers removed in Phase 9.2
@@ -1296,6 +1316,13 @@ export class SDWatcherManager {
           safeBroadcast('sync:initial-sync-complete', { sdId });
         }
 
+        // If the SD was removed while initial sync was running, bail out
+        // without creating the poll interval or doing post-grace sync
+        if (this.removedSDs.has(sdId)) {
+          console.log(`[Init] SD ${sdId} was removed during initial sync, skipping poll setup`);
+          return;
+        }
+
         // Do an immediate sync to catch any changes that were ignored during the grace period
         // This is necessary because file watcher events during the grace period are dropped,
         // and we need to check for changes that might have happened during that time
@@ -1313,10 +1340,22 @@ export class SDWatcherManager {
           console.error(`[Init] Post-grace-period sync failed for SD: ${sdId}:`, error);
         }
 
+        // Final check: if SD was removed during post-grace sync, don't create poll interval
+        if (this.removedSDs.has(sdId)) {
+          console.log(`[Init] SD ${sdId} was removed during post-grace sync, skipping poll setup`);
+          return;
+        }
+
         // Set up polling backup for activity sync AFTER initial sync completes
         // Chokidar may miss/coalesce rapid file changes, so poll every 3 seconds as backup
         let pollCount = 0;
         const pollInterval = setInterval(() => {
+          // Check if SD was removed — stop polling immediately
+          if (this.removedSDs.has(sdId)) {
+            clearInterval(pollInterval);
+            this.sdActivityPollIntervals.delete(sdId);
+            return;
+          }
           void (async () => {
             pollCount++;
             try {
@@ -1381,6 +1420,10 @@ export class SDWatcherManager {
   async cleanupWatchers(sdId: string): Promise<void> {
     console.log(`[Cleanup] Cleaning up watchers for SD: ${sdId}`);
 
+    // Mark SD as removed to prevent race conditions with async operations
+    // (e.g., in-flight runFullRepoll re-adding entries after cleanup)
+    this.removedSDs.add(sdId);
+
     // Stop and remove file watcher
     const fileWatcher = this.sdFileWatchers.get(sdId);
     if (fileWatcher) {
@@ -1433,6 +1476,19 @@ export class SDWatcherManager {
     if (mediaWatcher) {
       await mediaWatcher.unwatch();
       this.sdMediaWatchers.delete(sdId);
+    }
+
+    // Cancel any pending active sync timers for this SD
+    const activeSyncTimer = this.activeSyncTimers.get(sdId);
+    if (activeSyncTimer) {
+      clearTimeout(activeSyncTimer);
+      this.activeSyncTimers.delete(sdId);
+    }
+    this.activeSyncs.delete(sdId);
+
+    // Remove all polling group entries for this SD
+    if (this.pollingGroup) {
+      this.pollingGroup.removeBySd(sdId);
     }
 
     console.log(`[Cleanup] Watchers cleaned up for SD: ${sdId}`);

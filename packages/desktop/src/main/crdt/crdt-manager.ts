@@ -1235,6 +1235,14 @@ export class CRDTManagerImpl implements CRDTManager {
     this.folderTreeManager.removeFolderTree(sdId);
   }
 
+  removeProjectsDoc(sdId: string): void {
+    this.projectsManager.removeProjectsDoc(sdId);
+  }
+
+  removeSmartFolderDoc(sdId: string): void {
+    this.smartFolderManager.removeSmartFolderDoc(sdId);
+  }
+
   /**
    * Get loaded folder tree
    */

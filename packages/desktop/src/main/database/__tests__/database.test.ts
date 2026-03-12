@@ -153,6 +153,139 @@ describe('SqliteDatabase', () => {
       expect(sd).toBeNull();
     });
 
+    it('should delete projects when SD is deleted', async () => {
+      await ctx.db.createStorageDir('sd-1', 'Storage 1', sdTestDir);
+      const projectRepo = ctx.db.getProjectRepository();
+      await projectRepo.createProject({
+        sdId: 'sd-1',
+        name: 'Test Project',
+        slugPrefix: 'TST',
+      });
+
+      // Verify project exists
+      const projectsBefore = await projectRepo.listProjects('sd-1');
+      expect(projectsBefore).toHaveLength(1);
+
+      await ctx.db.deleteStorageDir('sd-1');
+
+      // Project should be gone
+      const projectsAfter = await projectRepo.listProjects('sd-1');
+      expect(projectsAfter).toHaveLength(0);
+    });
+
+    it('should delete projects with tasks when SD is deleted (FK ordering)', async () => {
+      await ctx.db.createStorageDir('sd-1', 'Storage 1', sdTestDir);
+      const projectRepo = ctx.db.getProjectRepository();
+      const project = await projectRepo.createProject({
+        sdId: 'sd-1',
+        name: 'Test Project',
+        slugPrefix: 'TST',
+      });
+
+      // Create a note and a task referencing the project
+      // (tasks.note_id → notes.id CASCADE, tasks.project_id → projects.id NO CASCADE)
+      await ctx.db.upsertNote(
+        createTestNote({ id: 'task-note-1' as UUID, sdId: 'sd-1', folderId: null })
+      );
+      const adapter = ctx.db.getAdapter();
+      const states = await projectRepo.getStates(project.id);
+      const defaultState = states[0]!;
+      await adapter.exec(
+        `INSERT INTO tasks (note_id, project_id, state_id, priority, created, modified) VALUES (?, ?, ?, 3, ?, ?)`,
+        ['task-note-1', project.id, defaultState.id, Date.now(), Date.now()]
+      );
+
+      // This must not throw FOREIGN KEY constraint failed
+      await ctx.db.deleteStorageDir('sd-1');
+
+      const projectsAfter = await projectRepo.listProjects('sd-1');
+      expect(projectsAfter).toHaveLength(0);
+    });
+
+    it('should delete smart folders when SD is deleted', async () => {
+      await ctx.db.createStorageDir('sd-1', 'Storage 1', sdTestDir);
+      const sfRepo = ctx.db.getSmartFolderRepository();
+      await sfRepo.upsertSmartFolder({
+        id: 'sf-1',
+        sdId: 'sd-1',
+        name: 'Test Smart Folder',
+        icon: '📁',
+        filterJson: '{}',
+        sortJson: '{}',
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+      });
+
+      // Verify smart folder exists
+      const sfBefore = await sfRepo.getSmartFoldersBySd('sd-1');
+      expect(sfBefore).toHaveLength(1);
+
+      await ctx.db.deleteStorageDir('sd-1');
+
+      // Smart folder should be gone
+      const sfAfter = await sfRepo.getSmartFoldersBySd('sd-1');
+      expect(sfAfter).toHaveLength(0);
+    });
+
+    it('should delete smart folder item positions when SD is deleted', async () => {
+      await ctx.db.createStorageDir('sd-1', 'Storage 1', sdTestDir);
+      const sfRepo = ctx.db.getSmartFolderRepository();
+      await sfRepo.upsertSmartFolder({
+        id: 'sf-1',
+        sdId: 'sd-1',
+        name: 'Test SF',
+        icon: '📁',
+        filterJson: '{}',
+        sortJson: '{}',
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+      });
+      await sfRepo.upsertItemPosition('sf-1', 'item-1', 'note', 'a0');
+
+      await ctx.db.deleteStorageDir('sd-1');
+
+      // Item positions should be gone
+      const positions = await sfRepo.getItemPositions('sf-1');
+      expect(positions).toHaveLength(0);
+    });
+
+    it('should delete sync state tables when SD is deleted', async () => {
+      await ctx.db.createStorageDir('sd-1', 'Storage 1', sdTestDir);
+      const adapter = ctx.db.getAdapter();
+
+      // Insert sync state records
+      await adapter.exec(
+        `INSERT INTO folder_sync_state (sd_id, vector_clock, document_state, updated_at) VALUES (?, '{}', '', ?)`,
+        ['sd-1', Date.now()]
+      );
+      await adapter.exec(
+        `INSERT INTO smart_folder_sync_state (sd_id, vector_clock, document_state, updated_at) VALUES (?, '{}', '', ?)`,
+        ['sd-1', Date.now()]
+      );
+      await adapter.exec(
+        `INSERT INTO projects_sync_state (sd_id, vector_clock, document_state, updated_at) VALUES (?, '{}', '', ?)`,
+        ['sd-1', Date.now()]
+      );
+
+      await ctx.db.deleteStorageDir('sd-1');
+
+      // All sync state should be gone
+      const folderSync = await adapter.get('SELECT * FROM folder_sync_state WHERE sd_id = ?', [
+        'sd-1',
+      ]);
+      const sfSync = await adapter.get('SELECT * FROM smart_folder_sync_state WHERE sd_id = ?', [
+        'sd-1',
+      ]);
+      const projSync = await adapter.get('SELECT * FROM projects_sync_state WHERE sd_id = ?', [
+        'sd-1',
+      ]);
+      expect(folderSync).toBeNull();
+      expect(sfSync).toBeNull();
+      expect(projSync).toBeNull();
+    });
+
     it('should update storage directory path', async () => {
       await ctx.db.createStorageDir('sd-1', 'Storage 1', sdTestDir);
       const newPath = '/new/path/to/storage';
@@ -625,6 +758,69 @@ describe('SqliteDatabase', () => {
         "SELECT id FROM tags WHERE id = 'tag-orphan'"
       );
       expect(orphan).toBeNull();
+
+      consoleSpy.mockRestore();
+    });
+
+    it('should clean up orphaned projects from deleted SDs', async () => {
+      const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
+
+      // Create SD, then project, then delete SD directly (simulating orphan)
+      await ctx.db.createStorageDir('sd-orphan', 'Orphan SD', sdTestDir1);
+      const projectRepo = ctx.db.getProjectRepository();
+      await projectRepo.createProject({
+        sdId: 'sd-orphan',
+        name: 'Orphaned Project',
+        slugPrefix: 'ORP',
+      });
+
+      // Delete SD directly without going through deleteStorageDir (to create orphan)
+      const adapter = ctx.db.getAdapter();
+      await adapter.exec('DELETE FROM storage_dirs WHERE id = ?', ['sd-orphan']);
+
+      // Verify project is orphaned
+      const orphaned = await adapter.get("SELECT * FROM projects WHERE sd_id = 'sd-orphan'");
+      expect(orphaned).toBeTruthy();
+
+      const result = await ctx.db.cleanupOrphanedData();
+      expect(result.projectsDeleted).toBeGreaterThan(0);
+
+      // Project should be gone
+      const afterCleanup = await adapter.get("SELECT * FROM projects WHERE sd_id = 'sd-orphan'");
+      expect(afterCleanup).toBeNull();
+
+      consoleSpy.mockRestore();
+    });
+
+    it('should clean up orphaned smart folders from deleted SDs', async () => {
+      const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
+
+      await ctx.db.createStorageDir('sd-orphan', 'Orphan SD', sdTestDir1);
+      const sfRepo = ctx.db.getSmartFolderRepository();
+      await sfRepo.upsertSmartFolder({
+        id: 'sf-orphan',
+        sdId: 'sd-orphan',
+        name: 'Orphaned SF',
+        icon: '📁',
+        filterJson: '{}',
+        sortJson: '{}',
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+      });
+
+      // Delete SD directly to create orphan
+      const adapter = ctx.db.getAdapter();
+      await adapter.exec('DELETE FROM storage_dirs WHERE id = ?', ['sd-orphan']);
+
+      const result = await ctx.db.cleanupOrphanedData();
+      expect(result.smartFoldersDeleted).toBeGreaterThan(0);
+
+      // Smart folder should be gone
+      const afterCleanup = await adapter.get(
+        "SELECT * FROM smart_folders WHERE sd_id = 'sd-orphan'"
+      );
+      expect(afterCleanup).toBeNull();
 
       consoleSpy.mockRestore();
     });

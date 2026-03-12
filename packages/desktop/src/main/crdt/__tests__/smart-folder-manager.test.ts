@@ -350,6 +350,33 @@ describe('SmartFolderManager', () => {
     });
   });
 
+  describe('removeSmartFolderDoc', () => {
+    it('should remove a specific SD doc and prevent sync writes', async () => {
+      await manager.loadSmartFolderDoc('sd-1');
+      await manager.loadSmartFolderDoc('sd-2');
+
+      manager.removeSmartFolderDoc('sd-1');
+
+      expect(manager.getSmartFolderDoc('sd-1')).toBeUndefined();
+      expect(manager.getSmartFolderDoc('sd-2')).toBeDefined();
+      expect(mockSmartFolderDocInstances[0]!.destroy).toHaveBeenCalled();
+    });
+
+    it('should be a no-op for non-existent SD', () => {
+      expect(() => manager.removeSmartFolderDoc('sd-nonexistent')).not.toThrow();
+    });
+
+    it('should prevent syncToCache from writing after removal', async () => {
+      await manager.loadSmartFolderDoc('sd-1');
+      smartFolderRepo.syncFromCRDT.mockClear();
+
+      manager.removeSmartFolderDoc('sd-1');
+      await manager.syncSmartFoldersToCache('sd-1');
+
+      expect(smartFolderRepo.syncFromCRDT).not.toHaveBeenCalled();
+    });
+  });
+
   describe('destroy', () => {
     it('should destroy all loaded docs', async () => {
       await manager.loadSmartFolderDoc('sd-1');

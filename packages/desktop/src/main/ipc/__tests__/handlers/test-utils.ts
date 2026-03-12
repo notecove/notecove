@@ -51,6 +51,8 @@ export interface MockCRDTManager {
   applyUpdate: jest.Mock;
   loadFolderTree: jest.Mock;
   removeFolderTree: jest.Mock;
+  removeProjectsDoc: jest.Mock;
+  removeSmartFolderDoc: jest.Mock;
   setActivityLogger: jest.Mock;
   recordMoveActivity: jest.Mock;
   deleteDocument: jest.Mock;
@@ -255,6 +257,8 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
     applyUpdate: jest.fn(),
     loadFolderTree: jest.fn().mockResolvedValue(folderTree),
     removeFolderTree: jest.fn(),
+    removeProjectsDoc: jest.fn(),
+    removeSmartFolderDoc: jest.fn(),
     setActivityLogger: jest.fn(),
     recordMoveActivity: jest.fn().mockResolvedValue(undefined),
     deleteDocument: jest.fn().mockResolvedValue(undefined),

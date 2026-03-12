@@ -1009,8 +1009,11 @@ void app.whenReady().then(async () => {
           storageManager.unregisterSD(sdId);
         }
 
-        // Remove cached folder tree so re-adding this SD reloads from disk
+        // Remove cached CRDT docs so re-adding this SD reloads from disk
+        // and in-flight loads don't write data back after deletion
         if (crdtManager) {
+          crdtManager.removeProjectsDoc(sdId);
+          crdtManager.removeSmartFolderDoc(sdId);
           crdtManager.removeFolderTree(sdId);
         }
 

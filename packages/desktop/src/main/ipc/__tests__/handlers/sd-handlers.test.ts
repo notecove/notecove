@@ -370,6 +370,57 @@ describe('SD Handlers', () => {
       handlersWithCallback.destroy();
       clearHandlerRegistry();
     });
+
+    it('should broadcast smart-folder:updated for each smart folder in the SD when SD is deleted', async () => {
+      const mockEvent = {} as any;
+      const mockSend = jest.fn();
+      const mockWindow = {
+        isDestroyed: jest.fn().mockReturnValue(false),
+        webContents: { send: mockSend },
+      };
+      const { BrowserWindow } = await import('electron');
+      (BrowserWindow.getAllWindows as jest.Mock).mockReturnValue([mockWindow]);
+
+      const projects = [{ id: 'proj-1', name: 'Project One' }];
+      mocks.database.getProjectRepository.mockReturnValue({
+        getProject: jest.fn().mockResolvedValue({ id: 'test-project-id', sdId: 'test-sd-id' }),
+        listProjects: jest.fn().mockResolvedValue(projects),
+        getStates: jest.fn().mockResolvedValue([]),
+        getTypes: jest.fn().mockResolvedValue([]),
+        syncStatesFromCrdt: jest.fn().mockResolvedValue(undefined),
+        syncTypesFromCrdt: jest.fn().mockResolvedValue(undefined),
+      });
+
+      const smartFolders = [
+        { id: 'sf-1', name: 'Smart Folder 1' },
+        { id: 'sf-2', name: 'Smart Folder 2' },
+      ];
+      mocks.database.getSmartFolderRepository.mockReturnValue({
+        getSmartFolder: jest.fn().mockResolvedValue(null),
+        getSmartFoldersBySd: jest.fn().mockResolvedValue(smartFolders),
+        upsertSmartFolder: jest.fn().mockResolvedValue(undefined),
+        deleteSmartFolder: jest.fn().mockResolvedValue(undefined),
+        executeQuery: jest.fn().mockResolvedValue([]),
+        getQueryCount: jest.fn().mockResolvedValue(0),
+        upsertItemPosition: jest.fn().mockResolvedValue(undefined),
+        deleteItemPosition: jest.fn().mockResolvedValue(undefined),
+        deleteAllItemPositions: jest.fn().mockResolvedValue(undefined),
+        getItemPositions: jest.fn().mockResolvedValue([]),
+      });
+
+      await invokeHandler('sd:delete', mockEvent, 'test-sd');
+
+      expect(mockSend).toHaveBeenCalledWith('smart-folder:updated', {
+        sdId: 'test-sd',
+        operation: 'delete',
+        smartFolderId: 'sf-1',
+      });
+      expect(mockSend).toHaveBeenCalledWith('smart-folder:updated', {
+        sdId: 'test-sd',
+        operation: 'delete',
+        smartFolderId: 'sf-2',
+      });
+    });
   });
 
   describe('sd:getCloudStoragePaths', () => {

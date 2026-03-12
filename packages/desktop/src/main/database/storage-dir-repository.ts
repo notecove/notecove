@@ -99,8 +99,32 @@ export class StorageDirRepository {
   }
 
   async deleteStorageDir(id: string): Promise<void> {
-    // Delete all notes from this SD
+    // Delete sync state tables
+    await this.adapter.exec('DELETE FROM note_sync_state WHERE sd_id = ?', [id]);
+    await this.adapter.exec('DELETE FROM task_sync_state WHERE sd_id = ?', [id]);
+    await this.adapter.exec('DELETE FROM folder_sync_state WHERE sd_id = ?', [id]);
+    await this.adapter.exec('DELETE FROM smart_folder_sync_state WHERE sd_id = ?', [id]);
+    await this.adapter.exec('DELETE FROM projects_sync_state WHERE sd_id = ?', [id]);
+    await this.adapter.exec('DELETE FROM activity_log_state WHERE sd_id = ?', [id]);
+    await this.adapter.exec('DELETE FROM sequence_state WHERE sd_id = ?', [id]);
+    await this.adapter.exec('DELETE FROM profile_presence_cache WHERE sd_id = ?', [id]);
+
+    // Delete smart folder item positions (no CASCADE from smart_folders)
+    await this.adapter.exec(
+      'DELETE FROM smart_folder_item_positions WHERE smart_folder_id IN (SELECT id FROM smart_folders WHERE sd_id = ?)',
+      [id]
+    );
+
+    // Delete smart folders
+    await this.adapter.exec('DELETE FROM smart_folders WHERE sd_id = ?', [id]);
+
+    // Delete notes BEFORE projects: tasks.note_id has CASCADE but tasks.project_id does NOT.
+    // Deleting notes cascades to tasks, which must happen before projects can be deleted.
     await this.adapter.exec('DELETE FROM notes WHERE sd_id = ?', [id]);
+
+    // Delete projects (cascades to project_states, project_types, kanban_boards, etc.)
+    // Safe now because tasks were already cascade-deleted via notes above.
+    await this.adapter.exec('DELETE FROM projects WHERE sd_id = ?', [id]);
 
     // Delete all folders from this SD
     await this.adapter.exec('DELETE FROM folders WHERE sd_id = ?', [id]);
@@ -118,6 +142,8 @@ export class StorageDirRepository {
     foldersDeleted: number;
     tagAssociationsDeleted: number;
     unusedTagsDeleted: number;
+    projectsDeleted: number;
+    smartFoldersDeleted: number;
   }> {
     console.log('[Database] Cleaning up orphaned data...');
 
@@ -126,15 +152,37 @@ export class StorageDirRepository {
       run(sql: string, params?: unknown[]): Promise<{ changes: number }>;
     };
 
-    // Delete orphaned notes (notes from SDs that no longer exist)
-    const notesResult = await adapter.run(
-      'DELETE FROM notes WHERE sd_id NOT IN (SELECT id FROM storage_dirs)'
+    const orphanCondition = 'sd_id NOT IN (SELECT id FROM storage_dirs)';
+
+    // Delete orphaned sync state tables
+    await adapter.run(`DELETE FROM note_sync_state WHERE ${orphanCondition}`);
+    await adapter.run(`DELETE FROM task_sync_state WHERE ${orphanCondition}`);
+    await adapter.run(`DELETE FROM folder_sync_state WHERE ${orphanCondition}`);
+    await adapter.run(`DELETE FROM smart_folder_sync_state WHERE ${orphanCondition}`);
+    await adapter.run(`DELETE FROM projects_sync_state WHERE ${orphanCondition}`);
+    await adapter.run(`DELETE FROM activity_log_state WHERE ${orphanCondition}`);
+    await adapter.run(`DELETE FROM sequence_state WHERE ${orphanCondition}`);
+    await adapter.run(`DELETE FROM profile_presence_cache WHERE ${orphanCondition}`);
+
+    // Delete orphaned smart folder item positions
+    await adapter.run(
+      `DELETE FROM smart_folder_item_positions WHERE smart_folder_id IN (SELECT id FROM smart_folders WHERE ${orphanCondition})`
     );
 
-    // Delete orphaned folders
-    const foldersResult = await adapter.run(
-      'DELETE FROM folders WHERE sd_id NOT IN (SELECT id FROM storage_dirs)'
+    // Delete orphaned smart folders
+    const smartFoldersResult = await adapter.run(
+      `DELETE FROM smart_folders WHERE ${orphanCondition}`
     );
+
+    // Delete orphaned notes BEFORE projects: tasks.project_id has no CASCADE,
+    // but tasks.note_id does. Deleting notes cascades to tasks first.
+    const notesResult = await adapter.run(`DELETE FROM notes WHERE ${orphanCondition}`);
+
+    // Delete orphaned projects (safe now — tasks already cascade-deleted via notes)
+    const projectsResult = await adapter.run(`DELETE FROM projects WHERE ${orphanCondition}`);
+
+    // Delete orphaned folders
+    const foldersResult = await adapter.run(`DELETE FROM folders WHERE ${orphanCondition}`);
 
     // Delete orphaned tag associations (tags for notes that no longer exist)
     const tagAssociationsResult = await adapter.run(
@@ -159,22 +207,28 @@ export class StorageDirRepository {
     const foldersDeleted = foldersResult.changes;
     const tagAssociationsDeleted = tagAssociationsResult.changes;
     const unusedTagsDeleted = unusedTagsResult.changes;
+    const projectsDeleted = projectsResult.changes;
+    const smartFoldersDeleted = smartFoldersResult.changes;
 
     const result = {
       notesDeleted,
       foldersDeleted,
       tagAssociationsDeleted,
       unusedTagsDeleted,
+      projectsDeleted,
+      smartFoldersDeleted,
     };
 
     if (
       result.notesDeleted > 0 ||
       result.foldersDeleted > 0 ||
       result.tagAssociationsDeleted > 0 ||
-      result.unusedTagsDeleted > 0
+      result.unusedTagsDeleted > 0 ||
+      result.projectsDeleted > 0 ||
+      result.smartFoldersDeleted > 0
     ) {
       console.log(
-        `[Database] Cleaned up ${result.notesDeleted} orphaned note(s), ${result.foldersDeleted} orphaned folder(s), ${result.tagAssociationsDeleted} orphaned tag association(s), ${result.unusedTagsDeleted} unused tag(s)`
+        `[Database] Cleaned up ${result.notesDeleted} orphaned note(s), ${result.foldersDeleted} orphaned folder(s), ${result.tagAssociationsDeleted} orphaned tag association(s), ${result.unusedTagsDeleted} unused tag(s), ${result.projectsDeleted} orphaned project(s), ${result.smartFoldersDeleted} orphaned smart folder(s)`
       );
     } else {
       console.log('[Database] No orphaned data found');

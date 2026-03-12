@@ -106,12 +106,12 @@ function handleGetActiveStorageDir(ctx: HandlerContext) {
 
 function handleDeleteStorageDir(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, sdId: string): Promise<void> => {
-    // Fetch projects before deletion so we can pass them to the callback
-    // (avoids a second listProjects call inside onStorageDirDeleted) and
-    // so we can broadcast project:deleted events after deletion.
-    const projects = await (ctx.database as SqliteDatabase)
-      .getProjectRepository()
-      .listProjects(sdId);
+    const db = ctx.database as SqliteDatabase;
+
+    // Fetch projects and smart folders before deletion so we can broadcast
+    // deletion events after the database records are gone.
+    const projects = await db.getProjectRepository().listProjects(sdId);
+    const smartFolders = await db.getSmartFolderRepository().getSmartFoldersBySd(sdId);
 
     // Clean up watchers, sync state, and cached data before deleting from database
     if (ctx.onStorageDirDeleted) {
@@ -124,6 +124,15 @@ function handleDeleteStorageDir(ctx: HandlerContext) {
     // This causes useProjects() to remove them from the sidebar immediately.
     for (const project of projects) {
       ctx.broadcastToAll('project:deleted', { projectId: project.id, sdId });
+    }
+
+    // Notify renderers about removed smart folders
+    for (const sf of smartFolders) {
+      ctx.broadcastToAll('smart-folder:updated', {
+        sdId,
+        operation: 'delete',
+        smartFolderId: sf.id,
+      });
     }
 
     ctx.broadcastToAll('sd:updated', { operation: 'delete', sdId });

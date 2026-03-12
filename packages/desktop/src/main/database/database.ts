@@ -440,6 +440,8 @@ export class SqliteDatabase implements Database {
     foldersDeleted: number;
     tagAssociationsDeleted: number;
     unusedTagsDeleted: number;
+    projectsDeleted: number;
+    smartFoldersDeleted: number;
   }> {
     return this.storageDirRepo.cleanupOrphanedData();
   }

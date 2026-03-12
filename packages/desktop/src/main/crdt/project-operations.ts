@@ -443,6 +443,19 @@ export class ProjectsManager {
   }
 
   /**
+   * Remove a specific SD's projects doc from the in-memory cache.
+   * Called when an SD is deleted to prevent in-flight loads from writing back.
+   */
+  removeProjectsDoc(sdId: string): void {
+    const projectsDoc = this.projectsDocs.get(sdId);
+    if (projectsDoc) {
+      projectsDoc.destroy();
+      this.projectsDocs.delete(sdId);
+      console.log(`[ProjectsManager] Removed projects doc for SD: ${sdId}`);
+    }
+  }
+
+  /**
    * Destroy all projects docs and clean up resources
    */
   destroy(): void {

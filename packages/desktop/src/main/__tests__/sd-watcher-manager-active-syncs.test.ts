@@ -288,4 +288,63 @@ describe('SDWatcherManager Active Sync Tracking', () => {
       // If this behavior needs to change, we can update the implementation.
     });
   });
+
+  describe('removed SD guard', () => {
+    it('should ignore addActiveSyncs for removed SDs', async () => {
+      // Add syncs before cleanup
+      manager.addActiveSyncs('sd1', new Set(['note1']));
+      expect(manager.getActiveSyncs()).toHaveLength(1);
+
+      // Cleanup marks SD as removed
+      await manager.cleanupWatchers('sd1');
+
+      // Try to add syncs for the removed SD (simulates race condition)
+      manager.addActiveSyncs('sd1', new Set(['note2']));
+      expect(manager.getActiveSyncs()).toHaveLength(0);
+    });
+
+    it('should skip removed SDs in updateHighPriorityNotes', async () => {
+      manager.initPollingGroup();
+      await manager.cleanupWatchers('sd1');
+
+      // This should not throw or add items for the removed SD
+      manager.updateHighPriorityNotes(
+        [{ noteId: 'note1', sdId: 'sd1' }],
+        [{ noteId: 'note2', sdId: 'sd1' }]
+      );
+
+      const status = manager.getPollingGroupStatus();
+      expect(status?.totalEntries).toBe(0);
+    });
+
+    it('should skip removed SDs in updateHighPriorityTasks', async () => {
+      manager.initPollingGroup();
+      await manager.cleanupWatchers('sd1');
+
+      manager.updateHighPriorityTasks([{ taskId: 'task1', sdId: 'sd1' }]);
+
+      const status = manager.getPollingGroupStatus();
+      expect(status?.totalEntries).toBe(0);
+    });
+
+    it('should skip removed SDs in recordRecentEdit', async () => {
+      manager.initPollingGroup();
+      await manager.cleanupWatchers('sd1');
+
+      manager.recordRecentEdit('note1', 'sd1');
+
+      const status = manager.getPollingGroupStatus();
+      expect(status?.totalEntries).toBe(0);
+    });
+
+    it('should skip removed SDs in addToPollingGroup', async () => {
+      manager.initPollingGroup();
+      await manager.cleanupWatchers('sd1');
+
+      manager.addToPollingGroup('note', 'note1', 'sd1', new Map());
+
+      const status = manager.getPollingGroupStatus();
+      expect(status?.totalEntries).toBe(0);
+    });
+  });
 });

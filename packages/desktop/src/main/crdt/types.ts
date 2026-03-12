@@ -135,6 +135,18 @@ export interface CRDTManager {
   removeFolderTree(sdId: string): void;
 
   /**
+   * Remove an SD's projects doc from the in-memory cache.
+   * Called when an SD is deleted to prevent in-flight loads from writing back.
+   */
+  removeProjectsDoc(sdId: string): void;
+
+  /**
+   * Remove an SD's smart folder doc from the in-memory cache.
+   * Called when an SD is deleted to prevent in-flight loads from writing back.
+   */
+  removeSmartFolderDoc(sdId: string): void;
+
+  /**
    * Load a projects document for an SD
    * @param sdId Sync Directory ID
    * @returns Promise resolving to the ProjectsDoc instance

@@ -134,6 +134,103 @@ describe('PollingGroup', () => {
         pollingGroup.remove('non-existent', 'note', 'sd-1');
       }).not.toThrow();
     });
+
+    it('should remove all entries for a specific SD', () => {
+      pollingGroup.add({
+        itemId: 'note-1',
+        itemType: 'note',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'open-item',
+      });
+      pollingGroup.add({
+        itemId: 'note-2',
+        itemType: 'note',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'list-item',
+      });
+      pollingGroup.add({
+        itemId: 'task-1',
+        itemType: 'task',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'open-item',
+      });
+      pollingGroup.add({
+        itemId: 'note-3',
+        itemType: 'note',
+        sdId: 'sd-2',
+        expectedSequences: new Map(),
+        reason: 'open-item',
+      });
+
+      pollingGroup.removeBySd('sd-1');
+
+      const status = pollingGroup.getStatus();
+      expect(status.totalEntries).toBe(1);
+      expect(pollingGroup.getEntry('note-3', 'note', 'sd-2')).toBeDefined();
+      expect(pollingGroup.getEntry('note-1', 'note', 'sd-1')).toBeUndefined();
+      expect(pollingGroup.getEntry('note-2', 'note', 'sd-1')).toBeUndefined();
+      expect(pollingGroup.getEntry('task-1', 'task', 'sd-1')).toBeUndefined();
+    });
+
+    it('should clear openItems and itemsInLists when removing SD', () => {
+      // Set up open items and items-in-lists for the SD
+      pollingGroup.setOpenItems('sd-1', 'note', new Set(['note-1', 'note-2']));
+      pollingGroup.setItemsInLists('sd-1', 'note', new Set(['note-3']));
+      pollingGroup.setOpenItems('sd-2', 'note', new Set(['note-4']));
+
+      // Add entries that would be high priority due to open items
+      pollingGroup.add({
+        itemId: 'note-1',
+        itemType: 'note',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'full-repoll',
+      });
+
+      // Verify note-1 got promoted to high priority
+      expect(pollingGroup.getEntry('note-1', 'note', 'sd-1')?.priority).toBe('high');
+
+      pollingGroup.removeBySd('sd-1');
+
+      // After removal, adding a new entry for sd-1 should NOT get promoted
+      // (because openItems for sd-1 was cleared)
+      pollingGroup.add({
+        itemId: 'note-1',
+        itemType: 'note',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'full-repoll',
+      });
+      expect(pollingGroup.getEntry('note-1', 'note', 'sd-1')?.priority).toBe('normal');
+
+      // sd-2 should be unaffected
+      pollingGroup.add({
+        itemId: 'note-4',
+        itemType: 'note',
+        sdId: 'sd-2',
+        expectedSequences: new Map(),
+        reason: 'full-repoll',
+      });
+      expect(pollingGroup.getEntry('note-4', 'note', 'sd-2')?.priority).toBe('high');
+    });
+
+    it('should handle removeBySd for non-existent SD gracefully', () => {
+      pollingGroup.add({
+        itemId: 'note-1',
+        itemType: 'note',
+        sdId: 'sd-1',
+        expectedSequences: new Map(),
+        reason: 'open-item',
+      });
+
+      expect(() => pollingGroup.removeBySd('sd-nonexistent')).not.toThrow();
+
+      const status = pollingGroup.getStatus();
+      expect(status.totalEntries).toBe(1);
+    });
   });
 
   describe('priority ordering', () => {

@@ -910,6 +910,8 @@ export interface Database
     foldersDeleted: number;
     tagAssociationsDeleted: number;
     unusedTagsDeleted: number;
+    projectsDeleted: number;
+    smartFoldersDeleted: number;
   }>;
 
   /**

@@ -119,6 +119,20 @@ export class SmartFolderManager {
   }
 
   /**
+   * Remove a specific SD's smart folder doc from the in-memory cache.
+   * Called when an SD is deleted to prevent in-flight loads from writing back.
+   */
+  removeSmartFolderDoc(sdId: string): void {
+    const sfDoc = this.smartFolderDocs.get(sdId);
+    if (sfDoc) {
+      sfDoc.destroy();
+      this.smartFolderDocs.delete(sdId);
+      this.reloadQueues.delete(sdId);
+      console.log(`[SmartFolderManager] Removed smart folder doc for SD: ${sdId}`);
+    }
+  }
+
+  /**
    * Destroy all docs and clean up resources.
    */
   destroy(): void {

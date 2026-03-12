@@ -11629,6 +11629,28 @@ ${err2.toString()}`);
       this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => k !== key);
     }
     /**
+     * Remove all entries belonging to a specific SD.
+     * Called when an SD is deleted to stop polling its items.
+     */
+    removeBySd(sdId) {
+      const prefix = `${sdId}:`;
+      for (const key of this.entries.keys()) {
+        if (key.startsWith(prefix)) {
+          this.entries.delete(key);
+        }
+      }
+      this.highPriorityQueue = this.highPriorityQueue.filter((k) => !k.startsWith(prefix));
+      this.normalPriorityQueue = this.normalPriorityQueue.filter((k) => !k.startsWith(prefix));
+      this.openItems.delete(sdId);
+      this.itemsInLists.delete(sdId);
+      for (const windowMap of this.openItemsPerWindow.values()) {
+        windowMap.delete(sdId);
+      }
+      for (const windowMap of this.itemsInListsPerWindow.values()) {
+        windowMap.delete(sdId);
+      }
+    }
+    /**
      * Get an entry by itemId, itemType, and sdId
      */
     getEntry(itemId, itemType, sdId) {
