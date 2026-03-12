@@ -2552,6 +2552,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         createWindowFn({
           noteId: noteId!,
           ...(headingId && { headingId }),
+          minimal: true,
         });
       }
 

@@ -171,6 +171,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   // Auto-select saved note on first load (not in project/minimal window mode)
   useEffect(() => {
     if (IS_PROJECT_WINDOW || projectWindowMode || IS_MINIMAL_WINDOW) return;
+    if (initialNoteId) return; // Don't overwrite note opened via CLI/URL parameter
 
     let cancelled = false;
     const loadSavedNote = async (): Promise<void> => {
@@ -196,7 +197,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     return () => {
       cancelled = true;
     };
-  }, [projectWindowMode]);
+  }, [projectWindowMode, initialNoteId]);
 
   // Refs to track current values for event handlers (avoids stale closure issues)
   const selectedNoteIdRef = useRef(selectedNoteId);

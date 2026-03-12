@@ -279,15 +279,24 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
     win.setMenu(null);
   }
 
-  // Show the window
+  // Show the window after renderer acknowledges configuration
   const isHeadless = process.env['E2E_HEADLESS'] === '1';
   if (!isHeadless) {
     if (options?.isMaximized) win.maximize();
     if (options?.isFullScreen) win.setFullScreen(true);
-    // Brief delay so React processes window:configure before window shows
-    setTimeout(() => {
+    // Wait for renderer to process window:configure before showing
+    const showWindow = (): void => {
       if (!win.isDestroyed()) win.show();
-    }, 50);
+    };
+    const fallbackTimer = setTimeout(showWindow, 500);
+    const ackHandler = (event: Electron.IpcMainEvent): void => {
+      if (event.sender === win.webContents) {
+        clearTimeout(fallbackTimer);
+        ipcMain.removeListener('window:configure-ack', ackHandler);
+        showWindow();
+      }
+    };
+    ipcMain.on('window:configure-ack', ackHandler);
   }
 
   return win;

@@ -113,6 +113,8 @@ export const windowApi = {
   onWindowConfigure: (callback: (config: WindowConfig) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, config: WindowConfig): void => {
       callback(config);
+      // Acknowledge that the renderer has processed the configuration
+      ipcRenderer.send('window:configure-ack');
     };
     ipcRenderer.on('window:configure', listener);
     return () => {

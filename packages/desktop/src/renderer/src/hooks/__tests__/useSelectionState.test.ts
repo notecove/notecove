@@ -27,6 +27,7 @@ const mockTaskOnDeleted = jest.fn().mockImplementation((cb) => {
 
 const mockTaskGet = jest.fn();
 const mockNoteGetMetadata = jest.fn();
+const mockNoteGetInfo = jest.fn();
 const mockNoteOnDeleted = jest.fn().mockReturnValue(() => {});
 const mockNoteOnPermanentDeleted = jest.fn().mockReturnValue(() => {});
 const mockSdList = jest.fn().mockResolvedValue([]);
@@ -46,6 +47,7 @@ Object.defineProperty(window, 'electronAPI', {
     },
     note: {
       getMetadata: mockNoteGetMetadata,
+      getInfo: mockNoteGetInfo,
       onDeleted: mockNoteOnDeleted,
       onPermanentDeleted: mockNoteOnPermanentDeleted,
     },
@@ -327,5 +329,53 @@ describe('useSelectionState — pool window initialNoteId reactivity', () => {
     rerender({ ...defaultConfig, initialFolderId: 'folder-789' });
 
     expect(result.current.selectedFolderId).toBe('folder-789');
+  });
+});
+
+describe('useSelectionState — initialNoteId not overwritten by saved note', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    onSdUpdatedCallback = null;
+    onTaskDeletedCallback = null;
+    mockSdOnUpdated.mockImplementation((cb) => {
+      onSdUpdatedCallback = cb;
+      return () => {
+        onSdUpdatedCallback = null;
+      };
+    });
+    mockTaskOnDeleted.mockImplementation((cb) => {
+      onTaskDeletedCallback = cb;
+      return () => {
+        onTaskDeletedCallback = null;
+      };
+    });
+    mockNoteOnDeleted.mockReturnValue(() => {});
+    mockNoteOnPermanentDeleted.mockReturnValue(() => {});
+    mockSdList.mockResolvedValue([]);
+    mockNoteGetMetadata.mockRejectedValue(new Error('not found'));
+  });
+
+  it('does not overwrite initialNoteId with saved note from appState', async () => {
+    // Simulate a saved note in appState that differs from the requested note
+    mockAppStateGet.mockResolvedValue('saved-note-999');
+    mockNoteGetInfo.mockResolvedValue({ id: 'saved-note-999', title: 'Saved Note' });
+
+    const { result } = renderHook(() =>
+      useSelectionState({
+        ...defaultConfig,
+        initialNoteId: 'requested-note-123',
+      })
+    );
+
+    // initialNoteId should be applied immediately
+    expect(result.current.selectedNoteId).toBe('requested-note-123');
+
+    // Wait for async saved-note effect to complete
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    // Should still be the requested note, not the saved one
+    expect(result.current.selectedNoteId).toBe('requested-note-123');
   });
 });
