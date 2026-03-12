@@ -88,12 +88,7 @@ export {
   type LoadFolderTreeResult,
   type FolderSyncStateDb,
 } from './folder-storage-manager.js';
-export {
-  ProjectStorage,
-  type ProjectLogPaths,
-  type LoadProjectResult,
-  type ProjectSyncStateDb,
-} from './project-storage.js';
+
 export {
   ProjectsStorage,
   type ProjectsPaths,
