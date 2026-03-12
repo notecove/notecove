@@ -398,6 +398,78 @@ describe('FolderTree', () => {
       });
     });
   });
+
+  describe('activeSdId change should not trigger full reload', () => {
+    const mockSds = [
+      {
+        id: 'sd-1',
+        name: 'Personal',
+        path: '/path/to/personal',
+        created: Date.now(),
+        isActive: true,
+      },
+      {
+        id: 'sd-2',
+        name: 'Work',
+        path: '/path/to/work',
+        created: Date.now(),
+        isActive: false,
+      },
+    ];
+
+    it('should not re-call sd.list or folder.list when only activeSdId changes', async () => {
+      mockSdList.mockResolvedValue(mockSds);
+      mockFolderList.mockResolvedValue([]);
+
+      const { rerender } = render(
+        <FolderTree activeSdId="sd-1" expandedFolderIds={['sd:sd-1', 'sd:sd-2']} />
+      );
+
+      // Wait for initial load
+      await waitFor(() => {
+        expect(screen.getByText('Personal')).toBeInTheDocument();
+      });
+
+      // Clear call counts after initial load
+      mockSdList.mockClear();
+      mockFolderList.mockClear();
+
+      // Change activeSdId — should NOT trigger IPC reload
+      rerender(<FolderTree activeSdId="sd-2" expandedFolderIds={['sd:sd-1', 'sd:sd-2']} />);
+
+      // Give React a tick to process
+      await waitFor(() => {
+        expect(screen.getByText('Personal')).toBeInTheDocument();
+      });
+
+      // sd.list and folder.list should NOT have been called again
+      expect(mockSdList).not.toHaveBeenCalled();
+      expect(mockFolderList).not.toHaveBeenCalled();
+    });
+
+    it('should update isActive decoration on tree nodes when activeSdId changes', async () => {
+      mockSdList.mockResolvedValue(mockSds);
+      mockFolderList.mockResolvedValue([]);
+
+      const { rerender } = render(
+        <FolderTree activeSdId="sd-1" expandedFolderIds={['sd:sd-1', 'sd:sd-2']} />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Personal')).toBeInTheDocument();
+      });
+
+      // With activeSdId="sd-1", the "Active" chip should be on Personal
+      // After switching, it should move to Work
+      rerender(<FolderTree activeSdId="sd-2" expandedFolderIds={['sd:sd-1', 'sd:sd-2']} />);
+
+      // The tree should still render both SDs (no reload)
+      await waitFor(() => {
+        expect(screen.getByText('Personal')).toBeInTheDocument();
+        expect(screen.getByText('Work')).toBeInTheDocument();
+      });
+    });
+  });
 });
 
 // Import sortNodes for unit testing

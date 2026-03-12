@@ -144,10 +144,16 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
   useEffect(() => {
     const unsubscribe = window.electronAPI.sd.onUpdated((data) => {
       console.log('[FolderPanel] Received sd:updated event:', data);
-      setRefreshTrigger((prev) => prev + 1);
-      if (data.operation === 'setActive' && onActiveSdChange) {
-        onActiveSdChange(data.sdId);
+      if (data.operation === 'setActive') {
+        // setActive only changes which SD is active — no folder structure change.
+        // The activeSdId prop update (via onActiveSdChange) + useMemo handles the visual.
+        // No need to reload folder data.
+        if (onActiveSdChange) {
+          onActiveSdChange(data.sdId);
+        }
+        return;
       }
+      setRefreshTrigger((prev) => prev + 1);
     });
     return () => {
       unsubscribe();

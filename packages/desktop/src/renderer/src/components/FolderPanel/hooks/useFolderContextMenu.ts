@@ -38,7 +38,6 @@ interface UseFolderContextMenuOptions {
   folders: FolderData[];
   activeSdId: string | undefined;
   sds: StorageDirectory[];
-  onRefresh: (() => void) | undefined;
   onTrashContextMenu: (event: MouseEvent<HTMLElement>, sdId: string) => void | Promise<void>;
 }
 
@@ -87,7 +86,6 @@ export function useFolderContextMenu({
   folders,
   activeSdId,
   sds,
-  onRefresh,
   onTrashContextMenu,
 }: UseFolderContextMenuOptions): UseFolderContextMenuReturn {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -153,14 +151,14 @@ export function useFolderContextMenu({
         renameDialog.newName
       );
       setRenameDialog(initialRenameDialog);
-      onRefresh?.();
+      // No explicit refresh needed — folder:updated broadcast triggers FolderPanel's listener
     } catch (err) {
       setRenameDialog((prev) => ({
         ...prev,
         error: err instanceof Error ? err.message : 'Failed to rename folder',
       }));
     }
-  }, [folders, renameDialog.folderId, renameDialog.newName, onRefresh]);
+  }, [folders, renameDialog.folderId, renameDialog.newName]);
 
   const handleRenameCancel = useCallback((): void => {
     setRenameDialog(initialRenameDialog);
@@ -204,13 +202,13 @@ export function useFolderContextMenu({
       try {
         await window.electronAPI.folder.delete(deleteDialog.sdId, deleteDialog.folderId, mode);
         setDeleteDialog(initialDeleteDialog);
-        onRefresh?.();
+        // No explicit refresh needed — folder:updated broadcast triggers FolderPanel's listener
       } catch (err) {
         console.error('Failed to delete folder:', err);
         setDeleteDialog(initialDeleteDialog);
       }
     },
-    [deleteDialog.sdId, deleteDialog.folderId, onRefresh]
+    [deleteDialog.sdId, deleteDialog.folderId]
   );
 
   const handleDeleteCancel = useCallback((): void => {
@@ -228,12 +226,12 @@ export function useFolderContextMenu({
 
       await window.electronAPI.folder.move(folder.sdId, contextMenu.folderId, null);
       setContextMenu(null);
-      onRefresh?.();
+      // No explicit refresh needed — folder:updated broadcast triggers FolderPanel's listener
     } catch (err) {
       console.error('Failed to move folder:', err);
       setContextMenu(null);
     }
-  }, [contextMenu, folders, onRefresh]);
+  }, [contextMenu, folders]);
 
   return {
     // Context menu

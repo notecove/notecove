@@ -212,7 +212,7 @@ export function useFolderDragDrop({
             }
             const reorderedSds = sortSDsByOrder(sds, newOrder);
             setSds(reorderedSds);
-            const nodes = buildMultiSDTreeNodes(reorderedSds, foldersBySd, activeSdId);
+            const nodes = buildMultiSDTreeNodes(reorderedSds, foldersBySd);
             setTreeData(nodes);
           } catch (err) {
             console.error('Failed to reorder SDs:', err);
@@ -321,7 +321,7 @@ export function useFolderDragDrop({
         console.error('Failed to move/reorder folder:', err);
         // Revert to original tree data on error
         if (isMultiSDMode) {
-          const nodes = buildMultiSDTreeNodes(sds, foldersBySd, activeSdId);
+          const nodes = buildMultiSDTreeNodes(sds, foldersBySd);
           setTreeData(nodes);
         } else {
           setTreeData(buildTreeNodes(folders));

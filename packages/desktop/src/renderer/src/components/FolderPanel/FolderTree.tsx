@@ -5,7 +5,7 @@
  * Phase 2.4.4: Drag-and-drop reordering using battle-tested react-dnd library.
  */
 
-import { type FC, useEffect, useState, useRef } from 'react';
+import { type FC, useEffect, useMemo, useState, useRef } from 'react';
 import { Box, Typography, IconButton, Tooltip } from '@mui/material';
 import {
   EmptyTrashDialog,
@@ -60,7 +60,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
   const [folders, setFolders] = useState<FolderData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [treeData, setTreeData] = useState<NodeModel[]>([]);
+  const [rawTreeData, setRawTreeData] = useState<NodeModel[]>([]);
   const [allFolderIds, setAllFolderIds] = useState<string[]>([]); // For initial expansion
   const [remountCounter, setRemountCounter] = useState(0); // Force remount for expand/collapse all
   const isCollapsedAllRef = useRef(false); // Track if user clicked collapse all (ref for immediate access)
@@ -68,11 +68,27 @@ export const FolderTree: FC<FolderTreeProps> = ({
   const previousExpandedLength = useRef(0); // Track previous length to detect initial expansion
   const scrollContainerRef = useRef<HTMLDivElement>(null); // Ref to scroll container
   const savedScrollPosition = useRef<number>(0); // Save scroll position before remount
+  const hasLoadedRef = useRef(false); // Track if initial load is done (skip loading spinner on refresh)
 
   // Multi-SD mode state
   const [sds, setSds] = useState<StorageDirectory[]>([]);
   const [foldersBySd, setFoldersBySd] = useState<Map<string, FolderData[]>>(new Map());
   const isMultiSDMode = sdId === undefined;
+
+  // Derive treeData from rawTreeData + activeSdId (decoration only, no IPC reload)
+  const treeData = useMemo(() => {
+    if (!isMultiSDMode || rawTreeData.length === 0) return rawTreeData;
+    return rawTreeData.map((node) => {
+      const data = node.data as { isSD?: boolean; sdId?: string } | undefined;
+      if (data?.isSD && data.sdId) {
+        return {
+          ...node,
+          data: { ...data, isActive: data.sdId === activeSdId },
+        };
+      }
+      return node;
+    });
+  }, [rawTreeData, activeSdId, isMultiSDMode]);
 
   // Note count badges state
   const [noteCounts, setNoteCounts] = useState<Map<string, number>>(new Map());
@@ -87,7 +103,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
     isMultiSDMode,
     sdId,
     activeSdId,
-    setTreeData,
+    setTreeData: setRawTreeData,
     setSds,
     onRefresh,
     scrollContainerRef,
@@ -166,7 +182,6 @@ export const FolderTree: FC<FolderTreeProps> = ({
     folders,
     activeSdId,
     sds,
-    onRefresh,
     onTrashContextMenu: handleTrashContextMenu,
   });
 
@@ -187,7 +202,11 @@ export const FolderTree: FC<FolderTreeProps> = ({
   useEffect(() => {
     const loadData = async (): Promise<void> => {
       try {
-        setLoading(true);
+        // Only show loading spinner on initial load — refreshes update data in-place
+        // to preserve scroll position
+        if (!hasLoadedRef.current) {
+          setLoading(true);
+        }
         setError(null);
 
         if (isMultiSDMode) {
@@ -218,9 +237,9 @@ export const FolderTree: FC<FolderTreeProps> = ({
           const allFolders = Array.from(folderMap.values()).flat();
           setFolders(allFolders);
 
-          // Build tree with SD sections
-          const nodes = buildMultiSDTreeNodes(sortedSdList, folderMap, activeSdId);
-          setTreeData(nodes);
+          // Build tree with SD sections (without activeSdId decoration — useMemo handles that)
+          const nodes = buildMultiSDTreeNodes(sortedSdList, folderMap);
+          setRawTreeData(nodes);
 
           // Set all folder IDs + SD IDs for expand all functionality
           const allFolderIds = allFolders.map((f) => f.id);
@@ -244,7 +263,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
           // Single SD mode: original behavior
           const folderList = await window.electronAPI.folder.list(sdId);
           setFolders(folderList);
-          setTreeData(buildTreeNodes(folderList));
+          setRawTreeData(buildTreeNodes(folderList));
 
           // Set all folder IDs for initial expansion (start fully expanded)
           const folderIds = folderList.map((f) => f.id);
@@ -261,11 +280,15 @@ export const FolderTree: FC<FolderTreeProps> = ({
         setError(err instanceof Error ? err.message : 'Failed to load folders');
       } finally {
         setLoading(false);
+        hasLoadedRef.current = true;
       }
     };
 
     void loadData();
-  }, [sdId, refreshTrigger, isMultiSDMode, activeSdId, expandedFolderIds.length, onExpandedChange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- expandedFolderIds.length and onExpandedChange
+    // are intentionally excluded: they're only used for initial expansion (when length === 0),
+    // and including them causes full IPC reloads on every folder expand/collapse, resetting scroll.
+  }, [sdId, refreshTrigger, isMultiSDMode]);
 
   // Auto-refresh note counts when notes change
   useEffect(() => {

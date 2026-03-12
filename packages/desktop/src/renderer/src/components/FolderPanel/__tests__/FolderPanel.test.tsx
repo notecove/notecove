@@ -6,9 +6,13 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { FolderPanel } from '../FolderPanel';
 
-// Mock FolderTree component
+// Mock FolderTree component - capture props for assertion
+const mockFolderTreeProps = jest.fn();
 jest.mock('../FolderTree', () => ({
-  FolderTree: () => <div data-testid="folder-tree">FolderTree Mock</div>,
+  FolderTree: (props: Record<string, unknown>) => {
+    mockFolderTreeProps(props);
+    return <div data-testid="folder-tree">FolderTree Mock</div>;
+  },
 }));
 
 // Mock ProjectsSection to avoid its internal dependencies (useProjects, appState)
@@ -88,6 +92,7 @@ const defaultProps = {
 describe('FolderPanel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockFolderTreeProps.mockClear();
     defaultProps.onFolderSelect.mockClear();
     // Make onUpdated return an unsubscribe function
     mockFolderOnUpdated.mockReturnValue(() => {
@@ -198,6 +203,85 @@ describe('FolderPanel', () => {
     await waitFor(() => {
       const input = screen.getByLabelText('Folder Name');
       expect(input).toHaveFocus();
+    });
+  });
+
+  describe('sd:updated echo suppression', () => {
+    it('should not increment refreshTrigger when sd:updated setActive echo fires', async () => {
+      let sdUpdatedCallback: (data: { sdId: string; operation: string }) => void = () => {};
+      mockSdOnUpdated.mockImplementation(
+        (cb: (data: { sdId: string; operation: string }) => void) => {
+          sdUpdatedCallback = cb;
+          return () => {};
+        }
+      );
+      mockSdSetActive.mockResolvedValue(undefined);
+      mockAppStateGet.mockResolvedValue(null);
+      mockAppStateSet.mockResolvedValue(undefined);
+
+      const onActiveSdChange = jest.fn();
+      render(
+        <FolderPanel {...defaultProps} activeSdId="sd-1" onActiveSdChange={onActiveSdChange} />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('folder-tree')).toBeInTheDocument();
+      });
+
+      // Simulate the echo: sd:updated comes back from own setActive
+      sdUpdatedCallback({ sdId: 'sd-2', operation: 'setActive' });
+
+      // Wait for React to process the state update
+      await waitFor(() => {
+        // The sd.onUpdated listener currently ALWAYS increments refreshTrigger.
+        // After the fix, setActive operations should not increment refreshTrigger.
+        const allCalls = mockFolderTreeProps.mock.calls;
+        const lastProps = allCalls[allCalls.length - 1]?.[0] as Record<string, unknown> | undefined;
+        expect(lastProps?.['refreshTrigger']).toBe(0);
+      });
+    });
+  });
+
+  describe('folder:updated double refresh prevention', () => {
+    it('should not pass onRefresh to FolderTree that causes double refreshTrigger on delete', async () => {
+      let folderUpdatedCallback: (data: {
+        sdId: string;
+        operation: string;
+        folderId: string;
+      }) => void = () => {};
+      mockFolderOnUpdated.mockImplementation(
+        (cb: (data: { sdId: string; operation: string; folderId: string }) => void) => {
+          folderUpdatedCallback = cb;
+          return () => {};
+        }
+      );
+      mockAppStateGet.mockResolvedValue(null);
+
+      render(<FolderPanel {...defaultProps} activeSdId="sd-1" />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('folder-tree')).toBeInTheDocument();
+      });
+
+      // Record refreshTrigger before
+      const propsBefore = mockFolderTreeProps.mock.calls;
+      const lastPropsBefore = propsBefore[propsBefore.length - 1]?.[0] as
+        | Record<string, unknown>
+        | undefined;
+      const refreshBefore = (lastPropsBefore?.['refreshTrigger'] as number) ?? 0;
+
+      // Simulate folder:updated broadcast (as if a folder was deleted)
+      folderUpdatedCallback({ sdId: 'sd-1', operation: 'delete', folderId: 'folder-1' });
+
+      await waitFor(() => {
+        const allCalls = mockFolderTreeProps.mock.calls;
+        const lastPropsAfter = allCalls[allCalls.length - 1]?.[0] as
+          | Record<string, unknown>
+          | undefined;
+        const refreshAfter = (lastPropsAfter?.['refreshTrigger'] as number) ?? 0;
+        // Should increment exactly once (from the broadcast), not twice
+        expect(refreshAfter).toBe(refreshBefore + 1);
+      });
     });
   });
 });
