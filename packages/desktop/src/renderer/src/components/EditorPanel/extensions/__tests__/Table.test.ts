@@ -385,14 +385,14 @@ describe('Table Size Limit Helpers', () => {
     expect(canDeleteColumn(editor)).toBe(true);
   });
 
-  it('canDeleteRow should return false at min rows (2)', () => {
+  it('canDeleteRow should return true at min rows (will delete table)', () => {
     editor.commands.insertTable({ rows: 2, cols: 3, withHeaderRow: false });
-    expect(canDeleteRow(editor)).toBe(false);
+    expect(canDeleteRow(editor)).toBe(true);
   });
 
-  it('canDeleteColumn should return false at min columns (2)', () => {
+  it('canDeleteColumn should return true at min columns (will delete table)', () => {
     editor.commands.insertTable({ rows: 3, cols: 2, withHeaderRow: false });
-    expect(canDeleteColumn(editor)).toBe(false);
+    expect(canDeleteColumn(editor)).toBe(true);
   });
 
   it('getTableDimensionsFromEditor should return correct dimensions', () => {

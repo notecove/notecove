@@ -34,7 +34,7 @@ describe('Table Edge Cases - Size Limits', () => {
     editor.destroy();
   });
 
-  it('should create minimum size table (2x2)', () => {
+  it('should create minimum size table (1x1)', () => {
     editor.commands.insertTable({
       rows: TABLE_CONSTRAINTS.MIN_ROWS,
       cols: TABLE_CONSTRAINTS.MIN_COLS,
@@ -42,8 +42,8 @@ describe('Table Edge Cases - Size Limits', () => {
     });
 
     const html = editor.getHTML();
-    expect((html.match(/<tr>/g) ?? []).length).toBe(2);
-    expect((html.match(/<td/g) ?? []).length).toBe(4);
+    expect((html.match(/<tr>/g) ?? []).length).toBe(1);
+    expect((html.match(/<td/g) ?? []).length).toBe(1);
   });
 
   it('should handle maximum columns (20)', () => {
@@ -348,22 +348,26 @@ describe('Table Edge Cases - Minimum Table Operations', () => {
     editor.destroy();
   });
 
-  it('should not allow deleting row when at minimum', () => {
+  it('should reduce 2x2 table to 1 row when deleting row', () => {
     editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false });
     editor.commands.focus('start');
 
-    // Try to delete row - should be prevented at minimum
-    // The built-in command may succeed, but our UI disables the button
-    const initialRows = (editor.getHTML().match(/<tr>/g) ?? []).length;
-    expect(initialRows).toBe(2);
+    editor.commands.keyboardShortcut('Mod-Backspace');
+
+    // Table should remain with 1 row
+    expect(editor.getHTML()).toMatch(/<table/);
+    expect((editor.getHTML().match(/<tr>/g) ?? []).length).toBe(1);
   });
 
-  it('should not allow deleting column when at minimum', () => {
+  it('should delete entire table when deleting last row', () => {
     editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false });
     editor.commands.focus('start');
 
-    // Try to delete column - should be prevented at minimum
-    const initialCols = (editor.getHTML().match(/<td/g) ?? []).length / 2;
-    expect(initialCols).toBe(2);
+    // Delete first row
+    editor.commands.keyboardShortcut('Mod-Backspace');
+    // Delete last row → table gone
+    editor.commands.keyboardShortcut('Mod-Backspace');
+
+    expect(editor.getHTML()).not.toMatch(/<table/);
   });
 });

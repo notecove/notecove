@@ -13,6 +13,7 @@
 
 import { Extension } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
+import { CellSelection } from '@tiptap/pm/tables';
 
 // Extend TipTap's Commands interface
 declare module '@tiptap/core' {
@@ -132,7 +133,55 @@ export const CutLine = Extension.create({
 
   addKeyboardShortcuts() {
     return {
-      'Mod-x': () => this.editor.commands.cutLine(),
+      'Mod-x': () => {
+        const { state } = this.editor;
+        const { selection } = state;
+
+        // Handle CellSelection (user selected cells in a table) — delete the whole table
+        if (selection instanceof CellSelection) {
+          const { $anchorCell } = selection;
+          for (let d = $anchorCell.depth; d > 0; d--) {
+            const node = $anchorCell.node(d);
+            if (node.type.name === 'table') {
+              void navigator.clipboard.writeText(node.textContent + '\n');
+              const tr = state.tr;
+              tr.delete($anchorCell.before(d), $anchorCell.after(d));
+              const newPos = Math.min(tr.doc.content.size - 1, $anchorCell.before(d));
+              if (newPos > 0) {
+                tr.setSelection(TextSelection.near(tr.doc.resolve(newPos)));
+              }
+              this.editor.view.dispatch(tr);
+              return true;
+            }
+          }
+        }
+
+        // Handle TextSelection spanning an entire table
+        if (!selection.empty) {
+          const { $from, $to } = selection;
+          for (let d = $from.depth; d > 0; d--) {
+            const node = $from.node(d);
+            if (node.type.name === 'table') {
+              const tableStart = $from.start(d);
+              const tableEnd = $from.end(d);
+              // Check if selection covers the entire table content
+              if ($from.pos <= tableStart && $to.pos >= tableEnd) {
+                void navigator.clipboard.writeText(node.textContent + '\n');
+                const tr = state.tr;
+                tr.delete($from.before(d), $from.after(d));
+                const newPos = Math.min(tr.doc.content.size - 1, $from.before(d));
+                if (newPos > 0) {
+                  tr.setSelection(TextSelection.near(tr.doc.resolve(newPos)));
+                }
+                this.editor.view.dispatch(tr);
+                return true;
+              }
+            }
+          }
+        }
+
+        return this.editor.commands.cutLine();
+      },
     };
   },
 });

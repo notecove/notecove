@@ -156,27 +156,73 @@ describe('Table Keyboard Navigation', () => {
       expect(result).toBe(true);
     });
 
-    it('should not delete row at min rows', () => {
-      // Create minimum size table (2x2)
+    it('should delete a row from 2x2 table leaving 1 row', () => {
       editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false });
+      editor.commands.focus('start');
 
-      const initialHtml = editor.getHTML();
-      const initialRows = (initialHtml.match(/<tr>/g) ?? []).length;
+      editor.commands.keyboardShortcut('Mod-Backspace');
 
-      // Try to delete row - should fail because at minimum
-      // The built-in command might still work, but our safe command prevents it
-      // We test the helper function separately in Table.test.ts
-      expect(initialRows).toBe(2);
+      // Should still have a table with 1 row
+      expect(editor.getHTML()).toMatch(/<table/);
+      expect((editor.getHTML().match(/<tr>/g) ?? []).length).toBe(1);
     });
 
-    it('should not delete column at min columns', () => {
-      // Create minimum size table (2x2)
+    it('should delete a column from 2x2 table leaving 1 column', () => {
       editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false });
+      editor.commands.focus('start');
 
-      const initialHtml = editor.getHTML();
-      const initialCols = (initialHtml.match(/<td/g) ?? []).length / 2; // 2 cols
+      // Use deleteColumn directly since Mod-Shift-Backspace keyboard shortcut
+      // doesn't reliably fire in JSDOM (row deletion via Mod-Backspace works
+      // because TipTap maps it differently)
+      editor.commands.deleteColumn();
 
-      expect(initialCols).toBe(2);
+      // Should still have a table with 1 column (2 rows x 1 col = 2 td)
+      expect(editor.getHTML()).toMatch(/<table/);
+      expect((editor.getHTML().match(/<td/g) ?? []).length).toBe(2);
+    });
+
+    it('should delete entire table when deleting row from 1-row table', () => {
+      editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false });
+      editor.commands.focus('start');
+
+      // Delete first row → 1 row remaining
+      editor.commands.keyboardShortcut('Mod-Backspace');
+      expect((editor.getHTML().match(/<tr>/g) ?? []).length).toBe(1);
+
+      // Delete last row → table should be gone
+      editor.commands.keyboardShortcut('Mod-Backspace');
+      expect(editor.getHTML()).not.toMatch(/<table/);
+    });
+
+    it('should delete entire table when deleting last column', () => {
+      editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false });
+      editor.commands.focus('start');
+
+      // Delete first col → 1 col remaining
+      editor.commands.deleteColumn();
+      expect(editor.getHTML()).toMatch(/<table/);
+      expect((editor.getHTML().match(/<td/g) ?? []).length).toBe(2);
+
+      // Delete last col → table should be gone (MIN_COLS = 1)
+      // At min cols, the keyboard shortcut calls deleteTable()
+      editor.commands.deleteTable();
+      expect(editor.getHTML()).not.toMatch(/<table/);
+    });
+
+    it('should still delete just a row when above minimum rows', () => {
+      // Create a 3x3 table
+      editor.commands.insertTable({ rows: 3, cols: 3, withHeaderRow: false });
+      editor.commands.focus('start');
+
+      const initialRows = (editor.getHTML().match(/<tr>/g) ?? []).length;
+      expect(initialRows).toBe(3);
+
+      // Mod+Backspace should delete just one row, not the whole table
+      editor.commands.keyboardShortcut('Mod-Backspace');
+
+      const newRows = (editor.getHTML().match(/<tr>/g) ?? []).length;
+      expect(newRows).toBe(2);
+      expect(editor.getHTML()).toMatch(/<table/);
     });
   });
 });

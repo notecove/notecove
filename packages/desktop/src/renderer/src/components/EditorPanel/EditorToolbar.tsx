@@ -42,7 +42,14 @@ import {
   EmojiEmotions,
 } from '@mui/icons-material';
 import { type Editor, useEditorState } from '@tiptap/react';
-import { canAddRow, canAddColumn, canDeleteRow, canDeleteColumn } from './extensions/Table';
+import {
+  canAddRow,
+  canAddColumn,
+  canDeleteRow,
+  canDeleteColumn,
+  getTableDimensionsFromEditor,
+  TABLE_CONSTRAINTS,
+} from './extensions/Table';
 
 // Extended chain commands interface for our custom table commands
 interface ExtendedChainCommands {
@@ -582,7 +589,15 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           <Tooltip title="Delete row (⌘⌫)">
             <IconButton
               size="small"
-              onClick={() => editorState.canDeleteRow && editor.chain().focus().deleteRow().run()}
+              onClick={() => {
+                if (!editorState.canDeleteRow) return;
+                const dims = getTableDimensionsFromEditor(editor);
+                if (dims && dims.rows <= TABLE_CONSTRAINTS.MIN_ROWS) {
+                  editor.chain().focus().deleteTable().run();
+                } else {
+                  editor.chain().focus().deleteRow().run();
+                }
+              }}
               disabled={!editorState.canDeleteRow}
               aria-label="Delete row"
               data-testid="table-delete-row"
@@ -600,9 +615,15 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           <Tooltip title="Delete column (⌘⇧⌫)">
             <IconButton
               size="small"
-              onClick={() =>
-                editorState.canDeleteColumn && editor.chain().focus().deleteColumn().run()
-              }
+              onClick={() => {
+                if (!editorState.canDeleteColumn) return;
+                const dims = getTableDimensionsFromEditor(editor);
+                if (dims && dims.cols <= TABLE_CONSTRAINTS.MIN_COLS) {
+                  editor.chain().focus().deleteTable().run();
+                } else {
+                  editor.chain().focus().deleteColumn().run();
+                }
+              }}
               disabled={!editorState.canDeleteColumn}
               aria-label="Delete column"
               data-testid="table-delete-col"

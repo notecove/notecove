@@ -11,7 +11,7 @@
  * - Cell selection
  *
  * Constraints:
- * - Min size: 2×2
+ * - Min size: 1×1 (deleting the last row/col deletes the table)
  * - Max columns: 20
  * - Max rows: 1000
  *
@@ -47,8 +47,8 @@ function debugLog(message: string, ...args: unknown[]): void {
  * Table size constraints
  */
 export const TABLE_CONSTRAINTS = {
-  MIN_ROWS: 2,
-  MIN_COLS: 2,
+  MIN_ROWS: 1,
+  MIN_COLS: 1,
   MAX_ROWS: 1000,
   MAX_COLS: 20,
   DEFAULT_ROWS: 3,
@@ -193,8 +193,8 @@ export const NotecoveTable = Table.configure({
         if (this.editor.isActive('table')) {
           const dims = getTableDimensionsFromEditor(this.editor);
           if (dims && dims.rows <= TABLE_CONSTRAINTS.MIN_ROWS) {
-            debugLog(`Cannot delete row: already at min (${TABLE_CONSTRAINTS.MIN_ROWS})`);
-            return false;
+            debugLog('At min rows, deleting entire table (Mod+Backspace)');
+            return this.editor.commands.deleteTable();
           }
           debugLog('Deleting row (Mod+Backspace)');
           return this.editor.commands.deleteRow();
@@ -205,8 +205,8 @@ export const NotecoveTable = Table.configure({
         if (this.editor.isActive('table')) {
           const dims = getTableDimensionsFromEditor(this.editor);
           if (dims && dims.cols <= TABLE_CONSTRAINTS.MIN_COLS) {
-            debugLog(`Cannot delete column: already at min (${TABLE_CONSTRAINTS.MIN_COLS})`);
-            return false;
+            debugLog('At min cols, deleting entire table (Mod+Shift+Backspace)');
+            return this.editor.commands.deleteTable();
           }
           debugLog('Deleting column (Mod+Shift+Backspace)');
           return this.editor.commands.deleteColumn();
@@ -400,21 +400,21 @@ export function canAddColumn(editor: Parameters<typeof getTableDimensionsFromEdi
 }
 
 /**
- * Check if we can delete a row (haven't reached min rows)
+ * Check if we can delete a row.
+ * Always true when in a table — at minimum size, the entire table will be deleted.
  */
 export function canDeleteRow(editor: Parameters<typeof getTableDimensionsFromEditor>[0]): boolean {
-  const dims = getTableDimensionsFromEditor(editor);
-  return !dims || dims.rows > TABLE_CONSTRAINTS.MIN_ROWS;
+  return getTableDimensionsFromEditor(editor) !== null;
 }
 
 /**
- * Check if we can delete a column (haven't reached min columns)
+ * Check if we can delete a column.
+ * Always true when in a table — at minimum size, the entire table will be deleted.
  */
 export function canDeleteColumn(
   editor: Parameters<typeof getTableDimensionsFromEditor>[0]
 ): boolean {
-  const dims = getTableDimensionsFromEditor(editor);
-  return !dims || dims.cols > TABLE_CONSTRAINTS.MIN_COLS;
+  return getTableDimensionsFromEditor(editor) !== null;
 }
 
 // =============================================================================

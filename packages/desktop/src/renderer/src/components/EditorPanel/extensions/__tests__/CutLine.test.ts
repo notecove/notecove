@@ -10,6 +10,7 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { CutLine } from '../CutLine';
+import { NotecoveTable, NotecoveTableRow, NotecoveTableHeader, NotecoveTableCell } from '../Table';
 import { waitForCondition } from '../../../../__tests__/test-utils';
 
 // Mock clipboard API
@@ -237,5 +238,92 @@ describe('CutLine Extension', () => {
       // This is just a sanity check that the extension is loaded
       expect(editor.extensionManager.extensions.some((ext) => ext.name === 'cutLine')).toBe(true);
     });
+  });
+});
+
+describe('CutLine with Tables', () => {
+  let editor: Editor;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    editor = new Editor({
+      extensions: [
+        StarterKit,
+        CutLine,
+        NotecoveTable,
+        NotecoveTableRow,
+        NotecoveTableHeader,
+        NotecoveTableCell,
+      ],
+      content: '',
+    });
+  });
+
+  afterEach(() => {
+    editor.destroy();
+  });
+
+  it('should cut cell content when Mod-x with no selection in a table cell', async () => {
+    editor.commands.setContent(
+      '<p>Before</p><table><tr><td><p>A</p></td><td><p>B</p></td></tr><tr><td><p>C</p></td><td><p>D</p></td></tr></table><p>After</p>'
+    );
+
+    // Position cursor inside a table cell containing "A"
+    let cellPos = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === 'A') {
+        cellPos = pos;
+        return false;
+      }
+      return true;
+    });
+    editor.commands.setTextSelection(cellPos);
+
+    // Mod-x with cursor in table cell should cut the cell content, not the table
+    const result = editor.commands.cutLine();
+
+    expect(result).toBe(true);
+    await waitForCondition(() => mockClipboard.writeText.mock.calls.length > 0);
+
+    expect(mockClipboard.writeText).toHaveBeenCalledWith('A\n');
+
+    // Table should still be present, but cell "A" should be empty
+    const html = editor.getHTML();
+    expect(html).toMatch(/<table/);
+    expect(html).toContain('B');
+    expect(html).toContain('C');
+    expect(html).toContain('D');
+  });
+
+  it('should delete table when Mod-x with text selection spanning entire table', () => {
+    editor.commands.setContent(
+      '<p>Before</p><table><tr><td><p>A</p></td><td><p>B</p></td></tr><tr><td><p>C</p></td><td><p>D</p></td></tr></table><p>After</p>'
+    );
+
+    // Find positions for start and end of table content
+    let tableContentStart = 0;
+    let tableContentEnd = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'table') {
+        // Select from before first cell content to after last
+        tableContentStart = pos + 1; // inside table
+        tableContentEnd = pos + node.nodeSize - 1;
+        return false;
+      }
+      return true;
+    });
+
+    // Create a text selection spanning the entire table
+    editor.commands.setTextSelection({ from: tableContentStart, to: tableContentEnd });
+
+    // Trigger keyboard shortcut directly
+    const result = editor.commands.keyboardShortcut('Mod-x');
+    expect(result).toBe(true);
+
+    // Table should be gone
+    const html = editor.getHTML();
+    expect(html).not.toMatch(/<table/);
+    expect(html).toContain('Before');
+    expect(html).toContain('After');
   });
 });
