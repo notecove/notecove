@@ -66,6 +66,8 @@ export class SmartFolderDoc {
     const filter = input.filter ?? DEFAULT_FILTER_CONFIG;
     const sort = input.sort ?? DEFAULT_SORT_CONFIG;
 
+    const nextOrder = this._getNextOrder();
+
     this.doc.transact(() => {
       const folderMap = new Y.Map<unknown>();
       folderMap.set('id', folderId);
@@ -77,6 +79,7 @@ export class SmartFolderDoc {
       folderMap.set('created', now);
       folderMap.set('modified', now);
       folderMap.set('deleted', false);
+      folderMap.set('order', nextOrder);
       folderMap.set('itemPositions', new Y.Map<string>());
 
       this.smartFolders.set(folderId, folderMap);
@@ -232,8 +235,36 @@ export class SmartFolderDoc {
   }
 
   // ============================================================================
+  // REORDERING
+  // ============================================================================
+
+  reorderSmartFolders(folderIds: string[]): void {
+    this.doc.transact(() => {
+      for (let i = 0; i < folderIds.length; i++) {
+        const folderId = folderIds[i];
+        if (!folderId) continue;
+        const folderMap = this.smartFolders.get(folderId);
+        if (!folderMap) continue;
+        folderMap.set('order', i);
+        folderMap.set('modified', Date.now());
+      }
+    }, 'user');
+  }
+
+  // ============================================================================
   // PRIVATE HELPERS
   // ============================================================================
+
+  private _getNextOrder(): number {
+    let maxOrder = -1;
+    for (const [, folderMap] of this.smartFolders) {
+      const order = (folderMap.get('order') as number | undefined) ?? 0;
+      if (order > maxOrder) {
+        maxOrder = order;
+      }
+    }
+    return maxOrder + 1;
+  }
 
   private extractFolder(folderMap: Y.Map<unknown>): SmartFolder | null {
     const id = folderMap.get('id') as string | undefined;
@@ -255,6 +286,7 @@ export class SmartFolderDoc {
       created: (folderMap.get('created') as number) ?? now,
       modified: (folderMap.get('modified') as number) ?? now,
       deleted: (folderMap.get('deleted') as boolean) ?? false,
+      order: (folderMap.get('order') as number | undefined) ?? 0,
     };
   }
 }

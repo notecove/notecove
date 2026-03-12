@@ -524,8 +524,12 @@ declare global {
           position: string
         ) => Promise<void>;
         duplicate: (id: string, sdId: string) => Promise<SmartFolderData>;
+        reorder: (sdId: string, folderIds: string[]) => Promise<void>;
         onUpdated: (
           callback: (data: { sdId: string; operation: string; smartFolderId: string }) => void
+        ) => () => void;
+        onReordered: (
+          callback: (data: { sdId: string; folderIds: string[] }) => void
         ) => () => void;
       };
 
@@ -1179,6 +1183,7 @@ declare global {
         purge: (projectId: string) => Promise<number>;
         list: (includeDeleted?: boolean) => Promise<ProjectCache[]>;
         listBySd: (sdId: string, includeDeleted?: boolean) => Promise<ProjectCache[]>;
+        reorder: (sdId: string, projectIds: string[]) => Promise<void>;
         getStates: (projectId: string) => Promise<StateConfig[]>;
         addState: (
           projectId: string,
@@ -1237,6 +1242,9 @@ declare global {
         ) => () => void;
         onPurged: (
           callback: (data: { projectId: string; sdId: string; deletedTaskCount: number }) => void
+        ) => () => void;
+        onReordered: (
+          callback: (data: { sdId: string; projectIds: string[] }) => void
         ) => () => void;
         onStateAdded: (
           callback: (data: { projectId: string; state: StateConfig }) => void

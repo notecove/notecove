@@ -224,8 +224,8 @@ export class ProjectsManager {
       const db = this.database.getAdapter();
       try {
         await db.exec(
-          `INSERT INTO projects (id, sd_id, name, slug_prefix, description, default_folder_id, deleted, purged, created, modified)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO projects (id, sd_id, name, slug_prefix, description, default_folder_id, deleted, purged, created, modified, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              slug_prefix = excluded.slug_prefix,
@@ -233,7 +233,8 @@ export class ProjectsManager {
              default_folder_id = excluded.default_folder_id,
              deleted = excluded.deleted,
              purged = excluded.purged,
-             modified = excluded.modified`,
+             modified = excluded.modified,
+             sort_order = excluded.sort_order`,
           [
             project.id,
             project.sdId,
@@ -245,6 +246,7 @@ export class ProjectsManager {
             project.purged ? 1 : 0,
             project.created,
             project.modified,
+            project.order,
           ]
         );
       } catch (err) {
@@ -416,6 +418,7 @@ export class ProjectsManager {
             modified: project.modified,
             deleted: project.deleted,
             purged: project.purged,
+            order: project.order,
             states,
             types,
             boards,

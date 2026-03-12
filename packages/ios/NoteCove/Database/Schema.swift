@@ -5,7 +5,7 @@ import GRDB
 
 /// Database schema version
 /// Matches desktop schema for compatibility
-let schemaVersion = 19
+let schemaVersion = 20
 
 // MARK: - Note Record
 
@@ -341,6 +341,7 @@ struct ProjectRecord: Codable, FetchableRecord, PersistableRecord, Identifiable 
     var purged: Bool
     var created: Int64
     var modified: Int64
+    var sortOrder: Int
 
     static let databaseTableName = "projects"
 
@@ -352,6 +353,7 @@ struct ProjectRecord: Codable, FetchableRecord, PersistableRecord, Identifiable 
         case description
         case defaultFolderId = "default_folder_id"
         case deleted, purged, created, modified
+        case sortOrder = "sort_order"
     }
 
     enum Columns: String, ColumnExpression {
@@ -359,6 +361,7 @@ struct ProjectRecord: Codable, FetchableRecord, PersistableRecord, Identifiable 
         case description
         case defaultFolderId = "default_folder_id"
         case deleted, purged, created, modified
+        case sortOrder = "sort_order"
     }
 }
 
@@ -751,6 +754,7 @@ struct SmartFolderRecord: Codable, FetchableRecord, PersistableRecord, Identifia
     var created: Int64
     var modified: Int64
     var deleted: Bool
+    var sortOrder: Int
 
     static let databaseTableName = "smart_folders"
 
@@ -761,12 +765,14 @@ struct SmartFolderRecord: Codable, FetchableRecord, PersistableRecord, Identifia
         case filterJson = "filter_json"
         case sortJson = "sort_json"
         case created, modified, deleted
+        case sortOrder = "sort_order"
     }
 
     enum Columns: String, ColumnExpression {
         case id, sdId = "sd_id", name, icon
         case filterJson = "filter_json", sortJson = "sort_json"
         case created, modified, deleted
+        case sortOrder = "sort_order"
     }
 }
 

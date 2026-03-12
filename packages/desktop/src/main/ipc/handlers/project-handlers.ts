@@ -46,6 +46,7 @@ export function registerProjectHandlers(ctx: HandlerContext): void {
   // Project queries
   ipcMain.handle('project:list', handleListProjects(ctx));
   ipcMain.handle('project:listBySd', handleListProjectsBySd(ctx));
+  ipcMain.handle('project:reorder', handleReorderProjects(ctx));
 
   // State configuration
   ipcMain.handle('project:getStates', handleGetStates(ctx));
@@ -89,6 +90,7 @@ export function unregisterProjectHandlers(): void {
   ipcMain.removeHandler('project:purge');
   ipcMain.removeHandler('project:list');
   ipcMain.removeHandler('project:listBySd');
+  ipcMain.removeHandler('project:reorder');
   ipcMain.removeHandler('project:getStates');
   ipcMain.removeHandler('project:addState');
   ipcMain.removeHandler('project:updateState');
@@ -414,6 +416,24 @@ function handleListProjectsBySd(ctx: HandlerContext) {
     const projectRepo = getProjectRepo(ctx);
 
     return projectRepo.listProjects(sdId, includeDeleted ?? false);
+  };
+}
+
+function handleReorderProjects(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sdId: UUID, projectIds: string[]): Promise<void> => {
+    const { broadcastToAll, crdtManager } = ctx;
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(sdId);
+
+    // Reorder in CRDT and sync to SQLite cache
+    projectsDoc.reorderProjects(projectIds);
+    await crdtManager.syncProjectsToCache(sdId);
+
+    broadcastToAll('project:reordered', {
+      sdId,
+      projectIds,
+    });
   };
 }
 

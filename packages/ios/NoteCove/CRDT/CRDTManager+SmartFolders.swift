@@ -21,6 +21,7 @@ struct SmartFolderBridgeInfo {
     let created: Int64
     let modified: Int64
     let deleted: Bool
+    let order: Int
 }
 
 extension CRDTManager {
@@ -66,7 +67,8 @@ extension CRDTManager {
                 sdId: dict["sdId"] as? String ?? sdId,
                 created: Int64(dict["created"] as? Double ?? 0),
                 modified: Int64(dict["modified"] as? Double ?? 0),
-                deleted: dict["deleted"] as? Bool ?? false
+                deleted: dict["deleted"] as? Bool ?? false,
+                order: dict["order"] as? Int ?? 0
             )
         }
     }

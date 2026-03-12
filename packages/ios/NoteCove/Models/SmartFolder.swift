@@ -40,6 +40,8 @@ struct SmartFolder: Identifiable, Hashable {
     var sortJson: String
     var createdAt: Date
     var modifiedAt: Date
+    /// Display order in the sidebar (lower = higher in list)
+    var order: Int
 
     /// Initialize from a database record
     init(from record: SmartFolderRecord) {
@@ -51,5 +53,6 @@ struct SmartFolder: Identifiable, Hashable {
         self.sortJson = record.sortJson
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000.0)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(record.modified) / 1000.0)
+        self.order = record.sortOrder
     }
 }

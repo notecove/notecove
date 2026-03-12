@@ -13,6 +13,7 @@ export interface ProjectCache {
   created: number;
   modified: number;
   deleted: boolean;
+  order: number;
   taskCount: number;
   openTaskCount: number;
 }
@@ -76,6 +77,7 @@ export interface ProjectAPI {
   purge: (projectId: string) => Promise<number>;
   list: (includeDeleted?: boolean) => Promise<ProjectCache[]>;
   listBySd: (sdId: string, includeDeleted?: boolean) => Promise<ProjectCache[]>;
+  reorder: (sdId: string, projectIds: string[]) => Promise<void>;
   getStates: (projectId: string) => Promise<StateConfig[]>;
   addState: (
     projectId: string,
@@ -127,6 +129,7 @@ export interface ProjectAPI {
   onPurged: (
     callback: (data: { projectId: string; sdId: string; deletedTaskCount: number }) => void
   ) => () => void;
+  onReordered: (callback: (data: { sdId: string; projectIds: string[] }) => void) => () => void;
   onStateAdded: (callback: (data: { projectId: string; state: StateConfig }) => void) => () => void;
   onStateUpdated: (
     callback: (data: {

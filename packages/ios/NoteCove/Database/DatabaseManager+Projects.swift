@@ -11,7 +11,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 .filter(ProjectRecord.Columns.deleted == false)
                 .filter(ProjectRecord.Columns.purged == false)
                 .filter(ProjectRecord.Columns.sdId == sdId)
-                .order(ProjectRecord.Columns.name.asc)
+                .order(ProjectRecord.Columns.sortOrder.asc, ProjectRecord.Columns.name.asc)
                 .fetchAll(db)
         }
     }
@@ -49,7 +49,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 deleted: project.deleted,
                 purged: project.purged,
                 created: Int64(project.createdAt.timeIntervalSince1970 * 1000),
-                modified: Int64(project.modifiedAt.timeIntervalSince1970 * 1000)
+                modified: Int64(project.modifiedAt.timeIntervalSince1970 * 1000),
+                sortOrder: project.order
             )
             try record.save(db)
             NSLog("✅ [DatabaseManager] Project record saved to database")
@@ -254,7 +255,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 request = request.filter(ProjectRecord.Columns.deleted == false)
             }
             return try request
-                .order(ProjectRecord.Columns.name.asc)
+                .order(ProjectRecord.Columns.sortOrder.asc, ProjectRecord.Columns.name.asc)
                 .fetchAll(db)
         }
     }
@@ -267,7 +268,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 request = request.filter(ProjectRecord.Columns.deleted == false)
             }
             return try request
-                .order(ProjectRecord.Columns.name.asc)
+                .order(ProjectRecord.Columns.sortOrder.asc, ProjectRecord.Columns.name.asc)
                 .fetchAll(db)
         }
     }

@@ -30,7 +30,7 @@ export function useSmartFolders(sdId: string | null | undefined) {
         if (isActive) {
           const active = data
             .filter((sf) => !sf.deleted)
-            .sort((a, b) => a.name.localeCompare(b.name));
+            .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
           setSmartFolders(active);
         }
       } catch (err) {
@@ -47,15 +47,22 @@ export function useSmartFolders(sdId: string | null | undefined) {
 
     void load();
 
-    const cleanup = window.electronAPI.smartFolder.onUpdated((data) => {
+    const cleanupUpdated = window.electronAPI.smartFolder.onUpdated((data) => {
       if (data.sdId === sdId && isActive) {
+        void load();
+      }
+    });
+
+    const cleanupReordered = window.electronAPI.smartFolder.onReordered(() => {
+      if (isActive) {
         void load();
       }
     });
 
     return () => {
       isActive = false;
-      cleanup();
+      cleanupUpdated();
+      cleanupReordered();
     };
   }, [sdId]);
 

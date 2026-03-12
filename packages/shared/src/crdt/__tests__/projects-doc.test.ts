@@ -935,6 +935,151 @@ describe('ProjectsDoc', () => {
     });
   });
 
+  describe('project order', () => {
+    it('should set order to 0 when creating first project', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'First Project',
+        slugPrefix: 'FIRST',
+        sdId: testSdId,
+      });
+
+      expect(project.order).toBe(0);
+    });
+
+    it('should auto-increment order for subsequent projects', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const p1 = projectsDoc.createProject({
+        name: 'Project 1',
+        slugPrefix: 'P1',
+        sdId: testSdId,
+      });
+      const p2 = projectsDoc.createProject({
+        name: 'Project 2',
+        slugPrefix: 'P2',
+        sdId: testSdId,
+      });
+      const p3 = projectsDoc.createProject({
+        name: 'Project 3',
+        slugPrefix: 'P3',
+        sdId: testSdId,
+      });
+
+      expect(p1.order).toBe(0);
+      expect(p2.order).toBe(1);
+      expect(p3.order).toBe(2);
+    });
+
+    it('should default order to 0 for projects without order field (backward compat)', () => {
+      // Simulate a project created by an older client without the order field
+      const projectsDoc = new ProjectsDoc(testSdId);
+      projectsDoc.doc.transact(() => {
+        const projectMap = new Y.Map<unknown>();
+        const metadataMap = new Y.Map<unknown>();
+        metadataMap.set('id', 'old-project');
+        metadataMap.set('name', 'Old Project');
+        metadataMap.set('slugPrefix', 'OLD');
+        metadataMap.set('sdId', testSdId);
+        metadataMap.set('deleted', false);
+        metadataMap.set('purged', false);
+        metadataMap.set('created', Date.now());
+        metadataMap.set('modified', Date.now());
+        // Deliberately NOT setting 'order'
+        projectMap.set('metadata', metadataMap);
+        projectMap.set('states', new Y.Array());
+        projectMap.set('types', new Y.Array());
+        projectMap.set('boards', new Y.Array());
+        projectsDoc.projects.set('old-project', projectMap);
+      });
+
+      const project = projectsDoc.extractProject('old-project');
+      expect(project).not.toBeNull();
+      expect(project!.order).toBe(0);
+    });
+
+    it('should reorder projects', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const p1 = projectsDoc.createProject({
+        name: 'Project 1',
+        slugPrefix: 'P1',
+        sdId: testSdId,
+      });
+      const p2 = projectsDoc.createProject({
+        name: 'Project 2',
+        slugPrefix: 'P2',
+        sdId: testSdId,
+      });
+      const p3 = projectsDoc.createProject({
+        name: 'Project 3',
+        slugPrefix: 'P3',
+        sdId: testSdId,
+      });
+
+      // Reorder: P3, P1, P2
+      projectsDoc.reorderProjects([p3.id, p1.id, p2.id]);
+
+      const updated1 = projectsDoc.extractProject(p1.id);
+      const updated2 = projectsDoc.extractProject(p2.id);
+      const updated3 = projectsDoc.extractProject(p3.id);
+
+      expect(updated3!.order).toBe(0);
+      expect(updated1!.order).toBe(1);
+      expect(updated2!.order).toBe(2);
+    });
+
+    it('should preserve order through createProjectFromData', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      projectsDoc.createProjectFromData({
+        id: 'proj-with-order',
+        name: 'Ordered Project',
+        slugPrefix: 'ORD',
+        sdId: testSdId,
+        description: null,
+        defaultFolderId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 2000,
+        order: 5,
+        states: [],
+        types: [],
+        boards: [],
+      });
+
+      const project = projectsDoc.extractProject('proj-with-order');
+      expect(project!.order).toBe(5);
+    });
+
+    it('should sync order between two docs', () => {
+      const doc1 = new ProjectsDoc(testSdId);
+      const doc2 = new ProjectsDoc(testSdId);
+
+      const p1 = doc1.createProject({
+        name: 'Project 1',
+        slugPrefix: 'P1',
+        sdId: testSdId,
+      });
+      const p2 = doc1.createProject({
+        name: 'Project 2',
+        slugPrefix: 'P2',
+        sdId: testSdId,
+      });
+
+      // Reorder in doc1
+      doc1.reorderProjects([p2.id, p1.id]);
+
+      // Sync to doc2
+      const update = Y.encodeStateAsUpdate(doc1.doc);
+      doc2.applyUpdate(update);
+
+      const synced1 = doc2.extractProject(p1.id);
+      const synced2 = doc2.extractProject(p2.id);
+
+      expect(synced2!.order).toBe(0);
+      expect(synced1!.order).toBe(1);
+    });
+  });
+
   describe('invariant snapshot and violation checks', () => {
     it('should return no violations when no snapshot exists (first load)', () => {
       const projectsDoc = new ProjectsDoc(testSdId);

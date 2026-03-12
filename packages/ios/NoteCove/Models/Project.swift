@@ -19,6 +19,7 @@ struct ProjectInfo: Identifiable, Codable {
     let purged: Bool
     let created: Int64  // Unix timestamp in ms
     let modified: Int64  // Unix timestamp in ms
+    let order: Int
     let states: [StateConfig]
     let types: [TypeConfig]
     let boards: [KanbanBoardConfig]
@@ -74,6 +75,9 @@ struct Project: Identifiable, Hashable, Equatable {
     var createdAt: Date
     var modifiedAt: Date
 
+    /// Display order in the sidebar (lower = higher in list)
+    var order: Int
+
     // Denormalized relationships for UI performance
     var states: [StateConfig]
     var types: [TypeConfig]
@@ -93,6 +97,7 @@ struct Project: Identifiable, Hashable, Equatable {
         purged: Bool = false,
         createdAt: Date,
         modifiedAt: Date,
+        order: Int = 0,
         states: [StateConfig] = [],
         types: [TypeConfig] = [],
         boards: [KanbanBoardConfig] = []
@@ -107,6 +112,7 @@ struct Project: Identifiable, Hashable, Equatable {
         self.purged = purged
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
+        self.order = order
         self.states = states
         self.types = types
         self.boards = boards
@@ -138,6 +144,7 @@ extension Project {
         self.purged = (row["purged"] as? Bool) ?? (row["purged"] as? Int64).map { $0 != 0 } ?? false
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(row["created"] as? Int64 ?? 0) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(row["modified"] as? Int64 ?? 0) / 1000)
+        self.order = Int(row["sort_order"] as? Int64 ?? 0)
 
         // Denormalized data will be loaded separately
         self.states = []
@@ -161,6 +168,7 @@ extension Project {
         self.purged = projectInfo.purged
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(projectInfo.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(projectInfo.modified) / 1000)
+        self.order = projectInfo.order
         self.states = projectInfo.states
         self.types = projectInfo.types
         self.boards = projectInfo.boards
@@ -182,6 +190,7 @@ extension Project {
         self.purged = record.purged
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(record.modified) / 1000)
+        self.order = record.sortOrder
 
         // Denormalized data loaded separately via joins
         self.states = []

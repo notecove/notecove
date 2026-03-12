@@ -262,6 +262,8 @@ const mockElectronAPI = {
     onBoardAdded: jest.fn(() => () => {}),
     onBoardUpdated: jest.fn(() => () => {}),
     onBoardRemoved: jest.fn(() => () => {}),
+    reorder: jest.fn(),
+    onReordered: jest.fn(() => () => {}),
   },
   tags: {
     list: jest.fn().mockResolvedValue([]),
@@ -286,6 +288,8 @@ const mockElectronAPI = {
     updatePosition: jest.fn(),
     duplicate: jest.fn(),
     onUpdated: jest.fn(() => () => {}),
+    reorder: jest.fn(),
+    onReordered: jest.fn(() => () => {}),
   },
   window: {
     onWindowConfigure: jest.fn(() => () => {}),

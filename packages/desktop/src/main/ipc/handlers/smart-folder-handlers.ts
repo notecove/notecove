@@ -31,6 +31,7 @@ export function registerSmartFolderHandlers(ctx: HandlerContext): void {
   ipcMain.handle('smart-folder:count', handleCountSmartFolder(ctx));
   ipcMain.handle('smart-folder:update-position', handleUpdatePosition(ctx));
   ipcMain.handle('smart-folder:duplicate', handleDuplicateSmartFolder(ctx));
+  ipcMain.handle('smart-folder:reorder', handleReorderSmartFolders(ctx));
 }
 
 export function unregisterSmartFolderHandlers(): void {
@@ -43,6 +44,7 @@ export function unregisterSmartFolderHandlers(): void {
   ipcMain.removeHandler('smart-folder:count');
   ipcMain.removeHandler('smart-folder:update-position');
   ipcMain.removeHandler('smart-folder:duplicate');
+  ipcMain.removeHandler('smart-folder:reorder');
 }
 
 // =============================================================================
@@ -314,5 +316,20 @@ function handleDuplicateSmartFolder(ctx: HandlerContext) {
     });
 
     return duplicate;
+  };
+}
+
+function handleReorderSmartFolders(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sdId: string, folderIds: string[]): Promise<void> => {
+    const sfDoc = await getSmartFolderDoc(ctx, sdId);
+
+    // Reorder in CRDT and sync to SQLite cache
+    sfDoc.reorderSmartFolders(folderIds);
+    await ctx.crdtManager.syncSmartFoldersToCache(sdId);
+
+    ctx.broadcastToAll('smart-folder:reordered', {
+      sdId,
+      folderIds,
+    });
   };
 }

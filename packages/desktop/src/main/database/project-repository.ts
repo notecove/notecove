@@ -50,6 +50,7 @@ interface ProjectRow {
   purged: number;
   created: number;
   modified: number;
+  sort_order: number;
   state_count: number;
   type_count: number;
   task_count: number;
@@ -84,9 +85,16 @@ export class ProjectRepository {
     const now = Date.now();
 
     // Insert project
+    // Get next sort order
+    const maxOrderRow = await this.adapter.get<{ max: number | null }>(
+      'SELECT MAX(sort_order) as max FROM projects WHERE sd_id = ? AND deleted = 0',
+      [input.sdId]
+    );
+    const sortOrder = (maxOrderRow?.max ?? -1) + 1;
+
     await this.adapter.exec(
-      `INSERT INTO projects (id, sd_id, name, slug_prefix, description, default_folder_id, deleted, created, modified)
-       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      `INSERT INTO projects (id, sd_id, name, slug_prefix, description, default_folder_id, deleted, created, modified, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
       [
         id,
         input.sdId,
@@ -96,6 +104,7 @@ export class ProjectRepository {
         input.defaultFolderId ?? null,
         now,
         now,
+        sortOrder,
       ]
     );
 
@@ -260,10 +269,29 @@ export class ProjectRepository {
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-    const sql = this.buildProjectQuery(whereClause) + ' ORDER BY p.modified DESC';
+    const sql = this.buildProjectQuery(whereClause) + ' ORDER BY p.sort_order ASC, p.modified DESC';
 
     const rows = await this.adapter.all<ProjectRow>(sql, params);
     return rows.map((row) => this.mapProjectRow(row));
+  }
+
+  /**
+   * Reorder projects by updating sort_order
+   */
+  async reorderProjects(projectIds: string[]): Promise<void> {
+    await this.adapter.beginTransaction();
+    try {
+      for (let i = 0; i < projectIds.length; i++) {
+        await this.adapter.exec('UPDATE projects SET sort_order = ? WHERE id = ?', [
+          i,
+          projectIds[i],
+        ]);
+      }
+      await this.adapter.commit();
+    } catch (error) {
+      await this.adapter.rollback();
+      throw error;
+    }
   }
 
   /**
@@ -656,6 +684,7 @@ export class ProjectRepository {
         p.purged,
         p.created,
         p.modified,
+        p.sort_order,
         (SELECT COUNT(*) FROM project_states ps WHERE ps.project_id = p.id) as state_count,
         (SELECT COUNT(*) FROM project_types pt WHERE pt.project_id = p.id) as type_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) as task_count,
@@ -680,6 +709,7 @@ export class ProjectRepository {
       purged: row.purged === 1,
       created: row.created,
       modified: row.modified,
+      order: row.sort_order,
       stateCount: row.state_count,
       typeCount: row.type_count,
       taskCount: row.task_count,

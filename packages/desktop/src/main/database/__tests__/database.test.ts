@@ -740,6 +740,7 @@ describe('SqliteDatabase', () => {
         created: Date.now(),
         modified: Date.now(),
         deleted: false,
+        order: 0,
       });
 
       const result = await ctx.db.cleanupOrphanedData();

@@ -350,6 +350,8 @@ const mockElectronAPI = {
     onStateUpdated: jest.fn().mockReturnValue(noop),
     onStateRemoved: jest.fn().mockReturnValue(noop),
     onStatesReordered: jest.fn().mockReturnValue(noop),
+    reorder: jest.fn(),
+    onReordered: jest.fn().mockReturnValue(noop),
   },
   cliAuth: {
     onAuthRequest: jest.fn(() => () => {
@@ -368,6 +370,8 @@ const mockElectronAPI = {
     updatePosition: jest.fn(),
     duplicate: jest.fn(),
     onUpdated: jest.fn().mockReturnValue(noop),
+    reorder: jest.fn(),
+    onReordered: jest.fn().mockReturnValue(noop),
   },
   window: {
     onWindowConfigure: jest.fn(() => () => {}),

@@ -52,7 +52,8 @@ final class SmartFoldersSyncManager: ObservableObject {
                     sortJson: info.sortJson,
                     created: info.created,
                     modified: info.modified,
-                    deleted: false
+                    deleted: false,
+                    sortOrder: info.order
                 )
                 try dbManager.saveSmartFolder(record)
                 NSLog("[SmartFoldersSyncManager] Saved smart folder: \(info.name)")

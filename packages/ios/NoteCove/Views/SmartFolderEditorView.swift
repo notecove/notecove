@@ -543,7 +543,8 @@ struct SmartFolderEditorView: View {
                         sortJson: sortJson,
                         created: Int64(existing.createdAt.timeIntervalSince1970 * 1000),
                         modified: Int64(Date().timeIntervalSince1970 * 1000),
-                        deleted: false
+                        deleted: false,
+                        sortOrder: existing.order
                     )
                     try DatabaseManager.shared.saveSmartFolder(record)
                 } else {
@@ -567,7 +568,8 @@ struct SmartFolderEditorView: View {
                         sortJson: sortJson,
                         created: now,
                         modified: now,
-                        deleted: false
+                        deleted: false,
+                        sortOrder: 0
                     )
                     try DatabaseManager.shared.saveSmartFolder(record)
                 }

@@ -1350,6 +1350,7 @@ export const webClient: typeof window.electronAPI = {
     purge: browserNotAvailable('project.purge'),
     list: browserNotAvailable('project.list'),
     listBySd: browserNotAvailable('project.listBySd'),
+    reorder: browserNotAvailable('project.reorder'),
     getStates: browserNotAvailable('project.getStates'),
     addState: browserNotAvailable('project.addState'),
     updateState: browserNotAvailable('project.updateState'),
@@ -1365,6 +1366,7 @@ export const webClient: typeof window.electronAPI = {
     onDeleted: noopSubscription,
     onRestored: noopSubscription,
     onPurged: noopSubscription,
+    onReordered: noopSubscription,
     onStateAdded: noopSubscription,
     onStateUpdated: noopSubscription,
     onStateRemoved: noopSubscription,
@@ -1426,7 +1428,9 @@ export const webClient: typeof window.electronAPI = {
     count: browserNotAvailable('smartFolder.count'),
     updatePosition: browserNotAvailable('smartFolder.updatePosition'),
     duplicate: browserNotAvailable('smartFolder.duplicate'),
+    reorder: browserNotAvailable('smartFolder.reorder'),
     onUpdated: noopSubscription,
+    onReordered: noopSubscription,
   },
 };
 

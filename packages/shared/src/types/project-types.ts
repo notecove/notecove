@@ -42,6 +42,9 @@ export interface Project {
 
   /** Last modified timestamp */
   modified: number;
+
+  /** Display order in the sidebar (lower = higher in list) */
+  order: number;
 }
 
 /**

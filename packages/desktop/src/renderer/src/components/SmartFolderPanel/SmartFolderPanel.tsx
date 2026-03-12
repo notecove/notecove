@@ -5,14 +5,11 @@
  * Clicking a smart folder navigates to its filtered results view.
  */
 
-import React, { useState } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   Box,
   Typography,
   List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
   CircularProgress,
   IconButton,
   Menu,
@@ -23,12 +20,14 @@ import {
   DialogContentText,
   DialogActions,
   Button,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
 } from '@mui/material';
 import {
   ExpandMore as ExpandMoreIcon,
   ChevronRight as ChevronRightIcon,
   Add as AddIcon,
-  MoreVert as MoreVertIcon,
   Folder as FolderIcon,
   Star as StarIcon,
   Flag as FlagIcon,
@@ -41,6 +40,7 @@ import {
   FilterAlt as FilterAltIcon,
 } from '@mui/icons-material';
 import { useSmartFolders } from '../../hooks/useSmartFolders';
+import { DraggableSmartFolderItem } from './DraggableSmartFolderItem';
 
 const ICON_MAP: Record<string, React.ElementType> = {
   folder: FolderIcon,
@@ -87,6 +87,10 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteFolderId, setDeleteFolderId] = useState<string | null>(null);
   const [deleteFolderName, setDeleteFolderName] = useState<string>('');
+
+  // Reorder state: optimistic local ordering during drag
+  const [localOrder, setLocalOrder] = useState<string[] | null>(null);
+  const localOrderRef = useRef<string[] | null>(null);
 
   const handleToggle = () => {
     onToggleCollapse();
@@ -157,6 +161,44 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
     setDeleteFolderName('');
   };
 
+  // Apply local reorder if active
+  const displayFolders =
+    localOrder !== null
+      ? localOrder
+          .map((id) => smartFolders.find((sf) => sf.id === id))
+          .filter((sf): sf is (typeof smartFolders)[number] => sf !== undefined)
+      : smartFolders;
+
+  const handleReorder = useCallback(
+    (dragId: string, hoverId: string) => {
+      setLocalOrder((prev) => {
+        const order = prev ?? smartFolders.map((sf) => sf.id);
+        const dragIndex = order.indexOf(dragId);
+        const hoverIndex = order.indexOf(hoverId);
+        if (dragIndex === -1 || hoverIndex === -1 || dragIndex === hoverIndex) return prev;
+        const newOrder = [...order];
+        newOrder.splice(dragIndex, 1);
+        newOrder.splice(hoverIndex, 0, dragId);
+        localOrderRef.current = newOrder;
+        return newOrder;
+      });
+    },
+    [smartFolders]
+  );
+
+  const handleReorderEnd = useCallback(async () => {
+    const order = localOrderRef.current;
+    if (!order || !activeSdId) return;
+    setLocalOrder(null);
+    localOrderRef.current = null;
+
+    try {
+      await window.electronAPI.smartFolder.reorder(activeSdId, order);
+    } catch (error) {
+      console.error('[SmartFolderPanel] Failed to reorder smart folders:', error);
+    }
+  }, [activeSdId]);
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Section Header - fixed height, always visible */}
@@ -217,44 +259,21 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
           </Box>
         ) : (
           <List dense disablePadding sx={{ pb: 1 }}>
-            {smartFolders.map((sf) => {
+            {displayFolders.map((sf) => {
               const IconComponent = ICON_MAP[sf.icon] || FilterAltIcon;
               const isSelected = selectedFolderId === `smart-folder:${sf.id}`;
 
               return (
-                <ListItemButton
+                <DraggableSmartFolderItem
                   key={sf.id}
-                  data-testid="smart-folder-sidebar-item"
-                  selected={isSelected}
+                  folder={sf}
+                  isSelected={isSelected}
+                  iconComponent={IconComponent}
                   onClick={() => onFolderSelect(`smart-folder:${sf.id}`)}
-                  sx={{
-                    pl: 4,
-                    py: 0.5,
-                  }}
-                >
-                  <ListItemIcon sx={{ minWidth: 28 }}>
-                    <IconComponent sx={{ fontSize: 16, color: 'primary.main' }} />
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={sf.name}
-                    primaryTypographyProps={{
-                      variant: 'body2',
-                      sx: {
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      },
-                    }}
-                  />
-                  <IconButton
-                    size="small"
-                    onClick={(e) => handleMenuOpen(e, sf.id, sf.name)}
-                    title="More options"
-                    sx={{ p: 0.25, opacity: 0.6, '&:hover': { opacity: 1 } }}
-                  >
-                    <MoreVertIcon sx={{ fontSize: 16 }} />
-                  </IconButton>
-                </ListItemButton>
+                  onMenuOpen={(e) => handleMenuOpen(e, sf.id, sf.name)}
+                  onReorder={handleReorder}
+                  onReorderEnd={() => void handleReorderEnd()}
+                />
               );
             })}
           </List>

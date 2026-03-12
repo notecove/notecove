@@ -47,6 +47,7 @@ function makeSf(overrides: Partial<SmartFolderCache> = {}): SmartFolderCache {
     created: 1000,
     modified: 2000,
     deleted: false,
+    order: 0,
     ...overrides,
   };
 }
@@ -66,7 +67,7 @@ describe('SmartFolderRepository', () => {
       await repo.upsertSmartFolder(sf);
       expect(adapter.exec).toHaveBeenCalledWith(
         expect.stringContaining('INSERT OR REPLACE INTO smart_folders'),
-        ['sf-1', 'sd-1', 'My Smart Folder', 'star', sf.filterJson, sf.sortJson, 1000, 2000, 0]
+        ['sf-1', 'sd-1', 'My Smart Folder', 'star', sf.filterJson, sf.sortJson, 1000, 2000, 0, 0]
       );
     });
 
@@ -92,6 +93,7 @@ describe('SmartFolderRepository', () => {
         created: 1000,
         modified: 2000,
         deleted: 0,
+        sort_order: 0,
       });
       const result = await repo.getSmartFolder('sf-1');
       expect(adapter.get).toHaveBeenCalledWith(expect.stringContaining('FROM smart_folders'), [
@@ -122,6 +124,7 @@ describe('SmartFolderRepository', () => {
           created: 1000,
           modified: 2000,
           deleted: 0,
+          sort_order: 0,
         },
       ]);
       const result = await repo.getSmartFoldersBySd('sd-1');
@@ -234,6 +237,7 @@ describe('SmartFolderRepository', () => {
         created: 1000,
         modified: 2000,
         deleted: false,
+        order: 0,
       };
       await repo.syncFromCRDT('sd-1', smartFolder);
       expect(adapter.exec).toHaveBeenCalledWith(

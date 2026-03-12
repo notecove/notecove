@@ -199,6 +199,7 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
         purged: false,
         created: Date.now(),
         modified: Date.now(),
+        order: 0,
         stateCount: 0,
         typeCount: 0,
         taskCount: 0,

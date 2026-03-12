@@ -19,7 +19,7 @@ extension DatabaseManager {
             try SmartFolderRecord
                 .filter(SmartFolderRecord.Columns.sdId == sdId)
                 .filter(SmartFolderRecord.Columns.deleted == false)
-                .order(SmartFolderRecord.Columns.name)
+                .order(SmartFolderRecord.Columns.sortOrder.asc, SmartFolderRecord.Columns.name)
                 .fetchAll(db)
         }
     }
@@ -29,7 +29,7 @@ extension DatabaseManager {
         try pool.read { db in
             try SmartFolderRecord
                 .filter(SmartFolderRecord.Columns.deleted == false)
-                .order(SmartFolderRecord.Columns.name)
+                .order(SmartFolderRecord.Columns.sortOrder.asc, SmartFolderRecord.Columns.name)
                 .fetchAll(db)
         }
     }

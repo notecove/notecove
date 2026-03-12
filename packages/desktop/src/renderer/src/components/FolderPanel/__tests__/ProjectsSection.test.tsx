@@ -73,6 +73,7 @@ const createMockProject = (
   description: null,
   created: Date.now(),
   modified: Date.now(),
+  order: 0,
   taskCount: 0,
   ...overrides,
 });

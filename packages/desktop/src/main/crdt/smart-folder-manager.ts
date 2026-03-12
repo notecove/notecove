@@ -232,6 +232,7 @@ export class SmartFolderManager {
           created: folder.created,
           modified: folder.modified,
           deleted: folder.deleted,
+          order: folder.order,
         });
       }
     } catch (error) {

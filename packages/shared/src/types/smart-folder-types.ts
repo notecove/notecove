@@ -40,6 +40,9 @@ export interface SmartFolder {
 
   /** Soft delete flag */
   deleted: boolean;
+
+  /** Display order in the sidebar (lower = higher in list) */
+  order: number;
 }
 
 /**

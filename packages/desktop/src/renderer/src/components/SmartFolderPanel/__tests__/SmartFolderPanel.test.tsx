@@ -56,6 +56,7 @@ function createMockSmartFolder(
     created: 1000,
     modified: 2000,
     deleted: false,
+    order: 0,
     ...overrides,
   };
 }

@@ -80,6 +80,7 @@ function createMockSmartFolder(overrides: Partial<SmartFolder> = {}): SmartFolde
     created: 1000,
     modified: 2000,
     deleted: false,
+    order: 0,
     ...overrides,
   };
 }
@@ -95,6 +96,7 @@ function createMockSmartFolderCache(overrides: Partial<SmartFolderCache> = {}): 
     created: 1000,
     modified: 2000,
     deleted: false,
+    order: 0,
     ...overrides,
   };
 }

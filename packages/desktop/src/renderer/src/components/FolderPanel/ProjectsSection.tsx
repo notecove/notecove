@@ -10,37 +10,35 @@
  * - Clicking a project opens a dedicated project window
  */
 
-import React, { useState } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   Box,
   Typography,
   List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
   CircularProgress,
   IconButton,
   Menu,
   MenuItem,
-  Chip,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogContentText,
   DialogActions,
   Button,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
 } from '@mui/material';
 import {
   ExpandMore as ExpandMoreIcon,
   ChevronRight as ChevronRightIcon,
-  ViewKanban as ProjectIcon,
   Add as AddIcon,
   MoreHoriz as MoreHorizIcon,
-  MoreVert as MoreVertIcon,
 } from '@mui/icons-material';
 import { useProjects } from '../../hooks/useTasks';
 import { CreateProjectDialog } from '../Settings/CreateProjectDialog';
 import { ProjectSettingsDialog } from '../Settings/ProjectSettingsDialog';
+import { DraggableProjectItem } from './DraggableProjectItem';
 
 export interface ProjectsSectionProps {
   /** Whether the section is collapsed (controlled by parent Panel) */
@@ -166,10 +164,58 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
     }
   };
 
+  // Reorder state: optimistic local ordering during drag
+  const [localOrder, setLocalOrder] = useState<string[] | null>(null);
+  const localOrderRef = useRef<string[] | null>(null);
+
   // Filter projects for display
   const activeProjects = projects.filter((p) => p && !p.deleted);
   const deletedProjects = projects.filter((p) => p && p.deleted);
-  const displayProjects = showDeleted ? [...activeProjects, ...deletedProjects] : activeProjects;
+  const baseDisplayProjects = showDeleted
+    ? [...activeProjects, ...deletedProjects]
+    : activeProjects;
+
+  // Apply local reorder if active
+  const displayProjects =
+    localOrder !== null
+      ? localOrder
+          .map((id) => baseDisplayProjects.find((p) => p.id === id))
+          .filter((p): p is (typeof baseDisplayProjects)[number] => p !== undefined)
+      : baseDisplayProjects;
+
+  const handleReorder = useCallback(
+    (dragId: string, hoverId: string) => {
+      setLocalOrder((prev) => {
+        const order = prev ?? baseDisplayProjects.map((p) => p.id);
+        const dragIndex = order.indexOf(dragId);
+        const hoverIndex = order.indexOf(hoverId);
+        if (dragIndex === -1 || hoverIndex === -1 || dragIndex === hoverIndex) return prev;
+        const newOrder = [...order];
+        newOrder.splice(dragIndex, 1);
+        newOrder.splice(hoverIndex, 0, dragId);
+        localOrderRef.current = newOrder;
+        return newOrder;
+      });
+    },
+    [baseDisplayProjects]
+  );
+
+  const handleReorderEnd = useCallback(async () => {
+    const order = localOrderRef.current;
+    if (!order) return;
+    setLocalOrder(null);
+    localOrderRef.current = null;
+
+    // Find the SD for these projects (all projects in this list share an SD via the active SD)
+    const firstProject = projects.find((p) => order.includes(p.id));
+    if (!firstProject) return;
+
+    try {
+      await window.electronAPI.project.reorder(firstProject.sdId, order);
+    } catch (error) {
+      console.error('[ProjectsSection] Failed to reorder projects:', error);
+    }
+  }, [projects]);
 
   return (
     <Box
@@ -262,63 +308,20 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
         ) : (
           <List dense disablePadding sx={{ pb: 1 }}>
             {displayProjects.map((project) => (
-              <ListItemButton
+              <DraggableProjectItem
                 key={project.id}
+                project={project}
                 onClick={() => void handleProjectClick(project.id)}
-                sx={{
-                  pl: 4,
-                  py: 0.5,
-                }}
-              >
-                <ListItemIcon sx={{ minWidth: 28 }}>
-                  <ProjectIcon
-                    sx={{
-                      fontSize: 16,
-                      color: project.deleted ? 'text.disabled' : 'primary.main',
-                    }}
-                  />
-                </ListItemIcon>
-                <ListItemText
-                  primary={
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                      <Typography
-                        variant="body2"
-                        sx={{
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                          color: project.deleted ? 'text.disabled' : undefined,
-                        }}
-                      >
-                        {project.name}
-                      </Typography>
-                      {project.deleted && (
-                        <Chip
-                          label="Deleted"
-                          size="small"
-                          color="error"
-                          variant="outlined"
-                          sx={{ height: 18, '& .MuiChip-label': { px: 0.5, fontSize: '0.65rem' } }}
-                        />
-                      )}
-                    </Box>
-                  }
-                />
-                <IconButton
-                  size="small"
-                  aria-label="Project options"
-                  onClick={(e) =>
-                    handleItemMenuOpen(e, {
-                      id: project.id,
-                      name: project.name,
-                      deleted: project.deleted,
-                    })
-                  }
-                  sx={{ p: 0.25, opacity: 0.6, '&:hover': { opacity: 1 } }}
-                >
-                  <MoreVertIcon sx={{ fontSize: 16 }} />
-                </IconButton>
-              </ListItemButton>
+                onMenuOpen={(e) =>
+                  handleItemMenuOpen(e, {
+                    id: project.id,
+                    name: project.name,
+                    deleted: project.deleted,
+                  })
+                }
+                onReorder={handleReorder}
+                onReorderEnd={() => void handleReorderEnd()}
+              />
             ))}
           </List>
         )}

@@ -392,7 +392,15 @@ export function useNotesData({
 
       previousFolderIdRef.current = selectedFolderId;
     }
-  }, [selectedFolderId, setSearchQuery, saveSearchQuery, setIsSearching, searchTimeoutRef, fetchNotes, searchQueryRef]);
+  }, [
+    selectedFolderId,
+    setSearchQuery,
+    saveSearchQuery,
+    setIsSearching,
+    searchTimeoutRef,
+    fetchNotes,
+    searchQueryRef,
+  ]);
 
   return {
     loading,

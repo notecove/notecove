@@ -15,6 +15,7 @@ export interface SmartFolderCacheData {
   created: number;
   modified: number;
   deleted: boolean;
+  order: number;
 }
 
 /** Smart folder full data (returned from create/duplicate) */
@@ -28,6 +29,7 @@ export interface SmartFolderData {
   created: number;
   modified: number;
   deleted: boolean;
+  order: number;
 }
 
 // Re-export filter/sort types for use in electron.d.ts

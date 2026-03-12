@@ -91,6 +91,9 @@ export class ProjectsDoc {
     const projectId = generateBase32Id();
     const now = Date.now();
 
+    // Calculate the next order value (max existing order + 1)
+    const nextOrder = this._getNextOrder();
+
     this.doc.transact(() => {
       const projectMap = new Y.Map<unknown>();
 
@@ -106,6 +109,7 @@ export class ProjectsDoc {
       metadataMap.set('purged', false);
       metadataMap.set('created', now);
       metadataMap.set('modified', now);
+      metadataMap.set('order', nextOrder);
       projectMap.set('metadata', metadataMap);
 
       // Initialize states
@@ -173,6 +177,7 @@ export class ProjectsDoc {
       metadataMap.set('purged', data.purged);
       metadataMap.set('created', data.created);
       metadataMap.set('modified', data.modified);
+      metadataMap.set('order', data.order ?? 0);
       projectMap.set('metadata', metadataMap);
 
       // States
@@ -321,6 +326,7 @@ export class ProjectsDoc {
       purged: (metadataMap.get('purged') as boolean | undefined) ?? false,
       created: (metadataMap.get('created') as number | undefined) ?? now,
       modified: (metadataMap.get('modified') as number | undefined) ?? now,
+      order: (metadataMap.get('order') as number | undefined) ?? 0,
     };
 
     return project;
@@ -347,6 +353,38 @@ export class ProjectsDoc {
     const states = this.extractStates(projectId);
     const defaultState = states.find((s) => !s.isTerminal);
     return defaultState?.id ?? states[0]?.id ?? null;
+  }
+
+  /**
+   * Reorder projects by setting order values based on the provided ID array
+   */
+  reorderProjects(projectIds: string[]): void {
+    this.doc.transact(() => {
+      for (let i = 0; i < projectIds.length; i++) {
+        const projectId = projectIds[i];
+        if (!projectId) continue;
+        const projectMap = this.projects.get(projectId);
+        if (!projectMap) continue;
+        const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+        metadataMap.set('order', i);
+        metadataMap.set('modified', Date.now());
+      }
+    }, 'user');
+  }
+
+  /**
+   * Get the next order value for a new project (max existing + 1)
+   */
+  private _getNextOrder(): number {
+    let maxOrder = -1;
+    for (const [, projectMap] of this.projects) {
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      const order = (metadataMap?.get('order') as number | undefined) ?? 0;
+      if (order > maxOrder) {
+        maxOrder = order;
+      }
+    }
+    return maxOrder + 1;
   }
 
   // ============================================================================

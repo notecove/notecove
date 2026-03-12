@@ -420,6 +420,8 @@ extension CRDTManager {
 
         let description = dict["description"] as? String
 
+        let order = dict["order"] as? Int ?? 0
+
         return ProjectInfo(
             id: id,
             name: name,
@@ -431,6 +433,7 @@ extension CRDTManager {
             purged: purged,
             created: Int64(created),
             modified: Int64(modified),
+            order: order,
             states: states,
             types: types,
             boards: boards

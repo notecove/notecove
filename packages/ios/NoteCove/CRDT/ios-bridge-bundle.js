@@ -9884,6 +9884,7 @@ ${err2.toString()}`);
     createProject(input) {
       const projectId = generateBase32Id();
       const now = Date.now();
+      const nextOrder = this._getNextOrder();
       this.doc.transact(() => {
         const projectMap = new YMap();
         const metadataMap = new YMap();
@@ -9897,6 +9898,7 @@ ${err2.toString()}`);
         metadataMap.set("purged", false);
         metadataMap.set("created", now);
         metadataMap.set("modified", now);
+        metadataMap.set("order", nextOrder);
         projectMap.set("metadata", metadataMap);
         const statesArray = new YArray();
         const initialStates = input.states ?? DEFAULT_STATES;
@@ -9946,6 +9948,7 @@ ${err2.toString()}`);
         metadataMap.set("purged", data.purged);
         metadataMap.set("created", data.created);
         metadataMap.set("modified", data.modified);
+        metadataMap.set("order", data.order ?? 0);
         projectMap.set("metadata", metadataMap);
         const statesArray = new YArray();
         for (const state of data.states) {
@@ -10072,7 +10075,8 @@ ${err2.toString()}`);
         deleted: metadataMap.get("deleted") ?? false,
         purged: metadataMap.get("purged") ?? false,
         created: metadataMap.get("created") ?? now,
-        modified: metadataMap.get("modified") ?? now
+        modified: metadataMap.get("modified") ?? now,
+        order: metadataMap.get("order") ?? 0
       };
       return project;
     }
@@ -10096,6 +10100,36 @@ ${err2.toString()}`);
       const states = this.extractStates(projectId);
       const defaultState = states.find((s) => !s.isTerminal);
       return defaultState?.id ?? states[0]?.id ?? null;
+    }
+    /**
+     * Reorder projects by setting order values based on the provided ID array
+     */
+    reorderProjects(projectIds) {
+      this.doc.transact(() => {
+        for (let i = 0; i < projectIds.length; i++) {
+          const projectId = projectIds[i];
+          if (!projectId) continue;
+          const projectMap = this.projects.get(projectId);
+          if (!projectMap) continue;
+          const metadataMap = projectMap.get("metadata");
+          metadataMap.set("order", i);
+          metadataMap.set("modified", Date.now());
+        }
+      }, "user");
+    }
+    /**
+     * Get the next order value for a new project (max existing + 1)
+     */
+    _getNextOrder() {
+      let maxOrder = -1;
+      for (const [, projectMap] of this.projects) {
+        const metadataMap = projectMap.get("metadata");
+        const order = metadataMap?.get("order") ?? 0;
+        if (order > maxOrder) {
+          maxOrder = order;
+        }
+      }
+      return maxOrder + 1;
     }
     // ============================================================================
     // STATE CRUD
@@ -10799,6 +10833,7 @@ ${err2.toString()}`);
       const now = Date.now();
       const filter = input.filter ?? DEFAULT_FILTER_CONFIG;
       const sort = input.sort ?? DEFAULT_SORT_CONFIG;
+      const nextOrder = this._getNextOrder();
       this.doc.transact(() => {
         const folderMap = new YMap();
         folderMap.set("id", folderId);
@@ -10810,6 +10845,7 @@ ${err2.toString()}`);
         folderMap.set("created", now);
         folderMap.set("modified", now);
         folderMap.set("deleted", false);
+        folderMap.set("order", nextOrder);
         folderMap.set("itemPositions", new YMap());
         this.smartFolders.set(folderId, folderMap);
       }, "user");
@@ -10938,8 +10974,33 @@ ${err2.toString()}`);
       this.doc.destroy();
     }
     // ============================================================================
+    // REORDERING
+    // ============================================================================
+    reorderSmartFolders(folderIds) {
+      this.doc.transact(() => {
+        for (let i = 0; i < folderIds.length; i++) {
+          const folderId = folderIds[i];
+          if (!folderId) continue;
+          const folderMap = this.smartFolders.get(folderId);
+          if (!folderMap) continue;
+          folderMap.set("order", i);
+          folderMap.set("modified", Date.now());
+        }
+      }, "user");
+    }
+    // ============================================================================
     // PRIVATE HELPERS
     // ============================================================================
+    _getNextOrder() {
+      let maxOrder = -1;
+      for (const [, folderMap] of this.smartFolders) {
+        const order = folderMap.get("order") ?? 0;
+        if (order > maxOrder) {
+          maxOrder = order;
+        }
+      }
+      return maxOrder + 1;
+    }
     extractFolder(folderMap) {
       const id2 = folderMap.get("id");
       if (!id2) {
@@ -10957,7 +11018,8 @@ ${err2.toString()}`);
         sdId: folderMap.get("sdId") ?? "",
         created: folderMap.get("created") ?? now,
         modified: folderMap.get("modified") ?? now,
-        deleted: folderMap.get("deleted") ?? false
+        deleted: folderMap.get("deleted") ?? false,
+        order: folderMap.get("order") ?? 0
       };
     }
   };

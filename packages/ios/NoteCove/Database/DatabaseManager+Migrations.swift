@@ -112,6 +112,11 @@ extension DatabaseManager {
             try self.removeTaskColorColumn(in: db)
         }
 
+        // Migration 21: Add sort_order to projects and smart_folders
+        migrator.registerMigration("v21_sort_order") { db in
+            try self.addSortOrderColumns(in: db)
+        }
+
         try migrator.migrate(pool)
     }
 
@@ -1132,5 +1137,22 @@ extension DatabaseManager {
 
         try db.execute(sql: "PRAGMA foreign_keys = ON")
         NSLog("🔄 [DatabaseManager] Migration v20: Removed color column from tasks table")
+    }
+
+    /// Migration v21: Add sort_order column to projects and smart_folders for user-defined ordering
+    nonisolated private func addSortOrderColumns(in db: Database) throws {
+        // Add sort_order to projects if it doesn't exist
+        let projectColumns = try db.columns(in: "projects").map(\.name)
+        if !projectColumns.contains("sort_order") {
+            try db.execute(sql: "ALTER TABLE projects ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+        }
+
+        // Add sort_order to smart_folders if it doesn't exist
+        let sfColumns = try db.columns(in: "smart_folders").map(\.name)
+        if !sfColumns.contains("sort_order") {
+            try db.execute(sql: "ALTER TABLE smart_folders ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+        }
+
+        NSLog("🔄 [DatabaseManager] Migration v21: Added sort_order to projects and smart_folders")
     }
 }

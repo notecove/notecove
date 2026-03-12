@@ -294,6 +294,11 @@ export class SchemaRepository {
       await this.migrateToVersion31();
     }
 
+    // Migration v31 -> v32: Add sort_order to projects and smart_folders
+    if (fromVersion < 32) {
+      await this.migrateToVersion32();
+    }
+
     // Add future migrations here following the pattern:
     // if (fromVersion < N) { await this.migrateToVersionN(); }
   }
@@ -1038,6 +1043,24 @@ export class SchemaRepository {
 
     await this.recordVersion(31, 'Added cli_authorizations table for per-profile CLI auth');
     console.log('[Database] Migration to v31 complete');
+  }
+
+  /**
+   * Migration to version 32:
+   * - Add sort_order column to projects table for user-defined ordering
+   * - Add sort_order column to smart_folders table for user-defined ordering
+   */
+  private async migrateToVersion32(): Promise<void> {
+    console.log('[Database] Migrating to v32: Adding sort_order to projects and smart_folders');
+
+    await this.addColumnIfNotExists('projects', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+    await this.addColumnIfNotExists('smart_folders', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+
+    await this.recordVersion(
+      32,
+      'Added sort_order column to projects and smart_folders for user-defined ordering'
+    );
+    console.log('[Database] Migration to v32 complete');
   }
 
   // ===========================================================================

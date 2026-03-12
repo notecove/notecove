@@ -500,6 +500,7 @@ export const browserApiStub: typeof window.electronAPI = {
     purge: notImplemented('project.purge'),
     list: notImplemented('project.list'),
     listBySd: notImplemented('project.listBySd'),
+    reorder: notImplemented('project.reorder'),
     getStates: notImplemented('project.getStates'),
     addState: notImplemented('project.addState'),
     updateState: notImplemented('project.updateState'),
@@ -515,6 +516,7 @@ export const browserApiStub: typeof window.electronAPI = {
     onDeleted: stubEventSubscription,
     onRestored: stubEventSubscription,
     onPurged: stubEventSubscription,
+    onReordered: stubEventSubscription,
     onStateAdded: stubEventSubscription,
     onStateUpdated: stubEventSubscription,
     onStateRemoved: stubEventSubscription,
@@ -576,7 +578,9 @@ export const browserApiStub: typeof window.electronAPI = {
     count: notImplemented('smartFolder.count'),
     updatePosition: notImplemented('smartFolder.updatePosition'),
     duplicate: notImplemented('smartFolder.duplicate'),
+    reorder: notImplemented('smartFolder.reorder'),
     onUpdated: stubEventSubscription,
+    onReordered: stubEventSubscription,
   },
 };
 

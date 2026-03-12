@@ -65,6 +65,9 @@ export const smartFolderApi = {
   duplicate: (id: string, sdId: string): Promise<SmartFolder> =>
     ipcRenderer.invoke('smart-folder:duplicate', id, sdId) as Promise<SmartFolder>,
 
+  reorder: (sdId: string, folderIds: string[]): Promise<void> =>
+    ipcRenderer.invoke('smart-folder:reorder', sdId, folderIds) as Promise<void>,
+
   onUpdated: (
     callback: (data: { sdId: string; operation: string; smartFolderId: string }) => void
   ): (() => void) => {
@@ -77,6 +80,19 @@ export const smartFolderApi = {
     ipcRenderer.on('smart-folder:updated', listener);
     return () => {
       ipcRenderer.removeListener('smart-folder:updated', listener);
+    };
+  },
+
+  onReordered: (callback: (data: { sdId: string; folderIds: string[] }) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { sdId: string; folderIds: string[] }
+    ) => {
+      callback(data);
+    };
+    ipcRenderer.on('smart-folder:reordered', listener);
+    return () => {
+      ipcRenderer.removeListener('smart-folder:reordered', listener);
     };
   },
 };

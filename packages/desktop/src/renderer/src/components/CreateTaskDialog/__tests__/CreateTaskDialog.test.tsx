@@ -55,6 +55,7 @@ const mockProject = {
   created: Date.now(),
   modified: Date.now(),
   deleted: false,
+  order: 0,
   taskCount: 0,
   openTaskCount: 0,
 };

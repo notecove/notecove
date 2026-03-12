@@ -21,6 +21,7 @@ export interface SmartFolderCache {
   created: number;
   modified: number;
   deleted: boolean;
+  order: number;
 }
 
 /** Row shape for the smart_folder_item_positions table */
@@ -41,6 +42,7 @@ export interface SmartFolderCRDTData {
   created: number;
   modified: number;
   deleted: boolean;
+  order: number;
 }
 
 /** Raw row from SQLite for smart_folders */
@@ -54,6 +56,7 @@ interface SmartFolderRow {
   created: number;
   modified: number;
   deleted: number;
+  sort_order: number;
 }
 
 /** Raw row from SQLite for smart_folder_item_positions */
@@ -69,8 +72,8 @@ export class SmartFolderRepository {
 
   async upsertSmartFolder(sf: SmartFolderCache): Promise<void> {
     await this.adapter.exec(
-      `INSERT OR REPLACE INTO smart_folders (id, sd_id, name, icon, filter_json, sort_json, created, modified, deleted)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO smart_folders (id, sd_id, name, icon, filter_json, sort_json, created, modified, deleted, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         sf.id,
         sf.sdId,
@@ -81,6 +84,7 @@ export class SmartFolderRepository {
         sf.created,
         sf.modified,
         sf.deleted ? 1 : 0,
+        sf.order,
       ]
     );
   }
@@ -95,7 +99,7 @@ export class SmartFolderRepository {
 
   async getSmartFoldersBySd(sdId: string): Promise<SmartFolderCache[]> {
     const rows = await this.adapter.all<SmartFolderRow>(
-      `SELECT * FROM smart_folders WHERE sd_id = ? AND deleted = 0 ORDER BY name COLLATE NOCASE`,
+      `SELECT * FROM smart_folders WHERE sd_id = ? AND deleted = 0 ORDER BY sort_order ASC, name COLLATE NOCASE`,
       [sdId]
     );
     return rows.map((r) => this.mapRow(r));
@@ -164,6 +168,22 @@ export class SmartFolderRepository {
   /**
    * Sync a smart folder from CRDT data into the SQLite cache.
    */
+  async reorderSmartFolders(folderIds: string[]): Promise<void> {
+    await this.adapter.beginTransaction();
+    try {
+      for (let i = 0; i < folderIds.length; i++) {
+        await this.adapter.exec('UPDATE smart_folders SET sort_order = ? WHERE id = ?', [
+          i,
+          folderIds[i],
+        ]);
+      }
+      await this.adapter.commit();
+    } catch (error) {
+      await this.adapter.rollback();
+      throw error;
+    }
+  }
+
   async syncFromCRDT(sdId: string, sf: SmartFolderCRDTData): Promise<void> {
     await this.upsertSmartFolder({
       id: sf.id,
@@ -175,6 +195,7 @@ export class SmartFolderRepository {
       created: sf.created,
       modified: sf.modified,
       deleted: sf.deleted,
+      order: sf.order,
     });
   }
 
@@ -189,6 +210,7 @@ export class SmartFolderRepository {
       created: row.created,
       modified: row.modified,
       deleted: row.deleted !== 0,
+      order: row.sort_order,
     };
   }
 }

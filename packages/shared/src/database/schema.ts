@@ -602,7 +602,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 31;
+export const SCHEMA_VERSION = 32;
 
 /**
  * SQL schema definitions
@@ -1128,6 +1128,7 @@ export const SCHEMA_SQL = {
       purged INTEGER NOT NULL DEFAULT 0,
       created INTEGER NOT NULL,
       modified INTEGER NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
       UNIQUE(sd_id, slug_prefix)
     );
 
@@ -1369,7 +1370,8 @@ export const SCHEMA_SQL = {
       sort_json TEXT NOT NULL,
       created INTEGER NOT NULL,
       modified INTEGER NOT NULL,
-      deleted INTEGER NOT NULL DEFAULT 0
+      deleted INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE INDEX IF NOT EXISTS idx_smart_folders_sd_id ON smart_folders(sd_id);

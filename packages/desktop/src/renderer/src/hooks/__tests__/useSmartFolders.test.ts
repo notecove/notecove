@@ -17,6 +17,9 @@ const mockOnUpdated = jest.fn().mockImplementation((cb) => {
     onUpdatedCallback = null;
   };
 });
+const mockOnReordered = jest.fn().mockImplementation(() => {
+  return () => {};
+});
 
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
@@ -24,6 +27,7 @@ Object.defineProperty(window, 'electronAPI', {
     smartFolder: {
       list: mockList,
       onUpdated: mockOnUpdated,
+      onReordered: mockOnReordered,
     },
   },
 });
@@ -42,6 +46,7 @@ function createMockSmartFolder(
     created: 1000,
     modified: 2000,
     deleted: false,
+    order: 0,
     ...overrides,
   };
 }
@@ -88,11 +93,11 @@ describe('useSmartFolders', () => {
     expect(result.current.error).toBeNull();
   });
 
-  it('sorts results by name ascending', async () => {
+  it('sorts results by order then name ascending', async () => {
     const folders = [
-      createMockSmartFolder({ id: 'sf-1', name: 'Zeta' }),
-      createMockSmartFolder({ id: 'sf-2', name: 'Alpha' }),
-      createMockSmartFolder({ id: 'sf-3', name: 'Mu' }),
+      createMockSmartFolder({ id: 'sf-1', name: 'Zeta', order: 2 }),
+      createMockSmartFolder({ id: 'sf-2', name: 'Alpha', order: 0 }),
+      createMockSmartFolder({ id: 'sf-3', name: 'Mu', order: 1 }),
     ];
     mockList.mockResolvedValue(folders);
 

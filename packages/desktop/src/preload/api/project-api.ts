@@ -23,6 +23,7 @@ export interface ProjectCache {
   created: number;
   modified: number;
   deleted: boolean;
+  order: number;
   taskCount: number;
   openTaskCount: number;
 }
@@ -56,6 +57,9 @@ export const projectApi = {
 
   listBySd: (sdId: UUID, includeDeleted?: boolean): Promise<ProjectCache[]> =>
     ipcRenderer.invoke('project:listBySd', sdId, includeDeleted) as Promise<ProjectCache[]>,
+
+  reorder: (sdId: UUID, projectIds: string[]): Promise<void> =>
+    ipcRenderer.invoke('project:reorder', sdId, projectIds) as Promise<void>,
 
   // State configuration
   getStates: (projectId: UUID): Promise<StateConfig[]> =>
@@ -205,6 +209,19 @@ export const projectApi = {
     ipcRenderer.on('project:purged', listener);
     return () => {
       ipcRenderer.removeListener('project:purged', listener);
+    };
+  },
+
+  onReordered: (callback: (data: { sdId: UUID; projectIds: string[] }) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { sdId: UUID; projectIds: string[] }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('project:reordered', listener);
+    return () => {
+      ipcRenderer.removeListener('project:reordered', listener);
     };
   },
 
