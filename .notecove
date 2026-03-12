@@ -10,15 +10,8 @@
       ]
     },
     "storage": {
-      "mode": "folder-scoped",
-      "folderAccess": {
-        "mode": "allowlist",
-        "allowedFolderIds": [
-          "knchx798bdvbse19z24dj1dy0x"
-        ],
-        "inheritSubfolders": true
-      }
+      "mode": "all"
     }
   },
-  "sharedSecret": "0a3ea6318aa677e56fe38f5d6ff931025bdb8413025992720a4f36fef80e3336"
+  "sharedSecret": "0387de9f7392382f148ed0114b7091b2bde71c7bb6fd8753a002f4b5b1edab8d"
 }

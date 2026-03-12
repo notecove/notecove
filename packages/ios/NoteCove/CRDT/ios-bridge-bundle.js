@@ -9842,6 +9842,7 @@ ${err2.toString()}`);
       __publicField(this, "doc");
       __publicField(this, "projects");
       __publicField(this, "_entryCountHighWaterMark", 0);
+      __publicField(this, "_invariantSnapshot", null);
       this.doc = existingDoc ?? new Doc();
       this.projects = this.doc.getMap("projects");
       this._observeEntryCount();
@@ -10576,6 +10577,78 @@ ${err2.toString()}`);
     /** Returns true if current entry count is below the high-water mark */
     hasEntryCountViolation() {
       return this.projects.size < this._entryCountHighWaterMark;
+    }
+    // ============================================================================
+    // INVARIANT ASSERTIONS
+    // ============================================================================
+    /**
+     * Capture a snapshot of current project state for later invariant checking.
+     * Call this BEFORE applying updates (e.g., before reload).
+     * On initial load, call AFTER applying to establish baseline.
+     */
+    captureInvariantSnapshot() {
+      const projectIds = /* @__PURE__ */ new Set();
+      const modifiedTimestamps = /* @__PURE__ */ new Map();
+      for (const [projectId] of this.projects) {
+        projectIds.add(projectId);
+        const projectMap = this.projects.get(projectId);
+        if (projectMap) {
+          const metadataMap = projectMap.get("metadata");
+          if (metadataMap) {
+            const modified = metadataMap.get("modified");
+            if (modified !== void 0) {
+              modifiedTimestamps.set(projectId, modified);
+            }
+          }
+        }
+      }
+      this._invariantSnapshot = {
+        projectIds,
+        modifiedTimestamps,
+        count: this.projects.size
+      };
+    }
+    /**
+     * Check current state against previously captured snapshot for invariant violations.
+     * Returns empty array if no snapshot exists (first load) or no violations found.
+     */
+    checkInvariantViolations() {
+      if (!this._invariantSnapshot) {
+        return [];
+      }
+      const violations = [];
+      const snapshot = this._invariantSnapshot;
+      const currentCount = this.projects.size;
+      if (currentCount < snapshot.count) {
+        violations.push({
+          type: "count-decreased",
+          details: `Project count decreased from ${snapshot.count} to ${currentCount}. Projects can be soft-deleted but never removed from the Y.Map.`
+        });
+      }
+      for (const previousId of snapshot.projectIds) {
+        if (!this.projects.has(previousId)) {
+          violations.push({
+            type: "id-missing",
+            details: `Project ID ${previousId} was present in previous load but is now missing. Projects should never be removed from the Y.Map.`
+          });
+        }
+      }
+      for (const [projectId, previousModified] of snapshot.modifiedTimestamps) {
+        const projectMap = this.projects.get(projectId);
+        if (projectMap) {
+          const metadataMap = projectMap.get("metadata");
+          if (metadataMap) {
+            const currentModified = metadataMap.get("modified");
+            if (currentModified !== void 0 && currentModified < previousModified) {
+              violations.push({
+                type: "modified-regressed",
+                details: `Project ${projectId} modified timestamp regressed from ${previousModified} to ${currentModified}. Timestamps should be monotonically non-decreasing.`
+              });
+            }
+          }
+        }
+      }
+      return violations;
     }
     /**
      * Destroy the document and free resources
