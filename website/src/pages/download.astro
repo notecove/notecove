@@ -14,35 +14,13 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <p class="mx-auto mt-4 max-w-2xl text-lg text-navy-300">
         Local-first notes and tasks that sync through your own cloud storage.
       </p>
-
-      <!-- Primary download button (populated by JS) -->
-      <div id="primary-download" class="mt-10">
-        <div id="download-loading" class="text-navy-400">
-          Detecting your platform...
-        </div>
-        <div id="download-ready" class="hidden">
-          <a id="download-btn" href="#" class="btn-primary text-lg !px-10 !py-4">
-            Download
-          </a>
-          <p id="download-meta" class="mt-3 text-sm text-navy-400"></p>
-        </div>
-        <div id="download-unavailable" class="hidden">
-          <p id="unavailable-message" class="text-lg text-navy-300"></p>
-          <a href="/#signup" class="btn-primary mt-4 text-lg !px-8 !py-4">
-            Get iOS Early Access
-          </a>
-        </div>
-        <div id="download-error" class="hidden">
-          <p class="text-navy-300">Couldn't load download info. Please try again later.</p>
-        </div>
-      </div>
     </div>
   </section>
 
   <!-- All downloads section -->
   <section class="bg-white py-16">
     <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-      <h2 class="section-heading text-center">All Downloads</h2>
+      <h2 class="section-heading text-center">Downloads</h2>
       <p class="section-subheading mx-auto max-w-2xl text-center" id="version-info"></p>
 
       <div id="all-downloads-loading" class="mt-10 text-center text-navy-400">
@@ -78,7 +56,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       </div>
 
       <!-- Windows note -->
-      <div id="windows-note" class="mt-6 hidden rounded-lg border border-navy-100 bg-navy-50 p-4 text-center text-sm text-navy-500">
+      <div class="mt-6 rounded-lg border border-navy-100 bg-navy-50 p-4 text-center text-sm text-navy-500">
         Windows support is coming soon.
       </div>
 
@@ -109,34 +87,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     downloads: Record<string, DownloadEntry>;
   }
 
-  function detectPlatform(): { os: string; arch: string } {
-    const ua = navigator.userAgent;
-
-    // Try modern API first
-    const uaData = (navigator as any).userAgentData;
-    if (uaData) {
-      const platform = uaData.platform?.toLowerCase() || '';
-      if (platform === 'macos' || platform === 'mac os x') {
-        const arch = uaData.architecture?.toLowerCase() || '';
-        return { os: 'mac', arch: arch === 'arm' ? 'arm64' : 'x64' };
-      }
-      if (platform === 'linux') return { os: 'linux', arch: 'x64' };
-      if (platform === 'windows') return { os: 'windows', arch: 'x64' };
-    }
-
-    // Fallback to userAgent parsing
-    if (/Mac/i.test(ua)) {
-      // No reliable way to detect Apple Silicon from UA alone — default to universal
-      return { os: 'mac', arch: 'universal' };
-    }
-    if (/Linux/i.test(ua) && !/Android/i.test(ua)) return { os: 'linux', arch: 'x64' };
-    if (/Windows/i.test(ua)) return { os: 'windows', arch: 'x64' };
-    if (/iPhone|iPad/i.test(ua)) return { os: 'ios', arch: '' };
-    if (/Android/i.test(ua)) return { os: 'android', arch: '' };
-
-    return { os: 'unknown', arch: '' };
-  }
-
   function formatSize(bytes: number): string {
     if (bytes === 0) return '';
     const mb = bytes / (1024 * 1024);
@@ -153,19 +103,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
   }
 
   async function init() {
-    const loadingEl = document.getElementById('download-loading')!;
-    const readyEl = document.getElementById('download-ready')!;
-    const unavailableEl = document.getElementById('download-unavailable')!;
-    const errorEl = document.getElementById('download-error')!;
-    const btnEl = document.getElementById('download-btn') as HTMLAnchorElement;
-    const metaEl = document.getElementById('download-meta')!;
-    const unavailableMsg = document.getElementById('unavailable-message')!;
     const allDownloadsEl = document.getElementById('all-downloads')!;
     const allDownloadsLoading = document.getElementById('all-downloads-loading')!;
     const versionInfo = document.getElementById('version-info')!;
     const macDownloads = document.getElementById('mac-downloads')!;
     const linuxDownloads = document.getElementById('linux-downloads')!;
-    const windowsNote = document.getElementById('windows-note')!;
 
     let manifest: DownloadsManifest;
     try {
@@ -173,68 +115,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       manifest = await res.json();
     } catch {
-      loadingEl.classList.add('hidden');
-      errorEl.classList.remove('hidden');
       allDownloadsLoading.textContent = 'Could not load download information.';
       return;
     }
 
     const baseUrl = manifest.baseUrl || BASE_URL;
     const dl = manifest.downloads;
-    const platform = detectPlatform();
 
-    // Determine primary download
-    let primaryKey: string | null = null;
-    let primaryLabel = '';
-
-    if (platform.os === 'mac') {
-      // If we detected specific arch via userAgentData, use it; otherwise universal
-      if (platform.arch === 'arm64' && dl['mac-arm64']) {
-        primaryKey = 'mac-arm64';
-        primaryLabel = 'Download for macOS (Apple Silicon)';
-      } else if (platform.arch === 'x64' && dl['mac-x64']) {
-        primaryKey = 'mac-x64';
-        primaryLabel = 'Download for macOS (Intel)';
-      } else if (dl['mac-universal']) {
-        primaryKey = 'mac-universal';
-        primaryLabel = 'Download for macOS';
-      } else if (dl['mac-arm64']) {
-        primaryKey = 'mac-arm64';
-        primaryLabel = 'Download for macOS (Apple Silicon)';
-      } else if (dl['mac-x64']) {
-        primaryKey = 'mac-x64';
-        primaryLabel = 'Download for macOS (Intel)';
-      }
-    } else if (platform.os === 'linux' && dl['linux-x64']) {
-      primaryKey = 'linux-x64';
-      primaryLabel = 'Download for Linux (x64)';
-    }
-
-    loadingEl.classList.add('hidden');
-
-    if (platform.os === 'ios' || platform.os === 'android') {
-      unavailableMsg.textContent = platform.os === 'ios'
-        ? 'NoteCove for iOS is available through early access.'
-        : 'NoteCove for Android is coming soon.';
-      unavailableEl.classList.remove('hidden');
-    } else if (platform.os === 'windows') {
-      unavailableMsg.textContent = 'NoteCove for Windows is coming soon. Check out the macOS and Linux downloads below.';
-      unavailableEl.classList.remove('hidden');
-      // Hide the iOS early access button for Windows users
-      const iosBtn = unavailableEl.querySelector('a');
-      if (iosBtn) iosBtn.classList.add('hidden');
-    } else if (primaryKey && dl[primaryKey]) {
-      btnEl.href = `${baseUrl}${dl[primaryKey].url}`;
-      btnEl.textContent = primaryLabel;
-      const size = formatSize(dl[primaryKey].size);
-      metaEl.textContent = `Version ${manifest.version}${size ? ` \u2022 ${size}` : ''} \u2022 ${dl[primaryKey].url}`;
-      readyEl.classList.remove('hidden');
-    } else {
-      // Unknown platform — just show all downloads below
-      readyEl.classList.add('hidden');
-    }
-
-    // Populate all downloads section
+    // Version info
     versionInfo.textContent = `Version ${manifest.version} \u2022 Released ${new Date(manifest.releaseDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`;
 
     // macOS downloads
@@ -248,9 +136,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     let linuxHtml = '';
     if (dl['linux-x64']) linuxHtml += downloadLink(baseUrl, dl['linux-x64'], 'Linux (x64) .AppImage');
     linuxDownloads.innerHTML = linuxHtml || '<p class="text-sm text-navy-400">No Linux downloads available yet.</p>';
-
-    // Show Windows note if no Windows downloads
-    if (!dl['windows-x64']) windowsNote.classList.remove('hidden');
 
     allDownloadsLoading.classList.add('hidden');
     allDownloadsEl.classList.remove('hidden');
