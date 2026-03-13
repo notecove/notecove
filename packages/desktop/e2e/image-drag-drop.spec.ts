@@ -12,6 +12,7 @@ import { _electron as electron } from 'playwright';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
+import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -123,8 +124,8 @@ async function dropImageToEditor(page: Page, imagePath: string, imageData: Buffe
     { base64: base64Data, name: filename }
   );
 
-  // Wait for the timeout inside evaluate to complete
-  await page.waitForTimeout(100);
+  // Wait for the setTimeout inside evaluate to complete
+  await page.waitForTimeout(100); // Brief pause for in-browser setTimeout(50) to fire
 }
 
 test.beforeEach(async () => {
@@ -148,9 +149,7 @@ test.beforeEach(async () => {
 
   // Get the first window
   page = await electronApp.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-
-  await page.waitForTimeout(1000); // Wait for app initialization
+  await waitForAppReady(page);
 });
 
 test.afterEach(async () => {
@@ -187,7 +186,7 @@ test.describe('Image Drag and Drop from File System', () => {
 
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -195,11 +194,9 @@ test.describe('Image Drag and Drop from File System', () => {
     // Type some text first
     await page.keyboard.type('Here is a dropped image:');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(300);
 
     // Drop the image
     await dropImageToEditor(page, imagePath, imageData);
-    await page.waitForTimeout(2000); // Wait for async image save
 
     // Verify image node was inserted
     const imageNode = page.locator('.ProseMirror .notecove-image');
@@ -219,14 +216,13 @@ test.describe('Image Drag and Drop from File System', () => {
 
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
 
     // Drop first image
     await dropImageToEditor(page, imagePath1, imageData1);
-    await page.waitForTimeout(2000);
 
     // Verify first image was inserted
     let imageNodes = page.locator('.ProseMirror .notecove-image');
@@ -235,11 +231,9 @@ test.describe('Image Drag and Drop from File System', () => {
     // Move cursor after first image
     await page.keyboard.press('Meta+ArrowDown');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(200);
 
     // Drop second image
     await dropImageToEditor(page, imagePath2, imageData2);
-    await page.waitForTimeout(2000);
 
     // Verify two images were inserted
     imageNodes = page.locator('.ProseMirror .notecove-image');
@@ -249,7 +243,7 @@ test.describe('Image Drag and Drop from File System', () => {
   test('should NOT insert image when dropping non-image file', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -273,7 +267,6 @@ test.describe('Image Drag and Drop from File System', () => {
         editorEl.dispatchEvent(dropEvent);
       }
     });
-    await page.waitForTimeout(500);
 
     // Verify NO image node was inserted
     const imageNodes = page.locator('.ProseMirror .notecove-image');
@@ -293,11 +286,9 @@ test.describe('Image Drag and Drop from File System', () => {
     await editor.click();
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Backspace');
-    await page.waitForTimeout(300);
 
     // Drop the image
     await dropImageToEditor(page, imagePath, imageData);
-    await page.waitForTimeout(2000);
 
     // Verify image was inserted
     const imageNode = page.locator('.ProseMirror .notecove-image');
@@ -311,14 +302,13 @@ test.describe('Image Drag and Drop from File System', () => {
 
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
 
     // Type some text
     await page.keyboard.type('Hello World');
-    await page.waitForTimeout(200);
 
     // Move cursor to middle (after "Hello ")
     await page.keyboard.press('Home');
@@ -328,7 +318,6 @@ test.describe('Image Drag and Drop from File System', () => {
 
     // Drop the image
     await dropImageToEditor(page, imagePath, imageData);
-    await page.waitForTimeout(2000);
 
     // Verify image was inserted
     const imageNode = page.locator('.ProseMirror .notecove-image');

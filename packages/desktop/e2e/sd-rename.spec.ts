@@ -9,6 +9,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
+import { waitForAppReady, waitForContextMenu, waitForDialog } from './utils/e2e-wait-helpers';
 
 test.describe('Storage Directory Rename', () => {
   let electronApp: ElectronApplication;
@@ -39,7 +40,6 @@ test.describe('Storage Directory Rename', () => {
 
     // Wait for app to be ready
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-    await window.waitForTimeout(1000);
   });
 
   test.afterEach(async () => {
@@ -63,7 +63,6 @@ test.describe('Storage Directory Rename', () => {
     // Wait for Settings dialog
     const settingsDialog = window.locator('[role="dialog"]', { hasText: 'Settings' });
     await expect(settingsDialog).toBeVisible();
-    await window.waitForTimeout(500);
 
     // Find the SD list item (the Test Storage SD)
     const sdList = settingsDialog.locator('[role="tabpanel"] ul');
@@ -72,7 +71,7 @@ test.describe('Storage Directory Rename', () => {
 
     // Right-click the SD item
     await sdItem.click({ button: 'right' });
-    await window.waitForTimeout(500);
+    await waitForContextMenu(window);
 
     // Context menu should appear with "Rename" option
     const contextMenu = window.locator('[role="menu"]');
@@ -93,22 +92,20 @@ test.describe('Storage Directory Rename', () => {
     // Wait for Settings dialog
     const settingsDialog = window.locator('[role="dialog"]', { hasText: 'Settings' });
     await expect(settingsDialog).toBeVisible();
-    await window.waitForTimeout(500);
 
     // Find and right-click the SD item
     const sdList = settingsDialog.locator('[role="tabpanel"] ul');
     const sdItem = sdList.locator('li[class*="MuiListItem"]').first();
     await sdItem.click({ button: 'right' });
-    await window.waitForTimeout(500);
+    await waitForContextMenu(window);
 
     // Click Rename in context menu
     const renameOption = window.locator('[role="menuitem"]:has-text("Rename")');
     await renameOption.click();
-    await window.waitForTimeout(500);
 
     // Rename dialog should appear
     const renameDialog = window.locator('[role="dialog"]:has-text("Rename Storage Directory")');
-    await expect(renameDialog).toBeVisible();
+    await expect(renameDialog).toBeVisible({ timeout: 5000 });
 
     // Should have a text field with the current name
     const nameInput = renameDialog.locator('input[type="text"]');
@@ -127,22 +124,20 @@ test.describe('Storage Directory Rename', () => {
     // Wait for Settings dialog
     const settingsDialog = window.locator('[role="dialog"]', { hasText: 'Settings' });
     await expect(settingsDialog).toBeVisible();
-    await window.waitForTimeout(500);
 
     // Find and right-click the SD item
     const sdList = settingsDialog.locator('[role="tabpanel"] ul');
     const sdItem = sdList.locator('li[class*="MuiListItem"]').first();
     await sdItem.click({ button: 'right' });
-    await window.waitForTimeout(500);
+    await waitForContextMenu(window);
 
     // Click Rename in context menu
     const renameOption = window.locator('[role="menuitem"]:has-text("Rename")');
     await renameOption.click();
-    await window.waitForTimeout(500);
 
     // Rename dialog should appear
     const renameDialog = window.locator('[role="dialog"]:has-text("Rename Storage Directory")');
-    await expect(renameDialog).toBeVisible();
+    await expect(renameDialog).toBeVisible({ timeout: 5000 });
 
     // Clear and enter new name
     const nameInput = renameDialog.locator('input[type="text"]');
@@ -152,7 +147,6 @@ test.describe('Storage Directory Rename', () => {
     // Click OK button
     const okButton = renameDialog.locator('button:has-text("OK")');
     await okButton.click();
-    await window.waitForTimeout(1000);
 
     // Verify the SD name has changed in the list
     await expect(settingsDialog.locator('h6', { hasText: 'My Notes' })).toBeVisible();
@@ -175,22 +169,20 @@ test.describe('Storage Directory Rename', () => {
     // Wait for Settings dialog
     const settingsDialog = window.locator('[role="dialog"]', { hasText: 'Settings' });
     await expect(settingsDialog).toBeVisible();
-    await window.waitForTimeout(1000);
 
     // Find and right-click the first SD item (Test Storage)
     const sdList = settingsDialog.locator('[role="tabpanel"] ul');
     const sdItem = sdList.locator('li[class*="MuiListItem"]').first();
     await sdItem.click({ button: 'right' });
-    await window.waitForTimeout(500);
+    await waitForContextMenu(window);
 
     // Click Rename in context menu
     const renameOption = window.locator('[role="menuitem"]:has-text("Rename")');
     await renameOption.click();
-    await window.waitForTimeout(500);
 
     // Rename dialog should appear
     const renameDialog = window.locator('[role="dialog"]:has-text("Rename Storage Directory")');
-    await expect(renameDialog).toBeVisible();
+    await expect(renameDialog).toBeVisible({ timeout: 5000 });
 
     // Try to rename to existing name "Work Notes"
     const nameInput = renameDialog.locator('input[type="text"]');
@@ -200,7 +192,6 @@ test.describe('Storage Directory Rename', () => {
     // Click OK button
     const okButton = renameDialog.locator('button:has-text("OK")');
     await okButton.click();
-    await window.waitForTimeout(1000);
 
     // Should show error snackbar
     const snackbar = window.locator('.MuiSnackbar-root');
@@ -219,29 +210,26 @@ test.describe('Storage Directory Rename', () => {
     // Wait for Settings dialog
     const settingsDialog = window.locator('[role="dialog"]', { hasText: 'Settings' });
     await expect(settingsDialog).toBeVisible();
-    await window.waitForTimeout(500);
 
     // Find and right-click the SD item
     const sdList = settingsDialog.locator('[role="tabpanel"] ul');
     const sdItem = sdList.locator('li[class*="MuiListItem"]').first();
     await sdItem.click({ button: 'right' });
-    await window.waitForTimeout(500);
+    await waitForContextMenu(window);
 
     // Click Rename in context menu
     const renameOption = window.locator('[role="menuitem"]:has-text("Rename")');
     await renameOption.click();
-    await window.waitForTimeout(500);
 
     // Rename dialog should appear
     const renameDialog = window.locator('[role="dialog"]:has-text("Rename Storage Directory")');
-    await expect(renameDialog).toBeVisible();
+    await expect(renameDialog).toBeVisible({ timeout: 5000 });
 
     // Clear and enter new name, then press Enter
     const nameInput = renameDialog.locator('input[type="text"]');
     await nameInput.clear();
     await nameInput.fill('Personal Notes');
     await nameInput.press('Enter');
-    await window.waitForTimeout(1000);
 
     // Verify the SD name has changed in the list
     await expect(settingsDialog.locator('h6', { hasText: 'Personal Notes' })).toBeVisible();
@@ -255,29 +243,26 @@ test.describe('Storage Directory Rename', () => {
     // Wait for Settings dialog
     const settingsDialog = window.locator('[role="dialog"]', { hasText: 'Settings' });
     await expect(settingsDialog).toBeVisible();
-    await window.waitForTimeout(500);
 
     // Find and right-click the SD item
     const sdList = settingsDialog.locator('[role="tabpanel"] ul');
     const sdItem = sdList.locator('li[class*="MuiListItem"]').first();
     await sdItem.click({ button: 'right' });
-    await window.waitForTimeout(500);
+    await waitForContextMenu(window);
 
     // Click Rename in context menu
     const renameOption = window.locator('[role="menuitem"]:has-text("Rename")');
     await renameOption.click();
-    await window.waitForTimeout(500);
 
     // Rename dialog should appear
     const renameDialog = window.locator('[role="dialog"]:has-text("Rename Storage Directory")');
-    await expect(renameDialog).toBeVisible();
+    await expect(renameDialog).toBeVisible({ timeout: 5000 });
 
     // Start typing new name but cancel with Escape
     const nameInput = renameDialog.locator('input[type="text"]');
     await nameInput.clear();
     await nameInput.fill('Should Not Change');
     await nameInput.press('Escape');
-    await window.waitForTimeout(500);
 
     // Dialog should be closed
     await expect(renameDialog).not.toBeVisible();
@@ -294,22 +279,20 @@ test.describe('Storage Directory Rename', () => {
     // Wait for Settings dialog
     const settingsDialog = window.locator('[role="dialog"]', { hasText: 'Settings' });
     await expect(settingsDialog).toBeVisible();
-    await window.waitForTimeout(500);
 
     // Find and right-click the SD item
     const sdList = settingsDialog.locator('[role="tabpanel"] ul');
     const sdItem = sdList.locator('li[class*="MuiListItem"]').first();
     await sdItem.click({ button: 'right' });
-    await window.waitForTimeout(500);
+    await waitForContextMenu(window);
 
     // Click Rename in context menu
     const renameOption = window.locator('[role="menuitem"]:has-text("Rename")');
     await renameOption.click();
-    await window.waitForTimeout(500);
 
     // Rename dialog should appear
     const renameDialog = window.locator('[role="dialog"]:has-text("Rename Storage Directory")');
-    await expect(renameDialog).toBeVisible();
+    await expect(renameDialog).toBeVisible({ timeout: 5000 });
 
     // Clear the name
     const nameInput = renameDialog.locator('input[type="text"]');
@@ -353,7 +336,6 @@ test.describe('Storage Directory Rename - Folder Panel', () => {
 
     // Wait for app to be ready
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-    await window.waitForTimeout(1000);
   });
 
   test.afterEach(async () => {
@@ -377,7 +359,7 @@ test.describe('Storage Directory Rename - Folder Panel', () => {
 
     // Right-click the SD node
     await sdNode.click({ button: 'right' });
-    await window.waitForTimeout(500);
+    await waitForContextMenu(window);
 
     // Context menu should appear with "Rename" option
     const contextMenu = window.locator('[role="menu"]');
@@ -394,16 +376,15 @@ test.describe('Storage Directory Rename - Folder Panel', () => {
     // Find and right-click the SD node
     const sdNode = window.locator('[data-testid^="folder-tree-node-sd:"]').first();
     await sdNode.click({ button: 'right' });
-    await window.waitForTimeout(500);
+    await waitForContextMenu(window);
 
     // Click Rename in context menu
     const renameOption = window.locator('[role="menuitem"]:has-text("Rename")');
     await renameOption.click();
-    await window.waitForTimeout(500);
 
     // Rename dialog should appear
     const renameDialog = window.locator('[role="dialog"]:has-text("Rename Storage Directory")');
-    await expect(renameDialog).toBeVisible();
+    await expect(renameDialog).toBeVisible({ timeout: 5000 });
 
     // Should have a text field with the current name
     const nameInput = renameDialog.locator('input[type="text"]');
@@ -418,16 +399,15 @@ test.describe('Storage Directory Rename - Folder Panel', () => {
     // Find and right-click the SD node
     const sdNode = window.locator('[data-testid^="folder-tree-node-sd:"]').first();
     await sdNode.click({ button: 'right' });
-    await window.waitForTimeout(500);
+    await waitForContextMenu(window);
 
     // Click Rename in context menu
     const renameOption = window.locator('[role="menuitem"]:has-text("Rename")');
     await renameOption.click();
-    await window.waitForTimeout(500);
 
     // Rename dialog should appear
     const renameDialog = window.locator('[role="dialog"]:has-text("Rename Storage Directory")');
-    await expect(renameDialog).toBeVisible();
+    await expect(renameDialog).toBeVisible({ timeout: 5000 });
 
     // Clear and enter new name
     const nameInput = renameDialog.locator('input[type="text"]');
@@ -437,7 +417,6 @@ test.describe('Storage Directory Rename - Folder Panel', () => {
     // Click OK button
     const okButton = renameDialog.locator('button:has-text("OK")');
     await okButton.click();
-    await window.waitForTimeout(1000);
 
     // Verify the SD name has changed in the folder panel
     // The SD node text should now show "My Personal Notes"

@@ -68,8 +68,7 @@ test.beforeEach(async () => {
     console.log('[Renderer]:', msg.text());
   });
 
-  await window.waitForSelector('.ProseMirror', { timeout: 30000 });
-  await window.waitForTimeout(1000);
+  await window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
 
   console.log('[Test Setup] App ready');
 });
@@ -210,7 +209,7 @@ test.describe('Desktop → iOS Note Sync', () => {
     await window.keyboard.type(' - Edited on Desktop');
 
     // Wait for CRDT update to be written
-    await window.waitForTimeout(3000);
+    await window.waitForTimeout(3000); // Wait for CRDT update to be written to disk
 
     // Verify more log files or activity entries exist
     const afterFiles = await readdir(logsDir);
@@ -230,7 +229,7 @@ test.describe('Note Folder Sync', () => {
     // Create two folders on desktop
     const folder1 = await createFolder(window, sdId, 'Folder A');
     const folder2 = await createFolder(window, sdId, 'Folder B');
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
 
     const noteId = 'ios-move-note-' + Date.now().toString(36);
 
@@ -316,7 +315,7 @@ test.describe('Desktop → iOS Note CRDT Inspection', () => {
 
     // Move note to folder via IPC
     await moveNote(window, note.id, folder.id);
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
 
     // Verify CRDT metadata shows the new folderId
     const doc = await loadExistingNoteDoc(sdPath, note.id);
@@ -341,7 +340,7 @@ test.describe('Desktop → iOS Note CRDT Inspection', () => {
 
     // Delete the note
     await deleteNoteIPC(window, note.id);
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
 
     // Verify CRDT shows deleted=true for iOS to read
     const doc = await loadExistingNoteDoc(sdPath, note.id);

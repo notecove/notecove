@@ -23,7 +23,8 @@ import {
   inspectSDContents,
   formatSDContents,
 } from './utils/sync-simulator';
-import { getFirstWindow } from './cross-machine-sync-helpers';
+import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - file sync simulator', () => {
   let instance1: ElectronApplication;
@@ -129,8 +130,7 @@ test.describe('cross-machine sync - file sync simulator', () => {
     });
 
     // Wait for instance 1 to be ready
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     console.log('[File Sync Simulator] Instance 1 ready');
 
@@ -141,8 +141,8 @@ test.describe('cross-machine sync - file sync simulator', () => {
     await editor1.click();
     await editor1.fill(testContent);
 
-    // Wait for content to be saved to SD1
-    await window1.waitForTimeout(2000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     console.log('[File Sync Simulator] Checking SD1 for files...');
     const sd1Contents = await inspectSDContents(sd1);
@@ -152,9 +152,9 @@ test.describe('cross-machine sync - file sync simulator', () => {
     expect(sd1Contents.totalFiles).toBeGreaterThan(0);
     expect(sd1Contents.notes.length).toBeGreaterThan(0);
 
-    // Wait for simulator to sync files to SD2 (1-2s delay + some buffer)
+    // Wait for simulator to sync files to SD2
     console.log('[File Sync Simulator] Waiting for files to sync to SD2...');
-    await window1.waitForTimeout(5000);
+    await waitForFileSyncBarrier(simulator);
 
     // Check SD2 for synced files
     console.log('[File Sync Simulator] Checking SD2 for synced files...');
@@ -217,8 +217,7 @@ test.describe('cross-machine sync - file sync simulator', () => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     console.log('[Partial Sync Test] Instance 1 ready');
 
@@ -229,8 +228,8 @@ test.describe('cross-machine sync - file sync simulator', () => {
     await editor1.click();
     await editor1.fill(testContent);
 
-    // Wait for content to be saved to SD1
-    await window1.waitForTimeout(2000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     console.log('[Partial Sync Test] Checking SD1 for files...');
     const sd1Contents = await inspectSDContents(sd1);
@@ -240,6 +239,8 @@ test.describe('cross-machine sync - file sync simulator', () => {
     expect(sd1Contents.notes.length).toBeGreaterThan(0);
 
     // Wait for partial sync to start (should write ~60% of file)
+    // Intentional fixed delay: we need to observe the intermediate partial-sync state
+    // before the completion phase finishes, so we can't use a barrier here
     console.log('[Partial Sync Test] Waiting for partial sync...');
     await window1.waitForTimeout(4000);
 
@@ -253,9 +254,9 @@ test.describe('cross-machine sync - file sync simulator', () => {
     // Files should exist in SD2 (even if partial)
     expect(sd2ContentsPartial.totalFiles).toBeGreaterThan(0);
 
-    // Wait for completion of partial sync (another 3-6 seconds)
+    // Wait for completion of partial sync
     console.log('[Partial Sync Test] Waiting for sync completion...');
-    await window1.waitForTimeout(8000);
+    await waitForFileSyncBarrier(simulator);
 
     // Check SD2 for complete files
     console.log('[Partial Sync Test] Checking SD2 for complete files...');

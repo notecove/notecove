@@ -24,7 +24,7 @@ async function createTestNotesInFolder(
       },
       { sdId, folderId, title }
     );
-    // Small delay between creates to ensure different timestamps
+    // Small delay between creates to ensure different timestamps (poll interval)
     if (delay) await page.waitForTimeout(delay);
   }
 }
@@ -37,7 +37,6 @@ async function navigateToAllNotes(page: import('@playwright/test').Page) {
     '[data-testid^="folder-tree-node"][aria-label="All Notes/Tasks"]'
   );
   await allNotesButton.click();
-  await page.waitForTimeout(500);
 }
 
 /**
@@ -79,12 +78,8 @@ test.describe('Folder View Sort/Filter', () => {
       { title: 'Bravo Note' },
     ]);
 
-    // Wait for notes to appear
-    await page.waitForTimeout(1000);
-
     // Click the folder to navigate to it
     await clickFolderInSidebar(page, 'Sort Test Folder');
-    await page.waitForTimeout(1000);
 
     // Verify notes are visible
     await expect(page.getByText('Alpha Note')).toBeVisible({ timeout: 10000 });

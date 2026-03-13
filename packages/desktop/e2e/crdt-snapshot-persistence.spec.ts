@@ -45,15 +45,14 @@ test.describe('CRDT Snapshot Persistence', () => {
     await editor.click();
     await page.keyboard.press('Control+A');
     await page.keyboard.press('Backspace');
-    await page.waitForTimeout(500);
 
     // Type test text - at least 10 characters to exceed snapshot threshold
     const testText = 'persistence-test-12345';
     console.log(`[E2E] Typing test text: "${testText}"`);
     await editor.type(testText, { delay: 50 });
 
-    // Wait for snapshots to be created (threshold is 10 edits)
-    // Each character is an edit, so after typing 22 chars we should have 2+ snapshots
+    // Wait for debounce auto-save period and snapshots to be created
+    // (threshold is 10 edits, each character is an edit, 22 chars = 2+ snapshots)
     await page.waitForTimeout(3000);
 
     // Verify text appears in editor
@@ -84,7 +83,8 @@ test.describe('CRDT Snapshot Persistence', () => {
     // Wait for editor to load with the default note
     const editor2 = page.locator('[contenteditable="true"]').first();
     await editor2.waitFor({ state: 'visible', timeout: 10000 });
-    await page.waitForTimeout(2000); // Wait for note to fully load
+    // Wait for note content to load from CRDT
+    await expect(editor2).toContainText(testText, { timeout: 10000 });
 
     // Check if text persists
     const content2 = await editor2.textContent();

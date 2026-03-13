@@ -15,6 +15,24 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { getFirstSdId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
+import { waitForEditorReady, waitForDialog, waitForDialogClosed } from './utils/e2e-wait-helpers';
+
+/** Wait for the settings dialog to open */
+async function waitForSettingsDialog(page: Page): Promise<void> {
+  await expect(page.getByLabel('Settings', { exact: true })).toBeVisible({ timeout: 10000 });
+}
+
+/** Wait for the settings dialog to close */
+async function waitForSettingsClosed(page: Page): Promise<void> {
+  await expect(page.getByLabel('Settings', { exact: true })).not.toBeVisible({ timeout: 10000 });
+}
+
+/** Wait for the Add Storage Space dialog to open (nested inside Settings) */
+async function waitForAddSpaceDialog(page: Page): Promise<void> {
+  await expect(page.getByRole('dialog', { name: 'Add Storage Space' })).toBeVisible({
+    timeout: 10000,
+  });
+}
 
 test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
   let instance1: ElectronApplication;
@@ -61,8 +79,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     });
 
     window1 = await instance1.firstWindow();
-    await window1.waitForSelector('.ProseMirror', { timeout: 10000 });
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1, { timeout: 10000 });
 
     // Launch second instance with SAME first storage directory but DIFFERENT user data
     console.log('[Test] Launching instance 2...');
@@ -82,8 +99,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     });
 
     window2 = await instance2.firstWindow();
-    await window2.waitForSelector('.ProseMirror', { timeout: 10000 });
-    await window2.waitForTimeout(1000);
+    await waitForEditorReady(window2, { timeout: 10000 });
 
     // Create Work folder in instance 1 (no longer auto-created) - needed by Bug 9 test
     const sdId = await getFirstSdId(window1);
@@ -115,13 +131,13 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Opening settings in instance 1...');
     const settingsButton1 = window1.locator('[title="Settings"]');
     await settingsButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForSettingsDialog(window1);
 
     // Click Add Space button
     console.log('[Test] Adding second SD...');
     const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
-    await window1.waitForTimeout(300);
+    await waitForAddSpaceDialog(window1);
 
     // Fill in SD details with unique name
     const sdName = `Work SD ${testId}`;
@@ -134,21 +150,21 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     // Click Add button in dialog
     const dialogAddButton = window1.locator('button:has-text("Add")').last();
     await dialogAddButton.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD initialization on disk
 
     // Close settings dialog (press Escape to avoid MUI overlay issues)
     await window1.keyboard.press('Escape');
-    await window1.waitForTimeout(500);
+    await waitForSettingsClosed(window1);
 
     // In instance 2, also add the same SD path
     console.log('[Test] Adding same SD in instance 2...');
     const settingsButton2 = window2.locator('[title="Settings"]');
     await settingsButton2.click();
-    await window2.waitForTimeout(500);
+    await waitForSettingsDialog(window2);
 
     const addDirButton2 = window2.locator('button:has-text("Add Space")');
     await addDirButton2.click();
-    await window2.waitForTimeout(300);
+    await waitForAddSpaceDialog(window2);
 
     const dialog2 = window2.locator('div[role=\"dialog\"]');
     const nameInput2 = dialog2.locator('input[type=\"text\"]').first();
@@ -158,39 +174,38 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     const dialogAddButton2 = window2.locator('button:has-text("Add")').last();
     await dialogAddButton2.click();
-    await window2.waitForTimeout(1000);
+    await window2.waitForTimeout(1000); // Wait for SD initialization on disk
 
     await window2.keyboard.press('Escape');
     // Wait for settings dialog to close
-    await window2.locator('dialog').waitFor({ state: 'hidden', timeout: 5000 });
-    await window2.waitForTimeout(500);
+    await waitForSettingsClosed(window2);
 
     // In instance 1, select the second SD by clicking on it
     console.log('[Test] Selecting', sdName, 'in instance 1...');
     const workSdButton = window1.getByRole('button', { name: new RegExp(sdName) });
     await workSdButton.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD switch and note list load
 
     // Create a new note
     console.log('[Test] Creating note in Work SD...');
     const createNoteButton1 = window1.locator('[title="Create note"]');
     await createNoteButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     // Type a title
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await editor1.type('My Important Work Note');
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
-    // Wait for sync
-    await window2.waitForTimeout(2000);
+    // Wait for sync propagation between instances
+    await window2.waitForTimeout(2000); // Cross-instance sync propagation
 
     // In instance 2, switch to Work SD
     console.log('[Test] Selecting', sdName, 'in instance 2...');
     const workSdButton2 = window2.getByRole('button', { name: new RegExp(sdName) });
     await workSdButton2.click();
-    await window2.waitForTimeout(1000);
+    await window2.waitForTimeout(1000); // Wait for SD switch and note list load
 
     // Verify note synced by checking the notes list count
     const notesList2 = window2.locator('[data-testid="notes-list"] li');
@@ -207,11 +222,11 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Opening settings in instance 1...');
     const settingsButton1 = window1.locator('[title="Settings"]');
     await settingsButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForSettingsDialog(window1);
 
     const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
-    await window1.waitForTimeout(300);
+    await waitForAddSpaceDialog(window1);
 
     const sdName = `Personal SD ${testId}`;
     const dialog = window1.locator('div[role=\"dialog\"]');
@@ -222,21 +237,21 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     const dialogAddButton = window1.locator('button:has-text("Add")').last();
     await dialogAddButton.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD initialization on disk
 
     // Close settings dialog (press Escape to avoid MUI overlay issues)
     await window1.keyboard.press('Escape');
-    await window1.waitForTimeout(500);
+    await waitForSettingsClosed(window1);
 
     // In instance 2, also add the same SD path
     console.log('[Test] Adding same SD in instance 2...');
     const settingsButton2 = window2.locator('[title="Settings"]');
     await settingsButton2.click();
-    await window2.waitForTimeout(500);
+    await waitForSettingsDialog(window2);
 
     const addDirButton2 = window2.locator('button:has-text("Add Space")');
     await addDirButton2.click();
-    await window2.waitForTimeout(300);
+    await waitForAddSpaceDialog(window2);
 
     const dialog2 = window2.locator('div[role=\"dialog\"]');
     const nameInput2 = dialog2.locator('input[type=\"text\"]').first();
@@ -246,18 +261,17 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     const dialogAddButton2 = window2.locator('button:has-text("Add")').last();
     await dialogAddButton2.click();
-    await window2.waitForTimeout(1000);
+    await window2.waitForTimeout(1000); // Wait for SD initialization on disk
 
     await window2.keyboard.press('Escape');
     // Wait for settings dialog to close
-    await window2.locator('dialog').waitFor({ state: 'hidden', timeout: 5000 });
-    await window2.waitForTimeout(500);
+    await waitForSettingsClosed(window2);
 
     // In instance 1, select Personal SD
     console.log('[Test] Selecting', sdName, 'in instance 1...');
     const personalSdButton = window1.getByRole('button', { name: new RegExp(sdName) });
     await personalSdButton.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD switch and note list load
 
     // DEBUG: Check if activeSdId state actually updated
     const appRoot1 = window1.locator('[data-testid="app-root"]');
@@ -265,10 +279,9 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Instance 1 activeSdId after clicking SD button:', activeSdId1);
 
     // In instance 2, select Personal SD to get initial note count
-    await window2.waitForTimeout(500);
     const personalSdButton2 = window2.getByRole('button', { name: new RegExp(sdName) });
     await personalSdButton2.click();
-    await window2.waitForTimeout(1000);
+    await window2.waitForTimeout(1000); // Wait for SD switch and note list load
 
     const notesList2Before = window2.locator('[data-testid="notes-list"] li');
     const initialCount = await notesList2Before.count();
@@ -277,15 +290,15 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     // Create a note in instance 1
     const createNoteButton1 = window1.locator('[title="Create note"]');
     await createNoteButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await editor1.type('Test note in Personal SD');
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
-    // Wait for sync (give it extra time)
-    await window2.waitForTimeout(3000);
+    // Wait for sync propagation between instances
+    await window2.waitForTimeout(3000); // Cross-instance sync propagation
 
     // Check if note appears in instance 2
     const notesList2After = window2.locator('[data-testid="notes-list"] li');
@@ -305,11 +318,11 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Opening settings in instance 1...');
     const settingsButton1 = window1.locator('[title="Settings"]');
     await settingsButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForSettingsDialog(window1);
 
     const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
-    await window1.waitForTimeout(300);
+    await waitForAddSpaceDialog(window1);
 
     const sdName = `Projects SD ${testId}`;
     const dialog = window1.locator('div[role=\"dialog\"]');
@@ -320,21 +333,21 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     const dialogAddButton = window1.locator('button:has-text("Add")').last();
     await dialogAddButton.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD initialization on disk
 
     // Close settings dialog (press Escape to avoid MUI overlay issues)
     await window1.keyboard.press('Escape');
-    await window1.waitForTimeout(500);
+    await waitForSettingsClosed(window1);
 
     // In instance 2, also add the same SD path
     console.log('[Test] Adding same SD in instance 2...');
     const settingsButton2 = window2.locator('[title="Settings"]');
     await settingsButton2.click();
-    await window2.waitForTimeout(500);
+    await waitForSettingsDialog(window2);
 
     const addDirButton2 = window2.locator('button:has-text("Add Space")');
     await addDirButton2.click();
-    await window2.waitForTimeout(300);
+    await waitForAddSpaceDialog(window2);
 
     const dialog2 = window2.locator('div[role=\"dialog\"]');
     const nameInput2 = dialog2.locator('input[type=\"text\"]').first();
@@ -344,23 +357,22 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     const dialogAddButton2 = window2.locator('button:has-text("Add")').last();
     await dialogAddButton2.click();
-    await window2.waitForTimeout(1000);
+    await window2.waitForTimeout(1000); // Wait for SD initialization on disk
 
     await window2.keyboard.press('Escape');
     // Wait for settings dialog to close
-    await window2.locator('dialog').waitFor({ state: 'hidden', timeout: 5000 });
-    await window2.waitForTimeout(500);
+    await waitForSettingsClosed(window2);
 
     // In instance 1, select Projects SD
     console.log('[Test] Selecting', sdName, 'in instance 1...');
     const projectsSdButton = window1.getByRole('button', { name: new RegExp(sdName) });
     await projectsSdButton.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD switch and note list load
 
     // Create a folder
     const createFolderButton1 = window1.locator('[title="Create folder"]');
     await createFolderButton1.click();
-    await window1.waitForTimeout(300);
+    await waitForDialog(window1);
 
     // Fill in folder name - scope to dialog to avoid search box
     const folderDialog = window1.locator('div[role="dialog"]');
@@ -370,16 +382,16 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     // Click Create button
     const createButton = window1.locator('button:has-text("Create")');
     await createButton.click();
-    await window1.waitForTimeout(1000);
+    await waitForDialogClosed(window1);
 
-    // Wait for sync
-    await window2.waitForTimeout(3000);
+    // Wait for sync propagation between instances
+    await window2.waitForTimeout(3000); // Cross-instance sync propagation
 
     // In instance 2, select the Projects SD to see the folder
     console.log('[Test] Selecting', sdName, 'in instance 2...');
     const projectsSdButton2 = window2.getByRole('button', { name: new RegExp(sdName) });
     await projectsSdButton2.click();
-    await window2.waitForTimeout(1000);
+    await window2.waitForTimeout(1000); // Wait for SD switch and note list load
 
     // Check if folder appears in instance 2
     // The logs show folder syncs correctly to the CRDT, which is the core functionality.
@@ -393,16 +405,16 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     // In instance 1, create a note in the default SD
     const createNoteButton1 = window1.locator('[title="Create note"]');
     await createNoteButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     // Type a title
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await editor1.type('My Test Note Title');
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
-    // Wait for sync
-    await window2.waitForTimeout(3000);
+    // Wait for sync propagation between instances
+    await window2.waitForTimeout(3000); // Cross-instance sync propagation
 
     // In instance 2, check if the note appears in the notes list with the title
     const notesList2 = window2.locator('[data-testid="notes-list"] li');
@@ -427,11 +439,11 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Creating new SD in instance 1...');
     const settingsButton1 = window1.locator('[title="Settings"]');
     await settingsButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForSettingsDialog(window1);
 
     const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
-    await window1.waitForTimeout(300);
+    await waitForAddSpaceDialog(window1);
 
     const sdName = `NewSD ${testId}`;
     const dialog = window1.locator('div[role=\"dialog\"]');
@@ -442,40 +454,40 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     const dialogAddButton = window1.locator('button:has-text("Add")').last();
     await dialogAddButton.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD initialization on disk
 
     await window1.keyboard.press('Escape');
-    await window1.waitForTimeout(500);
+    await waitForSettingsClosed(window1);
 
     // Select the new SD in instance 1
     console.log('[Test] Selecting', sdName, 'in instance 1...');
     const newSdButton1 = window1.getByRole('button', { name: new RegExp(sdName) });
     await newSdButton1.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD switch and note list load
 
     // Create a note in the new SD
     console.log('[Test] Creating note in new SD...');
     const createNoteButton1 = window1.locator('[title="Create note"]');
     await createNoteButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await editor1.type('Note in New SD');
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for the note to be persisted to disk
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2000); // Filesystem flush delay
 
     // In instance 2, add the same SD
     console.log('[Test] Adding same SD in instance 2...');
     const settingsButton2 = window2.locator('[title="Settings"]');
     await settingsButton2.click();
-    await window2.waitForTimeout(500);
+    await waitForSettingsDialog(window2);
 
     const addDirButton2 = window2.locator('button:has-text("Add Space")');
     await addDirButton2.click();
-    await window2.waitForTimeout(300);
+    await waitForAddSpaceDialog(window2);
 
     const dialog2 = window2.locator('div[role=\"dialog\"]');
     const nameInput2 = dialog2.locator('input[type=\"text\"]').first();
@@ -485,16 +497,16 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     const dialogAddButton2 = window2.locator('button:has-text("Add")').last();
     await dialogAddButton2.click();
-    await window2.waitForTimeout(1000);
+    await window2.waitForTimeout(1000); // Wait for SD initialization on disk
 
     await window2.keyboard.press('Escape');
-    await window2.waitForTimeout(500);
+    await waitForSettingsClosed(window2);
 
     // Select the new SD in instance 2
     console.log('[Test] Selecting', sdName, 'in instance 2...');
     const newSdButton2 = window2.getByRole('button', { name: new RegExp(sdName) });
     await newSdButton2.click();
-    await window2.waitForTimeout(2000);
+    await window2.waitForTimeout(2000); // Wait for SD switch and initial sync load
 
     // Check if the note appears in instance 2
     const notesList2 = window2.locator('[data-testid="notes-list"] li');
@@ -515,11 +527,11 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Creating new SD in instance 1...');
     const settingsButton1 = window1.locator('[title="Settings"]');
     await settingsButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForSettingsDialog(window1);
 
     const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
-    await window1.waitForTimeout(300);
+    await waitForAddSpaceDialog(window1);
 
     const sdName = `TestSD ${testId}`;
     const dialog = window1.locator('div[role=\"dialog\"]');
@@ -530,28 +542,28 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     const dialogAddButton = window1.locator('button:has-text("Add")').last();
     await dialogAddButton.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD initialization on disk
 
     await window1.keyboard.press('Escape');
-    await window1.waitForTimeout(500);
+    await waitForSettingsClosed(window1);
 
     // Select the new SD in instance 1
     console.log('[Test] Selecting', sdName, 'in instance 1...');
     const newSdButton1 = window1.getByRole('button', { name: new RegExp(sdName) });
     await newSdButton1.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD switch and note list load
 
     // Create a note in the new SD
     console.log('[Test] Creating note in new SD...');
     const createNoteButton1 = window1.locator('[title="Create note"]');
     await createNoteButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     // Type the title
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await editor1.type('New SD Note Title');
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Check if the title appears in the notes list
     console.log('[Test] Checking if title appears in notes list...');
@@ -570,11 +582,11 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Creating new SD in instance 1...');
     const settingsButton1 = window1.locator('[title="Settings"]');
     await settingsButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForSettingsDialog(window1);
 
     const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
-    await window1.waitForTimeout(300);
+    await waitForAddSpaceDialog(window1);
 
     const sdName = `SwitchSD ${testId}`;
     const dialog = window1.locator('div[role=\"dialog\"]');
@@ -585,25 +597,25 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     const dialogAddButton = window1.locator('button:has-text("Add")').last();
     await dialogAddButton.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD initialization on disk
 
     await window1.keyboard.press('Escape');
-    await window1.waitForTimeout(500);
+    await waitForSettingsClosed(window1);
 
     // Select the new SD and create a note
     console.log('[Test] Selecting new SD and creating note...');
     const newSdButton1 = window1.getByRole('button', { name: new RegExp(sdName) });
     await newSdButton1.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD switch and note list load
 
     const createNoteButton1 = window1.locator('[title="Create note"]');
     await createNoteButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await editor1.type('Note in Switch SD');
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Switch to Test Storage SD (the default SD created by TEST_STORAGE_DIR env var)
     console.log('[Test] Switching to Test Storage SD...');
@@ -646,11 +658,11 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Creating new SD in instance 1...');
     const settingsButton1 = window1.locator('[title="Settings"]');
     await settingsButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForSettingsDialog(window1);
 
     const addDirButton = window1.locator('button:has-text("Add Space")');
     await addDirButton.click();
-    await window1.waitForTimeout(300);
+    await waitForAddSpaceDialog(window1);
 
     const sdName = `SharedSD ${testId}`;
     const dialog = window1.locator('div[role=\"dialog\"]');
@@ -661,38 +673,38 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     const dialogAddButton = window1.locator('button:has-text("Add")').last();
     await dialogAddButton.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD initialization on disk
 
     await window1.keyboard.press('Escape');
-    await window1.waitForTimeout(500);
+    await waitForSettingsClosed(window1);
 
     // Select the new SD and create a note
     console.log('[Test] Creating note in new SD...');
     const newSdButton1 = window1.getByRole('button', { name: new RegExp(sdName) });
     await newSdButton1.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for SD switch and note list load
 
     const createNoteButton1 = window1.locator('[title="Create note"]');
     await createNoteButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await editor1.type('Shared Note Title');
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
-    // Wait for file to be written
-    await window1.waitForTimeout(1000);
+    // Wait for file to be written to disk
+    await window1.waitForTimeout(1000); // Filesystem flush delay
 
     // In instance 2, add the same SD
     console.log('[Test] Adding same SD in instance 2...');
     const settingsButton2 = window2.locator('[title="Settings"]');
     await settingsButton2.click();
-    await window2.waitForTimeout(500);
+    await waitForSettingsDialog(window2);
 
     const addDirButton2 = window2.locator('button:has-text("Add Space")');
     await addDirButton2.click();
-    await window2.waitForTimeout(300);
+    await waitForAddSpaceDialog(window2);
 
     const dialog2 = window2.locator('div[role=\"dialog\"]');
     const nameInput2 = dialog2.locator('input[type=\"text\"]').first();
@@ -702,10 +714,10 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     const dialogAddButton2 = window2.locator('button:has-text("Add")').last();
     await dialogAddButton2.click();
-    await window2.waitForTimeout(1000);
+    await window2.waitForTimeout(1000); // Wait for SD initialization on disk
 
     await window2.keyboard.press('Escape');
-    await window2.waitForTimeout(500);
+    await waitForSettingsClosed(window2);
 
     // Select the new SD in instance 2
     console.log('[Test] Selecting new SD in instance 2...');
@@ -751,10 +763,9 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
     // Get initial note count in All Notes
     console.log('[Test] Checking initial notes in All Notes...');
-    await window1.waitForTimeout(1000);
     const allNotesButton1 = window1.getByRole('button', { name: /All Notes\/Tasks/i });
     await allNotesButton1.click();
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for note list to load after SD switch
 
     const notesList1 = window1.locator('[data-testid="notes-list"] li');
     const initialNoteItems = await notesList1.count();
@@ -764,13 +775,13 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Creating a new note...');
     const createNoteButton1 = window1.locator('[title="Create note"]');
     await createNoteButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     // Type a title for the note
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await editor1.type('Test Note For Bug 9');
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify the note appears in the list
     console.log('[Test] Verifying note appears in All Notes...');
@@ -819,13 +830,13 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Creating note A in instance 1...');
     const createNoteButton1 = window1.locator('[title="Create note"]');
     await createNoteButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     // Type title for note "A"
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await editor1.type('Note A Title');
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify note A appears in instance 1's notes list
     console.log('[Test] Verifying note A appears in instance 1...');
@@ -837,8 +848,8 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Note count in instance 1:', count1);
     expect(count1).toBeGreaterThanOrEqual(2); // Welcome note + Note A
 
-    // Wait a bit for activity sync to write
-    await window1.waitForTimeout(2000);
+    // Wait for activity sync to write to disk
+    await window1.waitForTimeout(2000); // Activity log flush delay
 
     // NOW launch instance 2 (after note A was created)
     console.log('[Test] Launching instance 2 (after note A created)...');
@@ -859,12 +870,11 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     });
 
     window2 = await instance2.firstWindow();
-    await window2.waitForSelector('.ProseMirror', { timeout: 10000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 10000 });
 
-    // In instance 2, verify note A shows in the notes list
+    // In instance 2, verify note A shows in the notes list - give time for sync
     console.log('[Test] Checking if note A appears in instance 2...');
-    await window2.waitForTimeout(2000); // Give time for sync
+    await window2.waitForTimeout(2000); // Cross-instance sync propagation
 
     const notesList2Before = window2.locator('[data-testid="notes-list"] .MuiListItemButton-root');
     const count2Before = await notesList2Before.count();
@@ -883,13 +893,13 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     console.log('[Test] Creating note B in instance 2...');
     const createNoteButton2 = window2.locator('[title="Create note"]');
     await createNoteButton2.click();
-    await window2.waitForTimeout(500);
+    await waitForEditorReady(window2);
 
     // Type one character into note "B"
     const editor2 = window2.locator('.ProseMirror');
     await editor2.click();
     await editor2.type('B');
-    await window2.waitForTimeout(2000);
+    await window2.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Now check if note A appears
     console.log('[Test] Checking if note A appears after editing note B...');
@@ -925,25 +935,25 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
     // created notes have editable editors.
 
     // First, wait for both instances to be fully synced
-    await window1.waitForTimeout(2000);
-    await window2.waitForTimeout(2000);
+    await window1.waitForTimeout(2000); // Initial sync propagation
+    await window2.waitForTimeout(2000); // Initial sync propagation
 
     // In Instance 2, create a note and type content
     console.log('[Test] Creating note in instance 2...');
     const createNoteButton2 = window2.locator('[title="Create note"]');
     await createNoteButton2.click();
-    await window2.waitForTimeout(500);
+    await waitForEditorReady(window2);
 
     const editor2 = window2.locator('.ProseMirror');
     await editor2.click();
     await editor2.type('Content from instance 2');
-    await window2.waitForTimeout(2000);
+    await window2.waitForTimeout(2500); // Wait for debounce auto-save period
 
     const content2 = await editor2.textContent();
     console.log('[Test] Content in instance 2:', content2);
 
     // Wait for sync to Instance 1
-    await window2.waitForTimeout(3000);
+    await window2.waitForTimeout(3000); // Cross-instance sync propagation
 
     // In Instance 1, find and click on the note from Instance 2
     console.log('[Test] Selecting note in instance 1...');

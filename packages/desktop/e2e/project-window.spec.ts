@@ -9,6 +9,7 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForEditorReady, waitForAppReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -35,8 +36,7 @@ test.beforeEach(async () => {
   });
 
   // Wait for app to be ready
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-  await page.waitForTimeout(1000);
+  await waitForEditorReady(page, { timeout: 15000 });
 }, 60000);
 
 test.afterEach(async () => {
@@ -174,18 +174,16 @@ test.describe('Project Window Lifecycle', () => {
 
     // Open project window via API
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
 
     // Verify a new window was created
-    const windows = electronApp.windows();
-    expect(windows.length).toBe(2); // Main window + project window
+    await expect(async () => {
+      expect(electronApp.windows().length).toBe(2);
+    }).toPass({ timeout: 10000 });
 
     // Get the project window
+    const windows = electronApp.windows();
     const projectWindow = windows[1];
     await projectWindow.waitForLoadState('domcontentloaded');
-
-    // Verify the project window is showing (wait for project to load)
-    await projectWindow.waitForTimeout(1000);
 
     // Close project window
     await projectWindow.close();
@@ -197,16 +195,19 @@ test.describe('Project Window Lifecycle', () => {
 
     // Open project window
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
+
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
 
     const windowsAfterFirstClick = electronApp.windows();
     const initialWindowCount = windowsAfterFirstClick.length;
 
     // Open the same project again
     await openProjectWindow(project.id);
-    await page.waitForTimeout(500);
 
-    // Verify no new window was created
+    // Verify no new window was created (give a moment for any potential new window)
+    await page.waitForTimeout(500); // Brief wait to ensure no spurious window opens
     const windowsAfterSecondClick = electronApp.windows();
     expect(windowsAfterSecondClick.length).toBe(initialWindowCount);
 
@@ -223,17 +224,23 @@ test.describe('Project Window Lifecycle', () => {
     // Create and open first project
     const project1 = await createProject(sdId, 'Multi Window Project 1', 'MW1');
     await openProjectWindow(project1.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBe(initialCount + 1);
+    }).toPass({ timeout: 10000 });
 
     // Create and open second project
     const project2 = await createProject(sdId, 'Multi Window Project 2', 'MW2');
     await openProjectWindow(project2.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBe(initialCount + 2);
+    }).toPass({ timeout: 10000 });
 
     // Create and open third project
     const project3 = await createProject(sdId, 'Multi Window Project 3', 'MW3');
     await openProjectWindow(project3.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBe(initialCount + 3);
+    }).toPass({ timeout: 10000 });
 
     // Verify we have 4 windows: main + 3 project windows
     const windows = electronApp.windows();
@@ -257,15 +264,13 @@ test.describe('Project Window Lifecycle', () => {
 
     // Open project window
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
 
     const windows = electronApp.windows();
     const projectWindow = windows[windows.length - 1];
     await projectWindow.waitForLoadState('domcontentloaded');
-
-    // Give extra time for the board and tasks to load fully
-    // The Kanban board may auto-create itself and tasks need to render
-    await projectWindow.waitForTimeout(2000);
 
     // Wait for task card to appear (board needs time to load tasks)
     // Note: task cards have IDs like "task-card-${taskId}", so we need to match the prefix
@@ -274,7 +279,6 @@ test.describe('Project Window Lifecycle', () => {
 
     // Click on the task
     await taskCard.click();
-    await projectWindow.waitForTimeout(500);
 
     // Verify task detail panel is visible in right pane
     // The empty state message should be gone
@@ -291,24 +295,23 @@ test.describe('Project Window Lifecycle', () => {
 
     // Open project window
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
 
     const windows = electronApp.windows();
     const projectWindow = windows[windows.length - 1];
     await projectWindow.waitForLoadState('domcontentloaded');
-    await projectWindow.waitForTimeout(1000);
 
     // Find and click the view toggle button
     const viewToggle = projectWindow.locator('[aria-label="Toggle view mode"]');
-    await expect(viewToggle).toBeVisible();
+    await expect(viewToggle).toBeVisible({ timeout: 10000 });
 
     // Toggle to list view
     await viewToggle.click();
-    await projectWindow.waitForTimeout(500);
 
     // Toggle back to Kanban
     await viewToggle.click();
-    await projectWindow.waitForTimeout(500);
 
     // Close project window
     await projectWindow.close();
@@ -322,16 +325,17 @@ test.describe('Project Window Search', () => {
 
     // Open project window
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
 
     const windows = electronApp.windows();
     const projectWindow = windows[windows.length - 1];
     await projectWindow.waitForLoadState('domcontentloaded');
-    await projectWindow.waitForTimeout(1000);
 
     // Verify search input exists
     const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
-    await expect(searchInput).toBeVisible();
+    await expect(searchInput).toBeVisible({ timeout: 10000 });
 
     // Close project window
     await projectWindow.close();
@@ -351,12 +355,13 @@ test.describe('Project Window Search', () => {
 
     // Open project window
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
 
     const windows = electronApp.windows();
     const projectWindow = windows[windows.length - 1];
     await projectWindow.waitForLoadState('domcontentloaded');
-    await projectWindow.waitForTimeout(2000);
 
     // Wait for all tasks to appear
     await projectWindow
@@ -365,8 +370,10 @@ test.describe('Project Window Search', () => {
       .waitFor({ state: 'visible', timeout: 15000 });
 
     // Count initial tasks
-    const initialTaskCount = await projectWindow.locator('[data-testid^="task-card-"]').count();
-    expect(initialTaskCount).toBe(3);
+    await expect(async () => {
+      const count = await projectWindow.locator('[data-testid^="task-card-"]').count();
+      expect(count).toBe(3);
+    }).toPass({ timeout: 10000 });
 
     // Search for "Apple"
     const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
@@ -398,12 +405,13 @@ test.describe('Project Window Search', () => {
 
     // Open project window
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
 
     const windows = electronApp.windows();
     const projectWindow = windows[windows.length - 1];
     await projectWindow.waitForLoadState('domcontentloaded');
-    await projectWindow.waitForTimeout(2000);
 
     // Wait for tasks to appear
     await projectWindow
@@ -414,18 +422,21 @@ test.describe('Project Window Search', () => {
     // Search for "First"
     const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
     await searchInput.fill('First');
-    await projectWindow.waitForTimeout(500);
+    await projectWindow.waitForTimeout(500); // Wait for debounce
 
     // Should show only 1 task
-    expect(await projectWindow.locator('[data-testid^="task-card-"]').count()).toBe(1);
+    await expect(async () => {
+      expect(await projectWindow.locator('[data-testid^="task-card-"]').count()).toBe(1);
+    }).toPass({ timeout: 5000 });
 
     // Clear search using clear button
     const clearButton = projectWindow.locator('[aria-label="Clear search"]');
     await clearButton.click();
-    await projectWindow.waitForTimeout(500);
 
     // Should show all tasks again
-    expect(await projectWindow.locator('[data-testid^="task-card-"]').count()).toBe(2);
+    await expect(async () => {
+      expect(await projectWindow.locator('[data-testid^="task-card-"]').count()).toBe(2);
+    }).toPass({ timeout: 5000 });
 
     // Close project window
     await projectWindow.close();
@@ -443,12 +454,13 @@ test.describe('Project Window Search', () => {
 
     // Open project window
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
 
     const windows = electronApp.windows();
     const projectWindow = windows[windows.length - 1];
     await projectWindow.waitForLoadState('domcontentloaded');
-    await projectWindow.waitForTimeout(2000);
 
     // Wait for task to appear
     await projectWindow
@@ -459,7 +471,7 @@ test.describe('Project Window Search', () => {
     // Search for something that doesn't exist
     const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
     await searchInput.fill('nonexistent123');
-    await projectWindow.waitForTimeout(500);
+    await projectWindow.waitForTimeout(500); // Wait for debounce
 
     // Should show "No matching tasks" message
     await expect(projectWindow.locator('text=No matching tasks')).toBeVisible();
@@ -481,12 +493,13 @@ test.describe('Project Window Search', () => {
 
     // Open project window
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
 
     const windows = electronApp.windows();
     const projectWindow = windows[windows.length - 1];
     await projectWindow.waitForLoadState('domcontentloaded');
-    await projectWindow.waitForTimeout(2000);
 
     // Wait for tasks to appear
     await projectWindow
@@ -497,18 +510,19 @@ test.describe('Project Window Search', () => {
     // Search for "Target"
     const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
     await searchInput.fill('Target');
-    await projectWindow.waitForTimeout(500);
+    await projectWindow.waitForTimeout(500); // Wait for debounce
 
     // Toggle to list view
     const viewToggle = projectWindow.locator('[aria-label="Toggle view mode"]');
     await viewToggle.click();
-    await projectWindow.waitForTimeout(500);
 
     // Verify search query is still in input
     await expect(searchInput).toHaveValue('Target');
 
     // Verify only target task is shown (list view uses data-testid="task-card" without ID suffix)
-    expect(await projectWindow.locator('[data-testid^="task-card"]').count()).toBe(1);
+    await expect(projectWindow.locator('[data-testid^="task-card"]')).toHaveCount(1, {
+      timeout: 10000,
+    });
 
     // Close project window
     await projectWindow.close();
@@ -522,7 +536,9 @@ test.describe('Project Window Persistence', () => {
 
     // Open project window
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
 
     const windows = electronApp.windows();
     const projectWindow = windows[windows.length - 1];
@@ -538,7 +554,7 @@ test.describe('Project Window Persistence', () => {
         projectWin.setBounds(bounds as Electron.Rectangle);
       }
     }, newBounds);
-    await projectWindow.waitForTimeout(1000); // Give time for state to save
+    await projectWindow.waitForTimeout(1000); // Wait for window state to be saved to disk
 
     // Close the app (this should save window state)
     await electronApp.close();
@@ -555,9 +571,12 @@ test.describe('Project Window Persistence', () => {
     });
 
     page = await electronApp.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await page.waitForTimeout(2000); // Give time for window restoration
+    await waitForAppReady(page, { timeout: 15000 });
+
+    // Give time for project window restoration
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 15000 });
 
     // Check if project window was restored
     const restoredWindows = electronApp.windows();
@@ -601,17 +620,19 @@ test.describe('Project Window Persistence', () => {
 
     // Open project window
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
 
     const windows = electronApp.windows();
     const projectWindow = windows[windows.length - 1];
     await projectWindow.waitForLoadState('domcontentloaded');
-    await projectWindow.waitForTimeout(1000);
 
     // Toggle to list view
     const viewToggle = projectWindow.locator('[aria-label="Toggle view mode"]');
+    await expect(viewToggle).toBeVisible({ timeout: 10000 });
     await viewToggle.click();
-    await projectWindow.waitForTimeout(1000); // Give time for preference to save
+    await projectWindow.waitForTimeout(1000); // Wait for view mode preference to be saved to disk
 
     // Close the app (this should save view mode preference)
     await electronApp.close();
@@ -628,9 +649,12 @@ test.describe('Project Window Persistence', () => {
     });
 
     page = await electronApp.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await page.waitForTimeout(2000); // Give time for window restoration
+    await waitForAppReady(page, { timeout: 15000 });
+
+    // Wait for project window restoration
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 15000 });
 
     // Find the restored project window
     const restoredWindows = electronApp.windows();
@@ -647,7 +671,6 @@ test.describe('Project Window Persistence', () => {
 
     if (restoredProjectWindow) {
       await restoredProjectWindow.waitForLoadState('domcontentloaded');
-      await restoredProjectWindow.waitForTimeout(1000);
 
       // Verify list view toggle button exists (view mode was persisted)
       const restoredViewToggle = restoredProjectWindow.locator('[aria-label="Toggle view mode"]');
@@ -676,8 +699,6 @@ test.describe('Project Window Persistence', () => {
       ).electronAPI.project.delete(projectId);
     }, project.id);
 
-    await page.waitForTimeout(500);
-
     // Purge the archived project
     const deletedCount = await page.evaluate(async (projectId) => {
       return (
@@ -688,9 +709,6 @@ test.describe('Project Window Persistence', () => {
     }, project.id);
 
     expect(deletedCount).toBe(3);
-
-    // Wait for CRDT sync to complete (purged projects are excluded from DB sync)
-    await page.waitForTimeout(2000);
 
     // Verify the project is completely gone (not just archived)
     const projectAfterPurge = await page.evaluate(async (projectId) => {
@@ -724,18 +742,22 @@ test.describe('Project Window Persistence', () => {
     }, secondSdPath);
 
     // Wait for SD initialization
-    await page.waitForTimeout(2000);
+    await expect(async () => {
+      const sds = await page.evaluate(() => (window as any).electronAPI.sd.list());
+      expect(sds.length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
 
     // Create a project in the second SD
     const project = await createProject(secondSdId, 'SD Removal Test Project', 'SDRM');
 
     // Open a project window for it
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
 
     // Verify project window is open (main + project)
+    await expect(async () => {
+      expect(electronApp.windows().length).toBe(2);
+    }).toPass({ timeout: 10000 });
     let windows = electronApp.windows();
-    expect(windows.length).toBe(2);
 
     // Remove (delete) the second SD
     await page.evaluate(async (sdId: string) => {
@@ -744,12 +766,11 @@ test.describe('Project Window Persistence', () => {
       ).electronAPI.sd.delete(sdId);
     }, secondSdId);
 
-    // Wait for window close to propagate
-    await page.waitForTimeout(2000);
-
     // Verify the project window was closed
+    await expect(async () => {
+      expect(electronApp.windows().length).toBe(1);
+    }).toPass({ timeout: 15000 });
     windows = electronApp.windows();
-    expect(windows.length).toBe(1);
 
     // Cleanup second SD directory
     try {
@@ -765,11 +786,12 @@ test.describe('Project Window Persistence', () => {
 
     // Open project window
     await openProjectWindow(project.id);
-    await page.waitForTimeout(1000);
 
     // Verify project window is open
+    await expect(async () => {
+      expect(electronApp.windows().length).toBe(2);
+    }).toPass({ timeout: 10000 });
     let windows = electronApp.windows();
-    expect(windows.length).toBe(2);
 
     // Archive the project (soft delete) via IPC from the main window
     await page.evaluate(async (projectId) => {
@@ -780,11 +802,10 @@ test.describe('Project Window Persistence', () => {
       ).electronAPI.project.delete(projectId);
     }, project.id);
 
-    // Wait for window close to propagate
-    await page.waitForTimeout(2000);
-
     // Verify project window was closed
+    await expect(async () => {
+      expect(electronApp.windows().length).toBe(1);
+    }).toPass({ timeout: 15000 });
     windows = electronApp.windows();
-    expect(windows.length).toBe(1);
   });
 });

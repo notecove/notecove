@@ -15,9 +15,10 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
-import { getFirstWindow } from './cross-machine-sync-helpers';
+import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import { getFirstSdId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
+import { waitForEditorReady, waitForContextMenu, waitForDialog } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - deletion and sloppy sync', () => {
   let instance1: ElectronApplication;
@@ -125,12 +126,11 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     });
 
     window1 = await getFirstWindow(instance1);
-    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[DeletionSync] Instance 1 ready');
 
     // Wait for initial sync
-    await window1.waitForTimeout(5000);
+    await waitForFileSyncBarrier(simulator);
 
     console.log('[DeletionSync] Launching Instance 2...');
     instance2 = await electron.launch({
@@ -149,8 +149,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[DeletionSync] Instance 2 ready');
 
     // Verify Instance 2 starts with 1 note (welcome note)
@@ -163,14 +162,15 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     console.log('[DeletionSync] Creating new note in Instance 1...');
     const createButton = window1.getByTitle('Create note');
     await createButton.click();
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1);
 
     // Type content to give it a unique title
     const noteTitle = `Delete Me ${Date.now()}`;
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await window1.keyboard.type(noteTitle);
-    await window1.waitForTimeout(2000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     // Verify note was created in Instance 1
     const notesList1Items = window1.locator('[data-testid="notes-list"] li');
@@ -196,16 +196,15 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
 
     // Right-click and delete
     await noteToDelete1.click({ button: 'right' });
-    await window1.waitForTimeout(500);
+    await waitForContextMenu(window1);
 
     await window1.locator('[role="menuitem"]:has-text("Delete")').click();
-    await window1.waitForTimeout(500);
+    await waitForDialog(window1);
 
     // Confirm deletion in dialog
     const dialog = window1.locator('[role="dialog"]');
     const deleteButton = dialog.locator('button:has-text("Delete")');
     await deleteButton.click();
-    await window1.waitForTimeout(1000);
 
     // The note should no longer be in the All Notes list (soft deleted)
     // It goes to Recently Deleted, so it disappears from the active list
@@ -213,24 +212,9 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     console.log('[DeletionSync] Note removed from Instance 1 list: true');
 
     // Wait for deletion to sync to Instance 2
-    // Activity sync polls periodically, so we need to wait and may need to refresh the view
     console.log('[DeletionSync] Waiting for deletion to sync to Instance 2...');
-
-    // Give time for the file sync and activity sync to process
-    await window2.waitForTimeout(10000);
-
-    // Refresh Instance 2's view by clicking away and back to All Notes
-    // This ensures the notes list is refreshed from the database
-    const recentlyDeleted2 = window2.locator('text=Recently Deleted').first();
-    await recentlyDeleted2.click();
-    await window2.waitForTimeout(1000);
-
-    const allNotes2 = window2.locator('text=All Notes/Tasks').first();
-    await allNotes2.click();
-    await window2.waitForTimeout(1000);
-
-    // Now check if the note is no longer visible
-    await expect(noteToDelete2).not.toBeVisible({ timeout: 30000 });
+    // Use retrying assertion - the note should disappear once sync processes
+    await expect(noteToDelete2).not.toBeVisible({ timeout: 60000 });
     console.log('[DeletionSync] Note removed from Instance 2: true');
 
     console.log('[DeletionSync] ✅ Deletion sync test passed!');
@@ -279,12 +263,11 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     });
 
     window1 = await getFirstWindow(instance1);
-    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[SloppySync] Instance 1 ready');
 
-    // Wait for initial sync
-    await window1.waitForTimeout(8000);
+    // Wait for initial sync (sloppy sync needs extra time due to partial syncs)
+    await waitForFileSyncBarrier(simulator);
 
     // Launch Instance 2
     console.log('[SloppySync] Launching Instance 2...');
@@ -304,8 +287,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[SloppySync] Instance 2 ready');
 
     // Make several rapid changes in Instance 1
@@ -315,60 +297,51 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await window1.keyboard.press('Meta+a');
-    await window1.waitForTimeout(100);
+    await window1.waitForTimeout(100); // Brief pause for selection to register
     await window1.keyboard.press('Delete');
-    await window1.waitForTimeout(200);
+    await window1.waitForTimeout(200); // Brief pause for deletion to process
 
     const finalTitle = `Final Title After Sloppy Sync ${Date.now()}`;
     await window1.keyboard.type(finalTitle);
-    await window1.waitForTimeout(500);
+    await window1.waitForTimeout(500); // Pause between rapid changes to trigger multiple syncs
 
     // Change 2: Add more content on next line
     // Re-focus editor to ensure keystrokes are received
     await editor1.focus();
     await window1.keyboard.press('Enter');
-    await window1.waitForTimeout(100);
+    await window1.waitForTimeout(100); // Brief pause for Enter to process
     await window1.keyboard.type('Second line of content');
-    await window1.waitForTimeout(500);
+    await window1.waitForTimeout(500); // Pause between rapid changes to trigger multiple syncs
 
     // Change 3: Add even more
     await editor1.focus();
     await window1.keyboard.press('Enter');
-    await window1.waitForTimeout(100);
+    await window1.waitForTimeout(100); // Brief pause for Enter to process
     await window1.keyboard.type('Third line should also sync');
-    await window1.waitForTimeout(2000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     console.log('[SloppySync] Ensuring all partial syncs complete...');
     // Complete any pending partial syncs to ensure files are in valid state
     await simulator.completePendingPartialSyncs();
 
     console.log('[SloppySync] Waiting for sloppy sync to complete...');
-    // Give extra time for Instance 2 to detect and load the synced content
-    await window1.waitForTimeout(15000);
+    await waitForFileSyncBarrier(simulator);
 
     // THE KEY TEST: Does Instance 2 show the FINAL state?
     const notesList2 = window2.locator('[data-testid="notes-list"]');
     const finalNote = notesList2.locator(`li:has-text("${finalTitle}")`);
-    const hasTitle = await finalNote.isVisible();
-    console.log(`[SloppySync] Instance 2 has final title: ${hasTitle}`);
+    await expect(finalNote).toBeVisible({ timeout: 60000 });
+    console.log('[SloppySync] Instance 2 has final title: true');
 
     // Also check if the note is open and has all content
     await finalNote.click().catch(() => {});
-    await window2.waitForTimeout(1000);
 
     const editor2 = window2.locator('.ProseMirror');
-    const content2 = await editor2.textContent();
-    console.log(`[SloppySync] Instance 2 content: ${content2}`);
-
-    const hasAllContent =
-      content2?.includes(finalTitle) &&
-      content2?.includes('Second line') &&
-      content2?.includes('Third line');
-    console.log(`[SloppySync] Instance 2 has all content: ${hasAllContent}`);
-
-    // Both checks should pass
-    expect(hasTitle).toBe(true);
-    expect(hasAllContent).toBe(true);
+    await expect(editor2).toContainText(finalTitle, { timeout: 10000 });
+    await expect(editor2).toContainText('Second line', { timeout: 10000 });
+    await expect(editor2).toContainText('Third line', { timeout: 10000 });
+    console.log('[SloppySync] Instance 2 has all content: true');
 
     console.log('[SloppySync] ✅ Sloppy sync test passed!');
   });
@@ -415,12 +388,11 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     });
 
     window1 = await getFirstWindow(instance1);
-    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[FolderRenameSync] Instance 1 ready');
 
     // Wait for initial sync
-    await window1.waitForTimeout(5000);
+    await waitForFileSyncBarrier(simulator);
 
     console.log('[FolderRenameSync] Launching Instance 2...');
     instance2 = await electron.launch({
@@ -439,8 +411,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[FolderRenameSync] Instance 2 ready');
 
     // Create Work folder in instance 1 (no longer auto-created)
@@ -448,16 +419,13 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await createFolder(window1, sdId1, 'Work');
     console.log('[FolderRenameSync] Created Work folder in Instance 1');
 
-    // Wait for sync to Instance 2
-    await window1.waitForTimeout(3000);
-
     // Verify both instances have the "Work" folder
     const workFolder1 = window1.locator('text=Work').first();
     await expect(workFolder1).toBeVisible({ timeout: 5000 });
     console.log('[FolderRenameSync] Instance 1 has Work folder: true');
 
     const workFolder2 = window2.locator('text=Work').first();
-    await expect(workFolder2).toBeVisible({ timeout: 5000 });
+    await expect(workFolder2).toBeVisible({ timeout: 30000 });
     console.log('[FolderRenameSync] Instance 2 has Work folder: true');
 
     // Rename the "Work" folder to a unique name in Instance 1
@@ -466,20 +434,16 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
 
     // Right-click on Work folder
     await workFolder1.click({ button: 'right' });
-    await window1.waitForTimeout(500);
+    await waitForContextMenu(window1);
 
     // Click Rename in context menu
     const renameMenuItem = window1.locator('text=Rename');
     await renameMenuItem.click();
-    await window1.waitForTimeout(500);
-
-    // Wait for rename dialog and fill in new name
-    await window1.waitForSelector('text=Rename Folder');
+    await waitForDialog(window1);
     const dialog = window1.locator('div[role="dialog"]');
     const nameInput = dialog.locator('input[type="text"]');
     await nameInput.clear();
     await nameInput.fill(newFolderName);
-    await window1.waitForTimeout(200);
 
     // Click Rename button
     const renameButton = dialog.locator('button:has-text("Rename")');
@@ -493,13 +457,10 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await expect(renamedFolder1).toBeVisible({ timeout: 5000 });
     console.log('[FolderRenameSync] Folder renamed in Instance 1: true');
 
-    // Wait for sync to Instance 2
-    console.log('[FolderRenameSync] Waiting for folder sync to Instance 2...');
-    await window2.waitForTimeout(15000);
-
     // Verify the renamed folder appears in Instance 2's folder tree
+    console.log('[FolderRenameSync] Waiting for folder sync to Instance 2...');
     const renamedFolder2 = window2.locator(`text=${newFolderName}`).first();
-    await expect(renamedFolder2).toBeVisible({ timeout: 30000 });
+    await expect(renamedFolder2).toBeVisible({ timeout: 60000 });
     console.log('[FolderRenameSync] Renamed folder synced to Instance 2: true');
 
     console.log('[FolderRenameSync] ✅ Folder rename sync test passed!');
@@ -545,12 +506,11 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     });
 
     window1 = await getFirstWindow(instance1);
-    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[SloppyFolderMove] Instance 1 ready');
 
-    // Wait for initial sync
-    await window1.waitForTimeout(8000);
+    // Wait for initial sync (sloppy sync needs extra time)
+    await waitForFileSyncBarrier(simulator);
 
     // Launch Instance 2
     console.log('[SloppyFolderMove] Launching Instance 2...');
@@ -570,8 +530,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[SloppyFolderMove] Instance 2 ready');
 
     // Create Work folder in instance 1 (no longer auto-created)
@@ -579,19 +538,15 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await createFolder(window1, sdId1, 'Work');
     console.log('[SloppyFolderMove] Created Work folder in Instance 1');
 
-    // Wait for sync to Instance 2
-    await window1.waitForTimeout(3000);
-
     // Move welcome note to Work folder in Instance 1
     console.log('[SloppyFolderMove] Moving note to folder in Instance 1...');
     const notesList1 = window1.locator('[data-testid="notes-list"]');
     const welcomeNote1 = notesList1.locator('li:has-text("Welcome to NoteCove")');
     await welcomeNote1.click({ button: 'right' });
-    await window1.waitForTimeout(500);
+    await waitForContextMenu(window1);
 
     const moveToMenuItem = window1.locator('text=Move to...');
     await moveToMenuItem.click();
-    await window1.waitForTimeout(500);
 
     // Wait for dialog to appear
     const moveDialog = window1.locator('div[role="dialog"]').filter({ hasText: 'Move Note' });
@@ -605,41 +560,37 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
       .filter({ hasNotText: '/' })
       .first();
     await folderRadio.click();
-    await window1.waitForTimeout(500);
 
     // Click Move button
     const moveButton = moveDialog.locator('button:has-text("Move")');
     await moveButton.click();
-    await window1.waitForTimeout(2000);
+    // Wait for move dialog to close
+    await expect(moveDialog).not.toBeVisible({ timeout: 10000 });
 
     // Verify moved in Instance 1 by checking the folder badge updates
     // Click on Work folder to see the note
     const workNode1 = window1.getByRole('button', { name: /^Work/ }).first();
     await workNode1.click();
-    await window1.waitForTimeout(1000);
 
     // Check that the note is in the folder
-    const noteCount1 = await notesList1.locator('li').count();
-    console.log(`[SloppyFolderMove] Instance 1 notes in Work folder: ${noteCount1}`);
-    expect(noteCount1).toBe(1);
+    await expect(notesList1.locator('li')).toHaveCount(1, { timeout: 10000 });
+    console.log('[SloppyFolderMove] Instance 1 notes in Work folder: 1');
 
-    // Wait for sloppy sync
+    // Wait for sloppy sync to complete
     console.log('[SloppyFolderMove] Waiting for sloppy sync...');
-    await window1.waitForTimeout(25000);
+    await simulator.completePendingPartialSyncs();
+    await waitForFileSyncBarrier(simulator);
 
     // THE KEY TEST: Does Instance 2 see the note in Work folder?
     const workNode2 = window2.getByRole('button', { name: /^Work/ }).first();
 
     // Click on Work folder in Instance 2
     await workNode2.click();
-    await window2.waitForTimeout(1000);
 
     // Check that the note is in the folder
     const notesList2 = window2.locator('[data-testid="notes-list"]');
-    const noteCount2 = await notesList2.locator('li').count();
-    console.log(`[SloppyFolderMove] Instance 2 notes in Work folder: ${noteCount2}`);
-
-    expect(noteCount2).toBe(1);
+    await expect(notesList2.locator('li')).toHaveCount(1, { timeout: 60000 });
+    console.log('[SloppyFolderMove] Instance 2 notes in Work folder: 1');
 
     console.log('[SloppyFolderMove] ✅ Sloppy folder move sync test passed!');
   });

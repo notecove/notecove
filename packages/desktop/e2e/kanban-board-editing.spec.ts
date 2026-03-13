@@ -21,6 +21,7 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -47,8 +48,7 @@ test.beforeEach(async () => {
   });
 
   // Wait for app to be ready
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-  await page.waitForTimeout(1000);
+  await waitForEditorReady(page, { timeout: 15000 });
 }, 60000);
 
 test.afterEach(async () => {
@@ -116,8 +116,9 @@ async function selectProject(projectName: string): Promise<Page> {
   const projectItem = page.locator(`text=${projectName}`).first();
   await expect(projectItem).toBeVisible({ timeout: 5000 });
   await projectItem.click();
-  await page.waitForTimeout(1000);
 
+  // Wait for project window to open
+  await page.waitForTimeout(1000); // OS window creation delay
   const windows = electronApp.windows();
   const projectWindow = windows[windows.length - 1];
   await projectWindow.waitForLoadState('domcontentloaded');
@@ -193,7 +194,6 @@ async function openBoardSettings(projectWindow: Page): Promise<void> {
   const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
   await expect(settingsButton).toBeVisible({ timeout: 5000 });
   await settingsButton.click();
-  await projectWindow.waitForTimeout(500);
 
   const dialog = projectWindow.locator('[role="dialog"]');
   await expect(dialog).toBeVisible({ timeout: 5000 });
@@ -204,7 +204,6 @@ async function switchToCustomBoard(projectWindow: Page): Promise<void> {
   const dialog = projectWindow.locator('[role="dialog"]');
   const customToggle = dialog.locator('button', { hasText: 'Custom' });
   await customToggle.click();
-  await projectWindow.waitForTimeout(300);
 }
 
 // ============================================================================
@@ -216,15 +215,12 @@ test.describe('Board Column Editing', () => {
     const sdId = await getSdId();
     await createProject(sdId, 'Board Edit Name', 'BEDN');
 
-    await page.waitForTimeout(1000);
     const projectWindow = await selectProject('Board Edit Name');
-    await projectWindow.waitForTimeout(2000);
 
     // Open board settings
     const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
     await expect(settingsButton).toBeVisible({ timeout: 5000 });
     await settingsButton.click();
-    await projectWindow.waitForTimeout(500);
 
     const dialog = projectWindow.locator('[role="dialog"]');
     await expect(dialog).toBeVisible({ timeout: 5000 });
@@ -240,7 +236,6 @@ test.describe('Board Column Editing', () => {
     // Save
     await dialog.locator('button:has-text("Save")').click();
     await expect(dialog).not.toBeVisible({ timeout: 5000 });
-    await projectWindow.waitForTimeout(1000);
 
     // Board selector should show new name
     await expect(projectWindow.locator('text=Renamed Board').first()).toBeVisible({
@@ -250,7 +245,6 @@ test.describe('Board Column Editing', () => {
     // Open board menu - should only have one board (not a duplicate)
     const boardChip = projectWindow.locator('text=Renamed Board').first();
     await boardChip.click();
-    await projectWindow.waitForTimeout(300);
 
     const menu = projectWindow.locator('[role="menu"]');
     await expect(menu).toBeVisible({ timeout: 5000 });
@@ -268,9 +262,7 @@ test.describe('Board Column Editing', () => {
     const sdId = await getSdId();
     await createProject(sdId, 'Board Edit Cols', 'BEDC');
 
-    await page.waitForTimeout(1000);
     const projectWindow = await selectProject('Board Edit Cols');
-    await projectWindow.waitForTimeout(2000);
 
     // Get the initial column count
     const initialColumns = projectWindow.locator('[data-testid^="kanban-column-"]');
@@ -280,7 +272,6 @@ test.describe('Board Column Editing', () => {
     // Open board settings
     const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
     await settingsButton.click();
-    await projectWindow.waitForTimeout(500);
 
     const dialog = projectWindow.locator('[role="dialog"]');
     await expect(dialog).toBeVisible({ timeout: 5000 });
@@ -293,7 +284,6 @@ test.describe('Board Column Editing', () => {
     // Save
     await dialog.locator('button:has-text("Save")').click();
     await expect(dialog).not.toBeVisible({ timeout: 5000 });
-    await projectWindow.waitForTimeout(1000);
 
     // Columns should still be present (not lost)
     const columnsAfterSave = projectWindow.locator('[data-testid^="kanban-column-"]');
@@ -311,22 +301,18 @@ test.describe('Board Creation', () => {
     const sdId = await getSdId();
     await createProject(sdId, 'Board Create', 'BCRT');
 
-    await page.waitForTimeout(1000);
     const projectWindow = await selectProject('Board Create');
-    await projectWindow.waitForTimeout(2000);
 
     // Open board menu
     const boardChip = projectWindow.locator('text=Main Board').first();
     await expect(boardChip).toBeVisible({ timeout: 5000 });
     await boardChip.click();
-    await projectWindow.waitForTimeout(300);
 
     const menu = projectWindow.locator('[role="menu"]');
     await expect(menu).toBeVisible({ timeout: 5000 });
 
     // Click "New Board"
     await menu.locator('text=New Board').click();
-    await projectWindow.waitForTimeout(500);
 
     // Board settings dialog should open with "Create Board" title
     const dialog = projectWindow.locator('[role="dialog"]');
@@ -341,7 +327,6 @@ test.describe('Board Creation', () => {
     // Save
     await dialog.locator('button:has-text("Create")').click();
     await expect(dialog).not.toBeVisible({ timeout: 5000 });
-    await projectWindow.waitForTimeout(1000);
 
     // The new board should be selected
     await expect(projectWindow.locator('text=Sprint Board').first()).toBeVisible({
@@ -387,9 +372,7 @@ test.describe('Board Switching', () => {
       { projectId }
     );
 
-    await page.waitForTimeout(1000);
     const projectWindow = await selectProject('Board Switch');
-    await projectWindow.waitForTimeout(2000);
 
     // Should start on Main Board
     await expect(projectWindow.locator('text=Main Board').first()).toBeVisible({ timeout: 5000 });
@@ -397,12 +380,11 @@ test.describe('Board Switching', () => {
     // Open board menu
     const boardChip = projectWindow.locator('text=Main Board').first();
     await boardChip.click();
-    await projectWindow.waitForTimeout(300);
 
     // Select the custom board
     const menu = projectWindow.locator('[role="menu"]');
+    await expect(menu).toBeVisible({ timeout: 5000 });
     await menu.locator('text=Custom Board').click();
-    await projectWindow.waitForTimeout(1000);
 
     // Board selector should now show "Custom Board"
     await expect(projectWindow.locator('text=Custom Board').first()).toBeVisible({
@@ -420,9 +402,7 @@ test.describe('Filter Builder UI', () => {
     const sdId = await getSdId();
     await createProject(sdId, 'Filter UI State', 'FUIS');
 
-    await page.waitForTimeout(1000);
     const projectWindow = await selectProject('Filter UI State');
-    await projectWindow.waitForTimeout(2000);
 
     // Open board settings and switch to Custom
     await openBoardSettings(projectWindow);
@@ -433,7 +413,6 @@ test.describe('Filter Builder UI', () => {
     // Expand the first column's filter (click the expand icon)
     const expandButtons = dialog.locator('button svg[data-testid="ExpandMoreIcon"]').locator('..');
     await expandButtons.first().click();
-    await projectWindow.waitForTimeout(300);
 
     // Should see state filter section with state names
     await expect(dialog.locator('text=States').first()).toBeVisible({ timeout: 5000 });
@@ -446,9 +425,7 @@ test.describe('Filter Builder UI', () => {
     const sdId = await getSdId();
     await createProject(sdId, 'Filter UI Type', 'FUIT');
 
-    await page.waitForTimeout(1000);
     const projectWindow = await selectProject('Filter UI Type');
-    await projectWindow.waitForTimeout(2000);
 
     // Open board settings and switch to Custom
     await openBoardSettings(projectWindow);
@@ -459,7 +436,6 @@ test.describe('Filter Builder UI', () => {
     // Expand the first column's filter
     const expandButtons = dialog.locator('button svg[data-testid="ExpandMoreIcon"]').locator('..');
     await expandButtons.first().click();
-    await projectWindow.waitForTimeout(300);
 
     // Should see type filter section with type names
     await expect(dialog.locator('text=Types').first()).toBeVisible({ timeout: 5000 });
@@ -535,17 +511,15 @@ test.describe('Custom Board Column Filtering', () => {
       { projectId, todoStateId: todoState.id, doingStateId: doingState.id }
     );
 
-    await page.waitForTimeout(1000);
     const projectWindow = await selectProject('Filter State');
-    await projectWindow.waitForTimeout(2000);
 
     // Switch to State Filter Board
     const boardChip = projectWindow.locator('text=Main Board').first();
+    await expect(boardChip).toBeVisible({ timeout: 5000 });
     await boardChip.click();
-    await projectWindow.waitForTimeout(300);
     const menu = projectWindow.locator('[role="menu"]');
+    await expect(menu).toBeVisible({ timeout: 5000 });
     await menu.locator('text=State Filter Board').click();
-    await projectWindow.waitForTimeout(1000);
 
     // Verify the "Only Todo" column has the todo tasks
     const todoColumn = projectWindow.locator('[data-testid="kanban-column-col-todo"]');
@@ -621,17 +595,15 @@ test.describe('Custom Board Column Filtering', () => {
       { projectId, bugTypeId: bugType.id, featureTypeId: featureType.id }
     );
 
-    await page.waitForTimeout(1000);
     const projectWindow = await selectProject('Filter Type');
-    await projectWindow.waitForTimeout(2000);
 
     // Switch to Type Filter Board
     const boardChip = projectWindow.locator('text=Main Board').first();
+    await expect(boardChip).toBeVisible({ timeout: 5000 });
     await boardChip.click();
-    await projectWindow.waitForTimeout(300);
     const menu = projectWindow.locator('[role="menu"]');
+    await expect(menu).toBeVisible({ timeout: 5000 });
     await menu.locator('text=Type Filter Board').click();
-    await projectWindow.waitForTimeout(1000);
 
     // Verify the "Bugs Only" column has only bug tasks
     const bugsColumn = projectWindow.locator('[data-testid="kanban-column-col-bugs"]');
@@ -657,9 +629,7 @@ test.describe('Custom Board Column Deletion', () => {
     const sdId = await getSdId();
     await createProject(sdId, 'Col Delete', 'CDEL');
 
-    await page.waitForTimeout(1000);
     const projectWindow = await selectProject('Col Delete');
-    await projectWindow.waitForTimeout(2000);
 
     // Open board settings and switch to Custom
     await openBoardSettings(projectWindow);
@@ -670,29 +640,26 @@ test.describe('Custom Board Column Deletion', () => {
     // Add a second column so we have 2 (one to delete, one to keep)
     const addColumnBtn = dialog.locator('button', { hasText: 'Add Column' });
     await addColumnBtn.click();
-    await projectWindow.waitForTimeout(300);
 
     // Should have 2 columns now (All Tasks + Column 2)
     const papers = dialog.locator('[class*="MuiPaper-outlined"]');
+    await expect(papers).toHaveCount(2, { timeout: 5000 });
 
     // Rename second column for identification
     const secondPaper = papers.nth(1);
     const secondInput = secondPaper.locator('input').first();
     await secondInput.clear();
     await secondInput.fill('Keep Me');
-    await projectWindow.waitForTimeout(200);
 
     // Find and click the delete button on the first column ("All Tasks")
     // Each Paper has secondaryAction with: expand, up, down, delete buttons
     const firstPaper = papers.first();
     const deleteBtn = firstPaper.locator('button svg[data-testid="DeleteIcon"]').locator('..');
     await deleteBtn.click();
-    await projectWindow.waitForTimeout(300);
 
     // Save the board
     await dialog.locator('button:has-text("Save")').click();
     await expect(dialog).not.toBeVisible({ timeout: 5000 });
-    await projectWindow.waitForTimeout(1000);
 
     // Re-open settings to verify the column was actually removed
     await openBoardSettings(projectWindow);
@@ -753,17 +720,15 @@ test.describe('Custom Board Column Reordering', () => {
       { projectId }
     );
 
-    await page.waitForTimeout(1000);
     const projectWindow = await selectProject('Col Reorder');
-    await projectWindow.waitForTimeout(2000);
 
     // Switch to Reorder Board
     const boardChip = projectWindow.locator('text=Main Board').first();
+    await expect(boardChip).toBeVisible({ timeout: 5000 });
     await boardChip.click();
-    await projectWindow.waitForTimeout(300);
     const menu = projectWindow.locator('[role="menu"]');
+    await expect(menu).toBeVisible({ timeout: 5000 });
     await menu.locator('text=Reorder Board').click();
-    await projectWindow.waitForTimeout(1000);
 
     // Open board settings
     await openBoardSettings(projectWindow);
@@ -789,7 +754,6 @@ test.describe('Custom Board Column Reordering', () => {
       .locator('button svg[data-testid="KeyboardArrowDownIcon"]')
       .locator('..');
     await downButton.click();
-    await projectWindow.waitForTimeout(300);
 
     // Now order should be: B, A, C
     const newFirstValue = await getColumnName(0);
@@ -800,7 +764,6 @@ test.describe('Custom Board Column Reordering', () => {
     // Save
     await dialog.locator('button:has-text("Save")').click();
     await expect(dialog).not.toBeVisible({ timeout: 5000 });
-    await projectWindow.waitForTimeout(1000);
 
     // Re-open settings to verify order persisted
     await openBoardSettings(projectWindow);

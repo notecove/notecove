@@ -140,7 +140,6 @@ test.describe.serial('Task List View Reordering', () => {
 
     // Wait for app to be ready
     await page.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await page.waitForTimeout(1000);
   }, 120000);
 
   test.afterEach(async () => {
@@ -171,24 +170,18 @@ test.describe.serial('Task List View Reordering', () => {
     await createTask(page, project.id, 'Task 4');
     await createTask(page, project.id, 'Task 5');
 
-    // Wait for tasks to sync
-    await page.waitForTimeout(5000);
-
     // Open project window
     const projectWindow = await selectProject(page, electronApp, 'Test List Reorder');
-    await projectWindow.waitForTimeout(3000);
 
     // Switch to list view and wait for it to load
     const viewToggle = projectWindow.locator('[aria-label="Toggle view mode"]');
     await expect(viewToggle).toBeVisible({ timeout: 5000 });
     await viewToggle.click();
-    await projectWindow.waitForTimeout(2000);
 
     // Wait for all 5 tasks to appear
     await expect(projectWindow.locator('[data-testid="task-card"]')).toHaveCount(5, {
       timeout: 15000,
     });
-    await projectWindow.waitForTimeout(1000);
 
     console.log('[List Reorder Test] All 5 tasks loaded');
 
@@ -198,14 +191,12 @@ test.describe.serial('Task List View Reordering', () => {
 
     // Click on first task and move it down
     await firstTaskCard.click();
-    await projectWindow.waitForTimeout(500);
 
     // Find and click move down button (buttons are siblings of the card, inside the parent wrapper)
     const moveDownButton = firstTaskCard.locator('..').locator('[aria-label="Move task down"]');
     await expect(moveDownButton).toBeVisible({ timeout: 5000 });
     console.log('[List Reorder Test] Clicking move down button');
     await moveDownButton.click();
-    await projectWindow.waitForTimeout(3000);
 
     // Verify task moved down - the second card should now contain "Task 1"
     const secondTaskCard = projectWindow.locator('[data-testid="task-card"]').nth(1);
@@ -223,24 +214,18 @@ test.describe.serial('Task List View Reordering', () => {
     await createTask(page, project.id, 'Task Beta');
     await createTask(page, project.id, 'Task Gamma');
 
-    // Wait for tasks to sync
-    await page.waitForTimeout(5000);
-
     // Open project window
     const projectWindow = await selectProject(page, electronApp, 'Test Arrow Up');
-    await projectWindow.waitForTimeout(3000);
 
     // Switch to list view and wait for it to load
     const viewToggle = projectWindow.locator('[aria-label="Toggle view mode"]');
     await expect(viewToggle).toBeVisible({ timeout: 5000 });
     await viewToggle.click();
-    await projectWindow.waitForTimeout(2000);
 
     // Wait for all 3 tasks to appear
     await expect(projectWindow.locator('[data-testid="task-card"]')).toHaveCount(3, {
       timeout: 15000,
     });
-    await projectWindow.waitForTimeout(1000);
 
     console.log('[Arrow Up Test] All 3 tasks loaded');
 
@@ -250,14 +235,12 @@ test.describe.serial('Task List View Reordering', () => {
 
     // Click on second task and move it up
     await secondTaskCard.click();
-    await projectWindow.waitForTimeout(500);
 
     // Find and click move up button (buttons are siblings of the card, inside the parent wrapper)
     const moveUpButton = secondTaskCard.locator('..').locator('[aria-label="Move task up"]');
     await expect(moveUpButton).toBeVisible({ timeout: 5000 });
     console.log('[Arrow Up Test] Clicking move up button');
     await moveUpButton.click();
-    await projectWindow.waitForTimeout(3000);
 
     // Verify task moved up - the first card should now contain "Task Beta"
     const firstTaskCard = projectWindow.locator('[data-testid="task-card"]').first();

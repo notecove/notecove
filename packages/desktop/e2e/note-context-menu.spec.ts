@@ -11,6 +11,13 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { clearMacOSSavedState } from './fixtures';
+import {
+  waitForAppReady,
+  waitForNoteCreated,
+  waitForContextMenu,
+  waitForDialog,
+  waitForDialogClosed,
+} from './utils/e2e-wait-helpers';
 
 // Run tests in this file serially to avoid Electron process conflicts
 test.describe.configure({ mode: 'serial' });
@@ -48,9 +55,7 @@ test.beforeEach(async () => {
   });
 
   // Wait for app to be ready
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('text=Folders', { timeout: 15000 });
-  await page.waitForTimeout(1000);
+  await waitForAppReady(page, { timeout: 15000 });
 }, 60000);
 
 test.afterEach(async () => {
@@ -87,7 +92,7 @@ test.describe('Note Context Menu', () => {
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Wait for note to appear in the list
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -96,7 +101,7 @@ test.describe('Note Context Menu', () => {
 
     // Right-click the note
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
 
     // Context menu should appear
     const contextMenu = page.locator('[role="menu"]');
@@ -110,13 +115,13 @@ test.describe('Note Context Menu', () => {
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Right-click the note
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
 
     // Look for "Delete" option
     const deleteOption = page.locator('[role="menuitem"]:has-text("Delete")');
@@ -132,15 +137,15 @@ test.describe('Note Deletion', () => {
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Right-click and select Delete
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Delete")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
 
     // Confirmation dialog should appear
     const dialog = page.locator('[role="dialog"]');
@@ -155,13 +160,13 @@ test.describe('Note Deletion', () => {
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Add some content to the note so we can identify it
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Test note to delete');
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Count notes before deletion
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -170,15 +175,15 @@ test.describe('Note Deletion', () => {
     // Right-click and select Delete
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Delete")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
 
     // Confirm deletion
     const dialog = page.locator('[role="dialog"]');
     const confirmButton = dialog.locator('button:has-text("Delete")');
     await confirmButton.click();
-    await page.waitForTimeout(1000);
+    await waitForDialogClosed(page);
 
     // Should have one fewer note in "All Notes"
     const afterCount = await notesList.locator('li').count();
@@ -189,13 +194,13 @@ test.describe('Note Deletion', () => {
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Add content to identify the note
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note for deletion test');
-    await page.waitForTimeout(1500); // Wait for title extraction
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get the note title from the list
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -205,18 +210,20 @@ test.describe('Note Deletion', () => {
 
     // Delete the note
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Delete")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
     const dialog = page.locator('[role="dialog"]');
     const confirmButton = dialog.locator('button:has-text("Delete")');
     await confirmButton.click();
-    await page.waitForTimeout(1000);
+    await waitForDialogClosed(page);
 
     // Click "Recently Deleted" folder
     const recentlyDeleted = page.locator('text=Recently Deleted');
     await recentlyDeleted.click();
-    await page.waitForTimeout(1000);
+    await expect(page.locator('#middle-panel [data-testid="notes-list"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     // Should see the deleted note
     const deletedNotesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -232,7 +239,7 @@ test.describe('Note Deletion', () => {
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Should now have one more note
     const afterCreateCount = await notesList.locator('li').count();
@@ -241,13 +248,13 @@ test.describe('Note Deletion', () => {
     // Delete the first note (the newly created one)
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Delete")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
     const dialog = page.locator('[role="dialog"]');
     const confirmButton = dialog.locator('button:has-text("Delete")');
     await confirmButton.click();
-    await page.waitForTimeout(1000);
+    await waitForDialogClosed(page);
 
     // Switch to a different folder first (to ensure a clean refetch)
     const recentlyDeleted = page.locator('text=Recently Deleted').first();
@@ -257,7 +264,9 @@ test.describe('Note Deletion', () => {
     // Now switch back to "All Notes"
     const allNotes = page.locator('text=All Notes/Tasks').first();
     await allNotes.click();
-    await page.waitForTimeout(1000);
+    await expect(page.locator('#middle-panel [data-testid="notes-list"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     // Should be back to the initial count (deleted note should not show)
     const notesListAfter = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -269,12 +278,12 @@ test.describe('Note Deletion', () => {
     // Create a note with searchable content
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Unique search term XYZ123');
-    await page.waitForTimeout(2000); // Wait for indexing
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period + search indexing
 
     // Verify note appears in search
     const searchInput = page.locator('#middle-panel input[type="text"]').first();
@@ -292,13 +301,13 @@ test.describe('Note Deletion', () => {
     // Delete the note
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Delete")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
     const dialog = page.locator('[role="dialog"]');
     const confirmButton = dialog.locator('button:has-text("Delete")');
     await confirmButton.click();
-    await page.waitForTimeout(1000);
+    await waitForDialogClosed(page);
 
     // Search again
     await searchInput.fill('XYZ123');
@@ -314,13 +323,13 @@ test.describe('Note Deletion', () => {
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Add content to identify the note
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note to restore');
-    await page.waitForTimeout(1500); // Wait for title extraction
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Count notes before deletion
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -329,18 +338,20 @@ test.describe('Note Deletion', () => {
     // Delete the note
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Delete")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
     const dialog = page.locator('[role="dialog"]');
     const confirmButton = dialog.locator('button:has-text("Delete")');
     await confirmButton.click();
-    await page.waitForTimeout(1000);
+    await waitForDialogClosed(page);
 
     // Navigate to Recently Deleted
     const recentlyDeleted = page.locator('text=Recently Deleted').first();
     await recentlyDeleted.click();
-    await page.waitForTimeout(1000);
+    await expect(page.locator('#middle-panel [data-testid="notes-list"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     // Should see the deleted note
     const deletedNotesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -349,9 +360,9 @@ test.describe('Note Deletion', () => {
 
     // Restore the note via context menu
     await deletedNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Restore")').click();
-    await page.waitForTimeout(1000);
+    await waitForDialogClosed(page);
 
     // Recently Deleted should now be empty
     const afterRestoreCount = await deletedNotesList.locator('li').count();
@@ -360,7 +371,9 @@ test.describe('Note Deletion', () => {
     // Navigate back to All Notes
     const allNotes = page.locator('text=All Notes/Tasks').first();
     await allNotes.click();
-    await page.waitForTimeout(1000);
+    await expect(page.locator('#middle-panel [data-testid="notes-list"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     // Should see the restored note
     const allNotesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -373,7 +386,7 @@ test.describe('Note Deletion', () => {
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Count notes before
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -382,15 +395,15 @@ test.describe('Note Deletion', () => {
     // Right-click and select Delete
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Delete")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
 
     // Cancel deletion
     const dialog = page.locator('[role="dialog"]');
     const cancelButton = dialog.locator('button:has-text("Cancel")');
     await cancelButton.click();
-    await page.waitForTimeout(500);
+    await waitForDialogClosed(page);
 
     // Should still have the same number of notes
     const afterCount = await notesList.locator('li').count();
@@ -403,13 +416,13 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Right-click the note
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
 
     // Look for "Move to..." option
     const moveOption = page.locator('[role="menuitem"]:has-text("Move to...")');
@@ -453,15 +466,15 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Create a note
     const createNoteButton = page.locator('#middle-panel button[title="Create note"]');
     await createNoteButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Right-click the note and select "Move to..."
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Move to...")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
 
     // Move dialog should appear
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
@@ -485,11 +498,11 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Create a note FIRST (in "All Notes" by default)
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note to move to folder');
-    await page.waitForTimeout(1500); // Wait for title extraction
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get note title
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -537,9 +550,9 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
 
     // Move note to folder
     await noteToMove.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Move to...")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
 
     // Select the folder in the move dialog
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
@@ -606,7 +619,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Create a note in the folder
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note in folder');
@@ -619,9 +632,9 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
 
     // Move note to "All Notes"
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Move to...")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
 
     // Select "All Notes (No Folder)"
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
@@ -640,7 +653,9 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Click "All Notes" to verify note is there
     const allNotes = page.locator('text=All Notes/Tasks').first();
     await allNotes.click();
-    await page.waitForTimeout(1000);
+    await expect(page.locator('#middle-panel [data-testid="notes-list"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     // Note should appear in All Notes
     const allNotesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -687,7 +702,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Create note in Folder A
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note moving between folders');
@@ -700,9 +715,9 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
 
     // Move to Folder B
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Move to...")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
 
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
     const folderBRadio = moveDialog.locator('[role="treeitem"]:has-text("Folder B")');
@@ -763,15 +778,15 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Create note in folder
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Open move dialog
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Move to...")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
 
     // Current folder radio button should be disabled
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
@@ -797,7 +812,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Create a note FIRST (in "All Notes" by default)
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Count notes before
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -834,9 +849,9 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Open move dialog
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Move to...")').click();
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
 
     // Select a folder but cancel
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
@@ -847,7 +862,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
 
     const cancelButton = moveDialog.locator('button:has-text("Cancel")');
     await cancelButton.click();
-    await page.waitForTimeout(500);
+    await waitForDialogClosed(page);
 
     // Note should still be in All Notes
     const afterCount = await notesList.locator('li').count();

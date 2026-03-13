@@ -34,7 +34,7 @@ async function capture(page: Page, name: string) {
 
 async function setTheme(page: Page, theme: 'light' | 'dark') {
   await page.evaluate((t) => (window as any).electronAPI.theme.set(t), theme);
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(1500); // Visual stabilization for screenshot capture
 }
 
 test.describe.serial('Website Screenshots', () => {
@@ -59,7 +59,7 @@ test.describe.serial('Website Screenshots', () => {
 
     page = await app.firstWindow();
     await page.setViewportSize(VIEWPORT);
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Visual stabilization for screenshot capture
 
     // Handle legal dialog if it appears
     const title = await page.title();
@@ -80,7 +80,7 @@ test.describe.serial('Website Screenshots', () => {
 
     // Wait for content to load
     console.log('Waiting for app content to load...');
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(5000); // Visual stabilization for screenshot capture
     try {
       await page.waitForSelector(
         '.ProseMirror, [data-testid="note-list-item"], [data-testid="left-sidebar-panel-group"]',
@@ -88,10 +88,10 @@ test.describe.serial('Website Screenshots', () => {
           timeout: 15000,
         }
       );
-      await page.waitForTimeout(2000);
+      await page.waitForTimeout(2000); // Visual stabilization for screenshot capture
     } catch {
       console.log('Content selectors not found, continuing...');
-      await page.waitForTimeout(3000);
+      await page.waitForTimeout(3000); // Visual stabilization for screenshot capture
     }
 
     console.log('Main window title:', await page.title());
@@ -131,7 +131,7 @@ test.describe.serial('Website Screenshots', () => {
       const noteItem = page.locator('[data-testid="note-list-item"]').first();
       if (await noteItem.isVisible({ timeout: 3000 })) {
         await noteItem.click();
-        await page.waitForTimeout(2000);
+        await page.waitForTimeout(2000); // Visual stabilization for screenshot capture
       }
     } catch {
       /* continue */
@@ -152,7 +152,7 @@ test.describe.serial('Website Screenshots', () => {
       (window as any).electronAPI.sd.openSettings?.() ??
         (window as any).electronAPI.window?.openSettings?.();
     });
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1500); // Visual stabilization for screenshot capture
 
     // If that didn't work, try Cmd+, via the menu
     try {
@@ -160,7 +160,7 @@ test.describe.serial('Website Screenshots', () => {
       if (!(await settingsDialog.isVisible({ timeout: 1000 }))) {
         // Try triggering via keyboard — this goes through the renderer's own handler
         await page.keyboard.press('Meta+Comma');
-        await page.waitForTimeout(1500);
+        await page.waitForTimeout(1500); // Visual stabilization for screenshot capture
       }
     } catch {
       /* continue */
@@ -173,11 +173,11 @@ test.describe.serial('Website Screenshots', () => {
       const closeBtn = page.locator('[aria-label="close"]');
       if (await closeBtn.isVisible({ timeout: 2000 })) {
         await closeBtn.click();
-        await page.waitForTimeout(500);
+        await page.waitForTimeout(500); // Visual stabilization for screenshot capture
       }
     } catch {
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(500); // Visual stabilization for screenshot capture
     }
   });
 
@@ -204,7 +204,7 @@ test.describe.serial('Website Screenshots', () => {
             ariaLabel?.toLowerCase().includes('create')
           ) {
             await btn.click();
-            await page.waitForTimeout(1500);
+            await page.waitForTimeout(1500); // Visual stabilization for screenshot capture
             break;
           }
         }
@@ -215,7 +215,7 @@ test.describe.serial('Website Screenshots', () => {
       if (await dialog.isVisible({ timeout: 2000 })) {
         await capture(page, 'desktop-smart-folder');
         await page.keyboard.press('Escape');
-        await page.waitForTimeout(500);
+        await page.waitForTimeout(500); // Visual stabilization for screenshot capture
       } else {
         console.log('Smart folder dialog not found, skipping...');
       }
@@ -243,7 +243,7 @@ test.describe.serial('Website Screenshots', () => {
           (pid) => (window as any).electronAPI.project.openWindow(pid),
           projectId
         );
-        await page.waitForTimeout(4000);
+        await page.waitForTimeout(4000); // Visual stabilization for screenshot capture
 
         // Find the project window
         const windows = app.windows();
@@ -253,7 +253,7 @@ test.describe.serial('Website Screenshots', () => {
           // The newest window should be the project window
           const projectPage = windows[windows.length - 1];
           await projectPage.setViewportSize(VIEWPORT);
-          await projectPage.waitForTimeout(2000);
+          await projectPage.waitForTimeout(2000); // Visual stabilization for screenshot capture
 
           // Capture dark mode kanban
           await capture(projectPage, 'desktop-project-dark');
@@ -282,7 +282,7 @@ test.describe.serial('Website Screenshots', () => {
       const count = await noteItems.count();
       if (count > 1) {
         await noteItems.nth(1).click();
-        await page.waitForTimeout(2000);
+        await page.waitForTimeout(2000); // Visual stabilization for screenshot capture
       }
     } catch {
       /* continue */

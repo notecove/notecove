@@ -9,6 +9,7 @@ import { ElectronApplication } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForAppReady, waitForEditorReady, waitForNoteCreated } from './utils/e2e-wait-helpers';
 
 export interface TestContext {
   electronApp: ElectronApplication;
@@ -43,8 +44,7 @@ export async function setupTest(): Promise<TestContext> {
   const appPage = await electronApp.firstWindow();
 
   // Wait for app to initialize
-  await appPage.waitForLoadState('domcontentloaded');
-  await appPage.waitForTimeout(2000);
+  await waitForAppReady(appPage);
 
   const cleanup = async () => {
     try {
@@ -83,7 +83,6 @@ export async function createNoteViaAPI(
 
   // Wait for app to be ready with the welcome note
   await page.waitForSelector('[data-testid="note-list-item"]', { timeout: 10000 });
-  await page.waitForTimeout(1000);
 
   // If no specific content requested, use the welcome note
   if (!options.title && !options.content) {
@@ -99,22 +98,15 @@ export async function createNoteViaAPI(
 
     // Click it to make sure it's selected and editor is open
     await page.click(`[data-testid="note-list-item"][data-note-id="${noteId}"]`);
-    await page.waitForTimeout(500);
-
-    // Wait for editor to be visible
-    await page.waitForSelector('.ProseMirror', { timeout: 5000 });
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     return { noteId };
   }
 
   // Otherwise create a new note
   await page.click('button[title="Create note"]');
-  await page.waitForTimeout(1500);
-
-  // Wait for editor to appear
-  await page.waitForSelector('.ProseMirror', { timeout: 5000 });
-  await page.waitForTimeout(500);
+  await waitForEditorReady(page);
+  await waitForNoteCreated(page);
 
   // Get the newly created note's ID
   const noteId = await page.evaluate(() => {
@@ -136,12 +128,10 @@ export async function createNoteViaAPI(
   if (options.title || options.content) {
     const editor = page.locator('.ProseMirror');
     await editor.click();
-    await page.waitForTimeout(300);
 
     // Clear existing content (welcome note content)
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Backspace');
-    await page.waitForTimeout(200);
 
     // Type title and content
     if (options.title) {
@@ -153,7 +143,6 @@ export async function createNoteViaAPI(
     if (options.content) {
       await page.keyboard.type(options.content);
     }
-    await page.waitForTimeout(1000); // Wait for sync
   }
 
   return { noteId };
@@ -174,21 +163,15 @@ export async function openNoteInEditor(page: Page, noteId: string): Promise<void
   if (!isAlreadySelected) {
     const noteItem = page.locator(`[data-testid="note-list-item"][data-note-id="${noteId}"]`);
     await noteItem.click();
-    await page.waitForTimeout(500);
   }
 
   // Wait for editor to be ready
-  await page.waitForSelector('.ProseMirror', { timeout: 5000 });
-  await page.waitForTimeout(500);
+  await waitForEditorReady(page);
 }
 
 /**
  * Wait for the editor to settle after changes
  */
 export async function waitForEditorToSettle(page: Page): Promise<void> {
-  // Wait for editor to be present
-  await page.waitForSelector('.ProseMirror', { timeout: 5000 });
-
-  // Wait for any pending updates
-  await page.waitForTimeout(1000);
+  await waitForEditorReady(page);
 }

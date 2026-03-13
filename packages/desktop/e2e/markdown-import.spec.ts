@@ -15,6 +15,7 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { waitForAppReady, waitForEditorReady, waitForDialog } from './utils/e2e-wait-helpers';
 
 /**
  * Opens the import dialog by triggering the menu event via the main process
@@ -27,7 +28,7 @@ async function openImportDialog(electronApp: ElectronApplication, page: Page): P
       win.webContents.send('menu:import-markdown');
     }
   });
-  await page.waitForTimeout(500);
+  await waitForDialog(page);
 }
 
 let electronApp: ElectronApplication;
@@ -61,8 +62,7 @@ test.beforeEach(async () => {
   });
 
   // Wait for app to be ready
-  await page.waitForSelector('text=Folders', { timeout: 10000 });
-  await page.waitForTimeout(1000);
+  await waitForAppReady(page);
 }, 60000);
 
 test.afterEach(async () => {
@@ -113,7 +113,6 @@ This is the content of my test note.
     // Click "Select File" button
     const selectFileButton = page.locator('button:has-text("Select File")');
     await selectFileButton.click();
-    await page.waitForTimeout(1000);
 
     // Should now be on configure step - verify source info
     await expect(page.locator('text=1 markdown file found')).toBeVisible({ timeout: 5000 });
@@ -133,7 +132,6 @@ This is the content of my test note.
     await doneButton.click();
 
     // Verify note appears in the notes list (use h6 selector to match title specifically)
-    await page.waitForTimeout(1000);
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(
       notesList.locator('[data-testid="note-title"]:has-text("My Test Note")')
@@ -185,7 +183,6 @@ Content of third note.
     // Click "Select Folder" button
     const selectFolderButton = page.locator('button:has-text("Select Folder")');
     await selectFolderButton.click();
-    await page.waitForTimeout(1000);
 
     // Should show 3 markdown files found (txt ignored)
     await expect(page.locator('text=3 markdown files found')).toBeVisible({ timeout: 5000 });
@@ -205,7 +202,6 @@ Content of third note.
     await doneButton.click();
 
     // Verify notes appear in the notes list (use h6 selector to match title specifically)
-    await page.waitForTimeout(1000);
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(
       notesList.locator('[data-testid="note-title"]:has-text("First Note")')
@@ -246,7 +242,6 @@ Content of third note.
     await page.waitForSelector('text=Import Markdown', { timeout: 5000 });
     const selectFolderButton = page.locator('button:has-text("Select Folder")');
     await selectFolderButton.click();
-    await page.waitForTimeout(1000);
 
     // Should show 3 files
     await expect(page.locator('text=3 markdown files found')).toBeVisible({ timeout: 5000 });
@@ -270,7 +265,6 @@ Content of third note.
     await doneButton.click();
 
     // Verify folders were created in sidebar
-    await page.waitForTimeout(1000);
     const foldersList = page.locator('#left-panel');
     await expect(foldersList.locator('text=docs')).toBeVisible({ timeout: 5000 });
   });
@@ -296,7 +290,9 @@ Content of third note.
     // Select file
     const selectFileButton = page.locator('button:has-text("Select File")');
     await selectFileButton.click();
-    await page.waitForTimeout(1000);
+
+    // Wait for configure step to load
+    await expect(page.locator('text=1 markdown file found')).toBeVisible({ timeout: 5000 });
 
     // Cancel from configure screen
     const cancelButton = page.locator('button:has-text("Cancel")');
@@ -321,7 +317,6 @@ Content of third note.
     // Click select file (dialog will be canceled)
     const selectFileButton = page.locator('button:has-text("Select File")');
     await selectFileButton.click();
-    await page.waitForTimeout(500);
 
     // Should still be on select step (dialog was canceled)
     await expect(page.locator('text=Select a markdown file or folder')).toBeVisible();
@@ -369,7 +364,6 @@ End of note.
     // Select file
     const selectFileButton = page.locator('button:has-text("Select File")');
     await selectFileButton.click();
-    await page.waitForTimeout(1000);
 
     // Import
     await expect(page.locator('text=1 markdown file found')).toBeVisible({ timeout: 5000 });
@@ -385,14 +379,16 @@ End of note.
     await doneButton.click();
 
     // Open the imported note
-    await page.waitForTimeout(1000);
     const notesList = page.locator('[data-testid="notes-list"]');
-    await notesList.locator('[data-testid="note-title"]:has-text("Note With Image")').click();
-    await page.waitForTimeout(500);
+    const noteWithImage = notesList.locator(
+      '[data-testid="note-title"]:has-text("Note With Image")'
+    );
+    await expect(noteWithImage).toBeVisible({ timeout: 5000 });
+    await noteWithImage.click();
 
     // Verify image was imported and is visible in the editor
+    await waitForEditorReady(page);
     const editor = page.locator('.ProseMirror');
-    await expect(editor).toBeVisible();
 
     // Check that the note content includes text around the image
     await expect(editor.locator('text=Here is an image')).toBeVisible({ timeout: 5000 });
@@ -454,7 +450,6 @@ More content here.
     // Select folder
     const selectFolderButton = page.locator('button:has-text("Select Folder")');
     await selectFolderButton.click();
-    await page.waitForTimeout(1000);
 
     // Import
     await expect(page.locator('text=2 markdown files found')).toBeVisible({ timeout: 5000 });
@@ -470,14 +465,14 @@ More content here.
     await doneButton.click();
 
     // Open Note A
-    await page.waitForTimeout(1000);
     const notesList = page.locator('[data-testid="notes-list"]');
-    await notesList.locator('[data-testid="note-title"]:has-text("Note A")').click();
-    await page.waitForTimeout(500);
+    const noteAItem = notesList.locator('[data-testid="note-title"]:has-text("Note A")');
+    await expect(noteAItem).toBeVisible({ timeout: 5000 });
+    await noteAItem.click();
 
     // Verify the link to Note B exists and is a proper inter-note link
+    await waitForEditorReady(page);
     const editor = page.locator('.ProseMirror');
-    await expect(editor).toBeVisible();
     await expect(editor.locator('text=This note links to')).toBeVisible({ timeout: 5000 });
 
     // Inter-note links render as spans with class 'inter-note-link'
@@ -496,7 +491,6 @@ More content here.
 
     // Click the link to navigate to Note B
     await linkSpan.click();
-    await page.waitForTimeout(1500);
 
     // Verify Note B content is now shown
     await expect(editor.locator('text=This note links back to')).toBeVisible({ timeout: 5000 });

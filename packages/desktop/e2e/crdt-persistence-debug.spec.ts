@@ -107,9 +107,6 @@ test.describe('CRDT Persistence Debug', () => {
     await page.keyboard.press('Control+A');
     await page.keyboard.press('Backspace');
 
-    // Wait for editor to settle
-    await page.waitForTimeout(500);
-
     // Clear console logs before typing
     consoleLogs.length = 0;
 
@@ -121,7 +118,7 @@ test.describe('CRDT Persistence Debug', () => {
 
     console.log('=== FINISHED TYPING TEST TEXT ===\n');
 
-    // Wait for updates to be processed
+    // Wait for debounce auto-save period
     await page.waitForTimeout(2000);
 
     console.log('=== AFTER WAITING FOR UPDATES ===\n');
@@ -163,7 +160,9 @@ test.describe('CRDT Persistence Debug', () => {
 
     // Create a new note to test with
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(1000);
+    await expect(page.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
+      timeout: 10000,
+    });
 
     // Wait for the editor to appear
     const editor = page.locator('[contenteditable="true"]').first();
@@ -179,7 +178,7 @@ test.describe('CRDT Persistence Debug', () => {
     const bodyText = 'persistence-test-body-text';
     await editor.type(bodyText, { delay: 50 });
 
-    // Wait for updates to be saved
+    // Wait for debounce auto-save period
     await page.waitForTimeout(2000);
 
     // Verify text appears
@@ -192,15 +191,12 @@ test.describe('CRDT Persistence Debug', () => {
     );
     await welcomeNote.click();
 
-    // Wait for navigation
-    await page.waitForTimeout(1000);
-
     // Click back on our test note (look for the title)
     await page.locator(`text=${titleText}`).first().click();
 
-    // Wait for editor to load
+    // Wait for editor to load with content
     await editor.waitFor({ state: 'visible', timeout: 10000 });
-    await page.waitForTimeout(1000);
+    await expect(editor).toContainText(titleText, { timeout: 10000 });
 
     // Check if text persists
     const editorContent = await editor.textContent();
@@ -225,7 +221,6 @@ test.describe('CRDT Persistence Debug', () => {
     await editor.click();
     await page.keyboard.press('Control+A');
     await page.keyboard.press('Backspace');
-    await page.waitForTimeout(500);
 
     // Type test text (each character creates an update)
     const testText = 'TEST';
@@ -233,7 +228,7 @@ test.describe('CRDT Persistence Debug', () => {
       await editor.type(char, { delay: 100 });
     }
 
-    // Wait for updates to be written to disk
+    // Wait for debounce auto-save period and CRDT updates to be written to disk
     await page.waitForTimeout(3000);
 
     // Check the CRDT logs to see if parent references are correct

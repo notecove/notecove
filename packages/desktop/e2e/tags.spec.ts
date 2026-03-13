@@ -9,6 +9,7 @@ import { _electron as electron } from 'playwright';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
+import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
 
 // Tests share an Electron instance via beforeAll, so they must run serially
 test.describe.configure({ mode: 'serial' });
@@ -38,7 +39,7 @@ test.beforeAll(async () => {
   // Get the first window
   page = await electronApp.firstWindow();
   await page.waitForLoadState('domcontentloaded');
-  await page.waitForTimeout(1000); // Wait for app initialization
+  await waitForAppReady(page);
 
   // Set link display preference to 'none' so links appear as plain links
   // This ensures tests checking for a.web-link elements find visible links
@@ -49,7 +50,7 @@ test.beforeAll(async () => {
   // Reload the page so the preference is picked up by the React context
   await page.reload();
   await page.waitForLoadState('domcontentloaded');
-  await page.waitForTimeout(1000); // Wait for app re-initialization
+  await waitForAppReady(page);
 });
 
 test.afterAll(async () => {
@@ -77,7 +78,19 @@ test.beforeEach(async () => {
       }
     }
   });
-  await page.waitForTimeout(300); // Allow UI to update
+  // Allow UI to update after cleanup
+  await expect(async () => {
+    const sds = await page.evaluate(async () => {
+      const sds = await window.electronAPI.sd.list();
+      let total = 0;
+      for (const sd of sds) {
+        const notes = await window.electronAPI.note.list(sd.id);
+        total += notes.length;
+      }
+      return total;
+    });
+    expect(sds).toBe(0);
+  }).toPass({ timeout: 5000 });
 });
 
 // Helper function to wait for a tag to be indexed in the database
@@ -95,13 +108,12 @@ test.describe('Tags System - Basic Functionality', () => {
   test('should render hashtags with styling in editor', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     // Type content with a hashtag
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Meeting notes for #work project');
-    await page.waitForTimeout(500);
 
     // Check that hashtag exists in the content
     const content = await editor.textContent();
@@ -119,13 +131,12 @@ test.describe('Tags System - Basic Functionality', () => {
   test('should support multiple hashtags in one note', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     // Type content with multiple hashtags
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Tags: #programming #typescript #react');
-    await page.waitForTimeout(500);
 
     // Check all hashtags are rendered
     const hashtags = page.locator('.ProseMirror .hashtag');
@@ -142,12 +153,11 @@ test.describe('Tags System - Basic Functionality', () => {
   test('should support tags with numbers and underscores', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Tags: #web3 #react_native #v2_0');
-    await page.waitForTimeout(500);
 
     const content = await editor.textContent();
     expect(content).toContain('#web3');
@@ -163,25 +173,21 @@ test.describe('Tags System - Basic Functionality', () => {
   test('should persist hashtag styling after typing more content', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('First line with #tag1 ');
-    await page.waitForTimeout(1000); // Wait for decoration to apply
 
     // Add more content - press Enter and wait for new paragraph
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(300); // Wait for new paragraph to be created
 
     // Click on the new paragraph to ensure focus (TipTap can lose focus after Enter)
     const paragraphs = editor.locator('p');
     await paragraphs.last().click();
-    await page.waitForTimeout(200);
 
     // Type second line
     await page.keyboard.type('Second line with #tag2 ');
-    await page.waitForTimeout(1000); // Wait for decoration to apply
 
     // Both hashtags should still be styled as clickable tag buttons
     // These are rendered as buttons within the editor (with role="button" and aria-label)
@@ -195,18 +201,17 @@ test.describe('Tags System - Basic Functionality', () => {
   test('should handle hashtags at different positions in text', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
 
     // Hashtag at start, middle, and end
     await page.keyboard.type('#start some text #middle more text #end');
-    await page.waitForTimeout(500);
 
+    // Wait for all hashtag decorations to render
+    await expect(page.locator('.ProseMirror .hashtag')).toHaveCount(3, { timeout: 5000 });
     const hashtags = page.locator('.ProseMirror .hashtag');
-    const count = await hashtags.count();
-    expect(count).toBe(3);
 
     const tags = await hashtags.allTextContents();
     expect(tags).toContain('#start');
@@ -217,16 +222,16 @@ test.describe('Tags System - Basic Functionality', () => {
   test('should not treat # without alphanumeric chars as hashtag', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
 
     // These should NOT be hashtags
     await page.keyboard.type('Price: #50 or # or #-test');
-    await page.waitForTimeout(500);
 
-    // No hashtags should be styled
+    // Brief wait for decorations to settle, then assert no hashtags
+    await page.waitForTimeout(500); // Brief pause for decoration engine to process
     const hashtags = page.locator('.ProseMirror .hashtag');
     const count = await hashtags.count();
     expect(count).toBe(0);
@@ -235,7 +240,7 @@ test.describe('Tags System - Basic Functionality', () => {
   test('should NOT style URL fragments as hashtags', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -243,7 +248,6 @@ test.describe('Tags System - Basic Functionality', () => {
     // Type a URL with a fragment - the #section should NOT be styled as a hashtag
     // Space at end triggers autolink
     await page.keyboard.type('See https://example.com/page#section for details');
-    await page.waitForTimeout(500);
 
     // The URL should be linked
     const linkElement = page.locator('.ProseMirror a.web-link');
@@ -258,14 +262,16 @@ test.describe('Tags System - Basic Functionality', () => {
   test('should style real hashtags but not URL fragments in same note', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
 
     // Type content with both a real hashtag and a URL with fragment
     await page.keyboard.type('#work See https://example.com#section then #project ');
-    await page.waitForTimeout(500);
+
+    // Wait for exactly 2 hashtag decorations
+    await expect(page.locator('.ProseMirror .hashtag')).toHaveCount(2, { timeout: 5000 });
 
     // Should have exactly 2 hashtags (work and project, but NOT section)
     const hashtags = page.locator('.ProseMirror .hashtag');
@@ -283,24 +289,21 @@ test.describe('Tags System - Basic Functionality', () => {
   test('should update tag styling after editing', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Text with #oldtag '); // Add trailing space
-    await page.waitForTimeout(1000);
 
     // Verify old tag is styled
+    await expect(page.locator('.ProseMirror .hashtag')).toHaveCount(1, { timeout: 5000 });
     let hashtags = page.locator('.ProseMirror .hashtag');
-    expect(await hashtags.count()).toBe(1);
     expect(await hashtags.textContent()).toBe('#oldtag');
 
     // Triple-click to select all text in the heading/paragraph
     const heading = editor.locator('h1').first();
     await heading.click({ clickCount: 3 });
-    await page.waitForTimeout(200);
     await page.keyboard.type('Text with #oldtagsuffix '); // Retype with new tag
-    await page.waitForTimeout(1000);
 
     // The tag should now be #oldtagsuffix
     hashtags = page.locator('.ProseMirror .hashtag');
@@ -313,12 +316,12 @@ test.describe('Tags System - Persistence', () => {
   test('should persist hashtag styling across app restarts', async () => {
     // Create a note with hashtags
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Persistent tags: #test #restart');
-    await page.waitForTimeout(2000); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Close and reopen app
     await electronApp.close();
@@ -333,15 +336,14 @@ test.describe('Tags System - Persistence', () => {
 
     page = await electronApp.firstWindow();
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
+    await waitForAppReady(page);
 
     // Navigate to "All Notes" folder first
     await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
-    await page.waitForTimeout(1000);
 
     // Click on the note we created (by its title content)
     await page.getByRole('button', { name: /Persistent tags:/ }).click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     // Verify hashtags are still styled
     const hashtags = page.locator('.ProseMirror .hashtag');
@@ -358,12 +360,12 @@ test.describe('Tags System - Database Indexing', () => {
   test('should index tags in database when note is created', async () => {
     // Create a note with hashtags
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Database test: #work #project #typescript');
-    await page.waitForTimeout(2500); // Wait for auto-save and indexing
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Query the database via IPC to verify tags are indexed
     const allTags = await page.evaluate(async () => {
@@ -383,12 +385,12 @@ test.describe('Tags System - Database Indexing', () => {
   test('should update tag index when note is edited', async () => {
     // Create a note with one unique tag
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test content: #editoriginal');
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Query all tags - should have editoriginal
     let allTags = await page.evaluate(async () => {
@@ -403,7 +405,7 @@ test.describe('Tags System - Database Indexing', () => {
     await editor.click();
     await page.keyboard.press('End');
     await page.keyboard.type(' #editupdated #editnew');
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Query all tags again - should now have all three
     allTags = await page.evaluate(async () => {
@@ -419,7 +421,7 @@ test.describe('Tags System - Database Indexing', () => {
   test('should remove tags from index when deleted from note', async () => {
     // Create a note with multiple unique tags
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -428,7 +430,7 @@ test.describe('Tags System - Database Indexing', () => {
     await page.keyboard.type('Remove test: #xremoveme ', { delay: 50 });
     await page.waitForTimeout(100);
     await page.keyboard.type('#xkeepme ', { delay: 50 });
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify initial tags are indexed
     let allTags = await page.evaluate(async () => {
@@ -443,7 +445,7 @@ test.describe('Tags System - Database Indexing', () => {
     await editor.click();
     await page.keyboard.press('Control+A'); // Select all
     await page.keyboard.type('Remove test: #xkeepme ', { delay: 50 }); // Only keep one tag
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify #xremoveme tag was removed from global index
     allTags = await page.evaluate(async () => {
@@ -461,12 +463,12 @@ test.describe('Tags System - Autocomplete', () => {
   test('should show autocomplete suggestions when typing #', async () => {
     // First, create a few notes with tags to populate the tag database
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test note with #autocomplete1 tag');
-    await page.waitForTimeout(3000); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for the tag to be indexed in the database (more reliable than UI check)
     await expect(async () => {
@@ -478,12 +480,12 @@ test.describe('Tags System - Autocomplete', () => {
     }).toPass({ timeout: 10000 });
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Another note with #autocomplete2 tag');
-    await page.waitForTimeout(3000); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for autocomplete2 to be indexed in the database
     await expect(async () => {
@@ -496,23 +498,21 @@ test.describe('Tags System - Autocomplete', () => {
 
     // Now create a new note and test autocomplete
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(1000); // Wait longer for editor to fully initialize
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     // Click on the paragraph to ensure cursor is in the right place
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type text before # to avoid markdown heading interpretation
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
     // Type # and query character by character to trigger suggestion
     for (const char of '#auto') {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000); // Give autocomplete time to appear
+    // Autocomplete popup should appear (assertion has generous timeout)
 
     // The autocomplete popup shows as a tooltip with list items
     // Look for the tooltip/popper containing autocomplete suggestions (has text content)
@@ -528,44 +528,42 @@ test.describe('Tags System - Autocomplete', () => {
   test('should filter autocomplete suggestions based on query', async () => {
     // Create notes with different tags
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #programming tag');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for programming tag to be indexed in database
     await waitForTagIndexed('programming');
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #project tag');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for project tag to be indexed in database
     await waitForTagIndexed('project');
 
     // Create new note and test filtering
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type prefix then # and query character by character
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
     for (const char of '#pro') {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000); // Wait for autocomplete
+    // Autocomplete popup should appear (assertion has generous timeout)
 
     // 'programming' should be suggested since it matches 'pro'
     const programmingItem = page
@@ -578,7 +576,6 @@ test.describe('Tags System - Autocomplete', () => {
 
     // Continue typing to narrow the filter
     await page.keyboard.type('g');
-    await page.waitForTimeout(1000);
 
     // Now only 'programming' should be suggested (contains 'prog')
     await expect(programmingItem).toBeVisible({ timeout: 2000 });
@@ -587,33 +584,31 @@ test.describe('Tags System - Autocomplete', () => {
   test('should insert tag when autocomplete suggestion is selected', async () => {
     // Create a note with a tag
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #insertme tag');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for insertme tag to be indexed in database
     await waitForTagIndexed('insertme');
 
     // Create new note and use autocomplete
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type prefix and # query character by character
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
     for (const char of '#ins') {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000); // Wait for autocomplete to appear
+    // Autocomplete popup should appear (assertion has generous timeout)
 
     // Wait for the autocomplete suggestion to be visible
     const insertmeItem = page
@@ -624,7 +619,6 @@ test.describe('Tags System - Autocomplete', () => {
 
     // Press Enter to select the suggestion
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(500);
 
     // The tag should be inserted with a trailing space
     const content = await editor.textContent();
@@ -638,44 +632,42 @@ test.describe('Tags System - Autocomplete', () => {
   test('should navigate autocomplete with arrow keys', async () => {
     // Create multiple notes with tags
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #alpha tag');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for alpha tag to be indexed in database
     await waitForTagIndexed('alpha');
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #beta tag');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for beta tag to be indexed in database
     await waitForTagIndexed('beta');
 
     // Create new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type prefix then # character by character
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
     for (const char of '#a') {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000); // Wait for autocomplete
+    // Autocomplete popup should appear (assertion has generous timeout)
 
     // Wait for alpha suggestion to appear
     const alphaItem = page
@@ -686,7 +678,6 @@ test.describe('Tags System - Autocomplete', () => {
 
     // Click the autocomplete suggestion to select it
     await alphaItem.click();
-    await page.waitForTimeout(500);
 
     // The alpha tag should be inserted
     const content = await editor.textContent();
@@ -696,33 +687,31 @@ test.describe('Tags System - Autocomplete', () => {
   test('should close autocomplete on Escape', async () => {
     // Create a note with a tag
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #escape tag');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for escape tag to be indexed in database
     await waitForTagIndexed('escape');
 
     // Create new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type prefix then # character by character
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
     for (const char of '#esc') {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000); // Wait for autocomplete
+    // Autocomplete popup should appear (assertion has generous timeout)
 
     // Wait for suggestion to appear
     const escapeItem = page
@@ -733,7 +722,6 @@ test.describe('Tags System - Autocomplete', () => {
 
     // Press Escape to close
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
 
     // Autocomplete suggestion should be hidden (popup closed)
     await expect(escapeItem).not.toBeVisible();
@@ -742,23 +730,23 @@ test.describe('Tags System - Autocomplete', () => {
   test('should show tag usage count in autocomplete', async () => {
     // Create multiple notes with the same tag
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('First note with #counted tag');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for counted tag to be indexed in database
     await waitForTagIndexed('counted');
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Second note with #counted tag');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for the second note to be indexed (count should be 2)
     await expect(async () => {
@@ -772,21 +760,19 @@ test.describe('Tags System - Autocomplete', () => {
 
     // Create new note and trigger autocomplete
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type prefix then # character by character
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
     for (const char of '#cou') {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000); // Wait for autocomplete
+    // Autocomplete popup should appear (assertion has generous timeout)
 
     // The suggestion should show the tag with count (2)
     // Format in autocomplete: #counted(2) - no space between tag and count
@@ -800,31 +786,29 @@ test.describe('Tags System - Autocomplete', () => {
   test('should allow creating a new tag by typing and pressing Enter', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type a completely new tag name that doesn't exist in the database
     // Add prefix to avoid heading interpretation
     const uniqueTag = `newtag${Date.now()}`;
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
     for (const char of `#${uniqueTag}`) {
       await page.keyboard.type(char);
       await page.waitForTimeout(50);
     }
-    await page.waitForTimeout(500); // Wait a moment
+    await page.waitForTimeout(500); // Brief pause for decoration engine to process
 
     // Press Enter - should create the tag and move to a new line
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(500); // Brief pause between keyboard actions
 
     // Type some text on the new line
     await page.keyboard.type('Text on new line');
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify the tag was created and text is on a new line
     const content = await editor.textContent();
@@ -850,21 +834,21 @@ test.describe('Tags System - Tag Panel', () => {
   test('should display tag panel with tags and counts', async () => {
     // Create notes with tags
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Note with #panel1 tag');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
     await waitForTagIndexed('panel1');
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Note with #panel2 and #panel1 tags');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
     await waitForTagIndexed('panel2');
 
     // Wait for panel1 to have count 2 in database
@@ -895,24 +879,23 @@ test.describe('Tags System - Tag Panel', () => {
   test('should filter notes when clicking a tag', async () => {
     // Create notes with different tags
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Filter test with #filterme tag');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Different note with #other tag');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Navigate to "All Notes" to see all notes
     await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
-    await page.waitForTimeout(500);
 
     // Count notes before filtering
     const notesListBefore = page
@@ -927,7 +910,6 @@ test.describe('Tags System - Tag Panel', () => {
       .filter({ hasText: '#filterme' })
       .first();
     await filtermeTagChip.click();
-    await page.waitForTimeout(500);
 
     // Only the note with #filterme should be visible
     const filtermNote = page.getByRole('button', { name: /Filter test with #filterme/ });
@@ -940,12 +922,12 @@ test.describe('Tags System - Tag Panel', () => {
   test('should support multi-tag filtering with AND logic', async () => {
     // Create notes with different tag combinations
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Note A: #multi1 #multi2');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for #multi1 tag to appear in the tag panel (mini-badge format)
     await expect(
@@ -953,12 +935,12 @@ test.describe('Tags System - Tag Panel', () => {
     ).toBeVisible({ timeout: 5000 });
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Note B: #multi2 only');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for #multi2 count to update (mini-badge format: #multi22)
     await expect(
@@ -966,12 +948,12 @@ test.describe('Tags System - Tag Panel', () => {
     ).toBeVisible({ timeout: 5000 });
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Note C: #multi3');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Wait for #multi3 tag to appear in the tag panel (mini-badge format)
     await expect(
@@ -985,16 +967,10 @@ test.describe('Tags System - Tag Panel', () => {
     const clearButton = page.getByRole('button', { name: /Clear all filters/i });
     if (await clearButton.isVisible()) {
       await clearButton.click();
-      await page.waitForTimeout(1000);
     }
-
-    // Wait for the notes list to fully load - look for a reasonable number of notes
-    // We created 3 notes, plus there may be notes from previous tests
-    await page.waitForTimeout(3000);
 
     // First click on one of the notes we created to ensure they're loaded
     await page.getByRole('button', { name: /Note A: #multi1 #multi2/ }).click({ timeout: 10000 });
-    await page.waitForTimeout(500);
 
     // Now verify all notes are visible in the list by scrolling and looking for them
     await expect(page.getByRole('button', { name: /Note A: #multi1 #multi2/ })).toBeVisible({
@@ -1003,7 +979,6 @@ test.describe('Tags System - Tag Panel', () => {
 
     // Click to ensure Note B is visible
     await page.getByRole('button', { name: /Note B: #multi2 only/ }).click({ timeout: 10000 });
-    await page.waitForTimeout(500);
 
     await expect(page.getByRole('button', { name: /Note B: #multi2 only/ })).toBeVisible({
       timeout: 5000,
@@ -1011,7 +986,6 @@ test.describe('Tags System - Tag Panel', () => {
 
     // Click to ensure Note C is visible
     await page.getByRole('button', { name: /Note C: #multi3/ }).click({ timeout: 10000 });
-    await page.waitForTimeout(500);
 
     await expect(page.getByRole('button', { name: /Note C: #multi3/ })).toBeVisible({
       timeout: 5000,
@@ -1037,12 +1011,10 @@ test.describe('Tags System - Tag Panel', () => {
     // Click first tag chip in tag panel (include #multi1, mini-badge format)
     const multi1TagChip = page.locator('[role="button"]').filter({ hasText: '#multi1' }).first();
     await multi1TagChip.click();
-    await page.waitForTimeout(500);
 
     // Click second tag chip (include #multi2, requires AND logic, mini-badge format)
     const multi2TagChip = page.locator('[role="button"]').filter({ hasText: '#multi2' }).first();
     await multi2TagChip.click();
-    await page.waitForTimeout(500);
 
     // Only Note A should be visible (has both #multi1 AND #multi2)
     const noteA = page.getByRole('button', { name: /Note A: #multi1 #multi2/ });
@@ -1057,40 +1029,36 @@ test.describe('Tags System - Tag Panel', () => {
   test('should clear all tag filters with clear button', async () => {
     // Navigate to "All Notes" and clear any existing filters first
     await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
-    await page.waitForTimeout(500);
 
     // Clear any active tag filters from previous tests
     const clearFiltersBtn = page.getByRole('button', { name: /Clear all filters/i });
     if (await clearFiltersBtn.isVisible()) {
       await clearFiltersBtn.click();
-      await page.waitForTimeout(1000);
     }
 
     // Create notes with tags
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Clear test with #cleartag1');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Clear test with #cleartag2');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Navigate to "All Notes" again
     await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
-    await page.waitForTimeout(500);
 
     // Click a tag chip to filter (mini-badge format)
     const clearTag1Chip = page.locator('[role="button"]').filter({ hasText: '#cleartag1' }).first();
     await clearTag1Chip.click();
-    await page.waitForTimeout(500);
 
     // Verify filtering is active
     const noteWithTag1 = page.getByRole('button', { name: /Clear test with #cleartag1/ });
@@ -1099,7 +1067,6 @@ test.describe('Tags System - Tag Panel', () => {
     // Click the clear filters button in tag panel
     const clearButton = page.getByTitle('Clear all filters');
     await clearButton.click();
-    await page.waitForTimeout(500);
 
     // Both notes should now be visible
     const noteWithTag2 = page.getByRole('button', { name: /Clear test with #cleartag2/ });
@@ -1110,29 +1077,27 @@ test.describe('Tags System - Tag Panel', () => {
   test('should cycle through tri-state tag filtering (include → exclude → neutral)', async () => {
     // Create notes with tags
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Deselect test with #toggle1');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Deselect test with #toggle2');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Navigate to "All Notes"
     await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
-    await page.waitForTimeout(500);
 
     // Click a tag chip to include it (first click → include, mini-badge format)
     const toggleTagChip = page.locator('[role="button"]').filter({ hasText: '#toggle1' }).first();
     await toggleTagChip.click();
-    await page.waitForTimeout(500);
 
     // Verify include filtering is active (only notes with #toggle1 visible)
     const noteWithTag1 = page.getByRole('button', { name: /Deselect test with #toggle1/ });
@@ -1142,7 +1107,6 @@ test.describe('Tags System - Tag Panel', () => {
 
     // Click again to exclude (second click → exclude)
     await toggleTagChip.click();
-    await page.waitForTimeout(500);
 
     // Verify exclude filtering is active (notes without #toggle1 visible)
     await expect(noteWithTag1).not.toBeVisible();
@@ -1150,7 +1114,6 @@ test.describe('Tags System - Tag Panel', () => {
 
     // Click third time to clear filter (third click → neutral)
     await toggleTagChip.click();
-    await page.waitForTimeout(500);
 
     // Both notes should now be visible (no filter)
     await expect(noteWithTag1).toBeVisible();
@@ -1160,12 +1123,12 @@ test.describe('Tags System - Tag Panel', () => {
   test('should update tag counts when notes are edited', async () => {
     // Create a note with a unique tag
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Update count test #updatecount');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify tag appears in tag panel with count (1) - mini-badge format: #updatecount1
     const tagChipInitial = page
@@ -1176,12 +1139,12 @@ test.describe('Tags System - Tag Panel', () => {
 
     // Create another note with the same tag
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor2 = page.locator('.ProseMirror');
     await editor2.click();
     await page.keyboard.type('Second note with #updatecount');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // The count should update to 2 - mini-badge format: #updatecount2
     const tagChipUpdated = page

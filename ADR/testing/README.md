@@ -24,6 +24,7 @@ The goal is to minimize manual user verification by:
 | [ios-testing.md](./ios-testing.md)                   | iOS XCTest unit and UI tests                | iOS-specific features               |
 | [sync-test-guardrails.md](./sync-test-guardrails.md) | Entity type sync test coverage enforcement  | Adding new entity types or fields   |
 | [property-testing.md](./property-testing.md)         | fast-check property-based testing           | CRDT correctness, format invariants |
+| [e2e-wait-primitives.md](./e2e-wait-primitives.md)   | Condition-based wait helpers for E2E tests  | All E2E test development            |
 
 ### Future Strategies
 

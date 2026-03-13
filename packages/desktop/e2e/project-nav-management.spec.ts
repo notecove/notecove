@@ -14,6 +14,7 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForEditorReady, waitForContextMenu, waitForDialog } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -33,8 +34,7 @@ test.beforeEach(async () => {
   });
 
   page = await electronApp.firstWindow();
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-  await page.waitForTimeout(1000);
+  await waitForEditorReady(page, { timeout: 15000 });
 }, 60000);
 
 test.afterEach(async () => {
@@ -124,7 +124,7 @@ async function clickProjectMenuButton(name: string): Promise<void> {
   const buttons = item.locator('button');
   const count = await buttons.count();
   await buttons.nth(count - 1).click({ force: true });
-  await page.waitForTimeout(300);
+  await waitForContextMenu(page);
 }
 
 // ============================================================================
@@ -157,7 +157,6 @@ test.describe('Projects Section - Create Button', () => {
     const addButton = page.locator('button[title="Create project"]');
     await expect(addButton).toBeVisible({ timeout: 5000 });
     await addButton.click();
-    await page.waitForTimeout(300);
 
     // Create Project dialog should appear
     await expect(page.getByText('Create Project')).toBeVisible({ timeout: 5000 });
@@ -170,7 +169,7 @@ test.describe('Projects Section - Overflow Menu', () => {
     const overflowButton = page.locator('button[title="Project options"]');
     await expect(overflowButton).toBeVisible({ timeout: 5000 });
     await overflowButton.click();
-    await page.waitForTimeout(300);
+    await waitForContextMenu(page);
 
     // Show Deleted option should appear
     await expect(page.locator('[role="menuitem"]', { hasText: 'Show Deleted' })).toBeVisible({
@@ -187,7 +186,6 @@ test.describe('Projects Section - Overflow Menu', () => {
 
     // Delete the project via API
     await deleteProject(projectId);
-    await page.waitForTimeout(500);
 
     // Project should disappear from the active list
     await expect(getProjectListItem('Doomed Project')).not.toBeVisible({ timeout: 5000 });
@@ -195,10 +193,9 @@ test.describe('Projects Section - Overflow Menu', () => {
     // Open overflow menu and toggle Show Deleted
     const overflowButton = page.locator('button[title="Project options"]');
     await overflowButton.click();
-    await page.waitForTimeout(300);
+    await waitForContextMenu(page);
 
     await page.locator('[role="menuitem"]', { hasText: 'Show Deleted' }).click();
-    await page.waitForTimeout(500);
 
     // Deleted project should now be visible with "Deleted" chip
     await expect(getProjectListItem('Doomed Project')).toBeVisible({ timeout: 5000 });
@@ -234,7 +231,6 @@ test.describe('Projects Section - Active Project Menu', () => {
 
     // Click Edit
     await page.locator('[role="menuitem"]', { hasText: 'Edit' }).click();
-    await page.waitForTimeout(500);
 
     // A dialog should open with project settings content
     // ProjectSettingsPanel shows state configuration with "Add State" button
@@ -253,7 +249,6 @@ test.describe('Projects Section - Active Project Menu', () => {
 
     // Click Delete
     await page.locator('[role="menuitem"]', { hasText: 'Delete' }).click();
-    await page.waitForTimeout(300);
 
     // Confirmation dialog should appear
     await expect(page.getByText('Delete Project')).toBeVisible({ timeout: 3000 });
@@ -262,7 +257,6 @@ test.describe('Projects Section - Active Project Menu', () => {
     // Confirm deletion
     const confirmDialog = page.locator('[role="dialog"]', { hasText: 'Delete Project' });
     await confirmDialog.locator('button', { hasText: 'Delete' }).click();
-    await page.waitForTimeout(500);
 
     // Project should disappear from active list
     await expect(getProjectListItem('Delete Me')).not.toBeVisible({ timeout: 5000 });
@@ -276,14 +270,15 @@ test.describe('Projects Section - Deleted Project Menu', () => {
 
     // Delete the project
     await deleteProject(projectId);
-    await page.waitForTimeout(500);
 
     // Enable Show Deleted
     const overflowButton = page.locator('button[title="Project options"]');
     await overflowButton.click();
-    await page.waitForTimeout(300);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]', { hasText: 'Show Deleted' }).click();
-    await page.waitForTimeout(500);
+
+    // Wait for the overflow menu to close before opening the project menu
+    await expect(page.locator('[role="menu"]')).not.toBeVisible({ timeout: 5000 });
 
     // Project should appear
     await expect(getProjectListItem('Deleted Project')).toBeVisible({ timeout: 5000 });
@@ -304,21 +299,23 @@ test.describe('Projects Section - Deleted Project Menu', () => {
 
     // Delete the project
     await deleteProject(projectId);
-    await page.waitForTimeout(500);
 
     // Enable Show Deleted
     const overflowButton = page.locator('button[title="Project options"]');
     await overflowButton.click();
-    await page.waitForTimeout(300);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]', { hasText: 'Show Deleted' }).click();
-    await page.waitForTimeout(500);
+
+    // Wait for the overflow menu to close before opening the project menu
+    await expect(page.locator('[role="menu"]')).not.toBeVisible({ timeout: 5000 });
+
+    await expect(getProjectListItem('Restorable')).toBeVisible({ timeout: 5000 });
 
     // Open three-dot menu on the deleted project
     await clickProjectMenuButton('Restorable');
 
     // Click Restore
     await page.locator('[role="menuitem"]', { hasText: 'Restore' }).click();
-    await page.waitForTimeout(500);
 
     // Project should still be visible but without "Deleted" chip
     await expect(getProjectListItem('Restorable')).toBeVisible({ timeout: 5000 });
@@ -330,21 +327,23 @@ test.describe('Projects Section - Deleted Project Menu', () => {
 
     // Delete the project first
     await deleteProject(projectId);
-    await page.waitForTimeout(500);
 
     // Enable Show Deleted
     const overflowButton = page.locator('button[title="Project options"]');
     await overflowButton.click();
-    await page.waitForTimeout(300);
+    await waitForContextMenu(page);
     await page.locator('[role="menuitem"]', { hasText: 'Show Deleted' }).click();
-    await page.waitForTimeout(500);
+
+    // Wait for the overflow menu to close before opening the project menu
+    await expect(page.locator('[role="menu"]')).not.toBeVisible({ timeout: 5000 });
+
+    await expect(getProjectListItem('Purgeable')).toBeVisible({ timeout: 5000 });
 
     // Open three-dot menu on the deleted project
     await clickProjectMenuButton('Purgeable');
 
     // Click Purge Forever
     await page.locator('[role="menuitem"]', { hasText: 'Purge Forever' }).click();
-    await page.waitForTimeout(300);
 
     // Confirmation dialog should appear
     await expect(page.getByRole('heading', { name: 'Permanently Delete Project' })).toBeVisible({
@@ -356,7 +355,6 @@ test.describe('Projects Section - Deleted Project Menu', () => {
       hasText: 'Permanently Delete Project',
     });
     await confirmDialog.locator('button', { hasText: 'Purge Forever' }).click();
-    await page.waitForTimeout(500);
 
     // Project should be completely gone
     await expect(getProjectListItem('Purgeable')).not.toBeVisible({ timeout: 5000 });

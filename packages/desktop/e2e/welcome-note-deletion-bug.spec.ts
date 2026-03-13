@@ -64,7 +64,6 @@ test.beforeEach(async () => {
 test('should not move welcome note to Recently Deleted when switching folders', async () => {
   // Wait for app to load
   await page.waitForSelector('text=Folders', { timeout: 10000 });
-  await page.waitForTimeout(1000);
 
   // Step 1: Verify welcome note is visible in "All Notes" (default view)
   console.log('[E2E] Step 1: Check welcome note in All Notes');
@@ -75,7 +74,6 @@ test('should not move welcome note to Recently Deleted when switching folders', 
   console.log('[E2E] Step 2: Click Personal folder');
   const personalFolder = page.locator('text=Personal').first();
   await personalFolder.click();
-  await page.waitForTimeout(1000);
 
   // Check if the middle panel shows empty state (Personal folder has no items)
   const middlePanel = page.locator('#middle-panel');
@@ -91,7 +89,6 @@ test('should not move welcome note to Recently Deleted when switching folders', 
   console.log('[E2E] Step 3: Click Work folder');
   const workFolder = page.locator('text=Work').first();
   await workFolder.click();
-  await page.waitForTimeout(1000);
 
   // Work folder should also be empty (but editor still shows welcome note)
   await expect(middlePanel).toContainText('No items in this folder');
@@ -101,7 +98,6 @@ test('should not move welcome note to Recently Deleted when switching folders', 
   console.log('[E2E] Step 4: Click All Notes - should find welcome note');
   const allNotesNode = page.locator('text=All Notes/Tasks').first();
   await allNotesNode.click();
-  await page.waitForTimeout(1000);
 
   // Welcome note should still be in "All Notes"
   const allNotesListAfter = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -111,7 +107,6 @@ test('should not move welcome note to Recently Deleted when switching folders', 
   console.log('[E2E] Step 5: Click Recently Deleted - should NOT find welcome note');
   const recentlyDeleted = page.locator('text=Recently Deleted').first();
   await recentlyDeleted.click();
-  await page.waitForTimeout(1000);
 
   // BUG CHECK: Welcome note should NOT be in "Recently Deleted" notes list
   await expect(middlePanel).toContainText('No items in this folder');

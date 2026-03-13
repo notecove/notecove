@@ -14,6 +14,7 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { waitForAppReady, waitForNoteCreated, waitForEditorReady } from './utils/e2e-wait-helpers';
 
 /**
  * Get the first window. Uses firstWindow() which handles windows
@@ -28,7 +29,7 @@ async function getFirstWindow(app: ElectronApplication): Promise<Page> {
  * Open Note Info window for the currently selected note via the renderer API.
  * Returns the note ID that was used.
  */
-async function openNoteInfoForSelectedNote(page: Page): Promise<string> {
+async function openNoteInfoForSelectedNote(page: Page, app: ElectronApplication): Promise<string> {
   const noteId = await page.evaluate(async () => {
     // Get the currently selected note ID from the app state
     // data-note-id is on the ListItemButton (data-testid="note-list-item"), not on the li
@@ -45,10 +46,16 @@ async function openNoteInfoForSelectedNote(page: Page): Promise<string> {
     return id;
   });
 
+  // Start listening for window event BEFORE triggering the action
+  const windowPromise = app.waitForEvent('window', { timeout: 10000 });
+
   // Open Note Info via the renderer API
   await page.evaluate(async (id) => {
     await (window as any).electronAPI.window.openNoteInfo(id);
   }, noteId);
+
+  // Wait for the new window to actually open
+  await windowPromise;
 
   return noteId;
 }
@@ -81,8 +88,7 @@ test.beforeEach(async () => {
   });
 
   // Wait for app to be ready
-  await page.waitForSelector('text=Folders', { timeout: 10000 });
-  await page.waitForTimeout(1000);
+  await waitForAppReady(page);
 }, 60000);
 
 test.afterEach(async () => {
@@ -113,33 +119,28 @@ test.describe('Note Info Window', () => {
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Add some content
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Test note content for info');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Select the note
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
     await firstNote.click();
-    await page.waitForTimeout(500);
 
     // Open Note Info via API
-    await openNoteInfoForSelectedNote(page);
-    await page.waitForTimeout(1000);
+    await openNoteInfoForSelectedNote(page, electronApp);
 
     // A new window should open
     const windows = electronApp.windows();
     expect(windows.length).toBeGreaterThan(1);
 
-    // Find the Note Info window (it should have "Note Info" in the title)
-    const noteInfoWindow = windows.find(async (w) => {
-      const title = await w.title();
-      return title.startsWith('Note Info');
-    });
+    // Find the Note Info window (it should be the window that isn't the main page)
+    const noteInfoWindow = windows.find((w) => w !== page);
     expect(noteInfoWindow).toBeDefined();
   });
 
@@ -152,26 +153,24 @@ test.describe('Note Info Window', () => {
     // Create a note and select it
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Add some content
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Test note for keyboard shortcut');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Make sure the note is selected
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
     await firstNote.click();
-    await page.waitForTimeout(500);
 
     // Get initial window count
     const initialWindowCount = electronApp.windows().length;
 
     // Press Cmd+Shift+I (or Ctrl+Shift+I on non-Mac)
     await page.keyboard.press('Meta+Shift+I');
-    await page.waitForTimeout(1000);
 
     // A new window should open
     const windows = electronApp.windows();
@@ -182,21 +181,19 @@ test.describe('Note Info Window', () => {
     // Create a note with content
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note info test content');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Select the note and open Note Info via API
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
     await firstNote.click();
-    await page.waitForTimeout(500);
 
-    await openNoteInfoForSelectedNote(page);
-    await page.waitForTimeout(1000);
+    await openNoteInfoForSelectedNote(page, electronApp);
 
     // Get the Note Info window
     const windows = electronApp.windows();
@@ -220,16 +217,14 @@ test.describe('Note Info Window', () => {
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Select the note and open Note Info via API
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
     await firstNote.click();
-    await page.waitForTimeout(500);
 
-    await openNoteInfoForSelectedNote(page);
-    await page.waitForTimeout(1000);
+    await openNoteInfoForSelectedNote(page, electronApp);
 
     // Get the Note Info window
     const windows = electronApp.windows();
@@ -245,7 +240,6 @@ test.describe('Note Info Window', () => {
   test('Note Info window should show full folder path with SD name', async () => {
     // Click "All Notes" first to set active SD context (required for folder creation)
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
 
     // Create a folder
     const plusButton = page.locator('button[title="Create folder"]');
@@ -264,21 +258,18 @@ test.describe('Note Info Window', () => {
     // Click the folder to select it
     const folderItem = page.locator('text=Test Folder').first();
     await folderItem.click();
-    await page.waitForTimeout(500);
 
     // Create a note in the folder
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
 
     // Select the note and open Note Info via API
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
     await firstNote.click();
-    await page.waitForTimeout(500);
 
-    await openNoteInfoForSelectedNote(page);
-    await page.waitForTimeout(1000);
+    await openNoteInfoForSelectedNote(page, electronApp);
 
     // Get the Note Info window
     const windows = electronApp.windows();
@@ -288,7 +279,6 @@ test.describe('Note Info Window', () => {
     if (noteInfoWindow) {
       // Wait for the Note Info window to load data
       await noteInfoWindow.waitForLoadState('networkidle');
-      await noteInfoWindow.waitForTimeout(1000);
 
       // Should show the full folder path including SD name
       // The default SD in test mode is named "Test Storage"
@@ -304,27 +294,25 @@ test.describe('Note Info Window', () => {
 
     // First note
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('First note');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Second note
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForNoteCreated(page);
     await editor.click();
     await editor.type('Second note');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Open Note Info for second note (most recently created, currently selected)
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstListItem = notesList.locator('li').first();
     await firstListItem.click();
-    await page.waitForTimeout(500);
 
-    await openNoteInfoForSelectedNote(page);
-    await page.waitForTimeout(1000);
+    await openNoteInfoForSelectedNote(page, electronApp);
 
     const afterFirstWindowCount = electronApp.windows().length;
     expect(afterFirstWindowCount).toBe(2);
@@ -332,10 +320,8 @@ test.describe('Note Info Window', () => {
     // Open Note Info for the other note
     const secondListItem = notesList.locator('li').nth(1);
     await secondListItem.click();
-    await page.waitForTimeout(500);
 
-    await openNoteInfoForSelectedNote(page);
-    await page.waitForTimeout(1000);
+    await openNoteInfoForSelectedNote(page, electronApp);
 
     // Should now have 3 windows (main + 2 Note Info)
     const afterSecondWindowCount = electronApp.windows().length;

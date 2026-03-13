@@ -17,7 +17,8 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
-import { getFirstWindow } from './cross-machine-sync-helpers';
+import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForEditorReady, waitForContextMenu } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - move conflict', () => {
   let instance1: ElectronApplication;
@@ -131,13 +132,12 @@ test.describe('cross-machine sync - move conflict', () => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     // Click "All Notes" first to set active SD context (required for folder creation)
     const allNotesFolder1 = window1.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesFolder1.click();
-    await window1.waitForTimeout(500);
+    await expect(window1.locator('[data-testid="notes-list"]')).toBeVisible({ timeout: 5000 });
 
     // Create Folder A in Instance 1
     const newFolderButton1 = window1.locator('button[title="Create folder"]');
@@ -164,27 +164,26 @@ test.describe('cross-machine sync - move conflict', () => {
     // Move note to Folder A - use aria-label since SD ID is dynamic
     const allNotesNode1 = window1.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesNode1.click();
-    await window1.waitForTimeout(500);
+    await expect(window1.locator('[data-testid="notes-list"]')).toBeVisible({ timeout: 5000 });
 
     const notesList1 = window1.locator('[data-testid="notes-list"]');
     const firstNote1 = notesList1.locator('li').first();
     await firstNote1.click({ button: 'right' });
-    await window1.waitForTimeout(300);
+    await waitForContextMenu(window1);
 
     const moveToMenuItem1 = window1.locator('text=Move to...');
     await moveToMenuItem1.click();
-    await window1.waitForTimeout(500);
 
     const moveDialog1 = window1.locator('div[role="dialog"]').filter({ hasText: 'Move Note' });
     await expect(moveDialog1).toBeVisible({ timeout: 5000 });
 
     const folderRadioA = moveDialog1.locator(`text=${folderAName}`);
     await folderRadioA.click();
-    await window1.waitForTimeout(300);
 
     const moveButton1 = moveDialog1.locator('button').filter({ hasText: 'Move' });
     await moveButton1.click();
-    await window1.waitForTimeout(1000);
+    // Wait for dialog to close after move
+    await expect(moveDialog1).toBeHidden({ timeout: 5000 });
 
     console.log('[MoveConflict] Instance 1 moved note to Folder A');
 
@@ -198,7 +197,7 @@ test.describe('cross-machine sync - move conflict', () => {
 
     // Wait for Instance 1's files to sync to SD2
     console.log('[MoveConflict] Waiting for Instance 1 files to sync to SD2...');
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await waitForFileSyncBarrier(simulator);
 
     // === Phase 2: Launch Instance 2 on SD2, create Folder B, move note there ===
     // Instance 2 will see Instance 1's Folder A and note move, but we'll create a conflicting move
@@ -225,13 +224,12 @@ test.describe('cross-machine sync - move conflict', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(1000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     // Click "All Notes" first to set active SD context (required for folder creation)
     const allNotesFolder2 = window2.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesFolder2.click();
-    await window2.waitForTimeout(500);
+    await expect(window2.locator('[data-testid="notes-list"]')).toBeVisible({ timeout: 5000 });
 
     // Verify Instance 2 sees Folder A (synced from Instance 1)
     const folderNodeASynced = window2
@@ -265,27 +263,28 @@ test.describe('cross-machine sync - move conflict', () => {
     // Move note to Folder B (this creates the conflict - note is currently in Folder A!)
     // First click on Folder A to see the note that was moved there
     await folderNodeASynced.click();
-    await window2.waitForTimeout(500);
+    await expect(window2.locator('[data-testid="notes-list"] li').first()).toBeVisible({
+      timeout: 5000,
+    });
 
     const notesList2 = window2.locator('[data-testid="notes-list"]');
     const noteInFolderA = notesList2.locator('li').first();
     await noteInFolderA.click({ button: 'right' });
-    await window2.waitForTimeout(300);
+    await waitForContextMenu(window2);
 
     const moveToMenuItem2 = window2.locator('text=Move to...');
     await moveToMenuItem2.click();
-    await window2.waitForTimeout(500);
 
     const moveDialog2 = window2.locator('div[role="dialog"]').filter({ hasText: 'Move Note' });
     await expect(moveDialog2).toBeVisible({ timeout: 5000 });
 
     const folderRadioB = moveDialog2.locator(`text=${folderBName}`);
     await folderRadioB.click();
-    await window2.waitForTimeout(300);
 
     const moveButton2 = moveDialog2.locator('button').filter({ hasText: 'Move' });
     await moveButton2.click();
-    await window2.waitForTimeout(1000);
+    // Wait for dialog to close after move
+    await expect(moveDialog2).toBeHidden({ timeout: 5000 });
 
     console.log('[MoveConflict] Instance 2 moved note to Folder B (conflict with Folder A!)');
 
@@ -299,7 +298,7 @@ test.describe('cross-machine sync - move conflict', () => {
 
     // Wait for bidirectional sync to complete
     console.log('[MoveConflict] Waiting for bidirectional sync to complete...');
-    await new Promise((resolve) => setTimeout(resolve, 5000));
+    await waitForFileSyncBarrier(simulator);
 
     // === Phase 3: Relaunch both instances and verify they converged ===
     console.log('[MoveConflict] Phase 3: Relaunching both instances to verify convergence');
@@ -325,8 +324,7 @@ test.describe('cross-machine sync - move conflict', () => {
     window1.on('console', (msg) => {
       console.log('[Instance1-Verify Renderer]:', msg.text());
     });
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     // Relaunch Instance 2
     instance2 = await electron.launch({
@@ -349,8 +347,7 @@ test.describe('cross-machine sync - move conflict', () => {
     window2.on('console', (msg) => {
       console.log('[Instance2-Verify Renderer]:', msg.text());
     });
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     // Check which folder has the note in Instance 1
     const folderAVerify1 = window1

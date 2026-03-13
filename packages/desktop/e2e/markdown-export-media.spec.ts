@@ -16,6 +16,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { resolve, join } from 'path';
 import { mkdtempSync, rmSync, readdirSync, readFileSync, existsSync, statSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -46,7 +47,7 @@ test.beforeEach(async () => {
   });
 
   await page.waitForSelector('text=Folders', { timeout: 30000 });
-  await page.waitForTimeout(2000);
+  await waitForEditorReady(page);
 
   // Mock Electron dialogs
   await electronApp.evaluate(
@@ -163,7 +164,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     const uniqueTitle = `Media Export Test ${Date.now()}`;
     const editor = page.locator('.tiptap.ProseMirror');
@@ -273,17 +274,17 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       { noteId, ordinal: mediaResult.ordinal, sdId: mediaResult.sdId }
     );
 
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Wait for CRDT sync to disk
 
     // Export the note
     const targetNote = notesList.locator(`li:has-text("${uniqueTitle}")`);
     await targetNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     const exportOption = page.locator('[role="menuitem"]:has-text("Export to Markdown")');
+    await expect(exportOption).toBeVisible({ timeout: 5000 });
     await exportOption.click();
 
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Wait for export to complete and files to be written
 
     // Verify markdown file was created
     const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));
@@ -330,7 +331,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     const uniqueTitle = `Multi Media Export ${Date.now()}`;
     const editor = page.locator('.tiptap.ProseMirror');
@@ -444,17 +445,17 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       { noteId, mediaResults, images: images.map((img) => ({ alt: img.alt })) }
     );
 
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Wait for CRDT sync to disk
 
     // Export the note
     const targetNote = notesList.locator(`li:has-text("${uniqueTitle}")`);
     await targetNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     const exportOption = page.locator('[role="menuitem"]:has-text("Export to Markdown")');
+    await expect(exportOption).toBeVisible({ timeout: 5000 });
     await exportOption.click();
 
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Wait for export to complete and files to be written
 
     // Verify export
     const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));
@@ -552,13 +553,13 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
         }
       }, pngBase64);
 
-      // Wait for the image to be processed and inserted
-      await page.waitForTimeout(2000);
+      // Wait for the image to be processed and inserted into the editor
+      await page.waitForTimeout(2000); // Image processing and CRDT save delay
     }
 
     // Note 1
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
@@ -576,11 +577,11 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     await expect(imageNode1).toBeVisible({ timeout: 5000 });
     console.log('[E2E Media Export] Image inserted into note 1');
 
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2000); // Wait for auto-save and CRDT sync to disk
 
     // Note 2 with same title
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
@@ -598,7 +599,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     await expect(imageNode2).toBeVisible({ timeout: 5000 });
     console.log('[E2E Media Export] Image inserted into note 2');
 
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2000); // Wait for auto-save and CRDT sync to disk
 
     // Multi-select both notes and export
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -606,18 +607,16 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
     await notes.nth(0).click({ modifiers: [modifier] });
-    await page.waitForTimeout(300);
     await notes.nth(1).click({ modifiers: [modifier] });
-    await page.waitForTimeout(1000);
 
     // Export
     await notes.first().click({ button: 'right' });
-    await page.waitForTimeout(500);
+    const exportMenu = page.locator('[role="menuitem"]:has-text("Export")').first();
+    await expect(exportMenu).toBeVisible({ timeout: 5000 });
 
-    const exportOption = page.locator('[role="menuitem"]:has-text("Export")').first();
-    await exportOption.click();
+    await exportMenu.click();
 
-    await page.waitForTimeout(4000);
+    await page.waitForTimeout(4000); // Wait for export to complete and files to be written
 
     // Verify files
     const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));
@@ -648,7 +647,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     // Create an empty note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     const uniqueTitle = `Empty Note ${Date.now()}`;
     const editor = page.locator('.tiptap.ProseMirror');
@@ -660,17 +659,17 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       timeout: 10000,
     });
 
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Wait for auto-save and CRDT sync to disk
 
     // Export
     const targetNote = notesList.locator(`li:has-text("${uniqueTitle}")`);
     await targetNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     const exportOption = page.locator('[role="menuitem"]:has-text("Export to Markdown")');
+    await expect(exportOption).toBeVisible({ timeout: 5000 });
     await exportOption.click();
 
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Wait for export to complete and files to be written
 
     // Verify markdown file was created
     const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));

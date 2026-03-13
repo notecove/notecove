@@ -107,8 +107,8 @@ test.describe('Bug: Right-click rename renames wrong folder', () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
-    // First test needs extra time for full app initialization
-    await page.waitForTimeout(5000);
+    // Wait for folder tree to fully render after demo folder creation
+    await page.waitForTimeout(2000);
 
     // Verify "Work" folder exists (top level)
     await expect(page.locator('text=Work')).toBeVisible();
@@ -146,7 +146,6 @@ test.describe('Bug: Right-click rename renames wrong folder', () => {
 
     // Wait for dialog to close and tree to refresh
     await page.waitForSelector('text=Rename Folder', { state: 'hidden' });
-    await page.waitForTimeout(1500);
 
     // Verify "Projects" was renamed to "My Projects"
     await expect(page.locator('text=My Projects')).toBeVisible();
@@ -160,10 +159,6 @@ test.describe('Bug: Drag-and-drop moves wrong folder', () => {
   test('should move only the dragged folder, not its parent', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-
-    // Wait for folders to fully load and render (demo folders are created async)
-    // Longer wait after many sequential tests to ensure stable rendering
-    await page.waitForTimeout(3000);
 
     // Verify Work and Personal exist at top level
     await expect(page.locator('text=Work')).toBeVisible();
@@ -186,22 +181,18 @@ test.describe('Bug: Drag-and-drop moves wrong folder', () => {
     // Use Playwright's native drag and drop
     await recipesItem.dragTo(workItem);
 
-    // Wait for tree to update and folder:updated event to propagate
-    await page.waitForTimeout(3000);
-
     // Force reload the tree by clicking "All Notes" to trigger fresh data load
     await page.getByTestId(getAllNotesTestId(sdId)).click();
-    await page.waitForTimeout(500);
 
     // Expand Work folder to see Recipes (which should have moved there)
     const workFolderItem = page.getByRole('button', { name: /^Work/ });
     await workFolderItem.click(); // Always click to ensure expansion
-    await page.waitForTimeout(1000);
+    await expect(page.locator('text=Recipes')).toBeVisible({ timeout: 10000 });
 
     // Expand Personal to see Ideas
     const personalFolderItem = page.getByRole('button', { name: /^Personal/ });
     await personalFolderItem.click(); // Always click to ensure expansion
-    await page.waitForTimeout(1000);
+    await expect(page.locator('text=Ideas')).toBeVisible({ timeout: 10000 });
 
     // Verify ONLY "Recipes" moved under "Work"
     // The entire "Personal" folder should NOT have moved
@@ -229,10 +220,6 @@ test.describe('Bug: Drag-and-drop stops working after first drag', () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
-    // Wait for folders to fully load and render (demo folders are created async)
-    // Longer wait after many sequential tests to ensure stable rendering
-    await page.waitForTimeout(3000);
-
     // Wait for Ideas to be visible (tree should start fully expanded)
     const ideasItem = page.getByRole('button', { name: 'Ideas', exact: true });
     await expect(ideasItem).toBeVisible({ timeout: 10000 });
@@ -242,36 +229,26 @@ test.describe('Bug: Drag-and-drop stops working after first drag', () => {
     // First drag: Move "Ideas" to "Work"
     await ideasItem.dragTo(workItem);
 
-    // Wait for folder:updated event and force tree refresh
-    await page.waitForTimeout(2000);
+    // Force tree refresh
     await page.getByTestId(getAllNotesTestId(sdId)).click();
-    await page.waitForTimeout(500);
 
     // Expand Work to verify Ideas moved
     const workFolderItem = page.getByRole('button', { name: /^Work/ });
     await workFolderItem.click();
-    await page.waitForTimeout(1000);
-
-    // Verify "Ideas" is now visible (should be under Work)
-    await expect(page.locator('text=Ideas')).toBeVisible();
+    await expect(page.locator('text=Ideas')).toBeVisible({ timeout: 10000 });
 
     // Second drag: Move "Recipes" to "Work" - use exact selector
     const recipesItem = page.getByRole('button', { name: 'Recipes', exact: true });
 
     await recipesItem.dragTo(workItem);
 
-    // Wait for folder:updated event and force tree refresh
-    await page.waitForTimeout(2000);
+    // Force tree refresh
     await page.getByTestId(getAllNotesTestId(sdId)).click();
-    await page.waitForTimeout(500);
 
     // Re-expand Work to see both Ideas and Recipes
     const workFolderItem2 = page.getByRole('button', { name: /^Work/ });
     await workFolderItem2.click();
-    await page.waitForTimeout(1000);
-
-    // Verify "Recipes" is now also under Work
-    await expect(page.locator('text=Recipes')).toBeVisible();
+    await expect(page.locator('text=Recipes')).toBeVisible({ timeout: 10000 });
 
     // Third drag: Move "Ideas" back to "Personal" - use exact selectors
     const ideasItem2 = page.getByRole('button', { name: 'Ideas', exact: true });
@@ -279,18 +256,13 @@ test.describe('Bug: Drag-and-drop stops working after first drag', () => {
 
     await ideasItem2.dragTo(personalItem);
 
-    // Wait for folder:updated event and force tree refresh
-    await page.waitForTimeout(2000);
+    // Force tree refresh
     await page.getByTestId(getAllNotesTestId(sdId)).click();
-    await page.waitForTimeout(500);
 
     // Expand Personal to verify Ideas moved back
     const personalFolderItem = page.getByRole('button', { name: /^Personal/ });
     await personalFolderItem.click();
-    await page.waitForTimeout(1000);
-
-    // Verify "Ideas" is back under Personal
-    await expect(page.locator('text=Ideas')).toBeVisible();
+    await expect(page.locator('text=Ideas')).toBeVisible({ timeout: 10000 });
   });
 });
 
@@ -298,11 +270,8 @@ test.describe("Bug: Folders don't persist across app restarts", () => {
   test('should persist created folders after app restart', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(2000); // Wait for folder tree to fully load
-
     // Select "All Notes"
     await page.getByTestId(getAllNotesTestId(sdId)).click();
-    await page.waitForTimeout(500);
 
     // Create a new folder
     const plusButton = page.locator('button[title="Create folder"]');
@@ -341,7 +310,6 @@ test.describe("Bug: Folders don't persist across app restarts", () => {
 
     // Wait for app to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(2000);
 
     // Verify the folder still exists after restart
     await expect(page.locator('text=Persistent Test Folder')).toBeVisible();
@@ -350,8 +318,6 @@ test.describe("Bug: Folders don't persist across app restarts", () => {
   test('should persist renamed folders after app restart', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(2000); // Wait for folder tree to fully load
-
     // Right-click on "Work" and rename it
     const workFolder = page.locator('text=Work').first();
     await workFolder.click({ button: 'right' });
@@ -388,7 +354,6 @@ test.describe("Bug: Folders don't persist across app restarts", () => {
     page = await electronApp.firstWindow();
 
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(2000);
 
     // Verify the folder was renamed and persisted
     await expect(page.locator('text=Career')).toBeVisible();
@@ -400,16 +365,15 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
   test('should sync folder creation across multiple windows in same instance', async () => {
     // Wait for first window to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(1000);
-
     // Create a second window using the testing IPC method
     await page.evaluate(() => window.electronAPI.testing.createWindow());
 
-    // Wait for window to be created
-    await page.waitForTimeout(1000);
-
-    // Get all windows
-    const allPages = await electronApp.windows();
+    // Get all windows (retry until second window appears)
+    let allPages = await electronApp.windows();
+    await expect(async () => {
+      allPages = await electronApp.windows();
+      expect(allPages.length).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 10000 });
     console.log('Windows after new window request:', allPages.length);
 
     // If we successfully have 2 windows, test sync
@@ -423,7 +387,6 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
 
       // Create a folder in window 1
       await page1.getByTestId(getAllNotesTestId(sdId)).click();
-      await page1.waitForTimeout(500);
 
       const plusButton = page1.locator('button[title="Create folder"]');
       await plusButton.click();
@@ -442,11 +405,8 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
       // Verify folder exists in window 1
       await expect(page1.locator('text=Sync Test Folder')).toBeVisible();
 
-      // Wait for sync to propagate
-      await page2.waitForTimeout(2000);
-
       // Verify folder appears in window 2 (should sync via folder:updated event)
-      await expect(page2.locator('text=Sync Test Folder')).toBeVisible();
+      await expect(page2.locator('text=Sync Test Folder')).toBeVisible({ timeout: 10000 });
     } else {
       // If we can't create a second window, mark this as a limitation
       console.log('Could not create second window for sync test');
@@ -459,14 +419,15 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
   test('should sync folder rename across multiple windows in same instance', async () => {
     // Wait for first window to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     // Create second window using testing IPC method
     await page.evaluate(() => window.electronAPI.testing.createWindow());
 
-    await page.waitForTimeout(1000);
-
-    const allPages = await electronApp.windows();
+    let allPages = await electronApp.windows();
+    await expect(async () => {
+      allPages = await electronApp.windows();
+      expect(allPages.length).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 10000 });
 
     if (allPages.length >= 2) {
       const page1 = allPages[0];
@@ -498,11 +459,8 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
       await expect(page1.locator('text=Office')).toBeVisible();
       await expect(page1.locator('text=Work')).not.toBeVisible();
 
-      // Wait for sync
-      await page2.waitForTimeout(2000);
-
       // Verify rename synced to window 2
-      await expect(page2.locator('text=Office')).toBeVisible();
+      await expect(page2.locator('text=Office')).toBeVisible({ timeout: 10000 });
       await expect(page2.locator('text=Work')).not.toBeVisible();
     } else {
       throw new Error(
@@ -514,14 +472,15 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
   test('should sync folder move across multiple windows in same instance', async () => {
     // Wait for first window to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     // Create second window using testing IPC method
     await page.evaluate(() => window.electronAPI.testing.createWindow());
 
-    await page.waitForTimeout(1000);
-
-    const allPages = await electronApp.windows();
+    let allPages = await electronApp.windows();
+    await expect(async () => {
+      allPages = await electronApp.windows();
+      expect(allPages.length).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 10000 });
 
     if (allPages.length >= 2) {
       const page1 = allPages[0];
@@ -529,9 +488,6 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
 
       await page1.waitForSelector('text=Folders', { timeout: 10000 });
       await page2.waitForSelector('text=Folders', { timeout: 10000 });
-
-      // Wait for folders to fully load and render (demo folders are created async)
-      await page1.waitForTimeout(2000);
 
       // Wait for Ideas to be visible (tree starts fully expanded, but expansion is async)
       const ideasFolder = page1.locator('text=Ideas').first();
@@ -546,14 +502,9 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
       const moveMenuItem = page1.locator('role=menuitem[name="Move to Top Level"]');
       await moveMenuItem.click();
 
-      await page1.waitForTimeout(2000);
-
       // Verify in window 1 that Ideas is now at root level
       const bodyText1 = await page1.locator('body').textContent();
       // Ideas should now appear between root folders, not nested under Personal
-
-      // Wait for sync
-      await page2.waitForTimeout(2000);
 
       // Verify move synced to window 2
       const bodyText2 = await page2.locator('body').textContent();
@@ -615,7 +566,6 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
 
     // Wait for first instance to fully load
     await page1.waitForSelector('text=Folders', { timeout: 10000 });
-    await page1.waitForTimeout(2000);
 
     // Launch SECOND Electron instance (separate process, different user data, SAME storage)
     console.log('[SYNC TEST] Launching second Electron instance...');
@@ -641,7 +591,6 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
 
     // Wait for second instance to fully load
     await page2.waitForSelector('text=Folders', { timeout: 10000 });
-    await page2.waitForTimeout(2000);
 
     console.log('[SYNC TEST] Both instances loaded. Testing sync...');
 
@@ -653,7 +602,6 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
       // TEST 1: Create a folder in instance 1
       console.log('[SYNC TEST] Creating folder in instance 1...');
       await page1.getByTestId(getAllNotesTestId(instance1SdId)).click();
-      await page1.waitForTimeout(500);
 
       const plusButton1 = page1.locator('button[title="Create folder"]');
       await plusButton1.click();
@@ -674,18 +622,9 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
       // Verify folder exists in instance 1
       await expect(page1.locator('text=Cross Instance Sync Test')).toBeVisible();
 
-      // Wait for file system write + file watcher to propagate
-      console.log('[SYNC TEST] Waiting for sync to instance 2...');
-      await page2.waitForTimeout(3000);
-
-      // Verify folder appears in instance 2
-      // The folder:updated event should trigger a UI refresh in instance 2
+      // Verify folder appears in instance 2 (retrying until sync completes)
       console.log('[SYNC TEST] Checking instance 2 for synced folder...');
-
-      // Give the UI time to refresh after folder:updated event
-      await page2.waitForTimeout(1000);
-
-      await expect(page2.locator('text=Cross Instance Sync Test')).toBeVisible({ timeout: 5000 });
+      await expect(page2.locator('text=Cross Instance Sync Test')).toBeVisible({ timeout: 30000 });
 
       console.log('[SYNC TEST] ✓ Folder creation synced!');
 
@@ -714,16 +653,9 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
       // Verify rename in instance 2
       await expect(page2.locator('text=Synced and Renamed')).toBeVisible();
 
-      // Wait for sync back to instance 1
-      console.log('[SYNC TEST] Waiting for sync back to instance 1...');
-      await page1.waitForTimeout(3000);
-
-      // Give UI time to refresh after folder:updated event
-      await page1.waitForTimeout(1000);
-
-      // Verify rename synced to instance 1
+      // Verify rename synced to instance 1 (retrying until sync completes)
       console.log('[SYNC TEST] Checking instance 1 for synced rename...');
-      await expect(page1.locator('text=Synced and Renamed')).toBeVisible({ timeout: 5000 });
+      await expect(page1.locator('text=Synced and Renamed')).toBeVisible({ timeout: 30000 });
       await expect(page1.locator('text=Cross Instance Sync Test')).not.toBeVisible();
 
       console.log('[SYNC TEST] ✓ Folder rename synced!');
@@ -741,16 +673,17 @@ test.describe('Bug: Expand/collapse all button does not work', () => {
   test('should actually expand and collapse tree nodes when button is clicked', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(1000);
+
+    // Wait for folder tree to fully render after demo folder creation
+    await page.waitForTimeout(2000);
 
     // The tree starts fully expanded, so Work's children should be visible
     const workFolder = page.getByRole('button', { name: /^Work/ }).first();
     await workFolder.click(); // Ensure Work is expanded
-    await page.waitForTimeout(500);
 
     // Verify "Projects" folder (child of Work) is visible - use testid to avoid matching Projects heading
     const projectsFolder = page.getByTestId(getFolderTestId(folderIds.projects));
-    await expect(projectsFolder).toBeVisible();
+    await expect(projectsFolder).toBeVisible({ timeout: 10000 });
 
     // Find the expand/collapse all button by its accessible name from the Tooltip
     // The button says "Collapse All" when expanded, "Expand All" when collapsed
@@ -760,7 +693,6 @@ test.describe('Bug: Expand/collapse all button does not work', () => {
     // Click to collapse all
     console.log('[TEST] Clicking Collapse All button');
     await collapseAllButton.click();
-    await page.waitForTimeout(500);
 
     // After clicking collapse all, "Projects" folder should NOT be visible (folder closed)
     // This will FAIL initially because the button doesn't actually work (the bug)
@@ -771,7 +703,6 @@ test.describe('Bug: Expand/collapse all button does not work', () => {
     await expect(expandAllButton).toBeVisible();
     console.log('[TEST] Clicking Expand All button');
     await expandAllButton.click();
-    await page.waitForTimeout(500);
 
     // After clicking expand all, "Projects" folder should be visible again
     await expect(projectsFolder).toBeVisible();
@@ -782,10 +713,6 @@ test.describe('Bug: Folders without children show expand icon', () => {
   test('should NOT show expand/collapse chevron for childless folders', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-
-    // Wait for folders to fully load and render (demo folders are created async)
-    // Longer wait after many sequential tests to ensure stable rendering
-    await page.waitForTimeout(3000);
 
     // Wait for Ideas to be visible (tree starts fully expanded, but expansion is async)
     const ideasButton = page.getByRole('button', { name: 'Ideas', exact: true });
@@ -827,10 +754,6 @@ test.describe('Bug: Drag shadow shows multiple items', () => {
   test('should only show the dragged folder in drag preview, not other folders', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-
-    // Wait for folders to fully load and render (demo folders are created async)
-    // Longer wait after many sequential tests to ensure stable rendering
-    await page.waitForTimeout(3000);
 
     // Wait for Ideas to be visible (tree starts fully expanded)
     const ideasItem = page.getByRole('button', { name: 'Ideas', exact: true });

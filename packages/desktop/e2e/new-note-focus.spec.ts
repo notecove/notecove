@@ -10,6 +10,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { resolve, join } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -45,7 +46,7 @@ test.describe('New Note Focus', () => {
     console.log('[New Note Focus E2E] Window loaded');
 
     // Wait for app to be ready
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
   });
 
   test.afterAll(async () => {
@@ -65,14 +66,14 @@ test.describe('New Note Focus', () => {
     console.log('[Test] Starting new note focus test (button)');
 
     // Wait for the app to be fully loaded
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page);
 
     // Click the create note button
     const createButton = page.getByTitle('Create note');
     await createButton.click();
 
-    // Wait for the note to be created and editor to initialize and focus
-    await page.waitForTimeout(1000);
+    // Wait for the note to be created and editor to re-initialize
+    await waitForEditorReady(page);
 
     // Verify focus directly: the active element should be inside the ProseMirror editor
     const isFocused = await page.evaluate(() => {
@@ -89,13 +90,9 @@ test.describe('New Note Focus', () => {
     const testText = 'Focus Test Title';
     await page.keyboard.type(testText);
 
-    // Wait for the text to appear
-    await page.waitForTimeout(300);
-
     // Verify the text was typed into the editor
     const editor = page.locator('.ProseMirror');
-    const editorContent = await editor.textContent();
-    expect(editorContent).toContain(testText);
+    await expect(editor).toContainText(testText, { timeout: 5000 });
 
     console.log('[Test] New note focus test (button) passed');
   });
@@ -107,7 +104,7 @@ test.describe('New Note Focus', () => {
     console.log('[Test] Starting new note focus test (keyboard shortcut)');
 
     // Wait for the app to be fully loaded
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page);
 
     // Use Cmd+N (or Ctrl+N on Windows/Linux) to create a new note
     const isMac = process.platform === 'darwin';
@@ -118,21 +115,16 @@ test.describe('New Note Focus', () => {
     }
 
     // Wait for the note to be created and editor to initialize and focus
-    // (focus is set with a 100ms delay after note loads)
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     // The editor should be focused - verify by checking we can type immediately
     // Type some text without clicking the editor first
     const testText = 'Keyboard Shortcut Focus Test';
     await page.keyboard.type(testText);
 
-    // Wait for the text to appear
-    await page.waitForTimeout(300);
-
     // Verify the text was typed into the editor
     const editor = page.locator('.ProseMirror');
-    const editorContent = await editor.textContent();
-    expect(editorContent).toContain(testText);
+    await expect(editor).toContainText(testText, { timeout: 5000 });
 
     console.log('[Test] New note focus test (keyboard shortcut) passed');
   });
@@ -141,22 +133,25 @@ test.describe('New Note Focus', () => {
     console.log('[Test] Starting cursor position test');
 
     // Wait for the app to be fully loaded
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page);
 
     // Click the create note button
     const createButton = page.getByTitle('Create note');
     await createButton.click();
 
-    // Wait for the note to be created and editor to initialize and focus
-    await page.waitForTimeout(1000);
+    // Wait for the note to be created and editor to re-initialize
+    await waitForEditorReady(page);
+
+    // Wait for the H1 heading to be present and cursor to settle into it
+    const h1 = page.locator('.ProseMirror h1');
+    await expect(h1).toBeVisible({ timeout: 5000 });
+    await page.waitForTimeout(300); // Allow cursor positioning to complete
 
     // Type a title - it should go into the H1 heading
     const testTitle = 'My Test Note Title';
     await page.keyboard.type(testTitle);
-    await page.waitForTimeout(300);
 
     // Verify the text is in an H1 element
-    const h1 = page.locator('.ProseMirror h1');
     await expect(h1).toBeVisible();
     const h1Content = await h1.textContent();
     expect(h1Content).toContain(testTitle);

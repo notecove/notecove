@@ -101,8 +101,6 @@ test.describe('Task Attachments', () => {
       { sdId }
     );
     projectId = project.id;
-
-    await page.waitForTimeout(1000); // Wait for project to be fully created
   });
 
   test.afterEach(async () => {
@@ -346,8 +344,6 @@ test.describe('Task Attachments', () => {
       { taskId }
     );
 
-    await page.waitForTimeout(500);
-
     // Verify attachment is marked as deleted
     const attachmentAfterDelete = await page.evaluate(
       async ({ attachmentId }) => {
@@ -365,8 +361,6 @@ test.describe('Task Attachments', () => {
       },
       { taskId, folderId: originalFolderId }
     );
-
-    await page.waitForTimeout(500);
 
     // Verify attachment is restored (deleted_at cleared)
     const attachmentAfterRestore = await page.evaluate(

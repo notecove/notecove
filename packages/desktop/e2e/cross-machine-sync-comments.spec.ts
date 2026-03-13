@@ -14,7 +14,8 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
-import { getFirstWindow } from './cross-machine-sync-helpers';
+import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - comments', () => {
   let instance1: ElectronApplication;
@@ -117,8 +118,7 @@ test.describe('cross-machine sync - comments', () => {
     });
 
     window1 = await getFirstWindow(instance1);
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     // Configure profile for instance 1
     await window1.evaluate(async () => {
@@ -127,9 +127,7 @@ test.describe('cross-machine sync - comments', () => {
     });
     // Reload to pick up profile (TipTapEditor fetches profile on mount)
     await window1.reload();
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    // Wait for profile to be fetched (TipTapEditor useEffect is async)
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1, { timeout: 15000 });
     console.log('[Comments Sync] Instance 1 profile configured');
 
     // Launch instance 2 connected to SD2
@@ -146,7 +144,7 @@ test.describe('cross-machine sync - comments', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     // Configure profile for instance 2
     await window2.evaluate(async () => {
@@ -155,13 +153,11 @@ test.describe('cross-machine sync - comments', () => {
     });
     // Reload to pick up profile (TipTapEditor fetches profile on mount)
     await window2.reload();
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    // Wait for profile to be fetched (TipTapEditor useEffect is async)
-    await window2.waitForTimeout(1000);
+    await waitForEditorReady(window2, { timeout: 15000 });
     console.log('[Comments Sync] Instance 2 profile configured');
 
     // Wait for initial bidirectional sync to settle
-    await window2.waitForTimeout(8000);
+    await waitForFileSyncBarrier(simulator);
 
     console.log('[Comments Sync] Both instances ready');
   }
@@ -208,7 +204,8 @@ test.describe('cross-machine sync - comments', () => {
   async function openCommentSidebarAndCountThreads(window: Page): Promise<number> {
     // Click the view comments button to open sidebar
     const viewCommentsButton = window.locator('[data-testid="view-comments-button"]');
-    await viewCommentsButton.click();
+    await viewCommentsButton.click({ force: true });
+    // Wait for sidebar panel animation to complete
     await window.waitForTimeout(500);
 
     // Count comment threads in the sidebar
@@ -230,30 +227,29 @@ test.describe('cross-machine sync - comments', () => {
    * Helper to delete a comment thread via the sidebar
    */
   async function deleteFirstComment(window: Page): Promise<void> {
-    // Check if comment sidebar is already open by looking for the close button
-    const closeButton = window.locator('[data-testid="close-comments-button"]');
-    const sidebarIsOpen = await closeButton.isVisible().catch(() => false);
+    // Check if comment sidebar is already open by looking for comment threads
+    const threads = window.locator('[data-testid="comment-thread"], .comment-thread');
+    const sidebarIsOpen = (await threads.count().catch(() => 0)) > 0;
 
     if (!sidebarIsOpen) {
       // Move mouse away from toolbar to dismiss any tooltips
       await window.mouse.move(0, 0);
-      await window.waitForTimeout(100);
 
-      // Open the comment sidebar if not already open
+      // Open the comment sidebar
       const viewCommentsButton = window.locator('[data-testid="view-comments-button"]');
       await viewCommentsButton.click({ force: true });
+      // Wait for sidebar panel animation
       await window.waitForTimeout(500);
     }
 
     // Click the delete button on the first thread
     const deleteButton = window.locator('[data-testid="delete-thread-button"]').first();
     await deleteButton.click();
-    await window.waitForTimeout(500);
 
     // Confirm deletion in the dialog
     const confirmButton = window.locator('[data-testid="delete-confirm-button"]');
+    await expect(confirmButton).toBeVisible({ timeout: 5000 });
     await confirmButton.click();
-    await window.waitForTimeout(500);
   }
 
   test('should sync comment from Instance A to Instance B', async () => {
@@ -264,10 +260,8 @@ test.describe('cross-machine sync - comments', () => {
     const testText = 'This is test content for commenting';
     await editor1.click();
     await editor1.fill(testText);
-    await window1.waitForTimeout(1000);
-
-    // Wait for content to sync to instance 2
-    await window1.waitForTimeout(5000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     // Verify content synced
     const editor2 = window2.locator('.ProseMirror');
@@ -277,12 +271,10 @@ test.describe('cross-machine sync - comments', () => {
 
     // Instance 1: Select text and add a comment
     await editor1.click({ clickCount: 3 }); // Select all
-    await window1.waitForTimeout(200);
 
     // Click the add comment button in the toolbar
     const addCommentButton1 = window1.locator('[data-testid="comment-button"]');
     await addCommentButton1.click();
-    await window1.waitForTimeout(1000);
 
     // Check for comment highlight in instance 1 using retrying assertion
     await expect.poll(() => countCommentHighlights(window1), { timeout: 30000 }).toBeGreaterThan(0);
@@ -304,10 +296,8 @@ test.describe('cross-machine sync - comments', () => {
     const sharedText = 'Alpha Beta Gamma Delta';
     await editor1.click();
     await editor1.fill(sharedText);
-    await window1.waitForTimeout(1000);
-
-    // Wait for content to sync to instance 2
-    await window1.waitForTimeout(5000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     const editor2 = window2.locator('.ProseMirror');
     await expect(editor2).toContainText(sharedText, { timeout: 10000 });
@@ -322,12 +312,9 @@ test.describe('cross-machine sync - comments', () => {
     // Go to start of line, then select word with Shift+Alt+Right (macOS word selection)
     await editor1.click();
     await window1.keyboard.press('Meta+ArrowLeft'); // Go to start of line
-    await window1.waitForTimeout(100);
     await window1.keyboard.press('Shift+Alt+ArrowRight'); // Select first word
-    await window1.waitForTimeout(200);
     const addCommentButton1 = window1.locator('[data-testid="comment-button"]');
     await addCommentButton1.click();
-    await window1.waitForTimeout(1000);
 
     console.log('[Comments Sync] Instance 1 added comment on first word');
 
@@ -335,12 +322,9 @@ test.describe('cross-machine sync - comments', () => {
     // Go to end of line, then select word backward with Shift+Alt+Left
     await editor2.click();
     await window2.keyboard.press('Meta+ArrowRight'); // Go to end of line
-    await window2.waitForTimeout(100);
     await window2.keyboard.press('Shift+Alt+ArrowLeft'); // Select last word
-    await window2.waitForTimeout(200);
     const addCommentButton2 = window2.locator('[data-testid="comment-button"]');
     await addCommentButton2.click();
-    await window2.waitForTimeout(1000);
 
     console.log('[Comments Sync] Instance 2 added comment on last word');
 
@@ -393,21 +377,22 @@ test.describe('cross-machine sync - comments', () => {
     const testText = 'Text with a comment for sidebar test';
     await editor1.click();
     await editor1.fill(testText);
-    await window1.waitForTimeout(1000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     // Wait for content to sync to instance 2
-    await window1.waitForTimeout(5000);
     const editor2 = window2.locator('.ProseMirror');
     await expect(editor2).toContainText(testText, { timeout: 10000 });
 
     // Instance 1: Add a comment
     await editor1.click({ clickCount: 3 }); // Select all
-    await window1.waitForTimeout(200);
     const addCommentButton = window1.locator('[data-testid="comment-button"]');
     await addCommentButton.click();
-    await window1.waitForTimeout(1000);
 
     console.log('[Comments Sync] Comment added on instance 1');
+
+    // Wait for comment CRDT to sync to remote instance
+    await waitForFileSyncBarrier(simulator);
 
     // Wait for comment to sync to instance 2 - use retrying assertion
     // Wait for badge to show 1 (this confirms sync happened)
@@ -417,7 +402,8 @@ test.describe('cross-machine sync - comments', () => {
 
     // Open the comment sidebar
     const viewCommentsButton = window2.locator('[data-testid="view-comments-button"]');
-    await viewCommentsButton.click();
+    await viewCommentsButton.click({ force: true });
+    // Wait for sidebar panel animation
     await window2.waitForTimeout(500);
 
     // Wait for the thread to appear in sidebar with retrying assertion
@@ -439,20 +425,18 @@ test.describe('cross-machine sync - comments', () => {
     const testText = 'Shared content for bidirectional sync test';
     await editor1.click();
     await editor1.fill(testText);
-    await window1.waitForTimeout(1000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     // Wait for sync
-    await window1.waitForTimeout(5000);
-    await expect(editor2).toContainText(testText, { timeout: 10000 });
+    await expect(editor2).toContainText(testText, { timeout: 30000 });
 
     console.log('[Comments Sync] Content synced to both instances');
 
     // Instance 2: Add a comment
     await editor2.click({ clickCount: 3 }); // Select all
-    await window2.waitForTimeout(200);
     const addCommentButton2 = window2.locator('[data-testid="comment-button"]');
     await addCommentButton2.click();
-    await window2.waitForTimeout(1000);
 
     // Use retrying assertion for Instance B highlights
     await expect.poll(() => countCommentHighlights(window2), { timeout: 30000 }).toBeGreaterThan(0);
@@ -477,23 +461,24 @@ test.describe('cross-machine sync - comments', () => {
     const testText = 'Text for delete sync test';
     await editor1.click();
     await editor1.fill(testText);
-    await window1.waitForTimeout(1000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     // Wait for sync
-    await window1.waitForTimeout(5000);
     const editor2 = window2.locator('.ProseMirror');
-    await expect(editor2).toContainText(testText, { timeout: 10000 });
+    await expect(editor2).toContainText(testText, { timeout: 30000 });
 
     // Instance 1: Add a comment
     await editor1.click({ clickCount: 3 });
-    await window1.waitForTimeout(200);
     const addCommentButton = window1.locator('[data-testid="comment-button"]');
     await addCommentButton.click();
-    await window1.waitForTimeout(1000);
 
     // Wait for comment to sync to instance 2 using retrying assertions
     await expect.poll(() => countCommentHighlights(window1), { timeout: 30000 }).toBeGreaterThan(0);
     console.log('[Comments Sync] Instance 1 has comment highlight');
+
+    // Wait for comment CRDT to sync to remote instance
+    await waitForFileSyncBarrier(simulator);
 
     await expect.poll(() => countCommentHighlights(window2), { timeout: 60000 }).toBeGreaterThan(0);
     console.log('[Comments Sync] Instance 2 has comment highlight');
@@ -523,27 +508,29 @@ test.describe('cross-machine sync - comments', () => {
     const testText = 'Text for author name test';
     await editor1.click();
     await editor1.fill(testText);
-    await window1.waitForTimeout(1000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     // Instance 1: Add a comment
     await editor1.click({ clickCount: 3 });
-    await window1.waitForTimeout(200);
     const addCommentButton = window1.locator('[data-testid="comment-button"]');
     await addCommentButton.click();
-    await window1.waitForTimeout(1000);
 
-    // Check if comment sidebar is already open (it should be after adding a comment)
-    const closeButton = window1.locator('[data-testid="close-comments-button"]');
-    const sidebarIsOpen = await closeButton.isVisible().catch(() => false);
+    // Wait for CRDT write debounce to complete
+    await window1.waitForTimeout(2000);
+
+    // Check if comment sidebar is already open by looking for comment threads
+    const commentThreads = window1.locator('[data-testid="comment-thread"], .comment-thread');
+    const sidebarIsOpen = (await commentThreads.count().catch(() => 0)) > 0;
 
     if (!sidebarIsOpen) {
       // Move mouse away from toolbar to dismiss any tooltips
       await window1.mouse.move(0, 0);
-      await window1.waitForTimeout(100);
 
       // Open comment sidebar to see the comment
       const viewCommentsButton = window1.locator('[data-testid="view-comments-button"]');
       await viewCommentsButton.click({ force: true });
+      // Wait for sidebar panel animation
       await window1.waitForTimeout(500);
     }
 

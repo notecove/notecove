@@ -8,6 +8,7 @@ import { _electron as electron } from 'playwright';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 const mainPath = path.join(__dirname, '../dist-electron/main/index.js');
 
@@ -78,8 +79,7 @@ test.describe('Simple sync test - fresh note', () => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     console.log('[Simple Test] Typing in instance 1 (clearing welcome, typing fresh content)...');
 
@@ -88,12 +88,12 @@ test.describe('Simple sync test - fresh note', () => {
     await editor1.click();
     await window1.keyboard.press('Meta+a'); // Select all
     await window1.keyboard.press('Backspace'); // Delete
-    // Wait longer to ensure clear update completes full round-trip (renderer->main->back to renderer)
+    // Wait for clear update to complete full round-trip (renderer->main->back to renderer)
     // before typing starts, so typing updates are generated against the cleared state
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2000); // CRDT round-trip settle time
 
     await editor1.type('Test content from instance 1');
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     console.log('[Simple Test] Instance 1 typed content, copying files to SD2...');
 
@@ -102,6 +102,7 @@ test.describe('Simple sync test - fresh note', () => {
 
     console.log('[Simple Test] Files copied, closing instance 1...');
     await instance1.close();
+    // Allow OS to release file handles before next instance opens same directory
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
     // === Phase 2: Instance 2 loads and should see the content ===
@@ -126,12 +127,11 @@ test.describe('Simple sync test - fresh note', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(5000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     console.log('[Simple Test] Checking instance 2 content...');
     const editor2 = window2.locator('.ProseMirror');
-    await expect(editor2).toContainText('Test content from instance 1', { timeout: 10000 });
+    await expect(editor2).toContainText('Test content from instance 1', { timeout: 15000 });
 
     console.log('[Simple Test] ✅ SUCCESS - Instance 2 sees instance 1 content!');
   });

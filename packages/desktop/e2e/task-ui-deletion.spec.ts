@@ -12,6 +12,7 @@ import { resolve, join } from 'path';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { getFirstSdId, createProject, createTask, listTasks } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('task UI deletion', () => {
   test.setTimeout(300000); // 5 minutes
@@ -52,8 +53,7 @@ test.describe.serial('task UI deletion', () => {
       console.log('[Instance Renderer]:', msg.text());
     });
 
-    await window.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window.waitForTimeout(3000);
+    await waitForEditorReady(window);
 
     console.log('[Task UI Deletion Test] Instance ready');
   }, 240000);
@@ -96,8 +96,6 @@ test.describe.serial('task UI deletion', () => {
 
     console.log('[Test] Task created:', task.id);
 
-    await window.waitForTimeout(2000);
-
     // Verify task exists
     const tasksBeforeDelete = await listTasks(window, project.id);
     expect(tasksBeforeDelete.some((t) => t.id === task.id)).toBe(true);
@@ -108,7 +106,6 @@ test.describe.serial('task UI deletion', () => {
     const tasksButton = await window.locator('button[value="tasks"]');
     if (await tasksButton.isVisible()) {
       await tasksButton.click();
-      await window.waitForTimeout(500);
     }
 
     const middlePanel = await window.locator('#middle-panel');
@@ -117,7 +114,6 @@ test.describe.serial('task UI deletion', () => {
     const taskElement = middlePanel.locator('text=Task to Delete from Detail Panel').first();
     await expect(taskElement).toBeVisible({ timeout: 5000 });
     await taskElement.click();
-    await window.waitForTimeout(1000);
 
     console.log('[Test] Clicking delete button in detail panel...');
 
@@ -125,22 +121,22 @@ test.describe.serial('task UI deletion', () => {
     const deleteButton = await window.locator('[aria-label="Delete task"]');
     await expect(deleteButton).toBeVisible({ timeout: 5000 });
     await deleteButton.click();
-    await window.waitForTimeout(500);
 
     console.log('[Test] Confirming deletion...');
 
     // Confirm deletion dialog
     const confirmButton = await window.locator('button:has-text("Delete")');
     await confirmButton.click();
-    await window.waitForTimeout(2000);
 
     console.log('[Test] Verifying task is deleted...');
 
-    // Verify task is soft-deleted
-    const deletedTasks = await window.evaluate(async (sdId) => {
-      return await window.electronAPI.task.list({ sdId, deleted: true });
-    }, sdId);
-    expect(deletedTasks.some((t) => t.id === task.id && t.deleted)).toBe(true);
+    // Verify task is soft-deleted (retry because deletion is async)
+    await expect(async () => {
+      const deletedTasks = await window.evaluate(async (sdId) => {
+        return await window.electronAPI.task.list({ sdId, deleted: true });
+      }, sdId);
+      expect(deletedTasks.some((t) => t.id === task.id && t.deleted)).toBe(true);
+    }).toPass({ timeout: 10000 });
 
     // Verify task doesn't appear in active list
     const activeTasks = await listTasks(window, project.id);
@@ -166,8 +162,6 @@ test.describe.serial('task UI deletion', () => {
 
     console.log('[Test] Task created:', task.id);
 
-    await window.waitForTimeout(2000);
-
     // Verify task exists
     const tasksBeforeDelete = await listTasks(window, project.id);
     expect(tasksBeforeDelete.some((t) => t.id === task.id)).toBe(true);
@@ -178,7 +172,6 @@ test.describe.serial('task UI deletion', () => {
     const tasksButton = await window.locator('button[value="tasks"]');
     if (await tasksButton.isVisible()) {
       await tasksButton.click();
-      await window.waitForTimeout(500);
     }
 
     const middlePanel = await window.locator('#middle-panel');
@@ -187,32 +180,29 @@ test.describe.serial('task UI deletion', () => {
     const taskElement = middlePanel.locator('text=Task to Delete from Context Menu').first();
     await expect(taskElement).toBeVisible({ timeout: 5000 });
     await taskElement.click({ button: 'right' });
-    await window.waitForTimeout(500);
 
     console.log('[Test] Clicking delete in context menu...');
 
-    // Wait for context menu to appear
-    await window.waitForTimeout(1000);
-
     // Find and click "Delete" menu item using role
     const deleteMenuItem = await window.getByRole('menuitem', { name: /delete/i });
+    await expect(deleteMenuItem).toBeVisible({ timeout: 5000 });
     await deleteMenuItem.click();
-    await window.waitForTimeout(500);
 
     console.log('[Test] Confirming deletion...');
 
     // Confirm deletion dialog
     const confirmButton = await window.locator('button:has-text("Delete")');
     await confirmButton.click();
-    await window.waitForTimeout(2000);
 
     console.log('[Test] Verifying task is deleted...');
 
-    // Verify task is soft-deleted
-    const deletedTasks = await window.evaluate(async (sdId) => {
-      return await window.electronAPI.task.list({ sdId, deleted: true });
-    }, sdId);
-    expect(deletedTasks.some((t) => t.id === task.id && t.deleted)).toBe(true);
+    // Verify task is soft-deleted (retry because deletion is async)
+    await expect(async () => {
+      const deletedTasks = await window.evaluate(async (sdId) => {
+        return await window.electronAPI.task.list({ sdId, deleted: true });
+      }, sdId);
+      expect(deletedTasks.some((t) => t.id === task.id && t.deleted)).toBe(true);
+    }).toPass({ timeout: 10000 });
 
     // Verify task doesn't appear in active list
     const activeTasks = await listTasks(window, project.id);

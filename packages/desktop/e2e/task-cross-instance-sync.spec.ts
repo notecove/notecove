@@ -27,6 +27,7 @@ import {
   createTask,
   listTasks,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('task cross-instance sync - full workflow', () => {
   test.setTimeout(300000); // 5 minutes for cross-instance tests
@@ -97,11 +98,8 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1);
+    await waitForEditorReady(window2);
 
     console.log('[Task Full Sync Test] Both instances ready');
   }, 240000);
@@ -178,32 +176,25 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
     const project = await createProject(window1, sdId, 'Cross Instance Test', 'cit');
     console.log('[Task Full Sync Test] Project created in instance 1:', project.id);
 
-    // Wait for project to sync to instance 2
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify project exists in instance 2
-    const project2 = await getProject(window2, project.id);
-    console.log('[Task Full Sync Test] Project in instance 2:', project2);
-    expect(project2).toBeTruthy();
-    expect(project2?.name).toBe('Cross Instance Test');
+    // Verify project syncs to instance 2
+    await expect(async () => {
+      const project2 = await getProject(window2, project.id);
+      expect(project2).toBeTruthy();
+      expect(project2?.name).toBe('Cross Instance Test');
+    }).toPass({ timeout: 30000 });
 
     // Create task in instance 1
     const task = await createTask(window1, project.id, 'Sync Test Task');
     console.log('[Task Full Sync Test] Task created in instance 1:', task.id);
 
-    // Wait for task to sync
-    await window1.waitForTimeout(15000);
-    await window2.waitForTimeout(15000);
-
-    // Verify task appears in instance 2's task list
-    const tasks2 = await listTasks(window2, project.id);
-    console.log('[Task Full Sync Test] Tasks in instance 2:', tasks2);
-
-    expect(tasks2.length).toBeGreaterThan(0);
-    const syncedTask = tasks2.find((t) => t.id === task.id);
-    expect(syncedTask).toBeTruthy();
-    expect(syncedTask?.title).toBe('Sync Test Task');
+    // Verify task syncs to instance 2
+    await expect(async () => {
+      const tasks2 = await listTasks(window2, project.id);
+      console.log('[Task Full Sync Test] Tasks in instance 2:', tasks2);
+      const syncedTask = tasks2.find((t) => t.id === task.id);
+      expect(syncedTask).toBeTruthy();
+      expect(syncedTask?.title).toBe('Sync Test Task');
+    }).toPass({ timeout: 30000 });
 
     console.log('[Task Full Sync Test] ✅ Task synced from instance 1 to instance 2');
   });
@@ -213,12 +204,9 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
 
     // Create project and task
     const project = await createProject(window1, sdId, 'Task Not Note Test', 'tnn');
-    await window1.waitForTimeout(3000);
 
     const task = await createTask(window1, project.id, 'This is a Task');
     console.log('[Task Full Sync Test] Task created:', task.id);
-
-    await window1.waitForTimeout(2000);
 
     // Get note list from instance 1
     const notes1 = await listNotes(window1, sdId);
@@ -230,9 +218,6 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
     // Task should NOT be in notes list
     const taskInNotes = notes1.find((n) => n.id === task.id);
     expect(taskInNotes).toBeUndefined();
-
-    // Wait for sync to instance 2
-    await window2.waitForTimeout(5000);
 
     // Get note list from instance 2
     const notes2 = await listNotes(window2, sdId);
@@ -253,12 +238,11 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
 
     // Create project and task
     const project = await createProject(window1, sdId, 'Directory Test', 'dir');
-    await window1.waitForTimeout(3000);
 
     const task = await createTask(window1, project.id, 'Directory Test Task');
     console.log('[Task Full Sync Test] Task created:', task.id);
 
-    // Wait for CRDT files to be written
+    // Wait for CRDT files to be written to disk
     await window1.waitForTimeout(3000);
 
     // Check that task directory exists in {SD}/tasks/ not {SD}/notes/
@@ -341,19 +325,16 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
 
     // Create project and task
     const project = await createProject(window1, sdId, 'Update Test', 'upd');
-    await window1.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Original Title');
     console.log('[Task Full Sync Test] Task created:', task.id);
 
-    // Wait for initial sync
-    await window1.waitForTimeout(8000);
-    await window2.waitForTimeout(8000);
-
-    // Verify initial task in instance 2
-    const tasks2Before = await listTasks(window2, project.id);
-    const initialTask = tasks2Before.find((t) => t.id === task.id);
-    expect(initialTask?.title).toBe('Original Title');
+    // Wait for initial task to sync to instance 2
+    await expect(async () => {
+      const tasks2Before = await listTasks(window2, project.id);
+      const initialTask = tasks2Before.find((t) => t.id === task.id);
+      expect(initialTask?.title).toBe('Original Title');
+    }).toPass({ timeout: 30000 });
 
     // Update task in instance 1
     await window1.evaluate(
@@ -373,23 +354,12 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
 
     console.log('[Task Full Sync Test] Task updated in instance 1');
 
-    // Poll for update to sync to instance 2 (up to 30 seconds)
-    let updatedTask: { id: string; title: string } | undefined;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      await window1.waitForTimeout(5000);
-      await window2.waitForTimeout(5000);
-
+    // Verify update syncs to instance 2
+    await expect(async () => {
       const tasks2After = await listTasks(window2, project.id);
-      updatedTask = tasks2After.find((t) => t.id === task.id);
-
-      console.log(`[Task Full Sync Test] Attempt ${attempt + 1}: task in instance 2:`, updatedTask);
-
-      if (updatedTask?.title === 'Updated Title') {
-        break;
-      }
-    }
-
-    expect(updatedTask?.title).toBe('Updated Title');
+      const updatedTask = tasks2After.find((t) => t.id === task.id);
+      expect(updatedTask?.title).toBe('Updated Title');
+    }).toPass({ timeout: 60000 });
 
     console.log('[Task Full Sync Test] ✅ Task update synced from instance 1 to instance 2');
   });
@@ -399,19 +369,16 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
 
     // Create project and task
     const project = await createProject(window1, sdId, 'Persistence Test', 'per');
-    await window1.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Persistent Task');
     console.log('[Task Full Sync Test] Task created:', task.id);
 
-    // Wait for sync to instance 2
-    await window1.waitForTimeout(8000);
-    await window2.waitForTimeout(8000);
-
-    // Verify task exists in instance 2
-    const tasks2Before = await listTasks(window2, project.id);
-    const taskBefore = tasks2Before.find((t) => t.id === task.id);
-    expect(taskBefore).toBeTruthy();
+    // Wait for task to sync to instance 2
+    await expect(async () => {
+      const tasks2Before = await listTasks(window2, project.id);
+      const taskBefore = tasks2Before.find((t) => t.id === task.id);
+      expect(taskBefore).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     console.log('[Task Full Sync Test] Task synced to instance 2, restarting instance 2...');
 
@@ -432,7 +399,6 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
     };
 
     await closeWithTimeout(instance2, 'instance2');
-    await window1.waitForTimeout(2000);
 
     // Restart instance 2
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
@@ -449,8 +415,7 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     console.log('[Task Full Sync Test] Instance 2 restarted');
 
@@ -471,12 +436,11 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
 
     // Create project and task
     const project = await createProject(window1, sdId, 'Activity Log Test', 'act');
-    await window1.waitForTimeout(3000);
 
     const task = await createTask(window1, project.id, 'Activity Test Task');
     console.log('[Task Full Sync Test] Task created:', task.id);
 
-    // Wait for activity log to be written
+    // Wait for activity log to be written to disk
     await window1.waitForTimeout(3000);
 
     // Check for activity log directory and files
@@ -502,7 +466,6 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
 
     // Create project
     const project = await createProject(window1, sdId, 'Multi Task Test', 'mtt');
-    await window1.waitForTimeout(5000);
 
     // Create multiple tasks
     const task1 = await createTask(window1, project.id, 'Task One');
@@ -511,23 +474,15 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
 
     console.log('[Task Full Sync Test] Created 3 tasks:', task1.id, task2.id, task3.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(15000);
-    await window2.waitForTimeout(15000);
-
-    // Verify all tasks in instance 2
-    const tasks2 = await listTasks(window2, project.id);
-    console.log('[Task Full Sync Test] Tasks in instance 2:', tasks2);
-
-    expect(tasks2.length).toBeGreaterThanOrEqual(3);
-
-    const syncedTask1 = tasks2.find((t) => t.id === task1.id);
-    const syncedTask2 = tasks2.find((t) => t.id === task2.id);
-    const syncedTask3 = tasks2.find((t) => t.id === task3.id);
-
-    expect(syncedTask1?.title).toBe('Task One');
-    expect(syncedTask2?.title).toBe('Task Two');
-    expect(syncedTask3?.title).toBe('Task Three');
+    // Verify all tasks sync to instance 2
+    await expect(async () => {
+      const tasks2 = await listTasks(window2, project.id);
+      console.log('[Task Full Sync Test] Tasks in instance 2:', tasks2);
+      expect(tasks2.length).toBeGreaterThanOrEqual(3);
+      expect(tasks2.find((t) => t.id === task1.id)?.title).toBe('Task One');
+      expect(tasks2.find((t) => t.id === task2.id)?.title).toBe('Task Two');
+      expect(tasks2.find((t) => t.id === task3.id)?.title).toBe('Task Three');
+    }).toPass({ timeout: 30000 });
 
     console.log('[Task Full Sync Test] ✅ Multiple tasks synced correctly');
   });

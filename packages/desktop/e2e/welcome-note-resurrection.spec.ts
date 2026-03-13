@@ -18,6 +18,7 @@ import {
 import path from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForContextMenu } from './utils/e2e-wait-helpers';
 
 const E2E_LOG_PREFIX = '[E2E Welcome Resurrection]';
 
@@ -54,7 +55,7 @@ test.describe('Welcome Note Resurrection Bug', () => {
     // Wait for app to be ready
     page = await getFirstWindow(electronApp);
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('[data-testid="app-root"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="app-root"]', { timeout: 15000 });
   });
 
   test.afterEach(async () => {
@@ -78,54 +79,51 @@ test.describe('Welcome Note Resurrection Bug', () => {
     console.log(`${E2E_LOG_PREFIX} Step 1: Verify welcome note exists`);
 
     // Wait for notes list to load
-    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 5000 });
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
-    // Find the welcome note
+    // Find the welcome note (may take time for the note to be created and appear)
     const welcomeNote = await page
       .locator('[data-testid="note-list-item"]')
       .filter({ hasText: 'Welcome to NoteCove' })
       .first();
-    await expect(welcomeNote).toBeVisible();
+    await expect(welcomeNote).toBeVisible({ timeout: 15000 });
 
     console.log(`${E2E_LOG_PREFIX} Step 2: Delete welcome note`);
 
     // Click on the welcome note to select it
     await welcomeNote.click();
-    await page.waitForTimeout(200);
 
     // Right-click to open context menu
     await welcomeNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
 
     // Click "Delete" in context menu
     await page.locator('[role="menu"]').locator('text=Delete').first().click();
-    await page.waitForTimeout(500);
 
     // Confirm deletion in the dialog
     const deleteDialog = page.locator('[role="dialog"]').last();
     const confirmDeleteButton = deleteDialog.locator('button:has-text("Delete")');
     await confirmDeleteButton.click();
-    await page.waitForTimeout(1000);
+
+    // Wait for note to be removed from current list
+    await expect(page.locator('[data-testid="note-list-item"]')).toHaveCount(0, { timeout: 5000 });
 
     console.log(`${E2E_LOG_PREFIX} Step 3: Verify note moved to Recently Deleted`);
 
-    // Wait for any progress dialogs to close
-    await page.waitForTimeout(1000);
-
-    // Open Recently Deleted folder
+    // Open Recently Deleted folder (wait for it to appear after deletion)
     const recentlyDeleted = page
       .locator('[data-testid="folder-item-recently-deleted"]')
       .or(page.locator('text=Recently Deleted'))
       .first();
-    await recentlyDeleted.click({ force: true });
-    await page.waitForTimeout(1000);
+    await expect(recentlyDeleted).toBeVisible({ timeout: 10000 });
+    await recentlyDeleted.click();
 
     // Welcome note should be in Recently Deleted
     const deletedNote = await page
       .locator('[data-testid="note-list-item"]')
       .filter({ hasText: 'Welcome to NoteCove' })
       .first();
-    await expect(deletedNote).toBeVisible();
+    await expect(deletedNote).toBeVisible({ timeout: 15000 });
 
     console.log(`${E2E_LOG_PREFIX} Step 4: Permanently delete the welcome note`);
 
@@ -133,19 +131,16 @@ test.describe('Welcome Note Resurrection Bug', () => {
     await deletedNote.click({ button: 'right' });
 
     // Wait for context menu to appear
-    await page.waitForSelector('[role="menu"]', { timeout: 5000 });
-    await page.waitForTimeout(500);
+    await waitForContextMenu(page);
 
     // Click "Delete Permanently" from the context menu
     const menu = page.locator('[role="menu"]');
     const deletePermenentlyItem = menu.locator('text=Delete Permanently');
     await deletePermenentlyItem.waitFor({ state: 'visible', timeout: 5000 });
     await deletePermenentlyItem.click();
-    await page.waitForTimeout(500);
 
     // Confirm deletion in dialog
     await page.locator('button:has-text("Delete Permanently")').click();
-    await page.waitForTimeout(1000);
 
     // Note should be gone from Recently Deleted
     await expect(deletedNote).not.toBeVisible();
@@ -155,7 +150,6 @@ test.describe('Welcome Note Resurrection Bug', () => {
     // Go back to All Notes
     const allNotes = page.locator('text=All Notes/Tasks').first();
     await allNotes.click();
-    await page.waitForTimeout(500);
 
     // Should be no notes in the list
     const noteItems = page.locator('[data-testid="note-list-item"]');
@@ -163,9 +157,9 @@ test.describe('Welcome Note Resurrection Bug', () => {
 
     console.log(`${E2E_LOG_PREFIX} Step 6: Close and restart app`);
 
-    // Close the app and wait for cleanup
+    // Close the app and wait for OS resource release after shutdown
     await electronApp.close();
-    await new Promise((resolve) => setTimeout(resolve, 3000)); // Longer wait to ensure cleanup
+    await new Promise((resolve) => setTimeout(resolve, 3000));
 
     console.log(`${E2E_LOG_PREFIX} Step 7: Relaunch app with same userData`);
 
@@ -199,7 +193,6 @@ test.describe('Welcome Note Resurrection Bug', () => {
     // Wait for app to be ready — use notes-list instead of .ProseMirror because
     // when there are 0 notes, no editor is rendered (ProseMirror requires a selectedNoteId)
     await page.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
-    await page.waitForTimeout(1000);
 
     console.log(`${E2E_LOG_PREFIX} Step 8: Verify welcome note has NOT been recreated`);
 

@@ -19,6 +19,7 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { getFirstWindow } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - smoke test', () => {
   let instance1: ElectronApplication;
@@ -67,8 +68,7 @@ test.describe('cross-machine sync - smoke test', () => {
     });
 
     // Wait for instance 1 to be ready
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     // Launch second instance with same storage directory but different user data
     console.log('[Smoke Test] Launching instance 2...');
@@ -93,8 +93,7 @@ test.describe('cross-machine sync - smoke test', () => {
     });
 
     // Wait for instance 2 to be ready
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(1000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     console.log('[Smoke Test] Both instances ready');
   }, 120000); // 2 minute timeout for setup
@@ -147,20 +146,17 @@ test.describe('cross-machine sync - smoke test', () => {
     await editor1.click();
     await editor1.fill(testContent);
 
-    // Wait for the content to be saved and synced
-    await window1.waitForTimeout(3000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     // Get the editor in instance 2
     const editor2 = window2.locator('.ProseMirror');
     await editor2.waitFor({ state: 'visible', timeout: 5000 });
 
-    // Verify the content appears in instance 2
     // Note: Due to the live editor sync bug (to be fixed in Step 10), we can't verify live updates.
     // For the smoke test, we verify that:
     // 1. The backend sync occurred (check logs)
     // 2. A new instance can see the synced content
-    console.log('[Smoke Test] Waiting for sync to complete in instance 2...');
-    await window2.waitForTimeout(5000); // Wait for activity sync to trigger
 
     // Close instance 2 and relaunch to verify content persisted
     console.log('[Smoke Test] Closing instance 2 to verify persistence...');
@@ -192,8 +188,7 @@ test.describe('cross-machine sync - smoke test', () => {
     });
 
     // Wait for instance 2 to be ready
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     // Now check if the content is there
     const editor2Relaunched = window2.locator('.ProseMirror');

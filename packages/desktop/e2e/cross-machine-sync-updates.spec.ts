@@ -17,6 +17,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
 import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForEditorReady, waitForContextMenu } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - note updates', () => {
   let instance1: ElectronApplication;
@@ -124,13 +125,12 @@ test.describe('cross-machine sync - note updates', () => {
     window1.on('console', (msg) => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
-    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[LiveTitleSync] Instance 1 ready');
 
     // Wait for initial files to sync
     console.log('[LiveTitleSync] Waiting for initial sync...');
-    await window1.waitForTimeout(5000);
+    await waitForFileSyncBarrier(simulator);
 
     // Launch Instance 2
     console.log('[LiveTitleSync] Launching Instance 2...');
@@ -154,8 +154,7 @@ test.describe('cross-machine sync - note updates', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[LiveTitleSync] Instance 2 ready');
 
     // Verify Instance 2 sees the welcome note with original title
@@ -172,14 +171,10 @@ test.describe('cross-machine sync - note updates', () => {
     const titleSuffix = `_Upd${Date.now().toString().slice(-4)}`;
     console.log(`[LiveTitleSync] Will append suffix: "${titleSuffix}"`);
 
-    // Wait for editor to stabilize
-    await window1.waitForTimeout(2000);
-
     // Click at the end of the H1 heading to position cursor there
     // We must use keyboard input (not DOM manipulation) to properly update the Y.js document
     const h1 = editor1.locator('h1');
     await h1.click();
-    await window1.waitForTimeout(500);
 
     // Go to end of line (end of the H1 content)
     const isMac = process.platform === 'darwin';
@@ -188,13 +183,12 @@ test.describe('cross-machine sync - note updates', () => {
     } else {
       await window1.keyboard.press('End');
     }
-    await window1.waitForTimeout(200);
 
     // Type the suffix (appending to the title properly updates Y.js)
     await window1.keyboard.type(titleSuffix);
 
-    // Wait for content to be processed by the CRDT system
-    await window1.waitForTimeout(2000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     // The expected title is now "Welcome to NoteCove" + suffix
     const newTitle = `Welcome to NoteCove${titleSuffix}`;
@@ -268,13 +262,12 @@ test.describe('cross-machine sync - note updates', () => {
     });
 
     window1 = await getFirstWindow(instance1);
-    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[LivePinSync] Instance 1 ready');
 
     // Wait for initial files to sync
     console.log('[LivePinSync] Waiting for initial sync...');
-    await window1.waitForTimeout(5000);
+    await waitForFileSyncBarrier(simulator);
 
     // Launch Instance 2
     console.log('[LivePinSync] Launching Instance 2...');
@@ -298,8 +291,7 @@ test.describe('cross-machine sync - note updates', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[LivePinSync] Instance 2 ready');
 
     // Verify Instance 2 sees the welcome note (unpinned)
@@ -320,12 +312,11 @@ test.describe('cross-machine sync - note updates', () => {
 
     // Right-click to open context menu
     await welcomeNote1.click({ button: 'right' });
-    await window1.waitForTimeout(500);
+    await waitForContextMenu(window1);
 
     // Click Pin in context menu
     const pinMenuItem = window1.getByRole('menuitem', { name: 'Pin' });
     await pinMenuItem.click();
-    await window1.waitForTimeout(1000);
 
     // Verify pin icon appears in Instance 1 using retrying assertion
     const pinIcon1 = welcomeNote1.locator('[data-testid="PushPinIcon"]');
@@ -390,13 +381,12 @@ test.describe('cross-machine sync - note updates', () => {
     });
 
     window1 = await getFirstWindow(instance1);
-    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[TitleSyncUnopened] Instance 1 ready');
 
     // Wait for initial files to sync
     console.log('[TitleSyncUnopened] Waiting for initial sync...');
-    await window1.waitForTimeout(5000);
+    await waitForFileSyncBarrier(simulator);
 
     // Launch Instance 2
     console.log('[TitleSyncUnopened] Launching Instance 2...');
@@ -416,15 +406,14 @@ test.describe('cross-machine sync - note updates', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[TitleSyncUnopened] Instance 2 ready');
 
     // Create a NEW note in Instance 1 (not the default welcome note)
     console.log('[TitleSyncUnopened] Creating new note in Instance 1...');
     const createButton1 = window1.locator('button[title="Create note"]');
     await createButton1.click();
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1);
 
     // Use JavaScript to set the heading content directly to avoid CRDT sequence violations
     const editor1 = window1.locator('.ProseMirror');
@@ -438,7 +427,8 @@ test.describe('cross-machine sync - note updates', () => {
         el.dispatchEvent(event);
       }
     }, initialTitle);
-    await window1.waitForTimeout(3000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     // Wait for sync to Instance 2 - use retrying assertion
     console.log('[TitleSyncUnopened] Waiting for new note to sync to Instance 2...');
@@ -451,14 +441,16 @@ test.describe('cross-machine sync - note updates', () => {
     console.log('[TitleSyncUnopened] Switching Instance 2 to welcome note (closing test note)...');
     const welcomeNote2 = notesList2.locator('li:has-text("Welcome to NoteCove")');
     await welcomeNote2.click();
-    await window2.waitForTimeout(1000);
+    // Wait for editor to load the welcome note
+    await waitForEditorReady(window2);
 
     // Now change the title in Instance 1
     console.log('[TitleSyncUnopened] Changing title in Instance 1...');
     const notesList1 = window1.locator('[data-testid="notes-list"]');
     const testNote1 = notesList1.locator(`li:has-text("${initialTitle}")`);
     await testNote1.click();
-    await window1.waitForTimeout(2000);
+    // Wait for editor to load the note
+    await waitForEditorReady(window1);
 
     // Use JavaScript to set the new heading content directly
     const newTitle = `Changed${Date.now().toString().slice(-4)}`;
@@ -471,7 +463,8 @@ test.describe('cross-machine sync - note updates', () => {
         el.dispatchEvent(event);
       }
     }, newTitle);
-    await window1.waitForTimeout(3000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     // THE KEY TEST: Does Instance 2's note list show the new title?
     // (Note is NOT open in Instance 2 - it's viewing the welcome note)
@@ -523,8 +516,7 @@ test.describe('cross-machine sync - note updates', () => {
     });
 
     window1 = await getFirstWindow(instance1);
-    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[UnpinSync] Instance 1 ready');
 
     // Pin the note in Instance 1 first
@@ -532,10 +524,9 @@ test.describe('cross-machine sync - note updates', () => {
     const notesList1 = window1.locator('[data-testid="notes-list"]');
     const welcomeNote1 = notesList1.locator('li:has-text("Welcome to NoteCove")');
     await welcomeNote1.click({ button: 'right' });
-    await window1.waitForTimeout(500);
+    await waitForContextMenu(window1);
     const pinMenuItem = window1.getByRole('menuitem', { name: 'Pin' });
     await pinMenuItem.click();
-    await window1.waitForTimeout(1000);
 
     // Verify pinned in Instance 1 using retrying assertion
     const pinIcon1 = welcomeNote1.locator('[data-testid="PushPinIcon"]');
@@ -565,8 +556,7 @@ test.describe('cross-machine sync - note updates', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[UnpinSync] Instance 2 ready');
 
     // Verify Instance 2 sees the note as pinned using retrying assertion
@@ -580,14 +570,18 @@ test.describe('cross-machine sync - note updates', () => {
     // Now UNPIN in Instance 1
     console.log('[UnpinSync] Unpinning note in Instance 1...');
     await welcomeNote1.click({ button: 'right' });
-    await window1.waitForTimeout(500);
+    await waitForContextMenu(window1);
     const unpinMenuItem = window1.getByRole('menuitem', { name: 'Unpin' });
     await unpinMenuItem.click();
-    await window1.waitForTimeout(1000);
 
     // Verify unpinned in Instance 1 using retrying assertion
     await expect(pinIcon1).not.toBeVisible({ timeout: 30000 });
     console.log('[UnpinSync] Instance 1 note unpinned');
+
+    // Wait for CRDT debounce to flush unpin change to disk so the sync simulator can pick it up
+    await window1.waitForTimeout(2500);
+    await waitForFileSyncBarrier(simulator);
+    console.log('[UnpinSync] File sync barrier passed after unpin');
 
     // THE KEY TEST: Is the pin icon gone from Instance 2?
     // Use retrying assertion instead of fixed wait + one-shot check

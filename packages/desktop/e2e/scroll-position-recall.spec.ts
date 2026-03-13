@@ -45,7 +45,6 @@ async function launchApp(): Promise<void> {
   });
 
   await page.waitForSelector('body', { timeout: 10000 });
-  await page.waitForTimeout(1000);
 }
 
 /**
@@ -72,7 +71,7 @@ async function closeApp(): Promise<void> {
 async function createLongNote(page: Page, title: string): Promise<void> {
   const createButton = page.getByTitle('Create note');
   await createButton.click();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(500); // Wait for note creation to complete
 
   const editor = page.locator('.ProseMirror');
   await editor.click();
@@ -86,7 +85,7 @@ async function createLongNote(page: Page, title: string): Promise<void> {
   }
   await page.keyboard.press('Enter');
   await page.keyboard.type('END OF NOTE');
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(1000); // Wait for debounce auto-save period
 
   // Verify content was added and is scrollable
   const scrollInfo = await page.evaluate(() => {
@@ -126,8 +125,8 @@ async function setScrollPosition(page: Page, scrollTop: number): Promise<void> {
       container.dispatchEvent(new Event('scroll', { bubbles: true }));
     }
   }, scrollTop);
-  // Wait for scroll to settle and be reported
-  await page.waitForTimeout(500);
+  // Wait for scroll to settle and scroll event to be reported
+  await page.waitForTimeout(500); // Scroll event propagation delay
 }
 
 /**

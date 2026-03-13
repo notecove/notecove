@@ -128,17 +128,17 @@ test.describe('Attachment Restore Flow', () => {
       { noteId }
     );
 
-    await page.waitForTimeout(500);
-
     // Verify attachment is marked as deleted
-    const attachmentAfterNoteDelete = await page.evaluate(
-      async ({ attachmentId }) => {
-        return window.electronAPI.attachment.getAttachment(attachmentId);
-      },
-      { attachmentId }
-    );
-    expect(attachmentAfterNoteDelete).toBeTruthy();
-    expect(attachmentAfterNoteDelete.deleted_at).not.toBeNull();
+    await expect(async () => {
+      const attachmentAfterNoteDelete = await page.evaluate(
+        async ({ attachmentId }) => {
+          return window.electronAPI.attachment.getAttachment(attachmentId);
+        },
+        { attachmentId }
+      );
+      expect(attachmentAfterNoteDelete).toBeTruthy();
+      expect(attachmentAfterNoteDelete.deleted_at).not.toBeNull();
+    }).toPass({ timeout: 5000 });
 
     // Restore the note
     await page.evaluate(
@@ -148,17 +148,17 @@ test.describe('Attachment Restore Flow', () => {
       { noteId }
     );
 
-    await page.waitForTimeout(500);
-
     // Verify attachment is restored (deleted_at cleared)
-    const attachmentAfterRestore = await page.evaluate(
-      async ({ attachmentId }) => {
-        return window.electronAPI.attachment.getAttachment(attachmentId);
-      },
-      { attachmentId }
-    );
-    expect(attachmentAfterRestore).toBeTruthy();
-    expect(attachmentAfterRestore.deleted_at).toBeNull();
+    await expect(async () => {
+      const attachmentAfterRestore = await page.evaluate(
+        async ({ attachmentId }) => {
+          return window.electronAPI.attachment.getAttachment(attachmentId);
+        },
+        { attachmentId }
+      );
+      expect(attachmentAfterRestore).toBeTruthy();
+      expect(attachmentAfterRestore.deleted_at).toBeNull();
+    }).toPass({ timeout: 5000 });
   });
 
   test('should restore video attachment when note is restored from trash', async () => {
@@ -212,17 +212,17 @@ test.describe('Attachment Restore Flow', () => {
       { noteId }
     );
 
-    await page.waitForTimeout(500);
-
     // Verify attachment is marked as deleted
-    const attachmentAfterNoteDelete = await page.evaluate(
-      async ({ attachmentId }) => {
-        return window.electronAPI.attachment.getAttachment(attachmentId);
-      },
-      { attachmentId }
-    );
-    expect(attachmentAfterNoteDelete).toBeTruthy();
-    expect(attachmentAfterNoteDelete.deleted_at).not.toBeNull();
+    await expect(async () => {
+      const attachmentAfterNoteDelete = await page.evaluate(
+        async ({ attachmentId }) => {
+          return window.electronAPI.attachment.getAttachment(attachmentId);
+        },
+        { attachmentId }
+      );
+      expect(attachmentAfterNoteDelete).toBeTruthy();
+      expect(attachmentAfterNoteDelete.deleted_at).not.toBeNull();
+    }).toPass({ timeout: 5000 });
 
     // Restore the note
     await page.evaluate(
@@ -232,17 +232,17 @@ test.describe('Attachment Restore Flow', () => {
       { noteId }
     );
 
-    await page.waitForTimeout(500);
-
     // Verify attachment is restored
-    const attachmentAfterRestore = await page.evaluate(
-      async ({ attachmentId }) => {
-        return window.electronAPI.attachment.getAttachment(attachmentId);
-      },
-      { attachmentId }
-    );
-    expect(attachmentAfterRestore).toBeTruthy();
-    expect(attachmentAfterRestore.deleted_at).toBeNull();
+    await expect(async () => {
+      const attachmentAfterRestore = await page.evaluate(
+        async ({ attachmentId }) => {
+          return window.electronAPI.attachment.getAttachment(attachmentId);
+        },
+        { attachmentId }
+      );
+      expect(attachmentAfterRestore).toBeTruthy();
+      expect(attachmentAfterRestore.deleted_at).toBeNull();
+    }).toPass({ timeout: 5000 });
   });
 
   test('should restore multiple attachments when note is restored', async () => {
@@ -292,24 +292,24 @@ test.describe('Attachment Restore Flow', () => {
       { noteId }
     );
 
-    await page.waitForTimeout(500);
-
     // Verify both attachments are deleted
-    const pdfAfterDelete = await page.evaluate(
-      async ({ attachmentId }) => {
-        return window.electronAPI.attachment.getAttachment(attachmentId);
-      },
-      { attachmentId: pdfAttachmentId }
-    );
-    const videoAfterDelete = await page.evaluate(
-      async ({ attachmentId }) => {
-        return window.electronAPI.attachment.getAttachment(attachmentId);
-      },
-      { attachmentId: videoAttachmentId }
-    );
+    await expect(async () => {
+      const pdfAfterDelete = await page.evaluate(
+        async ({ attachmentId }) => {
+          return window.electronAPI.attachment.getAttachment(attachmentId);
+        },
+        { attachmentId: pdfAttachmentId }
+      );
+      const videoAfterDelete = await page.evaluate(
+        async ({ attachmentId }) => {
+          return window.electronAPI.attachment.getAttachment(attachmentId);
+        },
+        { attachmentId: videoAttachmentId }
+      );
 
-    expect(pdfAfterDelete.deleted_at).not.toBeNull();
-    expect(videoAfterDelete.deleted_at).not.toBeNull();
+      expect(pdfAfterDelete.deleted_at).not.toBeNull();
+      expect(videoAfterDelete.deleted_at).not.toBeNull();
+    }).toPass({ timeout: 5000 });
 
     // Restore the note
     await page.evaluate(
@@ -319,23 +319,23 @@ test.describe('Attachment Restore Flow', () => {
       { noteId }
     );
 
-    await page.waitForTimeout(500);
-
     // Verify both attachments are restored
-    const pdfAfterRestore = await page.evaluate(
-      async ({ attachmentId }) => {
-        return window.electronAPI.attachment.getAttachment(attachmentId);
-      },
-      { attachmentId: pdfAttachmentId }
-    );
-    const videoAfterRestore = await page.evaluate(
-      async ({ attachmentId }) => {
-        return window.electronAPI.attachment.getAttachment(attachmentId);
-      },
-      { attachmentId: videoAttachmentId }
-    );
+    await expect(async () => {
+      const pdfAfterRestore = await page.evaluate(
+        async ({ attachmentId }) => {
+          return window.electronAPI.attachment.getAttachment(attachmentId);
+        },
+        { attachmentId: pdfAttachmentId }
+      );
+      const videoAfterRestore = await page.evaluate(
+        async ({ attachmentId }) => {
+          return window.electronAPI.attachment.getAttachment(attachmentId);
+        },
+        { attachmentId: videoAttachmentId }
+      );
 
-    expect(pdfAfterRestore.deleted_at).toBeNull();
-    expect(videoAfterRestore.deleted_at).toBeNull();
+      expect(pdfAfterRestore.deleted_at).toBeNull();
+      expect(videoAfterRestore.deleted_at).toBeNull();
+    }).toPass({ timeout: 5000 });
   });
 });

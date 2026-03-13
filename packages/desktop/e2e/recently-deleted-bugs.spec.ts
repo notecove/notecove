@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { getFirstSdId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
+import { waitForEditorReady, waitForContextMenu } from './utils/e2e-wait-helpers';
 
 /**
  * Helper to get the first window with a longer timeout.
@@ -47,7 +48,6 @@ test.beforeEach(async () => {
 
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 15000 });
-  await page.waitForTimeout(1000);
 
   // Create Work folder (no longer auto-created) - needed by Bug 4 test
   const sdId = await getFirstSdId(page);
@@ -70,7 +70,9 @@ test.describe('Recently Deleted Folder Bugs', () => {
   async function createTestNote(page: Page, content: string) {
     const createButton = page.locator('button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+
+    // Wait for editor to be ready
+    await waitForEditorReady(page);
 
     // Wait for note to appear in list
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -80,7 +82,7 @@ test.describe('Recently Deleted Folder Bugs', () => {
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await editor.pressSequentially(content);
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1000); // Wait for debounce auto-save period
   }
 
   async function deleteNote(page: Page) {
@@ -88,18 +90,18 @@ test.describe('Recently Deleted Folder Bugs', () => {
     const notesList = page.locator('[data-testid="notes-list"]');
     const noteItem = notesList.locator('.MuiListItemButton-root').first();
     await noteItem.click({ button: 'right' });
-    await page.waitForTimeout(300);
+    await waitForContextMenu(page);
 
     // Click Delete in context menu
     const deleteMenuItem = page.locator('[role="menu"]').locator('text=Delete').first();
     await deleteMenuItem.click();
-    await page.waitForTimeout(300);
 
     // Confirm deletion in dialog
     const deleteDialog = page.locator('[role="dialog"]').last();
     const confirmDeleteButton = deleteDialog.locator('button:has-text("Delete")');
     await confirmDeleteButton.click();
-    await page.waitForTimeout(500);
+    // Wait for deletion to process
+    await page.waitForTimeout(500); // Wait for delete operation to complete
   }
 
   test('Bug 1: + button should not create notes when Recently Deleted is selected', async () => {
@@ -115,7 +117,6 @@ test.describe('Recently Deleted Folder Bugs', () => {
     // Navigate to Recently Deleted
     const recentlyDeletedFolder = page.locator('text=Recently Deleted').first();
     await recentlyDeletedFolder.click();
-    await page.waitForTimeout(500);
 
     // Verify the note is in Recently Deleted
     const recentlyDeletedList = page.locator('[data-testid="notes-list"]');
@@ -129,6 +130,8 @@ test.describe('Recently Deleted Folder Bugs', () => {
     // The button should be disabled or clicking should do nothing
     const countBefore = await notesInRecentlyDeleted.count();
     await createButton.click();
+
+    // Brief pause to let any erroneous note creation complete
     await page.waitForTimeout(500);
 
     // Count should remain the same
@@ -139,7 +142,6 @@ test.describe('Recently Deleted Folder Bugs', () => {
     // Switch to All Notes to verify no blank note was created there
     const allNotesFolder = page.locator('text=All Notes/Tasks').first();
     await allNotesFolder.click();
-    await page.waitForTimeout(500);
 
     // Should only have the welcome note (the test note is deleted)
     const allNotesList = page.locator('[data-testid="notes-list"]');
@@ -177,14 +179,17 @@ test.describe('Recently Deleted Folder Bugs', () => {
     // Navigate to Recently Deleted
     const recentlyDeletedFolder = page.locator('text=Recently Deleted').first();
     await recentlyDeletedFolder.click();
-    await page.waitForTimeout(500);
 
     console.log('[Bug 3] Selecting the deleted note...');
     // Click on the note to select it
     const recentlyDeletedList = page.locator('[data-testid="notes-list"]');
     const deletedNote = recentlyDeletedList.locator('.MuiListItemButton-root').first();
+    await expect(deletedNote).toBeVisible({ timeout: 5000 });
     await deletedNote.click();
-    await page.waitForTimeout(500);
+    // Wait for editor to load the note content
+    await expect(page.locator('.ProseMirror')).toContainText('Test Note for Title Check', {
+      timeout: 5000,
+    });
 
     // Verify the title in the list hasn't changed
     const currentTitle = await deletedNote.locator('.MuiListItemText-primary').textContent();
@@ -214,7 +219,8 @@ test.describe('Recently Deleted Folder Bugs', () => {
       .filter({ hasText: 'First Test Note' })
       .first();
     await firstTestNote.click();
-    await page.waitForTimeout(500);
+    // Wait for editor to load the note
+    await expect(page.locator('.ProseMirror')).toContainText('First Test Note', { timeout: 5000 });
 
     // Verify we're showing the first note
     const editor = page.locator('.ProseMirror');
@@ -226,7 +232,6 @@ test.describe('Recently Deleted Folder Bugs', () => {
     // Now switch to a different folder (Work folder exists by default)
     const workFolder = page.locator('text=Work').first();
     await workFolder.click();
-    await page.waitForTimeout(500);
 
     // Editor content should NOT have changed (still shows First Test Note)
     const editorContent2 = await editor.textContent();

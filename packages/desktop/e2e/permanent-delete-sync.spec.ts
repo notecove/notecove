@@ -14,6 +14,13 @@ import { resolve, join } from 'path';
 import { mkdtemp, rm, readdir, readFile, writeFile, mkdir } from 'fs/promises';
 import { tmpdir } from 'os';
 import { FileSyncSimulator, SimulatorLogger, inspectSDContents } from './utils/sync-simulator';
+import {
+  waitForEditorReady,
+  waitForNoteCreated,
+  waitForContextMenu,
+  waitForDialog,
+  waitForDialogClosed,
+} from './utils/e2e-wait-helpers';
 
 /**
  * Helper to get the first window with a longer timeout.
@@ -54,13 +61,13 @@ async function waitFor(
 async function createTestNote(window: Page, content: string) {
   const createButton = window.locator('button[title="Create note"]');
   await createButton.click();
-  await window.waitForTimeout(1000);
+  await waitForNoteCreated(window);
 
   const editor = window.locator('.ProseMirror');
   await editor.waitFor({ state: 'visible', timeout: 5000 });
   await editor.click();
   await window.keyboard.type(content);
-  await window.waitForTimeout(1000);
+  await window.waitForTimeout(2500); // Wait for debounce auto-save period
 }
 
 // Helper to get notes list
@@ -169,15 +176,14 @@ test.describe('permanent delete sync', () => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     console.log('[Perm Delete Sync] Instance 1 ready');
 
     // Create a new note in instance 1
     console.log('[Perm Delete Sync] Creating a new note in instance 1...');
-    await createTestNote(window1, `Note to be deleted ${Date.now()}`);
-    await window1.waitForTimeout(2000);
+    const noteTitle = `Note to be deleted ${Date.now()}`;
+    await createTestNote(window1, noteTitle);
 
     // Get the note list to find our new note
     const notesList1 = getNotesList(window1);
@@ -185,7 +191,7 @@ test.describe('permanent delete sync', () => {
 
     // Wait for sync to SD2
     console.log('[Perm Delete Sync] Waiting for note to sync to SD2...');
-    await window1.waitForTimeout(5000);
+    await window1.waitForTimeout(5000); // Cross-instance sync propagation
 
     // Launch instance 2 on SD2
     console.log('[Perm Delete Sync] Launching instance 2 on SD2...');
@@ -209,8 +215,8 @@ test.describe('permanent delete sync', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window2, { timeout: 15000 });
+    await window2.waitForTimeout(3000); // Cross-instance sync propagation
 
     // Verify instance 2 has notes (welcome note + synced note)
     console.log('[Perm Delete Sync] Verifying note exists in instance 2...');
@@ -221,24 +227,23 @@ test.describe('permanent delete sync', () => {
 
     // Now soft-delete the note in instance 1
     console.log('[Perm Delete Sync] Soft-deleting note in instance 1...');
-    // Right-click on the last note (the one we created, not welcome note)
-    const notesList1ForDelete = getNotesList(window1);
-    await notesList1ForDelete.last().click({ button: 'right' });
-    await window1.waitForTimeout(300);
+    // Right-click on the created note (find by title text, not position)
+    const noteToDelete = window1.locator('[data-testid="notes-list"] li', { hasText: noteTitle });
+    await noteToDelete.click({ button: 'right' });
+    await waitForContextMenu(window1);
 
     // Click "Delete" in context menu
     const menu1 = window1.locator('[role="menu"]');
     await menu1.locator('text=Delete').click();
-    await window1.waitForTimeout(300);
+    await waitForDialog(window1);
 
     // Confirm soft delete
     await window1.locator('button:has-text("Delete")').click();
-    await window1.waitForTimeout(1000);
+    await waitForDialogClosed(window1);
 
     // Navigate to Recently Deleted
     console.log('[Perm Delete Sync] Navigating to Recently Deleted...');
     await window1.click('text=Recently Deleted');
-    await window1.waitForTimeout(1000);
 
     // Verify note is in Recently Deleted
     const recentlyDeletedNotes = getNotesList(window1);
@@ -247,15 +252,15 @@ test.describe('permanent delete sync', () => {
     // Permanently delete the note
     console.log('[Perm Delete Sync] Permanently deleting note...');
     await recentlyDeletedNotes.first().click({ button: 'right' });
-    await window1.waitForTimeout(300);
+    await waitForContextMenu(window1);
 
     const menu2 = window1.locator('[role="menu"]');
     await menu2.locator('text=Delete Permanently').click();
-    await window1.waitForTimeout(300);
+    await waitForDialog(window1);
 
     // Confirm permanent delete dialog
     await window1.locator('button:has-text("Delete Permanently")').click();
-    await window1.waitForTimeout(2000);
+    await waitForDialogClosed(window1);
 
     // Verify deletion log was created in SD1
     console.log('[Perm Delete Sync] Verifying deletion log in SD1...');
@@ -296,7 +301,33 @@ test.describe('permanent delete sync', () => {
     // Close and reopen instance 2 to trigger deletion sync processing
     console.log('[Perm Delete Sync] Restarting instance 2 to process deletion...');
     await instance2.close();
-    await window1.waitForTimeout(1000);
+
+    // Remove the note directory from SD2 to simulate real cloud sync behavior.
+    // Real sync providers (iCloud/Dropbox) propagate file deletions, but
+    // FileSyncSimulator only copies files. Without this, ActivitySync would
+    // re-import the note from its CRDT files before DeletionSync can process it.
+    const noteId = await readdir(join(sd2, 'notes')).then(async (shards) => {
+      for (const s1 of shards) {
+        const s1Path = join(sd2, 'notes', s1);
+        const s2Dirs = await readdir(s1Path).catch(() => []);
+        for (const s2 of s2Dirs) {
+          const noteIds = await readdir(join(s1Path, s2)).catch(() => []);
+          for (const nid of noteIds) {
+            // Check if this note is in the deletion log
+            const deletionDir = join(sd2, 'deleted');
+            const logFiles = await readdir(deletionDir).catch(() => []);
+            for (const logFile of logFiles) {
+              if (!logFile.endsWith('.log')) continue;
+              const content = await readFile(join(deletionDir, logFile), 'utf-8');
+              if (content.includes(nid)) {
+                console.log(`[Perm Delete Sync] Removing deleted note directory from SD2: ${nid}`);
+                await rm(join(s1Path, s2, nid), { recursive: true, force: true });
+              }
+            }
+          }
+        }
+      }
+    });
 
     instance2 = await electron.launch({
       args: [mainPath, `--user-data-dir=${userDataDir2}`],
@@ -314,19 +345,20 @@ test.describe('permanent delete sync', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(3000);
+    // Wait for app to load — editor may not appear if no note is auto-selected after deletion
+    await window2.waitForLoadState('domcontentloaded');
+    await window2.waitForSelector('[data-testid="notes-list"]', { timeout: 30000 });
+    await window2.waitForTimeout(5000); // Deletion sync processing — needs time to read deletion logs and process
 
     // Verify note is gone from instance 2
     console.log('[Perm Delete Sync] Verifying note is deleted from instance 2...');
 
-    // Navigate to All Notes to check
-    await window2.click('text=All Notes/Tasks');
-    await window2.waitForTimeout(1000);
-
-    // Should only have the welcome note now
-    const notesList2Final = getNotesList(window2);
-    await expect(notesList2Final).toHaveCount(1, { timeout: 10000 });
+    // Navigate to All Notes to check — use retrying assertion since deletion sync may still be in progress
+    await expect(async () => {
+      await window2.click('text=All Notes/Tasks');
+      const notesList2Final = getNotesList(window2);
+      await expect(notesList2Final).toHaveCount(1, { timeout: 5000 });
+    }).toPass({ timeout: 30000, intervals: [2000] });
 
     console.log('[Perm Delete Sync] ✅ Permanent delete successfully replicated');
   }, 180000);
@@ -447,10 +479,10 @@ test.describe('permanent delete sync - truncated line handling', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     // Wait for deletion sync to run
-    await window2.waitForTimeout(5000);
+    await window2.waitForTimeout(5000); // Deletion sync processing delay
 
     // Verify the fake note directory still exists (truncated line was ignored)
     console.log('[Truncated Line Test] Verifying truncated line was ignored...');
@@ -468,7 +500,7 @@ test.describe('permanent delete sync - truncated line handling', () => {
 
     // Give the file watcher time to detect the change and trigger deletion sync
     console.log('[Truncated Line Test] Waiting for file watcher to detect change...');
-    await window2.waitForTimeout(5000);
+    await window2.waitForTimeout(5000); // File watcher polling interval
 
     // Note: The deletion sync runs but won't actually delete our fake note
     // because it's just a directory with a dummy file, not a real note in the database.
@@ -527,8 +559,8 @@ test.describe('permanent delete sync - truncated line handling', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window2, { timeout: 15000 });
+    await window2.waitForTimeout(3000); // Deletion sync processing delay
 
     // Verify note still exists
     const noteStillExists = await readdir(join(getShardedNotePath(sd2, noteIdToDelete), 'logs'))

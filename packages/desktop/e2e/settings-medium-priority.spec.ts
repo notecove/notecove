@@ -44,7 +44,6 @@ test.describe('Settings - Medium Priority Features', () => {
 
     // Wait for app to be ready
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-    await window.waitForTimeout(1000);
   });
 
   test.afterEach(async () => {
@@ -84,7 +83,6 @@ test.describe('Settings - Medium Priority Features', () => {
 
     // Navigate to Appearance tab
     await window.locator('button[role="tab"]', { hasText: 'Appearance' }).click();
-    await window.waitForTimeout(500);
 
     // Light preset should be selected by default (aria-pressed="true")
     const lightButton = window.locator('button[role="button"]', { hasText: 'Light' });
@@ -93,7 +91,6 @@ test.describe('Settings - Medium Priority Features', () => {
     // Click "VS Code Dark" preset
     const darkButton = window.locator('button[role="button"]', { hasText: 'VS Code Dark' });
     await darkButton.click();
-    await window.waitForTimeout(1000);
 
     // Verify VS Code Dark is now selected and Light is deselected
     await expect(darkButton).toHaveAttribute('aria-pressed', 'true');
@@ -101,9 +98,6 @@ test.describe('Settings - Medium Priority Features', () => {
 
     // Close settings
     await window.locator('button', { hasText: 'Close' }).click();
-
-    // Wait to ensure async save completes before closing app
-    await window.waitForTimeout(2000);
 
     // Verify the value was actually saved to database before closing
     const savedValue = await window.evaluate(async () => {
@@ -131,9 +125,6 @@ test.describe('Settings - Medium Priority Features', () => {
     await window.waitForLoadState('domcontentloaded');
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
-    // Wait for theme to be loaded from database
-    await window.waitForTimeout(2000);
-
     // Verify value persisted in database after restart
     const loadedValue = await window.evaluate(async () => {
       return await window.electronAPI.appState.get('themePreset');
@@ -142,11 +133,9 @@ test.describe('Settings - Medium Priority Features', () => {
 
     // Open settings to verify UI reflects persisted theme
     await window.keyboard.press(`${modifier}+Comma`);
-    await window.waitForTimeout(500);
 
     // Navigate to Appearance tab
     await window.locator('button[role="tab"]', { hasText: 'Appearance' }).click();
-    await window.waitForTimeout(500);
 
     // Verify VS Code Dark preset is still selected after restart
     const darkButtonAfterRestart = window.locator('button[role="button"]', {
@@ -165,7 +154,6 @@ test.describe('Settings - Medium Priority Features', () => {
 
     // Navigate to Appearance tab
     await window.locator('button[role="tab"]', { hasText: 'Appearance' }).click();
-    await window.waitForTimeout(500);
 
     // Find the font family select and verify default is "System Default"
     const fontSelect = window.locator('[data-testid="font-family-select"]');
@@ -174,11 +162,9 @@ test.describe('Settings - Medium Priority Features', () => {
     // Change to Georgia font
     await fontSelect.click();
     await window.locator('[role="option"]', { hasText: 'Georgia' }).click();
-    await window.waitForTimeout(500);
 
     // Close settings
     await window.locator('button', { hasText: 'Close' }).click();
-    await window.waitForTimeout(500);
 
     // Verify the editor body text has the serif font-family
     const editorFontFamily = await window.evaluate(() => {
@@ -194,15 +180,12 @@ test.describe('Settings - Medium Priority Features', () => {
     // Open settings again and change to Monospace
     await window.keyboard.press(`${modifier}+Comma`);
     await window.locator('button[role="tab"]', { hasText: 'Appearance' }).click();
-    await window.waitForTimeout(500);
 
     await fontSelect.click();
     await window.locator('[role="option"]', { hasText: 'Monospace' }).click();
-    await window.waitForTimeout(500);
 
     // Close settings
     await window.locator('button', { hasText: 'Close' }).click();
-    await window.waitForTimeout(500);
 
     // Verify the editor body text has the monospace font-family
     const monoFontFamily = await window.evaluate(() => {

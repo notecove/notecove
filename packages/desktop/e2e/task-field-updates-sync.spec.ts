@@ -18,6 +18,7 @@ import { resolve, join } from 'path';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { getFirstSdId, createProject, createTask } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('task field updates sync across instances', () => {
   test.setTimeout(300000); // 5 minutes
@@ -84,11 +85,8 @@ test.describe.serial('task field updates sync across instances', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1);
+    await waitForEditorReady(window2);
 
     console.log('[Task Updates Test] Both instances ready');
   }, 240000);
@@ -215,43 +213,27 @@ test.describe.serial('task field updates sync across instances', () => {
 
     // Create project and task
     const project = await createProject(window1, sdId, 'Title Test', 'tt');
-    await window1.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Original Title');
     console.log('[Task Updates Test] Task created:', task.id);
 
-    // Wait for initial sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify initial title in instance 2
-    const task2Initial = await getTask(window2, task.id);
-    console.log('[Task Updates Test] Initial task in instance 2:', task2Initial);
-    expect(task2Initial).not.toBeNull();
-    expect(task2Initial?.title).toBe('Original Title');
+    // Wait for initial task to sync to instance 2
+    await expect(async () => {
+      const task2Initial = await getTask(window2, task.id);
+      expect(task2Initial).not.toBeNull();
+      expect(task2Initial?.title).toBe('Original Title');
+    }).toPass({ timeout: 30000 });
 
     // Update title in instance 1
     console.log('[Task Updates Test] Updating title to "Updated Title"');
     await updateTask(window1, task.id, { title: 'Updated Title' });
 
-    // Poll for update in instance 2 (up to 30 seconds)
-    let updatedTask: typeof task2Initial | null = null;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      await window1.waitForTimeout(5000);
-      await window2.waitForTimeout(5000);
+    // Verify title update syncs to instance 2
+    await expect(async () => {
+      const updatedTask = await getTask(window2, task.id);
+      expect(updatedTask?.title).toBe('Updated Title');
+    }).toPass({ timeout: 60000 });
 
-      updatedTask = await getTask(window2, task.id);
-      console.log(
-        `[Task Updates Test] Attempt ${attempt + 1}: title in instance 2:`,
-        updatedTask?.title
-      );
-
-      if (updatedTask?.title === 'Updated Title') {
-        break;
-      }
-    }
-
-    expect(updatedTask?.title).toBe('Updated Title');
     console.log('[Task Updates Test] ✅ Title update synced from instance 1 to instance 2');
   });
 
@@ -260,7 +242,6 @@ test.describe.serial('task field updates sync across instances', () => {
 
     // Create project
     const project = await createProject(window1, sdId, 'State Test', 'st');
-    await window1.waitForTimeout(5000);
 
     // Get available states
     const states = await getStates(window1, project.id);
@@ -276,43 +257,24 @@ test.describe.serial('task field updates sync across instances', () => {
     const task = await createTask(window1, project.id, 'Test State Change');
     console.log('[Task Updates Test] Task created:', task.id);
 
-    // Wait for initial sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify initial state in instance 2
-    const task2Initial = await getTask(window2, task.id);
-    console.log('[Task Updates Test] Initial state in instance 2:', task2Initial?.stateName);
-    expect(task2Initial).not.toBeNull();
-
-    const initialStateId = task2Initial!.stateId;
+    // Wait for initial task to sync to instance 2
+    let initialStateId: string;
+    await expect(async () => {
+      const task2Initial = await getTask(window2, task.id);
+      expect(task2Initial).not.toBeNull();
+      initialStateId = task2Initial!.stateId;
+    }).toPass({ timeout: 30000 });
 
     // Change to different state in instance 1
-    const newStateId = initialStateId === firstState!.id ? secondState!.id : firstState!.id;
-    console.log('[Task Updates Test] Changing state from', initialStateId, 'to', newStateId);
+    const newStateId = initialStateId! === firstState!.id ? secondState!.id : firstState!.id;
+    console.log('[Task Updates Test] Changing state from', initialStateId!, 'to', newStateId);
     await updateTask(window1, task.id, { stateId: newStateId });
 
-    // Poll for update in instance 2
-    let updatedTask: typeof task2Initial | null = null;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      await window1.waitForTimeout(5000);
-      await window2.waitForTimeout(5000);
-
-      updatedTask = await getTask(window2, task.id);
-      console.log(
-        `[Task Updates Test] Attempt ${attempt + 1}: state in instance 2:`,
-        updatedTask?.stateId,
-        '(want:',
-        newStateId,
-        ')'
-      );
-
-      if (updatedTask?.stateId === newStateId) {
-        break;
-      }
-    }
-
-    expect(updatedTask?.stateId).toBe(newStateId);
+    // Verify state change syncs to instance 2
+    await expect(async () => {
+      const updatedTask = await getTask(window2, task.id);
+      expect(updatedTask?.stateId).toBe(newStateId);
+    }).toPass({ timeout: 60000 });
     console.log('[Task Updates Test] ✅ State change synced from instance 1 to instance 2');
   });
 
@@ -321,45 +283,28 @@ test.describe.serial('task field updates sync across instances', () => {
 
     // Create project and task
     const project = await createProject(window1, sdId, 'Priority Test', 'pt');
-    await window1.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Priority Sync Test');
     console.log('[Task Updates Test] Task created:', task.id);
 
-    // Wait for initial sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify initial priority in instance 2
-    const task2Initial = await getTask(window2, task.id);
-    console.log('[Task Updates Test] Initial priority in instance 2:', task2Initial?.priority);
-    expect(task2Initial).not.toBeNull();
-
-    const initialPriority = task2Initial!.priority;
+    // Wait for initial task to sync to instance 2
+    let initialPriority: number;
+    await expect(async () => {
+      const task2Initial = await getTask(window2, task.id);
+      expect(task2Initial).not.toBeNull();
+      initialPriority = task2Initial!.priority;
+    }).toPass({ timeout: 30000 });
 
     // Change priority in instance 1
-    const newPriority = initialPriority === 5 ? 1 : 5; // Toggle between highest and lowest
-    console.log('[Task Updates Test] Changing priority from', initialPriority, 'to', newPriority);
+    const newPriority = initialPriority! === 5 ? 1 : 5; // Toggle between highest and lowest
+    console.log('[Task Updates Test] Changing priority from', initialPriority!, 'to', newPriority);
     await updateTask(window1, task.id, { priority: newPriority });
 
-    // Poll for update in instance 2
-    let updatedTask: typeof task2Initial | null = null;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      await window1.waitForTimeout(5000);
-      await window2.waitForTimeout(5000);
-
-      updatedTask = await getTask(window2, task.id);
-      console.log(
-        `[Task Updates Test] Attempt ${attempt + 1}: priority in instance 2:`,
-        updatedTask?.priority
-      );
-
-      if (updatedTask?.priority === newPriority) {
-        break;
-      }
-    }
-
-    expect(updatedTask?.priority).toBe(newPriority);
+    // Verify priority change syncs to instance 2
+    await expect(async () => {
+      const updatedTask = await getTask(window2, task.id);
+      expect(updatedTask?.priority).toBe(newPriority);
+    }).toPass({ timeout: 60000 });
     console.log('[Task Updates Test] ✅ Priority change synced from instance 1 to instance 2');
   });
 
@@ -368,52 +313,29 @@ test.describe.serial('task field updates sync across instances', () => {
 
     // Create project and task
     const project = await createProject(window1, sdId, 'Timestamp Test', 'tst');
-    await window1.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Timestamp Test Task');
     console.log('[Task Updates Test] Task created:', task.id);
 
-    // Wait for initial sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Get initial state
-    const task2Initial = await getTask(window2, task.id);
-    expect(task2Initial).not.toBeNull();
-    const initialModified = task2Initial!.modified;
-    console.log('[Task Updates Test] Initial modified timestamp:', initialModified);
+    // Wait for initial task to sync to instance 2
+    let initialModified: number;
+    await expect(async () => {
+      const task2Initial = await getTask(window2, task.id);
+      expect(task2Initial).not.toBeNull();
+      initialModified = task2Initial!.modified;
+    }).toPass({ timeout: 30000 });
+    console.log('[Task Updates Test] Initial modified timestamp:', initialModified!);
 
     // Update task in instance 1 (just title)
     console.log('[Task Updates Test] Updating task...');
     await updateTask(window1, task.id, { title: 'Updated Timestamp Test' });
 
-    // Poll for timestamp update in instance 2
-    let updatedTask: typeof task2Initial | null = null;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      await window1.waitForTimeout(5000);
-      await window2.waitForTimeout(5000);
-
-      updatedTask = await getTask(window2, task.id);
-      console.log(
-        `[Task Updates Test] Attempt ${attempt + 1}:`,
-        'modified=',
-        updatedTask?.modified,
-        'title=',
-        updatedTask?.title
-      );
-
-      if (updatedTask && updatedTask.modified > initialModified) {
-        break;
-      }
-    }
-
-    console.log('[Task Updates Test] Final state:');
-    console.log('  Modified changed:', updatedTask!.modified > initialModified);
-    console.log('  Title changed:', updatedTask?.title === 'Updated Timestamp Test');
-
-    // This test documents current behavior: timestamp may update while content doesn't
-    expect(updatedTask).not.toBeNull();
-    expect(updatedTask!.modified).toBeGreaterThan(initialModified);
+    // Verify timestamp updates in instance 2
+    await expect(async () => {
+      const updatedTask = await getTask(window2, task.id);
+      expect(updatedTask).not.toBeNull();
+      expect(updatedTask!.modified).toBeGreaterThan(initialModified!);
+    }).toPass({ timeout: 60000 });
   });
 
   test('state change syncs when task is loaded in receiving instance', async () => {
@@ -421,7 +343,6 @@ test.describe.serial('task field updates sync across instances', () => {
 
     // Create project
     const project = await createProject(window1, sdId, 'Loaded Task Test', 'lt');
-    await window1.waitForTimeout(5000);
 
     // Get available states
     const states = await getStates(window1, project.id);
@@ -437,16 +358,13 @@ test.describe.serial('task field updates sync across instances', () => {
     const task = await createTask(window1, project.id, 'Test Loaded Task State Change');
     console.log('[Task Updates Test] Task created:', task.id);
 
-    // Wait for initial sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify task exists in instance 2
-    const task2Initial = await getTask(window2, task.id);
-    console.log('[Task Updates Test] Initial state in instance 2:', task2Initial?.stateName);
-    expect(task2Initial).not.toBeNull();
-
-    const initialStateId = task2Initial!.stateId;
+    // Wait for initial task to sync to instance 2
+    let initialStateId: string;
+    await expect(async () => {
+      const task2Initial = await getTask(window2, task.id);
+      expect(task2Initial).not.toBeNull();
+      initialStateId = task2Initial!.stateId;
+    }).toPass({ timeout: 30000 });
 
     // CRITICAL: Load the task CRDT in instance 2 to simulate having it open in detail panel
     // This keeps the task in memory, which is when the bug occurs
@@ -469,40 +387,25 @@ test.describe.serial('task field updates sync across instances', () => {
       }
     }, task.id);
 
-    // Wait for CRDT to be loaded
-    await window2.waitForTimeout(2000);
-
     // Change to different state in instance 1
     const newStateId = initialStateId === firstState!.id ? secondState!.id : firstState!.id;
     console.log('[Task Updates Test] Changing state from', initialStateId, 'to', newStateId);
     await updateTask(window1, task.id, { stateId: newStateId });
 
-    // Poll for update in instance 2
+    // Wait for state change to sync to instance 2
     // This is where the bug manifests: the update will have stale data
-    let updatedTask: typeof task2Initial | null = null;
-    let syncedCorrectly = false;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      await window1.waitForTimeout(5000);
-      await window2.waitForTimeout(5000);
-
-      updatedTask = await getTask(window2, task.id);
+    await expect(async () => {
+      const updatedTask = await getTask(window2, task.id);
       console.log(
-        `[Task Updates Test] Attempt ${attempt + 1}: state in instance 2:`,
+        '[Task Updates Test] state in instance 2:',
         updatedTask?.stateId,
         '(want:',
         newStateId,
         ')'
       );
+      expect(updatedTask?.stateId).toBe(newStateId);
+    }).toPass({ timeout: 60000 });
 
-      if (updatedTask?.stateId === newStateId) {
-        syncedCorrectly = true;
-        break;
-      }
-    }
-
-    // This test should FAIL until the bug is fixed
-    expect(updatedTask?.stateId).toBe(newStateId);
-    expect(syncedCorrectly).toBe(true);
     console.log(
       '[Task Updates Test] ✅ State change synced correctly even when task was loaded in instance 2'
     );

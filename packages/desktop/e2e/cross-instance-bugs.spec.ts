@@ -54,8 +54,7 @@ test.describe('Cross-Instance Bugs', () => {
       console.log('[Window1]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 10000 });
-    await window1.waitForTimeout(1000);
+    await window1.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 10000 });
 
     // Get initial content from first instance
     const content1Initial = await window1.locator('.ProseMirror').textContent();
@@ -88,8 +87,7 @@ test.describe('Cross-Instance Bugs', () => {
       console.log('[Window2]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 10000 });
-    await window2.waitForTimeout(2000); // Wait for any sync to complete
+    await window2.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 10000 });
 
     // Get content from second instance
     const content2 = await window2.locator('.ProseMirror').textContent();
@@ -180,8 +178,7 @@ test.describe('Cross-Instance Bugs', () => {
       console.log('[Window2]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 10000 });
-    await window2.waitForTimeout(1000);
+    await window2.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 10000 });
 
     // Get initial note count in instance 2
     const middlePanel2 = window2.locator('#middle-panel');
@@ -192,13 +189,13 @@ test.describe('Cross-Instance Bugs', () => {
     console.log('[Test] Creating note in instance 1...');
     const createButton1 = window1.getByTitle('Create note');
     await createButton1.click();
-    await window1.waitForTimeout(500);
 
-    const editor1 = window1.locator('.ProseMirror');
+    const editor1 = window1.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editor1).toBeVisible({ timeout: 5000 });
     await editor1.click();
     const testTitle = `Cross-Instance Test Note ${Date.now()}`;
     await editor1.fill(`${testTitle}\nTest content`);
-    await window1.waitForTimeout(600); // Wait for title to be saved (debounced 300ms + buffer)
+    await window1.waitForTimeout(600); // Wait for debounced title save (300ms + buffer)
 
     console.log('[Test] Created note with title:', testTitle);
 
@@ -208,11 +205,7 @@ test.describe('Cross-Instance Bugs', () => {
     await expect(noteInList1).toBeVisible({ timeout: 5000 });
     console.log('[Test] ✅ Note appears in instance 1 notes list');
 
-    // Wait for sync (activity sync polls every 2 seconds)
-    console.log('[Test] Waiting for cross-instance sync...');
-    await window2.waitForTimeout(5000);
-
-    // Check if note appears in instance 2 notes list
+    // Check if note synced to instance 2 notes list (activity sync polls every 2 seconds)
     const noteInList2 = middlePanel2.locator(`text=${testTitle}`).first();
     await expect(noteInList2).toBeVisible({ timeout: 10000 });
     console.log('[Test] ✅ Note synced to instance 2 notes list');
@@ -281,9 +274,9 @@ test.describe('Cross-Instance Bugs', () => {
       // Create a note
       const createButton = window1.getByTitle('Create note');
       await createButton.click();
-      await window1.waitForTimeout(500);
 
-      const editor = window1.locator('.ProseMirror');
+      const editor = window1.locator('.ProseMirror[contenteditable="true"]');
+      await expect(editor).toBeVisible({ timeout: 5000 });
       await editor.click();
 
       // Type initial title using keyboard (fill() with \n doesn't work in ProseMirror)

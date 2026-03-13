@@ -13,6 +13,7 @@ import { resolve, join } from 'path';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, readFileSync } from 'fs';
 import { tmpdir, homedir } from 'os';
 import { clearMacOSSavedState } from './fixtures';
+import { waitForAppReady, waitForEditorReady, waitForDialog } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -71,7 +72,6 @@ async function launchAppWithParanoidProfile(): Promise<void> {
 
   page = await electronApp.firstWindow();
   await page.waitForLoadState('domcontentloaded');
-  await page.waitForTimeout(1000);
 }
 
 /**
@@ -110,7 +110,7 @@ test.describe('Paranoid Mode - Network Safety', () => {
     await launchAppWithParanoidProfile();
 
     // Wait for main app to load
-    await page.waitForSelector('text=Folders', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     // Check the link display preference via evaluate
     const linkPref = await page.evaluate(async () => {
@@ -127,18 +127,17 @@ test.describe('Paranoid Mode - Network Safety', () => {
     await launchAppWithParanoidProfile();
 
     // Wait for main app to load
-    await page.waitForSelector('text=Folders', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
 
     // Type a URL followed by space (to trigger link detection)
     await page.keyboard.type('Check out https://example.com ');
-    await page.waitForTimeout(500);
 
     // Verify a plain link was created (not a chip or unfurl)
     const linkElement = page.locator('.ProseMirror a.web-link');
@@ -158,7 +157,7 @@ test.describe('Paranoid Mode - Network Safety', () => {
     await launchAppWithParanoidProfile();
 
     // Wait for main app to load
-    await page.waitForSelector('text=Folders', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     // Set up request interception to track network requests
     const networkRequests: string[] = [];
@@ -180,14 +179,14 @@ test.describe('Paranoid Mode - Network Safety', () => {
 
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
 
     // Type a URL that would normally trigger an oembed fetch
     await page.keyboard.type('https://www.youtube.com/watch?v=dQw4w9WgXcQ ');
-    await page.waitForTimeout(2000); // Wait for any potential network requests
+    await page.waitForTimeout(2000); // Network request timing window - must wait to detect any outbound requests
 
     // In paranoid mode, no oembed/preview network requests should have been made
     const previewRequests = networkRequests.filter(
@@ -211,17 +210,17 @@ test.describe('Paranoid Mode - Settings Restrictions', () => {
     await launchAppWithParanoidProfile();
 
     // Wait for main app to load
-    await page.waitForSelector('text=Folders', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     // Open settings dialog
     await page.keyboard.press('Control+,'); // or Command+, on Mac
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
 
     // If that doesn't work, try clicking the settings button
     const settingsButton = page.locator('[aria-label="Settings"]');
     if (await settingsButton.isVisible()) {
       await settingsButton.click();
-      await page.waitForTimeout(500);
+      await waitForDialog(page);
     }
 
     // Wait for settings dialog
@@ -246,16 +245,16 @@ test.describe('Paranoid Mode - Settings Restrictions', () => {
     await launchAppWithParanoidProfile();
 
     // Wait for main app to load
-    await page.waitForSelector('text=Folders', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     // Open settings dialog
     await page.keyboard.press('Control+,');
-    await page.waitForTimeout(500);
+    await waitForDialog(page);
 
     const settingsButton = page.locator('[aria-label="Settings"]');
     if (await settingsButton.isVisible()) {
       await settingsButton.click();
-      await page.waitForTimeout(500);
+      await waitForDialog(page);
     }
 
     // Wait for settings dialog
@@ -263,7 +262,6 @@ test.describe('Paranoid Mode - Settings Restrictions', () => {
 
     // Navigate to Storage Directories tab (use exact match to avoid matching descriptions)
     await page.getByRole('tab', { name: 'Storage Directories' }).click();
-    await page.waitForTimeout(300);
 
     // "Quick Add from Cloud Storage" section should NOT be visible for paranoid mode
     const cloudQuickAdd = page.locator('text=Quick Add from Cloud Storage');

@@ -6,6 +6,7 @@
  */
 
 import { Page } from '@playwright/test';
+import { waitForFolderTreeUpdate } from './e2e-wait-helpers';
 
 /**
  * Demo folder IDs returned by createDemoFolders
@@ -69,9 +70,6 @@ export async function createDemoFolders(page: Page, sdId: string): Promise<DemoF
 
   console.log('[folder-helpers] Created/found demo folders:', JSON.stringify(folders));
 
-  // Wait for folder tree to update - the folder:updated event needs to propagate
-  await page.waitForTimeout(2000);
-
   // Wait for Work folder to appear in the tree (check by text, not testId)
   const workButton = page.getByRole('button', { name: /^Work/ }).first();
   try {
@@ -84,7 +82,7 @@ export async function createDemoFolders(page: Page, sdId: string): Promise<DemoF
     if (await workChevron.isVisible().catch(() => false)) {
       console.log('[folder-helpers] Clicking Work chevron to expand...');
       await workChevron.click();
-      await page.waitForTimeout(500);
+      await waitForFolderTreeUpdate(page, folders.projects);
     } else {
       console.log('[folder-helpers] Work folder already expanded or no chevron');
     }
@@ -103,7 +101,7 @@ export async function createDemoFolders(page: Page, sdId: string): Promise<DemoF
     if (await personalChevron.isVisible().catch(() => false)) {
       console.log('[folder-helpers] Clicking Personal chevron to expand...');
       await personalChevron.click();
-      await page.waitForTimeout(500);
+      await waitForFolderTreeUpdate(page, folders.ideas);
     } else {
       console.log('[folder-helpers] Personal folder already expanded or no chevron');
     }
@@ -157,7 +155,7 @@ export async function createFolder(
   console.log(`[folder-helpers] Created folder "${name}": ${folderId}`);
 
   // Wait for folder tree to update
-  await page.waitForTimeout(300);
+  await waitForFolderTreeUpdate(page, folderId);
 
   return folderId;
 }

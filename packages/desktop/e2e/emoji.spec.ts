@@ -49,7 +49,7 @@ test.describe('Emoji', () => {
     console.log('[Emoji E2E] Window loaded');
 
     // Wait for app to be ready
-    await page.waitForTimeout(1000);
+    await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
   });
 
   test.afterEach(async () => {
@@ -78,11 +78,12 @@ test.describe('Emoji', () => {
     // Create a new note
     const createButton = page.getByTitle('Create note');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editorEl).toBeVisible({ timeout: 5000 });
 
     // Type emoji shortcode (thumbs up is :+1:)
     await page.keyboard.type(':+1: ');
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(500); // Wait for emoji decoration to render
 
     // Get the editor content
     const editor = page.locator('.ProseMirror');
@@ -196,19 +197,20 @@ test.describe('Emoji', () => {
       if (Date.now() - blobLoadStart > blobLoadTimeout) {
         throw new Error('Blob emoji pack did not load within timeout');
       }
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(100); // Poll interval for blob emoji load check
     }
     console.log('[Test] Blob emoji pack loaded');
 
     // Create a new note
     const createButton = page.getByTitle('Create note');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editorEl).toBeVisible({ timeout: 5000 });
 
     // Type blob emoji shortcode - blob emojis use Unicode shortcodes with "blob" prefix
     // The blob pack remaps e.g. "blob1f44d" → "blob+1" by matching to Unicode emoji "+1" (👍)
     await page.keyboard.type(':blob+1: ');
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(500); // Wait for emoji decoration to render
 
     // Get the editor content
     const editor = page.locator('.ProseMirror');
@@ -246,18 +248,16 @@ test.describe('Emoji', () => {
     // Create a new note
     const createButton = page.getByTitle('Create note');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editorEl).toBeVisible({ timeout: 5000 });
 
     // Type colon and partial emoji name
     await page.keyboard.type(':thu');
-    await page.waitForTimeout(500);
 
     // Check if autocomplete appears
     // The autocomplete is rendered via @floating-ui with role="tooltip"
     const autocomplete = page.locator('[role="tooltip"]');
-    const isVisible = await autocomplete.isVisible().catch(() => false);
-
-    expect(isVisible).toBe(true);
+    await expect(autocomplete).toBeVisible({ timeout: 5000 });
 
     console.log('[Test] Emoji autocomplete test passed');
   });
@@ -271,15 +271,17 @@ test.describe('Emoji', () => {
     // Create a new note
     const createButton = page.getByTitle('Create note');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editorEl).toBeVisible({ timeout: 5000 });
 
     // Type colon and partial emoji name (search for thumbs)
     await page.keyboard.type(':thu');
-    await page.waitForTimeout(500);
+    // Wait for autocomplete dropdown to appear
+    await expect(page.locator('[role="tooltip"]')).toBeVisible({ timeout: 5000 });
 
     // Press Enter to select the first autocomplete suggestion
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(200); // Brief settle for keyboard action
 
     // Verify the emoji was inserted and rendered
     const editor = page.locator('.ProseMirror');
@@ -310,12 +312,12 @@ test.describe('Emoji', () => {
     // Create a new note
     const createButton = page.getByTitle('Create note');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editorEl).toBeVisible({ timeout: 5000 });
 
     // Click emoji button in toolbar
     const emojiButton = page.getByTitle('Insert emoji').or(page.getByLabel('Insert emoji'));
     await emojiButton.click();
-    await page.waitForTimeout(500);
 
     // Check if emoji picker dialog appears (title is "Select Emoji")
     const emojiPicker = page.locator('[role="dialog"]').filter({ hasText: 'Select Emoji' });
@@ -335,12 +337,12 @@ test.describe('Emoji', () => {
     // Create a new note
     const createButton = page.getByTitle('Create note');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editorEl).toBeVisible({ timeout: 5000 });
 
     // Click emoji button in toolbar
     const emojiButton = page.getByTitle('Insert emoji').or(page.getByLabel('Insert emoji'));
     await emojiButton.click();
-    await page.waitForTimeout(1000); // Give it time to load
 
     // Wait for the dialog to be visible
     const emojiPicker = page.locator('[role="dialog"]').filter({ hasText: 'Select Emoji' });
@@ -374,17 +376,20 @@ test.describe('Emoji', () => {
     // Create a new note
     const createButton = page.getByTitle('Create note');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editorEl).toBeVisible({ timeout: 5000 });
 
     // Click emoji button in toolbar
     const emojiButton = page.getByTitle('Insert emoji').or(page.getByLabel('Insert emoji'));
     await emojiButton.click();
-    await page.waitForTimeout(500);
+
+    // Wait for emoji picker dialog to appear
+    const emojiPicker = page.locator('[role="dialog"]').filter({ hasText: 'Select Emoji' });
+    await expect(emojiPicker).toBeVisible({ timeout: 5000 });
 
     // Find and click an emoji in the picker (emoji items have role="button")
     const firstEmoji = page.locator('[role="dialog"] [role="button"]').first();
     await firstEmoji.click();
-    await page.waitForTimeout(500);
 
     // Verify the emoji was inserted
     const editor = page.locator('.ProseMirror');
@@ -403,17 +408,20 @@ test.describe('Emoji', () => {
     // Create a new note
     const createButton = page.getByTitle('Create note');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editorEl).toBeVisible({ timeout: 5000 });
 
     // Click emoji button in toolbar
     const emojiButton = page.getByTitle('Insert emoji').or(page.getByLabel('Insert emoji'));
     await emojiButton.click();
-    await page.waitForTimeout(500);
+    // Wait for emoji picker to appear
+    await expect(page.locator('[role="dialog"]').filter({ hasText: 'Select Emoji' })).toBeVisible({
+      timeout: 5000,
+    });
 
     // Search for thumbs up emoji which has skin tone variants
     const searchInput = page.locator('[role="dialog"] input[type="text"]');
     await searchInput.fill('thumb');
-    await page.waitForTimeout(300);
 
     // Find emoji with variants - look for the thumbs up emoji
     const emojiWithVariant = page
@@ -423,7 +431,6 @@ test.describe('Emoji', () => {
 
     // Right-click on it
     await emojiWithVariant.click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     // Check if variant popover appears with multiple emoji options
     // The variant popover is an MUI Popover with role="button" items inside

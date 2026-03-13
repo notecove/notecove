@@ -14,6 +14,7 @@ import { resolve, join } from 'path';
 import { mkdtemp, rm, readdir, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { getFirstSdId, createProject, createTask, listTasks } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('task CRDT metadata persistence', () => {
   test.setTimeout(300000); // 5 minutes
@@ -78,11 +79,8 @@ test.describe.serial('task CRDT metadata persistence', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1);
+    await waitForEditorReady(window2);
 
     console.log('[CRDT Meta Test] Both instances ready');
   }, 240000);
@@ -237,19 +235,17 @@ test.describe.serial('task CRDT metadata persistence', () => {
 
     // Create project with states
     const project = await createProject(window1, sdId, 'State Test', 'st');
-    await window1.waitForTimeout(5000);
 
     // Create task
     const task = await createTask(window1, project.id, 'State Test Task');
     console.log('[CRDT Meta Test] Task created:', task.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(8000);
-    await window2.waitForTimeout(8000);
-
-    // Verify initial task in instance 2
-    const taskBefore = await getTask(window2, task.id);
-    expect(taskBefore).toBeTruthy();
+    // Wait for task to sync to instance 2
+    let taskBefore: Awaited<ReturnType<typeof getTask>> = null;
+    await expect(async () => {
+      taskBefore = await getTask(window2, task.id);
+      expect(taskBefore).toBeTruthy();
+    }).toPass({ timeout: 30000 });
     const initialStateId = taskBefore?.stateId;
     console.log('[CRDT Meta Test] Initial state:', initialStateId);
 
@@ -279,13 +275,11 @@ test.describe.serial('task CRDT metadata persistence', () => {
     await updateTask(window1, task.id, { stateId: newState.id });
     console.log('[CRDT Meta Test] Updated state to:', newState.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify state update in instance 2
-    const taskAfter = await getTask(window2, task.id);
-    expect(taskAfter?.stateId).toBe(newState.id);
+    // Verify state update syncs to instance 2
+    await expect(async () => {
+      const taskAfter = await getTask(window2, task.id);
+      expect(taskAfter?.stateId).toBe(newState.id);
+    }).toPass({ timeout: 30000 });
 
     console.log('[CRDT Meta Test] ✅ Task state synced via CRDT');
   });
@@ -295,26 +289,25 @@ test.describe.serial('task CRDT metadata persistence', () => {
 
     // Create project and task
     const project = await createProject(window1, sdId, 'Priority Test', 'pt');
-    await window1.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Priority Test Task');
     console.log('[CRDT Meta Test] Task created:', task.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(8000);
-    await window2.waitForTimeout(8000);
+    // Wait for task to sync to instance 2
+    await expect(async () => {
+      const t = await getTask(window2, task.id);
+      expect(t).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     // Set priority in instance 1
     await updateTask(window1, task.id, { priority: 5 }); // P5 = lowest
     console.log('[CRDT Meta Test] Set priority to 5');
 
-    // Wait for sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify priority in instance 2
-    const taskAfter = await getTask(window2, task.id);
-    expect(taskAfter?.priority).toBe(5);
+    // Verify priority syncs to instance 2
+    await expect(async () => {
+      const taskAfter = await getTask(window2, task.id);
+      expect(taskAfter?.priority).toBe(5);
+    }).toPass({ timeout: 30000 });
 
     console.log('[CRDT Meta Test] ✅ Task priority synced via CRDT');
   });
@@ -324,27 +317,30 @@ test.describe.serial('task CRDT metadata persistence', () => {
 
     // Create project
     const project = await createProject(window1, sdId, 'Blocker Test', 'bt');
-    await window1.waitForTimeout(5000);
 
     // Create two tasks
     const task1 = await createTask(window1, project.id, 'Task 1');
     const task2 = await createTask(window1, project.id, 'Task 2 (blocked)');
     console.log('[CRDT Meta Test] Created tasks:', task1.id, task2.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(8000);
-    await window2.waitForTimeout(8000);
+    // Wait for tasks to sync to instance 2
+    await expect(async () => {
+      const t1 = await getTask(window2, task1.id);
+      const t2 = await getTask(window2, task2.id);
+      expect(t1).toBeTruthy();
+      expect(t2).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     // Add blocker in instance 1: task1 blocks task2
     await addBlocker(window1, task2.id, task1.id);
     console.log('[CRDT Meta Test] Added blocker: task1 blocks task2');
 
-    // Wait for sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify blocker in instance 2
-    const blockers2 = await getBlockers(window2, task2.id);
+    // Verify blocker syncs to instance 2
+    let blockers2: string[] = [];
+    await expect(async () => {
+      blockers2 = await getBlockers(window2, task2.id);
+      expect(blockers2).toContain(task1.id);
+    }).toPass({ timeout: 30000 });
     console.log('[CRDT Meta Test] Blockers in instance 2:', blockers2);
 
     expect(blockers2).toContain(task1.id);
@@ -357,42 +353,42 @@ test.describe.serial('task CRDT metadata persistence', () => {
 
     // Create project
     const project = await createProject(window1, sdId, 'DiscoveredFrom Test', 'df');
-    await window1.waitForTimeout(5000);
 
     // Create two tasks
     const task1 = await createTask(window1, project.id, 'Source Task');
     const task2 = await createTask(window1, project.id, 'Discovered Task');
     console.log('[CRDT Meta Test] Created tasks:', task1.id, task2.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(8000);
-    await window2.waitForTimeout(8000);
+    // Wait for tasks to sync to instance 2
+    await expect(async () => {
+      const t1 = await getTask(window2, task1.id);
+      const t2 = await getTask(window2, task2.id);
+      expect(t1).toBeTruthy();
+      expect(t2).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     // Add discoveredFrom in instance 1: task2 discovered from task1
     await addDiscoveredFrom(window1, task2.id, task1.id);
     console.log('[CRDT Meta Test] Added discoveredFrom: task2 from task1');
 
-    // Wait for sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify discoveredFrom in instance 2
-    const discoveredFrom2 = await window2.evaluate(async (taskId) => {
-      const sources = await (
-        window as unknown as {
-          electronAPI: {
-            task: {
-              getDiscoveredFrom: (taskId: string) => Promise<{ id: string }[]>;
+    // Verify discoveredFrom syncs to instance 2
+    await expect(async () => {
+      const discoveredFrom2 = await window2.evaluate(async (taskId) => {
+        const sources = await (
+          window as unknown as {
+            electronAPI: {
+              task: {
+                getDiscoveredFrom: (taskId: string) => Promise<{ id: string }[]>;
+              };
             };
-          };
-        }
-      ).electronAPI.task.getDiscoveredFrom(taskId);
-      return sources.map((s) => s.id);
-    }, task2.id);
+          }
+        ).electronAPI.task.getDiscoveredFrom(taskId);
+        return sources.map((s) => s.id);
+      }, task2.id);
 
-    console.log('[CRDT Meta Test] DiscoveredFrom in instance 2:', discoveredFrom2);
-
-    expect(discoveredFrom2).toContain(task1.id);
+      console.log('[CRDT Meta Test] DiscoveredFrom in instance 2:', discoveredFrom2);
+      expect(discoveredFrom2).toContain(task1.id);
+    }).toPass({ timeout: 30000 });
 
     console.log('[CRDT Meta Test] ✅ Task discoveredFrom relationship synced via CRDT');
   });
@@ -402,14 +398,15 @@ test.describe.serial('task CRDT metadata persistence', () => {
 
     // Create project
     const project = await createProject(window1, sdId, 'Multi Update Test', 'mu');
-    await window1.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Multi Update Task');
     console.log('[CRDT Meta Test] Task created:', task.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(8000);
-    await window2.waitForTimeout(8000);
+    // Wait for task to sync to instance 2
+    await expect(async () => {
+      const t = await getTask(window2, task.id);
+      expect(t).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     // Update multiple fields in instance 1
     await updateTask(window1, task.id, {
@@ -417,22 +414,12 @@ test.describe.serial('task CRDT metadata persistence', () => {
     });
     console.log('[CRDT Meta Test] Updated priority');
 
-    // Poll for sync (more reliable than fixed waits under load)
-    let syncedCorrectly = false;
-    for (let attempt = 0; attempt < 12; attempt++) {
-      await window1.waitForTimeout(5000);
-      await window2.waitForTimeout(5000);
-
+    // Verify priority syncs to instance 2
+    await expect(async () => {
       const taskAfter = await getTask(window2, task.id);
-      console.log(`[CRDT Meta Test] Attempt ${attempt + 1}: priority=${taskAfter?.priority}`);
-
-      if (taskAfter?.priority === 4) {
-        syncedCorrectly = true;
-        break;
-      }
-    }
-
-    expect(syncedCorrectly).toBe(true);
+      console.log(`[CRDT Meta Test] priority=${taskAfter?.priority}`);
+      expect(taskAfter?.priority).toBe(4);
+    }).toPass({ timeout: 60000 });
 
     console.log('[CRDT Meta Test] ✅ Multiple metadata updates synced via CRDT');
   });
@@ -442,20 +429,16 @@ test.describe.serial('task CRDT metadata persistence', () => {
 
     // Create project and tasks
     const project = await createProject(window1, sdId, 'CRDT File Test', 'cf');
-    await window1.waitForTimeout(5000);
 
     const task1 = await createTask(window1, project.id, 'Task 1');
     const task2 = await createTask(window1, project.id, 'Task 2');
     console.log('[CRDT Meta Test] Created tasks:', task1.id, task2.id);
 
-    // Wait for creation
-    await window1.waitForTimeout(3000);
-
     // Add blocker
     await addBlocker(window1, task2.id, task1.id);
     console.log('[CRDT Meta Test] Added blocker');
 
-    // Wait for CRDT write
+    // Wait for CRDT files to be written to disk
     await window1.waitForTimeout(5000);
 
     // Find task CRDT directory

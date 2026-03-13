@@ -29,6 +29,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { getFirstSdId, getAllNotesTestId, getRecentlyDeletedTestId } from './utils/sd-helpers';
+import { waitForAppReady } from './utils/e2e-wait-helpers';
 
 // Skip these tests - Playwright doesn't reliably simulate react-dnd drag events
 test.skip(true, 'Playwright drag simulation does not work reliably with react-dnd');
@@ -57,8 +58,7 @@ test.beforeEach(async () => {
   await window.waitForLoadState('domcontentloaded');
 
   // Wait for app to be ready
-  await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-  await window.waitForTimeout(500);
+  await waitForAppReady(window);
 
   // Get the SD ID for use in tests
   sdId = await getFirstSdId(window);

@@ -102,9 +102,6 @@ test.describe('Comments - Basic CRUD', () => {
     // Select the text
     await selectTextInEditor(page, 'some text');
 
-    // Wait for toolbar to update
-    await page.waitForTimeout(500);
-
     // Check if comment button is visible (it should be enabled when text is selected)
     const commentButton = page.locator('[data-testid="comment-button"]');
     await expect(commentButton).toBeVisible();
@@ -119,9 +116,6 @@ test.describe('Comments - Basic CRUD', () => {
 
     // Use keyboard shortcut to add comment (Cmd+Alt+M)
     await page.keyboard.press('Meta+Alt+m');
-
-    // Wait for comment dialog or panel to appear
-    await page.waitForTimeout(500);
 
     // Look for comment input or panel
     const commentInput = page.locator(
@@ -149,7 +143,6 @@ test.describe('Comments - Basic CRUD', () => {
 
     // Add comment via shortcut
     await page.keyboard.press('Meta+Alt+m');
-    await page.waitForTimeout(300);
 
     // Type comment content if input is visible
     const commentTextarea = page.locator('textarea').first();
@@ -162,7 +155,6 @@ test.describe('Comments - Basic CRUD', () => {
         .first();
       if (await submitButton.isVisible()) {
         await submitButton.click();
-        await page.waitForTimeout(500);
       }
     }
 
@@ -185,7 +177,6 @@ test.describe('Comments - Context Menu', () => {
     await editor.click({ button: 'right' });
 
     // Look for Add Comment menu item
-    await page.waitForTimeout(300);
     const addCommentItem = page.locator('text=Add Comment');
 
     // Context menu should have Add Comment option
@@ -203,7 +194,6 @@ test.describe('Comments - Editor Keyboard Input', () => {
     await typeInEditor(page, 'Initial text.');
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Meta+Alt+m');
-    await page.waitForTimeout(500);
 
     // Fill in comment to ensure panel stays open
     const textarea = page.locator('textarea').first();
@@ -212,7 +202,6 @@ test.describe('Comments - Editor Keyboard Input', () => {
       const submitBtn = page.locator('button:has-text("Save")').first();
       if (await submitBtn.isVisible()) {
         await submitBtn.click();
-        await page.waitForTimeout(500);
       }
     }
 
@@ -244,7 +233,6 @@ test.describe('Comments - Highlight Integration', () => {
     // Select and add comment
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Meta+Alt+m');
-    await page.waitForTimeout(300);
 
     // Fill comment if dialog appears
     const textarea = page.locator('textarea').first();
@@ -254,7 +242,6 @@ test.describe('Comments - Highlight Integration', () => {
       const submitBtn = page.locator('button:has-text("Add"), button:has-text("Comment")').first();
       if (await submitBtn.isVisible()) {
         await submitBtn.click();
-        await page.waitForTimeout(500);
       }
     }
 
@@ -286,7 +273,6 @@ test.describe('Comments - Panel Display', () => {
     await typeInEditor(page, 'Test text.');
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Meta+Alt+m');
-    await page.waitForTimeout(500);
 
     // Look for "Show resolved" toggle
     const showResolvedToggle = page.locator('text=Show resolved, text=resolved, [class*="chip" i]');
@@ -300,7 +286,6 @@ test.describe('Comments - Reply Flow', () => {
     await typeInEditor(page, 'Text to comment on.');
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Meta+Alt+m');
-    await page.waitForTimeout(300);
 
     const textarea = page.locator('textarea').first();
     if (await textarea.isVisible()) {
@@ -308,7 +293,6 @@ test.describe('Comments - Reply Flow', () => {
       const submitBtn = page.locator('button:has-text("Add"), button:has-text("Comment")').first();
       if (await submitBtn.isVisible()) {
         await submitBtn.click();
-        await page.waitForTimeout(500);
       }
     }
 
@@ -328,7 +312,6 @@ test.describe('Comments - Reactions', () => {
     await typeInEditor(page, 'React to this text.');
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Meta+Alt+m');
-    await page.waitForTimeout(300);
 
     const textarea = page.locator('textarea').first();
     if (await textarea.isVisible()) {
@@ -336,7 +319,6 @@ test.describe('Comments - Reactions', () => {
       const submitBtn = page.locator('button:has-text("Add"), button:has-text("Comment")').first();
       if (await submitBtn.isVisible()) {
         await submitBtn.click();
-        await page.waitForTimeout(500);
       }
     }
 
@@ -354,13 +336,11 @@ test.describe('Comments - @Mentions', () => {
     await typeInEditor(page, 'Mention test text.');
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Meta+Alt+m');
-    await page.waitForTimeout(300);
 
     const textarea = page.locator('textarea').first();
     if (await textarea.isVisible()) {
       // Type @ to trigger autocomplete
       await textarea.fill('@');
-      await page.waitForTimeout(500);
 
       // Look for autocomplete dropdown
       const autocomplete = page.locator(
@@ -377,7 +357,6 @@ test.describe('Comments - Edit and Delete', () => {
     await typeInEditor(page, 'Editable comment text.');
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Meta+Alt+m');
-    await page.waitForTimeout(300);
 
     const textarea = page.locator('textarea').first();
     if (await textarea.isVisible()) {
@@ -385,7 +364,6 @@ test.describe('Comments - Edit and Delete', () => {
       const submitBtn = page.locator('button:has-text("Add"), button:has-text("Comment")').first();
       if (await submitBtn.isVisible()) {
         await submitBtn.click();
-        await page.waitForTimeout(500);
       }
     }
 
@@ -399,7 +377,6 @@ test.describe('Comments - Edit and Delete', () => {
     await typeInEditor(page, 'Comment to delete.');
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Meta+Alt+m');
-    await page.waitForTimeout(300);
 
     const textarea = page.locator('textarea').first();
     if (await textarea.isVisible()) {
@@ -407,7 +384,6 @@ test.describe('Comments - Edit and Delete', () => {
       const submitBtn = page.locator('button:has-text("Add"), button:has-text("Comment")').first();
       if (await submitBtn.isVisible()) {
         await submitBtn.click();
-        await page.waitForTimeout(500);
       }
     }
 
@@ -415,7 +391,6 @@ test.describe('Comments - Edit and Delete', () => {
     const deleteButton = page.locator('[aria-label*="delete" i], button[title*="delete" i]');
     if (await deleteButton.first().isVisible()) {
       await deleteButton.first().click();
-      await page.waitForTimeout(300);
 
       // Look for confirmation dialog
       const dialog = page.locator('[role="dialog"], .MuiDialog-root');
@@ -430,7 +405,6 @@ test.describe('Comments - Resolution', () => {
     await typeInEditor(page, 'Resolvable comment.');
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Meta+Alt+m');
-    await page.waitForTimeout(300);
 
     const textarea = page.locator('textarea').first();
     if (await textarea.isVisible()) {
@@ -438,7 +412,6 @@ test.describe('Comments - Resolution', () => {
       const submitBtn = page.locator('button:has-text("Add"), button:has-text("Comment")').first();
       if (await submitBtn.isVisible()) {
         await submitBtn.click();
-        await page.waitForTimeout(500);
       }
     }
 

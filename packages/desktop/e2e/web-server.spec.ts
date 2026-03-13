@@ -117,7 +117,6 @@ test.afterEach(async () => {
     // Try to navigate to web server tab
     try {
       await electronPage.click('text=Web Server', { timeout: 2000 });
-      await electronPage.waitForTimeout(500);
 
       // Check if server is running and stop it
       const runningChip = electronPage.locator('text=Running');
@@ -163,7 +162,7 @@ test.afterEach(async () => {
     console.error('[E2E] Failed to clean up test userData directory:', err);
   }
 
-  // Wait longer to ensure port is fully released
+  // Wait for OS to fully release the TCP port after server shutdown
   await new Promise((resolve) => setTimeout(resolve, 2000));
 });
 
@@ -184,9 +183,6 @@ async function openWebServerSettings() {
   await portInput.clear();
   await portInput.fill(testPort.toString());
   console.log('[E2E] Set port to:', testPort);
-
-  // Wait a moment for the port to be set
-  await electronPage.waitForTimeout(200);
 }
 
 test.describe('Web Server', () => {

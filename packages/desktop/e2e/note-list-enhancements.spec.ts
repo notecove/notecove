@@ -147,7 +147,7 @@ async function navigateToFolder(
     })
     .first();
   await folderButton.click();
-  await page.waitForTimeout(500);
+  await expect(page.locator('[data-testid="notes-list"]')).toBeVisible({ timeout: 10000 });
 }
 
 /** Click on a smart folder in the sidebar */
@@ -157,7 +157,7 @@ async function navigateToSmartFolder(
 ): Promise<void> {
   const sfButton = page.getByRole('button', { name: new RegExp(smartFolderName) });
   await sfButton.click();
-  await page.waitForTimeout(500);
+  await expect(page.locator('[data-testid="notes-list"]')).toBeVisible({ timeout: 10000 });
 }
 
 // ── Phase 1: Folder Rename → Chip Update ─────────────────────────────
@@ -186,7 +186,6 @@ test.describe('Folder rename updates chips', () => {
 
     // Navigate to "All Notes/Tasks" to see folder path chips
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(1500);
 
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
@@ -198,7 +197,7 @@ test.describe('Folder rename updates chips', () => {
 
     // Rename the folder via IPC
     await renameFolder(page, sdId, folderId, 'Renamed Folder Name');
-    await page.waitForTimeout(2000); // Wait for event propagation
+    // Event propagation — next assertion retries with timeout
 
     // Verify the chips now show the new folder name
     await expect(notesList.getByText('Renamed Folder Name').first()).toBeVisible({
@@ -250,7 +249,6 @@ test.describe('Intermixed notes and tasks', () => {
 
     // Navigate to the folder
     await navigateToFolder(page, 'Mixed Items Folder');
-    await page.waitForTimeout(1000);
 
     // Get the notes list
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -306,14 +304,11 @@ test.describe('Smart folder rendering', () => {
       { taskId: task.id, folderId }
     );
 
-    await page.waitForTimeout(500);
-
     // Create a smart folder that matches everything
     await createSmartFolder(page, sdId, 'All Items SF');
 
     // Navigate to the smart folder
     await navigateToSmartFolder(page, 'All Items SF');
-    await page.waitForTimeout(1000);
 
     // Verify folder path chips are shown
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -330,14 +325,12 @@ test.describe('Smart folder rendering', () => {
     // Create a folder with a note
     const folderId = await createFolder(page, sdId, 'SF Original Name');
     await createNote(page, sdId, folderId, 'Note in SF Folder');
-    await page.waitForTimeout(500);
 
     // Create smart folder
     await createSmartFolder(page, sdId, 'Rename Test SF');
 
     // Navigate to the smart folder
     await navigateToSmartFolder(page, 'Rename Test SF');
-    await page.waitForTimeout(1000);
 
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
@@ -345,7 +338,6 @@ test.describe('Smart folder rendering', () => {
 
     // Rename the folder
     await renameFolder(page, sdId, folderId, 'SF Renamed Name');
-    await page.waitForTimeout(2000);
 
     // Verify the chip updates
     await expect(notesList.getByText('SF Renamed Name')).toBeVisible({ timeout: 10000 });
@@ -371,12 +363,10 @@ test.describe('Smart folder controls', () => {
       },
       { taskId: task.id, folderId }
     );
-    await page.waitForTimeout(500);
 
     // Create and navigate to smart folder
     await createSmartFolder(page, sdId, 'Controls SF');
     await navigateToSmartFolder(page, 'Controls SF');
-    await page.waitForTimeout(1000);
 
     // Verify toggle buttons exist
     const allButton = page.locator('button', { hasText: 'All' });
@@ -403,30 +393,25 @@ test.describe('Smart folder controls', () => {
       },
       { taskId: task.id, folderId }
     );
-    await page.waitForTimeout(500);
 
     // Create and navigate to smart folder
     await createSmartFolder(page, sdId, 'Filter SF');
     await navigateToSmartFolder(page, 'Filter SF');
-    await page.waitForTimeout(1000);
 
     const notesList = page.locator('[data-testid="notes-list"]');
 
     // Click "Notes" button — should show only notes
     await page.locator('button', { hasText: /^Notes/ }).click();
-    await page.waitForTimeout(500);
     await expect(notesList.getByText('Filter Test Note')).toBeVisible({ timeout: 5000 });
     await expect(notesList.getByText('Filter Test Task')).not.toBeVisible();
 
     // Click "Tasks" button — should show only tasks
     await page.locator('button', { hasText: /^Tasks/ }).click();
-    await page.waitForTimeout(500);
     await expect(notesList.getByText('Filter Test Task')).toBeVisible({ timeout: 5000 });
     await expect(notesList.getByText('Filter Test Note')).not.toBeVisible();
 
     // Click "All" button — should show both
     await page.locator('button', { hasText: 'All' }).click();
-    await page.waitForTimeout(500);
     await expect(notesList.getByText('Filter Test Note')).toBeVisible({ timeout: 5000 });
     await expect(notesList.getByText('Filter Test Task')).toBeVisible({ timeout: 5000 });
   });
@@ -437,7 +422,6 @@ test.describe('Smart folder controls', () => {
 
     await createSmartFolder(page, sdId, 'Sort SF');
     await navigateToSmartFolder(page, 'Sort SF');
-    await page.waitForTimeout(1000);
 
     // Verify sort dropdown is present
     const sortSelect = page.locator('[data-testid="sort-select"]');
@@ -450,7 +434,6 @@ test.describe('Smart folder controls', () => {
 
     await createSmartFolder(page, sdId, 'Search SF');
     await navigateToSmartFolder(page, 'Search SF');
-    await page.waitForTimeout(1000);
 
     // Verify search box is present
     const searchInput = page.locator('input[placeholder*="Search"]');
@@ -463,11 +446,9 @@ test.describe('Smart folder controls', () => {
 
     await createSmartFolder(page, sdId, 'Shortcut SF');
     await navigateToSmartFolder(page, 'Shortcut SF');
-    await page.waitForTimeout(1000);
 
     // Press Cmd+Shift+F
     await page.keyboard.press('Meta+Shift+f');
-    await page.waitForTimeout(500);
 
     // Verify search input is focused
     const searchInput = page.locator('input[placeholder*="Search"]');
@@ -480,7 +461,6 @@ test.describe('Smart folder controls', () => {
 
     await createSmartFolder(page, sdId, 'Date SF');
     await navigateToSmartFolder(page, 'Date SF');
-    await page.waitForTimeout(1000);
 
     // Verify date filter is present
     const dateFilter = page.locator('[data-testid="date-filter-select"]');

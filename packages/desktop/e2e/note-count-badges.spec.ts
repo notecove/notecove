@@ -9,6 +9,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId, getAllNotesTestId, getRecentlyDeletedTestId } from './utils/sd-helpers';
+import { waitForAppReady, waitForNoteCreated, waitForContextMenu } from './utils/e2e-wait-helpers';
 
 /**
  * Get the first window. Uses firstWindow() which handles windows
@@ -23,7 +24,7 @@ async function getFirstWindow(app: ElectronApplication): Promise<Page> {
 async function createTestNote(window: Page, content: string) {
   const createButton = window.locator('button[title="Create note"]');
   await createButton.click();
-  await window.waitForTimeout(1000);
+  await waitForNoteCreated(window);
 
   // Wait for editor to load
   const editor = window.locator('.ProseMirror');
@@ -32,7 +33,7 @@ async function createTestNote(window: Page, content: string) {
   // Type content
   await editor.click();
   await window.keyboard.type(content);
-  await window.waitForTimeout(1000);
+  await window.waitForTimeout(2500); // Wait for debounce auto-save period
 
   // Wait for note to appear in list
   const notesList = window.locator('[data-testid="notes-list"]');
@@ -82,8 +83,7 @@ test.describe('Note count badges in folder tree', () => {
     await window.waitForLoadState('domcontentloaded');
 
     // Wait for app to be ready
-    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-    await window.waitForTimeout(1000);
+    await waitForAppReady(window);
 
     // Get the SD ID for use in tests
     sdId = await getFirstSdId(window);
@@ -192,7 +192,7 @@ test.describe('Note count badges in folder tree', () => {
     const notesList = window.locator('[data-testid="notes-list"]');
     const noteItems = notesList.locator('li');
     await noteItems.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Delete').click();
     await window.waitForTimeout(300);
@@ -273,7 +273,7 @@ test.describe('Note count badges in folder tree', () => {
     const notesList = window.locator('[data-testid="notes-list"]');
     const noteItems = notesList.locator('li');
     await noteItems.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Move to...').click();
     await window.waitForTimeout(500);
@@ -304,7 +304,7 @@ test.describe('Note count badges in folder tree', () => {
     const notesList = window.locator('[data-testid="notes-list"]');
     const noteItems = notesList.locator('li');
     await noteItems.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Delete').click();
     await window.waitForTimeout(300);
@@ -323,7 +323,7 @@ test.describe('Note count badges in folder tree', () => {
     // Restore the note
     const deletedNoteItems = notesList.locator('li');
     await deletedNoteItems.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     const restoreMenu = window.locator('[role="menu"]');
     await restoreMenu.locator('text=Restore').click();
     await window.waitForTimeout(1000);

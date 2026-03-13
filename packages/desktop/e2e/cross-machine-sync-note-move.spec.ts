@@ -18,7 +18,8 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger, validateAllSequences } from './utils/sync-simulator';
-import { getFirstWindow } from './cross-machine-sync-helpers';
+import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForEditorReady, waitForContextMenu } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - note move', () => {
   let instance1: ElectronApplication;
@@ -126,15 +127,14 @@ test.describe('cross-machine sync - note move', () => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     console.log('[NoteMoveSync] Instance 1 ready');
 
     // Click "All Notes" first to set active SD context (required for folder creation)
     const allNotesFolder1 = window1.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesFolder1.click();
-    await window1.waitForTimeout(500);
+    await expect(window1.locator('[data-testid="notes-list"]')).toBeVisible({ timeout: 5000 });
 
     // === Step 1: Create a folder in Instance 1 ===
     console.log('[NoteMoveSync] Creating folder in Instance 1...');
@@ -166,18 +166,17 @@ test.describe('cross-machine sync - note move', () => {
     // Click on "All Notes" to see the note - use aria-label since SD ID is dynamic
     const allNotesNode = window1.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesNode.click();
-    await window1.waitForTimeout(500);
+    await expect(window1.locator('[data-testid="notes-list"]')).toBeVisible({ timeout: 5000 });
 
     // Get the first note in the list and right-click to open context menu
     const notesList = window1.locator('[data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await window1.waitForTimeout(300);
+    await waitForContextMenu(window1);
 
     // Click "Move to..." in context menu
     const moveToMenuItem = window1.locator('text=Move to...');
     await moveToMenuItem.click();
-    await window1.waitForTimeout(500);
 
     // Select the test folder in the move dialog
     const moveDialog = window1.locator('div[role="dialog"]').filter({ hasText: 'Move Note' });
@@ -186,12 +185,12 @@ test.describe('cross-machine sync - note move', () => {
     // Find and click the radio button for our test folder
     const folderRadio = moveDialog.locator(`text=${testFolderName}`);
     await folderRadio.click();
-    await window1.waitForTimeout(300);
 
     // Click Move button
     const moveButton = moveDialog.locator('button').filter({ hasText: 'Move' });
     await moveButton.click();
-    await window1.waitForTimeout(1000);
+    // Wait for dialog to close after move
+    await expect(moveDialog).toBeHidden({ timeout: 5000 });
 
     console.log('[NoteMoveSync] Note moved to folder');
 
@@ -206,10 +205,8 @@ test.describe('cross-machine sync - note move', () => {
     await instance1.close();
 
     // Wait for folder CRDT log to sync to SD2
-    // The sync simulator uses "largest file wins" for append-only logs,
-    // so we just need to wait for the sync to complete
     console.log('[NoteMoveSync] Waiting for folder CRDT to sync to SD2...');
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await waitForFileSyncBarrier(simulator);
 
     // === Step 4: Launch Instance 2 and verify folder/note sync ===
     console.log('[NoteMoveSync] Launching Instance 2 on SD2...');
@@ -233,8 +230,7 @@ test.describe('cross-machine sync - note move', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     console.log('[NoteMoveSync] Instance 2 ready');
 
@@ -253,7 +249,6 @@ test.describe('cross-machine sync - note move', () => {
 
     // === Step 7: Click folder and verify note is inside ===
     await folderNode2.click();
-    await window2.waitForTimeout(1000);
 
     // The notes list should show the note
     const notesList2 = window2.locator('[data-testid="notes-list"]');

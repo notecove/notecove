@@ -27,6 +27,7 @@ import {
   waitForSmartFolderInSidebar,
   waitForSmartFolderGoneFromSidebar,
 } from './utils/ui-verification-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 // ==================== Cross-Instance Per-Field Sync ====================
 
@@ -77,10 +78,8 @@ test.describe.serial('smart folder cross-instance sync', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
   });
 
   test.afterEach(async () => {
@@ -286,7 +285,7 @@ test.describe.serial('smart folder cross-instance sync', () => {
     await editor1.click();
     await editor1.pressSequentially('#xprofiletag ', { delay: 50 });
 
-    // Wait for tag to be indexed (watcher callback syncs note_tags)
+    // Wait for debounce auto-save period and tag indexing (watcher callback syncs note_tags)
     await window1.waitForTimeout(2000);
 
     // Get the tag ID from profile A's DB
@@ -412,8 +411,7 @@ test.describe.serial('smart folder restart persistence', () => {
     app.on('console', (msg) => console.log('[App]:', msg.text()));
     win = await app.firstWindow({ timeout: 120000 });
     win.on('console', (msg) => console.log('[R]:', msg.text()));
-    await win.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await win.waitForTimeout(2000);
+    await waitForEditorReady(win, { timeout: 30000 });
   });
 
   test.afterEach(async () => {
@@ -439,7 +437,6 @@ test.describe.serial('smart folder restart persistence', () => {
       { tags: [] },
       { field: 'modified', direction: 'desc' }
     );
-    await win.waitForTimeout(2000);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -461,10 +458,8 @@ test.describe.serial('smart folder restart persistence', () => {
       { tags: ['important'] },
       { field: 'modified', direction: 'desc' }
     );
-    await win.waitForTimeout(1000);
 
     await updateSmartFolder(win, sf.id, sdId, { filter: { tags: ['urgent'] } });
-    await win.waitForTimeout(2000);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -488,10 +483,8 @@ test.describe.serial('smart folder restart persistence', () => {
       { tags: [] },
       { field: 'modified', direction: 'desc' }
     );
-    await win.waitForTimeout(1000);
 
     await deleteSmartFolder(win, sf.id, sdId);
-    await win.waitForTimeout(2000);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -554,10 +547,8 @@ test.describe.serial('smart folder UI live updates', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
   });
 
   test.afterEach(async () => {

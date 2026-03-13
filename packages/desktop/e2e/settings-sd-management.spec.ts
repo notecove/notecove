@@ -40,7 +40,6 @@ test.describe('Settings - Storage Directory Management', () => {
 
     // Wait for app to be ready
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-    await window.waitForTimeout(1000);
   });
 
   test.afterEach(async () => {
@@ -95,7 +94,6 @@ test.describe('Settings - Storage Directory Management', () => {
     // Wait for Settings dialog
     const settingsDialog = window.locator('[role="dialog"]', { hasText: 'Settings' });
     await expect(settingsDialog).toBeVisible();
-    await window.waitForTimeout(500);
 
     // Find delete button in the Settings dialog
     const deleteButton = settingsDialog.locator('button[aria-label="delete"]');
@@ -140,7 +138,6 @@ test.describe('Settings - Storage Directory Management', () => {
 
     // Click Add Space
     await window.locator('button', { hasText: 'Add Space' }).click();
-    await window.waitForTimeout(500);
 
     // Wait for Add SD dialog
     const addDialog = window.locator('[role="dialog"]', { hasText: 'Add Storage Space' });
@@ -152,7 +149,6 @@ test.describe('Settings - Storage Directory Management', () => {
 
     // Click Add button (in the add dialog)
     await addDialog.locator('button', { hasText: 'Add' }).click();
-    await window.waitForTimeout(1000);
 
     // Verify SD appears in the Settings dialog
     const settingsDialog = window.locator('[role="dialog"]', { hasText: 'Settings' });
@@ -182,7 +178,6 @@ test.describe('Settings - Storage Directory Management', () => {
     // Wait for Settings dialog
     const settingsDialog = window.locator('[role="dialog"]', { hasText: 'Settings' });
     await expect(settingsDialog).toBeVisible();
-    await window.waitForTimeout(1000);
 
     // Verify we have 2 SDs in the list
     // Look for list within the tab panel (MUI uses role="tabpanel")
@@ -200,7 +195,6 @@ test.describe('Settings - Storage Directory Management', () => {
 
     // Click Remove button
     await window.locator('button', { hasText: 'Remove' }).click();
-    await window.waitForTimeout(500);
 
     // SD should be removed from list
     await expect(settingsDialog.locator('text=Test SD')).not.toBeVisible();

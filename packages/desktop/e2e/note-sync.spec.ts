@@ -24,6 +24,7 @@ import {
 } from './cross-machine-sync-helpers';
 import { restartApp } from './utils/multi-instance-helpers';
 import { waitForNoteInList, waitForNoteGoneFromList } from './utils/ui-verification-helpers';
+import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -73,7 +74,7 @@ test.afterEach(async () => {
 test.describe('Note Multi-Window Sync', () => {
   test('should sync note edits across two windows', async () => {
     // Wait for app to load
-    await page.waitForSelector('text=Folders', { timeout: 10000 });
+    await waitForAppReady(page);
 
     // Wait for the default note to appear (we don't create new notes, we use the existing one)
     const editor = page.locator('[contenteditable="true"]').first();
@@ -85,24 +86,24 @@ test.describe('Note Multi-Window Sync', () => {
     await editor.fill(testContent);
 
     // Wait a bit for the note to be saved to database
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify the content appears in window 1
     await expect(editor).toContainText(testContent);
 
     // Open a second window using the testing IPC method
+    // Set up the waitForEvent promise BEFORE triggering the action
+    const windowPromise = electronApp.waitForEvent('window', { timeout: 10000 });
     await page.evaluate(() => window.electronAPI.testing.createWindow());
-
-    // Wait for second window to be created
-    await page.waitForTimeout(1000);
+    await windowPromise;
 
     const windows = await electronApp.windows();
     expect(windows.length).toBe(2);
 
     const secondWindow = windows[1];
 
-    // Wait for folder panel in second window
-    await secondWindow.waitForSelector('text=Folders', { timeout: 10000 });
+    // Wait for second window to be ready
+    await waitForAppReady(secondWindow);
 
     // Wait for the editor in the second window
     const secondEditor = secondWindow.locator('[contenteditable="true"]').first();
@@ -118,7 +119,7 @@ test.describe('Note Multi-Window Sync', () => {
 test.describe('Note Multi-Instance Sync', () => {
   test('should record note activity when editing', async () => {
     // Wait for app to load
-    await page.waitForSelector('text=Folders', { timeout: 10000 });
+    await waitForAppReady(page);
 
     // Wait for the default note to appear (we don't create new notes, we use the existing one)
     const editor = page.locator('[contenteditable="true"]').first();
@@ -130,7 +131,7 @@ test.describe('Note Multi-Instance Sync', () => {
     await editor.fill(testContent);
 
     // Wait for activity log to be written (activity logger debounces)
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify the content was saved
     await expect(editor).toContainText(testContent);
@@ -174,7 +175,7 @@ test.describe('Note Multi-Instance Sync', () => {
     });
 
     // Wait for instance 1 to be ready
-    await page1.waitForSelector('text=Folders', { timeout: 10000 });
+    await waitForAppReady(page1);
     const editor1 = page1.locator('[contenteditable="true"]').first();
     await editor1.waitFor({ state: 'visible', timeout: 10000 });
 
@@ -200,13 +201,13 @@ test.describe('Note Multi-Instance Sync', () => {
     });
 
     // Wait for instance 2 to be ready
-    await page2.waitForSelector('text=Folders', { timeout: 10000 });
+    await waitForAppReady(page2);
     const editor2 = page2.locator('[contenteditable="true"]').first();
     await editor2.waitFor({ state: 'visible', timeout: 10000 });
 
     // Give both instances extra time to fully initialize file watchers and activity sync
-    await page1.waitForTimeout(2000);
-    await page2.waitForTimeout(2000);
+    await page1.waitForTimeout(3000); // File watcher initialization delay
+    await page2.waitForTimeout(3000); // File watcher initialization delay
 
     try {
       // First edit in instance 1
@@ -311,10 +312,10 @@ test.describe.serial('note cross-instance field sync', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
+    await window1.waitForTimeout(3000); // File watcher initialization delay
+    await window2.waitForTimeout(3000); // File watcher initialization delay
   });
 
   test.afterEach(async () => {
@@ -351,8 +352,8 @@ test.describe.serial('note cross-instance field sync', () => {
     await moveNote(window1, note.id, folder.id);
 
     // Verify on B - note should still exist (folder membership verified via IPC)
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
+    await window1.waitForTimeout(5000); // Cross-instance sync propagation
+    await window2.waitForTimeout(5000); // Cross-instance sync propagation
     const notes = await listNotes(window2, sdId);
     expect(notes.find((n) => n.id === note.id)).toBeTruthy();
 
@@ -372,8 +373,8 @@ test.describe.serial('note cross-instance field sync', () => {
     await togglePinNote(window1, note.id);
 
     // Wait for sync — verify on B via IPC or UI
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
+    await window1.waitForTimeout(5000); // Cross-instance sync propagation
+    await window2.waitForTimeout(5000); // Cross-instance sync propagation
 
     // Note should still exist on B after pin
     const notes = await listNotes(window2, sdId);
@@ -421,7 +422,7 @@ test.describe.serial('note cross-instance field sync', () => {
 
     // Delete on A
     await deleteNote(window1, note.id);
-    await window1.waitForTimeout(5000);
+    await window1.waitForTimeout(5000); // Cross-instance sync propagation
 
     // Restore on A
     await restoreNote(window1, note.id);
@@ -448,7 +449,7 @@ test.describe.serial('note cross-instance field sync', () => {
 
     // Soft delete first, then permanent delete
     await deleteNote(window1, note.id);
-    await window1.waitForTimeout(3000);
+    await window1.waitForTimeout(3000); // Cross-instance sync propagation
     await permanentDeleteNote(window1, note.id);
 
     // Verify completely gone from B
@@ -491,8 +492,7 @@ test.describe.serial('note restart persistence', () => {
     app.on('console', (msg) => console.log('[App]:', msg.text()));
     win = await app.firstWindow({ timeout: 120000 });
     win.on('console', (msg) => console.log('[R]:', msg.text()));
-    await win.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await win.waitForTimeout(2000);
+    await waitForEditorReady(win, { timeout: 30000 });
   });
 
   test.afterEach(async () => {
@@ -511,7 +511,7 @@ test.describe.serial('note restart persistence', () => {
   test('create note with content → restart → note in list with title', async () => {
     const sdId = await getFirstSdId(win);
     const note = await createNote(win, sdId, null, 'Persist Note Content');
-    await win.waitForTimeout(2000);
+    await win.waitForTimeout(2000); // Filesystem persistence delay
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -527,7 +527,7 @@ test.describe.serial('note restart persistence', () => {
     const sdId = await getFirstSdId(win);
     const folder = await createFolder(win, sdId, 'Note Folder');
     const note = await createNote(win, sdId, folder.id, 'Folder Note');
-    await win.waitForTimeout(2000);
+    await win.waitForTimeout(2000); // Filesystem persistence delay
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -542,9 +542,9 @@ test.describe.serial('note restart persistence', () => {
   test('delete note → restart → note not in list', async () => {
     const sdId = await getFirstSdId(win);
     const note = await createNote(win, sdId, null, 'Delete Me Note');
-    await win.waitForTimeout(1000);
+    await win.waitForTimeout(1000); // Filesystem persistence delay
     await deleteNote(win, note.id);
-    await win.waitForTimeout(2000);
+    await win.waitForTimeout(2000); // Filesystem persistence delay
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -607,10 +607,10 @@ test.describe.serial('note UI live updates', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
+    await window1.waitForTimeout(3000); // File watcher initialization delay
+    await window2.waitForTimeout(3000); // File watcher initialization delay
   });
 
   test.afterEach(async () => {

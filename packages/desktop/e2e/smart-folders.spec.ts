@@ -171,7 +171,7 @@ test.describe('Smart Folders', () => {
     );
 
     // Wait for the note to be indexed
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1000); // Wait for note/tag to be indexed in database
 
     // Create a smart folder that filters by text search
     const sfId = await createSmartFolderAndWait(page, sdId, 'Search Test', {
@@ -224,7 +224,7 @@ test.describe('Smart Folders', () => {
       { sdId }
     );
 
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1000); // Wait for note/tag to be indexed in database
 
     // Create smart folder with notes-only text search
     const sfId = await createSmartFolderAndWait(page, sdId, 'Notes Only Search', {
@@ -273,7 +273,7 @@ test.describe('Smart Folders', () => {
     );
 
     // Click the note in the sidebar to select it
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(500); // Wait for editor to load and settle
 
     // Type a hashtag in the editor to create a tag
     // First, navigate to the created note by clicking on "Untitled" in the list
@@ -281,7 +281,7 @@ test.describe('Smart Folders', () => {
     await untitledButton.click();
 
     // Wait for editor to load
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(500); // Wait for editor to load and settle
 
     // Type in the editor to add a hashtag
     const editor = page.locator('.ProseMirror');
@@ -289,7 +289,7 @@ test.describe('Smart Folders', () => {
     await editor.pressSequentially('#e2etesttag ', { delay: 50 });
 
     // Wait for the tag to be synced to the database
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2000); // Wait for tag to be synced to database
 
     // Get the tag ID from the database
     const tagId = await page.evaluate(async () => {

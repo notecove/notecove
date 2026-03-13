@@ -18,6 +18,7 @@ import { resolve, join } from 'path';
 import { mkdtemp, rm, readdir, readFile, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { getFirstSdId, createNote } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('media attachment - co-located system', () => {
   test.setTimeout(300000); // 5 minutes for media tests with Electron
@@ -63,8 +64,7 @@ test.describe.serial('media attachment - co-located system', () => {
     });
 
     // Wait for instance to be ready
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 30000 });
 
     console.log('[Media Test] Instance ready');
   }, 180000);
@@ -220,8 +220,8 @@ test.describe.serial('media attachment - co-located system', () => {
 
     console.log('[Media Test] Media added:', addMediaResult);
 
-    // Wait for files to be written
-    await window1.waitForTimeout(2000);
+    // Wait for files to be written to disk
+    await window1.waitForTimeout(2000); // OS filesystem flush delay
 
     // Verify co-located attachment directory structure
     // Attachments should be in: {SD}/notes/{a}/{b}/{noteId}/attachments/{attachmentId}.png
@@ -319,8 +319,8 @@ test.describe.serial('media attachment - co-located system', () => {
       console.log('[Media Test] Added image with attachmentId:', attachmentId);
     }
 
-    // Wait for files to be written
-    await window1.waitForTimeout(2000);
+    // Wait for files to be written to disk
+    await window1.waitForTimeout(2000); // OS filesystem flush delay
 
     // Verify all attachment IDs are unique 26-char base32 strings
     expect(new Set(attachmentIds).size).toBe(3);
@@ -432,8 +432,8 @@ test.describe.serial('media attachment - co-located system', () => {
       { sdId, noteId: note.id, imageData: Array.from(testImage), filename: 'activity-test.png' }
     );
 
-    // Wait for activity log to be written
-    await window1.waitForTimeout(3000);
+    // Wait for activity log to be written to disk
+    await window1.waitForTimeout(3000); // Activity log debounce + filesystem flush
 
     // Check for activity log directory and files
     const activityDir = join(sharedStorageDir, 'activity');
@@ -526,11 +526,8 @@ test.describe.serial('media attachment - cross-instance sync', () => {
     window1 = await getFirstWindow(instance1, 120000);
     window2 = await getFirstWindow(instance2, 120000);
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
 
     console.log('[Media Sync Test] Both instances ready');
   }, 240000);

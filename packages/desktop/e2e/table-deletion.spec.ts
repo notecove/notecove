@@ -40,7 +40,6 @@ test.beforeEach(async () => {
   });
 
   await page.waitForSelector('text=Folders', { timeout: 10000 });
-  await page.waitForTimeout(1000);
 }, 60000);
 
 test.afterEach(async () => {
@@ -58,11 +57,9 @@ test.afterEach(async () => {
 async function createNewNote(page: Page): Promise<void> {
   // Use Cmd+N to create a new note
   await page.keyboard.press('Meta+n');
-  await page.waitForTimeout(1000);
 
   const editor = page.locator('.ProseMirror');
   await editor.waitFor({ timeout: 10000 });
-  await page.waitForTimeout(500);
 }
 
 /**
@@ -71,10 +68,9 @@ async function createNewNote(page: Page): Promise<void> {
 async function insertTableViaSlashCommand(page: Page): Promise<boolean> {
   const editor = page.locator('.ProseMirror');
   await editor.click();
-  await page.waitForTimeout(300);
 
   await page.keyboard.type('/table');
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(500); // Wait for slash menu to appear
 
   // Select the Table option from the slash menu
   const tableOption = page.locator('[data-testid="slash-menu-item"]').filter({ hasText: 'Table' });
@@ -84,7 +80,6 @@ async function insertTableViaSlashCommand(page: Page): Promise<boolean> {
     // Try pressing Enter to select first match
     await page.keyboard.press('Enter');
   }
-  await page.waitForTimeout(1000);
 
   // Verify table was inserted
   const table = editor.locator('table').last();
@@ -106,13 +101,11 @@ test.describe('Table Deletion', () => {
     // Click inside a cell to activate the table toolbar
     const firstCell = editor.locator('table td, table th').first();
     await firstCell.click();
-    await page.waitForTimeout(500);
 
     // Click the delete table button
     const deleteTableBtn = page.locator('[data-testid="table-delete"]');
     await expect(deleteTableBtn).toBeVisible({ timeout: 3000 });
     await deleteTableBtn.click();
-    await page.waitForTimeout(500);
 
     // Table should be gone
     const table = editor.locator('table');
@@ -133,7 +126,6 @@ test.describe('Table Deletion', () => {
     // Click first cell
     const firstCell = editor.locator('table td, table th').first();
     await firstCell.click();
-    await page.waitForTimeout(500);
 
     // Count initial rows
     const initialRows = await editor.locator('table tr').count();
@@ -146,7 +138,6 @@ test.describe('Table Deletion', () => {
     // Delete rows down to 1
     for (let i = initialRows; i > 1; i--) {
       await deleteRowBtn.click();
-      await page.waitForTimeout(300);
     }
 
     // Should have exactly 1 row left
@@ -158,7 +149,6 @@ test.describe('Table Deletion', () => {
 
     // Click delete row on the last row — should delete the entire table
     await deleteRowBtn.click();
-    await page.waitForTimeout(500);
 
     const table = editor.locator('table');
     await expect(table).not.toBeVisible();
@@ -172,7 +162,6 @@ test.describe('Table Deletion', () => {
     await editor.click();
     await page.keyboard.type('BEFORE_TABLE');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(200);
 
     // Insert a table
     const inserted = await insertTableViaSlashCommand(page);
@@ -186,17 +175,14 @@ test.describe('Table Deletion', () => {
     await page.keyboard.press('Meta+End');
     await page.keyboard.press('Enter');
     await page.keyboard.type('AFTER_TABLE');
-    await page.waitForTimeout(200);
 
     // Now click inside the table and delete it
     const firstCell = editor.locator('table td, table th').first();
     await firstCell.click();
-    await page.waitForTimeout(500);
 
     const deleteTableBtn = page.locator('[data-testid="table-delete"]');
     await expect(deleteTableBtn).toBeVisible({ timeout: 3000 });
     await deleteTableBtn.click();
-    await page.waitForTimeout(500);
 
     // Table should be gone
     await expect(editor.locator('table')).not.toBeVisible();

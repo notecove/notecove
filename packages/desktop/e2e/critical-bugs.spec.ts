@@ -115,7 +115,6 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     });
 
     await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(1000);
 
     // Launch instance 2 connected to SD2
     console.log('[Bug 1] Launching instance 2 on SD2...');
@@ -137,7 +136,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
 
     await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
 
-    // Wait for initial bidirectional sync to settle
+    // Wait for initial bidirectional sync to settle via FileSyncSimulator
     await window2.waitForTimeout(8000);
 
     console.log('[Bug 1] Both instances ready');
@@ -146,7 +145,9 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     // We'll make multiple edits to create multiple CRDT files (slower to load)
     const createButton = window1.getByTitle('Create note');
     await createButton.click();
-    await window1.waitForTimeout(500);
+    await expect(window1.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
+      timeout: 10000,
+    });
 
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
@@ -154,14 +155,14 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     // Add initial content with a clear title
     const noteTitle = `Important Note Title ${Date.now()}`;
     await editor1.fill(`${noteTitle}\nThis is the first line of content.`);
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(1000); // Wait for debounce auto-save period
 
     // Make several edits to create multiple CRDT update files
     for (let i = 1; i <= 5; i++) {
       await editor1.click();
       await window1.keyboard.press('End'); // Go to end
       await window1.keyboard.type(`\nEdit ${i}: Adding more content to make loading slower.`);
-      await window1.waitForTimeout(500);
+      await window1.waitForTimeout(500); // Wait for debounce auto-save period
     }
 
     // Wait for sync through FileSyncSimulator
@@ -171,6 +172,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
 
     // Close and relaunch instance 2 to see synced content (workaround for live editor bug)
     await instance2.close();
+    // Wait for OS resource release after app shutdown
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
     instance2 = await electron.launch({
@@ -190,7 +192,6 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     });
 
     await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(2000);
 
     // Verify the note appears in instance 2
     const noteButton2 = window2.locator(`text=${noteTitle}`).first();
@@ -198,11 +199,13 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
 
     // Create another note to click to (for switching away)
     await createButton.click();
-    await window1.waitForTimeout(500);
+    await expect(window1.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
+      timeout: 10000,
+    });
     await editor1.click();
     const secondNoteTitle = `Second Note ${Date.now()}`;
     await editor1.fill(`${secondNoteTitle}\nJust a placeholder note`);
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2000); // Wait for debounce auto-save period
 
     // Wait for the second note to sync
     // Increased from 8s to 15s to reduce flakiness under parallel CI load
@@ -211,6 +214,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
 
     // Close and relaunch instance 2 again
     await instance2.close();
+    // Wait for OS resource release after app shutdown
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
     instance2 = await electron.launch({
@@ -230,7 +234,6 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     });
 
     await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(2000);
 
     // Verify both notes are visible
     const noteButton2AfterReload = window2.locator(`text=${noteTitle}`).first();

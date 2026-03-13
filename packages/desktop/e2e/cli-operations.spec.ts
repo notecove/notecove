@@ -47,8 +47,10 @@ test.beforeEach(async () => {
   // Wait for app to be ready
   await page.waitForSelector('body', { timeout: 10000 });
 
-  // Wait additional time for instance to register itself (CLI server, instance registry, etc.)
-  await page.waitForTimeout(5000);
+  // Wait for app to be fully ready including CLI server registration
+  await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
+  // CLI server needs extra time to bind its socket after the UI loads
+  await page.waitForTimeout(3000); // Allow CLI server socket to become available
 }, 60000);
 
 test.afterEach(async () => {
@@ -193,8 +195,8 @@ test.describe('CLI Note Operations', () => {
   test('should create a note and have it appear immediately in UI', async () => {
     await initCLI();
 
-    // Wait a moment for the app UI to fully load and folder selection to settle
-    await page.waitForTimeout(1000);
+    // Wait for notes list to be ready after CLI init
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
     // Get count of notes before creating (may include Welcome note)
     const initialNotes = await page.locator('[data-testid="note-list-item"]').count();
@@ -249,8 +251,8 @@ test.describe('CLI Note Operations', () => {
   test('should update note content via CLI and reflect in UI', async () => {
     await initCLI();
 
-    // Wait a moment for the app UI to fully load and folder selection to settle
-    await page.waitForTimeout(1000);
+    // Wait for notes list to be ready after CLI init
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
     // Create note
     const createOutput = runCLI('note create --content "# Original Title\n\nOriginal content"');
@@ -271,12 +273,12 @@ test.describe('CLI Note Operations', () => {
     // Update via CLI
     runCLI(`note edit ${noteId} --content "# Updated Title\n\nUpdated content"`);
 
-    // Content should update in editor (give it a moment to sync)
-    await page.waitForTimeout(1000);
-
-    editorContent = await page.locator('.ProseMirror').textContent();
-    expect(editorContent).toContain('Updated Title');
-    expect(editorContent).toContain('Updated content');
+    // Content should update in editor via sync
+    await expect(async () => {
+      editorContent = await page.locator('.ProseMirror').textContent();
+      expect(editorContent).toContain('Updated Title');
+      expect(editorContent).toContain('Updated content');
+    }).toPass({ timeout: 10000 });
 
     // Title in list should also update
     const noteListItem = page.locator(`[data-note-id="${noteId}"]`);
@@ -286,8 +288,8 @@ test.describe('CLI Note Operations', () => {
   test('should delete note via CLI and remove from UI', async () => {
     await initCLI();
 
-    // Wait a moment for the app UI to fully load and folder selection to settle
-    await page.waitForTimeout(1000);
+    // Wait for notes list to be ready after CLI init
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
     // Create note
     const createOutput = runCLI('note create --content "# Note to Delete"');
@@ -312,8 +314,8 @@ test.describe('CLI Note Operations', () => {
   test('should handle markdown format correctly', async () => {
     await initCLI();
 
-    // Wait a moment for the app UI to fully load and folder selection to settle
-    await page.waitForTimeout(1000);
+    // Wait for notes list to be ready after CLI init
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
     const markdown = `# Main Title
 
@@ -351,8 +353,8 @@ const x = 42;
   test('should handle text format correctly', async () => {
     await initCLI();
 
-    // Wait a moment for the app UI to fully load and folder selection to settle
-    await page.waitForTimeout(1000);
+    // Wait for notes list to be ready after CLI init
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
     const text = 'Plain text note\nWith multiple lines\nNo formatting';
     const output = runCLI(`note create --content "${text}" --format text`);
@@ -370,8 +372,8 @@ const x = 42;
   test('should create note from file', async () => {
     await initCLI();
 
-    // Wait a moment for the app UI to fully load and folder selection to settle
-    await page.waitForTimeout(1000);
+    // Wait for notes list to be ready after CLI init
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
     // Create a test file
     const testFile = join(testCwd, 'test-note.md');

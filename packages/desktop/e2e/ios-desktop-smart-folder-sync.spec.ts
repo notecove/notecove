@@ -64,8 +64,7 @@ test.beforeEach(async () => {
     console.log('[Renderer]:', msg.text());
   });
 
-  await window.waitForSelector('.ProseMirror', { timeout: 30000 });
-  await window.waitForTimeout(1000);
+  await window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
 
   console.log('[Test Setup] App ready');
 });
@@ -251,7 +250,7 @@ test.describe('Desktop → iOS Smart Folder Sync - CRDT Inspection', () => {
       icon: 'heart',
       filter: { tags: ['after'] },
     });
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
 
     // Verify CRDT has updated fields
     const doc = await loadExistingSmartFolderDoc(sdPath);
@@ -285,7 +284,7 @@ test.describe('Desktop → iOS Smart Folder Sync - CRDT Inspection', () => {
 
     // Delete on desktop
     await deleteSmartFolderIPC(window, sf.id, sdId);
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
 
     // Verify CRDT shows deleted=true
     const doc = await loadExistingSmartFolderDoc(sdPath);

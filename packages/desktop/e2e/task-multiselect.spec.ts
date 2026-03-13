@@ -45,7 +45,6 @@ test.beforeEach(async () => {
   // Wait for app to be ready
   await page.waitForLoadState('domcontentloaded');
   await page.waitForSelector('text=Folders', { timeout: 15000 });
-  await page.waitForTimeout(1000);
 }, 60000);
 
 test.afterEach(async () => {
@@ -166,18 +165,13 @@ test.describe('Task Multiselect - Cmd+Click + Batch Delete', () => {
 
     // Create 3 tasks
     const task1 = await createTask(project.id, 'Delete Task 1');
-    await page.waitForTimeout(500);
     const task2 = await createTask(project.id, 'Delete Task 2');
-    await page.waitForTimeout(500);
     const task3 = await createTask(project.id, 'Delete Task 3');
-
-    await page.waitForTimeout(1000);
 
     // Show tasks only
     const tasksButton = page.locator('button[value="tasks"]');
     if (await tasksButton.isVisible()) {
       await tasksButton.click();
-      await page.waitForTimeout(500);
     }
 
     const middlePanel = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -197,18 +191,15 @@ test.describe('Task Multiselect - Cmd+Click + Batch Delete', () => {
     const card1 = middlePanel.locator(`[data-testid="task-card-${task1.id}"]`);
     const card2 = middlePanel.locator(`[data-testid="task-card-${task2.id}"]`);
     await card1.click({ modifiers: ['Meta'] });
-    await page.waitForTimeout(300);
 
     // Cmd+Click second task to add to selection
     await card2.click({ modifiers: ['Meta'] });
-    await page.waitForTimeout(500);
 
     // The selection badge should show "2 tasks selected"
     await expect(page.locator('text=2 tasks selected')).toBeVisible({ timeout: 5000 });
 
     // Right-click on one of the selected tasks for context menu
     await card1.click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     // Context menu should show "Delete 2 tasks" (batch text)
     const deleteOption = page.locator('[role="menuitem"]:has-text("Delete 2 tasks")');
@@ -220,7 +211,6 @@ test.describe('Task Multiselect - Cmd+Click + Batch Delete', () => {
 
     // Click "Delete 2 tasks"
     await deleteOption.click();
-    await page.waitForTimeout(500);
 
     // Confirmation dialog should appear
     const dialog = page.locator('text=Delete 2 Tasks?');
@@ -229,7 +219,6 @@ test.describe('Task Multiselect - Cmd+Click + Batch Delete', () => {
     // Confirm deletion
     const confirmButton = page.locator('button:has-text("Delete")').last();
     await confirmButton.click();
-    await page.waitForTimeout(1500);
 
     // The two deleted tasks should no longer be visible
     await expect(middlePanel.locator(`[data-testid="task-card-${task1.id}"]`)).not.toBeVisible({
@@ -260,22 +249,16 @@ test.describe('Task Multiselect - Shift+Click + Batch Move', () => {
 
     // Create a destination folder
     const folderId = await createFolder(sdId, 'Destination Folder');
-    await page.waitForTimeout(500);
 
     // Create 3 tasks
     const task1 = await createTask(project.id, 'Move Task A');
-    await page.waitForTimeout(500);
     const task2 = await createTask(project.id, 'Move Task B');
-    await page.waitForTimeout(500);
     const task3 = await createTask(project.id, 'Move Task C');
-
-    await page.waitForTimeout(1000);
 
     // Show tasks only
     const tasksButton = page.locator('button[value="tasks"]');
     if (await tasksButton.isVisible()) {
       await tasksButton.click();
-      await page.waitForTimeout(500);
     }
 
     const middlePanel = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -298,18 +281,15 @@ test.describe('Task Multiselect - Shift+Click + Batch Move', () => {
 
     // Cmd+Click the first task to set the anchor
     await allCards.first().click({ modifiers: ['Meta'] });
-    await page.waitForTimeout(300);
 
     // Shift+Click the last task to range-select all 3
     await allCards.last().click({ modifiers: ['Shift'] });
-    await page.waitForTimeout(500);
 
     // The selection badge should show "3 tasks selected"
     await expect(page.locator('text=3 tasks selected')).toBeVisible({ timeout: 5000 });
 
     // Right-click on any selected task for batch move
     await allCards.first().click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     // Context menu should show batch move text
     const moveOption = page.locator('[role="menuitem"]:has-text("Move 3 tasks to folder")');
@@ -317,29 +297,24 @@ test.describe('Task Multiselect - Shift+Click + Batch Move', () => {
 
     // Click "Move 3 tasks to folder..."
     await moveOption.click();
-    await page.waitForTimeout(500);
 
     // Move dialog should appear with title "Move 3 Tasks to Folder"
     const moveDialog = page.locator('[role="dialog"]', { hasText: 'Move 3 Tasks to Folder' });
     await expect(moveDialog).toBeVisible({ timeout: 3000 });
-    // Wait for MUI dialog transition to complete
-    await page.waitForTimeout(500);
 
     // Select the destination folder within the move dialog
     const folderLabel = moveDialog.locator('text=Destination Folder').first();
+    await expect(folderLabel).toBeVisible({ timeout: 3000 });
     await folderLabel.click({ force: true });
-    await page.waitForTimeout(300);
 
     // Click Move button
     const moveButton = page.locator('button:has-text("Move")');
     await moveButton.click();
-    await page.waitForTimeout(1500);
 
     // Tasks should no longer appear in "All Notes" folder since they moved to a specific folder
     // Navigate to the destination folder to verify they're there
     const folderNode = page.locator('text=Destination Folder').first();
     await folderNode.click();
-    await page.waitForTimeout(1000);
 
     // All 3 tasks should be visible in the destination folder
     await expect(middlePanel.locator(`[data-testid="task-card-${task1.id}"]`)).toBeVisible({

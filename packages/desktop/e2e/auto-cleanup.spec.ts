@@ -9,21 +9,21 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId } from './utils/sd-helpers';
+import { waitForEditorReady, waitForContextMenu } from './utils/e2e-wait-helpers';
 
 // Helper function to create a test note
 async function createTestNote(window: Page, content: string) {
   const createButton = window.locator('button[title="Create note"]');
   await createButton.click();
-  await window.waitForTimeout(1000);
 
-  // Wait for editor to load
-  const editor = window.locator('.ProseMirror');
-  await editor.waitFor({ state: 'visible', timeout: 5000 });
+  // Wait for editor to be ready
+  await waitForEditorReady(window);
 
   // Type content
+  const editor = window.locator('.ProseMirror');
   await editor.click();
   await window.keyboard.type(content);
-  await window.waitForTimeout(1000);
+  await window.waitForTimeout(1000); // Wait for debounce auto-save period
 
   // Wait for note to appear in list
   const notesList = window.locator('[data-testid="notes-list"]');
@@ -100,16 +100,17 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
 
     // Delete the note (soft delete) - the newly created note is first
     await noteItems.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Delete').click();
-    await window.waitForTimeout(300);
     await window.locator('button:has-text("Delete")').click(); // Confirm delete
-    await window.waitForTimeout(1000);
+
+    // Wait for note to disappear from All Notes list
+    await expect(getNotesList(window)).toHaveCount(1, { timeout: 5000 });
 
     // Navigate to Recently Deleted
     await window.click('text=Recently Deleted');
-    await window.waitForTimeout(1000);
+    await expect(getNotesList(window)).toHaveCount(1, { timeout: 5000 });
 
     // Verify note is in Recently Deleted
     noteItems = getNotesList(window);
@@ -149,7 +150,7 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
 
     window = await electronApp.firstWindow();
     await window.waitForLoadState('domcontentloaded');
-    await window.waitForTimeout(2000); // Give app time to fully initialize
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
 
     // Check what notes are in Recently Deleted (via API, not UI)
     // Note: sdId is refreshed after app restart in the test
@@ -176,10 +177,9 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
     // Delete the note (soft delete) - the newly created note is first
     let noteItems = getNotesList(window);
     await noteItems.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Delete').click();
-    await window.waitForTimeout(300);
     await window.locator('button:has-text("Delete")').click();
 
     // Wait for the note to actually be removed from the list (soft delete moves it to Recently Deleted)
@@ -297,7 +297,6 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
 
     // Navigate to Recently Deleted
     await window.click('text=Recently Deleted');
-    await window.waitForTimeout(1000);
 
     // Verify the recent note is still there
     const remainingItems = getNotesList(window);
@@ -314,12 +313,12 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
     // Delete the note (soft delete) - the newly created note is first
     let noteItems = getNotesList(window);
     await noteItems.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Delete').click();
-    await window.waitForTimeout(300);
     await window.locator('button:has-text("Delete")').click();
-    await window.waitForTimeout(1000);
+    // Wait for note to be moved to Recently Deleted
+    await expect(getNotesList(window)).toHaveCount(1, { timeout: 5000 });
 
     // Set note's timestamp to 31 days ago
     const noteId = await window.evaluate(async (id) => {
@@ -353,7 +352,7 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
 
     window = await electronApp.firstWindow();
     await window.waitForLoadState('domcontentloaded');
-    await window.waitForTimeout(1000);
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
 
     // Check that cleanup was logged to file
     const logContent = await fs.readFile('/var/tmp/auto-cleanup.log', 'utf-8');

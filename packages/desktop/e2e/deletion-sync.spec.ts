@@ -29,6 +29,7 @@ import {
   createTask,
   listTasks,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('deletion sync - vector clocks', () => {
   test.setTimeout(300000); // 5 minutes for cross-instance tests
@@ -97,11 +98,8 @@ test.describe.serial('deletion sync - vector clocks', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
 
     console.log('[Deletion Sync Test] Both instances ready');
   }, 240000);
@@ -176,37 +174,27 @@ test.describe.serial('deletion sync - vector clocks', () => {
     const note = await createNote(window1, sdId, null, 'Note To Delete');
     console.log('[Deletion Sync Test] Note created in instance 1:', note.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(12000);
-    await window2.waitForTimeout(12000);
-
-    // Verify note exists in instance 2
-    const notesBefore = await listNotes(window2, sdId);
-    const noteInInstance2 = notesBefore.find((n) => n.id === note.id);
-    expect(noteInInstance2).toBeTruthy();
-    expect(noteInInstance2?.deleted).toBe(false);
+    // Wait for note to sync to instance 2
+    await expect(async () => {
+      const notesBefore = await listNotes(window2, sdId);
+      const noteInInstance2 = notesBefore.find((n) => n.id === note.id);
+      expect(noteInInstance2).toBeTruthy();
+      expect(noteInInstance2?.deleted).toBe(false);
+    }).toPass({ timeout: 30000 });
 
     // Delete note in instance 1
     await deleteNote(window1, note.id);
     console.log('[Deletion Sync Test] Note deleted in instance 1');
 
-    // Wait for deletion to sync
-    await window1.waitForTimeout(15000);
-    await window2.waitForTimeout(15000);
-
-    // Verify note is marked deleted in instance 2
-    const notesAfter = await listNotes(window2, sdId);
-    const deletedNote = notesAfter.find((n) => n.id === note.id);
-
-    console.log('[Deletion Sync Test] Note in instance 2 after deletion:', deletedNote);
-
-    // Note should either be marked as deleted or not in the list
-    if (deletedNote) {
-      expect(deletedNote.deleted).toBe(true);
-    } else {
-      // Note not in list means it's been filtered out (deleted)
-      console.log('[Deletion Sync Test] Note not in list (filtered as deleted)');
-    }
+    // Wait for deletion to sync to instance 2
+    await expect(async () => {
+      const notesAfter = await listNotes(window2, sdId);
+      const deletedNote = notesAfter.find((n) => n.id === note.id);
+      // Note should either be marked as deleted or not in the list
+      if (deletedNote) {
+        expect(deletedNote.deleted).toBe(true);
+      }
+    }).toPass({ timeout: 30000 });
 
     console.log('[Deletion Sync Test] ✅ Note deletion synced from instance 1 to instance 2');
   });
@@ -216,47 +204,32 @@ test.describe.serial('deletion sync - vector clocks', () => {
 
     // Create project
     const project = await createProject(window1, sdId, 'Deletion Test Project', 'dtp');
-    await window1.waitForTimeout(5000);
 
     // Create task
     const task = await createTask(window1, project.id, 'Task To Delete');
     console.log('[Deletion Sync Test] Task created in instance 1:', task.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(8000);
-    await window2.waitForTimeout(8000);
-
-    // Verify task exists in instance 2
-    const tasksBefore = await listTasks(window2, project.id);
-    const taskInInstance2 = tasksBefore.find((t) => t.id === task.id);
-    expect(taskInInstance2).toBeTruthy();
-    expect(taskInInstance2?.deleted).toBe(false);
+    // Wait for task to sync to instance 2
+    await expect(async () => {
+      const tasksBefore = await listTasks(window2, project.id);
+      const taskInInstance2 = tasksBefore.find((t) => t.id === task.id);
+      expect(taskInInstance2).toBeTruthy();
+      expect(taskInInstance2?.deleted).toBe(false);
+    }).toPass({ timeout: 30000 });
 
     // Delete task in instance 1
     await deleteTask(window1, task.id);
     console.log('[Deletion Sync Test] Task deleted in instance 1');
 
-    // Poll for deletion to sync to instance 2 (up to 30 seconds)
-    let deletedTask: { id: string; deleted: boolean } | undefined;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      await window1.waitForTimeout(5000);
-      await window2.waitForTimeout(5000);
-
+    // Wait for deletion to sync to instance 2
+    await expect(async () => {
       const tasksAfter = await listTasks(window2, project.id);
-      deletedTask = tasksAfter.find((t) => t.id === task.id);
-
-      console.log(`[Deletion Sync Test] Attempt ${attempt + 1}: task in instance 2:`, deletedTask);
-
-      if (!deletedTask || deletedTask.deleted) {
-        break; // Either filtered out or marked deleted
+      const deletedTask = tasksAfter.find((t) => t.id === task.id);
+      // Task should either be marked as deleted or not in the list
+      if (deletedTask) {
+        expect(deletedTask.deleted).toBe(true);
       }
-    }
-
-    if (deletedTask) {
-      expect(deletedTask.deleted).toBe(true);
-    } else {
-      console.log('[Deletion Sync Test] Task not in list (filtered as deleted)');
-    }
+    }).toPass({ timeout: 60000 });
 
     console.log('[Deletion Sync Test] ✅ Task deletion synced from instance 1 to instance 2');
   });
@@ -268,13 +241,8 @@ test.describe.serial('deletion sync - vector clocks', () => {
     const note = await createNote(window1, sdId, null, 'Vector Clock Test Note');
     console.log('[Deletion Sync Test] Note created:', note.id);
 
-    await window1.waitForTimeout(2000);
-
     await deleteNote(window1, note.id);
     console.log('[Deletion Sync Test] Note deleted');
-
-    // Wait for deletion log to be written
-    await window1.waitForTimeout(3000);
 
     // Check for deletion log directory and files
     const deletionDir = join(sharedStorageDir, 'deletion');
@@ -328,35 +296,26 @@ test.describe.serial('deletion sync - vector clocks', () => {
     const folder = await createFolder(window1, sdId, 'Folder To Delete');
     console.log('[Deletion Sync Test] Folder created in instance 1:', folder.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(12000);
-    await window2.waitForTimeout(12000);
-
-    // Verify folder exists in instance 2
-    const foldersBefore = await listFolders(window2, sdId);
-    const folderInInstance2 = foldersBefore.find((f) => f.id === folder.id);
-    expect(folderInInstance2).toBeTruthy();
-    expect(folderInInstance2?.deleted).toBe(false);
+    // Wait for folder to sync to instance 2
+    await expect(async () => {
+      const foldersBefore = await listFolders(window2, sdId);
+      const folderInInstance2 = foldersBefore.find((f) => f.id === folder.id);
+      expect(folderInInstance2).toBeTruthy();
+      expect(folderInInstance2?.deleted).toBe(false);
+    }).toPass({ timeout: 30000 });
 
     // Delete folder in instance 1
     await deleteFolder(window1, sdId, folder.id);
     console.log('[Deletion Sync Test] Folder deleted in instance 1');
 
-    // Wait for deletion to sync
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
-
-    // Verify folder is marked deleted in instance 2
-    const foldersAfter = await listFolders(window2, sdId);
-    const deletedFolder = foldersAfter.find((f) => f.id === folder.id);
-
-    console.log('[Deletion Sync Test] Folder in instance 2 after deletion:', deletedFolder);
-
-    if (deletedFolder) {
-      expect(deletedFolder.deleted).toBe(true);
-    } else {
-      console.log('[Deletion Sync Test] Folder not in list (filtered as deleted)');
-    }
+    // Wait for deletion to sync to instance 2
+    await expect(async () => {
+      const foldersAfter = await listFolders(window2, sdId);
+      const deletedFolder = foldersAfter.find((f) => f.id === folder.id);
+      if (deletedFolder) {
+        expect(deletedFolder.deleted).toBe(true);
+      }
+    }).toPass({ timeout: 30000 });
 
     console.log('[Deletion Sync Test] ✅ Folder deletion synced from instance 1 to instance 2');
   });
@@ -370,14 +329,12 @@ test.describe.serial('deletion sync - vector clocks', () => {
 
     console.log('[Deletion Sync Test] Created two notes:', note1.id, note2.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(12000);
-    await window2.waitForTimeout(12000);
-
-    // Verify both notes exist in instance 2
-    const notesBefore = await listNotes(window2, sdId);
-    expect(notesBefore.find((n) => n.id === note1.id)).toBeTruthy();
-    expect(notesBefore.find((n) => n.id === note2.id)).toBeTruthy();
+    // Wait for both notes to sync to instance 2
+    await expect(async () => {
+      const notesBefore = await listNotes(window2, sdId);
+      expect(notesBefore.find((n) => n.id === note1.id)).toBeTruthy();
+      expect(notesBefore.find((n) => n.id === note2.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     // Delete note1 from instance 1, note2 from instance 2 (concurrent)
     const delete1Promise = deleteNote(window1, note1.id);
@@ -387,28 +344,22 @@ test.describe.serial('deletion sync - vector clocks', () => {
 
     console.log('[Deletion Sync Test] Concurrent deletions performed');
 
-    // Wait for sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
     // Both instances should see both deletions
-    const notesInInstance1 = await listNotes(window1, sdId);
-    const notesInInstance2 = await listNotes(window2, sdId);
+    await expect(async () => {
+      const notesInInstance1 = await listNotes(window1, sdId);
+      const notesInInstance2 = await listNotes(window2, sdId);
 
-    console.log('[Deletion Sync Test] Notes in instance 1:', notesInInstance1.length);
-    console.log('[Deletion Sync Test] Notes in instance 2:', notesInInstance2.length);
+      // Check if notes are deleted or filtered out
+      const note1InI1 = notesInInstance1.find((n) => n.id === note1.id);
+      const note2InI1 = notesInInstance1.find((n) => n.id === note2.id);
+      const note1InI2 = notesInInstance2.find((n) => n.id === note1.id);
+      const note2InI2 = notesInInstance2.find((n) => n.id === note2.id);
 
-    // Neither note should be in the active list (or marked deleted)
-    const note1InInstance1 = notesInInstance1.find((n) => n.id === note1.id);
-    const note2InInstance1 = notesInInstance1.find((n) => n.id === note2.id);
-    const note1InInstance2 = notesInInstance2.find((n) => n.id === note1.id);
-    const note2InInstance2 = notesInInstance2.find((n) => n.id === note2.id);
-
-    // Check if notes are deleted or filtered out
-    if (note1InInstance1) expect(note1InInstance1.deleted).toBe(true);
-    if (note2InInstance1) expect(note2InInstance1.deleted).toBe(true);
-    if (note1InInstance2) expect(note1InInstance2.deleted).toBe(true);
-    if (note2InInstance2) expect(note2InInstance2.deleted).toBe(true);
+      if (note1InI1) expect(note1InI1.deleted).toBe(true);
+      if (note2InI1) expect(note2InI1.deleted).toBe(true);
+      if (note1InI2) expect(note1InI2.deleted).toBe(true);
+      if (note2InI2) expect(note2InI2.deleted).toBe(true);
+    }).toPass({ timeout: 30000 });
 
     console.log('[Deletion Sync Test] ✅ Concurrent deletions converged correctly');
   });
@@ -421,27 +372,24 @@ test.describe.serial('deletion sync - vector clocks', () => {
     console.log('[Deletion Sync Test] Note created:', note.id);
 
     // Wait for sync
-    await window1.waitForTimeout(12000);
-    await window2.waitForTimeout(12000);
-
-    // Verify note exists in instance 2
-    const notesBefore = await listNotes(window2, sdId);
-    expect(notesBefore.find((n) => n.id === note.id)).toBeTruthy();
+    // Wait for note to sync to instance 2
+    await expect(async () => {
+      const notesBefore = await listNotes(window2, sdId);
+      expect(notesBefore.find((n) => n.id === note.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     // Delete note in instance 1
     await deleteNote(window1, note.id);
     console.log('[Deletion Sync Test] Note deleted in instance 1');
 
-    // Wait for sync
-    await window1.waitForTimeout(8000);
-    await window2.waitForTimeout(8000);
-
-    // Verify deletion in instance 2
-    const notesAfterDelete = await listNotes(window2, sdId);
-    const deletedNote = notesAfterDelete.find((n) => n.id === note.id);
-    if (deletedNote) {
-      expect(deletedNote.deleted).toBe(true);
-    }
+    // Wait for deletion to sync to instance 2
+    await expect(async () => {
+      const notesAfterDelete = await listNotes(window2, sdId);
+      const deletedNote = notesAfterDelete.find((n) => n.id === note.id);
+      if (deletedNote) {
+        expect(deletedNote.deleted).toBe(true);
+      }
+    }).toPass({ timeout: 30000 });
 
     console.log('[Deletion Sync Test] Deletion synced, restarting instance 2...');
 
@@ -462,7 +410,8 @@ test.describe.serial('deletion sync - vector clocks', () => {
     };
 
     await closeWithTimeout(instance2, 'instance2');
-    await window1.waitForTimeout(2000);
+    // Allow OS to release file handles before restarting instance
+    await new Promise((resolve) => setTimeout(resolve, 2000));
 
     // Restart instance 2
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
@@ -479,20 +428,18 @@ test.describe.serial('deletion sync - vector clocks', () => {
     });
 
     window2 = await getFirstWindow(instance2);
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     console.log('[Deletion Sync Test] Instance 2 restarted');
 
     // Verify deletion persisted
-    const notesAfterRestart = await listNotes(window2, sdId);
-    const deletedNoteAfterRestart = notesAfterRestart.find((n) => n.id === note.id);
-
-    if (deletedNoteAfterRestart) {
-      expect(deletedNoteAfterRestart.deleted).toBe(true);
-    } else {
-      console.log('[Deletion Sync Test] Note not in list (filtered as deleted)');
-    }
+    await expect(async () => {
+      const notesAfterRestart = await listNotes(window2, sdId);
+      const deletedNoteAfterRestart = notesAfterRestart.find((n) => n.id === note.id);
+      if (deletedNoteAfterRestart) {
+        expect(deletedNoteAfterRestart.deleted).toBe(true);
+      }
+    }).toPass({ timeout: 15000 });
 
     console.log('[Deletion Sync Test] ✅ Deletion persisted across instance restart');
   });

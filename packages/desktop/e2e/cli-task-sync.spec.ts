@@ -147,9 +147,13 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
     await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
     await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
 
-    // Allow time for instances to finish initializing
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    // Wait for both instances to be fully initialized with their editor ready
+    await expect(window1.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(window2.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
+      timeout: 10000,
+    });
 
     console.log('[CLI Sync Test] Both instances ready');
   }, 240000);
@@ -193,20 +197,26 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
     console.log('[CLI Sync Test] Project:', project.id, 'states:', JSON.stringify(project));
 
     // Wait for project to sync to instance 2
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
+    await expect(async () => {
+      const projects = await window2.evaluate(async () => {
+        return window.electronAPI.project.list();
+      });
+      expect(projects.length).toBeGreaterThan(0);
+    }).toPass({ timeout: 30000 });
 
     const task = await createTask(window1, project.id, 'Task via UI');
     console.log('[CLI Sync Test] Task created:', task.id, 'stateId:', (task as any).stateId);
 
     // Wait for task to sync to instance 2
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
+    let taskBefore: Awaited<ReturnType<typeof getTask>>;
+    await expect(async () => {
+      taskBefore = await getTask(window2, task.id);
+      expect(taskBefore).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     // Verify task exists in instance 2 before CLI mutation
-    const taskBefore = await getTask(window2, task.id);
-    console.log('[CLI Sync Test] Task in instance2 before CLI:', JSON.stringify(taskBefore));
-    expect(taskBefore).toBeTruthy();
+    console.log('[CLI Sync Test] Task in instance2 before CLI:', JSON.stringify(taskBefore!));
+    expect(taskBefore!).toBeTruthy();
 
     // Get a valid state to update to — get states for the project
     const states = await window1.evaluate(async (projectId) => {
@@ -238,14 +248,12 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
 
     // Wait for CRDT to propagate: file watcher → activity log → instance 2 polling
     console.log('[CLI Sync Test] Waiting for CRDT sync to instance 2...');
-    await window1.waitForTimeout(15000);
-    await window2.waitForTimeout(15000);
-
-    // Verify instance 2 sees the updated state (from CRDT, not just SQL)
-    const taskAfter = await getTask(window2, task.id);
-    console.log('[CLI Sync Test] Task in instance2 after CLI PATCH:', JSON.stringify(taskAfter));
-    expect(taskAfter).toBeTruthy();
-    expect(taskAfter!.stateId).toBe(otherState.id);
+    await expect(async () => {
+      const taskAfter = await getTask(window2, task.id);
+      console.log('[CLI Sync Test] Task in instance2 after CLI PATCH:', JSON.stringify(taskAfter));
+      expect(taskAfter).toBeTruthy();
+      expect(taskAfter!.stateId).toBe(otherState.id);
+    }).toPass({ timeout: 60000 });
   });
 
   test('CLI DELETE task replicates deletion to second instance via CRDT', async () => {
@@ -254,21 +262,23 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
 
     const project = await createProject(window1, sdId, 'CLI Delete Test', 'cdt');
 
-    // Wait for project to sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
+    // Wait for project to sync to instance 2
+    await expect(async () => {
+      const projects = await window2.evaluate(async () => {
+        return window.electronAPI.project.list();
+      });
+      expect(projects.length).toBeGreaterThan(0);
+    }).toPass({ timeout: 30000 });
 
     const task = await createTask(window1, project.id, 'Task to delete via CLI');
     console.log('[CLI Sync Test] Task to delete:', task.id);
 
-    // Wait for task to sync
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
-
-    // Verify task exists in instance 2
-    const taskBefore = await getTask(window2, task.id);
-    expect(taskBefore).toBeTruthy();
-    expect(taskBefore!.deleted).toBe(false);
+    // Wait for task to sync to instance 2
+    await expect(async () => {
+      const taskBefore = await getTask(window2, task.id);
+      expect(taskBefore).toBeTruthy();
+      expect(taskBefore!.deleted).toBe(false);
+    }).toPass({ timeout: 30000 });
 
     // CLI mutation: DELETE task via HTTP to instance 1's socket
     const deleteResult = await cliRequest(instance1SocketPath, 'DELETE', `/cli/tasks/${task.id}`);
@@ -277,16 +287,14 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
 
     // Wait for CRDT to propagate
     console.log('[CLI Sync Test] Waiting for deletion to sync to instance 2...');
-    await window1.waitForTimeout(15000);
-    await window2.waitForTimeout(15000);
-
-    // Verify instance 2 sees the task as deleted
-    const taskAfter = await getTask(window2, task.id);
-    console.log('[CLI Sync Test] Task in instance2 after CLI DELETE:', JSON.stringify(taskAfter));
-    // Task should either be absent or marked deleted
-    if (taskAfter) {
-      expect(taskAfter.deleted).toBe(true);
-    }
-    // If null, the task was fully removed from the cache, which is also acceptable
+    await expect(async () => {
+      const taskAfter = await getTask(window2, task.id);
+      console.log('[CLI Sync Test] Task in instance2 after CLI DELETE:', JSON.stringify(taskAfter));
+      // Task should either be absent or marked deleted
+      if (taskAfter) {
+        expect(taskAfter.deleted).toBe(true);
+      }
+      // If null, the task was fully removed from the cache, which is also acceptable
+    }).toPass({ timeout: 60000 });
   });
 });

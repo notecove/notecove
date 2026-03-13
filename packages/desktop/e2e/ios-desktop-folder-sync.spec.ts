@@ -68,8 +68,7 @@ test.beforeEach(async () => {
     console.log('[Renderer]:', msg.text());
   });
 
-  await window.waitForSelector('.ProseMirror', { timeout: 30000 });
-  await window.waitForTimeout(1000);
+  await window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
 
   console.log('[Test Setup] App ready');
 });
@@ -249,8 +248,8 @@ test.describe('Desktop → iOS Folder Sync', () => {
       { sdId, folderId: folder.id, newName: 'After Rename' }
     );
 
-    // Wait for CRDT update
-    await window.waitForTimeout(2000);
+    // Wait for CRDT update to be written to disk
+    await window.waitForTimeout(2000); // Wait for debounce auto-save period
 
     // Verify iOS can read the renamed folder from CRDT logs
     const doc = await loadExistingFolderDoc(sdPath, sdId);
@@ -329,7 +328,7 @@ test.describe('Desktop → iOS Folder Delete CRDT', () => {
 
     // Delete the folder
     await deleteFolderIPC(window, sdId, folder.id);
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
 
     // Verify CRDT shows deleted=true for iOS to read
     const doc = await loadExistingFolderDoc(sdPath, sdId);

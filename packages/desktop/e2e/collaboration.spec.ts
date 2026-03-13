@@ -15,6 +15,7 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let window1: Page;
@@ -82,10 +83,7 @@ test.describe('Collaboration Demo', () => {
       }
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 5000 });
-
-    // Wait for initial sync to complete (both windows should have welcome message)
-    await window1.waitForTimeout(300);
+    await waitForEditorReady(window2, { timeout: 5000 });
   }, 60000);
 
   test.afterEach(async () => {
@@ -102,7 +100,7 @@ test.describe('Collaboration Demo', () => {
 
   test('should open multiple windows without duplication', async () => {
     // Wait for first window to be ready
-    await window1.waitForSelector('.ProseMirror', { timeout: 5000 });
+    await waitForEditorReady(window1, { timeout: 5000 });
 
     // Get initial content from window 1
     const window1InitialContent = await window1.locator('.ProseMirror').textContent();
@@ -114,10 +112,7 @@ test.describe('Collaboration Demo', () => {
 
     // Check that window 2 exists and is ready
     expect(window2).toBeDefined();
-    await window2.waitForSelector('.ProseMirror', { timeout: 5000 });
-
-    // Wait a bit for any potential duplication to occur
-    await window2.waitForTimeout(500);
+    await waitForEditorReady(window2, { timeout: 5000 });
 
     // Check that window 1 still has no duplication
     const window1ContentAfter = await window1.locator('.ProseMirror').textContent();

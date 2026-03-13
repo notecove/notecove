@@ -88,7 +88,24 @@ async function dropImageToEditor(imagePath: string, imageData: Buffer): Promise<
     { base64: base64Data, name: filename }
   );
 
-  await page.waitForTimeout(100);
+  await page.waitForTimeout(100); // Brief settle for drag event dispatch
+}
+
+/** Wait for the settings dialog to open */
+async function waitForSettingsDialog(): Promise<void> {
+  await expect(page.getByLabel('Settings', { exact: true })).toBeVisible({ timeout: 10000 });
+}
+
+/** Wait for the settings dialog to close */
+async function waitForSettingsClosed(): Promise<void> {
+  await expect(page.getByLabel('Settings', { exact: true })).not.toBeVisible({ timeout: 10000 });
+}
+
+/** Wait for the Add Storage Space dialog to open (nested inside Settings) */
+async function waitForAddSpaceDialog(): Promise<void> {
+  await expect(page.getByRole('dialog', { name: 'Add Storage Space' })).toBeVisible({
+    timeout: 10000,
+  });
 }
 
 /**
@@ -97,11 +114,11 @@ async function dropImageToEditor(imagePath: string, imageData: Buffer): Promise<
 async function addSecondSD(sdName: string, sdPath: string): Promise<void> {
   const settingsButton = page.locator('[title="Settings"]');
   await settingsButton.click();
-  await page.waitForTimeout(500);
+  await waitForSettingsDialog();
 
   const addDirButton = page.locator('button:has-text("Add Space")');
   await addDirButton.click();
-  await page.waitForTimeout(300);
+  await waitForAddSpaceDialog();
 
   const dialog = page.locator('div[role="dialog"]');
   const nameInput = dialog.locator('input[type="text"]').first();
@@ -111,11 +128,14 @@ async function addSecondSD(sdName: string, sdPath: string): Promise<void> {
 
   const addButton = page.locator('button:has-text("Add")').last();
   await addButton.click();
-  await page.waitForTimeout(1000);
+  // Wait for the SD to be registered
+  await expect(page.getByText(sdName)).toBeVisible({ timeout: 5000 });
 
-  // Close settings
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(500);
+  // Close settings - retry Escape in case nested dialog focus requires multiple presses
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByLabel('Settings', { exact: true })).not.toBeVisible({ timeout: 2000 });
+  }).toPass({ intervals: [500, 1000, 2000], timeout: 15000 });
 }
 
 /**
@@ -124,7 +144,7 @@ async function addSecondSD(sdName: string, sdPath: string): Promise<void> {
 async function rightClickFirstNote(): Promise<void> {
   const noteItem = page.locator('[data-testid="notes-list"] li').first();
   await noteItem.click({ button: 'right' });
-  await page.waitForTimeout(300);
+  await expect(page.locator('[role="menu"]')).toBeVisible({ timeout: 3000 });
 }
 
 test.describe('Cross-SD Duplicate', () => {
@@ -153,8 +173,7 @@ test.describe('Cross-SD Duplicate', () => {
     });
 
     page = await electronApp.firstWindow();
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
-    await page.waitForTimeout(1000);
+    await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 10000 });
 
     // Capture the auto-created SD path
     testStorageDir = await page.evaluate(async () => {
@@ -189,19 +208,17 @@ test.describe('Cross-SD Duplicate', () => {
     // Step 1: Create a note with an image in the default SD
     console.log('[CrossSDDup] Creating note with image...');
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
 
-    const editor = page.locator('.ProseMirror');
+    const editor = page.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.type('Note with image');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(300);
 
     // Drop an image
     const imagePath = await createTestImageFile('test-crossdup.png');
     const imageData = await readFile(imagePath);
     await dropImageToEditor(imagePath, imageData);
-    await page.waitForTimeout(2000);
 
     // Verify image was inserted
     const imageNode = page.locator('.ProseMirror .notecove-image');
@@ -219,7 +236,6 @@ test.describe('Cross-SD Duplicate', () => {
     const duplicateToMenuItem = page.locator('li[role="menuitem"]:has-text("Duplicate to...")');
     await expect(duplicateToMenuItem).toBeVisible({ timeout: 3000 });
     await duplicateToMenuItem.click();
-    await page.waitForTimeout(500);
 
     // Step 4: In the FolderPickerDialog, select the second SD's "All Notes"
     const dialog = page.locator('div[role="dialog"]:has-text("Duplicate Note to Folder")');
@@ -235,12 +251,12 @@ test.describe('Cross-SD Duplicate', () => {
     // The second "All Notes" is for the second SD
     const secondAllNotes = allNotesItems.last();
     await secondAllNotes.click();
-    await page.waitForTimeout(300);
 
     // Click "Duplicate"
     const duplicateButton = dialog.locator('button:has-text("Duplicate")');
     await duplicateButton.click();
-    await page.waitForTimeout(2000);
+    // Wait for duplicate to complete by checking for toast or dialog close
+    await expect(dialog).not.toBeVisible({ timeout: 10000 });
     console.log('[CrossSDDup] Duplicate initiated');
 
     // Step 5: Navigate to the second SD and verify the duplicate
@@ -250,13 +266,11 @@ test.describe('Cross-SD Duplicate', () => {
     // Click on the second SD header to expand it
     const sd2Header = page.getByRole('button', { name: new RegExp(sdName) });
     await sd2Header.click();
-    await page.waitForTimeout(500);
 
     // Click on "All Notes/Tasks" under the second SD to select that view
     // The second "All Notes/Tasks" item belongs to SD2
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').nth(1);
     await allNotesButton.click();
-    await page.waitForTimeout(1000);
 
     // Verify the duplicated note appears
     const notesList = page.locator('[data-testid="notes-list"] li');
@@ -269,7 +283,6 @@ test.describe('Cross-SD Duplicate', () => {
 
     // Click the duplicate note to open it
     await noteTitle.click();
-    await page.waitForTimeout(1000);
 
     // Verify the image is present in the duplicate
     const dupImageNode = page.locator('.ProseMirror .notecove-image');
@@ -281,12 +294,12 @@ test.describe('Cross-SD Duplicate', () => {
     // Create a note with some content
     console.log('[CrossSDDup] Creating original note...');
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
 
-    const editor = page.locator('.ProseMirror');
+    const editor = page.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.type('Original note content');
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get the initial SD ID
     const firstSdId = await getFirstSdId(page);
@@ -303,7 +316,6 @@ test.describe('Cross-SD Duplicate', () => {
     await rightClickFirstNote();
     const duplicateToMenuItem = page.locator('li[role="menuitem"]:has-text("Duplicate to...")');
     await duplicateToMenuItem.click();
-    await page.waitForTimeout(500);
 
     const dialog = page.locator('div[role="dialog"]:has-text("Duplicate Note to Folder")');
     await expect(dialog).toBeVisible({ timeout: 3000 });
@@ -311,11 +323,11 @@ test.describe('Cross-SD Duplicate', () => {
     // Select second SD's All Notes
     const allNotesItems = dialog.locator('text="All Notes (No Folder)"');
     await allNotesItems.last().click();
-    await page.waitForTimeout(300);
 
     const duplicateButton = dialog.locator('button:has-text("Duplicate")');
     await duplicateButton.click();
-    await page.waitForTimeout(2000);
+    // Wait for duplicate to complete by checking for toast or dialog close
+    await expect(dialog).not.toBeVisible({ timeout: 10000 });
 
     // Verify original note is still in first SD (count unchanged)
     const notesListAfter = page.locator('[data-testid="notes-list"] li');
@@ -324,7 +336,6 @@ test.describe('Cross-SD Duplicate', () => {
 
     // Verify the original note still has its content
     await notesListAfter.first().click();
-    await page.waitForTimeout(500);
     await expect(editor).toContainText('Original note content');
     console.log('[CrossSDDup] Original note preserved');
 
@@ -332,12 +343,10 @@ test.describe('Cross-SD Duplicate', () => {
     // Click on SD header to expand it
     const sdHeader = page.getByRole('button', { name: new RegExp(sdName) });
     await sdHeader.click();
-    await page.waitForTimeout(500);
 
     // Click on "All Notes/Tasks" under the second SD
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').nth(1);
     await allNotesButton.click();
-    await page.waitForTimeout(1000);
 
     const dupNotesList = page.locator('[data-testid="notes-list"] li');
     await expect(dupNotesList).toHaveCount(1, { timeout: 5000 });
@@ -348,12 +357,12 @@ test.describe('Cross-SD Duplicate', () => {
   test('should add "Copy of" prefix to duplicate title', async () => {
     // Create a note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
 
-    const editor = page.locator('.ProseMirror');
+    const editor = page.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.type('My Important Note');
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Add second SD
     const sdName = `Prefix Test SD`;
@@ -363,33 +372,30 @@ test.describe('Cross-SD Duplicate', () => {
     await rightClickFirstNote();
     const duplicateToMenuItem = page.locator('li[role="menuitem"]:has-text("Duplicate to...")');
     await duplicateToMenuItem.click();
-    await page.waitForTimeout(500);
 
     const dialog = page.locator('div[role="dialog"]:has-text("Duplicate Note to Folder")');
+    await expect(dialog).toBeVisible({ timeout: 3000 });
     const allNotesItems = dialog.locator('text="All Notes (No Folder)"');
     await allNotesItems.last().click();
-    await page.waitForTimeout(300);
 
     const duplicateButton = dialog.locator('button:has-text("Duplicate")');
     await duplicateButton.click();
-    await page.waitForTimeout(2000);
+    // Wait for duplicate to complete by checking for toast or dialog close
+    await expect(dialog).not.toBeVisible({ timeout: 10000 });
 
     // Navigate to second SD
     // Click on SD header to expand it
     const sdHeader = page.getByRole('button', { name: new RegExp(sdName) });
     await sdHeader.click();
-    await page.waitForTimeout(500);
 
     // Click on "All Notes/Tasks" under the second SD
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').nth(1);
     await allNotesButton.click();
-    await page.waitForTimeout(1000);
 
     // Click the duplicate note and check the editor content
     const notesList = page.locator('[data-testid="notes-list"] li');
     await expect(notesList).toHaveCount(1, { timeout: 5000 });
     await notesList.first().click();
-    await page.waitForTimeout(500);
 
     await expect(editor).toContainText('Copy of My Important Note');
     console.log('[CrossSDDup] Title prefix verified');

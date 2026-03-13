@@ -11,6 +11,7 @@ import { resolve, join } from 'path';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { getFirstSdId, createProject, createTask } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('task list position sync across instances', () => {
   test.setTimeout(300000); // 5 minutes
@@ -77,11 +78,8 @@ test.describe.serial('task list position sync across instances', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1);
+    await waitForEditorReady(window2);
 
     console.log('[List Position Sync Test] Both instances ready');
   }, 240000);
@@ -147,8 +145,6 @@ test.describe.serial('task list position sync across instances', () => {
     // Create project
     console.log('[List Position Test] Creating project');
     const project = await createProject(window1, sdId, 'List Position Test', 'lpt');
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
 
     // Create task
     console.log('[List Position Test] Creating task');
@@ -160,12 +156,12 @@ test.describe.serial('task list position sync across instances', () => {
       task.listPosition
     );
 
-    // Wait for initial sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify task exists in instance 2
-    const task2Initial = await getTask(window2, task.id);
+    // Wait for task to sync to instance 2
+    let task2Initial: Awaited<ReturnType<typeof getTask>> = null;
+    await expect(async () => {
+      task2Initial = await getTask(window2, task.id);
+      expect(task2Initial).not.toBeNull();
+    }).toPass({ timeout: 30000 });
     console.log(
       '[List Position Test] Initial task in instance 2:',
       task2Initial?.id,
@@ -182,28 +178,18 @@ test.describe.serial('task list position sync across instances', () => {
     console.log('[List Position Test] Changing listPosition to:', newListPosition);
     await updateTask(window1, task.id, { listPosition: newListPosition });
 
-    // Poll for update in instance 2
-    let syncedCorrectly = false;
-    for (let attempt = 0; attempt < 12; attempt++) {
-      await window1.waitForTimeout(5000);
-      await window2.waitForTimeout(5000);
-
+    // Wait for listPosition change to sync to instance 2
+    await expect(async () => {
       const updatedTask = await getTask(window2, task.id);
       console.log(
-        `[List Position Test] Attempt ${attempt + 1}: listPosition in instance 2:`,
+        '[List Position Test] listPosition in instance 2:',
         updatedTask?.listPosition,
         '(want:',
         newListPosition,
         ')'
       );
-
-      if (updatedTask?.listPosition === newListPosition) {
-        syncedCorrectly = true;
-        break;
-      }
-    }
-
-    expect(syncedCorrectly).toBe(true);
+      expect(updatedTask?.listPosition).toBe(newListPosition);
+    }).toPass({ timeout: 60000 });
     console.log('[List Position Test] ✅ listPosition change synced correctly');
   });
 
@@ -213,21 +199,21 @@ test.describe.serial('task list position sync across instances', () => {
     // Create project
     console.log('[List Position Test 2] Creating project');
     const project = await createProject(window1, sdId, 'List Position Test 2', 'lpt2');
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
 
     // Create two tasks
     console.log('[List Position Test 2] Creating tasks');
     const task1 = await createTask(window1, project.id, 'Task A');
     const task2 = await createTask(window1, project.id, 'Task B');
 
-    // Wait for sync
-    await window1.waitForTimeout(10000);
-    await window2.waitForTimeout(10000);
-
-    // Verify both tasks exist in instance 2
-    const task1_i2 = await getTask(window2, task1.id);
-    const task2_i2 = await getTask(window2, task2.id);
+    // Wait for both tasks to sync to instance 2
+    let task1_i2: Awaited<ReturnType<typeof getTask>> = null;
+    let task2_i2: Awaited<ReturnType<typeof getTask>> = null;
+    await expect(async () => {
+      task1_i2 = await getTask(window2, task1.id);
+      task2_i2 = await getTask(window2, task2.id);
+      expect(task1_i2).not.toBeNull();
+      expect(task2_i2).not.toBeNull();
+    }).toPass({ timeout: 30000 });
     console.log('[List Position Test 2] Task 1 in instance 2:', task1_i2?.listPosition);
     console.log('[List Position Test 2] Task 2 in instance 2:', task2_i2?.listPosition);
     expect(task1_i2).not.toBeNull();
@@ -238,30 +224,19 @@ test.describe.serial('task list position sync across instances', () => {
     await updateTask(window1, task1.id, { listPosition: 'b0' });
     await updateTask(window1, task2.id, { listPosition: 'a0' });
 
-    // Poll for updates
-    let task1Synced = false;
-    let task2Synced = false;
-    for (let attempt = 0; attempt < 12; attempt++) {
-      await window1.waitForTimeout(5000);
-      await window2.waitForTimeout(5000);
-
+    // Wait for both listPosition changes to sync to instance 2
+    await expect(async () => {
       const task1Updated = await getTask(window2, task1.id);
       const task2Updated = await getTask(window2, task2.id);
       console.log(
-        `[List Position Test 2] Attempt ${attempt + 1}: Task 1:`,
+        '[List Position Test 2] Task 1:',
         task1Updated?.listPosition,
         'Task 2:',
         task2Updated?.listPosition
       );
-
-      if (task1Updated?.listPosition === 'b0') task1Synced = true;
-      if (task2Updated?.listPosition === 'a0') task2Synced = true;
-
-      if (task1Synced && task2Synced) break;
-    }
-
-    expect(task1Synced).toBe(true);
-    expect(task2Synced).toBe(true);
+      expect(task1Updated?.listPosition).toBe('b0');
+      expect(task2Updated?.listPosition).toBe('a0');
+    }).toPass({ timeout: 60000 });
     console.log('[List Position Test 2] ✅ Both listPosition changes synced correctly');
   });
 });

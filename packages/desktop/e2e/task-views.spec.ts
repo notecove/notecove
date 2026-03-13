@@ -14,6 +14,7 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -40,8 +41,7 @@ test.beforeEach(async () => {
   });
 
   // Wait for app to be ready
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-  await page.waitForTimeout(1000);
+  await waitForEditorReady(page);
 }, 60000);
 
 test.afterEach(async () => {
@@ -197,14 +197,11 @@ test.describe('Folder View with Tasks', () => {
     // Create a task
     await createTask(project.id, 'Test Task In Folder');
 
-    await page.waitForTimeout(1000);
-
     // Tasks are now visible in "All Notes/Tasks" view - no need to select a specific folder
     // Click "All" filter to show both notes and tasks (should be default but let's ensure)
     const allButton = page.locator('button[value="all"]');
     await expect(allButton).toBeVisible({ timeout: 5000 });
     await allButton.click();
-    await page.waitForTimeout(500);
 
     const middlePanel = page.locator('#middle-panel');
 
@@ -221,13 +218,10 @@ test.describe('Folder View with Tasks', () => {
     await createNote(sdId, 'Note For Filter Test');
     await createTask(project.id, 'Task For Filter Test');
 
-    await page.waitForTimeout(1000);
-
     // Click "Tasks" filter
     const tasksButton = page.locator('button[value="tasks"]');
     if (await tasksButton.isVisible()) {
       await tasksButton.click();
-      await page.waitForTimeout(500);
     }
 
     const middlePanel = page.locator('#middle-panel');
@@ -248,13 +242,10 @@ test.describe('Folder View with Tasks', () => {
     await createNote(sdId, 'Note For Notes Filter');
     await createTask(project.id, 'Task For Notes Filter');
 
-    await page.waitForTimeout(1000);
-
     // Click "Notes" filter
     const notesButton = page.locator('button[value="notes"]');
     if (await notesButton.isVisible()) {
       await notesButton.click();
-      await page.waitForTimeout(500);
     }
 
     const middlePanel = page.locator('#middle-panel');
@@ -279,13 +270,10 @@ test.describe('Task Card Display', () => {
     const project = await createProject(sdId, 'Card Display Project', 'card');
     const task = await createTask(project.id, 'Card Display Task');
 
-    await page.waitForTimeout(1000);
-
     // Show tasks
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     // Find the task card
@@ -310,13 +298,10 @@ test.describe('Task Card Display', () => {
     // Add blocker relationship
     await addBlocker(blockedTask.id, blockerTask.id);
 
-    await page.waitForTimeout(1000);
-
     // Show tasks
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     // Find the blocked task card and check for warning indicator
@@ -337,13 +322,10 @@ test.describe('Task Card Display', () => {
     await createTask(project.id, 'Child Task 1', { parentTaskId: parentTask.id });
     await createTask(project.id, 'Child Task 2', { parentTaskId: parentTask.id });
 
-    await page.waitForTimeout(1000);
-
     // Show tasks
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     // Find parent task card
@@ -366,17 +348,13 @@ test.describe('Task Detail Panel', () => {
     const project = await createProject(sdId, 'Detail Test Project', 'dtl');
     const task = await createTask(project.id, 'Task With Metadata');
 
-    await page.waitForTimeout(1000);
-
     // Show tasks and click on task
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     await page.locator('text=Task With Metadata').first().click();
-    await page.waitForTimeout(500);
 
     const rightPanel = page.locator('#right-panel');
 
@@ -398,30 +376,24 @@ test.describe('Task Detail Panel', () => {
     const project = await createProject(sdId, 'State Change Project', 'stch');
     await createTask(project.id, 'Task To Change State');
 
-    await page.waitForTimeout(1000);
-
     // Show tasks and click on task
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     await page.locator('text=Task To Change State').first().click();
-    await page.waitForTimeout(500);
 
     const rightPanel = page.locator('#right-panel');
 
     // Find and click the state dropdown
     const stateSelect = rightPanel.locator('#task-state');
     await stateSelect.click();
-    await page.waitForTimeout(300);
 
     // Select "Doing" state (or second option)
     const doingOption = page.locator('[role="option"]:has-text("Doing")');
     if (await doingOption.isVisible()) {
       await doingOption.click();
-      await page.waitForTimeout(500);
 
       // Verify state changed (check for "Doing" text in state badge)
       await expect(rightPanel.locator('text=Doing').first()).toBeVisible({ timeout: 5000 });
@@ -433,17 +405,13 @@ test.describe('Task Detail Panel', () => {
     const project = await createProject(sdId, 'Priority Change Project', 'prio');
     await createTask(project.id, 'Task To Change Priority');
 
-    await page.waitForTimeout(1000);
-
     // Show tasks and click on task
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     await page.locator('text=Task To Change Priority').first().click();
-    await page.waitForTimeout(500);
 
     const rightPanel = page.locator('#right-panel');
 
@@ -451,7 +419,6 @@ test.describe('Task Detail Panel', () => {
     const highPriority = rightPanel.locator('[aria-label="Set priority to High"]');
     if (await highPriority.isVisible()) {
       await highPriority.click();
-      await page.waitForTimeout(500);
 
       // Verify it's now selected (has aria-pressed="true")
       await expect(highPriority).toHaveAttribute('aria-pressed', 'true');
@@ -463,17 +430,13 @@ test.describe('Task Detail Panel', () => {
     const project = await createProject(sdId, 'Timestamp Test Project', 'time');
     await createTask(project.id, 'Task With Timestamps');
 
-    await page.waitForTimeout(1000);
-
     // Show tasks and click on task
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     await page.locator('text=Task With Timestamps').first().click();
-    await page.waitForTimeout(500);
 
     const rightPanel = page.locator('#right-panel');
 
@@ -495,17 +458,13 @@ test.describe('Task Comments', () => {
     const project = await createProject(sdId, 'Comment Test Project', 'cmnt');
     await createTask(project.id, 'Task For Comments');
 
-    await page.waitForTimeout(1000);
-
     // Show tasks and click on task
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     await page.locator('text=Task For Comments').first().click();
-    await page.waitForTimeout(500);
 
     const rightPanel = page.locator('#right-panel');
 
@@ -518,7 +477,6 @@ test.describe('Task Comments', () => {
       const submitButton = rightPanel.locator('button:has-text("Add")').first();
       if (await submitButton.isVisible()) {
         await submitButton.click();
-        await page.waitForTimeout(1000);
 
         // Verify comment appears
         await expect(rightPanel.locator('text=This is a test comment')).toBeVisible({
@@ -541,17 +499,13 @@ test.describe('Task Relationships', () => {
     const parentTask = await createTask(project.id, 'Parent Task To Navigate');
     await createTask(project.id, 'Child Task With Parent', { parentTaskId: parentTask.id });
 
-    await page.waitForTimeout(1000);
-
     // Show tasks and click on child task
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     await page.locator('text=Child Task With Parent').first().click();
-    await page.waitForTimeout(500);
 
     const rightPanel = page.locator('#right-panel');
 
@@ -559,7 +513,6 @@ test.describe('Task Relationships', () => {
     const parentLink = rightPanel.locator('text=Parent Task To Navigate').first();
     if (await parentLink.isVisible()) {
       await parentLink.click();
-      await page.waitForTimeout(500);
 
       // Verify we're now viewing the parent task
       await expect(rightPanel.locator('text=Parent Task To Navigate')).toBeVisible({
@@ -575,17 +528,13 @@ test.describe('Task Relationships', () => {
     const task1 = await createTask(project.id, 'Task To Be Blocked');
     await createTask(project.id, 'Task That Will Block');
 
-    await page.waitForTimeout(1000);
-
     // Show tasks and click on task1
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     await page.locator('text=Task To Be Blocked').first().click();
-    await page.waitForTimeout(500);
 
     const rightPanel = page.locator('#right-panel');
 
@@ -593,7 +542,6 @@ test.describe('Task Relationships', () => {
     const addBlockerButton = rightPanel.locator('[aria-label="Add blocker"]');
     if (await addBlockerButton.isVisible()) {
       await addBlockerButton.click();
-      await page.waitForTimeout(500);
 
       // Select the blocking task from the picker dialog
       // Scope the search to within the dialog to avoid clicking the task in the background list
@@ -601,7 +549,6 @@ test.describe('Task Relationships', () => {
       const blockerOption = dialog.locator('text=Task That Will Block');
       if (await blockerOption.isVisible()) {
         await blockerOption.click();
-        await page.waitForTimeout(500);
 
         // Verify the blocker now appears in the "Blocked By" section
         await expect(rightPanel.locator('text=Task That Will Block').first()).toBeVisible({
@@ -621,17 +568,13 @@ test.describe('Task Relationships', () => {
     // Add blocker relationship via API
     await addBlocker(blockedTask.id, blockerTask.id);
 
-    await page.waitForTimeout(1000);
-
     // Show tasks and click on blocked task
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     await page.locator('text=Task With Blocker').first().click();
-    await page.waitForTimeout(500);
 
     const rightPanel = page.locator('#right-panel');
 
@@ -643,7 +586,6 @@ test.describe('Task Relationships', () => {
     const removeButton = rightPanel.locator('[aria-label="Remove task link"]').first();
     if (await removeButton.isVisible()) {
       await removeButton.click();
-      await page.waitForTimeout(500);
 
       // Verify the blocker is removed
       await expect(rightPanel.locator('text=Blocker To Remove').first()).not.toBeVisible({

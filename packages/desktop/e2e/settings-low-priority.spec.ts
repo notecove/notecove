@@ -87,7 +87,6 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     // Click on User tab
     const userTab = window.locator('button[role="tab"]', { hasText: 'User' });
     await userTab.click();
-    await window.waitForTimeout(1000); // Wait for tab transition
 
     // Wait for user settings fields to be visible
     const usernameField = window.locator('input[id="username"]');
@@ -100,9 +99,6 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     // Click Save button
     const saveButton = window.locator('button', { hasText: 'Save' });
     await saveButton.click();
-
-    // Wait for save to complete
-    await window.waitForTimeout(1000);
 
     // Verify saved message appears
     await expect(window.locator('text=/Settings saved/i')).toBeVisible();
@@ -118,7 +114,6 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     // Click on User tab again
     const userTab2 = window.locator('button[role="tab"]', { hasText: 'User' });
     await userTab2.click();
-    await window.waitForTimeout(1000); // Wait for tab transition
 
     // Wait for fields to be visible again
     const usernameField2 = window.locator('input[id="username"]');

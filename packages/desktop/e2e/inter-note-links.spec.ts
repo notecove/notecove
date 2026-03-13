@@ -10,6 +10,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId } from './utils/sd-helpers';
+import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
 
 // Tests share an Electron instance via beforeAll, so they must run serially
 test.describe.configure({ mode: 'serial' });
@@ -39,8 +40,7 @@ test.beforeAll(async () => {
 
   // Get the first window
   page = await electronApp.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForTimeout(1000); // Wait for app initialization
+  await waitForAppReady(page);
 
   // Get the SD ID for use in all tests
   sdId = await getFirstSdId(page);
@@ -71,19 +71,18 @@ test.beforeEach(async () => {
       }
     }
   });
-  await page.waitForTimeout(300); // Allow UI to update
 });
 
 test.describe('Inter-Note Links - Basic Rendering', () => {
   test('should render inter-note links with styling', async () => {
     // Create a target note first
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Target Note for Rendering Test');
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get the note ID
     const targetNoteId = await page.evaluate(async (id) => {
@@ -94,13 +93,12 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
 
     // Create a note with a link to the target note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
 
     await page.keyboard.type(`Link to note: [[${targetNoteId}|Target Note for Rendering Test]]`);
-    await page.waitForTimeout(2000); // Wait for decoration to apply and title to load
 
     // Check that link has the 'inter-note-link' class (not broken)
     const linkElement = page.locator('.ProseMirror .inter-note-link');
@@ -114,12 +112,12 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
   test('should support multiple links in one note', async () => {
     // Create two target notes
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Target Note 1');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     const note1Id = await page.evaluate(async (id) => {
       const notes = await window.electronAPI.note.list(id);
@@ -128,12 +126,12 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
     }, sdId);
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Target Note 2');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     const note2Id = await page.evaluate(async (id) => {
       const notes = await window.electronAPI.note.list(id);
@@ -143,7 +141,7 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
 
     // Create note with multiple links
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
@@ -151,7 +149,6 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
     await page.keyboard.type(
       `Links: [[${note1Id}|Target Note 1]] and [[${note2Id}|Target Note 2]]`
     );
-    await page.waitForTimeout(2000);
 
     // Check all links are rendered (not broken)
     const links = page.locator('.ProseMirror .inter-note-link');
@@ -164,16 +161,16 @@ test.describe('Inter-Note Links - Autocomplete', () => {
   test('should show autocomplete when typing [[', async () => {
     // Create a target note first
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Autocomplete Target Note');
-    await page.waitForTimeout(2500); // Wait for auto-save and indexing
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period and indexing
 
     // Create a new note and test autocomplete
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     // Click on paragraph to avoid heading interpretation
@@ -189,7 +186,6 @@ test.describe('Inter-Note Links - Autocomplete', () => {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000); // Give autocomplete time to appear
 
     // Verify that the target note appears in autocomplete suggestions
     const targetNoteItem = page
@@ -203,29 +199,28 @@ test.describe('Inter-Note Links - Autocomplete', () => {
   test('should filter autocomplete suggestions based on query', async () => {
     // Create multiple target notes
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Programming Guide');
-    await page.waitForTimeout(2500); // Wait for auto-save and FTS5 indexing
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period and FTS5 indexing
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Project Notes');
-    await page.waitForTimeout(2500); // Wait for auto-save and FTS5 indexing
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period and FTS5 indexing
 
     // Create new note and test filtering
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type prefix then [[ with query character by character
     await page.keyboard.type('Test ');
@@ -234,7 +229,6 @@ test.describe('Inter-Note Links - Autocomplete', () => {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000); // Give autocomplete time to query
 
     // Both 'Programming Guide' and 'Project Notes' should be suggested
     const programmingItem = page
@@ -254,12 +248,12 @@ test.describe('Inter-Note Links - Autocomplete', () => {
   test('should insert link when autocomplete suggestion is selected', async () => {
     // Create a target note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Insert Me Note');
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get the note ID via the API
     const targetNoteId = await page.evaluate(async (id) => {
@@ -270,12 +264,11 @@ test.describe('Inter-Note Links - Autocomplete', () => {
 
     // Create new note and use autocomplete
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type prefix then [[ with query character by character
     await page.keyboard.type('Test ');
@@ -284,7 +277,6 @@ test.describe('Inter-Note Links - Autocomplete', () => {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000);
 
     // Wait for autocomplete suggestion
     const insertMeItem = page
@@ -295,36 +287,34 @@ test.describe('Inter-Note Links - Autocomplete', () => {
 
     // Press Enter to select
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(500);
+
+    // And it should be styled as a link
+    const linkElement = page.locator('.ProseMirror .inter-note-link');
+    await expect(linkElement).toBeVisible({ timeout: 5000 });
 
     // The link should be inserted (in [[id|title]] format)
     const content = await editor.textContent();
     // The editor displays the title text for the link node
     expect(content).toContain('Insert Me Note');
-
-    // And it should be styled as a link
-    const linkElement = page.locator('.ProseMirror .inter-note-link');
-    await expect(linkElement).toBeVisible();
   });
 
   test('should close autocomplete on Escape', async () => {
     // Create a target note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Escape Test Note');
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Create new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type prefix then [[ with query character by character
     await page.keyboard.type('Test ');
@@ -333,7 +323,6 @@ test.describe('Inter-Note Links - Autocomplete', () => {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000);
 
     // Wait for autocomplete suggestion to appear
     const escapeTestItem = page
@@ -344,7 +333,6 @@ test.describe('Inter-Note Links - Autocomplete', () => {
 
     // Press Escape to close
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
 
     // Autocomplete suggestion should be hidden
     await expect(escapeTestItem).not.toBeVisible();
@@ -355,12 +343,12 @@ test.describe('Inter-Note Links - Navigation', () => {
   test('should navigate to linked note on single click', async () => {
     // Create target note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Navigation Target Note');
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get the note ID via the API
     const targetNoteId = await page.evaluate(async (id) => {
@@ -371,19 +359,16 @@ test.describe('Inter-Note Links - Navigation', () => {
 
     // Create source note with link
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type(`Click this link: [[${targetNoteId}|Navigation Target Note]]`);
-    await page.waitForTimeout(2000); // Wait for decoration to apply and title to load
 
     // Click the link
     const linkElement = page.locator('.ProseMirror .inter-note-link');
-    await linkElement.click({ timeout: 5000 });
-
-    // Wait for navigation to complete by checking the editor content
-    await page.waitForTimeout(2000);
+    await expect(linkElement).toBeVisible({ timeout: 5000 });
+    await linkElement.click();
 
     // Verify we navigated to the target note by checking innerText (respects CSS visibility)
     const content = await editor.innerText();
@@ -395,12 +380,12 @@ test.describe('Inter-Note Links - Database Indexing', () => {
   test('should index links in database when note is created', async () => {
     // Create target notes
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Index Target 1');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get the note ID via the API
     const target1Id = await page.evaluate(async (id) => {
@@ -410,12 +395,12 @@ test.describe('Inter-Note Links - Database Indexing', () => {
     }, sdId);
 
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Index Target 2');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get the note ID via the API
     const target2Id = await page.evaluate(async (id) => {
@@ -426,14 +411,14 @@ test.describe('Inter-Note Links - Database Indexing', () => {
 
     // Create note with links
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type(
       `Links: [[${target1Id}|Index Target 1]] and [[${target2Id}|Index Target 2]]`
     );
-    await page.waitForTimeout(2500); // Wait for auto-save and indexing
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period and indexing
 
     // Get the note ID via the API
     const sourceNoteId = await page.evaluate(async (id) => {
@@ -460,7 +445,7 @@ test.describe('Inter-Note Links - Broken Links', () => {
   test('should show broken link styling for non-existent note', async () => {
     // Create a note with a link to a non-existent note ID
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -468,7 +453,6 @@ test.describe('Inter-Note Links - Broken Links', () => {
     // Use a UUID that definitely doesn't exist
     const fakeNoteId = '00000000-0000-0000-0000-000000000000';
     await page.keyboard.type(`Broken link: [[${fakeNoteId}|Missing Note]]`);
-    await page.waitForTimeout(2000); // Wait for decoration to apply and title check
 
     // Check that link has the 'inter-note-link-broken' class
     const brokenLinkElement = page.locator('.ProseMirror .inter-note-link-broken');
@@ -488,12 +472,12 @@ test.describe('Inter-Note Links - Persistence', () => {
   test('should persist links across app restarts', async () => {
     // Create target note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Persistent Target');
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get the note ID via the API
     const targetNoteId = await page.evaluate(async (id) => {
@@ -504,12 +488,12 @@ test.describe('Inter-Note Links - Persistence', () => {
 
     // Create note with link
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type(`Persistent link: [[${targetNoteId}|Persistent Target]]`);
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Close and reopen app
     await electronApp.close();
@@ -523,16 +507,15 @@ test.describe('Inter-Note Links - Persistence', () => {
     });
 
     page = await electronApp.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForTimeout(1500);
+    await waitForAppReady(page);
 
     // Navigate to "All Notes"
     await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
-    await page.waitForTimeout(1000);
 
     // Click on the note with the link
-    await page.getByRole('button', { name: /Persistent link:/ }).click();
-    await page.waitForTimeout(1000);
+    const persistentNote = page.getByRole('button', { name: /Persistent link:/ });
+    await expect(persistentNote).toBeVisible({ timeout: 5000 });
+    await persistentNote.click();
 
     // Verify link is still styled
     const linkElement = page.locator('.ProseMirror .inter-note-link');

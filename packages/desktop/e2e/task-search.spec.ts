@@ -41,7 +41,6 @@ test.beforeEach(async () => {
 
   // Wait for app to be ready
   await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-  await page.waitForTimeout(1000);
 }, 60000);
 
 test.afterEach(async () => {
@@ -155,18 +154,14 @@ test.describe('Task Search', () => {
     expect(task).toBeTruthy();
     console.log('[E2E Task Search] Created task:', task.title);
 
-    // Wait for indexing
-    await page.waitForTimeout(2000);
-
     // Search for the unique task title
     const middlePanel = page.locator('#middle-panel');
     const searchInput = middlePanel.locator('input[type="text"]').first();
 
     await searchInput.click();
     await searchInput.fill('UniqueSearchableTask12345');
-    await page.waitForTimeout(1500); // Wait for search debounce + query execution
 
-    // Verify the task appears in search results
+    // Verify the task appears in search results (waits for indexing + search debounce)
     // Tasks in search results use TaskCard which has data-testid="task-card-{id}"
     const taskInResults = middlePanel.locator(`text=${uniqueTaskTitle}`).first();
     await expect(taskInResults).toBeVisible({ timeout: 5000 });
@@ -186,22 +181,18 @@ test.describe('Task Search', () => {
     expect(task).toBeTruthy();
     console.log('[E2E Task Search] Created task with slug prefix:', task.projectSlugPrefix);
 
-    // Wait for indexing
-    await page.waitForTimeout(2000);
-
     // Search for the task
     const middlePanel = page.locator('#middle-panel');
     const searchInput = middlePanel.locator('input[type="text"]').first();
 
     await searchInput.click();
     await searchInput.fill('TaskWithInfo67890');
-    await page.waitForTimeout(1500);
 
     // Verify the task card shows the project slug prefix
     // TaskCard displays slug like "info-abc" where "info" is the project prefix
     const slugPrefix = task.projectSlugPrefix || 'info';
     const taskCardWithSlug = middlePanel.locator(`text=${slugPrefix}-`).first();
-    await expect(taskCardWithSlug).toBeVisible({ timeout: 5000 });
+    await expect(taskCardWithSlug).toBeVisible({ timeout: 10000 });
 
     // Verify the task title is shown
     const taskTitle = middlePanel.locator('text=TaskWithInfo67890').first();
@@ -221,22 +212,17 @@ test.describe('Task Search', () => {
     const task = await createTask(project.id, 'ClickableSearchTask99999');
     expect(task).toBeTruthy();
 
-    // Wait for indexing
-    await page.waitForTimeout(2000);
-
     // Search for the task
     const middlePanel = page.locator('#middle-panel');
     const searchInput = middlePanel.locator('input[type="text"]').first();
 
     await searchInput.click();
     await searchInput.fill('ClickableSearchTask99999');
-    await page.waitForTimeout(1500);
 
-    // Click on the task in search results
+    // Click on the task in search results (waits for indexing + search debounce)
     const taskCard = middlePanel.locator('text=ClickableSearchTask99999').first();
-    await expect(taskCard).toBeVisible({ timeout: 5000 });
+    await expect(taskCard).toBeVisible({ timeout: 10000 });
     await taskCard.click();
-    await page.waitForTimeout(500);
 
     // Verify the task detail panel opens
     // TaskDetailPanel shows the task slug in the header

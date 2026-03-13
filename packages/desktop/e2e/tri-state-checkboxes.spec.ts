@@ -46,7 +46,6 @@ test.beforeEach(async () => {
 
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 10000 });
-  await page.waitForTimeout(1000);
 }, 60000);
 
 test.afterEach(async () => {
@@ -67,16 +66,15 @@ test.afterEach(async () => {
 async function createNoteAndClear(page: Page) {
   const createButton = page.getByTitle('Create note');
   await createButton.click();
-  await page.waitForTimeout(1000);
 
   const editor = page.locator('.ProseMirror');
+  await expect(editor).toBeVisible({ timeout: 5000 });
   await editor.click();
-  await page.waitForTimeout(500);
 
   // Clear default H1
   await page.keyboard.press('Control+A');
   await page.keyboard.press('Delete');
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(200); // Brief pause after bulk delete for editor to settle
 
   return editor;
 }
@@ -87,7 +85,6 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
 
     // Type bullet list with task item
     await page.keyboard.type('- [] Task 1');
-    await page.waitForTimeout(500);
 
     // Verify task item was created within a bullet list
     const bulletList = page.locator('.ProseMirror ul');
@@ -102,7 +99,6 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [ ] Task with space');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"]');
     await expect(taskItem).toBeVisible();
@@ -113,7 +109,6 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [x] Checked task');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"]');
     await expect(taskItem).toBeVisible();
@@ -124,7 +119,6 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [X] Checked uppercase');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"]');
     await expect(taskItem).toHaveAttribute('data-checked', 'checked');
@@ -134,7 +128,6 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [n] Nope task');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"]');
     await expect(taskItem).toBeVisible();
@@ -145,7 +138,6 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [N] Nope uppercase');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"]');
     await expect(taskItem).toHaveAttribute('data-checked', 'nope');
@@ -157,7 +149,6 @@ test.describe('Task List - Input Syntax (Nested Under Ordered List)', () => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('1. [] Task in numbered list');
-    await page.waitForTimeout(500);
 
     // Verify task item was created within an ordered list
     const orderedList = page.locator('.ProseMirror ol');
@@ -172,7 +163,6 @@ test.describe('Task List - Input Syntax (Nested Under Ordered List)', () => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('1. [x] Checked numbered task');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"]');
     await expect(taskItem).toHaveAttribute('data-checked', 'checked');
@@ -190,7 +180,6 @@ test.describe('Task List - Alternative Input Syntax', () => {
 
     // Now type [] which should convert current bullet to task
     await page.keyboard.type('[] Task from shorthand');
-    await page.waitForTimeout(500);
 
     const taskItems = page.locator('li[data-type="taskItem"]');
     await expect(taskItems).toHaveCount(1);
@@ -206,7 +195,6 @@ test.describe('Task List - Alternative Input Syntax', () => {
 
     // Now type [ ] which should convert current bullet to task
     await page.keyboard.type('[ ] Task from shorthand');
-    await page.waitForTimeout(500);
 
     const taskItems = page.locator('li[data-type="taskItem"]');
     await expect(taskItems).toHaveCount(1);
@@ -221,7 +209,6 @@ test.describe('Task List - Alternative Input Syntax', () => {
 
     // Now type " [] " after the existing text - should NOT convert
     await page.keyboard.type(' [] more text');
-    await page.waitForTimeout(500);
 
     // Should still be a regular list item, NOT a task item
     const taskItems = page.locator('li[data-type="taskItem"]');
@@ -242,7 +229,6 @@ test.describe('Task List - Alternative Input Syntax', () => {
 
     // Type [] after a space (matches the regex \s\[\s?\]\s but should not convert)
     await page.keyboard.type(' [] ');
-    await page.waitForTimeout(500);
 
     // Should NOT be a task item
     const taskItems = page.locator('li[data-type="taskItem"]');
@@ -265,7 +251,6 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
 
     // Now type [] at start of new paragraph - should create a bullet list with task item
     await page.keyboard.type('[] Standalone task');
-    await page.waitForTimeout(500);
 
     // Should have a task item
     const taskItem = page.locator('li[data-type="taskItem"]');
@@ -286,7 +271,6 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
     await page.waitForTimeout(200);
 
     await page.keyboard.type('[ ] Task with space');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"]');
     await expect(taskItem).toHaveCount(1);
@@ -301,7 +285,6 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
     await page.waitForTimeout(200);
 
     await page.keyboard.type('[x] Already done');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"]');
     await expect(taskItem).toHaveCount(1);
@@ -316,7 +299,6 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
     await page.waitForTimeout(200);
 
     await page.keyboard.type('[n] Not doing this');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"]');
     await expect(taskItem).toHaveCount(1);
@@ -330,7 +312,6 @@ test.describe('Task List - Click Cycling', () => {
 
     // Create a task item
     await page.keyboard.type('- [] Cycle test');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"]');
     await expect(taskItem).toBeVisible();
@@ -344,17 +325,14 @@ test.describe('Task List - Click Cycling', () => {
 
     // Click 1: unchecked → checked
     await checkbox.click();
-    await page.waitForTimeout(300);
     await expect(taskItem).toHaveAttribute('data-checked', 'checked');
 
     // Click 2: checked → nope
     await checkbox.click();
-    await page.waitForTimeout(300);
     await expect(taskItem).toHaveAttribute('data-checked', 'nope');
 
     // Click 3: nope → unchecked
     await checkbox.click();
-    await page.waitForTimeout(300);
     await expect(taskItem).toHaveAttribute('data-checked', 'unchecked');
   });
 });
@@ -364,7 +342,6 @@ test.describe('Task List - Strikethrough Styling', () => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [x] Checked with strikethrough');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"][data-checked="checked"]');
     await expect(taskItem).toBeVisible();
@@ -381,7 +358,6 @@ test.describe('Task List - Strikethrough Styling', () => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [n] Nope with strikethrough');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"][data-checked="nope"]');
     await expect(taskItem).toBeVisible();
@@ -398,7 +374,6 @@ test.describe('Task List - Strikethrough Styling', () => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [] Unchecked no strikethrough');
-    await page.waitForTimeout(500);
 
     const taskItem = page.locator('li[data-type="taskItem"][data-checked="unchecked"]');
     await expect(taskItem).toBeVisible();
@@ -422,7 +397,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await page.keyboard.type('[] Task B');
     await page.keyboard.press('Enter');
     await page.keyboard.type('[] Task C');
-    await page.waitForTimeout(500);
 
     // Verify initial order
     const taskItems = page.locator('li[data-type="taskItem"]');
@@ -432,7 +406,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     const taskB = taskItems.nth(1);
     const checkboxB = taskB.locator('.task-checkbox-wrapper');
     await checkboxB.click();
-    await page.waitForTimeout(500);
 
     // Task B should now be at the bottom
     const reorderedItems = page.locator('li[data-type="taskItem"]');
@@ -450,19 +423,16 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await page.keyboard.type('[] Task 2');
     await page.keyboard.press('Enter');
     await page.keyboard.type('[] Task 3');
-    await page.waitForTimeout(500);
 
     // Click Task 1 to make it checked (unchecked → checked)
     // It will move to the bottom
     const taskItems = page.locator('li[data-type="taskItem"]');
     let task1Checkbox = taskItems.first().locator('.task-checkbox-wrapper');
     await task1Checkbox.click(); // → checked, moves to bottom
-    await page.waitForTimeout(300);
 
     // Task 1 is now at the bottom (last), click it again to make it nope
     task1Checkbox = taskItems.last().locator('.task-checkbox-wrapper');
     await task1Checkbox.click(); // → nope
-    await page.waitForTimeout(500);
 
     // Task 1 should still be at the bottom with nope state
     const reorderedItems = page.locator('li[data-type="taskItem"]');
@@ -480,7 +450,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await page.keyboard.type('[] Active 2');
     await page.keyboard.press('Enter');
     await page.keyboard.type('[x] Completed task');
-    await page.waitForTimeout(500);
 
     // Initial order: Active 1, Active 2, Completed task
     let taskItems = page.locator('li[data-type="taskItem"]');
@@ -490,9 +459,7 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     // Click the completed task to cycle it: checked → nope → unchecked
     const checkbox = taskItems.last().locator('.task-checkbox-wrapper');
     await checkbox.click(); // → nope
-    await page.waitForTimeout(300);
     await checkbox.click(); // → unchecked
-    await page.waitForTimeout(500);
 
     // "Completed task" (now unchecked) should be at end of unchecked group
     // Since there are no more completed items, it stays at position 2 (last)
@@ -513,14 +480,12 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await page.keyboard.type('[] Second');
     await page.keyboard.press('Enter');
     await page.keyboard.type('[] Third');
-    await page.waitForTimeout(500);
 
     const taskItems = page.locator('li[data-type="taskItem"]');
 
     // Check First → order becomes: Second, Third, First (checked)
     const firstCheckbox = taskItems.nth(0).locator('.task-checkbox-wrapper');
     await firstCheckbox.click();
-    await page.waitForTimeout(300);
 
     // Verify intermediate state
     await expect(taskItems.nth(0)).toContainText('Second');
@@ -532,7 +497,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     // Third goes to START of completed group (ahead of First)
     const thirdCheckbox = taskItems.nth(1).locator('.task-checkbox-wrapper');
     await thirdCheckbox.click();
-    await page.waitForTimeout(500);
 
     // Final order: Second (unchecked), Third (checked), First (checked)
     const finalItems = page.locator('li[data-type="taskItem"]');
@@ -554,7 +518,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await page.keyboard.type('[] Task A');
     await page.keyboard.press('Enter');
     await page.keyboard.type('[] Task B');
-    await page.waitForTimeout(500);
 
     // Verify initial structure: 1 regular bullet + 2 tasks = 3 items
     const allListItems = page.locator('.ProseMirror ul > li');
@@ -567,7 +530,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     const taskA = page.locator('li[data-type="taskItem"]').filter({ hasText: 'Task A' });
     const taskACheckbox = taskA.locator('.task-checkbox-wrapper');
     await taskACheckbox.click();
-    await page.waitForTimeout(500);
 
     // Task A should now be at the very bottom of the list
     const finalListItems = page.locator('.ProseMirror ul > li');
@@ -590,7 +552,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
 
     // Create a single task item
     await page.keyboard.type('- [] Only task');
-    await page.waitForTimeout(500);
 
     const taskItems = page.locator('li[data-type="taskItem"]');
     await expect(taskItems).toHaveCount(1);
@@ -600,7 +561,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     // Click to check it
     const checkbox = taskItems.first().locator('.task-checkbox-wrapper');
     await checkbox.click();
-    await page.waitForTimeout(300);
 
     // Should still be the only item, now checked
     await expect(taskItems).toHaveCount(1);
@@ -615,7 +575,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await page.keyboard.type('- [] Task with some text');
     await page.keyboard.press('Enter');
     await page.keyboard.type('[] Another task');
-    await page.waitForTimeout(500);
 
     const taskItems = page.locator('li[data-type="taskItem"]');
     await expect(taskItems).toHaveCount(2);
@@ -623,7 +582,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     // Check first task - it should move to bottom
     const firstCheckbox = taskItems.first().locator('.task-checkbox-wrapper');
     await firstCheckbox.click();
-    await page.waitForTimeout(500);
 
     // The checked task should be at the bottom with its text preserved
     const lastTask = taskItems.last();
@@ -646,7 +604,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await page.keyboard.type('[] Task B');
     await page.keyboard.press('Enter');
     await page.keyboard.type('[] Task C');
-    await page.waitForTimeout(500);
 
     const taskItems = page.locator('li[data-type="taskItem"]');
     await expect(taskItems).toHaveCount(3);
@@ -659,7 +616,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     // Check Task B (middle item) - it should move to bottom
     const taskBCheckbox = taskItems.nth(1).locator('.task-checkbox-wrapper');
     await taskBCheckbox.click();
-    await page.waitForTimeout(500);
 
     // Verify new order: A, C, B (checked)
     await expect(taskItems.nth(0)).toContainText('Task A');
@@ -675,7 +631,6 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await editor.focus();
     await page.waitForTimeout(100);
     await page.keyboard.press('Meta+z');
-    await page.waitForTimeout(500);
 
     // Undo restores the checked state but not position (auto-sort already happened)
     // Order is: A, C, B (all unchecked) - B stays at bottom after being unchecked
@@ -698,7 +653,6 @@ test.describe('Task List - Multiple Tasks', () => {
     await page.keyboard.type('[x] Checked task');
     await page.keyboard.press('Enter');
     await page.keyboard.type('[n] Nope task');
-    await page.waitForTimeout(500);
 
     const taskItems = page.locator('li[data-type="taskItem"]');
     await expect(taskItems).toHaveCount(3);
@@ -726,7 +680,7 @@ test.describe('Task List - Persistence', () => {
     await page.keyboard.type('[x] Checked item');
     await page.keyboard.press('Enter');
     await page.keyboard.type('[n] Nope item');
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1000); // Wait for auto-save debounce
 
     // Verify tasks were created
     let taskItems = page.locator('li[data-type="taskItem"]');
@@ -735,14 +689,14 @@ test.describe('Task List - Persistence', () => {
     // Create a second note
     const createButton = page.getByTitle('Create note');
     await createButton.click();
-    await page.waitForTimeout(1000);
 
     const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.press('Control+A');
     await page.keyboard.press('Delete');
     await page.keyboard.type('Second Note');
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1000); // Wait for auto-save debounce
 
     // Switch back to first note
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -750,7 +704,6 @@ test.describe('Task List - Persistence', () => {
       .locator('.MuiListItemButton-root')
       .filter({ hasText: 'Task Note Title' });
     await firstNote.click();
-    await page.waitForTimeout(1000);
 
     // Verify tasks are still there with correct states
     taskItems = page.locator('li[data-type="taskItem"]');
@@ -773,7 +726,6 @@ test.describe('Task List - Keyboard Behavior', () => {
 
     // Should still be in task list context, typing [] should create another task
     await page.keyboard.type('[] Second task');
-    await page.waitForTimeout(500);
 
     const taskItems = page.locator('li[data-type="taskItem"]');
     await expect(taskItems).toHaveCount(2);
@@ -791,7 +743,6 @@ test.describe('Task List - Keyboard Behavior', () => {
 
     // Now typing should create a paragraph, not a task
     await page.keyboard.type('This is a paragraph');
-    await page.waitForTimeout(500);
 
     const taskItems = page.locator('li[data-type="taskItem"]');
     await expect(taskItems).toHaveCount(1);
@@ -810,7 +761,6 @@ test.describe('Task List - Visual Indicators', () => {
     await page.keyboard.type('[x] Checked');
     await page.keyboard.press('Enter');
     await page.keyboard.type('[n] Nope');
-    await page.waitForTimeout(500);
 
     // Verify all task items have correct data-checked attributes
     const unchecked = page.locator('li[data-type="taskItem"][data-checked="unchecked"]');

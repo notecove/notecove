@@ -80,9 +80,6 @@ async function ensureSDExpansionState(
   // Look for "All Notes" under this SD
   const allNotesNode = page.locator(`[data-testid="folder-tree-node-all-notes:${sdId}"]`);
 
-  // Wait for the tree to stabilize (default expansion might still be happening)
-  await page.waitForTimeout(500);
-
   const isCurrentlyExpanded = await allNotesNode.isVisible().catch(() => false);
 
   console.log(
@@ -118,16 +115,12 @@ test.describe('Folder Context Menu', () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
-    // Wait for tree to load
-    await page.waitForTimeout(1000);
-
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
     await ensureSDExpansionState(firstSDNode, true);
 
     // Now find and click "All Notes" (should be visible after expanding SD)
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500); // Give React time to update state
 
     // Use unique folder name
     const folderName = `Test Folder ${Date.now()}`;
@@ -162,16 +155,12 @@ test.describe('Folder Context Menu', () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
-    // Wait for tree to load
-    await page.waitForTimeout(1000);
-
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
     await ensureSDExpansionState(firstSDNode, true);
 
     // Select "All Notes" first to ensure we create a root-level folder
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
 
     // Find the Test Folder we created (or create one if not exists)
     let testFolder = page.locator('text=Test Folder').first();
@@ -210,10 +199,7 @@ test.describe('Folder Context Menu', () => {
 
     // Close any open menus/modals by pressing Escape
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(200);
-
-    // Wait for tree to load
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(100); // Brief settle for keyboard action
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
@@ -221,7 +207,6 @@ test.describe('Folder Context Menu', () => {
 
     // Select "All Notes" first
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
 
     // Create unique folder names to avoid conflicts
     const timestamp = Date.now();
@@ -276,10 +261,7 @@ test.describe('Folder Context Menu', () => {
 
     // Close any open menus/modals by pressing Escape
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(200);
-
-    // Wait for tree to load
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(100); // Brief settle for keyboard action
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
@@ -287,7 +269,6 @@ test.describe('Folder Context Menu', () => {
 
     // Select "All Notes" first
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
 
     // Create a folder to delete
     const plusButton = page.locator('button[title="Create folder"]');
@@ -327,16 +308,12 @@ test.describe('Folder Context Menu', () => {
     // Wait for folder panel
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
-    // Wait for tree to load
-    await page.waitForTimeout(1000);
-
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
     await ensureSDExpansionState(firstSDNode, true);
 
     // Select "All Notes" first
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
 
     // Create unique folder names to avoid conflicts
     const timestamp = Date.now();
@@ -369,9 +346,6 @@ test.describe('Folder Context Menu', () => {
     await createButton.click();
     await page.waitForSelector('text=Create New Folder', { state: 'hidden' });
 
-    // Wait a bit longer for the folder tree to update and auto-expand the parent
-    await page.waitForTimeout(1000);
-
     // The child folder should now be visible (parent should be auto-expanded)
     await expect(page.locator(`text=${childFolderName}`)).toBeVisible({ timeout: 5000 });
 
@@ -387,9 +361,6 @@ test.describe('Folder Drag & Drop UI', () => {
   test('should have draggable attribute on user folders', async () => {
     // Wait for folder panel
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-
-    // Wait for folders to load
-    await page.waitForTimeout(1000);
 
     // Check if user folders exist (e.g., Work, Personal)
     const workFolder = await page
@@ -416,9 +387,6 @@ test.describe('Folder Drag & Drop UI', () => {
   test('should not have draggable attribute on special items', async () => {
     // Wait for folder panel
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-
-    // Wait for tree to load
-    await page.waitForTimeout(1000);
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
@@ -447,9 +415,6 @@ test.describe('Folder Drag & Drop UI', () => {
   test('should display folders with proper hierarchy', async () => {
     // Wait for folder panel header (use exact text match to avoid matching "Smart Folders")
     await page.waitForSelector('#left-panel h6:text-is("Folders")', { timeout: 10000 });
-
-    // Wait for tree to load
-    await page.waitForTimeout(1000);
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();

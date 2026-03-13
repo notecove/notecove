@@ -9,6 +9,7 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -57,7 +58,7 @@ test.afterEach(async () => {
 test.describe('Task/Note Filtering', () => {
   test('tasks should not appear in the notes list, only in tasks section', async () => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page);
 
     // Get the SD ID from the app
     const sdId = await page.evaluate(() => {
@@ -135,9 +136,6 @@ test.describe('Task/Note Filtering', () => {
     expect(noteId).toBeTruthy();
     console.log('[E2E] Created note:', noteId);
 
-    // Give the UI time to update
-    await page.waitForTimeout(1000);
-
     // Step 4: Check the notes list - should show the note but NOT the task
     const notesListPanel = await page.locator('[data-testid="notes-list"]');
     await expect(notesListPanel).toBeVisible();
@@ -172,7 +170,6 @@ test.describe('Task/Note Filtering', () => {
     const allButton = await page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     // Look for the task in the tasks section (TaskCard components have a specific structure)
@@ -188,7 +185,7 @@ test.describe('Task/Note Filtering', () => {
 
   test('clicking a task should open the task detail panel, not the note editor', async () => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page);
 
     // Get the SD ID
     const sdId = await page.evaluate(() => {
@@ -238,20 +235,16 @@ test.describe('Task/Note Filtering', () => {
       });
     }, project.id);
 
-    // Wait for UI to update
-    await page.waitForTimeout(1000);
-
     // Click the "All" filter to show tasks
     const allButton = await page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     // Click on the task
     const taskCard = await page.locator('text=Clickable Task').first();
+    await expect(taskCard).toBeVisible({ timeout: 5000 });
     await taskCard.click();
-    await page.waitForTimeout(500);
 
     // Verify: The task detail panel should be visible
     // TaskDetailPanel has specific content like the task slug

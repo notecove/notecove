@@ -45,7 +45,6 @@ test.beforeEach(async () => {
 
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 10000 });
-  await page.waitForTimeout(1000);
 }, 60000);
 
 test.afterEach(async () => {
@@ -66,11 +65,9 @@ test.describe('Undo/Redo - Basic Functionality', () => {
     // This avoids the issue where switching notes destroys the undo stack
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
-    await page.waitForTimeout(1000); // Wait for editor to fully initialize
 
     // Click at the end of the editor content
     await editor.click();
-    await page.waitForTimeout(500);
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
@@ -78,7 +75,6 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // Type some text
     await editor.pressSequentially('TESTUNDO', { delay: 50 });
-    await page.waitForTimeout(500);
 
     // Verify text was typed
     const contentBefore = await editor.textContent();
@@ -87,7 +83,6 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // Undo with Cmd+Z
     await page.keyboard.press('Meta+Z');
-    await page.waitForTimeout(500);
 
     // Verify undo worked
     const contentAfter = await editor.textContent();
@@ -101,10 +96,8 @@ test.describe('Undo/Redo - Basic Functionality', () => {
     // Use the existing welcome note
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     await editor.click();
-    await page.waitForTimeout(500);
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
@@ -112,15 +105,15 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // Type first word
     await editor.pressSequentially('AAA', { delay: 50 });
-    await page.waitForTimeout(600); // Wait for undo capture timeout (500ms default)
+    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
 
     // Type second word
     await editor.pressSequentially('BBB', { delay: 50 });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
 
     // Type third word
     await editor.pressSequentially('CCC', { delay: 50 });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
 
     const contentFull = await editor.textContent();
     console.log('[Test] Full content:', contentFull);
@@ -128,21 +121,18 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // First undo - should remove "CCC"
     await page.keyboard.press('Meta+Z');
-    await page.waitForTimeout(500);
 
     const contentAfterUndo1 = await editor.textContent();
     console.log('[Test] After first undo:', contentAfterUndo1);
 
     // Second undo - should remove "BBB"
     await page.keyboard.press('Meta+Z');
-    await page.waitForTimeout(500);
 
     const contentAfterUndo2 = await editor.textContent();
     console.log('[Test] After second undo:', contentAfterUndo2);
 
     // Third undo - should remove "AAA"
     await page.keyboard.press('Meta+Z');
-    await page.waitForTimeout(500);
 
     const contentAfterUndo3 = await editor.textContent();
     console.log('[Test] After third undo:', contentAfterUndo3);
@@ -156,10 +146,8 @@ test.describe('Undo/Redo - Basic Functionality', () => {
     // Use existing welcome note
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     await editor.click();
-    await page.waitForTimeout(500);
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
@@ -167,7 +155,6 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // Type some text
     await editor.pressSequentially('REDO_TEST', { delay: 50 });
-    await page.waitForTimeout(500);
 
     const contentOriginal = await editor.textContent();
     console.log('[Test] Original content:', contentOriginal);
@@ -175,7 +162,6 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // Undo
     await page.keyboard.press('Meta+Z');
-    await page.waitForTimeout(500);
 
     const contentAfterUndo = await editor.textContent();
     console.log('[Test] After undo:', contentAfterUndo);
@@ -183,7 +169,6 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // Redo with Cmd+Shift+Z
     await page.keyboard.press('Shift+Meta+Z');
-    await page.waitForTimeout(500);
 
     const contentAfterRedo = await editor.textContent();
     console.log('[Test] After redo:', contentAfterRedo);
@@ -196,10 +181,8 @@ test.describe('Undo/Redo - Basic Functionality', () => {
     // Use existing welcome note
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     await editor.click();
-    await page.waitForTimeout(500);
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
@@ -207,11 +190,11 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // Type first text
     await editor.pressSequentially('XXX', { delay: 50 });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
 
     // Type second text
     await editor.pressSequentially('YYY', { delay: 50 });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
 
     // Get undo button by data-testid
     const undoButton = page.locator('[data-testid="undo-button"]');
@@ -223,7 +206,6 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // First undo
     await page.keyboard.press('Meta+Z');
-    await page.waitForTimeout(500);
 
     // Check undo button is STILL enabled after first undo
     const isEnabledAfter = await undoButton.isEnabled();
@@ -239,10 +221,8 @@ test.describe('Undo/Redo - On Existing Notes', () => {
     // Wait for default note to be visible (app creates a welcome note)
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     await editor.click();
-    await page.waitForTimeout(500);
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
@@ -250,7 +230,6 @@ test.describe('Undo/Redo - On Existing Notes', () => {
 
     // Type some text
     await editor.pressSequentially('NEW_TEXT_ADDED', { delay: 50 });
-    await page.waitForTimeout(500);
 
     const contentAfterTyping = await editor.textContent();
     console.log('[Test] After typing:', contentAfterTyping?.substring(0, 100));
@@ -258,7 +237,6 @@ test.describe('Undo/Redo - On Existing Notes', () => {
 
     // Undo
     await page.keyboard.press('Meta+Z');
-    await page.waitForTimeout(500);
 
     const contentAfterUndo = await editor.textContent();
     console.log('[Test] After undo:', contentAfterUndo?.substring(0, 100));
@@ -271,10 +249,8 @@ test.describe('Undo/Redo - On Existing Notes', () => {
     // Wait for default note
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     await editor.click();
-    await page.waitForTimeout(500);
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
@@ -282,24 +258,22 @@ test.describe('Undo/Redo - On Existing Notes', () => {
 
     // Type first addition
     await editor.pressSequentially('AAA', { delay: 50 });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
 
     // Type second addition
     await editor.pressSequentially('BBB', { delay: 50 });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
 
     const contentFull = await editor.textContent();
     console.log('[Test] Full content:', contentFull?.substring(0, 100));
 
     // First undo
     await page.keyboard.press('Meta+Z');
-    await page.waitForTimeout(500);
     const content1 = await editor.textContent();
     console.log('[Test] After undo 1:', content1?.substring(0, 100));
 
     // Second undo
     await page.keyboard.press('Meta+Z');
-    await page.waitForTimeout(500);
     const content2 = await editor.textContent();
     console.log('[Test] After undo 2:', content2?.substring(0, 100));
 
@@ -314,10 +288,8 @@ test.describe('Undo/Redo - Toolbar Buttons', () => {
     // Use existing welcome note
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     await editor.click();
-    await page.waitForTimeout(500);
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
@@ -325,16 +297,15 @@ test.describe('Undo/Redo - Toolbar Buttons', () => {
 
     // Type text with pauses to create separate undo entries
     await editor.pressSequentially('111', { delay: 50 });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
     await editor.pressSequentially('222', { delay: 50 });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
 
     // Find and click undo button by data-testid
     const undoButton = page.locator('[data-testid="undo-button"]');
 
     // First click
     await undoButton.click();
-    await page.waitForTimeout(500);
     const content1 = await editor.textContent();
     console.log('[Test] After first undo click:', content1);
 
@@ -344,7 +315,6 @@ test.describe('Undo/Redo - Toolbar Buttons', () => {
     expect(isEnabled).toBe(true);
 
     await undoButton.click();
-    await page.waitForTimeout(500);
     const content2 = await editor.textContent();
     console.log('[Test] After second undo click:', content2);
     expect(content2).not.toBe(content1);

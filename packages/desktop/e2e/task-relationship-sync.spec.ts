@@ -27,6 +27,7 @@ import {
   getTask,
   getParentTask,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('task relationship cross-instance sync', () => {
   test.setTimeout(300000); // 5 minutes
@@ -103,10 +104,8 @@ test.describe.serial('task relationship cross-instance sync', () => {
     });
 
     // Wait for both instances to be ready
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1);
+    await waitForEditorReady(window2);
 
     console.log('[RelSync] Both instances ready');
 
@@ -118,9 +117,6 @@ test.describe.serial('task relationship cross-instance sync', () => {
     const project = await createProject(window1, sdId, 'RelSync Test', 'RST');
     projectId = project.id;
     console.log('[RelSync] Created project:', projectId);
-
-    // Wait for project to sync to instance 2
-    await window2.waitForTimeout(5000);
 
     // Create three tasks in instance 1
     const taskA = await createTask(window1, projectId, 'Task A - Target');

@@ -19,6 +19,7 @@ import path from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { mkdir } from 'fs/promises';
+import { waitForAppReady } from './utils/e2e-wait-helpers';
 
 const E2E_LOG_PREFIX = '[E2E HTML Tags]';
 
@@ -62,9 +63,8 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     });
 
     let page = await electronApp.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
+    await waitForAppReady(page);
     await page.waitForSelector('[data-testid="app-root"]', { timeout: 10000 });
-    await page.waitForTimeout(2000);
 
     console.log(`${E2E_LOG_PREFIX} Step 2: Create notes with rich text content`);
 
@@ -84,7 +84,6 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
       );
       await window.electronAPI.note.updateTitle(noteId, 'Bold Title', 'Bold Title\nSome content');
     }, sdId);
-    await page.waitForTimeout(500);
 
     // Create second note with italic and link
     await page.evaluate(async (id) => {
@@ -95,7 +94,6 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
       );
       await window.electronAPI.note.updateTitle(noteId, 'Italic and Link', 'Italic and Link');
     }, sdId);
-    await page.waitForTimeout(500);
 
     // Create third note with heading
     await page.evaluate(async (id) => {
@@ -110,11 +108,10 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
         'Heading Title\nContent here'
       );
     }, sdId);
-    await page.waitForTimeout(500);
 
-    // Wait longer to ensure all notes are synced to disk
+    // Wait for all notes to sync to disk
     console.log(`${E2E_LOG_PREFIX} Waiting for notes to sync to disk...`);
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Wait for debounce auto-save period
 
     console.log(`${E2E_LOG_PREFIX} Step 3: Close first instance`);
     await electronApp.close();
@@ -171,19 +168,16 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     });
 
     page = await electronApp.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
+    await waitForAppReady(page);
     await page.waitForSelector('[data-testid="app-root"]', { timeout: 10000 });
-    await page.waitForTimeout(2000);
 
     console.log(`${E2E_LOG_PREFIX} Step 5: Add existing SD through settings`);
 
     // Open Settings
     await page.locator('button[title="Settings"]').click();
-    await page.waitForTimeout(500);
 
     // Click Add Space
     await page.locator('button:has-text("Add Space")').click();
-    await page.waitForTimeout(500);
 
     // Wait for Add SD dialog
     const addDialog = page.locator('[role="dialog"]').filter({ hasText: 'Add Storage Space' });
@@ -197,11 +191,10 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     await addDialog.locator('button:has-text("Add")').click();
 
     // Wait for SD to initialize (progress dialog may appear)
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(5000); // Wait for SD initialization and CRDT loading
 
     // Close settings
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(2000);
 
     // Get the newly added SD ID
     console.log(`${E2E_LOG_PREFIX} Finding the newly added SD`);
@@ -216,7 +209,6 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
 
     // Wait for notes list to populate
     await page.waitForSelector('[data-testid="notes-list"]', { timeout: 5000 });
-    await page.waitForTimeout(1000);
 
     // Debug: Check what notes are in the newly added SD
     const allNotes = await page.evaluate(async (sdId) => {

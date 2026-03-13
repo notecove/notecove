@@ -5,13 +5,20 @@
     "projects": {
       "mode": "allowlist",
       "allowedSlugs": [
-        "CLAU",
-        "NOTE"
+        "NOTE",
+        "CLAU"
       ]
     },
     "storage": {
-      "mode": "all"
+      "mode": "folder-scoped",
+      "folderAccess": {
+        "mode": "allowlist",
+        "allowedFolderIds": [
+          "knchx798bdvbse19z24dj1dy0x"
+        ],
+        "inheritSubfolders": true
+      }
     }
   },
-  "sharedSecret": "0387de9f7392382f148ed0114b7091b2bde71c7bb6fd8753a002f4b5b1edab8d"
+  "sharedSecret": "15bc0c5082738f182cbfb91853b8a1dbb123e648be5799881321226093903b6d"
 }

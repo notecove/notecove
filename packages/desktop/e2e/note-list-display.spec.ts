@@ -12,6 +12,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId } from './utils/sd-helpers';
+import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -39,8 +40,7 @@ test.beforeEach(async () => {
 
   // Get the first window
   page = await electronApp.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForTimeout(1000); // Wait for app initialization
+  await waitForAppReady(page);
 });
 
 test.afterEach(async () => {
@@ -61,12 +61,12 @@ test.describe('Note List Display - Link Resolution', () => {
   test('should display linked note title instead of UUID in notes list title', async () => {
     // Step 1: Create a target note that will be linked to
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('My Target Note');
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get the target note ID
     const sdId = await getFirstSdId(page);
@@ -79,19 +79,18 @@ test.describe('Note List Display - Link Resolution', () => {
 
     // Step 2: Create a note with the target note's UUID in the title
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
     // Type a title that includes a link to the target note
     await page.keyboard.type(`Note linking to [[${targetNoteId}|My Target Note]]`);
-    await page.waitForTimeout(2500); // Wait for auto-save and database update
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period and database update
 
     // Step 3: Verify the notes list shows the linked note's title, not the UUID
     // Find the note in the notes list by clicking on All Notes
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
-    await page.waitForTimeout(1000);
 
     // Find the note item in the list that contains our link
     // The title should show "Note linking to [[My Target Note]]" NOT "Note linking to [[uuid]]"
@@ -112,12 +111,12 @@ test.describe('Note List Display - Link Resolution', () => {
   test('should display linked note title instead of UUID in notes list snippet', async () => {
     // Step 1: Create a target note that will be linked to
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Snippet Target Note');
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get the target note ID
     const sdId = await getFirstSdId(page);
@@ -130,7 +129,7 @@ test.describe('Note List Display - Link Resolution', () => {
 
     // Step 2: Create a note with a title and a second paragraph containing the link
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
@@ -146,7 +145,6 @@ test.describe('Note List Display - Link Resolution', () => {
     // Step 3: Verify the notes list snippet shows the linked note's title, not the UUID
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
-    await page.waitForTimeout(1000);
 
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
@@ -169,19 +167,18 @@ test.describe('Note List Display - Link Resolution', () => {
   test('should display "deleted note" for broken links in notes list', async () => {
     // Create a note with a link to a non-existent note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
     // Use a fake UUID that doesn't exist
     const fakeNoteId = 'deadbeef-dead-beef-dead-beefdeadbeef';
     await page.keyboard.type(`Title with broken link [[${fakeNoteId}|Some Note]]`);
-    await page.waitForTimeout(2500); // Wait for auto-save and database update
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period and database update
 
     // Verify the notes list shows "deleted note" for the broken link
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
-    await page.waitForTimeout(1000);
 
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
@@ -200,7 +197,7 @@ test.describe('Note List Display - Snippet Generation', () => {
   test('should show snippet from second paragraph, not empty', async () => {
     // Create a note with multiple paragraphs
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -217,7 +214,6 @@ test.describe('Note List Display - Snippet Generation', () => {
     // Navigate to All Notes to see the list
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
-    await page.waitForTimeout(1000);
 
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
@@ -234,7 +230,7 @@ test.describe('Note List Display - Snippet Generation', () => {
   test('should skip empty lines when generating snippet', async () => {
     // Create a note with empty lines between paragraphs
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -246,12 +242,11 @@ test.describe('Note List Display - Snippet Generation', () => {
     await page.keyboard.press('Enter');
     // Type actual content
     await page.keyboard.type('Content after empty lines should be in snippet');
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Navigate to All Notes
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
-    await page.waitForTimeout(1000);
 
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
@@ -264,7 +259,7 @@ test.describe('Note List Display - Snippet Generation', () => {
   test('should show code block content in snippet when it is the first content', async () => {
     // Create a note where the first content after title is a code block
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -283,7 +278,6 @@ test.describe('Note List Display - Snippet Generation', () => {
     // Navigate to All Notes
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
-    await page.waitForTimeout(1000);
 
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
@@ -296,7 +290,7 @@ test.describe('Note List Display - Snippet Generation', () => {
   test('should show descriptive content before code block in snippet', async () => {
     // Create a note with descriptive text followed by code
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -316,7 +310,6 @@ test.describe('Note List Display - Snippet Generation', () => {
     // Navigate to All Notes
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
-    await page.waitForTimeout(1000);
 
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
@@ -332,12 +325,12 @@ test.describe('Note List Display - Search with Link Resolution', () => {
   test('should display linked note title instead of UUID in search result snippets', async () => {
     // Step 1: Create a target note that will be linked to
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Search Target Note');
-    await page.waitForTimeout(2500); // Wait for auto-save
+    await page.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Get the target note ID
     const sdId = await getFirstSdId(page);
@@ -350,7 +343,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
 
     // Step 2: Create a note with unique content and a link in the body
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
@@ -365,7 +358,6 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     const searchInput = page.locator('input[placeholder*="Search"]').first();
     await searchInput.click();
     await searchInput.fill('references');
-    await page.waitForTimeout(1000); // Wait for search results
 
     // Step 4: Verify search results show resolved link title, not UUID
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -389,7 +381,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
   test('should display linked note title instead of UUID in search result titles', async () => {
     // Step 1: Create a target note that will be linked to
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
@@ -407,7 +399,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
 
     // Step 2: Create a note with a link in the TITLE
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.ProseMirror');
     await editor.click();
@@ -420,7 +412,6 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     const searchInput = page.locator('input[placeholder*="Search"]').first();
     await searchInput.click();
     await searchInput.fill('Meeting');
-    await page.waitForTimeout(1000);
 
     // Step 4: Verify search result title shows resolved link, not UUID
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -440,7 +431,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
   test('should display "deleted note" for broken links in search results', async () => {
     // Create a note with a link to a non-existent note ID
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -455,7 +446,6 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     const searchInput = page.locator('input[placeholder*="Search"]').first();
     await searchInput.click();
     await searchInput.fill('Broken');
-    await page.waitForTimeout(1000);
 
     // Verify search results show [[deleted note]] not the UUID
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -474,16 +464,15 @@ test.describe('Note List Display - Search with Link Resolution', () => {
 test.describe('Note List Display - Searchable Link Titles', () => {
   test('should find notes by searching for link title text', async () => {
     // Create first SD if needed
-    await page.waitForTimeout(1000);
     const createSdButton = page.getByText('Create Storage Directory');
-    if (await createSdButton.isVisible()) {
+    if (await createSdButton.isVisible({ timeout: 2000 }).catch(() => false)) {
       await createSdButton.click();
-      await page.waitForTimeout(1000);
+      await expect(page.locator('[data-testid="notes-list"]')).toBeVisible({ timeout: 10000 });
     }
 
     // Create a target note with a distinctive title
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Project Alpha Documentation');
@@ -501,7 +490,7 @@ test.describe('Note List Display - Searchable Link Titles', () => {
 
     // Create a note that links to the target note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Meeting Notes');
@@ -518,7 +507,6 @@ test.describe('Note List Display - Searchable Link Titles', () => {
     const searchInput = page.locator('input[placeholder*="Search"]').first();
     await searchInput.click();
     await searchInput.fill('standup');
-    await page.waitForTimeout(1500); // Wait for search debounce + query execution
 
     console.log('[Test] Performed search for "standup"');
 
@@ -545,16 +533,15 @@ test.describe('Note List Display - Searchable Link Titles', () => {
 test.describe('Note List Display - Title Change Propagation', () => {
   test('should update link titles in backlinks when note title changes', async () => {
     // Create first SD if needed
-    await page.waitForTimeout(1000);
     const createSdButton = page.getByText('Create Storage Directory');
-    if (await createSdButton.isVisible()) {
+    if (await createSdButton.isVisible({ timeout: 2000 }).catch(() => false)) {
       await createSdButton.click();
-      await page.waitForTimeout(1000);
+      await expect(page.locator('[data-testid="notes-list"]')).toBeVisible({ timeout: 10000 });
     }
 
     // Create target note with original title
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Original Title');
@@ -572,7 +559,7 @@ test.describe('Note List Display - Title Change Propagation', () => {
 
     // Create linking note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Linking Note');
@@ -583,7 +570,6 @@ test.describe('Note List Display - Title Change Propagation', () => {
     // Go to "All Notes" view to see the list
     const allNotesButton = page.getByText('All Notes').first();
     await allNotesButton.click();
-    await page.waitForTimeout(1000);
 
     // Browse notes list and verify initial link text
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -607,7 +593,7 @@ test.describe('Note List Display - Title Change Propagation', () => {
       `[data-testid="note-list-item"][data-note-id="${targetNoteId}"]`
     );
     await targetNoteCard.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     // Edit the title by clearing the editor and typing new content
     editor = page.locator('.ProseMirror');
@@ -623,7 +609,6 @@ test.describe('Note List Display - Title Change Propagation', () => {
 
     // Go back to "All Notes" view
     await page.getByText('All Notes').first().click();
-    await page.waitForTimeout(1000);
 
     // Verify the linking note now shows updated title (no brackets)
     linkingNoteCard = notesList.getByText('See Updated Title for details', { exact: false });

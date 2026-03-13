@@ -69,8 +69,9 @@ async function openSettingsAndNavigateToCLIKeys(): Promise<void> {
   await expect(settingsDialog).toBeVisible({ timeout: 5000 });
 
   // Click CLI Keys tab
-  await settingsDialog.locator('button[role="tab"]', { hasText: 'CLI Keys' }).click();
-  await page.waitForTimeout(500);
+  const cliKeysTab = settingsDialog.locator('button[role="tab"]', { hasText: 'CLI Keys' });
+  await cliKeysTab.click();
+  await expect(cliKeysTab).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
 }
 
 test.beforeEach(async () => {
@@ -87,8 +88,7 @@ test.beforeEach(async () => {
   });
 
   page = await electronApp.firstWindow();
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-  await page.waitForTimeout(1000);
+  await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
 }, 60000);
 
 test.afterEach(async () => {
@@ -174,15 +174,13 @@ test.describe('CLI Auth Settings Tab', () => {
     // Click the reveal button (eye icon)
     const revealButton = page.locator('button[title="Show secret"]');
     await revealButton.click();
-    await page.waitForTimeout(300);
 
     // Now the actual secret should be visible
-    await expect(page.getByText('secret-alpha-abc123')).toBeVisible();
+    await expect(page.getByText('secret-alpha-abc123')).toBeVisible({ timeout: 3000 });
 
     // Click hide button
     const hideButton = page.locator('button[title="Hide secret"]');
     await hideButton.click();
-    await page.waitForTimeout(300);
 
     // Secret should be masked again
     await expect(page.getByText('secret-alpha-abc123')).not.toBeVisible();
@@ -199,7 +197,6 @@ test.describe('CLI Auth Settings Tab', () => {
     // Click the first Revoke button (not "Revoke All")
     const revokeButtons = page.locator('button:has-text("Revoke"):not(:has-text("Revoke All"))');
     await revokeButtons.first().click();
-    await page.waitForTimeout(300);
 
     // Confirmation dialog should appear
     await expect(page.getByText('Revoke CLI Authorization')).toBeVisible({ timeout: 3000 });
@@ -211,7 +208,6 @@ test.describe('CLI Auth Settings Tab', () => {
     });
     // The dialog's confirm button has text "Revoke" (not "Revoke All")
     await confirmDialog.locator('button:has-text("Revoke"):not(:has-text("Cancel"))').click();
-    await page.waitForTimeout(1000);
 
     // Should now show only 1 key
     await expect(page.getByText('Active Keys (1)')).toBeVisible({ timeout: 5000 });
@@ -226,7 +222,6 @@ test.describe('CLI Auth Settings Tab', () => {
 
     // Click Revoke All button
     await page.locator('button', { hasText: 'Revoke All' }).click();
-    await page.waitForTimeout(300);
 
     // Confirmation dialog should appear
     await expect(page.getByText('Revoke All CLI Authorizations')).toBeVisible({ timeout: 3000 });
@@ -236,7 +231,6 @@ test.describe('CLI Auth Settings Tab', () => {
       hasText: 'Revoke All CLI Authorizations',
     });
     await confirmDialog.locator('button', { hasText: 'Revoke All' }).click();
-    await page.waitForTimeout(1000);
 
     // Should show empty state now
     await expect(page.getByText('notecove init')).toBeVisible({ timeout: 5000 });

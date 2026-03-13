@@ -39,6 +39,7 @@ import {
   moveTask,
 } from './cross-machine-sync-helpers';
 import { restartApp } from './utils/multi-instance-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe('task sync - CRDT infrastructure', () => {
   let instance1: ElectronApplication;
@@ -82,8 +83,7 @@ test.describe('task sync - CRDT infrastructure', () => {
     });
 
     // Wait for instance to be ready
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1);
 
     console.log('[Task Sync Test] Instance ready');
   }, 120000);
@@ -202,7 +202,7 @@ test.describe('task sync - CRDT infrastructure', () => {
     const task = await createTask(window1, project.id, 'Test Task CRDT');
     console.log('[Task Sync Test] Task created:', task.id);
 
-    // Wait for CRDT files to be written
+    // Wait for CRDT files to be written to disk (no UI signal available)
     await window1.waitForTimeout(3000);
 
     // In test mode with TEST_STORAGE_DIR, the shared dir IS the SD
@@ -267,7 +267,7 @@ test.describe('task sync - CRDT infrastructure', () => {
     const task = await createTask(window1, project.id, 'Activity Test Task');
     console.log('[Task Sync Test] Task created:', task.id);
 
-    // Wait for activity log to be written
+    // Wait for activity log to be written to disk (no UI signal available)
     await window1.waitForTimeout(3000);
 
     // In test mode with TEST_STORAGE_DIR, the shared dir IS the SD
@@ -341,10 +341,8 @@ test.describe.serial('task cross-instance field sync', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1);
+    await waitForEditorReady(window2);
   });
 
   test.afterEach(async () => {
@@ -369,7 +367,6 @@ test.describe.serial('task cross-instance field sync', () => {
   test('task created on A syncs to B', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Task Sync Test', 'TST');
-    await window2.waitForTimeout(5000); // Wait for project sync
 
     const task = await createTask(window1, project.id, 'Cross Instance Task');
 
@@ -386,7 +383,6 @@ test.describe.serial('task cross-instance field sync', () => {
   test('title: update title on A → B sees new title', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Title Sync', 'TTL');
-    await window2.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Old Title');
 
@@ -409,7 +405,6 @@ test.describe.serial('task cross-instance field sync', () => {
   test('stateId: change state on A → B sees new state', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'State Sync', 'STS');
-    await window2.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'State Task');
 
@@ -434,7 +429,6 @@ test.describe.serial('task cross-instance field sync', () => {
   test('priority: set priority on A → B sees priority', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Priority Sync', 'PRI');
-    await window2.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Priority Task');
 
@@ -459,7 +453,6 @@ test.describe.serial('task cross-instance field sync', () => {
   test('pinned: pin task on A → B sees pin', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Pin Sync', 'PIN');
-    await window2.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Pin Task');
 
@@ -482,7 +475,6 @@ test.describe.serial('task cross-instance field sync', () => {
   test('deleted: delete on A → B removes from list', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Delete Sync', 'DEL');
-    await window2.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Delete Task');
 
@@ -506,7 +498,6 @@ test.describe.serial('task cross-instance field sync', () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Folder Move', 'FMV');
     const folder = await createFolder(window1, sdId, 'Task Folder');
-    await window2.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Folder Task');
 
@@ -529,7 +520,6 @@ test.describe.serial('task cross-instance field sync', () => {
   test('parentTaskId: set parent on A → B sees subtask', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Parent Sync', 'PTS');
-    await window2.waitForTimeout(5000);
 
     const parent = await createTask(window1, project.id, 'Parent Task');
     const child = await createTask(window1, project.id, 'Child Task');
@@ -600,10 +590,8 @@ test.describe.serial('task deletion cross-instance sync', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1);
+    await waitForEditorReady(window2);
   });
 
   test.afterEach(async () => {
@@ -628,7 +616,6 @@ test.describe.serial('task deletion cross-instance sync', () => {
   test('soft delete on A → disappears from B list', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Soft Del', 'SDL');
-    await window2.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Soft Delete Task');
 
@@ -656,7 +643,6 @@ test.describe.serial('task deletion cross-instance sync', () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Restore', 'RST');
     const folder = await createFolder(window1, sdId, 'Restore Folder');
-    await window2.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Restore Task');
 
@@ -667,6 +653,7 @@ test.describe.serial('task deletion cross-instance sync', () => {
 
     // Delete then restore (task:move auto-undeletes when moving a deleted task)
     await deleteTask(window1, task.id);
+    // Wait for delete to complete before moving (no observable condition)
     await window1.waitForTimeout(3000);
     await moveTask(window1, task.id, folder.id);
 
@@ -682,7 +669,6 @@ test.describe.serial('task deletion cross-instance sync', () => {
   test('permanent delete on A → gone from B', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Perm Del', 'PDL');
-    await window2.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Perm Delete Task');
 
@@ -692,6 +678,7 @@ test.describe.serial('task deletion cross-instance sync', () => {
     }).toPass({ timeout: 30000 });
 
     await deleteTask(window1, task.id);
+    // Wait for soft delete CRDT to propagate before permanent delete
     await window1.waitForTimeout(3000);
     await permanentDeleteTask(window1, task.id);
 
@@ -734,8 +721,7 @@ test.describe.serial('task restart persistence', () => {
     app.on('console', (msg) => console.log('[App]:', msg.text()));
     win = await app.firstWindow({ timeout: 120000 });
     win.on('console', (msg) => console.log('[R]:', msg.text()));
-    await win.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await win.waitForTimeout(2000);
+    await waitForEditorReady(win);
   });
 
   test.afterEach(async () => {
@@ -755,6 +741,7 @@ test.describe.serial('task restart persistence', () => {
     const sdId = await getFirstSdId(win);
     const project = await createProject(win, sdId, 'Persist Task', 'PRT');
     const task = await createTask(win, project.id, 'Persistent Task');
+    // Wait for CRDT to be written to disk before restart
     await win.waitForTimeout(2000);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
@@ -773,6 +760,7 @@ test.describe.serial('task restart persistence', () => {
     const task = await createTask(win, project.id, 'Field Task');
     await updateTaskPriority(win, task.id, 3);
     await updateTaskState(win, task.id, 'doing');
+    // Wait for CRDT to be written to disk before restart
     await win.waitForTimeout(2000);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());

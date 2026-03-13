@@ -76,7 +76,6 @@ test.describe('Desktop A -> Desktop B Sync', () => {
     console.log(`[Test] Created project on Desktop A: ${project.id}`);
 
     // Wait for project to sync to Desktop B
-    await desktopA.window.waitForTimeout(3000);
     await triggerSync(desktopB.window);
 
     // Create task on Desktop A
@@ -105,8 +104,6 @@ test.describe('Desktop A -> Desktop B Sync', () => {
     // Setup: Create project and task on Desktop A
     const sdId = await getFirstSdId(desktopA.window);
     const project = await createProject(desktopA.window, sdId, 'Delete Test', 'DEL');
-    await desktopA.window.waitForTimeout(2000);
-
     const task = await createTask(desktopA.window, project.id, 'Task to Delete');
     console.log(`[Test] Created task: ${task.id}`);
 
@@ -140,8 +137,6 @@ test.describe('Desktop A -> Desktop B Sync', () => {
     // Setup: Create project and task, then soft-delete
     const sdId = await getFirstSdId(desktopA.window);
     const project = await createProject(desktopA.window, sdId, 'Perm Delete Test', 'PDL');
-    await desktopA.window.waitForTimeout(2000);
-
     const task = await createTask(desktopA.window, project.id, 'Task to Perm Delete');
     console.log(`[Test] Created task: ${task.id}`);
 
@@ -196,8 +191,6 @@ test.describe('Desktop -> iOS Sync (file-based verification)', () => {
     // Create project and task
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'iOS Sync Test', 'IOS');
-    await window.waitForTimeout(2000);
-
     const task = await createTask(window, project.id, 'Task for iOS');
     console.log(`[Test] Created task: ${task.id}`);
 
@@ -234,8 +227,6 @@ test.describe('Desktop -> iOS Sync (file-based verification)', () => {
     // Create and then soft-delete
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'iOS Delete Test', 'IDT');
-    await window.waitForTimeout(2000);
-
     const task = await createTask(window, project.id, 'Task to Delete for iOS');
     console.log(`[Test] Created task: ${task.id}`);
 
@@ -263,8 +254,6 @@ test.describe('Desktop -> iOS Sync (file-based verification)', () => {
     // Create, soft-delete, then permanently delete
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'iOS Perm Delete', 'IPD');
-    await window.waitForTimeout(2000);
-
     const task = await createTask(window, project.id, 'Task to Perm Delete for iOS');
     console.log(`[Test] Created task: ${task.id}`);
 
@@ -273,8 +262,6 @@ test.describe('Desktop -> iOS Sync (file-based verification)', () => {
     }).toPass({ timeout: 10000 });
 
     await softDeleteTask(window, task.id);
-    await window.waitForTimeout(1000);
-
     await permanentDeleteTask(window, task.id);
 
     // Verify task files are gone
@@ -335,7 +322,7 @@ test.describe('iOS -> Desktop Sync (file-based simulation)', () => {
     // Create project on desktop (iOS needs a project to create tasks in)
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'iOS Create Test', 'ICT');
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2000); // Wait for project CRDT files to flush to disk for iOS simulation
 
     // Simulate iOS creating a task
     const taskId = 'ios-created-task-' + Date.now().toString(36);
@@ -368,8 +355,6 @@ test.describe('iOS -> Desktop Sync (file-based simulation)', () => {
     // Create project and task on desktop first
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'iOS Soft Delete Test', 'ISD');
-    await window.waitForTimeout(2000);
-
     const task = await createTask(window, project.id, 'Task for iOS to Delete');
     console.log(`[Test] Created task on desktop: ${task.id}`);
 
@@ -410,8 +395,6 @@ test.describe('iOS -> Desktop Sync (file-based simulation)', () => {
     // Create project and task on desktop first
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'iOS Perm Delete Test', 'IPD');
-    await window.waitForTimeout(2000);
-
     const task = await createTask(window, project.id, 'Task for iOS Perm Delete');
     console.log(`[Test] Created task on desktop: ${task.id}`);
 
@@ -476,8 +459,6 @@ test.describe('iOS A -> iOS B Sync (file-based simulation)', () => {
     // Desktop creates project and task
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'iOS-iOS Test', 'IIT');
-    await window.waitForTimeout(2000);
-
     const task = await createTask(window, project.id, 'Task for iOS-iOS Sync');
     console.log(`[Test] Created task on desktop: ${task.id}`);
 
@@ -519,8 +500,6 @@ test.describe('iOS A -> iOS B Sync (file-based simulation)', () => {
     // Desktop creates project and task
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'iOS-iOS Perm Delete', 'IIP');
-    await window.waitForTimeout(2000);
-
     const task = await createTask(window, project.id, 'Task for iOS-iOS Perm Delete');
     console.log(`[Test] Created task on desktop: ${task.id}`);
 
@@ -589,8 +568,6 @@ test.describe('Round-Trip Sync Verification', () => {
     // Desktop A creates task
     const sdId = await getFirstSdId(desktopA.window);
     const project = await createProject(desktopA.window, sdId, 'Round Trip', 'RND');
-    await desktopA.window.waitForTimeout(2000);
-
     const task = await createTask(desktopA.window, project.id, 'Round Trip Task');
     console.log(`[Test] Desktop A created task: ${task.id}`);
 
@@ -608,12 +585,13 @@ test.describe('Round-Trip Sync Verification', () => {
     await writeActivityLogEntry(ctx.sdPath, 'task', task.id, 200);
 
     // Desktop A should see the update (task still exists, modified time updated)
-    await desktopA.window.waitForTimeout(3000);
     await triggerSync(desktopA.window);
 
-    const tasksOnA = await listTasks(desktopA.window, project.id);
-    const taskOnA = tasksOnA.find((t) => t.id === task.id);
-    expect(taskOnA).toBeTruthy();
+    await expect(async () => {
+      const tasksOnA = await listTasks(desktopA.window, project.id);
+      const taskOnA = tasksOnA.find((t) => t.id === task.id);
+      expect(taskOnA).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     console.log('[Test] Round-trip complete - all instances synced');
   });

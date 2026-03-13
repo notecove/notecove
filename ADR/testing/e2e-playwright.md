@@ -139,7 +139,7 @@ pnpm --filter @notecove/desktop test:e2e --debug folders.spec.ts
 ## Best Practices
 
 1. **Use test isolation** - Each test gets fresh user data and storage directories
-2. **Wait for stability** - Use `waitForSelector` and `waitForTimeout` appropriately
+2. **Wait for conditions, not time** - Use condition-based wait helpers instead of `waitForTimeout`. See [e2e-wait-primitives.md](./e2e-wait-primitives.md) for the decision tree and available helpers
 3. **Clean up resources** - Always close Electron instances in afterEach
 4. **Use IPC helpers** - Prefer IPC calls over UI interactions for setup/teardown
 5. **Descriptive test IDs** - Add `data-testid` attributes for reliable selectors

@@ -8,12 +8,20 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
+import {
+  waitForAppReady,
+  waitForNoteCreated,
+  waitForEditorReady,
+  waitForContextMenu,
+  waitForDialog,
+  waitForDialogClosed,
+} from './utils/e2e-wait-helpers';
 
 // Helper function to create a test note
 async function createTestNote(window: Page, content: string) {
   const createButton = window.locator('button[title="Create note"]');
   await createButton.click();
-  await window.waitForTimeout(1000);
+  await waitForNoteCreated(window);
 
   // Wait for editor to load
   const editor = window.locator('.ProseMirror');
@@ -22,7 +30,7 @@ async function createTestNote(window: Page, content: string) {
   // Type content
   await editor.click();
   await window.keyboard.type(content);
-  await window.waitForTimeout(1000);
+  await window.waitForTimeout(2500); // Wait for debounce auto-save period
 
   // Wait for note to appear in list
   const notesList = window.locator('[data-testid="notes-list"]');
@@ -62,10 +70,9 @@ test.describe('Permanent Delete and Duplicate Note', () => {
 
     // Wait for the first window
     window = await electronApp.firstWindow();
-    await window.waitForLoadState('domcontentloaded');
 
     // Wait for app to be ready
-    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    await waitForAppReady(window);
   });
 
   test.afterEach(async () => {
@@ -91,16 +98,15 @@ test.describe('Permanent Delete and Duplicate Note', () => {
 
     // Delete the note (soft delete)
     await noteItems.last().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Delete').click();
-    await window.waitForTimeout(300);
+    await waitForDialog(window);
     await window.locator('button:has-text("Delete")').click(); // Confirm delete
-    await window.waitForTimeout(1000);
+    await waitForDialogClosed(window);
 
     // Navigate to Recently Deleted
     await window.click('text=Recently Deleted');
-    await window.waitForTimeout(1000);
 
     // Verify note is in Recently Deleted
     noteItems = getNotesList(window);
@@ -108,12 +114,12 @@ test.describe('Permanent Delete and Duplicate Note', () => {
 
     // Right-click and select "Delete Permanently"
     await noteItems.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     await window.locator('[role="menu"]').locator('text=Delete Permanently').click();
-    await window.waitForTimeout(300);
+    await waitForDialog(window);
     // Confirm permanent delete in dialog
     await window.locator('button:has-text("Delete Permanently")').click();
-    await window.waitForTimeout(1000);
+    await waitForDialogClosed(window);
 
     // Verify note is gone from Recently Deleted
     noteItems = getNotesList(window);
@@ -121,7 +127,6 @@ test.describe('Permanent Delete and Duplicate Note', () => {
 
     // Verify note is also gone from All Notes
     await window.click('text=All Notes/Tasks');
-    await window.waitForTimeout(1000);
     noteItems = getNotesList(window);
     // Should only have the welcome note
     await expect(noteItems).toHaveCount(1);
@@ -135,24 +140,20 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     let noteItems = getNotesList(window);
     await expect(noteItems).toHaveCount(2); // welcome + new note
 
-    // Wait for the note to be sorted
-    await window.waitForTimeout(500);
-
     // Find the note by its title content
     const noteToRightClick = window.locator('[role="button"]', {
       hasText: 'Original Note Content',
     });
     await noteToRightClick.click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     await window.locator('[role="menu"]').locator('text="Duplicate"').click();
-    await window.waitForTimeout(1000);
 
     // Verify we now have 3 notes
     noteItems = getNotesList(window);
     await expect(noteItems).toHaveCount(3); // welcome + original + duplicate
 
     // Wait for title to update (title extraction happens with debounce)
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify the duplicate has "Copy of" prefix in its title
     // The duplicate should be first (most recently modified)
@@ -164,11 +165,10 @@ test.describe('Permanent Delete and Duplicate Note', () => {
 
     // Click on the duplicate to view its content
     await duplicateNote.click();
-    await window.waitForTimeout(1000);
+    await waitForEditorReady(window);
 
     // Verify the editor shows the duplicated content with "Copy of" prefix
     const editor = window.locator('.ProseMirror');
-    await editor.waitFor({ state: 'visible', timeout: 5000 });
     const editorContent = await editor.textContent();
     expect(editorContent).toContain('Copy of Original Note Content');
   });
@@ -180,23 +180,21 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     // Duplicate it once (the newly created note should be first)
     let noteItems = getNotesList(window);
     await noteItems.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     await window.locator('[role="menu"]').locator('text="Duplicate"').click();
-    await window.waitForTimeout(1000);
 
     // Wait for title to update
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Duplicate the copy (which should be first now)
     noteItems = getNotesList(window);
     const copyNote = noteItems.first(); // "Copy of Test Note"
     await copyNote.click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     await window.locator('[role="menu"]').locator('text="Duplicate"').click();
-    await window.waitForTimeout(1000);
 
     // Wait for title to update
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify we have 4 notes total (welcome + original + copy + copy-of-copy)
     noteItems = getNotesList(window);
@@ -214,7 +212,6 @@ test.describe('Permanent Delete and Duplicate Note', () => {
   test('should place duplicated note in the same folder as original', async () => {
     // Select "All Notes" first to ensure we create a root-level folder
     await window.locator('text=All Notes/Tasks').first().click();
-    await window.waitForTimeout(500);
 
     // Create a folder
     await window.click('button[title="Create folder"]');
@@ -229,7 +226,6 @@ test.describe('Permanent Delete and Duplicate Note', () => {
 
     // Select the folder
     await window.click('text=Test Folder');
-    await window.waitForTimeout(500);
 
     // Create a note in the folder
     await createTestNote(window, 'Note in folder');
@@ -237,9 +233,8 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     // Duplicate the note
     let noteItems = getNotesList(window);
     await noteItems.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     await window.locator('[role="menu"]').locator('text="Duplicate"').click();
-    await window.waitForTimeout(1000);
 
     // Verify both notes are in the folder
     noteItems = getNotesList(window);
@@ -247,9 +242,7 @@ test.describe('Permanent Delete and Duplicate Note', () => {
 
     // Navigate away and back to verify they're really in the folder
     await window.click('text=All Notes/Tasks');
-    await window.waitForTimeout(1000);
     await window.click('text=Test Folder');
-    await window.waitForTimeout(1000);
 
     noteItems = getNotesList(window);
     await expect(noteItems).toHaveCount(2);
@@ -261,21 +254,20 @@ test.describe('Permanent Delete and Duplicate Note', () => {
 
     let noteItems = getNotesList(window);
     await noteItems.last().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     const menuDelete = window.locator('[role="menu"]');
     await menuDelete.locator('text=Delete').click();
-    await window.waitForTimeout(300);
+    await waitForDialog(window);
     await window.locator('button:has-text("Delete")').click();
-    await window.waitForTimeout(1000);
+    await waitForDialogClosed(window);
 
     // Navigate to Recently Deleted
     await window.click('text=Recently Deleted');
-    await window.waitForTimeout(1000);
 
     // Right-click the deleted note
     noteItems = getNotesList(window);
     await noteItems.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
 
     // Verify "Duplicate" option is NOT present, but "Delete Permanently" IS present
     const menu = window.locator('[role="menu"]');

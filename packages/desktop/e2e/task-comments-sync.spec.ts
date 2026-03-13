@@ -24,6 +24,7 @@ import {
   listTasks,
   getFirstWindow,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.setTimeout(120000);
 
@@ -58,8 +59,7 @@ test.beforeEach(async () => {
     console.log('[Renderer]:', msg.text());
   });
 
-  await window.waitForSelector('.ProseMirror', { timeout: 30000 });
-  await window.waitForTimeout(1000);
+  await waitForEditorReady(window);
 
   console.log('[Test Setup] App ready');
 });
@@ -80,7 +80,6 @@ test.describe('iOS → Desktop Task Comment Sync', () => {
   test('task with comment created on iOS syncs comment to desktop', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Comment Sync Project', 'CSP');
-    await window.waitForTimeout(2000);
 
     const taskId = 'ios-comment-task-' + Date.now().toString(36);
 
@@ -130,7 +129,6 @@ test.describe('iOS → Desktop Task Comment Sync', () => {
   test('comment added to existing task on iOS syncs to desktop', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Add Comment Project', 'ACP');
-    await window.waitForTimeout(2000);
 
     const taskId = 'ios-addcomment-task-' + Date.now().toString(36);
 

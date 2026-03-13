@@ -7,6 +7,13 @@ import { test, expect, _electron as electron, ElectronApplication, Page } from '
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
+import {
+  waitForAppReady,
+  waitForEditorReady,
+  waitForContextMenu,
+  waitForDialog,
+  waitForDialogClosed,
+} from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let window: Page;
@@ -31,8 +38,7 @@ test.beforeEach(async () => {
   await window.waitForLoadState('domcontentloaded');
 
   // Wait for app to be ready
-  await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-  await window.waitForTimeout(500);
+  await waitForAppReady(window);
 });
 
 test.afterEach(async () => {
@@ -49,13 +55,13 @@ test.describe('Multi-Select Functionality', () => {
     // Create three test notes
     const createButton = window.locator('button[title="Create note"]');
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     // Wait for notes to appear
     await window.waitForSelector('[data-testid="notes-list"] .MuiListItemButton-root', {
@@ -69,11 +75,9 @@ test.describe('Multi-Select Functionality', () => {
 
     // Cmd+Click on first note (using Meta which is Cmd on macOS)
     await notes.nth(0).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
 
     // Cmd+Click on second note
     await notes.nth(1).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
 
     // Verify multi-select badge appears with correct count
     const badge = window.locator('text=/2 notes selected/');
@@ -91,22 +95,20 @@ test.describe('Multi-Select Functionality', () => {
     // Create three test notes
     const createButton = window.locator('button[title="Create note"]');
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     // Get all note list items
     const notes = window.locator('[data-testid="notes-list"] .MuiListItemButton-root');
 
     // Click first note normally to set anchor
     await notes.nth(0).click();
-    await window.waitForTimeout(200);
 
     // Shift+Click on third note to select range
     await notes.nth(2).click({ modifiers: ['Shift'] });
-    await window.waitForTimeout(200);
 
     // Verify multi-select badge shows 3 notes
     const badge = window.locator('text=/3 notes selected/');
@@ -117,19 +119,17 @@ test.describe('Multi-Select Functionality', () => {
     // Create three test notes
     const createButton = window.locator('button[title="Create note"]');
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     const notes = window.locator('[data-testid="notes-list"] .MuiListItemButton-root');
 
     // Select two notes
     await notes.nth(0).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
     await notes.nth(1).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
 
     // Verify 2 notes selected
     let badge = window.locator('text=/2 notes selected/');
@@ -137,7 +137,6 @@ test.describe('Multi-Select Functionality', () => {
 
     // Cmd+Click again on first note to deselect
     await notes.nth(0).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
 
     // Verify only 1 note selected now
     badge = window.locator('text=/1 note selected/');
@@ -148,19 +147,17 @@ test.describe('Multi-Select Functionality', () => {
     // Create three test notes
     const createButton = window.locator('button[title="Create note"]');
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     const notes = window.locator('[data-testid="notes-list"] .MuiListItemButton-root');
 
     // Select two notes
     await notes.nth(0).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
     await notes.nth(1).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
 
     // Verify 2 notes selected
     const badge = window.locator('text=/2 notes selected/');
@@ -168,7 +165,6 @@ test.describe('Multi-Select Functionality', () => {
 
     // Normal click on different note
     await notes.nth(2).click();
-    await window.waitForTimeout(200);
 
     // Badge should disappear
     await expect(badge).not.toBeVisible();
@@ -178,19 +174,17 @@ test.describe('Multi-Select Functionality', () => {
     // Create three test notes
     const createButton = window.locator('button[title="Create note"]');
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     const notes = window.locator('[data-testid="notes-list"] .MuiListItemButton-root');
 
     // Select two notes
     await notes.nth(0).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
     await notes.nth(1).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
 
     // Verify badge visible
     const badge = window.locator('text=/2 notes selected/');
@@ -199,7 +193,6 @@ test.describe('Multi-Select Functionality', () => {
     // Click Clear Selection button
     const clearButton = window.locator('text=Clear Selection');
     await clearButton.click();
-    await window.waitForTimeout(200);
 
     // Badge should disappear
     await expect(badge).not.toBeVisible();
@@ -209,19 +202,17 @@ test.describe('Multi-Select Functionality', () => {
     // Create three test notes
     const createButton = window.locator('button[title="Create note"]');
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     const notes = window.locator('[data-testid="notes-list"] .MuiListItemButton-root');
 
     // Select two notes
     await notes.nth(0).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
     await notes.nth(1).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
 
     // Verify badge visible
     let badge = window.locator('text=/2 notes selected/');
@@ -230,7 +221,6 @@ test.describe('Multi-Select Functionality', () => {
     // Click on "Recently Deleted" folder
     const recentlyDeleted = window.locator('[aria-label="Recently Deleted"]');
     await recentlyDeleted.click();
-    await window.waitForTimeout(500);
 
     // Badge should disappear
     await expect(badge).not.toBeVisible();
@@ -238,7 +228,6 @@ test.describe('Multi-Select Functionality', () => {
     // Switch back to "All Notes"
     const allNotes = window.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotes.click();
-    await window.waitForTimeout(500);
 
     // Badge should still be gone
     badge = window.locator('text=/notes selected/');
@@ -249,23 +238,21 @@ test.describe('Multi-Select Functionality', () => {
     // Create three test notes
     const createButton = window.locator('button[title="Create note"]');
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     const notes = window.locator('[data-testid="notes-list"] .MuiListItemButton-root');
 
     // Select two notes
     await notes.nth(0).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
     await notes.nth(1).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
 
     // Right-click on one of the selected notes
     await notes.nth(0).click({ button: 'right' });
-    await window.waitForTimeout(200);
+    await waitForContextMenu(window);
 
     // Context menu should show "Delete 2 notes"
     const deleteMenuItem = window.locator('text=Delete 2 notes');
@@ -287,29 +274,27 @@ test.describe('Multi-Select Functionality', () => {
     // Create three test notes
     const createButton = window.locator('button[title="Create note"]');
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     const notes = window.locator('[data-testid="notes-list"] .MuiListItemButton-root');
     const initialCount = await notes.count();
 
     // Select two notes
     await notes.nth(0).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
     await notes.nth(1).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
 
     // Right-click to open context menu
     await notes.nth(0).click({ button: 'right' });
-    await window.waitForTimeout(200);
+    await waitForContextMenu(window);
 
     // Click "Delete 2 notes"
     const deleteMenuItem = window.locator('text=Delete 2 notes');
     await deleteMenuItem.click();
-    await window.waitForTimeout(200);
+    await waitForDialog(window);
 
     // Confirm deletion in dialog
     const confirmButton = window.locator('div[role="dialog"] button:has-text("Delete")');
@@ -360,29 +345,26 @@ test.describe('Multi-Select Functionality', () => {
     // Create three test notes
     const createButton = window.locator('button[title="Create note"]');
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     const notes = window.locator('[data-testid="notes-list"] .MuiListItemButton-root');
     const initialCount = await notes.count();
 
     // Select two notes
     await notes.nth(0).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
     await notes.nth(1).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
 
     // Right-click to open context menu
     await notes.nth(0).click({ button: 'right' });
-    await window.waitForTimeout(200);
+    await waitForContextMenu(window);
 
     // Click "Move 2 notes to..."
     const moveMenuItem = window.locator('text=/Move 2 notes to\.\.\./');
     await moveMenuItem.click();
-    await window.waitForTimeout(200);
 
     // Verify dialog shows correct title
     const dialogTitle = window.locator('text=Move 2 Notes to Folder');
@@ -425,17 +407,16 @@ test.describe('Multi-Select Functionality', () => {
     // Create three test notes
     const createButton = window.locator('button[title="Create note"]');
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
     await createButton.click();
-    await window.waitForTimeout(300);
+    await waitForEditorReady(window);
 
     const notes = window.locator('[data-testid="notes-list"] .MuiListItemButton-root');
 
     // Select first note with Cmd+Click
     await notes.nth(0).click({ modifiers: ['Meta'] });
-    await window.waitForTimeout(200);
 
     // Verify 1 note selected
     let badge = window.locator('text=/1 note selected/');
@@ -443,7 +424,7 @@ test.describe('Multi-Select Functionality', () => {
 
     // Right-click on a DIFFERENT note (not in selection)
     await notes.nth(2).click({ button: 'right' });
-    await window.waitForTimeout(200);
+    await waitForContextMenu(window);
 
     // Context menu should show "Delete 2 notes" (original + right-clicked)
     const deleteMenuItem = window.locator('text=Delete 2 notes');

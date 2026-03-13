@@ -14,6 +14,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
+import { waitForEditorReady, waitForAppReady } from './utils/e2e-wait-helpers';
 
 test.describe('Note History', () => {
   let electronApp: ElectronApplication;
@@ -25,12 +26,12 @@ test.describe('Note History', () => {
   // Helper function to create a note with specific content
   async function createNote(content: string) {
     await window.click('button[title="Create note"]');
-    await window.waitForTimeout(1000);
+    await waitForEditorReady(window);
 
     const editor = window.locator('.ProseMirror');
     await editor.click();
     await window.keyboard.type(content);
-    await window.waitForTimeout(5000); // Wait even longer for sync and updates to be persisted to disk
+    await window.waitForTimeout(5000); // Wait for sync and updates to be persisted to disk
   }
 
   // Helper function to edit the current note
@@ -50,7 +51,6 @@ test.describe('Note History', () => {
     // Use keyboard shortcut (Cmd+Option+H on Mac, Ctrl+Alt+H on Windows/Linux)
     // Note: Cmd+Y was changed to Cmd+Option+H because Cmd+Y is reserved for redo
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+h' : 'Control+Alt+h');
-    await window.waitForTimeout(1000);
 
     // Wait for history panel header to be visible - use role to be more specific
     const historyHeader = window.getByRole('heading', { name: 'History' });
@@ -61,7 +61,7 @@ test.describe('Note History', () => {
   async function closeHistoryPanel() {
     const closeButton = window.locator('button[aria-label="close"]');
     await closeButton.click();
-    await window.waitForTimeout(500);
+    await expect(window.getByRole('heading', { name: 'History' })).not.toBeVisible();
   }
 
   // Helper function to select a session in the list
@@ -89,8 +89,8 @@ test.describe('Note History', () => {
     await sessionButtons.nth(index).click();
 
     // Wait for the session detail view to fully render and load the preview
-    // This is important because reconstructAt is async
-    await window.waitForTimeout(3000);
+    const restoreBtn = window.locator('button', { hasText: 'Restore to This Version' });
+    await expect(restoreBtn).toBeVisible({ timeout: 15000 });
   }
 
   // Helper function to get editor content
@@ -128,12 +128,7 @@ test.describe('Note History', () => {
 
     // Get the first window
     window = await electronApp.firstWindow();
-    await window.waitForLoadState('domcontentloaded');
-    await window.waitForTimeout(2000);
-
-    // Wait for app to be ready - check for the editor panel
-    await expect(window.locator('.ProseMirror')).toBeVisible({ timeout: 10000 });
-    await window.waitForTimeout(1000);
+    await waitForAppReady(window);
   });
 
   test.afterEach(async () => {
@@ -174,9 +169,6 @@ test.describe('Note History', () => {
     // Create a note
     await createNote('Initial content');
 
-    // Wait a bit
-    await window.waitForTimeout(1000);
-
     // Edit the note
     await editNote('Additional content');
 
@@ -191,7 +183,6 @@ test.describe('Note History', () => {
   test('should show preview when selecting a session', async () => {
     // Create a note
     await createNote('Version 1');
-    await window.waitForTimeout(2000);
 
     // Open history panel
     await openHistoryPanel();
@@ -199,19 +190,17 @@ test.describe('Note History', () => {
     // Select the first session (selectSession now waits 3 seconds internally)
     await selectSession(0);
 
-    // Session detail view should be visible - check for the restore button
-    const sessionDetail = window.locator('button', { hasText: 'Restore to This Version' });
-    await expect(sessionDetail).toBeVisible({ timeout: 15000 });
+    // Session detail view should be visible - check for the restore button (selectSession waits for this)
+    const restoreButton = window.locator('button', { hasText: 'Restore to This Version' });
+    await expect(restoreButton).toBeVisible({ timeout: 15000 });
   });
 
   test('should restore previous version', async () => {
     // Create a note with initial content
     await createNote('Original content');
-    await window.waitForTimeout(2000);
 
     // Edit the note
     await editNote('Modified content');
-    await window.waitForTimeout(2000);
 
     // Verify current content includes modification
     let currentContent = await getEditorContent();
@@ -227,7 +216,6 @@ test.describe('Note History', () => {
     const restoreButton = window.locator('button', { hasText: 'Restore to This Version' });
     await restoreButton.waitFor({ state: 'visible', timeout: 15000 });
     await restoreButton.click({ force: true });
-    await window.waitForTimeout(2000);
 
     // History panel should close
     await expect(window.locator('text=History').first()).not.toBeVisible();
@@ -241,12 +229,11 @@ test.describe('Note History', () => {
   test('should handle empty sessions gracefully', async () => {
     // Create a note
     await createNote('Test content');
-    await window.waitForTimeout(2000);
 
     // Open history panel
     await openHistoryPanel();
 
-    // Select first session (selectSession now waits 3 seconds internally)
+    // Select first session
     await selectSession(0);
 
     // Session detail should be visible - just check restore button exists
@@ -257,20 +244,16 @@ test.describe('Note History', () => {
   test('should display timeline scrubber for sessions with multiple updates', async () => {
     // Create a note
     await createNote('Start');
-    await window.waitForTimeout(1000);
 
     // Make several edits
     for (let i = 1; i <= 3; i++) {
       await editNote(` Edit ${i}`);
-      await window.waitForTimeout(500);
     }
-
-    await window.waitForTimeout(2000);
 
     // Open history panel
     await openHistoryPanel();
 
-    // Select first session (selectSession now waits 3 seconds internally)
+    // Select first session
     await selectSession(0);
 
     // Session detail should be visible with restore button
@@ -281,7 +264,6 @@ test.describe('Note History', () => {
   test('should show session stats', async () => {
     // Create a note
     await createNote('Test note');
-    await window.waitForTimeout(2000);
 
     // Open history panel
     await openHistoryPanel();
@@ -294,7 +276,6 @@ test.describe('Note History', () => {
   test('should display "No history available" for notes without history', async () => {
     // Create a brand new note
     await createNote('Brand new note');
-    await window.waitForTimeout(500);
 
     // Open history panel immediately
     await openHistoryPanel();

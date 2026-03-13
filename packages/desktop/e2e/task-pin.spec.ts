@@ -44,7 +44,6 @@ test.beforeEach(async () => {
   // Wait for app to be ready
   await page.waitForLoadState('domcontentloaded');
   await page.waitForSelector('text=Folders', { timeout: 30000 });
-  await page.waitForTimeout(1000);
 }, 60000);
 
 test.afterEach(async () => {
@@ -162,13 +161,10 @@ test.describe('Task Pin - Context Menu', () => {
     const project = await createProject(sdId, 'Pin Context Menu Project', 'pcm');
     const task = await createTask(project.id, 'Task To Pin');
 
-    await page.waitForTimeout(1000);
-
     // Show all items (notes + tasks)
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     // Find the task card
@@ -181,7 +177,6 @@ test.describe('Task Pin - Context Menu', () => {
 
     // Right-click the task card
     await taskCard.click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     // Context menu should appear with "Pin" option
     const contextMenu = page.locator('[role="menu"]');
@@ -191,7 +186,6 @@ test.describe('Task Pin - Context Menu', () => {
 
     // Click "Pin"
     await pinOption.click();
-    await page.waitForTimeout(1000);
 
     // Pin icon should now be visible on the task card
     await expect(taskCard.locator('[data-testid="PushPinIcon"]')).toBeVisible({ timeout: 5000 });
@@ -219,7 +213,6 @@ test.describe('Task Pin - Context Menu', () => {
         }
       ).electronAPI.task.togglePin(taskId);
     }, task.id);
-    await page.waitForTimeout(1000);
 
     // Find the task card
     const taskCard = page.locator(`[data-testid="task-card-${task.id}"]`);
@@ -238,7 +231,6 @@ test.describe('Task Pin - Context Menu', () => {
 
     // Click "Unpin"
     await unpinOption.click();
-    await page.waitForTimeout(1000);
 
     // Pin icon should no longer be visible
     await expect(taskCard.locator('[data-testid="PushPinIcon"]')).not.toBeVisible({
@@ -252,16 +244,12 @@ test.describe('Task Pin - Context Menu', () => {
 
     // Create two tasks
     const task1 = await createTask(project.id, 'First Task');
-    await page.waitForTimeout(1500);
     const task2 = await createTask(project.id, 'Second Task');
-
-    await page.waitForTimeout(1000);
 
     // Filter to tasks only to avoid welcome note interference
     const tasksButton = page.locator('button[value="tasks"]');
     if (await tasksButton.isVisible()) {
       await tasksButton.click();
-      await page.waitForTimeout(500);
     }
 
     // Wait for both task cards to be visible
@@ -286,7 +274,6 @@ test.describe('Task Pin - Context Menu', () => {
         }
       ).electronAPI.task.togglePin(taskId);
     }, taskToPinId);
-    await page.waitForTimeout(1000);
 
     // After pinning: the pinned task should now be first
     const firstCardAfterPin = await allCards.first().getAttribute('data-testid');
@@ -314,11 +301,11 @@ test.describe('Task Pin - Detail Panel', () => {
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
-    await page.locator('text=Task Detail Pin').first().click();
-    await page.waitForTimeout(500);
+    const taskElement = page.locator('text=Task Detail Pin').first();
+    await expect(taskElement).toBeVisible({ timeout: 5000 });
+    await taskElement.click();
 
     const rightPanel = page.locator('#right-panel');
 
@@ -328,7 +315,6 @@ test.describe('Task Pin - Detail Panel', () => {
 
     // Click to pin
     await pinButton.click();
-    await page.waitForTimeout(1000);
 
     // Button should now show "Unpin task"
     const unpinButton = rightPanel.locator('[aria-label="Unpin task"]');
@@ -340,7 +326,6 @@ test.describe('Task Pin - Detail Panel', () => {
 
     // Click to unpin
     await unpinButton.click();
-    await page.waitForTimeout(1000);
 
     // Button should now show "Pin task" again
     await expect(rightPanel.locator('[aria-label="Pin task"]')).toBeVisible({ timeout: 5000 });
@@ -361,11 +346,10 @@ test.describe('Note Pin - Editor Breadcrumb', () => {
     const sdId = await getSdId();
     await createNote(sdId, 'Note To Pin In Editor');
 
-    await page.waitForTimeout(1000);
-
     // Click on the note in the list
-    await page.locator('text=Note To Pin In Editor').first().click();
-    await page.waitForTimeout(1000);
+    const noteElement = page.locator('text=Note To Pin In Editor').first();
+    await expect(noteElement).toBeVisible({ timeout: 5000 });
+    await noteElement.click();
 
     // Find the pin button in the breadcrumb area (above the editor)
     const pinButton = page.locator('[aria-label="Pin note"]');
@@ -373,7 +357,6 @@ test.describe('Note Pin - Editor Breadcrumb', () => {
 
     // Click to pin
     await pinButton.click();
-    await page.waitForTimeout(1000);
 
     // Button should now show "Unpin note"
     const unpinButton = page.locator('[aria-label="Unpin note"]');
@@ -381,7 +364,6 @@ test.describe('Note Pin - Editor Breadcrumb', () => {
 
     // Click to unpin
     await unpinButton.click();
-    await page.waitForTimeout(1000);
 
     // Button should be back to "Pin note"
     await expect(page.locator('[aria-label="Pin note"]')).toBeVisible({ timeout: 5000 });
@@ -392,24 +374,23 @@ test.describe('Note Pin - Editor Breadcrumb', () => {
     // Create first note via UI
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
     const editor = page.locator('.tiptap.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await editor.type('First Note Content');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1500); // Wait for auto-save debounce
 
     // Create second note via UI
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await editor.type('Second Note Content');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1500); // Wait for auto-save debounce
 
     // Filter to notes only
     const notesButton = page.locator('button[value="notes"]');
     if (await notesButton.isVisible()) {
       await notesButton.click();
-      await page.waitForTimeout(500);
     }
 
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -426,13 +407,11 @@ test.describe('Note Pin - Editor Breadcrumb', () => {
 
     // Click the last note to open it in editor
     await lastNoteItem.click();
-    await page.waitForTimeout(1000);
 
     // Pin from breadcrumb
     const pinButton = page.locator('[aria-label="Pin note"]');
     await expect(pinButton).toBeVisible({ timeout: 5000 });
     await pinButton.click();
-    await page.waitForTimeout(1000);
 
     // After pinning: the pinned note should move to first position
     const firstNoteText = await allNoteItems.first().innerText();

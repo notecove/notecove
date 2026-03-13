@@ -31,7 +31,7 @@ test.describe('Backup and Restore', () => {
 
     const recoveryTab = window.locator('button[role="tab"]', { hasText: 'Recovery' });
     await recoveryTab.click();
-    await window.waitForTimeout(500);
+    await expect(recoveryTab).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
   }
 
   // Helper function to create a backup with description
@@ -41,34 +41,40 @@ test.describe('Backup and Restore', () => {
 
     // Get the last (topmost) dialog - Settings is also a dialog
     const dialog = window.locator('[role="dialog"]').last();
-    await window.waitForTimeout(1000);
+    await expect(dialog).toBeVisible({ timeout: 5000 });
 
     // Find the description field by its placeholder text
     const descriptionField = dialog.locator('input[placeholder*="Before major update"]');
+    await expect(descriptionField).toBeVisible({ timeout: 3000 });
     await descriptionField.fill(description);
-    await window.waitForTimeout(500);
 
     const createButton = dialog.locator('button', { hasText: 'Create Backup' });
     await createButton.click();
-    await window.waitForTimeout(6000); // Wait longer for backup to complete
+
+    // Wait for backup to complete by watching for the backup to appear in the table
+    await expect(window.locator('td', { hasText: description }).first()).toBeVisible({
+      timeout: 15000,
+    });
   }
 
   // Helper to create a note with specific content
   async function createNote(content: string) {
     await window.click('button[title="Create note"]');
-    await window.waitForTimeout(500);
 
-    const editor = window.locator('.ProseMirror');
+    const editor = window.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await window.keyboard.type(content);
-    await window.waitForTimeout(2000); // Wait for sync
+    await window.waitForTimeout(2500); // Wait for debounce auto-save period
   }
 
   // Helper to close settings dialog
   async function closeSettings() {
     const closeButton = window.locator('button[aria-label="close"]').first();
     await closeButton.click();
-    await window.waitForTimeout(500);
+    await expect(window.locator('[role="dialog"]', { hasText: 'Settings' })).not.toBeVisible({
+      timeout: 3000,
+    });
   }
 
   test.beforeEach(async () => {
@@ -102,7 +108,6 @@ test.describe('Backup and Restore', () => {
     window = await electronApp.firstWindow({ timeout: 60000 });
     await window.waitForLoadState('domcontentloaded');
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-    await window.waitForTimeout(1000);
   });
 
   test.afterEach(async () => {
@@ -132,12 +137,9 @@ test.describe('Backup and Restore', () => {
     const createBackupButton = window.locator('button', { hasText: 'Create Backup' });
     await expect(createBackupButton).toBeVisible({ timeout: 5000 });
     await createBackupButton.click();
-    await window.waitForTimeout(1000);
 
     // Verify Create Backup dialog opened
     const dialog = window.locator('[role="dialog"]').last();
-
-    // Check if dialog has "Create Backup" text
     await expect(dialog).toContainText('Create Backup', { timeout: 5000 });
 
     // Look for the Storage Directory field
@@ -149,7 +151,6 @@ test.describe('Backup and Restore', () => {
 
     // Fill in description
     await descField.fill('Test Backup Description');
-    await window.waitForTimeout(500);
 
     // Verify it was filled
     await expect(descField).toHaveValue('Test Backup Description');
@@ -180,18 +181,17 @@ test.describe('Backup and Restore', () => {
     // Manually create backup with detailed steps for debugging
     const createBackupButton = window.locator('button', { hasText: 'Create Backup' });
     await createBackupButton.click();
-    await window.waitForTimeout(1000);
 
     const dialog = window.locator('[role="dialog"]').last();
+    await expect(dialog).toBeVisible({ timeout: 5000 });
     const descField = dialog.locator('input[placeholder*="Before major update"]');
+    await expect(descField).toBeVisible({ timeout: 3000 });
     await descField.fill('E2E Test Backup');
-    await window.waitForTimeout(500);
 
     const dialogCreateButton = dialog.locator('button', { hasText: 'Create Backup' });
     await dialogCreateButton.click();
 
     console.log('Clicked Create Backup button, waiting for backup to complete...');
-    await window.waitForTimeout(8000); // Wait longer for backup
 
     // Check for console errors
     if (consoleErrors.length > 0) {
@@ -274,7 +274,6 @@ test.describe('Backup and Restore', () => {
     });
 
     await deleteButton.click();
-    await window.waitForTimeout(2000);
 
     // Verify our specific backup is deleted (the cell should no longer exist)
     await expect(window.locator('td', { hasText: uniqueDesc })).not.toBeVisible({ timeout: 5000 });
@@ -305,35 +304,35 @@ test.describe('Backup and Restore', () => {
 
     // Close settings
     await closeSettings();
-    await window.waitForTimeout(500);
 
     // 3. Modify the data to prove restore works
     // Delete the first note via context menu
     const alphaNote = window.getByRole('button', { name: new RegExp(alphaContent) });
     await alphaNote.click({ button: 'right' });
-    await window.waitForTimeout(500);
 
     // Click "Delete" in the context menu
-    await window.locator('[role="menuitem"]:has-text("Delete")').click();
-    await window.waitForTimeout(500);
+    const deleteMenuItem = window.locator('[role="menuitem"]:has-text("Delete")');
+    await expect(deleteMenuItem).toBeVisible({ timeout: 3000 });
+    await deleteMenuItem.click();
 
     // Confirm deletion in the dialog
     const deleteDialog = window.locator('[role="dialog"]').last();
     const confirmDeleteButton = deleteDialog.locator('button:has-text("Delete")');
+    await expect(confirmDeleteButton).toBeVisible({ timeout: 3000 });
     await confirmDeleteButton.click();
-    await window.waitForTimeout(1000);
+    await expect(deleteDialog).not.toBeVisible({ timeout: 5000 });
 
     // Modify the second note
     const betaNote = window.getByRole('button', { name: new RegExp(betaContent) });
     await betaNote.click();
-    await window.waitForTimeout(500);
 
     const modifiedContent = `Modified After Backup ${uniqueId}`;
-    const editor = window.locator('.ProseMirror');
+    const editor = window.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
     await window.keyboard.type(modifiedContent);
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify modifications
     await expect(window.getByRole('button', { name: new RegExp(modifiedContent) })).toBeVisible();
@@ -349,7 +348,7 @@ test.describe('Backup and Restore', () => {
 
     // Wait for restore dialog (use last() to get the topmost dialog)
     const restoreDialog = window.locator('[role="dialog"]').last();
-    await window.waitForTimeout(500);
+    await expect(restoreDialog).toBeVisible({ timeout: 5000 });
 
     // Verify dialog shows backup details
     await expect(restoreDialog.locator('text=Storage Directory:')).toBeVisible();
@@ -361,7 +360,6 @@ test.describe('Backup and Restore', () => {
       .locator('..')
       .locator('input');
     await restorePathField.fill(restoreDir);
-    await window.waitForTimeout(500);
 
     // Ensure "Register as new Storage Directory" is checked
     const registerCheckbox = restoreDialog.locator('input[type="checkbox"]');
@@ -376,14 +374,13 @@ test.describe('Backup and Restore', () => {
 
     // Wait for the restore dialog to close (it shows processing state during restore)
     await expect(restoreDialog).not.toBeVisible({ timeout: 30000 });
-    await window.waitForTimeout(1000);
 
     // 5. Verify the restored SD was created
     // The dialog should have closed, we should still be in settings
     // Navigate to Storage Directories tab to see the new SD
     const sdTab = window.locator('button[role="tab"]', { hasText: 'Storage Directories' });
     await sdTab.click();
-    await window.waitForTimeout(1000);
+    await expect(sdTab).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
 
     // Should see 2 storage directories now
     const sdList = window.locator('[data-testid="sd-list"]');
@@ -396,7 +393,6 @@ test.describe('Backup and Restore', () => {
 
     // Close settings and verify notes in original SD still have modifications
     await closeSettings();
-    await window.waitForTimeout(500);
 
     // Should still see modified note in original SD
     await expect(window.getByRole('button', { name: new RegExp(modifiedContent) })).toBeVisible();
@@ -408,19 +404,17 @@ test.describe('Backup and Restore', () => {
 
     const sdTab2 = window.locator('button[role="tab"]', { hasText: 'Storage Directories' });
     await sdTab2.click();
-    await window.waitForTimeout(1000);
+    await expect(sdTab2).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
 
     // Click on the restored SD (should be the second one in the list)
     // We can identify it by looking for a different path or just click the second item
     const sdItems = window.locator('li').filter({ has: window.locator(`text=${restoreDir}`) });
     if ((await sdItems.count()) > 0) {
       await sdItems.first().click();
-      await window.waitForTimeout(2000);
     }
 
     // Close settings
     await closeSettings();
-    await window.waitForTimeout(1000);
 
     // 7. Verify restored content has the ORIGINAL notes, not the modifications
     // Both original notes should be visible in the restored SD
@@ -454,9 +448,6 @@ test.describe('Backup and Restore', () => {
     const refreshButton = window.locator('button', { hasText: 'Refresh' });
     await expect(refreshButton).toBeVisible({ timeout: 5000 });
     await refreshButton.click();
-
-    // Wait for refresh to complete - use longer wait and check for table stability
-    await window.waitForTimeout(2000);
 
     // Verify the list is still present (either table or "no backups" message)
     if (backupCountBefore > 0) {

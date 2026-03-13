@@ -13,6 +13,7 @@ import { resolve, join } from 'path';
 import { mkdtemp, rm, readdir, access } from 'fs/promises';
 import { tmpdir } from 'os';
 import { getFirstSdId, createProject, createTask, listTasks } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('task permanent deletion', () => {
   test.setTimeout(300000); // 5 minutes
@@ -53,8 +54,7 @@ test.describe.serial('task permanent deletion', () => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
+    await waitForEditorReady(window1);
 
     console.log('[Task Deletion Test] Instance ready');
   }, 240000);
@@ -97,9 +97,6 @@ test.describe.serial('task permanent deletion', () => {
 
     console.log('[Test] Task created:', task.id);
 
-    // Wait for CRDT files to be written to disk
-    await window1.waitForTimeout(3000);
-
     // Verify task exists
     const tasksBeforeDelete = await listTasks(window1, project.id);
     expect(tasksBeforeDelete.some((t) => t.id === task.id)).toBe(true);
@@ -110,8 +107,6 @@ test.describe.serial('task permanent deletion', () => {
     await window1.evaluate(async (taskId) => {
       await window.electronAPI.task.delete(taskId);
     }, task.id);
-
-    await window1.waitForTimeout(2000);
 
     // Verify task is soft-deleted (still in database, marked deleted)
     const deletedTasks = await window1.evaluate(async (sdId) => {
@@ -126,8 +121,6 @@ test.describe.serial('task permanent deletion', () => {
     await window1.evaluate(async (taskId) => {
       await window.electronAPI.task.permanentDelete(taskId);
     }, task.id);
-
-    await window1.waitForTimeout(2000);
 
     console.log('[Test] Verifying task is gone...');
 
@@ -174,8 +167,6 @@ test.describe.serial('task permanent deletion', () => {
       { taskCId: taskC.id, taskAId: taskA.id }
     );
 
-    await window1.waitForTimeout(2000);
-
     console.log('[Test] Verifying relationships exist...');
 
     // Verify relationships exist
@@ -198,16 +189,12 @@ test.describe.serial('task permanent deletion', () => {
       await window.electronAPI.task.delete(taskId);
     }, taskA.id);
 
-    await window1.waitForTimeout(2000);
-
     console.log('[Test] Permanently deleting task A...');
 
     // Permanently delete task A
     await window1.evaluate(async (taskId) => {
       await window.electronAPI.task.permanentDelete(taskId);
     }, taskA.id);
-
-    await window1.waitForTimeout(2000);
 
     console.log('[Test] Verifying relationships are cleaned up...');
 
@@ -254,8 +241,6 @@ test.describe.serial('task permanent deletion', () => {
       await window.electronAPI.task.delete(taskId);
     }, task2.id);
 
-    await window1.waitForTimeout(2000);
-
     console.log('[Test] Verifying deleted task count...');
 
     // Verify deleted count
@@ -271,8 +256,6 @@ test.describe.serial('task permanent deletion', () => {
       return await window.electronAPI.task.emptyTrash(sdId);
     }, sdId);
     expect(emptyCount).toBe(2);
-
-    await window1.waitForTimeout(2000);
 
     console.log('[Test] Verifying all deleted tasks are gone...');
 

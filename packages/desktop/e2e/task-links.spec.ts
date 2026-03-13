@@ -11,6 +11,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId } from './utils/sd-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 // Tests share an Electron instance via beforeAll, so they must run serially
 test.describe.configure({ mode: 'serial' });
@@ -42,8 +43,7 @@ test.beforeAll(async () => {
 
   // Get the first window
   page = await electronApp.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForTimeout(1000); // Wait for app initialization
+  await waitForEditorReady(page);
 
   // Get the SD ID for use in all tests
   sdId = await getFirstSdId(page);
@@ -116,14 +116,12 @@ test.describe('Task Links - Basic Rendering', () => {
 
     // Create a note with a task link
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
-
     const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.type(`Link to task: [[T:${task.id}|Test Task for Rendering]]`);
-    await page.waitForTimeout(2000); // Wait for decoration to apply and task data to load
 
-    // Check that link has the 'task-link' class
+    // Check that link has the 'task-link' class (waits for decoration to apply)
     const linkElement = page.locator('.ProseMirror .task-link');
     await expect(linkElement).toBeVisible();
 
@@ -152,14 +150,12 @@ test.describe('Task Links - Basic Rendering', () => {
 
     // Create a note with a link to the deleted task
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
-
     const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.type(`Broken link: [[T:${task.id}|To Be Deleted]]`);
-    await page.waitForTimeout(2000); // Wait for decoration to apply
 
-    // Check that link has the 'task-link-broken' class
+    // Check that link has the 'task-link-broken' class (waits for decoration to apply)
     const brokenLinkElement = page.locator('.ProseMirror .task-link-broken');
     await expect(brokenLinkElement).toBeVisible();
 
@@ -181,27 +177,23 @@ test.describe('Task Links - Autocomplete', () => {
       },
       { projectId }
     );
-    await page.waitForTimeout(500);
 
     // Create a new note and test autocomplete
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
-
     const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type prefix to avoid heading, then [[T:Auto to trigger autocomplete
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
 
     // Type [[T: and query character by character
+    // Brief pauses between keystrokes to allow autocomplete to process
     for (const char of '[[T:Auto') {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000); // Give autocomplete time to appear
 
     // Verify that the target task appears in autocomplete suggestions
     const targetTaskItem = page
@@ -224,25 +216,21 @@ test.describe('Task Links - Autocomplete', () => {
       },
       { projectId }
     );
-    await page.waitForTimeout(500);
 
     // Create new note and use autocomplete
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
-
     const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type prefix then [[T: with query character by character
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
+    // Brief pauses between keystrokes to allow autocomplete to process
     for (const char of '[[T:Insert') {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000);
 
     // Wait for autocomplete suggestion
     const insertMeItem = page
@@ -253,7 +241,6 @@ test.describe('Task Links - Autocomplete', () => {
 
     // Press Enter to select
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(500);
 
     // The task link chip should be visible
     const linkElement = page.locator('.ProseMirror .task-link');
@@ -275,25 +262,21 @@ test.describe('Task Links - Autocomplete', () => {
       },
       { projectId }
     );
-    await page.waitForTimeout(500);
 
     // Create new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
-
     const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
 
     // Type [[T:Escape
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
+    // Brief pauses between keystrokes to allow autocomplete to process
     for (const char of '[[T:Escape') {
       await page.keyboard.type(char);
       await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2000);
 
     // Wait for autocomplete suggestion to appear
     const escapeTestItem = page
@@ -304,7 +287,6 @@ test.describe('Task Links - Autocomplete', () => {
 
     // Press Escape to close
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
 
     // Autocomplete suggestion should be hidden
     await expect(escapeTestItem).not.toBeVisible();
@@ -329,17 +311,15 @@ test.describe('Task Links - Preview Popup', () => {
 
     // Create a note with a task link
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
-
     const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.type(`Click me: [[T:${task.id}|Preview Test Task]]`);
-    await page.waitForTimeout(2000);
 
     // Click the task link chip
     const linkElement = page.locator('.ProseMirror .task-link');
+    await expect(linkElement).toBeVisible({ timeout: 5000 });
     await linkElement.click();
-    await page.waitForTimeout(500);
 
     // Preview popup should appear with "Open Task" button
     const openTaskButton = page.getByRole('button', { name: /Open Task/i });
@@ -363,17 +343,15 @@ test.describe('Task Links - Preview Popup', () => {
 
     // Create a note with a task link
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
-
     const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.type(`Press Escape: [[T:${task.id}|Escape Popup Task]]`);
-    await page.waitForTimeout(2000);
 
     // Click the task link chip
     const linkElement = page.locator('.ProseMirror .task-link');
+    await expect(linkElement).toBeVisible({ timeout: 5000 });
     await linkElement.click();
-    await page.waitForTimeout(500);
 
     // Preview popup should appear
     const openTaskButton = page.getByRole('button', { name: /Open Task/i });
@@ -381,7 +359,6 @@ test.describe('Task Links - Preview Popup', () => {
 
     // Press Escape
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
 
     // Preview should be hidden
     await expect(openTaskButton).not.toBeVisible();
@@ -406,12 +383,10 @@ test.describe('Task Links - Live Updates', () => {
 
     // Create a note with a task link
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
-
     const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.type(`Watch me change: [[T:${task.id}|State Change Task]]`);
-    await page.waitForTimeout(2000);
 
     // Verify initial state is "To Do"
     const linkElement = page.locator('.ProseMirror .task-link');

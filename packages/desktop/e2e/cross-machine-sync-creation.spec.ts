@@ -20,7 +20,13 @@ import {
   inspectSDContents,
   waitForSDSync,
 } from './utils/sync-simulator';
-import { getFirstWindow } from './cross-machine-sync-helpers';
+import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import {
+  waitForEditorReady,
+  waitForContextMenu,
+  waitForDialog,
+  waitForDialogClosed,
+} from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - new note creation', () => {
   let instance1: ElectronApplication;
@@ -128,8 +134,7 @@ test.describe('cross-machine sync - new note creation', () => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[NewNoteSync] Instance 1 ready');
 
     // Get the initial note count via UI (should be 1 - the welcome note)
@@ -142,23 +147,22 @@ test.describe('cross-machine sync - new note creation', () => {
     console.log('[NewNoteSync] Creating new note in Instance 1...');
     const createButton = window1.getByTitle('Create note');
     await createButton.click();
-    await window1.waitForTimeout(1000);
 
     // Type some content to give the note a title
     // Use a unique title with timestamp
     const testTitle = `Note${Date.now().toString().slice(-4)}`;
     console.log(`[NewNoteSync] Will type title: "${testTitle}"`);
 
-    // Wait for focus to be set and editor to stabilize
-    await window1.waitForTimeout(2000);
+    // Wait for editor to stabilize after note creation
+    await waitForEditorReady(window1);
 
     // Type the title using keyboard (now safe thanks to the applyUpdate queue fix)
     const editor = window1.locator('.ProseMirror');
     await editor.click(); // Ensure focus
     await window1.keyboard.type(testTitle);
 
-    // Wait for content to be processed by the CRDT system
-    await window1.waitForTimeout(3000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
     const editorContent = await editor.textContent();
     console.log(`[NewNoteSync] After setting content, editor content: "${editorContent}"`);
@@ -225,8 +229,7 @@ test.describe('cross-machine sync - new note creation', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[NewNoteSync] Instance 2 ready');
 
     // === Verify Instance 2 sees the new note ===
@@ -289,13 +292,12 @@ test.describe('cross-machine sync - new note creation', () => {
     });
 
     window1 = await getFirstWindow(instance1);
-    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[LiveNewNote] Instance 1 ready');
 
     // Wait for initial files to sync to SD2
     console.log('[LiveNewNote] Waiting for initial sync...');
-    await window1.waitForTimeout(5000);
+    await waitForFileSyncBarrier(simulator);
 
     // Now launch Instance 2 (it will see the welcome note)
     console.log('[LiveNewNote] Launching Instance 2...');
@@ -320,8 +322,7 @@ test.describe('cross-machine sync - new note creation', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[LiveNewNote] Instance 2 ready');
 
     // Get initial note count in Instance 2
@@ -334,22 +335,21 @@ test.describe('cross-machine sync - new note creation', () => {
     console.log('[LiveNewNote] Creating new note in Instance 1...');
     const createButton = window1.getByTitle('Create note');
     await createButton.click();
-    await window1.waitForTimeout(1000);
 
     // Use a unique title with timestamp
     const testTitle = `Live${Date.now().toString().slice(-4)}`;
     console.log(`[LiveNewNote] Will type title: "${testTitle}"`);
 
-    // Wait for focus to be set and editor to stabilize
-    await window1.waitForTimeout(2000);
+    // Wait for editor to stabilize after note creation
+    await waitForEditorReady(window1);
 
     // Type the title using keyboard (now safe thanks to the applyUpdate queue fix)
     const editor = window1.locator('.ProseMirror');
     await editor.click(); // Ensure focus
     await window1.keyboard.type(testTitle);
 
-    // Wait for content to be processed by the CRDT system
-    await window1.waitForTimeout(3000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
     console.log(
       `[LiveNewNote] After setting content, editor content: "${await editor.textContent()}"`
     );
@@ -423,13 +423,12 @@ test.describe('cross-machine sync - new note creation', () => {
     });
 
     window1 = await getFirstWindow(instance1);
-    await window1.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[LiveFolderMove] Instance 1 ready');
 
     // Wait for initial files to sync
     console.log('[LiveFolderMove] Waiting for initial sync...');
-    await window1.waitForTimeout(5000);
+    await waitForFileSyncBarrier(simulator);
 
     // Launch Instance 2
     console.log('[LiveFolderMove] Launching Instance 2...');
@@ -454,14 +453,12 @@ test.describe('cross-machine sync - new note creation', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 20000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[LiveFolderMove] Instance 2 ready');
 
     // Click "All Notes" first to set active SD context (required for folder creation)
     const allNotesFolder1 = window1.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesFolder1.click();
-    await window1.waitForTimeout(500);
 
     // Create a folder in Instance 1
     console.log('[LiveFolderMove] Creating folder in Instance 1...');
@@ -476,8 +473,7 @@ test.describe('cross-machine sync - new note creation', () => {
     await window1.keyboard.press('Enter');
 
     // Wait for dialog to close and folder to appear
-    await window1.waitForSelector('text=Create New Folder', { state: 'hidden', timeout: 5000 });
-    await window1.waitForSelector(`text=${testFolderName}`, { timeout: 5000 });
+    await waitForDialogClosed(window1);
 
     // Verify folder was created in Instance 1
     const folderNode1 = window1
@@ -488,41 +484,35 @@ test.describe('cross-machine sync - new note creation', () => {
 
     // Wait for folder to sync to Instance 2
     console.log('[LiveFolderMove] Waiting for folder to sync to Instance 2...');
-    await window1.waitForTimeout(10000);
-
-    // Check if folder exists in Instance 2
     const folderNode2 = window2
       .locator(`[data-testid^="folder-tree-node-"]`)
       .filter({ hasText: testFolderName });
-    const folderExists = await folderNode2.count();
-    console.log(`[LiveFolderMove] Folder exists in Instance 2: ${folderExists > 0}`);
-    expect(folderExists).toBeGreaterThan(0);
+    await expect(folderNode2.first()).toBeVisible({ timeout: 60000 });
+    console.log('[LiveFolderMove] Folder exists in Instance 2: true');
 
     // Move the note to the folder in Instance 1 - use aria-label since SD ID is dynamic
     console.log('[LiveFolderMove] Moving note to folder in Instance 1...');
     const allNotesNode = window1.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesNode.click();
-    await window1.waitForTimeout(500);
 
     const notesList1 = window1.locator('[data-testid="notes-list"]');
     const firstNote = notesList1.locator('li').first();
     await firstNote.click({ button: 'right' });
-    await window1.waitForTimeout(300);
+    await waitForContextMenu(window1);
 
     const moveToMenuItem = window1.locator('text=Move to...');
     await moveToMenuItem.click();
-    await window1.waitForTimeout(500);
+    await waitForDialog(window1);
 
     const moveDialog = window1.locator('div[role="dialog"]').filter({ hasText: 'Move Note' });
     await expect(moveDialog).toBeVisible({ timeout: 5000 });
 
     const folderRadio = moveDialog.locator(`text=${testFolderName}`);
     await folderRadio.click();
-    await window1.waitForTimeout(300);
 
     const moveButton = moveDialog.locator('button').filter({ hasText: 'Move' });
     await moveButton.click();
-    await window1.waitForTimeout(1000);
+    await waitForDialogClosed(window1);
     console.log('[LiveFolderMove] Note moved to folder in Instance 1');
 
     // Verify badge shows in Instance 1
@@ -530,34 +520,25 @@ test.describe('cross-machine sync - new note creation', () => {
     await expect(badge1).toBeVisible({ timeout: 5000 });
     console.log('[LiveFolderMove] Instance 1 folder badge shows 1 note');
 
-    // Wait for note metadata to sync to Instance 2
-    console.log('[LiveFolderMove] Waiting for note metadata to sync to Instance 2...');
-    await window1.waitForTimeout(15000);
-
     // THE KEY TEST: Does Instance 2's folder badge update?
+    console.log('[LiveFolderMove] Waiting for note metadata to sync to Instance 2...');
     const badge2 = folderNode2.locator('.MuiChip-root').filter({ hasText: '1' });
-    const badgeVisible = await badge2.isVisible();
-    console.log(`[LiveFolderMove] Instance 2 folder badge visible: ${badgeVisible}`);
-
-    // This is the key assertion - does the folder badge update in Instance 2?
-    expect(badgeVisible).toBe(true);
+    await expect(badge2).toBeVisible({ timeout: 60000 });
+    console.log('[LiveFolderMove] Instance 2 folder badge visible: true');
 
     // === ADDITIONAL TEST: Click on folder and verify note appears in list ===
     console.log('[LiveFolderMove] Clicking on folder in Instance 2...');
     await folderNode2.click();
-    await window2.waitForTimeout(1000);
 
     // Verify the note appears in the notes list
     const notesList2 = window2.locator('[data-testid="notes-list"]');
-    const noteCount2 = await notesList2.locator('li').count();
-    console.log(`[LiveFolderMove] Notes in folder in Instance 2: ${noteCount2}`);
-    expect(noteCount2).toBe(1);
+    await expect(notesList2.locator('li')).toHaveCount(1, { timeout: 10000 });
+    console.log('[LiveFolderMove] Notes in folder in Instance 2: 1');
 
     // Verify it's the correct note (welcome note was moved)
     const welcomeNoteInFolder = notesList2.locator('li:has-text("Welcome to NoteCove")');
-    const welcomeNoteVisible = await welcomeNoteInFolder.isVisible();
-    console.log(`[LiveFolderMove] Welcome note visible in folder: ${welcomeNoteVisible}`);
-    expect(welcomeNoteVisible).toBe(true);
+    await expect(welcomeNoteInFolder).toBeVisible({ timeout: 10000 });
+    console.log('[LiveFolderMove] Welcome note visible in folder: true');
 
     console.log('[LiveFolderMove] ✅ Live folder move sync test passed!');
   });

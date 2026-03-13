@@ -14,6 +14,7 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -40,8 +41,7 @@ test.beforeEach(async () => {
   });
 
   // Wait for app to be ready
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-  await page.waitForTimeout(1000);
+  await waitForEditorReady(page, { timeout: 15000 });
 }, 60000);
 
 test.afterEach(async () => {
@@ -173,9 +173,9 @@ async function selectProject(projectName: string): Promise<Page> {
   const projectItem = page.locator(`text=${projectName}`).first();
   await expect(projectItem).toBeVisible({ timeout: 5000 });
   await projectItem.click();
-  await page.waitForTimeout(1000);
 
-  // Get the newly opened project window
+  // Wait for project window to open
+  await page.waitForTimeout(1000); // OS window creation delay
   const windows = electronApp.windows();
   const projectWindow = windows[windows.length - 1];
   await projectWindow.waitForLoadState('domcontentloaded');
@@ -195,13 +195,8 @@ test.describe('Kanban Board Display', () => {
     // Get the states for this project
     const states = await getProjectStates(project.id);
 
-    await page.waitForTimeout(1000);
-
     // Select the project to open Kanban view
     const projectWindow = await selectProject('Kanban Column Test');
-
-    // Wait for Kanban board to load
-    await projectWindow.waitForTimeout(2000);
 
     // Verify each state has a column
     for (const state of states) {
@@ -242,11 +237,8 @@ test.describe('Kanban Board Display', () => {
       );
     }
 
-    await page.waitForTimeout(1000);
-
     // Select project to open Kanban view
     const projectWindow = await selectProject('Task Column Test');
-    await projectWindow.waitForTimeout(2000);
 
     // Verify tasks are in correct columns
     if (todoState) {
@@ -269,11 +261,8 @@ test.describe('Kanban Board Display', () => {
     await createTask(project.id, 'Task 2');
     await createTask(project.id, 'Task 3');
 
-    await page.waitForTimeout(1000);
-
     // Select project
     const projectWindow = await selectProject('Count Test');
-    await projectWindow.waitForTimeout(2000);
 
     // Get states and find To Do column
     const states = await getProjectStates(project.id);
@@ -296,11 +285,8 @@ test.describe('Board Selector', () => {
     const sdId = await getSdId();
     await createProject(sdId, 'Board Selector Test', 'bsel');
 
-    await page.waitForTimeout(1000);
-
     // Select project
     const projectWindow = await selectProject('Board Selector Test');
-    await projectWindow.waitForTimeout(2000);
 
     // Board selector should show "Main Board" (default board name)
     const boardChip = projectWindow.locator('text=Main Board').first();
@@ -311,16 +297,13 @@ test.describe('Board Selector', () => {
     const sdId = await getSdId();
     await createProject(sdId, 'Board Menu Test', 'bmnu');
 
-    await page.waitForTimeout(1000);
-
     // Select project
     const projectWindow = await selectProject('Board Menu Test');
-    await projectWindow.waitForTimeout(2000);
 
     // Click board selector
     const boardChip = projectWindow.locator('text=Main Board').first();
+    await expect(boardChip).toBeVisible({ timeout: 5000 });
     await boardChip.click();
-    await projectWindow.waitForTimeout(300);
 
     // Menu should be visible
     const menu = projectWindow.locator('[role="menu"]');
@@ -340,17 +323,13 @@ test.describe('Board Settings', () => {
     const sdId = await getSdId();
     await createProject(sdId, 'Settings Test', 'sett');
 
-    await page.waitForTimeout(1000);
-
     // Select project
     const projectWindow = await selectProject('Settings Test');
-    await projectWindow.waitForTimeout(2000);
 
     // Click settings button
     const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
     await expect(settingsButton).toBeVisible({ timeout: 5000 });
     await settingsButton.click();
-    await projectWindow.waitForTimeout(500);
 
     // Dialog should be visible
     const dialog = projectWindow.locator('[role="dialog"]');
@@ -364,18 +343,16 @@ test.describe('Board Settings', () => {
     const sdId = await getSdId();
     await createProject(sdId, 'Rename Board Test', 'rnbd');
 
-    await page.waitForTimeout(1000);
-
     // Select project
     const projectWindow = await selectProject('Rename Board Test');
-    await projectWindow.waitForTimeout(2000);
 
     // Open settings
     const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
+    await expect(settingsButton).toBeVisible({ timeout: 5000 });
     await settingsButton.click();
-    await projectWindow.waitForTimeout(500);
 
     const dialog = projectWindow.locator('[role="dialog"]');
+    await expect(dialog).toBeVisible({ timeout: 5000 });
 
     // Find board name input and change it
     // The input is the first input in the dialog (Board Name field)
@@ -392,13 +369,6 @@ test.describe('Board Settings', () => {
 
     // Wait for dialog to close
     await expect(dialog).not.toBeVisible({ timeout: 5000 });
-
-    // Wait for:
-    // 1. API call to complete
-    // 2. Broadcast event to fire
-    // 3. Frontend to reload boards
-    // 4. UI to re-render
-    await projectWindow.waitForTimeout(1000);
 
     // Board selector should now show new name
     await expect(projectWindow.locator('text=My Custom Board').first()).toBeVisible({
@@ -418,16 +388,13 @@ test.describe('Task Selection in Kanban', () => {
 
     await createTask(project.id, 'Selectable Task');
 
-    await page.waitForTimeout(1000);
-
     // Select project
     const projectWindow = await selectProject('Task Select Test');
-    await projectWindow.waitForTimeout(2000);
 
     // Click on task card
     const taskCard = projectWindow.locator('text=Selectable Task').first();
+    await expect(taskCard).toBeVisible({ timeout: 5000 });
     await taskCard.click();
-    await projectWindow.waitForTimeout(500);
 
     // Task should be highlighted (selected)
     const selectedCard = projectWindow.locator('[data-selected="true"]');

@@ -25,6 +25,7 @@ import {
   listNotes,
 } from './cross-machine-sync-helpers';
 import { waitForFolderInSidebar } from './utils/ui-verification-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 /**
  * Delete an SD via IPC (same as Settings panel "Remove" button)
@@ -153,8 +154,7 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
         console.log('[R]:', msg.text());
       });
 
-      await window.waitForSelector('.ProseMirror', { timeout: 30000 });
-      await window.waitForTimeout(3000);
+      await waitForEditorReady(window, { timeout: 30000 });
 
       // ===== Phase 1: Create folders =====
       console.log('[Remove/Re-add] Phase 1: Creating folders...');
@@ -163,13 +163,9 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
       console.log('[Remove/Re-add] SD ID:', sdId);
 
       const root1 = await createFolder(window, sdId, 'Engineering');
-      await window.waitForTimeout(500);
       const root2 = await createFolder(window, sdId, 'Marketing');
-      await window.waitForTimeout(500);
       const child1 = await createFolder(window, sdId, 'Backend', root1.id);
-      await window.waitForTimeout(500);
       const child2 = await createFolder(window, sdId, 'Frontend', root1.id);
-      await window.waitForTimeout(500);
 
       // Verify folders exist
       const foldersBeforeRemove = await listFolders(window, sdId);
@@ -181,9 +177,6 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
 
       await waitForFolderInSidebar(window, 'Engineering');
       await waitForFolderInSidebar(window, 'Marketing');
-
-      // Wait for CRDT writes to flush
-      await window.waitForTimeout(3000);
 
       // ===== Phase 2: Remove the SD =====
       console.log('[Remove/Re-add] Phase 2: Removing SD...');
@@ -200,9 +193,12 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
       await writeFile(join(sdPath, 'SD_ID'), sdId);
 
       await deleteSD(window, sdId);
-      await window.waitForTimeout(2000);
 
       // Verify SD is gone from list
+      await expect(async () => {
+        const sds = await listSDs(window);
+        expect(sds.find((s) => s.id === sdId)).toBeUndefined();
+      }).toPass({ timeout: 10000 });
       const sdsAfterDelete = await listSDs(window);
       console.log(
         '[Remove/Re-add] SDs after delete:',
@@ -223,24 +219,22 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
       // so migrateAndGetSdId generates a new one). In production, the SD_ID file
       // contains a valid UUID that's preserved across remove/re-add.
 
-      // Wait for initialization to complete
-      await window.waitForTimeout(5000);
-
       // ===== Phase 4: Verify folders survived =====
       console.log('[Remove/Re-add] Phase 4: Verifying folders...');
 
       // Use the re-added SD ID for queries
       const queryId = readdedSdId;
 
-      // Check via IPC (folder:list for specific SD)
-      const foldersAfterReadd = await listFolders(window, queryId);
+      // Check via IPC (folder:list for specific SD) - retry until initialization completes
+      let foldersAfterReadd: Awaited<ReturnType<typeof listFolders>> = [];
+      await expect(async () => {
+        foldersAfterReadd = await listFolders(window, queryId);
+        expect(foldersAfterReadd.length).toBe(4);
+      }).toPass({ timeout: 30000 });
       console.log(
         '[Remove/Re-add] Folders after re-add:',
         foldersAfterReadd.map((f) => `${f.name} (parent: ${f.parentId ?? 'root'})`)
       );
-
-      // This is the critical assertion - should have all 4 folders
-      expect(foldersAfterReadd.length).toBe(4);
 
       // Verify specific folders
       const eng = foldersAfterReadd.find((f) => f.name === 'Engineering');
@@ -304,15 +298,14 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
       });
 
       const window = await app.firstWindow({ timeout: 120000 });
-      await window.waitForSelector('.ProseMirror', { timeout: 30000 });
-      await window.waitForTimeout(3000);
+      await waitForEditorReady(window, { timeout: 30000 });
 
       // ===== Phase 1: Create folder + notes =====
       const sdId = await getFirstSdId(window);
       const folder = await createFolder(window, sdId, 'Test Folder');
       const note1 = await createNote(window, sdId, folder.id, 'Note in folder');
       const note2 = await createNote(window, sdId, null, 'Note at root');
-      await window.waitForTimeout(3000);
+      await waitForFolderInSidebar(window, 'Test Folder');
 
       const notesBeforeRemove = await listNotes(window, sdId);
       console.log('[Remove/Re-add Notes] Notes before remove:', notesBeforeRemove.length);
@@ -326,24 +319,26 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
 
       // ===== Phase 2: Remove and re-add =====
       await deleteSD(window, sdId);
-      await window.waitForTimeout(2000);
 
       const readdedId = await addExistingSD(window, 'Re-added', sdPath);
       console.log('[Remove/Re-add Notes] Re-added SD ID:', readdedId, '(was:', sdId, ')');
-      await window.waitForTimeout(5000);
 
-      // ===== Phase 3: Verify =====
-      const foldersAfter = await listFolders(window, readdedId);
+      // ===== Phase 3: Verify (retry until re-initialization completes) =====
+      let foldersAfter: Awaited<ReturnType<typeof listFolders>> = [];
+      await expect(async () => {
+        foldersAfter = await listFolders(window, readdedId);
+        expect(foldersAfter.length).toBeGreaterThanOrEqual(1);
+      }).toPass({ timeout: 30000 });
       console.log(
         '[Remove/Re-add Notes] Folders after re-add:',
         foldersAfter.map((f) => f.name)
       );
-      expect(foldersAfter.length).toBeGreaterThanOrEqual(1);
 
-      const notesAfter = await listNotes(window, readdedId);
-      console.log('[Remove/Re-add Notes] Notes after re-add:', notesAfter.length);
       // Notes should be re-discovered (at least 2)
-      expect(notesAfter.length).toBeGreaterThanOrEqual(2);
+      await expect(async () => {
+        const notesAfter = await listNotes(window, readdedId);
+        expect(notesAfter.length).toBeGreaterThanOrEqual(2);
+      }).toPass({ timeout: 30000 });
 
       console.log('[Remove/Re-add Notes] Folder and notes survived!');
     } finally {

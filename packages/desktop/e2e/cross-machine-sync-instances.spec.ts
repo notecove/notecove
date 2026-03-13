@@ -18,7 +18,8 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger, validateAllSequences } from './utils/sync-simulator';
-import { getFirstWindow } from './cross-machine-sync-helpers';
+import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - two instances', () => {
   let instance1: ElectronApplication;
@@ -127,13 +128,12 @@ test.describe('cross-machine sync - two instances', () => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     // Wait for Instance 1's welcome note to sync to SD2 BEFORE launching Instance 2.
     // This prevents Instance 2 from creating its own independent welcome note.
     console.log('[Two Instances] Waiting for Instance 1 welcome note to sync to SD2...');
-    await window1.waitForTimeout(8000);
+    await waitForFileSyncBarrier(simulator);
 
     // Launch instance 2 connected to SD2 (should discover Instance 1's synced welcome note)
     console.log('[Two Instances] Launching instance 2 on SD2...');
@@ -157,9 +157,7 @@ test.describe('cross-machine sync - two instances', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    // Wait for Instance 2 to discover and load Instance 1's note
-    await window2.waitForTimeout(5000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     console.log('[Two Instances] Both instances ready');
 
@@ -173,18 +171,16 @@ test.describe('cross-machine sync - two instances', () => {
     await editor1.click();
     await editor1.fill(testContent);
 
-    // Wait for content to be saved
-    await window1.waitForTimeout(2000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
-    console.log('[Two Instances] Waiting for sync (max 35 seconds)...');
+    console.log('[Two Instances] Waiting for sync...');
 
     // Close and relaunch instance 2 to verify sync (workaround for live editor bug)
     await instance2.close();
 
     // Wait for files to sync (including partial sync completions)
-    // Max time: 4s initial sync + 2s partial completion = 6s per file, but files sync in parallel
-    // Use most of the 35s budget to ensure all partial syncs complete
-    await window1.waitForTimeout(20000);
+    await waitForFileSyncBarrier(simulator);
 
     console.log('[Two Instances] Relaunching instance 2...');
     instance2 = await electron.launch({
@@ -207,11 +203,9 @@ test.describe('cross-machine sync - two instances', () => {
       console.log('[Instance2 Reload Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
-    // Check if content synced - give ActivitySync time to retry and update UI
-    // With partial sync, files may still be completing during this window
+    // Check if content synced - retrying assertion handles ActivitySync processing time
     const editor2 = window2.locator('.ProseMirror');
     await expect(editor2).toContainText(testContent, { timeout: 25000 });
 
@@ -295,13 +289,12 @@ test.describe('cross-machine sync - two instances', () => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     // Wait for Instance 1's welcome note to sync to SD2 BEFORE launching Instance 2
     // This prevents Instance 2 from creating its own independent welcome note
     console.log('[Bidirectional] Waiting for welcome note to sync to SD2...');
-    await window1.waitForTimeout(8000);
+    await waitForFileSyncBarrier(simulator);
 
     // Launch instance 2 connected to SD2 (should load synced note)
     console.log('[Bidirectional] Launching instance 2 on SD2...');
@@ -325,19 +318,19 @@ test.describe('cross-machine sync - two instances', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(1000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     console.log('[Bidirectional] Both instances ready');
 
     // === Phase 1: Instance 1 types content ===
-    // Wait a bit for any background sync to settle
-    await window1.waitForTimeout(3000);
+    // Wait for any background sync to settle
+    await waitForFileSyncBarrier(simulator);
 
     // Type content - just type without moving cursor
     // The content will be wherever the cursor naturally ends up
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
+    // Brief pause for click to register
     await window1.waitForTimeout(200);
 
     // Use fill() for atomic content update (like Step 7 test)
@@ -347,15 +340,17 @@ test.describe('cross-machine sync - two instances', () => {
 
     console.log('[Bidirectional] Instance 1 finished typing, waiting for sync...');
 
-    // Wait for files to sync to SD2 (longer wait to ensure all words synced)
-    // Increased to 30s to ensure all CRDT logs and activity logs fully sync
-    await window1.waitForTimeout(30000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
+
+    // Wait for files to sync to SD2
+    await waitForFileSyncBarrier(simulator);
 
     // Relaunch instance 2 to verify sync (workaround for live editor bug)
     console.log('[Bidirectional] Closing and relaunching instance 2...');
     await instance2.close();
 
-    await window1.waitForTimeout(5000);
+    await waitForFileSyncBarrier(simulator);
 
     instance2 = await electron.launch({
       args: [mainPath, `--user-data-dir=${userDataDir2}`],
@@ -377,9 +372,7 @@ test.describe('cross-machine sync - two instances', () => {
       console.log('[Instance2 Reload1 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    // Wait longer for CRDT to load and UI to update
-    await window2.waitForTimeout(5000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     // Verify instance 2 sees instance 1's content
     const editor2 = window2.locator('.ProseMirror');
@@ -388,6 +381,7 @@ test.describe('cross-machine sync - two instances', () => {
 
     // === Phase 2: Instance 2 types with human-like behavior ===
     await editor2.click();
+    // Brief pause for click to register
     await window2.waitForTimeout(200);
 
     // Add content from Instance 2 - use fill to replace with combined content
@@ -398,14 +392,17 @@ test.describe('cross-machine sync - two instances', () => {
 
     console.log('[Bidirectional] Instance 2 finished typing, waiting for sync...');
 
+    // Wait for debounce auto-save period
+    await window2.waitForTimeout(2500);
+
     // Wait for files to sync back to SD1
-    await window2.waitForTimeout(10000);
+    await waitForFileSyncBarrier(simulator);
 
     // Relaunch instance 1 to verify bidirectional sync
     console.log('[Bidirectional] Closing and relaunching instance 1...');
     await instance1.close();
 
-    await window2.waitForTimeout(5000);
+    await waitForFileSyncBarrier(simulator);
 
     instance1 = await electron.launch({
       args: [mainPath, `--user-data-dir=${userDataDir1}`],
@@ -427,8 +424,7 @@ test.describe('cross-machine sync - two instances', () => {
       console.log('[Instance1 Reload Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(2000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     // Verify instance 1 sees the final content (which includes both Instance 1 and Instance 2 edits)
     const editor1Reload = window1.locator('.ProseMirror');
@@ -525,20 +521,13 @@ test.describe('cross-machine sync - two instances', () => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1, { timeout: 15000 });
 
-    // Wait for Instance 1's content to sync to SD2 before launching Instance 2
-    // Need to wait long enough for:
-    // 1. Instance 1 to write CRDT log + activity log
-    // 2. File sync simulator to detect all changes (chokidar polling ~300ms)
-    // 3. File sync simulator to apply delays (1-2 seconds per file, but can overlap)
-    // 4. All files to be written to SD2
-    // Using 15s to ensure CRDT log has time to sync (activity log syncs faster)
+    // Wait for Instance 1's content (CRDT log + activity log) to sync to SD2 before launching Instance 2
     console.log(
       '[LiveEditorSync] Waiting for initial content (CRDT log + activity log) to sync to SD2...'
     );
-    await window1.waitForTimeout(15000);
+    await waitForFileSyncBarrier(simulator);
 
     // Launch instance 2
     console.log('[LiveEditorSync] Launching instance 2 on SD2...');
@@ -562,8 +551,7 @@ test.describe('cross-machine sync - two instances', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
-    await window2.waitForTimeout(2000);
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     console.log('[LiveEditorSync] Both instances ready with same note open');
 
@@ -578,12 +566,15 @@ test.describe('cross-machine sync - two instances', () => {
     // Instance 1 types unique content using keyboard (not .fill() which doesn't trigger Y.js)
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
+    // Brief pause for click to register
     await window1.waitForTimeout(200);
 
     // First select all and delete to clear the welcome content
     await window1.keyboard.press('Meta+a');
+    // Brief pause for selection to apply
     await window1.waitForTimeout(100);
     await window1.keyboard.press('Delete');
+    // Brief pause for delete to apply
     await window1.waitForTimeout(200);
 
     const liveTestContent = `Live sync test ${Date.now()}`;
@@ -591,16 +582,12 @@ test.describe('cross-machine sync - two instances', () => {
     // Use keyboard.type() to trigger actual TipTap/Y.js transactions
     await window1.keyboard.type(liveTestContent);
 
-    // Wait for content to be saved to disk
-    await window1.waitForTimeout(3000);
+    // Wait for debounce auto-save period
+    await window1.waitForTimeout(2500);
 
-    // Wait for file sync (activity log + CRDT log) - extended for sloppy sync
+    // Wait for file sync (activity log + CRDT log)
     console.log('[LiveEditorSync] Waiting for file sync to SD2...');
-    await window1.waitForTimeout(15000);
-
-    // Wait additional time for ActivitySync to detect and process changes
-    console.log('[LiveEditorSync] Waiting for ActivitySync to process...');
-    await window2.waitForTimeout(10000);
+    await waitForFileSyncBarrier(simulator);
 
     // KEY TEST: Check if Instance 2's editor updated LIVE (without restart)
     // This is the bug - the editor doesn't update even though CRDT merges

@@ -10,6 +10,7 @@
 import { test, expect } from './fixtures';
 import { existsSync } from 'fs';
 import { join } from 'path';
+import { waitForAppReady } from './utils/e2e-wait-helpers';
 
 /** Compute the sharded directory path for a note */
 function getShardedNoteDir(sdPath: string, noteId: string): string {
@@ -23,8 +24,7 @@ test.describe('Note Directory Structure', () => {
     page,
   }) => {
     // Wait for the app to fully initialize
-    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 30000 });
-    await page.waitForTimeout(2000);
+    await waitForAppReady(page);
 
     // Get the SD info (path is needed to check filesystem)
     const sdInfo = await page.evaluate(async () => {
@@ -37,8 +37,8 @@ test.describe('Note Directory Structure', () => {
       return await window.electronAPI.note.create(sdId, '', '');
     }, sdInfo.id);
 
-    // Wait for the note to be fully created and persisted
-    await page.waitForTimeout(2000);
+    // Wait for the note to be fully created and persisted to disk
+    await page.waitForTimeout(2000); // Filesystem persistence delay
 
     // Check filesystem directly from test runner (Node.js context)
     const noteDir = getShardedNoteDir(sdInfo.path, noteId);
@@ -50,8 +50,7 @@ test.describe('Note Directory Structure', () => {
   });
 
   test('should remove note directory from disk on permanent delete', async ({ page }) => {
-    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 30000 });
-    await page.waitForTimeout(2000);
+    await waitForAppReady(page);
 
     const sdInfo = await page.evaluate(async () => {
       const sds = await window.electronAPI.sd.list();
@@ -91,8 +90,7 @@ test.describe('Note Directory Structure', () => {
   });
 
   test('should clear editor when note is permanently deleted', async ({ page }) => {
-    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 30000 });
-    await page.waitForTimeout(2000);
+    await waitForAppReady(page);
 
     const sdInfo = await page.evaluate(async () => {
       const sds = await window.electronAPI.sd.list();

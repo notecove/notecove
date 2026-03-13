@@ -12,6 +12,7 @@ import { join } from 'path';
 import { existsSync } from 'fs';
 import { getFirstWindow } from '../cross-machine-sync-helpers';
 import { clearMacOSSavedState } from '../fixtures';
+import { waitForEditorReady } from './e2e-wait-helpers';
 
 export interface DesktopInstance {
   id: string;
@@ -75,8 +76,7 @@ export async function launchDesktopInstance(
   });
 
   // Wait for app to be ready
-  await window.waitForSelector('.ProseMirror', { timeout: 30000 });
-  await window.waitForTimeout(1000);
+  await waitForEditorReady(window);
 
   console.log(`[${instanceName}] App ready`);
 
@@ -340,7 +340,6 @@ export async function triggerSync(window: Page): Promise<void> {
   // The activity watcher should pick up changes automatically,
   // but we can force a check by focusing the window
   await window.bringToFront();
-  await window.waitForTimeout(1000);
 }
 
 /**
@@ -403,8 +402,7 @@ export async function restartApp(
   });
 
   const window = await getFirstWindow(app);
-  await window.waitForSelector('.ProseMirror', { timeout: 30000 });
-  await window.waitForTimeout(1000);
+  await waitForEditorReady(window);
 
   console.log(`[Restart] App restarted successfully`);
 

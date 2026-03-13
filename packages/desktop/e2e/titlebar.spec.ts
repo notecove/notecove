@@ -75,9 +75,6 @@ test.describe('Window Titlebar', () => {
     // Wait for app to be ready and default note to load
     await page.waitForSelector('.ProseMirror', { timeout: 15000 });
 
-    // Wait a moment for title to update after note selection
-    await page.waitForTimeout(500);
-
     const documentTitle = await page.title();
 
     // With a note selected, format should be "[DEV] NoteCove - Note Title"

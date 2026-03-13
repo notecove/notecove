@@ -34,6 +34,7 @@ import {
   waitForFolderGoneFromSidebar,
   waitForFolderRenamed,
 } from './utils/ui-verification-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('folder sync - cross-instance', () => {
   test.setTimeout(300000); // 5 minutes for cross-instance tests
@@ -102,11 +103,8 @@ test.describe.serial('folder sync - cross-instance', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
 
     console.log('[Folder Sync Test] Both instances ready');
   }, 240000);
@@ -218,21 +216,14 @@ test.describe.serial('folder sync - cross-instance', () => {
     const folder = await createFolder(window1, sdId, 'Sync Test Folder');
     console.log('[Folder Sync Test] Folder created in instance 1:', folder.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(12000);
-    await window2.waitForTimeout(12000);
-
-    // Verify folder appears in instance 2
-    const foldersAfter = await listFolders(window2, sdId);
-    console.log(
-      '[Folder Sync Test] Folders in instance 2:',
-      foldersAfter.map((f) => f.name)
-    );
-
-    const syncedFolder = foldersAfter.find((f) => f.id === folder.id);
-    expect(syncedFolder).toBeTruthy();
-    expect(syncedFolder?.name).toBe('Sync Test Folder');
-    expect(foldersAfter.length).toBe(initialCount + 1);
+    // Verify folder appears in instance 2 via retrying assertion
+    await expect(async () => {
+      const foldersAfter = await listFolders(window2, sdId);
+      const syncedFolder = foldersAfter.find((f) => f.id === folder.id);
+      expect(syncedFolder).toBeTruthy();
+      expect(syncedFolder?.name).toBe('Sync Test Folder');
+      expect(foldersAfter.length).toBe(initialCount + 1);
+    }).toPass({ timeout: 30000 });
 
     console.log('[Folder Sync Test] ✅ Folder synced from instance 1 to instance 2');
   });
@@ -244,29 +235,23 @@ test.describe.serial('folder sync - cross-instance', () => {
     const folder = await createFolder(window1, sdId, 'Original Name');
     console.log('[Folder Sync Test] Folder created:', folder.id);
 
-    // Wait for initial sync
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
-
-    // Verify initial name in instance 2
-    const foldersBefore = await listFolders(window2, sdId);
-    const initialFolder = foldersBefore.find((f) => f.id === folder.id);
-    expect(initialFolder?.name).toBe('Original Name');
+    // Verify initial name syncs to instance 2
+    await expect(async () => {
+      const foldersBefore = await listFolders(window2, sdId);
+      const initialFolder = foldersBefore.find((f) => f.id === folder.id);
+      expect(initialFolder?.name).toBe('Original Name');
+    }).toPass({ timeout: 30000 });
 
     // Rename folder in instance 1
     await updateFolder(window1, sdId, folder.id, { name: 'Renamed Folder' });
     console.log('[Folder Sync Test] Folder renamed in instance 1');
 
-    // Wait for rename to sync
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
-
-    // Verify rename in instance 2
-    const foldersAfter = await listFolders(window2, sdId);
-    const renamedFolder = foldersAfter.find((f) => f.id === folder.id);
-    console.log('[Folder Sync Test] Renamed folder in instance 2:', renamedFolder);
-
-    expect(renamedFolder?.name).toBe('Renamed Folder');
+    // Verify rename syncs to instance 2
+    await expect(async () => {
+      const foldersAfter = await listFolders(window2, sdId);
+      const renamedFolder = foldersAfter.find((f) => f.id === folder.id);
+      expect(renamedFolder?.name).toBe('Renamed Folder');
+    }).toPass({ timeout: 30000 });
 
     console.log('[Folder Sync Test] ✅ Folder rename synced from instance 1 to instance 2');
   });
@@ -282,29 +267,23 @@ test.describe.serial('folder sync - cross-instance', () => {
     const childFolder = await createFolder(window1, sdId, 'Child Folder');
     console.log('[Folder Sync Test] Child folder created:', childFolder.id);
 
-    // Wait for initial sync
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
-
-    // Verify initial state in instance 2
-    const foldersBefore = await listFolders(window2, sdId);
-    const initialChild = foldersBefore.find((f) => f.id === childFolder.id);
-    expect(initialChild?.parentId).toBeNull();
+    // Verify initial state syncs to instance 2
+    await expect(async () => {
+      const foldersBefore = await listFolders(window2, sdId);
+      const initialChild = foldersBefore.find((f) => f.id === childFolder.id);
+      expect(initialChild?.parentId).toBeNull();
+    }).toPass({ timeout: 30000 });
 
     // Move child folder under parent in instance 1
     await updateFolder(window1, sdId, childFolder.id, { parentId: parentFolder.id });
     console.log('[Folder Sync Test] Child folder moved under parent in instance 1');
 
-    // Wait for move to sync
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
-
-    // Verify move in instance 2
-    const foldersAfter = await listFolders(window2, sdId);
-    const movedChild = foldersAfter.find((f) => f.id === childFolder.id);
-    console.log('[Folder Sync Test] Moved child folder in instance 2:', movedChild);
-
-    expect(movedChild?.parentId).toBe(parentFolder.id);
+    // Verify move syncs to instance 2
+    await expect(async () => {
+      const foldersAfter = await listFolders(window2, sdId);
+      const movedChild = foldersAfter.find((f) => f.id === childFolder.id);
+      expect(movedChild?.parentId).toBe(parentFolder.id);
+    }).toPass({ timeout: 30000 });
 
     console.log('[Folder Sync Test] ✅ Folder move/reparent synced from instance 1 to instance 2');
   });
@@ -316,29 +295,23 @@ test.describe.serial('folder sync - cross-instance', () => {
     const folder = await createFolder(window1, sdId, 'To Be Deleted');
     console.log('[Folder Sync Test] Folder created:', folder.id);
 
-    // Wait for initial sync
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
-
-    // Verify folder exists in instance 2
-    const foldersBefore = await listFolders(window2, sdId);
-    const existingFolder = foldersBefore.find((f) => f.id === folder.id);
-    expect(existingFolder).toBeTruthy();
+    // Verify folder syncs to instance 2
+    await expect(async () => {
+      const foldersBefore = await listFolders(window2, sdId);
+      const existingFolder = foldersBefore.find((f) => f.id === folder.id);
+      expect(existingFolder).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     // Delete folder in instance 1
     await deleteFolder(window1, sdId, folder.id);
     console.log('[Folder Sync Test] Folder deleted in instance 1');
 
-    // Wait for deletion to sync
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
-
-    // Verify folder is deleted in instance 2
-    const foldersAfter = await listFolders(window2, sdId);
-    const deletedFolder = foldersAfter.find((f) => f.id === folder.id);
-    console.log('[Folder Sync Test] Folders after deletion in instance 2:', foldersAfter.length);
-
-    expect(deletedFolder).toBeUndefined();
+    // Verify deletion syncs to instance 2
+    await expect(async () => {
+      const foldersAfter = await listFolders(window2, sdId);
+      const deletedFolder = foldersAfter.find((f) => f.id === folder.id);
+      expect(deletedFolder).toBeUndefined();
+    }).toPass({ timeout: 30000 });
 
     console.log('[Folder Sync Test] ✅ Folder deletion synced from instance 1 to instance 2');
   });
@@ -348,20 +321,18 @@ test.describe.serial('folder sync - cross-instance', () => {
 
     // Create nested folder structure in instance 1
     const level1 = await createFolder(window1, sdId, 'Level 1');
-    await window1.waitForTimeout(1000);
-
     const level2 = await createFolder(window1, sdId, 'Level 2', level1.id);
-    await window1.waitForTimeout(1000);
-
     const level3 = await createFolder(window1, sdId, 'Level 3', level2.id);
     console.log('[Folder Sync Test] Created 3-level nested structure');
 
-    // Wait for sync
-    await window1.waitForTimeout(15000);
-    await window2.waitForTimeout(15000);
-
-    // Verify structure in instance 2
-    const folders2 = await listFolders(window2, sdId);
+    // Verify structure syncs to instance 2
+    let folders2: Awaited<ReturnType<typeof listFolders>> = [];
+    await expect(async () => {
+      folders2 = await listFolders(window2, sdId);
+      expect(folders2.find((f) => f.id === level1.id)).toBeTruthy();
+      expect(folders2.find((f) => f.id === level2.id)).toBeTruthy();
+      expect(folders2.find((f) => f.id === level3.id)).toBeTruthy();
+    }).toPass({ timeout: 60000 });
 
     const level1In2 = folders2.find((f) => f.id === level1.id);
     const level2In2 = folders2.find((f) => f.id === level2.id);
@@ -385,24 +356,15 @@ test.describe.serial('folder sync - cross-instance', () => {
     const folder = await createFolder(window1, sdId, 'Activity Log Folder');
     console.log('[Folder Sync Test] Folder created:', folder.id);
 
-    // Wait for activity log to be written
-    await window1.waitForTimeout(3000);
-
-    // Check for activity log directory and files
+    // Check for activity log directory and files (retry until written)
     const activityDir = join(sharedStorageDir, 'activity');
 
-    try {
+    await expect(async () => {
       const activityContents = await readdir(activityDir);
-      console.log('[Folder Sync Test] Activity directory contents:', activityContents);
-
       const logFiles = activityContents.filter((f) => f.endsWith('.log'));
       expect(logFiles.length).toBeGreaterThan(0);
-
-      console.log('[Folder Sync Test] ✅ Activity log files found:', logFiles.length);
-    } catch (error) {
-      console.log('[Folder Sync Test] Activity directory check:', error);
-      console.log('[Folder Sync Test] ⚠️  Activity log check skipped (directory not found)');
-    }
+      console.log('[Folder Sync Test] Activity log files found:', logFiles.length);
+    }).toPass({ timeout: 15000 });
   });
 
   test('concurrent folder operations from both instances converge', async () => {
@@ -416,23 +378,18 @@ test.describe.serial('folder sync - cross-instance', () => {
 
     console.log('[Folder Sync Test] Concurrent folders created:', folder1.id, folder2.id);
 
-    // Wait for sync
-    await window1.waitForTimeout(15000);
-    await window2.waitForTimeout(15000);
+    // Both instances should see both folders (retry until sync completes)
+    await expect(async () => {
+      const folders1 = await listFolders(window1, sdId);
+      expect(folders1.find((f) => f.id === folder1.id)).toBeTruthy();
+      expect(folders1.find((f) => f.id === folder2.id)).toBeTruthy();
+    }).toPass({ timeout: 60000 });
 
-    // Both instances should see both folders
-    const folders1 = await listFolders(window1, sdId);
-    const folders2 = await listFolders(window2, sdId);
-
-    const folder1In1 = folders1.find((f) => f.id === folder1.id);
-    const folder2In1 = folders1.find((f) => f.id === folder2.id);
-    const folder1In2 = folders2.find((f) => f.id === folder1.id);
-    const folder2In2 = folders2.find((f) => f.id === folder2.id);
-
-    expect(folder1In1).toBeTruthy();
-    expect(folder2In1).toBeTruthy();
-    expect(folder1In2).toBeTruthy();
-    expect(folder2In2).toBeTruthy();
+    await expect(async () => {
+      const folders2 = await listFolders(window2, sdId);
+      expect(folders2.find((f) => f.id === folder1.id)).toBeTruthy();
+      expect(folders2.find((f) => f.id === folder2.id)).toBeTruthy();
+    }).toPass({ timeout: 60000 });
 
     console.log('[Folder Sync Test] ✅ Concurrent folder operations from both instances converged');
   });
@@ -444,33 +401,21 @@ test.describe.serial('folder sync - cross-instance', () => {
     const folder = await createFolder(window1, sdId, 'CRDT Test Folder');
     console.log('[Folder Sync Test] Folder created:', folder.id);
 
-    // Wait for CRDT files to be written
-    await window1.waitForTimeout(3000);
-
-    // Check for folder CRDT directory
+    // Check for folder CRDT directory (retry until written)
     // Folders use FolderTreeDoc stored in {SD}/folders/logs/
     const foldersPath = join(sharedStorageDir, 'folders');
 
-    try {
+    await expect(async () => {
       const foldersContents = await readdir(foldersPath);
-      console.log('[Folder Sync Test] Folders directory contents:', foldersContents);
-
-      // Should have logs subdirectory
       expect(foldersContents).toContain('logs');
 
       const logsPath = join(foldersPath, 'logs');
       const logFiles = await readdir(logsPath);
-      console.log('[Folder Sync Test] Log files:', logFiles);
-
-      // Should have at least one .crdtlog file
       const crdtLogFiles = logFiles.filter((f) => f.endsWith('.crdtlog'));
       expect(crdtLogFiles.length).toBeGreaterThan(0);
 
-      console.log('[Folder Sync Test] ✅ Folder CRDT files found in shared SD');
-    } catch (error) {
-      console.log('[Folder Sync Test] CRDT files check:', error);
-      throw error;
-    }
+      console.log('[Folder Sync Test] Folder CRDT files found in shared SD');
+    }).toPass({ timeout: 15000 });
   });
 
   test('folder reorder in instance 1 syncs to instance 2', async () => {
@@ -478,37 +423,31 @@ test.describe.serial('folder sync - cross-instance', () => {
 
     // Create three folders in instance 1
     const folderA = await createFolder(window1, sdId, 'Folder A');
-    await window1.waitForTimeout(500);
     const folderB = await createFolder(window1, sdId, 'Folder B');
-    await window1.waitForTimeout(500);
     const folderC = await createFolder(window1, sdId, 'Folder C');
     console.log('[Folder Sync Test] Created folders A, B, C');
 
-    // Wait for initial sync
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
+    // Wait for initial sync to instance 2
+    await expect(async () => {
+      const folders = await listFolders(window2, sdId);
+      expect(folders.find((f) => f.id === folderC.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     // Reorder: move folder C to position 0 (first)
     await reorderFolder(window1, sdId, folderC.id, 0);
     console.log('[Folder Sync Test] Reordered folder C to position 0');
 
-    // Wait for reorder to sync
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
+    // Verify reorder syncs to instance 2 - folder C should now be first among our test folders
+    await expect(async () => {
+      const folders2 = await listFolders(window2, sdId);
+      const testFolderIds = [folderA.id, folderB.id, folderC.id];
+      const testFolders = folders2.filter((f) => testFolderIds.includes(f.id));
 
-    // Verify order in instance 2 - folder C should now be first among our test folders
-    const folders2 = await listFolders(window2, sdId);
-    const testFolderIds = [folderA.id, folderB.id, folderC.id];
-    const testFolders = folders2.filter((f) => testFolderIds.includes(f.id));
-    console.log(
-      '[Folder Sync Test] Test folders in instance 2:',
-      testFolders.map((f) => f.name)
-    );
-
-    // C should appear before A and B
-    const indexC = testFolders.findIndex((f) => f.id === folderC.id);
-    const indexA = testFolders.findIndex((f) => f.id === folderA.id);
-    expect(indexC).toBeLessThan(indexA);
+      // C should appear before A and B
+      const indexC = testFolders.findIndex((f) => f.id === folderC.id);
+      const indexA = testFolders.findIndex((f) => f.id === folderA.id);
+      expect(indexC).toBeLessThan(indexA);
+    }).toPass({ timeout: 30000 });
 
     console.log('[Folder Sync Test] ✅ Folder reorder synced from instance 1 to instance 2');
   });
@@ -544,8 +483,7 @@ test.describe.serial('folder restart persistence', () => {
     app.on('console', (msg) => console.log('[App]:', msg.text()));
     window = await app.firstWindow({ timeout: 120000 });
     window.on('console', (msg) => console.log('[Renderer]:', msg.text()));
-    await window.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window.waitForTimeout(2000);
+    await waitForEditorReady(window, { timeout: 30000 });
   });
 
   test.afterEach(async () => {
@@ -590,13 +528,12 @@ test.describe.serial('folder restart persistence', () => {
     const sdId = await getFirstSdId(window);
 
     const parent = await createFolder(window, sdId, 'Parent Persist');
-    await window.waitForTimeout(500);
     const child = await createFolder(window, sdId, 'Child Persist', parent.id);
-    await window.waitForTimeout(500);
     const grandchild = await createFolder(window, sdId, 'Grandchild Persist', child.id);
     console.log('[Restart Test] Created nested hierarchy');
 
-    await window.waitForTimeout(2000);
+    // Wait for folders to be persisted
+    await waitForFolderInSidebar(window, 'Parent Persist');
 
     // Restart
     const restarted = await restartApp(app, userDataDir, launchEnv());
@@ -627,7 +564,8 @@ test.describe.serial('folder restart persistence', () => {
     const note = await createNote(window, sdId, folder.id, 'Test Note Content');
     console.log('[Restart Test] Created note in folder:', note.id);
 
-    await window.waitForTimeout(2000);
+    // Wait for note to be persisted
+    await waitForFolderInSidebar(window, 'Notes Folder');
 
     // Restart
     const restarted = await restartApp(app, userDataDir, launchEnv());
@@ -648,10 +586,10 @@ test.describe.serial('folder restart persistence', () => {
   test('rename folder → restart → new name visible', async () => {
     const sdId = await getFirstSdId(window);
     const folder = await createFolder(window, sdId, 'Before Rename');
-    await window.waitForTimeout(1000);
+    await waitForFolderInSidebar(window, 'Before Rename');
 
     await renameFolder(window, sdId, folder.id, 'After Rename');
-    await window.waitForTimeout(2000);
+    await waitForFolderInSidebar(window, 'After Rename');
 
     // Restart
     const restarted = await restartApp(app, userDataDir, launchEnv());
@@ -683,7 +621,7 @@ test.describe.serial('folder restart persistence', () => {
     window = restarted.window;
 
     // Verify folder still gone
-    await window.waitForTimeout(3000);
+    await waitForFolderGoneFromSidebar(window, 'To Delete');
     const folders = await listFolders(window, sdId);
     expect(folders.find((f) => f.id === folder.id)).toBeUndefined();
 
@@ -741,10 +679,8 @@ test.describe.serial('folder cross-instance restart', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
   });
 
   test.afterEach(async () => {
@@ -774,14 +710,12 @@ test.describe.serial('folder cross-instance restart', () => {
     const folderB = await createFolder(window1, sdId, 'XRestart Folder B');
     console.log('[XRestart] Created folders on A');
 
-    // Wait for sync
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
-
     // Verify on B before restart
-    const foldersBefore = await listFolders(window2, sdId);
-    expect(foldersBefore.find((f) => f.id === folderA.id)).toBeTruthy();
-    expect(foldersBefore.find((f) => f.id === folderB.id)).toBeTruthy();
+    await expect(async () => {
+      const foldersBefore = await listFolders(window2, sdId);
+      expect(foldersBefore.find((f) => f.id === folderA.id)).toBeTruthy();
+      expect(foldersBefore.find((f) => f.id === folderB.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     // Restart instance B
     const restarted = await restartApp(instance2, userDataDir2, env2());
@@ -803,11 +737,14 @@ test.describe.serial('folder cross-instance restart', () => {
     const sdId = await getFirstSdId(window1);
 
     const folder = await createFolder(window1, sdId, 'XR Original');
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
+
+    // Wait for initial sync
+    await expect(async () => {
+      const folders = await listFolders(window2, sdId);
+      expect(folders.find((f) => f.id === folder.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     await renameFolder(window1, sdId, folder.id, 'XR Renamed');
-    await window1.waitForTimeout(5000);
 
     // Restart instance B
     const restarted = await restartApp(instance2, userDataDir2, env2());
@@ -826,15 +763,14 @@ test.describe.serial('folder cross-instance restart', () => {
     const sdId = await getFirstSdId(window1);
 
     const folder = await createFolder(window1, sdId, 'XR To Delete');
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
 
     // Verify exists on B
-    expect((await listFolders(window2, sdId)).find((f) => f.id === folder.id)).toBeTruthy();
+    await expect(async () => {
+      expect((await listFolders(window2, sdId)).find((f) => f.id === folder.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     // Delete on A
     await deleteFolderIPC(window1, sdId, folder.id);
-    await window1.waitForTimeout(5000);
 
     // Restart B
     const restarted = await restartApp(instance2, userDataDir2, env2());
@@ -842,7 +778,7 @@ test.describe.serial('folder cross-instance restart', () => {
     window2 = restarted.window;
 
     // Verify deleted on B after restart
-    await window2.waitForTimeout(3000);
+    await waitForFolderGoneFromSidebar(window2, 'XR To Delete');
     const folders = await listFolders(window2, sdId);
     expect(folders.find((f) => f.id === folder.id)).toBeUndefined();
 
@@ -900,10 +836,8 @@ test.describe.serial('folder UI live updates', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
   });
 
   test.afterEach(async () => {

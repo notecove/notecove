@@ -26,6 +26,7 @@ import { ElectronApplication, Page } from 'playwright';
 import { resolve, join } from 'path';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 // ============================================================================
 // Helpers
@@ -159,10 +160,8 @@ async function setupTestContext(testId: string): Promise<TestContext> {
   window1.on('console', (msg) => console.log('[Instance1 Renderer]:', msg.text()));
   window2.on('console', (msg) => console.log('[Instance2 Renderer]:', msg.text()));
 
-  await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-  await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-  await window1.waitForTimeout(3000);
-  await window2.waitForTimeout(3000);
+  await waitForEditorReady(window1);
+  await waitForEditorReady(window2);
 
   // Create project in instance 1
   const sdId = await getSdId(window1);
@@ -178,9 +177,21 @@ async function setupTestContext(testId: string): Promise<TestContext> {
   await createTask(window1, projectId, sentinelTitle);
   console.log('[Sync UI Test] Sentinel task created:', sentinelTitle);
 
-  // Wait for project and sentinel task to sync to instance 2
-  await window1.waitForTimeout(12000);
-  await window2.waitForTimeout(12000);
+  // Wait for sentinel task to sync to instance 2
+  await expect(async () => {
+    const tasks = await window2.evaluate(async (pid) => {
+      return (
+        window as unknown as {
+          electronAPI: {
+            task: {
+              listByProject: (projectId: string) => Promise<{ id: string; title: string }[]>;
+            };
+          };
+        }
+      ).electronAPI.task.listByProject(pid);
+    }, projectId);
+    expect(tasks.some((t) => t.title === sentinelTitle)).toBe(true);
+  }).toPass({ timeout: 30000 });
   console.log('[Sync UI Test] Setup complete');
 
   return {

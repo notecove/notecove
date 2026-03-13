@@ -78,6 +78,7 @@ test.describe.serial('Spurious Update Prevention', () => {
     await editor.waitFor({ state: 'visible', timeout: 10000 });
 
     // Wait for the note to be fully loaded (editor becomes editable)
+    // Wait for debounce auto-save period
     await page.waitForTimeout(2000);
 
     // Get the current note's ID and modified timestamp
@@ -96,8 +97,10 @@ test.describe.serial('Spurious Update Prevention', () => {
 
     // Now close the note by creating a new one and switching to it
     // This unloads the original note
-    await page.keyboard.press('Meta+n'); // Create new note
-    await page.waitForTimeout(1000);
+    // Create a new note using the create button (Meta+n may not work in Playwright)
+    await page.click('button[title="Create note"]');
+    // Wait for new note to appear in list
+    await expect(page.locator('[data-testid="note-list-item"]')).toHaveCount(2, { timeout: 15000 });
 
     // Switch back to the original note (click on it in the list)
     // The note list should show both notes now
@@ -113,7 +116,7 @@ test.describe.serial('Spurious Update Prevention', () => {
       await noteListItems.first().click();
     }
 
-    // Wait for the note to load again
+    // Wait for note content to load (CRDT operations need time)
     await page.waitForTimeout(2000);
 
     // Get the modified timestamp again
@@ -136,6 +139,7 @@ test.describe.serial('Spurious Update Prevention', () => {
     // Wait for the welcome note editor
     const editor = page.locator('[contenteditable="true"]').first();
     await editor.waitFor({ state: 'visible', timeout: 10000 });
+    // Wait for debounce auto-save period
     await page.waitForTimeout(2000);
 
     // Get the current note's ID and modified timestamp
@@ -234,8 +238,8 @@ test.describe.serial('Spurious Update Prevention', () => {
     console.log('[E2E] CRDT logs before re-open:', logsBefore);
 
     // Close the note by creating a new one
-    await page.keyboard.press('Meta+n');
-    await page.waitForTimeout(1000);
+    await page.click('button[title="Create note"]');
+    await expect(page.locator('[data-testid="note-list-item"]')).toHaveCount(2, { timeout: 10000 });
 
     // Switch back to the original note
     const noteListItems = page.locator('[data-testid="note-list-item"]');

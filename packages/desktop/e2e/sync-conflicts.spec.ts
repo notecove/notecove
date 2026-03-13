@@ -44,8 +44,11 @@ import {
   updateSmartFolder,
   deleteSmartFolder,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
-// Helper: barrier — wait for sync between two instances sharing one SD
+// Helper: barrier — wait for sync between two instances sharing one SD.
+// Shared-SD sync relies on file watchers which need time to detect changes;
+// there is no deterministic signal to wait on, so a time-based delay is appropriate.
 async function barrier(window1: Page, window2: Page, delayMs = 5000): Promise<void> {
   await window1.waitForTimeout(delayMs);
   await window2.waitForTimeout(delayMs);
@@ -100,10 +103,8 @@ test.describe.serial('folder concurrent conflicts', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
   });
 
   test.afterEach(async () => {
@@ -229,10 +230,8 @@ test.describe.serial('note concurrent conflicts', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
   });
 
   test.afterEach(async () => {
@@ -268,17 +267,20 @@ test.describe.serial('note concurrent conflicts', () => {
     await moveNote(window1, note.id, folder.id);
     await deleteNote(window2, note.id);
 
-    await barrier(window1, window2);
+    await barrier(window1, window2, 8000);
 
     // Both should converge — either moved or deleted, but consistent
-    const n1 = (await listNotes(window1, sdId)).find((n) => n.id === note.id);
-    const n2 = (await listNotes(window2, sdId)).find((n) => n.id === note.id);
+    // Use retrying assertion since convergence may need additional sync cycles
+    await expect(async () => {
+      const n1 = (await listNotes(window1, sdId)).find((n) => n.id === note.id);
+      const n2 = (await listNotes(window2, sdId)).find((n) => n.id === note.id);
 
-    const n1Active = n1 !== undefined && !n1.deleted;
-    const n2Active = n2 !== undefined && !n2.deleted;
-    expect(n1Active).toBe(n2Active);
+      const n1Active = n1 !== undefined && !n1.deleted;
+      const n2Active = n2 !== undefined && !n2.deleted;
+      expect(n1Active).toBe(n2Active);
+    }).toPass({ timeout: 30000 });
 
-    console.log(`[Conflict] Note move vs delete converged: active=${n1Active}`);
+    console.log('[Conflict] Note move vs delete converged');
   });
 
   test('simultaneous folder move: A moves to X, B moves to Y → converge', async () => {
@@ -359,10 +361,8 @@ test.describe.serial('task concurrent conflicts', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
   });
 
   test.afterEach(async () => {
@@ -387,7 +387,6 @@ test.describe.serial('task concurrent conflicts', () => {
   test('simultaneous priority: A sets high, B sets low → converge', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Priority Conflict', 'PCF');
-    await window2.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Priority Task');
 
@@ -415,7 +414,6 @@ test.describe.serial('task concurrent conflicts', () => {
   test('field vs delete: A updates title, B deletes → converge', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Delete Conflict', 'DCF');
-    await window2.waitForTimeout(5000);
 
     const task = await createTask(window1, project.id, 'Delete Me Task');
 
@@ -444,7 +442,6 @@ test.describe.serial('task concurrent conflicts', () => {
   test('simultaneous blocker add: A adds X, B adds Y → both present (set merge)', async () => {
     const sdId = await getFirstSdId(window1);
     const project = await createProject(window1, sdId, 'Blocker Conflict', 'BCF');
-    await window2.waitForTimeout(5000);
 
     const target = await createTask(window1, project.id, 'Target Task');
     const blockerX = await createTask(window1, project.id, 'Blocker X');
@@ -460,7 +457,9 @@ test.describe.serial('task concurrent conflicts', () => {
     await addBlocker(window1, target.id, blockerX.id);
     await addBlocker(window2, target.id, blockerY.id);
 
-    await barrier(window1, window2);
+    // Simultaneous writes from both instances need extra settling time:
+    // each side must detect the other's file change, reload CRDT, merge, and persist.
+    await barrier(window1, window2, 8000);
 
     // Both blockers should be present (additive merge)
     // Use retry assertions because the file watcher needs time to pick up
@@ -532,10 +531,8 @@ test.describe.serial('smart folder concurrent conflicts', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
   });
 
   test.afterEach(async () => {

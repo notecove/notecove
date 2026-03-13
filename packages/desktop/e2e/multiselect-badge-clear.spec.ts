@@ -17,6 +17,7 @@ import { resolve } from 'path';
 import { mkdtemp, rm } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { waitForAppReady, waitForContextMenu, waitForDialog } from './utils/e2e-wait-helpers';
 
 test.describe('Multi-Select Badge Clear', () => {
   test('should clear multiselect badge after moving notes to folder', async () => {
@@ -43,9 +44,7 @@ test.describe('Multi-Select Badge Clear', () => {
         }
       });
 
-      await window.waitForLoadState('domcontentloaded');
-      await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-      await window.waitForTimeout(2000);
+      await waitForAppReady(window);
 
       // Get default SD ID
       const sd1Id = await window.evaluate(async () => {
@@ -94,12 +93,12 @@ test.describe('Multi-Select Badge Clear', () => {
       }, sd1Id);
 
       console.log('[Test] Created folder with ID:', folderId);
-      await window.waitForTimeout(1000);
+      // Wait for folder to appear in sidebar
+      await expect(
+        window.locator('[data-testid^="folder-tree-node-"]', { hasText: 'Target Folder' })
+      ).toBeVisible({ timeout: 10000 });
 
       console.log('[Test] Step 4: Multiselect notes A, B, C using Cmd+Click in UI');
-
-      // Wait for notes to appear in the UI
-      await window.waitForTimeout(2000);
 
       // Debug: Check what notes are in the UI
       const notesInUI = await window.evaluate(() => {
@@ -149,12 +148,12 @@ test.describe('Multi-Select Badge Clear', () => {
 
       // Right-click on note C (which is part of the selection)
       await noteCItem.click({ button: 'right' });
-      await window.waitForTimeout(500);
+      await waitForContextMenu(window);
 
       // Click "Move to..." menu item
       const moveToMenuItem = window.locator('text="Move 3 notes to..."');
       await moveToMenuItem.click();
-      await window.waitForTimeout(500);
+      await waitForDialog(window);
 
       console.log('[Test] Step 6: Select Target Folder in Move dialog');
 

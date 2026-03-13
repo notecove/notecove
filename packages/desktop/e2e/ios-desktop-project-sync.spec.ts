@@ -65,8 +65,7 @@ test.beforeEach(async () => {
     console.log('[Renderer]:', msg.text());
   });
 
-  await window.waitForSelector('.ProseMirror', { timeout: 30000 });
-  await window.waitForTimeout(1000);
+  await window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
 
   console.log('[Test Setup] App ready');
 });
@@ -252,7 +251,7 @@ test.describe('Desktop → iOS Project CRDT Updates', () => {
 
     // Update project name on desktop
     await updateProject(window, project.id, { name: 'Updated CRDT Proj' });
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
 
     // Verify CRDT has updated name
     const doc = await loadExistingProjectsDoc(sdPath, sdId);
@@ -290,7 +289,7 @@ test.describe('Desktop → iOS Project CRDT Updates', () => {
       color: '#EF4444',
       isTerminal: false,
     });
-    await window.waitForTimeout(2000);
+    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
 
     // Verify CRDT has the new state
     const doc = await loadExistingProjectsDoc(sdPath, sdId);

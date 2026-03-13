@@ -112,14 +112,15 @@ async function simulateDragCancel(page: Page, sourceLocator: string): Promise<vo
     }, 100);
   }, sourceLocator);
 
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(300); // Brief settle for DragEvent dispatch
 }
 
 /** Navigate to a folder by clicking its tree node */
 async function navigateToFolder(page: Page, folderId: string): Promise<void> {
   const folderNode = page.locator(`[data-testid="${getFolderTestId(folderId)}"]`);
   await folderNode.click();
-  await page.waitForTimeout(500);
+  // Wait for notes list to update after navigation
+  await page.waitForSelector('[data-testid="notes-list"]', { timeout: 5000 });
 }
 
 /**
@@ -167,7 +168,6 @@ test.describe('Drag Reorder - Regular Folder (Manual Sort)', () => {
   test.beforeEach(async ({ page }) => {
     // Wait for app to load
     await page.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
-    await page.waitForTimeout(500);
 
     sdId = await getFirstSdId(page);
 
@@ -182,7 +182,6 @@ test.describe('Drag Reorder - Regular Folder (Manual Sort)', () => {
 
     // Navigate to the folder
     await navigateToFolder(page, folderId);
-    await page.waitForTimeout(500);
   });
 
   test('drag handle is visible in manual sort mode', async ({ page }) => {
@@ -201,7 +200,7 @@ test.describe('Drag Reorder - Regular Folder (Manual Sort)', () => {
     const firstNote = noteItems.first();
     const thirdNote = noteItems.nth(2);
     await firstNote.dragTo(thirdNote);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(300); // Brief settle for DragEvent dispatch
 
     // Verify NO note items have reduced opacity
     await assertNoGreyedOutNotes(page);
@@ -214,7 +213,6 @@ test.describe('Drag Reorder - Regular Folder (Manual Sort)', () => {
     // Start and cancel a drag using DragEvent dispatch on the ListItem (li)
     // The drag source is the <li> element, parent of the ListItemButton
     await simulateDragCancel(page, '[data-testid="note-list-item"]');
-    await page.waitForTimeout(500);
 
     await assertNoGreyedOutNotes(page);
   });
@@ -222,11 +220,8 @@ test.describe('Drag Reorder - Regular Folder (Manual Sort)', () => {
   test('drag from manual sort folder to another folder works', async ({ page }) => {
     // Create a target folder
     const targetFolderId = await createFolder(page, sdId, 'Target Folder');
-    await page.waitForTimeout(300);
-
     // Navigate back to drag test folder
     await navigateToFolder(page, folderId);
-    await page.waitForTimeout(500);
 
     const noteItems = page.locator('[data-testid="note-list-item"]');
     await expect(noteItems.first()).toBeVisible({ timeout: 5000 });
@@ -237,11 +232,10 @@ test.describe('Drag Reorder - Regular Folder (Manual Sort)', () => {
     const firstNote = noteItems.first();
     const targetFolder = page.locator(`[data-testid="${getFolderTestId(targetFolderId)}"]`);
     await firstNote.dragTo(targetFolder);
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(300); // Brief settle for DragEvent dispatch
 
     // Navigate to target folder and verify note arrived
     await navigateToFolder(page, targetFolderId);
-    await page.waitForTimeout(500);
 
     const targetNotes = page.locator('[data-testid="note-list-item"]');
     // If drag worked, target folder should have 1 note
@@ -257,7 +251,6 @@ test.describe('Drag Reorder - Regular Folder (Manual Sort)', () => {
 
     // Navigate back to source and verify no greyed out cards there either
     await navigateToFolder(page, folderId);
-    await page.waitForTimeout(500);
     await assertNoGreyedOutNotes(page);
   });
 });
@@ -271,7 +264,6 @@ test.describe('Drag Reorder - Smart Folder (Manual Sort)', () => {
 
   test.beforeEach(async ({ page }) => {
     await page.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
-    await page.waitForTimeout(500);
 
     sdId = await getFirstSdId(page);
 
@@ -302,7 +294,7 @@ test.describe('Drag Reorder - Smart Folder (Manual Sort)', () => {
     const firstItem = items.first();
     const lastItem = items.last();
     await firstItem.dragTo(lastItem);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(300); // Brief settle for DragEvent dispatch
 
     // Verify NO items have reduced opacity
     await assertNoGreyedOutSmartFolderItems(page);
@@ -314,7 +306,6 @@ test.describe('Drag Reorder - Smart Folder (Manual Sort)', () => {
 
     // Start and cancel a drag
     await simulateDragCancel(page, '[data-testid="smart-folder-item"]');
-    await page.waitForTimeout(500);
 
     await assertNoGreyedOutSmartFolderItems(page);
   });
@@ -325,7 +316,6 @@ test.describe('Drag Reorder - Smart Folder (Manual Sort)', () => {
 
     // Right-click on first item
     await items.first().click({ button: 'right' });
-    await page.waitForTimeout(300);
 
     // A context menu should appear (MUI Menu with role="menu")
     const menu = page.locator('[role="menu"]');

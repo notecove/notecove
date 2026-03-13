@@ -29,7 +29,6 @@ test.beforeEach(async () => {
 
   page = await electronApp.firstWindow();
   await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-  await page.waitForTimeout(1000);
 }, 60000);
 
 test.afterEach(async () => {

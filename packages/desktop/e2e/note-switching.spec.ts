@@ -12,6 +12,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { resolve, join } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let window1: Page;
@@ -47,7 +48,7 @@ test.describe('Note Switching', () => {
     console.log('[Note Switching E2E] Window loaded');
 
     // Wait for app to be ready
-    await window1.waitForTimeout(1000);
+    await waitForAppReady(window1);
   });
 
   test.afterAll(async () => {
@@ -69,7 +70,7 @@ test.describe('Note Switching', () => {
     // Create a new note
     const createButton = window1.getByTitle('Create note');
     await createButton.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     // Type some content with a title - use keyboard.type + Enter for proper paragraphs
     const editor = window1.locator('.ProseMirror');
@@ -78,7 +79,7 @@ test.describe('Note Switching', () => {
     await window1.keyboard.type('Test Title');
     await window1.keyboard.press('Enter');
     await window1.keyboard.type('This is the content');
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Check that the title appears in the notes list
     const middlePanel = window1.locator('#middle-panel');
@@ -91,7 +92,7 @@ test.describe('Note Switching', () => {
     await window1.keyboard.type('Updated Title');
     await window1.keyboard.press('Enter');
     await window1.keyboard.type('This is the content');
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Check that the updated title appears in the notes list
     const updatedTitle = middlePanel.locator('text=Updated Title').first();
@@ -106,7 +107,7 @@ test.describe('Note Switching', () => {
     // Create first note with content - use keyboard.type + Enter for proper paragraphs
     const createButton = window1.getByTitle('Create note');
     await createButton.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     const editor = window1.locator('.ProseMirror');
     await editor.click();
@@ -114,21 +115,21 @@ test.describe('Note Switching', () => {
     await window1.keyboard.type('First Note Content');
     await window1.keyboard.press('Enter');
     await window1.keyboard.type('This should persist');
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Create second note
     await createButton.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     await editor.click();
     await window1.keyboard.press('Meta+a'); // Select all
     await window1.keyboard.type('Second Note Content');
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Click back to first note
     const firstNoteButton = window1.locator('text=First Note Content').first();
     await firstNoteButton.click();
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1);
 
     // Verify first note content is still there
     const editorContent = await editor.textContent();
@@ -144,7 +145,7 @@ test.describe('Note Switching', () => {
     // Create first note with specific content - use keyboard.type + Enter for proper paragraphs
     const createButton = window1.getByTitle('Create note');
     await createButton.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     const editor = window1.locator('.ProseMirror');
     await editor.click();
@@ -152,27 +153,27 @@ test.describe('Note Switching', () => {
     await window1.keyboard.type('Note One Title');
     await window1.keyboard.press('Enter');
     await window1.keyboard.type('This is important content that must not be lost');
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Create second note
     await createButton.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
     await editor.click();
     await window1.keyboard.press('Meta+a'); // Select all
     await window1.keyboard.type('Note Two Title');
     await window1.keyboard.press('Enter');
     await window1.keyboard.type('Second note content');
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Create third note
     await createButton.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
     await editor.click();
     await window1.keyboard.press('Meta+a'); // Select all
     await window1.keyboard.type('Note Three Title');
     await window1.keyboard.press('Enter');
     await window1.keyboard.type('Third note');
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Rapidly switch between notes to trigger potential unmount race condition
     // This tests the fix for the bug where unmounting the editor before note finishes
@@ -182,21 +183,21 @@ test.describe('Note Switching', () => {
     // Click note 1
     const note1Button = middlePanel.locator('text=Note One Title').first();
     await note1Button.click();
-    await window1.waitForTimeout(200); // Short delay to stress test
+    await window1.waitForTimeout(200); // Brief settle for rapid switching stress test
 
     // Quickly click note 2 (triggers unmount of note 1 editor)
     const note2Button = middlePanel.locator('text=Note Two Title').first();
     await note2Button.click();
-    await window1.waitForTimeout(200);
+    await window1.waitForTimeout(200); // Brief settle for rapid switching stress test
 
     // Quickly click note 3 (triggers unmount of note 2 editor)
     const note3Button = middlePanel.locator('text=Note Three Title').first();
     await note3Button.click();
-    await window1.waitForTimeout(200);
+    await window1.waitForTimeout(200); // Brief settle for rapid switching stress test
 
     // Quickly click back to note 1 (triggers unmount of note 3 editor)
     await note1Button.click();
-    await window1.waitForTimeout(1000);
+    await waitForEditorReady(window1);
 
     // Verify note 1 content is NOT corrupted to "Untitled" or empty
     // This verifies the unmount cleanup effect respects the loading flag
@@ -212,13 +213,13 @@ test.describe('Note Switching', () => {
 
     // Check all three notes preserved their content
     await note2Button.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
     const content2 = await editor.textContent();
     expect(content2).toContain('Note Two Title');
     expect(content2).toContain('Second note content');
 
     await note3Button.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
     const content3 = await editor.textContent();
     expect(content3).toContain('Note Three Title');
     expect(content3).toContain('Third note');
@@ -255,7 +256,7 @@ test.describe('Note Switching - Multi-Window', () => {
     });
 
     await window1.waitForSelector('body', { timeout: 10000 });
-    await window1.waitForTimeout(1000);
+    await waitForAppReady(window1);
   });
 
   test.afterAll(async () => {
@@ -277,7 +278,7 @@ test.describe('Note Switching - Multi-Window', () => {
     // Create a note in window 1 - use keyboard.type + Enter for proper paragraphs
     const createButton1 = window1.getByTitle('Create note');
     await createButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
 
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
@@ -285,13 +286,13 @@ test.describe('Note Switching - Multi-Window', () => {
     await window1.keyboard.type('Multi-Window Test Content');
     await window1.keyboard.press('Enter');
     await window1.keyboard.type('Should persist across windows');
-    await window1.waitForTimeout(1000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Open a second window using the test window creation
     await window1.evaluate(() => {
       (window as any).electronAPI.testing.createWindow();
     });
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2000); // Wait for OS window creation
 
     // Get the second window
     const windows = electronApp.windows();
@@ -302,13 +303,13 @@ test.describe('Note Switching - Multi-Window', () => {
     });
 
     await window2.waitForSelector('body', { timeout: 10000 });
-    await window2.waitForTimeout(1000);
+    await waitForAppReady(window2);
 
     // Click the note in window 2 to load it
     const noteButton2 = window2.locator('text=Multi-Window Test Content').first();
     await expect(noteButton2).toBeVisible({ timeout: 10000 });
     await noteButton2.click();
-    await window2.waitForTimeout(2000); // Wait for note to fully load
+    await waitForEditorReady(window2);
 
     // Verify content is visible in window 2 using retrying assertion
     const editor2 = window2.locator('.ProseMirror');
@@ -318,11 +319,11 @@ test.describe('Note Switching - Multi-Window', () => {
 
     // Create another note in window 1 (switches away from the first note)
     await createButton1.click();
-    await window1.waitForTimeout(500);
+    await waitForEditorReady(window1);
     await editor1.click();
     await window1.keyboard.press('Meta+a'); // Select all
     await window1.keyboard.type('Different Note');
-    await window1.waitForTimeout(2000);
+    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify content is STILL visible in window 2
     content2 = await editor2.textContent();

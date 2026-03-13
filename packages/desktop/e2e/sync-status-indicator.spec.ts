@@ -103,8 +103,11 @@ test.describe('Sync Status Indicator', () => {
     // Wait for app to load completely
     await page.waitForSelector('text=Folders', { timeout: 15000 });
 
-    // Wait a moment for any initial syncs to complete
-    await page.waitForTimeout(2000);
+    // Wait for initial syncs to complete by polling until idle
+    await expect(async () => {
+      const status = await page.evaluate(() => window.electronAPI.sync.getStatus());
+      expect(status.isSyncing).toBe(false);
+    }).toPass({ timeout: 15000 });
 
     // Check sync status is idle
     const status = await page.evaluate(() => window.electronAPI.sync.getStatus());
@@ -129,9 +132,6 @@ test.describe('Sync Status Indicator', () => {
   test('perSd array contains SD information when SDs exist', async () => {
     // Wait for app to load
     await page.waitForSelector('text=Folders', { timeout: 15000 });
-
-    // Wait for initial setup to complete
-    await page.waitForTimeout(1000);
 
     // Get sync status
     const status = await page.evaluate(() => window.electronAPI.sync.getStatus());

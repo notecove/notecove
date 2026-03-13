@@ -15,6 +15,7 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { waitForEditorReady, waitForDialog } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -41,8 +42,7 @@ test.beforeEach(async () => {
   });
 
   // Wait for app to be ready
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-  await page.waitForTimeout(1000);
+  await waitForEditorReady(page, { timeout: 15000 });
 }, 60000);
 
 test.afterEach(async () => {
@@ -119,9 +119,9 @@ async function openProjectSettings(projectName: string): Promise<void> {
   const projectRow = projectsSection.locator('[role="button"]', { hasText: projectName });
   await expect(projectRow).toBeVisible({ timeout: 5000 });
   await projectRow.locator('[aria-label="Project options"]').click();
-  await page.waitForTimeout(300);
+  await expect(page.locator('[role="menu"]')).toBeVisible({ timeout: 5000 });
   await page.getByRole('menuitem', { name: 'Edit' }).click();
-  await page.waitForTimeout(500);
+  await expect(page.locator('[role="dialog"]')).toBeVisible({ timeout: 5000 });
 }
 
 /**
@@ -168,7 +168,6 @@ test.describe('State Configuration', () => {
     // Click "Add State" button
     const addButton = page.locator('button', { hasText: 'Add State' });
     await addButton.click();
-    await page.waitForTimeout(300);
 
     // Fill in the state name in the innermost dialog
     const dialog = getInnermostDialog();
@@ -179,7 +178,6 @@ test.describe('State Configuration', () => {
 
     // Save
     await dialog.locator('button', { hasText: 'Save' }).click();
-    await page.waitForTimeout(1000);
 
     // The new state should appear in the list immediately
     await expect(page.locator('text=In Review').first()).toBeVisible({ timeout: 5000 });
@@ -199,7 +197,6 @@ test.describe('State Configuration', () => {
     // Each li has 4 buttons: up, down, edit, delete. Edit is the 3rd (index 2).
     const doingItem = page.locator('li', { hasText: 'Doing' }).first();
     await clickListItemButton(doingItem, 2); // Edit button
-    await page.waitForTimeout(300);
 
     // Change the name in the innermost dialog
     const dialog = getInnermostDialog();
@@ -210,7 +207,6 @@ test.describe('State Configuration', () => {
 
     // Save
     await dialog.locator('button', { hasText: 'Save' }).click();
-    await page.waitForTimeout(1000);
 
     // The renamed state should appear immediately
     await expect(page.locator('text=In Progress').first()).toBeVisible({ timeout: 5000 });
@@ -239,7 +235,6 @@ test.describe('State Configuration', () => {
 
     // Click the down button (index 1) on "To Do" to move it down
     await clickListItemButton(firstItem, 1); // Move down button
-    await page.waitForTimeout(1000);
 
     // After reorder, verify by checking via API that order changed
     const projectId = await page.evaluate(async () => {
@@ -305,13 +300,11 @@ test.describe('State Configuration', () => {
     // Find Extra State's delete button (index 3)
     const extraItem = page.locator('li', { hasText: 'Extra State' }).first();
     await clickListItemButton(extraItem, 3); // Delete button
-    await page.waitForTimeout(300);
 
     // Confirm deletion in the innermost dialog
     const confirmDialog = getInnermostDialog();
     await expect(confirmDialog.locator('text=Delete State?')).toBeVisible({ timeout: 5000 });
     await confirmDialog.locator('button', { hasText: 'Delete' }).click();
-    await page.waitForTimeout(1000);
 
     // Extra State should be gone
     await expect(page.locator('text=Extra State')).not.toBeVisible({ timeout: 5000 });
@@ -334,7 +327,6 @@ test.describe('Type Configuration', () => {
     const addButton = page.locator('button', { hasText: 'Add Type' });
     await expect(addButton).toBeVisible({ timeout: 5000 });
     await addButton.click();
-    await page.waitForTimeout(300);
 
     // Fill in the type name in the innermost dialog
     const dialog = getInnermostDialog();
@@ -345,7 +337,6 @@ test.describe('Type Configuration', () => {
 
     // Save
     await dialog.locator('button', { hasText: 'Save' }).click();
-    await page.waitForTimeout(1000);
 
     // The new type should appear in the list immediately
     await expect(page.locator('text=Enhancement').first()).toBeVisible({ timeout: 5000 });
@@ -367,7 +358,6 @@ test.describe('Type Configuration', () => {
 
     // Click Edit button (index 2: up, down, edit, delete)
     await clickListItemButton(bugItem, 2);
-    await page.waitForTimeout(300);
 
     // Change the name in the innermost dialog
     const dialog = getInnermostDialog();
@@ -378,7 +368,6 @@ test.describe('Type Configuration', () => {
 
     // Save
     await dialog.locator('button', { hasText: 'Save' }).click();
-    await page.waitForTimeout(1000);
 
     // The renamed type should appear immediately
     await expect(page.locator('text=Defect').first()).toBeVisible({ timeout: 5000 });
@@ -419,13 +408,11 @@ test.describe('Type Configuration', () => {
     // Find Temporary type's delete button (index 3)
     const extraItem = page.locator('li', { hasText: 'Temporary' }).first();
     await clickListItemButton(extraItem, 3);
-    await page.waitForTimeout(300);
 
     // Confirm deletion in the innermost dialog
     const confirmDialog = getInnermostDialog();
     await expect(confirmDialog.locator('text=Delete Type?')).toBeVisible({ timeout: 5000 });
     await confirmDialog.locator('button', { hasText: 'Delete' }).click();
-    await page.waitForTimeout(1000);
 
     // Temporary type should be gone
     await expect(page.locator('text=Temporary')).not.toBeVisible({ timeout: 5000 });
@@ -454,13 +441,11 @@ test.describe('Project Description', () => {
     // Click Save Changes button
     const saveButton = page.locator('button', { hasText: 'Save Changes' });
     await saveButton.click();
-    await page.waitForTimeout(500);
 
     // Navigate away and back to verify persistence
     const backButton = page.locator('button', { hasText: /back/i }).first();
     if (await backButton.isVisible()) {
       await backButton.click();
-      await page.waitForTimeout(500);
 
       // Re-open the project settings
       await openProjectSettings('Desc Test');

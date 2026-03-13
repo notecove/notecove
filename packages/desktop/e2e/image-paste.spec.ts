@@ -12,6 +12,7 @@ import { _electron as electron } from 'playwright';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
+import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -103,9 +104,7 @@ test.beforeEach(async () => {
 
   // Get the first window
   page = await electronApp.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-
-  await page.waitForTimeout(1000); // Wait for app initialization
+  await waitForAppReady(page);
 });
 
 test.afterEach(async () => {
@@ -133,7 +132,7 @@ test.describe('Image Paste from Clipboard', () => {
   test('should insert image node when pasting image from clipboard', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -141,12 +140,10 @@ test.describe('Image Paste from Clipboard', () => {
     // Type some text first
     await page.keyboard.type('Here is an image:');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(300);
 
     // Put an image on the clipboard and paste it
     await writeTestImageToClipboard(electronApp);
     await pasteImageToEditor(electronApp, page);
-    await page.waitForTimeout(2000); // Wait for async image save
 
     // Verify image node was inserted
     const imageNode = page.locator('.ProseMirror .notecove-image');
@@ -160,7 +157,7 @@ test.describe('Image Paste from Clipboard', () => {
   test('should insert image at cursor position', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -170,16 +167,13 @@ test.describe('Image Paste from Clipboard', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
     await page.keyboard.type('After image');
-    await page.waitForTimeout(300);
 
     // Move cursor up to the empty line
     await page.keyboard.press('ArrowUp');
-    await page.waitForTimeout(100);
 
     // Put an image on the clipboard and paste
     await writeTestImageToClipboard(electronApp);
     await pasteImageToEditor(electronApp, page);
-    await page.waitForTimeout(2000);
 
     // Verify image was inserted between the text
     const imageNode = page.locator('.ProseMirror .notecove-image');
@@ -194,7 +188,7 @@ test.describe('Image Paste from Clipboard', () => {
   test('should handle multiple image pastes', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -202,7 +196,6 @@ test.describe('Image Paste from Clipboard', () => {
     // Paste first image
     await writeTestImageToClipboard(electronApp);
     await pasteImageToEditor(electronApp, page);
-    await page.waitForTimeout(2000);
 
     // Verify first image was inserted
     let imageNodes = page.locator('.ProseMirror .notecove-image');
@@ -211,14 +204,11 @@ test.describe('Image Paste from Clipboard', () => {
     // Move cursor after the first image
     // Use Cmd+End to go to end of document, then Enter to create new paragraph
     await page.keyboard.press('Meta+ArrowDown'); // Go to end of document
-    await page.waitForTimeout(100);
     await page.keyboard.press('Enter'); // Create new paragraph
-    await page.waitForTimeout(200);
 
     // Paste second image (re-write to clipboard to ensure fresh data)
     await writeTestImageToClipboard(electronApp);
     await pasteImageToEditor(electronApp, page);
-    await page.waitForTimeout(2000);
 
     // Verify two images were inserted
     imageNodes = page.locator('.ProseMirror .notecove-image');
@@ -228,7 +218,7 @@ test.describe('Image Paste from Clipboard', () => {
   test('should NOT insert image when pasting plain text', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -249,7 +239,6 @@ test.describe('Image Paste from Clipboard', () => {
         editor.dispatchEvent(pasteEvent);
       }
     });
-    await page.waitForTimeout(500);
 
     // Verify NO image node was inserted
     const imageNodes = page.locator('.ProseMirror .notecove-image');
@@ -262,7 +251,7 @@ test.describe('Image Paste from Clipboard', () => {
   test('should show loading spinner while image is being saved', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
@@ -270,7 +259,6 @@ test.describe('Image Paste from Clipboard', () => {
     // Put an image on the clipboard and paste
     await writeTestImageToClipboard(electronApp);
     await pasteImageToEditor(electronApp, page);
-    await page.waitForTimeout(2000);
 
     // Verify final state has loaded image
     const imageNode = page.locator('.ProseMirror .notecove-image');
@@ -305,12 +293,10 @@ test.describe('Image Paste - Edge Cases', () => {
     await editor.click();
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Backspace');
-    await page.waitForTimeout(300);
 
     // Put an image on the clipboard and paste
     await writeTestImageToClipboard(electronApp);
     await pasteImageToEditor(electronApp, page);
-    await page.waitForTimeout(2000);
 
     // Verify image was inserted
     const imageNode = page.locator('.ProseMirror .notecove-image');
@@ -320,14 +306,13 @@ test.describe('Image Paste - Edge Cases', () => {
   test('should handle paste in middle of text', async () => {
     // Create a new note
     await page.click('button[title="Create note"]');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
 
     // Type some text
     await page.keyboard.type('Hello World');
-    await page.waitForTimeout(200);
 
     // Move cursor to middle (after "Hello ")
     await page.keyboard.press('Home');
@@ -338,7 +323,6 @@ test.describe('Image Paste - Edge Cases', () => {
     // Put an image on the clipboard and paste
     await writeTestImageToClipboard(electronApp);
     await pasteImageToEditor(electronApp, page);
-    await page.waitForTimeout(2000);
 
     // Verify image was inserted
     const imageNode = page.locator('.ProseMirror .notecove-image');

@@ -34,7 +34,6 @@ test.beforeEach(async () => {
 
   // Wait for app to be ready
   await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-  await window.waitForTimeout(500);
 });
 
 test.afterEach(async () => {
@@ -52,12 +51,11 @@ test.afterEach(async () => {
 async function createSecondSD(name: string): Promise<string> {
   // Open settings
   await window.locator('[title="Settings"]').click();
-  await window.waitForTimeout(500);
+  await expect(window.locator('[role="dialog"]')).toBeVisible({ timeout: 5000 });
 
   // Click Add Space
   const addSDButton = window.locator('button:has-text("Add Space")');
   await addSDButton.click();
-  await window.waitForTimeout(500);
 
   // Fill in name and path in the Add Storage Space dialog
   const addDialog = window.locator('[role="dialog"]', { hasText: 'Add Storage Space' });
@@ -68,11 +66,9 @@ async function createSecondSD(name: string): Promise<string> {
 
   // Add
   await addDialog.locator('button:has-text("Add")').click();
-  await window.waitForTimeout(1000);
 
   // Close settings (use Escape to avoid MUI overlay interception)
   await window.keyboard.press('Escape');
-  await window.waitForTimeout(500);
 
   return testPath;
 }
@@ -85,7 +81,6 @@ test.describe('SD Reordering - Setup Verification', () => {
     await window.evaluate(async (sdPath) => {
       await window.electronAPI.sd.create('Second SD', sdPath);
     }, sdPath);
-    await window.waitForTimeout(1000);
 
     // Get SD list
     let sds: { id: string; name: string }[] = [];
@@ -113,9 +108,6 @@ test.describe('SD Reordering - Setup Verification', () => {
   test('should have spacer nodes for SD reordering drop targets', async () => {
     // Create second SD
     await createSecondSD('Second SD');
-
-    // Wait a bit for re-render
-    await window.waitForTimeout(500);
 
     // Check if spacer nodes exist in the tree data
     const hasSpacers = await window.evaluate(() => {

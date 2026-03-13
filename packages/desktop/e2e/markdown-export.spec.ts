@@ -10,6 +10,7 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync, readdirSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -43,7 +44,7 @@ test.beforeEach(async () => {
 
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 10000 });
-  await page.waitForTimeout(1000);
+  await waitForEditorReady(page);
 
   // Mock Electron dialogs at the main process level
   await electronApp.evaluate(
@@ -79,13 +80,13 @@ test.describe('Markdown Export - Context Menu', () => {
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     // Right-click the note
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const firstNote = notesList.locator('li').first();
+    await expect(firstNote).toBeVisible({ timeout: 5000 });
     await firstNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     // Look for "Export to Markdown" option
     const exportOption = page.locator('[role="menuitem"]:has-text("Export to Markdown")');
@@ -99,7 +100,7 @@ test.describe('Markdown Export - Context Menu', () => {
     // Create a note with specific content
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     // Add content to the note - use unique identifier to avoid conflicts
     const uniqueTitle = `Test Export Note ${Date.now()}`;
@@ -115,18 +116,17 @@ test.describe('Markdown Export - Context Menu', () => {
       timeout: 10000,
     });
 
-    // Wait extra time for CRDT to fully sync to disk
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Wait for CRDT to fully sync to disk
 
     // Right-click the specific note and export
     const targetNote = notesList.locator(`li:has-text("${uniqueTitle}")`);
     await targetNote.click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     const exportOption = page.locator('[role="menuitem"]:has-text("Export to Markdown")');
+    await expect(exportOption).toBeVisible({ timeout: 5000 });
     await exportOption.click();
 
-    // Wait for export to complete
+    // Wait for export to complete and files to be written
     await page.waitForTimeout(3000);
 
     // Verify file was created
@@ -150,35 +150,40 @@ test.describe('Markdown Export - Context Menu', () => {
     // Create first note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('First Note Title');
-    await page.waitForTimeout(1000);
+
+    // Wait for note to appear in list
+    const notesList = page.locator('[data-testid="notes-list"]');
+    await expect(notesList.locator('li:has-text("First Note Title")')).toBeVisible({
+      timeout: 10000,
+    });
 
     // Create second note
     await createButton.click();
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
 
     editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Second Note Title');
-    await page.waitForTimeout(1000);
+
+    await expect(notesList.locator('li:has-text("Second Note Title")')).toBeVisible({
+      timeout: 10000,
+    });
 
     // Multi-select both notes using Cmd/Ctrl+Click on each
-    const notesList = page.locator('[data-testid="notes-list"]');
     const notes = notesList.locator('.MuiListItemButton-root');
 
     const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
     // Cmd/Ctrl+Click first note
     await notes.nth(0).click({ modifiers: [modifier] });
-    await page.waitForTimeout(300);
 
     // Cmd/Ctrl+Click second note
     await notes.nth(1).click({ modifiers: [modifier] });
-    await page.waitForTimeout(500);
 
     // Should show selection badge
     const selectionBadge = page.locator('text=/2 notes selected/');
@@ -186,7 +191,6 @@ test.describe('Markdown Export - Context Menu', () => {
 
     // Right-click to see context menu
     await notes.first().click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     // Menu should show "Export 2 notes to Markdown"
     const exportOption = page.locator('[role="menuitem"]:has-text("Export 2 notes to Markdown")');
@@ -200,7 +204,7 @@ test.describe('Markdown Export - Context Menu', () => {
     // Create first note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
@@ -211,11 +215,11 @@ test.describe('Markdown Export - Context Menu', () => {
     await expect(notesList.locator('li:has-text("First Export Note")')).toBeVisible({
       timeout: 10000,
     });
-    await page.waitForTimeout(3000); // Give CRDT extra time to sync to disk
+    await page.waitForTimeout(3000); // Wait for CRDT to sync to disk
 
     // Create second note
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
@@ -225,25 +229,23 @@ test.describe('Markdown Export - Context Menu', () => {
     await expect(notesList.locator('li:has-text("Second Export Note")')).toBeVisible({
       timeout: 10000,
     });
-    await page.waitForTimeout(3000); // Give CRDT extra time to sync to disk
+    await page.waitForTimeout(3000); // Wait for CRDT to sync to disk
 
     // Multi-select both notes
     const notes = notesList.locator('.MuiListItemButton-root');
     const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
     await notes.nth(0).click({ modifiers: [modifier] });
-    await page.waitForTimeout(500);
     await notes.nth(1).click({ modifiers: [modifier] });
-    await page.waitForTimeout(1000);
 
     // Right-click and export
     await notes.first().click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     const exportOption = page.locator('[role="menuitem"]:has-text("Export")').first();
+    await expect(exportOption).toBeVisible({ timeout: 5000 });
     await exportOption.click();
 
-    // Wait for export to complete
+    // Wait for export to complete and files to be written
     await page.waitForTimeout(4000);
 
     // Verify files were created
@@ -282,25 +284,25 @@ test.describe('Markdown Export - File Menu', () => {
     // Create first note with specific content
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     let editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('First Menu Export Note');
     await editor.press('Enter');
     await editor.type('Content of the first note.');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Wait for CRDT to sync to disk
 
     // Create second note with specific content
     await createButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Second Menu Export Note');
     await editor.press('Enter');
     await editor.type('Content of the second note.');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Wait for CRDT to sync to disk
 
     // Click "Export All Notes to Markdown..." from File menu
     await electronApp.evaluate(({ Menu }) => {
@@ -317,7 +319,7 @@ test.describe('Markdown Export - File Menu', () => {
       }
     });
 
-    // Wait for export to complete
+    // Wait for export to complete and files to be written
     await page.waitForTimeout(4000);
 
     // Verify files were created
@@ -336,7 +338,6 @@ test.describe('Markdown Export - File Menu', () => {
   test('should export notes from folder when viewing a specific folder', async () => {
     // Select "All Notes" first to ensure we create a root-level folder
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
 
     // Create a folder first
     const folderPanel = page.locator('#left-panel');
@@ -362,19 +363,18 @@ test.describe('Markdown Export - File Menu', () => {
     // Click on the folder to select it
     const testFolder = folderPanel.locator('text=Test Export Folder');
     await testFolder.click();
-    await page.waitForTimeout(500);
 
     // Create a note in this folder
     const createNoteButton = page.locator('#middle-panel button[title="Create note"]');
     await createNoteButton.click();
-    await page.waitForTimeout(1000);
+    await waitForEditorReady(page);
 
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note in Folder');
     await editor.press('Enter');
     await editor.type('This note is inside the Test Export Folder.');
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // Wait for CRDT to sync to disk
 
     // Click "Export All Notes to Markdown..." from File menu
     await electronApp.evaluate(({ Menu }) => {
@@ -391,7 +391,7 @@ test.describe('Markdown Export - File Menu', () => {
       }
     });
 
-    // Wait for export to complete
+    // Wait for export to complete and files to be written
     await page.waitForTimeout(4000);
 
     // Verify files were created (should include the note in folder)

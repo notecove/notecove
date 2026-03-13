@@ -23,6 +23,7 @@ import {
   listNotes,
 } from './cross-machine-sync-helpers';
 import { waitForFolderInSidebar, verifyFolderHierarchy } from './utils/ui-verification-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('folder cold start - fresh profile on existing SD', () => {
   test.setTimeout(300000); // 5 minutes
@@ -78,21 +79,16 @@ test.describe.serial('folder cold start - fresh profile on existing SD', () => {
         console.log('[I1 R]:', msg.text());
       });
 
-      await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-      await window1.waitForTimeout(3000);
+      await waitForEditorReady(window1, { timeout: 30000 });
 
       sdId = await getFirstSdId(window1);
       console.log('[Cold Start] SD ID:', sdId);
 
       // Create a realistic folder hierarchy
       const root1 = await createFolder(window1, sdId, 'Work');
-      await window1.waitForTimeout(500);
       const root2 = await createFolder(window1, sdId, 'Personal');
-      await window1.waitForTimeout(500);
       const child1 = await createFolder(window1, sdId, 'Projects', root1.id);
-      await window1.waitForTimeout(500);
       const grandchild1 = await createFolder(window1, sdId, 'Alpha', child1.id);
-      await window1.waitForTimeout(500);
 
       folderIds = {
         root1: root1.id,
@@ -113,7 +109,10 @@ test.describe.serial('folder cold start - fresh profile on existing SD', () => {
       expect(folders1.length).toBeGreaterThanOrEqual(4);
 
       // Wait for CRDT files to be flushed to disk
-      await window1.waitForTimeout(3000);
+      await expect(async () => {
+        const folders = await listFolders(window1, sdId);
+        expect(folders.length).toBeGreaterThanOrEqual(4);
+      }).toPass({ timeout: 15000 });
 
       console.log('[Cold Start] Phase 1 complete. Closing instance 1...');
     } finally {
@@ -130,7 +129,7 @@ test.describe.serial('folder cold start - fresh profile on existing SD', () => {
       }
     }
 
-    // Brief pause to ensure file handles are released
+    // Wait for OS to release file handles after instance close
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
     // ===== Phase 2: Instance 2 starts fresh and should see all folders =====
@@ -158,8 +157,7 @@ test.describe.serial('folder cold start - fresh profile on existing SD', () => {
         console.log('[I2 R]:', msg.text());
       });
 
-      await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-      await window2.waitForTimeout(5000);
+      await waitForEditorReady(window2, { timeout: 30000 });
 
       // Verify all folders appear via IPC
       const sdId2 = await getFirstSdId(window2);
@@ -235,8 +233,7 @@ test.describe.serial('folder cold start - fresh profile on existing SD', () => {
       });
 
       const window1 = await instance1.firstWindow({ timeout: 120000 });
-      await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-      await window1.waitForTimeout(3000);
+      await waitForEditorReady(window1, { timeout: 30000 });
 
       sdId = await getFirstSdId(window1);
       const folder = await createFolder(window1, sdId, 'Notes Folder');
@@ -245,7 +242,8 @@ test.describe.serial('folder cold start - fresh profile on existing SD', () => {
       const note = await createNote(window1, sdId, folderId, 'Test Note in Folder');
       noteId = note.id;
 
-      await window1.waitForTimeout(3000);
+      // Wait for data to be persisted
+      await waitForFolderInSidebar(window1, 'Notes Folder');
       console.log('[Cold Start Notes] Created folder + note, closing instance 1');
     } finally {
       if (instance1) {
@@ -260,6 +258,7 @@ test.describe.serial('folder cold start - fresh profile on existing SD', () => {
       }
     }
 
+    // Wait for OS to release file handles after instance close
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
     // ===== Phase 2: Instance 2 should see folder + note =====
@@ -277,9 +276,7 @@ test.describe.serial('folder cold start - fresh profile on existing SD', () => {
       });
 
       const window2 = await instance2.firstWindow({ timeout: 120000 });
-      await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-      // Give more time for note discovery
-      await window2.waitForTimeout(10000);
+      await waitForEditorReady(window2, { timeout: 30000 });
 
       const sdId2 = await getFirstSdId(window2);
 
@@ -289,16 +286,11 @@ test.describe.serial('folder cold start - fresh profile on existing SD', () => {
       expect(folder).toBeTruthy();
       expect(folder!.name).toBe('Notes Folder');
 
-      // Verify note was discovered
-      const notes = await listNotes(window2, sdId2);
-      console.log(
-        '[Cold Start Notes] Instance 2 notes:',
-        notes.map((n: { id: string; title?: string }) => n.id)
-      );
-
-      // Note should be discovered (though it may take time for discovery)
-      // The note count should be at least 1
-      expect(notes.length).toBeGreaterThanOrEqual(1);
+      // Verify note was discovered (retry until note discovery completes)
+      await expect(async () => {
+        const notes = await listNotes(window2, sdId2);
+        expect(notes.length).toBeGreaterThanOrEqual(1);
+      }).toPass({ timeout: 30000 });
 
       await waitForFolderInSidebar(window2, 'Notes Folder');
       console.log('[Cold Start Notes] Folder and note visible on fresh instance');

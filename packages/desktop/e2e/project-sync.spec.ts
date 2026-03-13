@@ -36,6 +36,7 @@ import {
   createFolder,
 } from './cross-machine-sync-helpers';
 import { restartApp, triggerSync } from './utils/multi-instance-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 // ==================== Cross-Instance Per-Field Sync ====================
 
@@ -86,10 +87,10 @@ test.describe.serial('project cross-instance field sync', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
+    await window1.waitForTimeout(3000); // File watcher initialization delay
+    await window2.waitForTimeout(3000); // File watcher initialization delay
   });
 
   test.afterEach(async () => {
@@ -156,11 +157,9 @@ test.describe.serial('project cross-instance field sync', () => {
     }).toPass({ timeout: 60000 });
 
     const folder = await createFolder(window1, sdId, 'Default Folder');
-    await window1.waitForTimeout(2000);
 
     await updateProject(window1, project.id, { defaultFolderId: folder.id });
 
-    await window1.waitForTimeout(3000);
     await triggerSync(window2);
 
     await expect(async () => {
@@ -201,7 +200,6 @@ test.describe.serial('project cross-instance field sync', () => {
     }).toPass({ timeout: 30000 });
 
     await deleteProject(window1, project.id);
-    await window1.waitForTimeout(3000);
     await restoreProject(window1, project.id);
 
     await expect(async () => {
@@ -223,7 +221,6 @@ test.describe.serial('project cross-instance field sync', () => {
     }).toPass({ timeout: 30000 });
 
     await deleteProject(window1, project.id);
-    await window1.waitForTimeout(2000);
     await purgeProject(window1, project.id);
 
     await expect(async () => {
@@ -319,10 +316,10 @@ test.describe.serial('project state cross-instance sync', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
+    await window1.waitForTimeout(3000); // File watcher initialization delay
+    await window2.waitForTimeout(3000); // File watcher initialization delay
   });
 
   test.afterEach(async () => {
@@ -481,10 +478,10 @@ test.describe.serial('project type cross-instance sync', () => {
     window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => console.log('[I2 R]:', msg.text()));
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window1.waitForTimeout(3000);
-    await window2.waitForTimeout(3000);
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
+    await window1.waitForTimeout(3000); // File watcher initialization delay
+    await window2.waitForTimeout(3000); // File watcher initialization delay
   });
 
   test.afterEach(async () => {
@@ -619,8 +616,7 @@ test.describe.serial('project restart persistence', () => {
     app.on('console', (msg) => console.log('[App]:', msg.text()));
     win = await app.firstWindow({ timeout: 120000 });
     win.on('console', (msg) => console.log('[R]:', msg.text()));
-    await win.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await win.waitForTimeout(2000);
+    await waitForEditorReady(win, { timeout: 30000 });
   });
 
   test.afterEach(async () => {
@@ -639,7 +635,6 @@ test.describe.serial('project restart persistence', () => {
   test('create project → restart → project in list', async () => {
     const sdId = await getFirstSdId(win);
     const project = await createProject(win, sdId, 'Persist Proj', 'PPR');
-    await win.waitForTimeout(2000);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -666,7 +661,6 @@ test.describe.serial('project restart persistence', () => {
       name: 'Story',
       icon: '📖',
     });
-    await win.waitForTimeout(2000);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -684,9 +678,7 @@ test.describe.serial('project restart persistence', () => {
   test('delete project → restart → not in list', async () => {
     const sdId = await getFirstSdId(win);
     const project = await createProject(win, sdId, 'Delete Persist', 'DPR');
-    await win.waitForTimeout(1000);
     await deleteProject(win, project.id);
-    await win.waitForTimeout(2000);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;

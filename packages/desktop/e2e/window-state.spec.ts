@@ -106,8 +106,8 @@ test.describe('Window State Restoration', () => {
       }
     }, newBounds);
 
-    // Wait for debounce to settle
-    await page.waitForTimeout(1000);
+    // Wait for debounce to settle before closing
+    await page.waitForTimeout(1000); // Wait for window state debounce save to persist bounds
 
     // Close the app (should trigger state save)
     await closeApp();
@@ -144,13 +144,14 @@ test.describe('Window State Restoration', () => {
       }
     }, customBounds);
 
-    // Wait for debounce
+    // Wait for window state debounce save period
     await page.waitForTimeout(1000);
 
     // Close the app
     await closeApp();
 
-    // Wait for app to fully shut down and cleanup to complete
+    // Wait for OS resource release after app shutdown
+    // Wait for OS to release window resources after app shutdown
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
     // Relaunch with --fresh flag
@@ -183,7 +184,7 @@ test.describe('Window State Restoration', () => {
       }
     });
 
-    // Wait for state to be captured
+    // Wait for window state debounce save to persist maximized state
     await page.waitForTimeout(500);
 
     // Verify it's maximized
