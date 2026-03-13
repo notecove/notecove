@@ -10,19 +10,24 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import '@testing-library/jest-dom';
 import { ImportDialog } from '../ImportDialog';
 
-const mockFolders = [
-  { id: 'f1', name: 'Work', parentId: null, sdId: 'sd-1', order: 0, deleted: false },
-  { id: 'f2', name: 'Personal', parentId: null, sdId: 'sd-1', order: 1, deleted: false },
-  { id: 'f3', name: 'Projects', parentId: 'f1', sdId: 'sd-1', order: 0, deleted: false },
+const mockAllFolders = [
+  {
+    sdId: 'sd-1',
+    sdName: 'My Notes',
+    folders: [
+      { id: 'f1', name: 'Work', parentId: null, sdId: 'sd-1', order: 0, deleted: false },
+      { id: 'f2', name: 'Personal', parentId: null, sdId: 'sd-1', order: 1, deleted: false },
+      { id: 'f3', name: 'Projects', parentId: 'f1', sdId: 'sd-1', order: 0, deleted: false },
+    ],
+  },
 ];
 
 const mockElectronAPI = {
   sd: {
-    list: jest.fn().mockResolvedValue([{ id: 'sd-1', name: 'My Notes', path: '/path' }]),
     getActive: jest.fn().mockResolvedValue('sd-1'),
   },
   folder: {
-    list: jest.fn().mockResolvedValue(mockFolders),
+    listAll: jest.fn().mockResolvedValue(mockAllFolders),
   },
   import: {
     selectSource: jest.fn().mockResolvedValue('/path/to/test.md'),
@@ -45,9 +50,9 @@ const mockElectronAPI = {
 const renderAtConfigureStep = async () => {
   render(<ImportDialog open={true} onClose={jest.fn()} />);
 
-  // Wait for SD/folder data to load
+  // Wait for folder data to load
   await waitFor(() => {
-    expect(mockElectronAPI.sd.list).toHaveBeenCalled();
+    expect(mockElectronAPI.folder.listAll).toHaveBeenCalled();
   });
 
   // Click "Select File" to trigger scan → configure step
@@ -76,17 +81,12 @@ describe('ImportDialog - folder picker', () => {
     expect(screen.getByRole('tree')).toBeInTheDocument();
   });
 
-  it('should NOT use a flat combobox for folder selection', async () => {
+  it('should NOT use a combobox for folder or SD selection', async () => {
     await renderAtConfigureStep();
 
-    // The old flat Select for folders had label "Import into folder"
-    // and would render as a combobox. Verify it's gone.
+    // No combobox dropdowns should exist — folder selection uses a tree, not a dropdown
     const comboboxes = screen.queryAllByRole('combobox');
-    // Only the SD selector combobox should remain, not the folder one
-    // (SD selector still uses MUI Select which renders as combobox)
-    for (const cb of comboboxes) {
-      expect(cb).not.toHaveAccessibleName(/import into folder/i);
-    }
+    expect(comboboxes).toHaveLength(0);
   });
 
   it('should show folders as tree items', async () => {
@@ -123,5 +123,41 @@ describe('ImportDialog - folder picker', () => {
     // The Personal folder should be selected (aria-selected=true)
     const personalItem = screen.getByText('Personal').closest('[role="treeitem"]');
     expect(personalItem).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('should show multi-SD tree with SD headers when multiple SDs exist', async () => {
+    // Override mock to return multiple SDs
+    const multiSdFolders = [
+      {
+        sdId: 'sd-1',
+        sdName: 'My Notes',
+        folders: [
+          { id: 'f1', name: 'Work', parentId: null, sdId: 'sd-1', order: 0, deleted: false },
+        ],
+      },
+      {
+        sdId: 'sd-2',
+        sdName: 'Shared Notes',
+        folders: [
+          { id: 'f4', name: 'Team', parentId: null, sdId: 'sd-2', order: 0, deleted: false },
+        ],
+      },
+    ];
+    mockElectronAPI.folder.listAll.mockResolvedValueOnce(multiSdFolders);
+
+    await renderAtConfigureStep();
+
+    // folder.listAll should have been called
+    expect(mockElectronAPI.folder.listAll).toHaveBeenCalled();
+
+    // Both SD names should appear in the tree as headers
+    await waitFor(() => {
+      expect(screen.getByText('My Notes')).toBeInTheDocument();
+      expect(screen.getByText('Shared Notes')).toBeInTheDocument();
+    });
+
+    // No combobox for SD selection should exist
+    const comboboxes = screen.queryAllByRole('combobox');
+    expect(comboboxes).toHaveLength(0);
   });
 });

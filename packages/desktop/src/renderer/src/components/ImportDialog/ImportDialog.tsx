@@ -13,10 +13,6 @@ import {
   Button,
   Typography,
   Box,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
   FormControlLabel,
   Checkbox,
   LinearProgress,
@@ -28,7 +24,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import FolderIcon from '@mui/icons-material/Folder';
 import DescriptionIcon from '@mui/icons-material/Description';
-import { FolderPickerList, type FolderData } from '../FolderPickerDialog/FolderPickerList';
+import { FolderPickerList, type SDFolders } from '../FolderPickerDialog/FolderPickerList';
 
 interface ImportDialogProps {
   open: boolean;
@@ -60,15 +56,6 @@ interface ImportProgress {
   errors: { type: string; item: string; message: string }[];
 }
 
-// FolderData is imported from FolderPickerList — using it directly
-type Folder = FolderData;
-
-interface StorageDirectory {
-  id: string;
-  name: string;
-  path: string;
-}
-
 type DialogStep = 'select' | 'configure' | 'importing' | 'complete';
 
 export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImportComplete }) => {
@@ -82,8 +69,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
   const [scanning, setScanning] = useState(false);
 
   // Configuration
-  const [storageDirs, setStorageDirs] = useState<StorageDirectory[]>([]);
-  const [folders, setFolders] = useState<Folder[]>([]);
+  const [allFolders, setAllFolders] = useState<SDFolders[]>([]);
   const [selectedSdId, setSelectedSdId] = useState<string>('');
   const [selectedFolderId, setSelectedFolderId] = useState<string>('');
   const [preserveStructure, setPreserveStructure] = useState(true);
@@ -110,6 +96,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
       setSourcePath('');
       setScanResult(null);
       setScanning(false);
+      setAllFolders([]);
       setSelectedSdId('');
       setSelectedFolderId('');
       setPreserveStructure(true);
@@ -120,47 +107,37 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
     }
   }, [open]);
 
-  // Load storage directories and folders when dialog opens
+  // Load all folders (multi-SD) and pre-select active SD when dialog opens
   useEffect(() => {
     if (!open) return;
 
     const loadData = async () => {
       try {
-        const sds = await window.electronAPI.sd.list();
-        setStorageDirs(sds);
+        const [foldersBySD, activeSdId] = await Promise.all([
+          window.electronAPI.folder.listAll(),
+          window.electronAPI.sd.getActive(),
+        ]);
 
-        const activeSdId = await window.electronAPI.sd.getActive();
+        // Filter out deleted folders
+        const filtered = foldersBySD.map((sd) => ({
+          ...sd,
+          folders: sd.folders.filter((f: { deleted: boolean }) => !f.deleted),
+        }));
+        setAllFolders(filtered);
+
+        // Pre-select active SD's "All Notes"
         if (activeSdId) {
           setSelectedSdId(activeSdId);
-        } else if (sds.length > 0) {
-          setSelectedSdId(sds[0]?.id ?? '');
+        } else if (filtered.length > 0) {
+          setSelectedSdId(filtered[0].sdId);
         }
-      } catch (err) {
-        console.error('[ImportDialog] Failed to load storage dirs:', err);
-      }
-    };
-
-    void loadData();
-  }, [open]);
-
-  // Load folders when selected SD changes
-  useEffect(() => {
-    if (!selectedSdId) {
-      setFolders([]);
-      return;
-    }
-
-    const loadFolders = async () => {
-      try {
-        const folderList = await window.electronAPI.folder.list(selectedSdId);
-        setFolders(folderList);
       } catch (err) {
         console.error('[ImportDialog] Failed to load folders:', err);
       }
     };
 
-    void loadFolders();
-  }, [selectedSdId]);
+    void loadData();
+  }, [open]);
 
   // Subscribe to progress updates
   useEffect(() => {
@@ -413,26 +390,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
           </Typography>
         </Box>
 
-        {/* Storage directory */}
-        <FormControl fullWidth sx={{ mb: 2 }}>
-          <InputLabel>Storage Directory</InputLabel>
-          <Select
-            value={selectedSdId}
-            label="Storage Directory"
-            onChange={(e) => {
-              setSelectedSdId(e.target.value);
-              setSelectedFolderId('');
-            }}
-          >
-            {storageDirs.map((sd) => (
-              <MenuItem key={sd.id} value={sd.id}>
-                {sd.name}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-
-        {/* Target folder — tree picker */}
+        {/* Target folder — multi-SD tree picker */}
         <Box sx={{ mb: 3 }}>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
             Import into folder
@@ -446,10 +404,11 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
             }}
           >
             <FolderPickerList
-              folders={[{ sdId: selectedSdId, sdName: '', folders }]}
+              folders={allFolders}
               selectedSdId={selectedSdId}
               selectedFolderId={selectedFolderId === '' ? null : selectedFolderId}
-              onSelect={(_sdId, folderId) => {
+              onSelect={(sdId, folderId) => {
+                setSelectedSdId(sdId);
                 setSelectedFolderId(folderId ?? '');
               }}
               maxHeight={240}
