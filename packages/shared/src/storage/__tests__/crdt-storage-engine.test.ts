@@ -19,6 +19,7 @@ import {
 } from '../crdt-storage-engine.js';
 import { LogWriter } from '../log-writer.js';
 import { createSnapshotFile } from '../binary-format.js';
+import { FullStateSnapshotError } from '../snapshot-detection.js';
 
 // Mock FileSystemAdapter for testing
 function createMockFs(): FileSystemAdapter & {
@@ -507,6 +508,79 @@ describe('CRDT Storage Engine', () => {
           logTag: 'Test',
         })
       ).rejects.toThrow();
+    });
+  });
+
+  describe('full-state snapshot guard', () => {
+    it('saveUpdateDirect rejects a multi-client full-state snapshot', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+
+      // Create a multi-client update
+      const doc1 = new Y.Doc();
+      doc1.getText('content').insert(0, 'from-client-1');
+      const doc2 = new Y.Doc();
+      doc2.getText('content').insert(0, 'from-client-2');
+      const merged = new Y.Doc();
+      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc1));
+      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc2));
+      const fullSnapshot = Y.encodeStateAsUpdate(merged);
+
+      await expect(
+        saveUpdateDirect({ seqKey: 'sd1', writer, update: fullSnapshot, sequences })
+      ).rejects.toThrow(FullStateSnapshotError);
+
+      // Sequence should NOT have been incremented
+      expect(sequences.get('sd1')).toBeUndefined();
+    });
+
+    it('saveUpdateQueued rejects a multi-client full-state snapshot', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+      const writeQueues = new Map<string, Promise<SaveUpdateResult>>();
+
+      // Create a multi-client update
+      const doc1 = new Y.Doc();
+      doc1.getText('content').insert(0, 'from-client-1');
+      const doc2 = new Y.Doc();
+      doc2.getText('content').insert(0, 'from-client-2');
+      const merged = new Y.Doc();
+      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc1));
+      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc2));
+      const fullSnapshot = Y.encodeStateAsUpdate(merged);
+
+      await expect(
+        saveUpdateQueued({
+          queueKey: 'sd1:note1',
+          seqKey: 'sd1:note1',
+          writer,
+          update: fullSnapshot,
+          sequences,
+          writeQueues,
+        })
+      ).rejects.toThrow(FullStateSnapshotError);
+    });
+
+    it('saveUpdateDirect allows a single-client update', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'hello');
+      const update = Y.encodeStateAsUpdate(doc);
+
+      // Should not throw
+      const result = await saveUpdateDirect({ seqKey: 'sd1', writer, update, sequences });
+      expect(result.sequence).toBe(1);
     });
   });
 });

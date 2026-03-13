@@ -4069,6 +4069,28 @@ ${err2.toString()}`);
     }
   };
   var mergeUpdates = (updates) => mergeUpdatesV2(updates, UpdateDecoderV1, UpdateEncoderV1);
+  var parseUpdateMetaV2 = (update, YDecoder = UpdateDecoderV2) => {
+    const from2 = /* @__PURE__ */ new Map();
+    const to = /* @__PURE__ */ new Map();
+    const updateDecoder = new LazyStructReader(new YDecoder(createDecoder(update)), false);
+    let curr = updateDecoder.curr;
+    if (curr !== null) {
+      let currClient = curr.id.client;
+      let currClock = curr.id.clock;
+      from2.set(currClient, currClock);
+      for (; curr !== null; curr = updateDecoder.next()) {
+        if (currClient !== curr.id.client) {
+          to.set(currClient, currClock);
+          from2.set(curr.id.client, curr.id.clock);
+          currClient = curr.id.client;
+        }
+        currClock = curr.id.clock + curr.length;
+      }
+      to.set(currClient, currClock);
+    }
+    return { from: from2, to };
+  };
+  var parseUpdateMeta = (update) => parseUpdateMetaV2(update, UpdateDecoderV1);
   var sliceStruct = (left, diff) => {
     if (left.constructor === GC) {
       const { client, clock } = left.id;
@@ -12790,6 +12812,13 @@ ${err2.toString()}`);
       );
     }
   }
+  function captureAndEncodeUpdate(projectsDoc, operation, mutate) {
+    const sv = encodeStateVector(projectsDoc.doc);
+    mutate();
+    assertNoEntryCountViolation(projectsDoc, operation);
+    const update = encodeStateAsUpdate(projectsDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
   function createProjectsDoc(sdId) {
     console.log(`[createProjectsDoc] Called with sdId: ${sdId}`);
     try {
@@ -13066,10 +13095,9 @@ ${err2.toString()}`);
         types,
         boards
       };
-      projectsDoc.createProjectFromData(projectData);
-      assertNoEntryCountViolation(projectsDoc, "createProject");
-      const update = projectsDoc.encodeStateAsUpdate();
-      return uint8ArrayToBase64(update);
+      return captureAndEncodeUpdate(projectsDoc, "createProject", () => {
+        projectsDoc.createProjectFromData(projectData);
+      });
     } catch (error) {
       console.error(`[createProject] Caught error:`, error);
       return `ERROR:${error instanceof Error ? error.message : String(error)}`;
@@ -13089,24 +13117,23 @@ ${err2.toString()}`);
     if (!metadataMap) {
       throw new Error(`Project ${projectId} has no metadata`);
     }
-    projectsDoc.doc.transact(() => {
-      if (name != null) {
-        metadataMap.set("name", name);
-      }
-      if (slugPrefix != null) {
-        metadataMap.set("slugPrefix", slugPrefix);
-      }
-      if (description != null) {
-        metadataMap.set("description", description || null);
-      }
-      if (defaultFolderId !== void 0) {
-        metadataMap.set("defaultFolderId", defaultFolderId);
-      }
-      metadataMap.set("modified", Date.now());
-    }, "user");
-    assertNoEntryCountViolation(projectsDoc, "updateProject");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "updateProject", () => {
+      projectsDoc.doc.transact(() => {
+        if (name != null) {
+          metadataMap.set("name", name);
+        }
+        if (slugPrefix != null) {
+          metadataMap.set("slugPrefix", slugPrefix);
+        }
+        if (description != null) {
+          metadataMap.set("description", description || null);
+        }
+        if (defaultFolderId !== void 0) {
+          metadataMap.set("defaultFolderId", defaultFolderId);
+        }
+        metadataMap.set("modified", Date.now());
+      }, "user");
+    });
   }
   function addProjectState(sdId, projectId, stateId, name, color, isTerminal, order) {
     const projectsDoc = openProjectsDocs.get(sdId);
@@ -13122,20 +13149,19 @@ ${err2.toString()}`);
     if (!statesArray) {
       throw new Error(`Project ${projectId} has no states array`);
     }
-    projectsDoc.doc.transact(() => {
-      const stateMap = new YMap();
-      stateMap.set("id", stateId);
-      stateMap.set("name", name);
-      stateMap.set("color", color);
-      stateMap.set("isTerminal", isTerminal);
-      stateMap.set("order", order);
-      statesArray.push([stateMap]);
-      const metadataMap = projectMap.get("metadata");
-      metadataMap.set("modified", Date.now());
-    }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.doc.transact(() => {
+        const stateMap = new YMap();
+        stateMap.set("id", stateId);
+        stateMap.set("name", name);
+        stateMap.set("color", color);
+        stateMap.set("isTerminal", isTerminal);
+        stateMap.set("order", order);
+        statesArray.push([stateMap]);
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      }, "user");
+    });
   }
   function addProjectType(sdId, projectId, typeId, name, icon, order) {
     const projectsDoc = openProjectsDocs.get(sdId);
@@ -13151,21 +13177,20 @@ ${err2.toString()}`);
     if (!typesArray) {
       throw new Error(`Project ${projectId} has no types array`);
     }
-    projectsDoc.doc.transact(() => {
-      const typeMap = new YMap();
-      typeMap.set("id", typeId);
-      typeMap.set("name", name);
-      if (icon !== null) {
-        typeMap.set("icon", icon);
-      }
-      typeMap.set("order", order);
-      typesArray.push([typeMap]);
-      const metadataMap = projectMap.get("metadata");
-      metadataMap.set("modified", Date.now());
-    }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.doc.transact(() => {
+        const typeMap = new YMap();
+        typeMap.set("id", typeId);
+        typeMap.set("name", name);
+        if (icon !== null) {
+          typeMap.set("icon", icon);
+        }
+        typeMap.set("order", order);
+        typesArray.push([typeMap]);
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      }, "user");
+    });
   }
   function deleteProject(sdId, projectId) {
     const projectsDoc = openProjectsDocs.get(sdId);
@@ -13181,13 +13206,12 @@ ${err2.toString()}`);
     if (!metadataMap) {
       throw new Error(`Project ${projectId} has no metadata`);
     }
-    projectsDoc.doc.transact(() => {
-      metadataMap.set("deleted", true);
-      metadataMap.set("modified", Date.now());
-    }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.doc.transact(() => {
+        metadataMap.set("deleted", true);
+        metadataMap.set("modified", Date.now());
+      }, "user");
+    });
   }
   function updateProjectState(sdId, projectId, stateId, name, color, isTerminal, order) {
     const projectsDoc = openProjectsDocs.get(sdId);
@@ -13203,23 +13227,22 @@ ${err2.toString()}`);
     if (!statesArray) {
       throw new Error(`Project ${projectId} has no states array`);
     }
-    projectsDoc.doc.transact(() => {
-      for (let i = 0; i < statesArray.length; i++) {
-        const stateMap = statesArray.get(i);
-        if (stateMap.get("id") === stateId) {
-          if (name !== void 0) stateMap.set("name", name);
-          if (color !== void 0) stateMap.set("color", color);
-          if (isTerminal !== void 0) stateMap.set("isTerminal", isTerminal);
-          if (order !== void 0) stateMap.set("order", order);
-          break;
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.doc.transact(() => {
+        for (let i = 0; i < statesArray.length; i++) {
+          const stateMap = statesArray.get(i);
+          if (stateMap.get("id") === stateId) {
+            if (name !== void 0) stateMap.set("name", name);
+            if (color !== void 0) stateMap.set("color", color);
+            if (isTerminal !== void 0) stateMap.set("isTerminal", isTerminal);
+            if (order !== void 0) stateMap.set("order", order);
+            break;
+          }
         }
-      }
-      const metadataMap = projectMap.get("metadata");
-      metadataMap.set("modified", Date.now());
-    }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      }, "user");
+    });
   }
   function removeProjectState(sdId, projectId, stateId) {
     const projectsDoc = openProjectsDocs.get(sdId);
@@ -13235,20 +13258,19 @@ ${err2.toString()}`);
     if (!statesArray) {
       throw new Error(`Project ${projectId} has no states array`);
     }
-    projectsDoc.doc.transact(() => {
-      for (let i = 0; i < statesArray.length; i++) {
-        const stateMap = statesArray.get(i);
-        if (stateMap.get("id") === stateId) {
-          statesArray.delete(i, 1);
-          break;
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.doc.transact(() => {
+        for (let i = 0; i < statesArray.length; i++) {
+          const stateMap = statesArray.get(i);
+          if (stateMap.get("id") === stateId) {
+            statesArray.delete(i, 1);
+            break;
+          }
         }
-      }
-      const metadataMap = projectMap.get("metadata");
-      metadataMap.set("modified", Date.now());
-    }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      }, "user");
+    });
   }
   function updateProjectType(sdId, projectId, typeId, name, icon, order) {
     const projectsDoc = openProjectsDocs.get(sdId);
@@ -13264,28 +13286,27 @@ ${err2.toString()}`);
     if (!typesArray) {
       throw new Error(`Project ${projectId} has no types array`);
     }
-    projectsDoc.doc.transact(() => {
-      for (let i = 0; i < typesArray.length; i++) {
-        const typeMap = typesArray.get(i);
-        if (typeMap.get("id") === typeId) {
-          if (name !== void 0) typeMap.set("name", name);
-          if (icon !== void 0) {
-            if (icon === null) {
-              typeMap.delete("icon");
-            } else {
-              typeMap.set("icon", icon);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.doc.transact(() => {
+        for (let i = 0; i < typesArray.length; i++) {
+          const typeMap = typesArray.get(i);
+          if (typeMap.get("id") === typeId) {
+            if (name !== void 0) typeMap.set("name", name);
+            if (icon !== void 0) {
+              if (icon === null) {
+                typeMap.delete("icon");
+              } else {
+                typeMap.set("icon", icon);
+              }
             }
+            if (order !== void 0) typeMap.set("order", order);
+            break;
           }
-          if (order !== void 0) typeMap.set("order", order);
-          break;
         }
-      }
-      const metadataMap = projectMap.get("metadata");
-      metadataMap.set("modified", Date.now());
-    }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      }, "user");
+    });
   }
   function removeProjectType(sdId, projectId, typeId) {
     const projectsDoc = openProjectsDocs.get(sdId);
@@ -13301,20 +13322,19 @@ ${err2.toString()}`);
     if (!typesArray) {
       throw new Error(`Project ${projectId} has no types array`);
     }
-    projectsDoc.doc.transact(() => {
-      for (let i = 0; i < typesArray.length; i++) {
-        const typeMap = typesArray.get(i);
-        if (typeMap.get("id") === typeId) {
-          typesArray.delete(i, 1);
-          break;
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.doc.transact(() => {
+        for (let i = 0; i < typesArray.length; i++) {
+          const typeMap = typesArray.get(i);
+          if (typeMap.get("id") === typeId) {
+            typesArray.delete(i, 1);
+            break;
+          }
         }
-      }
-      const metadataMap = projectMap.get("metadata");
-      metadataMap.set("modified", Date.now());
-    }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      }, "user");
+    });
   }
   function restoreProject(sdId, projectId) {
     const projectsDoc = openProjectsDocs.get(sdId);
@@ -13330,93 +13350,84 @@ ${err2.toString()}`);
     if (!metadataMap) {
       throw new Error(`Project ${projectId} has no metadata`);
     }
-    projectsDoc.doc.transact(() => {
-      metadataMap.set("deleted", false);
-      metadataMap.set("modified", Date.now());
-    }, "user");
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.doc.transact(() => {
+        metadataMap.set("deleted", false);
+        metadataMap.set("modified", Date.now());
+      }, "user");
+    });
   }
   function purgeProject(sdId, projectId) {
     const projectsDoc = openProjectsDocs.get(sdId);
     if (!projectsDoc) {
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
-    projectsDoc.purgeProject(projectId);
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.purgeProject(projectId);
+    });
   }
   function addBoard(sdId, projectId, board) {
     const projectsDoc = openProjectsDocs.get(sdId);
     if (!projectsDoc) {
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
-    projectsDoc.addBoard(projectId, board);
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.addBoard(projectId, board);
+    });
   }
   function updateBoard(sdId, projectId, boardId, updates) {
     const projectsDoc = openProjectsDocs.get(sdId);
     if (!projectsDoc) {
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
-    projectsDoc.updateBoard(projectId, boardId, updates);
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.updateBoard(projectId, boardId, updates);
+    });
   }
   function removeBoard(sdId, projectId, boardId) {
     const projectsDoc = openProjectsDocs.get(sdId);
     if (!projectsDoc) {
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
-    projectsDoc.removeBoard(projectId, boardId);
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.removeBoard(projectId, boardId);
+    });
   }
   function addBoardColumn(sdId, projectId, boardId, column) {
     const projectsDoc = openProjectsDocs.get(sdId);
     if (!projectsDoc) {
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
-    projectsDoc.addColumn(projectId, boardId, column);
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.addColumn(projectId, boardId, column);
+    });
   }
   function updateBoardColumn(sdId, projectId, boardId, columnId, updates) {
     const projectsDoc = openProjectsDocs.get(sdId);
     if (!projectsDoc) {
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
-    projectsDoc.updateColumn(projectId, boardId, columnId, updates);
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.updateColumn(projectId, boardId, columnId, updates);
+    });
   }
   function removeBoardColumn(sdId, projectId, boardId, columnId) {
     const projectsDoc = openProjectsDocs.get(sdId);
     if (!projectsDoc) {
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
-    projectsDoc.removeColumn(projectId, boardId, columnId);
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.removeColumn(projectId, boardId, columnId);
+    });
   }
   function reorderBoardColumns(sdId, projectId, boardId, columnIds) {
     const projectsDoc = openProjectsDocs.get(sdId);
     if (!projectsDoc) {
       throw new Error(`ProjectsDoc for SD ${sdId} is not open`);
     }
-    projectsDoc.reorderColumns(projectId, boardId, columnIds);
-    assertNoEntryCountViolation(projectsDoc, "projectMutation");
-    const update = projectsDoc.encodeStateAsUpdate();
-    return uint8ArrayToBase64(update);
+    return captureAndEncodeUpdate(projectsDoc, "projectMutation", () => {
+      projectsDoc.reorderColumns(projectId, boardId, columnIds);
+    });
   }
   function closeProjectsDoc(sdId) {
     const projectsDoc = openProjectsDocs.get(sdId);
@@ -15150,10 +15161,27 @@ ${err2.toString()}`);
     }
   }
 
+  // src/storage/snapshot-detection.ts
+  var FullStateSnapshotError = class extends Error {
+    constructor(clientCount) {
+      super(
+        `Rejected full-state snapshot write: update contains state from ${clientCount} Yjs clients. Log files should only contain incremental updates from a single client. Use Y.encodeStateAsUpdate(doc, stateVector) to produce an incremental update.`
+      );
+      this.name = "FullStateSnapshotError";
+    }
+  };
+  function assertNotFullStateSnapshot(update) {
+    const meta = parseUpdateMeta(update);
+    if (meta.to.size > 1) {
+      throw new FullStateSnapshotError(meta.to.size);
+    }
+  }
+
   // src/ios-bridge/log-format-operations.ts
   function createLogFileFromUpdate(updateBase64, timestamp, sequence) {
     try {
       const updateData = base64ToUint8Array(updateBase64);
+      assertNotFullStateSnapshot(updateData);
       const logFile = createLogFile([{ timestamp, sequence, data: updateData }]);
       return uint8ArrayToBase64(logFile);
     } catch (e) {
@@ -15164,6 +15192,7 @@ ${err2.toString()}`);
   function createLogRecordFromUpdate(updateBase64, timestamp, sequence) {
     try {
       const updateData = base64ToUint8Array(updateBase64);
+      assertNotFullStateSnapshot(updateData);
       const record = writeLogRecord(timestamp, sequence, updateData);
       return uint8ArrayToBase64(record);
     } catch (e) {

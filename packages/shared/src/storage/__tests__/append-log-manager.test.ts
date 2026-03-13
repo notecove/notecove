@@ -180,7 +180,9 @@ describe('AppendLogManager', () => {
       const manager = new AppendLogManager(fs, db, profileId, instanceId);
       manager.registerSD('sd-123', '/storage/sd-123');
 
-      const update = new Uint8Array([0x01, 0x02]);
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'Hello');
+      const update = Y.encodeStateAsUpdate(doc);
 
       const result1 = await manager.writeNoteUpdate('sd-123', 'note-abc', update);
       const result2 = await manager.writeNoteUpdate('sd-123', 'note-abc', update);
@@ -320,7 +322,9 @@ describe('AppendLogManager', () => {
       manager.registerSD('sd-123', '/storage/sd-123');
 
       // Write some updates
-      await manager.writeNoteUpdate('sd-123', 'note-abc', new Uint8Array([0x01]));
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'test');
+      await manager.writeNoteUpdate('sd-123', 'note-abc', Y.encodeStateAsUpdate(doc));
 
       // Shutdown should not throw
       await manager.shutdown();

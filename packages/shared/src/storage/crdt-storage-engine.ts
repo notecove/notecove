@@ -15,6 +15,7 @@ import { SnapshotReader } from './snapshot-reader.js';
 import type { FileSystemAdapter } from './types.js';
 import type { VectorClock, LogCompressionOptions, SaveUpdateResult } from './storage-types.js';
 import type { Logger } from '../logging/types.js';
+import { assertNotFullStateSnapshot } from './snapshot-detection.js';
 
 /** Minimal console-based logger fallback when no Logger is provided */
 const consoleLogger: Logger = {
@@ -301,6 +302,9 @@ export async function saveUpdateQueued(params: {
 }): Promise<SaveUpdateResult> {
   const { queueKey, seqKey, writer, update, sequences, writeQueues } = params;
 
+  // Guard: reject full-state snapshots before they reach the log file
+  assertNotFullStateSnapshot(update);
+
   const previousWrite = writeQueues.get(queueKey) ?? Promise.resolve({} as SaveUpdateResult);
 
   const writePromise = previousWrite.then(async () => {
@@ -338,6 +342,9 @@ export async function saveUpdateDirect(params: {
   sequences: Map<string, number>;
 }): Promise<SaveUpdateResult> {
   const { seqKey, writer, update, sequences } = params;
+
+  // Guard: reject full-state snapshots before they reach the log file
+  assertNotFullStateSnapshot(update);
 
   const sequence = (sequences.get(seqKey) || 0) + 1;
   sequences.set(seqKey, sequence);

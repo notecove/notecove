@@ -10,6 +10,13 @@ import {
 } from '../projects-storage.js';
 import type { FileSystemAdapter } from '../types.js';
 
+/** Helper: create a valid single-client Yjs update */
+function createValidUpdate(): Uint8Array {
+  const doc = new Y.Doc();
+  doc.getMap('test').set('key', 'value');
+  return Y.encodeStateAsUpdate(doc);
+}
+
 describe('ProjectsStorage', () => {
   let fs: jest.Mocked<FileSystemAdapter>;
   let db: jest.Mocked<ProjectsSyncStateDb>;
@@ -252,7 +259,7 @@ describe('ProjectsStorage', () => {
 
   describe('saveUpdate', () => {
     it('should save update and return result', async () => {
-      const update = new Uint8Array([1, 2, 3]);
+      const update = createValidUpdate();
 
       // Mock LogWriter behavior
       fs.exists.mockResolvedValue(true);
@@ -270,8 +277,8 @@ describe('ProjectsStorage', () => {
     });
 
     it('should increment sequence for multiple updates', async () => {
-      const update1 = new Uint8Array([1, 2, 3]);
-      const update2 = new Uint8Array([4, 5, 6]);
+      const update1 = createValidUpdate();
+      const update2 = createValidUpdate();
 
       fs.exists.mockResolvedValue(true);
       fs.writeFile.mockResolvedValue(undefined);
@@ -339,7 +346,7 @@ describe('ProjectsStorage', () => {
       fs.listFiles.mockResolvedValue([]);
 
       // Trigger writer creation
-      await storage.saveUpdate(sdId, paths, new Uint8Array([1, 2, 3]));
+      await storage.saveUpdate(sdId, paths, createValidUpdate());
 
       // Finalize
       await storage.finalize();
@@ -355,7 +362,7 @@ describe('ProjectsStorage', () => {
       fs.readFile.mockResolvedValue(Buffer.from([]));
       fs.listFiles.mockResolvedValue([]);
 
-      await storage.saveUpdate(sdId, paths, new Uint8Array([1, 2, 3]));
+      await storage.saveUpdate(sdId, paths, createValidUpdate());
       const writer1 = storage.getLogWriter(sdId, paths);
 
       await storage.finalize();
@@ -755,7 +762,7 @@ describe('ProjectsStorage', () => {
       fs.readFile.mockResolvedValue(Buffer.from([]));
       fs.listFiles.mockResolvedValue([]);
 
-      const result = await storage.saveUpdate(sdId, paths, new Uint8Array([1, 2, 3]));
+      const result = await storage.saveUpdate(sdId, paths, createValidUpdate());
 
       expect(result.sequence).toBe(11);
     });
@@ -792,7 +799,7 @@ describe('ProjectsStorage', () => {
       fs.readFile.mockResolvedValue(Buffer.from([]));
       fs.listFiles.mockResolvedValue([]);
 
-      const result1 = await storage.saveUpdate(sdId, paths, new Uint8Array([1, 2, 3]));
+      const result1 = await storage.saveUpdate(sdId, paths, createValidUpdate());
       expect(result1.sequence).toBe(6);
 
       // Now try to reinitialize with lower sequence (should be ignored)
@@ -820,7 +827,7 @@ describe('ProjectsStorage', () => {
       await storage2.loadProjectsFromCache(sdId, paths);
 
       // Next update should continue from 4, not from 7
-      const result2 = await storage2.saveUpdate(sdId, paths, new Uint8Array([4, 5, 6]));
+      const result2 = await storage2.saveUpdate(sdId, paths, createValidUpdate());
       expect(result2.sequence).toBe(4);
     });
   });

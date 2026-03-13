@@ -338,9 +338,12 @@ describe('AppendLogManager Integration Tests', () => {
         const result = await managerB.loadNote(sdId, noteId);
         const doc = result.doc;
 
+        // Capture state vector before edit so we produce an incremental update
+        const sv = Y.encodeStateVector(doc);
+
         // Add content at the end
         doc.getText('content').insert(doc.getText('content').length, 'BBB');
-        await managerB.writeNoteUpdate(sdId, noteId, Y.encodeStateAsUpdate(doc));
+        await managerB.writeNoteUpdate(sdId, noteId, Y.encodeStateAsUpdate(doc, sv));
 
         await managerB.shutdown();
       }
@@ -397,12 +400,15 @@ describe('AppendLogManager Integration Tests', () => {
         const doc = result.doc;
         const folders = doc.getMap('folders');
 
+        // Capture state vector before edit for incremental update
+        const sv = Y.encodeStateVector(doc);
+
         const folder = new Y.Map();
         folder.set('id', 'folder-B');
         folder.set('name', 'From B');
         folders.set('folder-B', folder);
 
-        await managerB.writeFolderUpdate(sdId, Y.encodeStateAsUpdate(doc));
+        await managerB.writeFolderUpdate(sdId, Y.encodeStateAsUpdate(doc, sv));
         await managerB.shutdown();
       }
 

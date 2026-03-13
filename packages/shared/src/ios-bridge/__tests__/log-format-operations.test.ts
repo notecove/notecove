@@ -9,6 +9,7 @@
 import * as Y from 'yjs';
 import { createLogFileFromUpdate, createLogRecordFromUpdate } from '../log-format-operations.js';
 import { parseLogFile, readLogRecord, LOG_HEADER_SIZE } from '../../storage/binary-format.js';
+import { FullStateSnapshotError } from '../../storage/snapshot-detection.js';
 
 // Helper: encode Uint8Array to base64 (matching ios-bridge utils.ts)
 function uint8ArrayToBase64(bytes: Uint8Array): string {
@@ -181,6 +182,40 @@ describe('Log Format Operations', () => {
       const parsed = readLogRecord(recordData, 0);
 
       expect(parsed.timestamp).toBe(futureTimestamp);
+    });
+  });
+
+  describe('full-state snapshot guard', () => {
+    function createMultiClientSnapshot(): string {
+      const doc1 = new Y.Doc();
+      doc1.getMap('metadata').set('title', 'From client 1');
+      const doc2 = new Y.Doc();
+      doc2.getMap('metadata').set('title', 'From client 2');
+      const merged = new Y.Doc();
+      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc1));
+      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc2));
+      const fullSnapshot = Y.encodeStateAsUpdate(merged);
+      return uint8ArrayToBase64(fullSnapshot);
+    }
+
+    it('createLogFileFromUpdate should return empty string for multi-client snapshot', () => {
+      const snapshotBase64 = createMultiClientSnapshot();
+      const result = createLogFileFromUpdate(snapshotBase64, Date.now(), 1);
+      expect(result).toBe('');
+    });
+
+    it('createLogRecordFromUpdate should return empty string for multi-client snapshot', () => {
+      const snapshotBase64 = createMultiClientSnapshot();
+      const result = createLogRecordFromUpdate(snapshotBase64, Date.now(), 1);
+      expect(result).toBe('');
+    });
+
+    it('should allow single-client updates through', () => {
+      const { updateBase64 } = createTestUpdate();
+      const fileResult = createLogFileFromUpdate(updateBase64, Date.now(), 1);
+      expect(fileResult).not.toBe('');
+      const recordResult = createLogRecordFromUpdate(updateBase64, Date.now(), 1);
+      expect(recordResult).not.toBe('');
     });
   });
 

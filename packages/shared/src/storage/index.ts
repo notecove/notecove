@@ -115,6 +115,11 @@ export {
 export { StorageMigration, type StorageMigrationResult } from './migration.js';
 export { DocumentSnapshot } from './document-snapshot.js';
 export {
+  isFullStateSnapshot,
+  assertNotFullStateSnapshot,
+  FullStateSnapshotError,
+} from './snapshot-detection.js';
+export {
   PollingGroup,
   DEFAULT_POLLING_GROUP_SETTINGS,
   storedToRuntimeSettings,

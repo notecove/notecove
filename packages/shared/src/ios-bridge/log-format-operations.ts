@@ -8,6 +8,7 @@
  */
 
 import { createLogFile, writeLogRecord } from '../storage/binary-format.js';
+import { assertNotFullStateSnapshot } from '../storage/snapshot-detection.js';
 import { base64ToUint8Array, uint8ArrayToBase64 } from './utils.js';
 
 /**
@@ -29,6 +30,7 @@ export function createLogFileFromUpdate(
 ): string {
   try {
     const updateData = base64ToUint8Array(updateBase64);
+    assertNotFullStateSnapshot(updateData);
     const logFile = createLogFile([{ timestamp, sequence, data: updateData }]);
     return uint8ArrayToBase64(logFile);
   } catch (e) {
@@ -55,6 +57,7 @@ export function createLogRecordFromUpdate(
 ): string {
   try {
     const updateData = base64ToUint8Array(updateBase64);
+    assertNotFullStateSnapshot(updateData);
     const record = writeLogRecord(timestamp, sequence, updateData);
     return uint8ArrayToBase64(record);
   } catch (e) {
