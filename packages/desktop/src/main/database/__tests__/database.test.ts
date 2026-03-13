@@ -215,6 +215,7 @@ describe('SqliteDatabase', () => {
         created: Date.now(),
         modified: Date.now(),
         deleted: false,
+        order: 0,
       });
 
       // Verify smart folder exists
@@ -241,6 +242,7 @@ describe('SqliteDatabase', () => {
         created: Date.now(),
         modified: Date.now(),
         deleted: false,
+        order: 0,
       });
       await sfRepo.upsertItemPosition('sf-1', 'item-1', 'note', 'a0');
 
@@ -808,6 +810,7 @@ describe('SqliteDatabase', () => {
         created: Date.now(),
         modified: Date.now(),
         deleted: false,
+        order: 0,
       });
 
       // Delete SD directly to create orphan
