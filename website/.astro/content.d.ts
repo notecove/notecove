@@ -170,6 +170,14 @@ declare module 'astro:content' {
   rendered?: RenderedContent;
   filePath?: string;
 }>;
+"changelog": Record<string, {
+  id: string;
+  body?: string;
+  collection: "changelog";
+  data: InferEntrySchema<"changelog">;
+  rendered?: RenderedContent;
+  filePath?: string;
+}>;
 "features": Record<string, {
   id: string;
   body?: string;

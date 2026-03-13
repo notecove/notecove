@@ -30,4 +30,13 @@ const features = defineCollection({
   }),
 });
 
-export const collections = { blog, guide, features };
+const changelog = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/changelog' }),
+  schema: z.object({
+    title: z.string(),
+    version: z.string(),
+    date: z.string(),
+  }),
+});
+
+export const collections = { blog, guide, features, changelog };
