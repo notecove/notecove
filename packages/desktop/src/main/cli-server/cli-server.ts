@@ -2360,6 +2360,284 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Get comments for a note
+  fastify.get<{
+    Params: { noteId: string };
+  }>('/cli/notes/:noteId/comments', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { noteId } = request.params;
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    try {
+      const { database } = handlerContext;
+      const db = database as SqliteDatabase;
+      const noteRepo = db.getNoteRepository();
+      const taskRepo = db.getTaskRepository();
+
+      const note = await noteRepo.getNote(noteId);
+      if (!note) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+
+      const task = await taskRepo.getTask(noteId);
+      if (task) {
+        reply.code(404).send({ error: 'Note not found (this is a task, use /cli/tasks)' });
+        return;
+      }
+
+      if (!isNoteAuthorized(request, note)) {
+        reply.code(403).send({ error: 'Not authorized for this note' });
+        return;
+      }
+
+      const threads = await db.getCommentThreadsForNote(noteId);
+
+      const threadsWithReplies = await Promise.all(
+        threads.map(async (thread: CommentThreadCache) => {
+          const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
+          return {
+            ...thread,
+            replies,
+          };
+        })
+      );
+
+      return threadsWithReplies;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Create a comment on a note
+  fastify.post<{
+    Params: { noteId: string };
+    Body: { content: string };
+  }>('/cli/notes/:noteId/comments', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { noteId } = request.params;
+    const { content } = request.body;
+
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
+      reply.code(400).send({ error: 'Comment content is required' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, broadcastToAll, profileId } = handlerContext;
+      const db = database as SqliteDatabase;
+      const noteRepo = db.getNoteRepository();
+      const taskRepo = db.getTaskRepository();
+
+      const note = await noteRepo.getNote(noteId);
+      if (!note) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+
+      const task = await taskRepo.getTask(noteId);
+      if (task) {
+        reply.code(404).send({ error: 'Note not found (this is a task, use /cli/tasks)' });
+        return;
+      }
+
+      if (!isNoteAuthorized(request, note)) {
+        reply.code(403).send({ error: 'Not authorized for this note' });
+        return;
+      }
+
+      const username = (await db.getState('username')) ?? 'CLI User';
+      const handle = (await db.getState('user_handle')) ?? 'cli';
+
+      await crdtManager.loadNote(noteId, note.sdId, false);
+      const noteDoc = crdtManager.getNoteDoc(noteId);
+
+      if (!noteDoc) {
+        await crdtManager.unloadNote(noteId);
+        reply.code(500).send({ error: 'Failed to load note document' });
+        return;
+      }
+
+      const now = Date.now();
+      const threadData = {
+        noteId,
+        anchorStart: new Uint8Array(0),
+        anchorEnd: new Uint8Array(0),
+        originalText: '',
+        authorId: profileId,
+        authorName: username,
+        authorHandle: handle,
+        content: content.trim(),
+        created: now,
+        modified: now,
+        resolved: false,
+      };
+
+      const threadId = noteDoc.addCommentThread(threadData);
+
+      const createdThread = noteDoc.getCommentThread(threadId);
+      if (createdThread) {
+        await db.upsertCommentThread({
+          id: createdThread.id,
+          noteId: createdThread.noteId,
+          anchorStart: createdThread.anchorStart,
+          anchorEnd: createdThread.anchorEnd,
+          originalText: createdThread.originalText,
+          authorId: createdThread.authorId,
+          authorName: createdThread.authorName,
+          authorHandle: createdThread.authorHandle,
+          content: createdThread.content,
+          created: createdThread.created,
+          modified: createdThread.modified,
+          resolved: createdThread.resolved,
+          resolvedBy: null,
+          resolvedAt: null,
+        });
+      }
+
+      await crdtManager.unloadNote(noteId);
+
+      broadcastToAll('comment:threadAdded', noteId, threadId);
+
+      return {
+        success: true,
+        threadId,
+        thread: createdThread,
+      };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Reply to a comment on a note
+  fastify.post<{
+    Params: { noteId: string; threadId: string };
+    Body: { content: string };
+  }>('/cli/notes/:noteId/comments/:threadId/replies', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { noteId, threadId } = request.params;
+    const { content } = request.body;
+
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
+      reply.code(400).send({ error: 'Reply content is required' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, broadcastToAll, profileId } = handlerContext;
+      const db = database as SqliteDatabase;
+      const noteRepo = db.getNoteRepository();
+      const taskRepo = db.getTaskRepository();
+
+      const note = await noteRepo.getNote(noteId);
+      if (!note) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+
+      const task = await taskRepo.getTask(noteId);
+      if (task) {
+        reply.code(404).send({ error: 'Note not found (this is a task, use /cli/tasks)' });
+        return;
+      }
+
+      if (!isNoteAuthorized(request, note)) {
+        reply.code(403).send({ error: 'Not authorized for this note' });
+        return;
+      }
+
+      const username = (await db.getState('username')) ?? 'CLI User';
+      const handle = (await db.getState('user_handle')) ?? 'cli';
+
+      await crdtManager.loadNote(noteId, note.sdId, false);
+      const noteDoc = crdtManager.getNoteDoc(noteId);
+
+      if (!noteDoc) {
+        await crdtManager.unloadNote(noteId);
+        reply.code(500).send({ error: 'Failed to load note document' });
+        return;
+      }
+
+      const thread = noteDoc.getCommentThread(threadId);
+      if (!thread) {
+        await crdtManager.unloadNote(noteId);
+        reply.code(404).send({ error: 'Comment thread not found' });
+        return;
+      }
+
+      const now = Date.now();
+      const replyData = {
+        threadId,
+        authorId: profileId,
+        authorName: username,
+        authorHandle: handle,
+        content: content.trim(),
+        created: now,
+        modified: now,
+      };
+
+      const replyId = noteDoc.addReply(threadId, replyData);
+
+      const createdReply = noteDoc.getReplies(threadId).find((r) => r.id === replyId);
+      if (createdReply) {
+        await db.upsertCommentReply({
+          id: createdReply.id,
+          threadId: createdReply.threadId,
+          authorId: createdReply.authorId,
+          authorName: createdReply.authorName,
+          authorHandle: createdReply.authorHandle,
+          content: createdReply.content,
+          created: createdReply.created,
+          modified: createdReply.modified,
+        });
+      }
+
+      await crdtManager.unloadNote(noteId);
+
+      broadcastToAll('comment:replyAdded', noteId, threadId, replyId);
+
+      return {
+        success: true,
+        replyId,
+        reply: createdReply,
+      };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
   // Search notes and tasks
   fastify.get<{
     Querystring: {

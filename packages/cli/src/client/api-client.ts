@@ -217,6 +217,34 @@ export class APIClient {
     );
   }
 
+  // Note comment operations
+  async getNoteComments(noteId: string): Promise<CommentThreadResponse[]> {
+    return this.request<CommentThreadResponse[]>('GET', `/cli/notes/${noteId}/comments`);
+  }
+
+  async createNoteComment(
+    noteId: string,
+    content: string
+  ): Promise<{ success: boolean; threadId: string; thread: CommentThreadResponse }> {
+    return this.request<{ success: boolean; threadId: string; thread: CommentThreadResponse }>(
+      'POST',
+      `/cli/notes/${noteId}/comments`,
+      { content }
+    );
+  }
+
+  async replyToNoteComment(
+    noteId: string,
+    threadId: string,
+    content: string
+  ): Promise<{ success: boolean; replyId: string }> {
+    return this.request<{ success: boolean; replyId: string }>(
+      'POST',
+      `/cli/notes/${noteId}/comments/${threadId}/replies`,
+      { content }
+    );
+  }
+
   async getChildTasks(taskId: string): Promise<TaskResponse[]> {
     return this.request<TaskResponse[]>('GET', `/cli/tasks/${taskId}/children`);
   }

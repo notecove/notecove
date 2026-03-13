@@ -4,14 +4,15 @@ allowed-tools:
   - Read(///private/tmp/**)
   - Write(///tmp/**)
   - Write(///private/tmp/**)
-  - Bash(notecove folder *)
-  - Bash(notecove note *)
-  - Bash(notecove task *)
-  - Bash(mktemp *)
-  - Bash(rm /tmp/nc-*)
-  - Bash(rm /private/tmp/nc-*)
-  - Bash(git checkout -b *)
-  - Bash(git branch *)
+  - Bash(nc_canary=1 notecove folder *)
+  - Bash(nc_canary=1 notecove note *)
+  - Bash(nc_canary=1 notecove task *)
+  - Bash(nc_canary=1 notecove open *)
+  - Bash(nc_canary=1 mktemp *)
+  - Bash(nc_canary=1 rm /tmp/nc-*)
+  - Bash(nc_canary=1 rm /private/tmp/nc-*)
+  - Bash(nc_canary=1 git checkout -b *)
+  - Bash(nc_canary=1 git branch *)
 ---
 
 # Feature Implementation Workflow
@@ -24,7 +25,7 @@ allowed-tools:
 
 0. **Check if argument is a Notecove task reference:**
    - If `$ARGUMENTS` matches the pattern `NOTE-{something}` (or contains a reference like "see NOTE-{something}"), treat it as a Notecove task ID
-   - Read the task: `notecove task show {slug} --project NOTE --json` to get the full task details (title + body + comments)
+   - Read the task: `notecove task show $ARGUMENTS --project NOTE --json` — use the full argument as-is (e.g., `NOTE-rrd`), do NOT strip the prefix or extract just the short part
    - The task body is your actual feature description — use it as the basis for deriving the slug and all subsequent steps
    - Always read both `title` and the body content (from `contentJson.content` or the plain-text `contentText`) since the title alone may not contain everything you need
 1. Derive a kebab-case slug from the task description (e.g., "rename an SD" → `rename-sd`)
@@ -34,9 +35,11 @@ allowed-tools:
    - If `Claude` folder does not exist, create it: `notecove folder create Claude --json` — parse the JSON output to get the folder ID
    - Create the feature subfolder: `notecove folder create "{slug}" --parent {claudeFolderId} --json` — save the returned folder ID as `{slugFolderId}` for all subsequent note creation
 4. **Save the original prompt** as a note:
-   - Write the $ARGUMENTS text (or the resolved task body if from step 0) to a temp file created with `mktemp /tmp/nc-prompt-XXXXXX.md`
+   - Run `mktemp /tmp/nc-prompt-XXXXXX.md` via Bash and capture the **returned path from stdout** — this is `{tempFile}`. Do NOT use the literal pattern `/tmp/nc-prompt-XXXXXX.md` as the file path.
+   - Use the Write tool to write the $ARGUMENTS text (or the resolved task body if from step 0) to `{tempFile}`
    - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
    - The note title will be derived from the first line of content, so start the content with `# Prompt`
+   - Run `notecove open {noteId}` to open the note for the user
    - Clean up the temp file after the note is created
 5. **Create the top-level feature task:**
    - Run `notecove task create "{Short feature description}" --folder {slugFolderId} --json --project CLAU`
@@ -45,7 +48,7 @@ allowed-tools:
 
 **Temp file handling:**
 
-- Always use `mktemp /tmp/nc-{purpose}-XXXXXX.md` (via Bash) to generate a unique temp file path (multiple /feature-nc sessions may run concurrently)
+- Always use `mktemp /tmp/nc-{purpose}-XXXXXX.md` (via Bash) to generate a unique temp file path (multiple /feature-nc sessions may run concurrently). The **returned path from stdout** is the actual file path — do NOT use the literal pattern string as a file path.
 - **Use the Write tool** to write content to the temp file — do NOT use heredocs, `cat <<EOF`, or `echo` redirection via Bash
 - **Use the Read tool** to read temp files when needed — do NOT use `cat` via Bash
 - `/tmp` and `/private/tmp` are both pre-authorized for Read and Write (no user prompt needed)
@@ -67,6 +70,10 @@ allowed-tools:
   - `notecove note show {noteId} --json` — to see comments attached to the note (the JSON response includes comments as well as the note content in XML format)
 - Comments are attached to specific text selections and are NOT visible in the markdown output — you MUST use `--json` to see them
 - Treat both inline edits and comments as user feedback that must be addressed
+- **Responding to comments**: When you find comments on a note or task, respond as a reply to that comment thread:
+  - For note comments: `notecove note comments reply {noteId} {threadId} "your response"`
+  - For task comments: `notecove task comments reply {slug} {threadId} "your response" --project {project}`
+  - The `threadId` is found in the `--json` output under each comment thread's `id` field
 
 **Reading tasks:**
 
@@ -88,6 +95,7 @@ Your task is NOT to implement yet, but to fully understand and prepare.
   - Write content to a temp file (via `mktemp`), starting with `# Questions 1: {topic}`
   - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
   - Save the note ID in case the note needs to be edited later
+  - Run `notecove open {noteId}` to open the note for the user
 
 **Design Document Identification:**
 
@@ -189,7 +197,8 @@ Top-level feature task (already created in Setup)
 
 For each task:
 
-1. Create it with `notecove task create "{title}" --folder {slugFolderId} --parent {parentSlug} --json --project CLAU`
+1. Create it with `notecove task create "{title}" --folder {slugFolderId} --parent {parentSlug} --json --project CLAU --content "{detailed description}" --content-format markdown`
+   - Always include a `--content` body with enough detail for someone to understand the task without reading the title alone
 2. Parse the JSON output to extract `id` and `slug.full`
 3. Save these for use in the Plan note
 
@@ -198,20 +207,16 @@ For each task:
 After creating all tasks, compose the Plan note content:
 
 - Start with `# Plan: {feature description}`
-- Include overall progress percentage at the top
 - For each task, include a task link using the format `[[T:taskId|Step title]]` — this renders as a clickable chip in Notecove that shows the task's current state color (grey for Todo, green for Done)
   - To get `taskId`: take the `id` from JSON output (e.g., `CLAU-7td:85ffaxwcs6naswax37va3g1`), strip the `CLAU-` prefix, remove the colon → `7td85ffaxwcs6naswax37va3g1`
 - Write content to a temp file (via `mktemp`) and create the note: `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
 - Save the Plan note ID for later editing
+- Run `notecove open {planNoteId}` to open the plan note for the user
 
 **Plan Note Template Example:**
 
 ```markdown
 # Plan: Add authentication module
-
-**Overall Progress:** 0%
-
-**Prompt:** (link to Prompt note if desired)
 
 ## Tasks
 
@@ -231,6 +236,13 @@ After creating all tasks, compose the Plan note content:
 - [[T:klm789nop012|Integrate component with endpoints]]
 - [[T:qrs345tuv678|Update plan]]
 
+## Verification Strategy
+
+| Strategy   | Tests                                        | Status |
+| ---------- | -------------------------------------------- | ------ |
+| Unit Tests | `describe('MyFeature', ...)` in `__tests__/` | Todo   |
+| E2E Tests  | `my-feature.spec.ts`                         | Todo   |
+
 ## Deferred Items
 
 (Items moved here only with user approval)
@@ -238,37 +250,13 @@ After creating all tasks, compose the Plan note content:
 - None
 ```
 
-**Verification Note:**
+**Verification Strategy (included in the Plan note, not a separate note):**
 
-Create a Verification note in the `Claude/{slug}` folder using `notecove note create`:
+Include a `## Verification Strategy` section in the Plan note (see template above). This should list:
 
-```markdown
-# Verification Strategy
-
-## Automated Testing
-
-| Strategy   | Tests                                        | Status |
-| ---------- | -------------------------------------------- | ------ |
-| Unit Tests | `describe('MyFeature', ...)` in `__tests__/` | Todo   |
-| E2E Tests  | `my-feature.spec.ts`                         | Todo   |
-
-## Manual Verification
-
-Only include items that CANNOT be automated. For each, explain why automation isn't feasible:
-
-| Check           | Why Manual? | Status |
-| --------------- | ----------- | ------ |
-| (ideally empty) |             |        |
-
-## Verification Checklist
-
-Before marking feature complete:
-
-- [ ] All automated tests pass
-- [ ] CI passes (format, lint, typecheck, test)
-- [ ] Manual checks completed (if any)
-- [ ] User has verified the feature works as expected
-```
+- Automated testing strategies (unit tests, e2e tests, etc.) with status
+- Manual verification items only if they CANNOT be automated — explain why for each
+- The goal is to **maximize automation** and **minimize manual user verification**
 
 **Phase Notes (if feature is complex enough):**
 
@@ -364,8 +352,7 @@ Now implement precisely as planned, in full.
 - As you complete each step:
   - Update the task state: `notecove task change {slug} --state Doing --project CLAU` when starting a step
   - Update the task state: `notecove task change {slug} --state Done --project CLAU` when completing a step
-  - Update the Plan note with the new progress percentage via `notecove note edit {planNoteId} --content-file {tempFile} --format markdown`
-  - Note any deviations from the original plan in the Plan note
+  - Note any deviations from the original plan in the Plan note (update via `notecove note edit {planNoteId} --content-file {tempFile} --format markdown`)
 - Follow TDD: write failing tests first, then implement to make them pass
 - Run ci-runner before any commits
 
@@ -404,13 +391,26 @@ When updating website documentation, remember that features are **platform-speci
 - `notecove note show {noteId} --format markdown` — read note content as markdown (shows inline edits but NOT comments)
 - `notecove note show {noteId} --json` — read note as JSON (includes comments and content as XML; use this to see user comments on selected text)
 
+**Open operations:**
+
+- `notecove open {noteId}` — open a note in the desktop app (use after creating or editing notes)
+
+**Note comment operations:**
+
+- `notecove note comments list {noteId}` — list comment threads on a note
+- `notecove note comments add {noteId} "content"` — add a comment to a note
+- `notecove note comments reply {noteId} {threadId} "content"` — reply to a comment thread
+
 **Task operations:**
 
-- `notecove task create "{title}" --folder {slugFolderId} --parent {parentSlug} --json --project CLAU` — create task
+- `notecove task create "{title}" --folder {slugFolderId} --parent {parentSlug} --json --project CLAU --content "{description}" --content-format markdown` — create task with body
 - `notecove task change {slug} --state {Todo|Doing|Done|Deferred} --project CLAU` — update state
 - `notecove task change {slug} --state {state} --json --project CLAU` — update state with JSON output
 - `notecove task show {slug} --project CLAU` — view task details
 - `notecove task tree {slug} --project CLAU` — view task hierarchy
+- `notecove task comments list {slug} --project CLAU` — list comments on a task
+- `notecove task comments add {slug} "content" --project CLAU` — add a comment to a task
+- `notecove task comments reply {slug} {threadId} "content" --project CLAU` — reply to a comment thread
 
 **Task link syntax** (for use in note content):
 
