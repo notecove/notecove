@@ -12,6 +12,7 @@ This document helps agents diagnose and resolve data issues in NoteCove Storage 
 | `dump-activity`                        | Inspect activity logs             | `packages/shared/tools/dump-activity.ts` |
 | `dump-deletion`                        | Inspect deletion logs             | `packages/shared/tools/dump-deletion.ts` |
 | `notecove-admin crdt-surgery remove`   | Remove destructive log entries    | `packages/admin-cli/`                    |
+| `notecove-admin crdt-restore`          | Point-in-time CRDT recovery       | `packages/admin-cli/`                    |
 
 ## `notecove-admin crdt-health`
 
@@ -131,6 +132,20 @@ Storage Directories are located in the cloud sync folder configured by the user.
 - **Local**: Wherever the user configured it
 
 Each SD has an `SD_ID` file at its root that identifies it.
+
+### "Need to recover to a previous point in time"
+
+1. Identify the target timestamp (when was the data last known to be good?)
+2. Preview the restore: `notecove-admin crdt-restore /path/to/sd --before "2026-03-10T14:30:00Z" --output /tmp/restored --dry-run`
+3. For a single note: `notecove-admin crdt-restore /path/to/sd --before <timestamp> --note <noteId> --output /tmp/restored`
+4. For a single task: `notecove-admin crdt-restore /path/to/sd --before <timestamp> --task <taskId> --output /tmp/restored`
+5. For a singleton (folders/projects): `notecove-admin crdt-restore /path/to/sd --before <timestamp> --type folders --output /tmp/restored`
+6. For the entire SD: `notecove-admin crdt-restore /path/to/sd --before <timestamp> --output /tmp/restored`
+7. Optionally quarantine excluded records: add `--quarantine /tmp/quarantine`
+8. The output directory mirrors the SD structure with `.snapshot.zst` files that can be copied back into the SD
+9. Timestamp accepts both ISO 8601 (`2026-03-10T14:30:00Z`) and Unix milliseconds (`1773416200000`)
+
+**Note:** This uses per-record timestamps. A log file written at time T may contain updates with timestamps before T, so recovery is approximate but useful.
 
 ### "Full state snapshot detected by crdt-health"
 
