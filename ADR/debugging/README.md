@@ -11,6 +11,7 @@ This document helps agents diagnose and resolve data issues in NoteCove Storage 
 | `dump-snapshot`                        | Inspect snapshot files            | `packages/shared/tools/dump-snapshot.ts` |
 | `dump-activity`                        | Inspect activity logs             | `packages/shared/tools/dump-activity.ts` |
 | `dump-deletion`                        | Inspect deletion logs             | `packages/shared/tools/dump-deletion.ts` |
+| `notecove-admin crdt-surgery remove`   | Remove destructive log entries    | `packages/admin-cli/`                    |
 
 ## `notecove-admin crdt-health`
 
@@ -130,6 +131,16 @@ Storage Directories are located in the cloud sync folder configured by the user.
 - **Local**: Wherever the user configured it
 
 Each SD has an `SD_ID` file at its root that identifies it.
+
+### "Full state snapshot detected by crdt-health"
+
+1. Run `notecove-admin crdt-health --level ERROR /path/to/sd` to identify which file and record index contains the snapshot
+2. Preview the removal: `notecove-admin crdt-surgery remove --auto-detect --dry-run <log-file>`
+3. Review the semantic diff — it shows which entries would be restored or lost
+4. Execute the removal: `notecove-admin crdt-surgery remove --auto-detect --confirm <log-file>`
+5. The original file is backed up as `<file>.bak`
+6. For manual targeting: `notecove-admin crdt-surgery remove --record-index <n> <log-file>`
+7. After removal, consider regenerating snapshots (existing snapshots may reference removed data)
 
 ## Related Documentation
 
