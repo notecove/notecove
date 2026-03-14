@@ -3,11 +3,7 @@
  * Testing: Select "Personal" folder and create 3 notes
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import path from 'path';
-import fs from 'fs/promises';
-import os from 'os';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import { getFirstSdId, getAllNotesTestId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
 import {
@@ -18,31 +14,17 @@ import {
 } from './utils/e2e-wait-helpers';
 
 test.describe('Note count badge debugging', () => {
-  let electronApp: ElectronApplication;
+  let app: ElectronApplication;
   let window: Page;
-  let testDbPath: string;
-  let testStorageDir: string;
   let sdId: string;
 
-  test.beforeEach(async () => {
-    // Create temp directories
-    testDbPath = path.join(os.tmpdir(), `notecove-test-${Date.now()}.db`);
-    testStorageDir = path.join(os.tmpdir(), `notecove-test-storage-${Date.now()}`);
-    await fs.mkdir(testStorageDir, { recursive: true });
-
-    // Launch Electron app with test database
-    electronApp = await electron.launch({
-      args: ['.'],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
-      },
+  test.beforeEach(async ({ launchInstance, storageDir }) => {
+    const instance = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'note-count-debug-test' },
     });
-
-    // Wait for the first window
-    window = await electronApp.firstWindow();
+    app = instance.app;
+    window = instance.window;
 
     // Capture console logs from renderer
     window.on('console', (msg) => {
@@ -59,19 +41,6 @@ test.describe('Note count badge debugging', () => {
 
     // Create Personal folder (no longer auto-created)
     await createFolder(window, sdId, 'Personal');
-  });
-
-  test.afterEach(async () => {
-    // Close app
-    await electronApp.close();
-
-    // Clean up test files
-    try {
-      await fs.unlink(testDbPath);
-      await fs.rm(testStorageDir, { recursive: true, force: true });
-    } catch (err) {
-      // Ignore cleanup errors
-    }
   });
 
   test('should show badge on Personal folder when creating 3 notes in it', async () => {
@@ -157,7 +126,7 @@ test.describe('Note count badge debugging', () => {
       console.log('  All notes:', JSON.stringify(notesAfterCreate.allNotes, null, 2));
       console.log('  Personal notes:', JSON.stringify(notesAfterCreate.personalNotes, null, 2));
 
-      // Badge update propagation — no observable signal between loop iterations
+      // Badge update propagation -- no observable signal between loop iterations
       await window.waitForTimeout(1500);
     }
 

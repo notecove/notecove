@@ -10,14 +10,12 @@
  * Both instances should converge to the same folder after sync.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
-import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import { waitForEditorReady, waitForContextMenu } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - move conflict', () => {
@@ -27,23 +25,19 @@ test.describe('cross-machine sync - move conflict', () => {
   let window2: Page;
   let sd1: string;
   let sd2: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
   let simulator: FileSyncSimulator;
 
   test.beforeEach(async () => {
     const testId = Date.now().toString();
 
     // Create separate SD directories
-    sd1 = await mkdtemp(join(tmpdir(), `notecove-conflict-sd1-${testId}-`));
-    sd2 = await mkdtemp(join(tmpdir(), `notecove-conflict-sd2-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-conflict-userdata1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-conflict-userdata2-${testId}-`));
+    sd1 = mkdtempSync(join(tmpdir(), `notecove-conflict-sd1-${testId}-`));
+    sd2 = mkdtempSync(join(tmpdir(), `notecove-conflict-sd2-${testId}-`));
 
     console.log('[MoveConflict] Test ID:', testId);
     console.log('[MoveConflict] SD1:', sd1);
     console.log('[MoveConflict] SD2:', sd2);
-  }, 120000);
+  });
 
   test.afterEach(async () => {
     console.log('[MoveConflict] Cleaning up...');
@@ -52,38 +46,19 @@ test.describe('cross-machine sync - move conflict', () => {
       await simulator.stop();
     }
 
-    // Close instances with timeout to prevent hanging
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[MoveConflict] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
-    // Clean up temporary directories
+    // SD cleanup (instances are auto-cleaned by launchInstance)
     try {
-      await rm(sd1, { recursive: true, force: true });
-      await rm(sd2, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      await rm(userDataDir2, { recursive: true, force: true });
+      rmSync(sd1, { recursive: true, force: true });
+      rmSync(sd2, { recursive: true, force: true });
       console.log('[MoveConflict] Cleanup complete');
     } catch (error) {
       console.error('[MoveConflict] Cleanup failed:', error);
     }
   });
 
-  test('should resolve concurrent moves to different folders deterministically', async () => {
+  test('should resolve concurrent moves to different folders deterministically', async ({
+    launchInstance,
+  }) => {
     // This test verifies CRDT conflict resolution:
     // 1. Both instances see the same initial state (note in no folder)
     // 2. Instance 1 creates "Folder A" and moves note there
@@ -107,27 +82,19 @@ test.describe('cross-machine sync - move conflict', () => {
     await simulator.start();
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
     // === Phase 1: Launch Instance 1, create Folder A, move note there ===
     console.log('[MoveConflict] Phase 1: Instance 1 creates Folder A and moves note');
 
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'conflict-instance-0001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'conflict-instance-0001',
+      storageDir: sd1,
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
-
-    window1 = await getFirstWindow(instance1);
     window1.on('console', (msg) => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
@@ -204,22 +171,16 @@ test.describe('cross-machine sync - move conflict', () => {
 
     console.log('[MoveConflict] Phase 2: Instance 2 creates Folder B and moves note (conflict!)');
 
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'conflict-instance-0002',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'conflict-instance-0002',
+      storageDir: sd2,
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
-
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
@@ -304,46 +265,32 @@ test.describe('cross-machine sync - move conflict', () => {
     console.log('[MoveConflict] Phase 3: Relaunching both instances to verify convergence');
 
     // Relaunch Instance 1
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'conflict-verify-inst-1',
-      },
-      timeout: 60000,
+    const inst1verify = await launchInstance({
+      name: 'conflict-verify-inst-1',
+      storageDir: sd1,
     });
+    instance1 = inst1verify.app;
+    window1 = inst1verify.window;
 
-    // Set up console logging for relaunched Instance 1
     instance1.on('console', (msg) => {
       console.log('[Instance1-Verify]:', msg.text());
     });
-
-    window1 = await getFirstWindow(instance1);
     window1.on('console', (msg) => {
       console.log('[Instance1-Verify Renderer]:', msg.text());
     });
     await waitForEditorReady(window1, { timeout: 15000 });
 
     // Relaunch Instance 2
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'conflict-verify-inst-2',
-      },
-      timeout: 60000,
+    const inst2verify = await launchInstance({
+      name: 'conflict-verify-inst-2',
+      storageDir: sd2,
     });
+    instance2 = inst2verify.app;
+    window2 = inst2verify.window;
 
-    // Set up console logging for relaunched Instance 2
     instance2.on('console', (msg) => {
       console.log('[Instance2-Verify]:', msg.text());
     });
-
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2-Verify Renderer]:', msg.text());
     });
@@ -393,17 +340,15 @@ test.describe('cross-machine sync - move conflict', () => {
 
     // Verify CRDT convergence - both instances MUST agree
     if (winnerFolder === 'B') {
-      console.log(
-        "[MoveConflict] ✅ CRDT resolved conflict: Folder B wins (Instance 2's later move)"
-      );
+      console.log("[MoveConflict] CRDT resolved conflict: Folder B wins (Instance 2's later move)");
     } else if (winnerFolder === 'A') {
       console.log(
-        "[MoveConflict] ✅ CRDT resolved conflict: Folder A wins (Instance 1's earlier move)"
+        "[MoveConflict] CRDT resolved conflict: Folder A wins (Instance 1's earlier move)"
       );
     } else {
       // This would be a bug - CRDT should converge deterministically
       console.error(
-        '[MoveConflict] ❌ CRDT CONVERGENCE FAILURE: Instances have different folder assignments'
+        '[MoveConflict] CRDT CONVERGENCE FAILURE: Instances have different folder assignments'
       );
       console.error(`  Instance 1: A=${noteInA1}, B=${noteInB1}`);
       console.error(`  Instance 2: A=${noteInA2}, B=${noteInB2}`);
@@ -416,7 +361,7 @@ test.describe('cross-machine sync - move conflict', () => {
     // CRITICAL: Verify CRDT convergence - both instances MUST agree on the winner
     expect(winnerFolder).not.toBe('INCONSISTENT');
 
-    console.log('[MoveConflict] ✅ Move conflict test passed! CRDT convergence verified.');
+    console.log('[MoveConflict] Move conflict test passed! CRDT convergence verified.');
 
     // How CRDT move conflict resolution works:
     // 1. Instance 1 moves note to Folder A → writes folderId to note CRDT metadata

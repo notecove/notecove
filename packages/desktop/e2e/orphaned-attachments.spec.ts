@@ -10,16 +10,8 @@
  * @see plans/task-attachments/PLAN.md Phase 3.7.3
  */
 
-import { test, expect } from '@playwright/test';
-import { promises as fs } from 'fs';
-import {
-  setupTest,
-  createNoteViaAPI,
-  openNoteInEditor,
-  waitForEditorToSettle,
-  type TestContext,
-} from './test-helpers';
-import { writeFileSync, unlinkSync, mkdtempSync } from 'fs';
+import { test, expect } from './fixtures';
+import { writeFileSync, mkdtempSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
@@ -103,18 +95,6 @@ function createTestVideoBuffer(): Buffer {
 }
 
 test.describe('Orphaned Attachment Handling', () => {
-  let ctx: TestContext;
-
-  test.beforeEach(async () => {
-    ctx = await setupTest();
-  });
-
-  test.afterEach(async () => {
-    if (ctx?.cleanup) {
-      await ctx.cleanup();
-    }
-  });
-
   // Skip programmatic insertion - this would require editor.commands
   // which aren't exposed for E2E tests. The integration is tested via
   // manual UI flows in other tests.

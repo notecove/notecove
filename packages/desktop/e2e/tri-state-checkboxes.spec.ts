@@ -10,55 +10,12 @@
  * Checked/nope items auto-sort to the bottom of their parent list.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { test, expect, type Page } from './fixtures';
 import { KEYBOARD_SETTLE, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-task-list-'));
-  console.log('[E2E Task List] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Capture renderer console logs
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 10000 });
-}, 60000);
-
-test.afterEach(async () => {
-  await electronApp.close();
-
-  // Clean up the temporary user data directory
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E Task List] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('[E2E Task List] Failed to clean up test userData directory:', err);
-  }
 });
 
 /**
@@ -82,7 +39,7 @@ async function createNoteAndClear(page: Page) {
 }
 
 test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
-  test('should create task item with "- [] " syntax', async () => {
+  test('should create task item with "- [] " syntax', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Type bullet list with task item
@@ -97,7 +54,7 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
     await expect(taskItem).toHaveAttribute('data-checked', 'unchecked');
   });
 
-  test('should create task item with "- [ ] " syntax (with space)', async () => {
+  test('should create task item with "- [ ] " syntax (with space)', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [ ] Task with space');
@@ -107,7 +64,7 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
     await expect(taskItem).toHaveAttribute('data-checked', 'unchecked');
   });
 
-  test('should create checked task item with "- [x] " syntax', async () => {
+  test('should create checked task item with "- [x] " syntax', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [x] Checked task');
@@ -117,7 +74,7 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
     await expect(taskItem).toHaveAttribute('data-checked', 'checked');
   });
 
-  test('should create checked task item with "- [X] " syntax (uppercase)', async () => {
+  test('should create checked task item with "- [X] " syntax (uppercase)', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [X] Checked uppercase');
@@ -126,7 +83,7 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
     await expect(taskItem).toHaveAttribute('data-checked', 'checked');
   });
 
-  test('should create nope task item with "- [n] " syntax', async () => {
+  test('should create nope task item with "- [n] " syntax', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [n] Nope task');
@@ -136,7 +93,7 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
     await expect(taskItem).toHaveAttribute('data-checked', 'nope');
   });
 
-  test('should create nope task item with "- [N] " syntax (uppercase)', async () => {
+  test('should create nope task item with "- [N] " syntax (uppercase)', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [N] Nope uppercase');
@@ -147,7 +104,7 @@ test.describe('Task List - Input Syntax (Nested Under Bullet List)', () => {
 });
 
 test.describe('Task List - Input Syntax (Nested Under Ordered List)', () => {
-  test('should create task item with "1. [] " syntax', async () => {
+  test('should create task item with "1. [] " syntax', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('1. [] Task in numbered list');
@@ -161,7 +118,7 @@ test.describe('Task List - Input Syntax (Nested Under Ordered List)', () => {
     await expect(taskItem).toHaveAttribute('data-checked', 'unchecked');
   });
 
-  test('should create checked task item with "1. [x] " syntax', async () => {
+  test('should create checked task item with "1. [x] " syntax', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('1. [x] Checked numbered task');
@@ -172,7 +129,7 @@ test.describe('Task List - Input Syntax (Nested Under Ordered List)', () => {
 });
 
 test.describe('Task List - Alternative Input Syntax', () => {
-  test('should create task item with "[] " at start of bullet (shorthand)', async () => {
+  test('should create task item with "[] " at start of bullet (shorthand)', async ({ page }) => {
     await createNoteAndClear(page);
 
     // First create a bullet list
@@ -187,7 +144,9 @@ test.describe('Task List - Alternative Input Syntax', () => {
     await expect(taskItems).toHaveCount(1);
   });
 
-  test('should create task item with "[ ] " at start of bullet (shorthand with space)', async () => {
+  test('should create task item with "[ ] " at start of bullet (shorthand with space)', async ({
+    page,
+  }) => {
     await createNoteAndClear(page);
 
     // First create a bullet list
@@ -202,7 +161,7 @@ test.describe('Task List - Alternative Input Syntax', () => {
     await expect(taskItems).toHaveCount(1);
   });
 
-  test('should NOT convert to task when [] is typed in middle of list item', async () => {
+  test('should NOT convert to task when [] is typed in middle of list item', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create a bullet list with some text
@@ -222,7 +181,7 @@ test.describe('Task List - Alternative Input Syntax', () => {
     await expect(listItem).toContainText('some text [] more text');
   });
 
-  test('should NOT convert when [] appears after space mid-line', async () => {
+  test('should NOT convert when [] appears after space mid-line', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create a bullet list
@@ -243,7 +202,7 @@ test.describe('Task List - Alternative Input Syntax', () => {
 });
 
 test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
-  test('should create task list with "[] " at paragraph level', async () => {
+  test('should create task list with "[] " at paragraph level', async ({ page }) => {
     await createNoteAndClear(page);
 
     // First type some regular text to establish we're in a paragraph
@@ -265,7 +224,7 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
     await expect(bulletList).toHaveCount(1);
   });
 
-  test('should create task list with "[ ] " at paragraph level', async () => {
+  test('should create task list with "[ ] " at paragraph level', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('Title');
@@ -279,7 +238,7 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
     await expect(taskItem).toHaveAttribute('data-checked', 'unchecked');
   });
 
-  test('should create checked task with "[x] " at paragraph level', async () => {
+  test('should create checked task with "[x] " at paragraph level', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('Title');
@@ -293,7 +252,7 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
     await expect(taskItem).toHaveAttribute('data-checked', 'checked');
   });
 
-  test('should create nope task with "[n] " at paragraph level', async () => {
+  test('should create nope task with "[n] " at paragraph level', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('Title');
@@ -309,7 +268,7 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
 });
 
 test.describe('Task List - Click Cycling', () => {
-  test('should cycle from unchecked → checked → nope → unchecked', async () => {
+  test('should cycle from unchecked → checked → nope → unchecked', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create a task item
@@ -340,7 +299,7 @@ test.describe('Task List - Click Cycling', () => {
 });
 
 test.describe('Task List - Strikethrough Styling', () => {
-  test('should show strikethrough for checked items', async () => {
+  test('should show strikethrough for checked items', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [x] Checked with strikethrough');
@@ -356,7 +315,7 @@ test.describe('Task List - Strikethrough Styling', () => {
     expect(textDecoration).toContain('line-through');
   });
 
-  test('should show strikethrough for nope items', async () => {
+  test('should show strikethrough for nope items', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [n] Nope with strikethrough');
@@ -372,7 +331,7 @@ test.describe('Task List - Strikethrough Styling', () => {
     expect(textDecoration).toContain('line-through');
   });
 
-  test('should NOT show strikethrough for unchecked items', async () => {
+  test('should NOT show strikethrough for unchecked items', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [] Unchecked no strikethrough');
@@ -390,7 +349,7 @@ test.describe('Task List - Strikethrough Styling', () => {
 });
 
 test.describe('Task List - Auto-Sort Behavior', () => {
-  test('should move checked item to bottom of list', async () => {
+  test('should move checked item to bottom of list', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create three unchecked tasks
@@ -416,7 +375,7 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await expect(lastItem).toHaveAttribute('data-checked', 'checked');
   });
 
-  test('should move nope item to bottom of list', async () => {
+  test('should move nope item to bottom of list', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create three unchecked tasks
@@ -443,7 +402,9 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await expect(lastItem).toHaveAttribute('data-checked', 'nope');
   });
 
-  test('should move unchecked item to end of unchecked group when cycling from nope', async () => {
+  test('should move unchecked item to end of unchecked group when cycling from nope', async ({
+    page,
+  }) => {
     await createNoteAndClear(page);
 
     // Create three tasks: two unchecked, one checked
@@ -473,7 +434,7 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await expect(taskItems.nth(2)).toHaveAttribute('data-checked', 'unchecked');
   });
 
-  test('newly completed items go to start of completed group', async () => {
+  test('newly completed items go to start of completed group', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create tasks: First, Second, Third (all unchecked)
@@ -510,7 +471,7 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await expect(finalItems.nth(2)).toHaveAttribute('data-checked', 'checked');
   });
 
-  test('mixed list: completed task moves below regular bullets', async () => {
+  test('mixed list: completed task moves below regular bullets', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create a simple list first: bullet, task A, task B
@@ -549,7 +510,7 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await expect(secondLast).toHaveAttribute('data-checked', 'unchecked');
   });
 
-  test('single task item: no movement, just state change', async () => {
+  test('single task item: no movement, just state change', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create a single task item
@@ -570,7 +531,7 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     await expect(taskItems.first()).toHaveAttribute('data-checked', 'checked');
   });
 
-  test('task text content preserved during move', async () => {
+  test('task text content preserved during move', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create tasks with different text content
@@ -597,7 +558,7 @@ test.describe('Task List - Auto-Sort Behavior', () => {
   });
 
   // TODO: Checkbox toggle via click doesn't create an undo entry - needs investigation
-  test.skip('undo fully restores state and position', async () => {
+  test.skip('undo fully restores state and position', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create three unchecked tasks
@@ -646,7 +607,7 @@ test.describe('Task List - Auto-Sort Behavior', () => {
 });
 
 test.describe('Task List - Multiple Tasks', () => {
-  test('should handle multiple tasks with different states', async () => {
+  test('should handle multiple tasks with different states', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create tasks with different initial states
@@ -671,7 +632,7 @@ test.describe('Task List - Multiple Tasks', () => {
 });
 
 test.describe('Task List - Persistence', () => {
-  test('should persist task states across note switches', async () => {
+  test('should persist task states across note switches', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create note with tasks
@@ -718,7 +679,7 @@ test.describe('Task List - Persistence', () => {
 });
 
 test.describe('Task List - Keyboard Behavior', () => {
-  test('should continue task list on Enter', async () => {
+  test('should continue task list on Enter', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create first task
@@ -734,7 +695,7 @@ test.describe('Task List - Keyboard Behavior', () => {
   });
 
   // TODO: TipTap 3 changed list exit behavior - needs investigation
-  test.skip('should exit task list on double Enter', async () => {
+  test.skip('should exit task list on double Enter', async ({ page }) => {
     await createNoteAndClear(page);
 
     // Create task
@@ -755,7 +716,7 @@ test.describe('Task List - Keyboard Behavior', () => {
 });
 
 test.describe('Task List - Visual Indicators', () => {
-  test('should show checkbox indicator for each state', async () => {
+  test('should show checkbox indicator for each state', async ({ page }) => {
     await createNoteAndClear(page);
 
     await page.keyboard.type('- [] Unchecked');

@@ -7,12 +7,11 @@
  * @see plans/cross-sd-duplicate/PLAN.md
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join, basename } from 'path';
+import { test, expect, electron, type ElectronApplication, type Page } from './fixtures';
+import { MAIN_PATH, clearMacOSSavedState } from './fixtures';
+import { join, basename } from 'path';
 import { mkdtemp, rm, writeFile, mkdir, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
-import { clearMacOSSavedState } from './fixtures';
 import { getFirstSdId, getAllSdIds } from './utils/sd-helpers';
 import { DEBOUNCE_SAVE_PERIOD, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
@@ -161,10 +160,8 @@ test.describe('Cross-SD Duplicate', () => {
     console.log('[CrossSDDup] userData:', testUserDataDir);
     console.log('[CrossSDDup] SD2 path:', testStorageDir2);
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
     electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
       env: {
         ...process.env,
         NODE_ENV: 'test',

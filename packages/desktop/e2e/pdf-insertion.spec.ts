@@ -7,15 +7,9 @@
  * @see plans/task-attachments/PLAN.md Phase 2.6
  */
 
-import { test, expect } from '@playwright/test';
-import {
-  setupTest,
-  createNoteViaAPI,
-  openNoteInEditor,
-  waitForEditorToSettle,
-  type TestContext,
-} from './test-helpers';
-import { writeFileSync, unlinkSync, mkdtempSync } from 'fs';
+import { test, expect } from './fixtures';
+import { createNoteViaAPI, openNoteInEditor, waitForEditorToSettle } from './test-helpers';
+import { writeFileSync, mkdtempSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
@@ -76,22 +70,9 @@ startxref
 }
 
 test.describe('PDF Insertion', () => {
-  let ctx: TestContext;
-
-  test.beforeEach(async () => {
-    ctx = await setupTest();
-  });
-
-  test.afterEach(async () => {
-    if (ctx?.cleanup) {
-      await ctx.cleanup();
-    }
-  });
-
-  test('should insert PDF attachment into note via IPC', async () => {
-    const { page } = ctx;
+  test('should insert PDF attachment into note via IPC', async ({ page }) => {
     // Create a note
-    const { noteId } = await createNoteViaAPI(ctx, {
+    const { noteId } = await createNoteViaAPI({ page } as any, {
       title: 'Note with PDF',
       content: '',
     });
@@ -155,9 +136,8 @@ test.describe('PDF Insertion', () => {
     // This test requires access to editor.commands which isn't available in E2E
   });
 
-  test('should get PDF path via IPC', async () => {
-    const { page } = ctx;
-    const { noteId } = await createNoteViaAPI(ctx, {
+  test('should get PDF path via IPC', async ({ page }) => {
+    const { noteId } = await createNoteViaAPI({ page } as any, {
       title: 'Note with PDF path',
       content: '',
     });
@@ -190,9 +170,8 @@ test.describe('PDF Insertion', () => {
     expect(retrievedPdfPath).toContain('.pdf');
   });
 
-  test('should delete PDF attachment via IPC', async () => {
-    const { page } = ctx;
-    const { noteId } = await createNoteViaAPI(ctx, {
+  test('should delete PDF attachment via IPC', async ({ page }) => {
+    const { noteId } = await createNoteViaAPI({ page } as any, {
       title: 'Note with deletable PDF',
       content: '',
     });

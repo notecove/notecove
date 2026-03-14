@@ -9,56 +9,18 @@
  * - Delete and purge confirmation dialogs
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect, type Page } from './fixtures';
 import { waitForEditorReady, waitForContextMenu, waitForDialog } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-projnav-'));
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
+test.beforeEach(async ({ page }) => {
   await waitForEditorReady(page, { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch {
-    // Ignore close errors
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch {
-    // Ignore cleanup errors
-  }
 });
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
-async function getSdId(): Promise<string> {
+async function getSdId(page: Page): Promise<string> {
   return page.evaluate(() => {
     return (
       window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
@@ -68,7 +30,12 @@ async function getSdId(): Promise<string> {
   });
 }
 
-async function createProject(sdId: string, name: string, slug: string): Promise<string> {
+async function createProject(
+  page: Page,
+  sdId: string,
+  name: string,
+  slug: string
+): Promise<string> {
   return page.evaluate(
     async ({ sdId, name, slug }) => {
       const api = window as unknown as {
@@ -93,7 +60,7 @@ async function createProject(sdId: string, name: string, slug: string): Promise<
   );
 }
 
-async function deleteProject(projectId: string): Promise<void> {
+async function deleteProject(page: Page, projectId: string): Promise<void> {
   await page.evaluate(async (id: string) => {
     const api = window as unknown as {
       electronAPI: {
@@ -108,7 +75,7 @@ async function deleteProject(projectId: string): Promise<void> {
  * Find a project list item in the sidebar by name.
  * Uses .MuiListItemButton-root to scope to actual list items (not arbitrary divs).
  */
-function getProjectListItem(name: string) {
+function getProjectListItem(page: Page, name: string) {
   return page.locator('.MuiListItemButton-root').filter({ hasText: name });
 }
 
@@ -116,8 +83,8 @@ function getProjectListItem(name: string) {
  * Click the three-dot MoreVert menu button on a project list item.
  * The MoreVert icon button is the last button within the list item.
  */
-async function clickProjectMenuButton(name: string): Promise<void> {
-  const item = getProjectListItem(name);
+async function clickProjectMenuButton(page: Page, name: string): Promise<void> {
+  const item = getProjectListItem(page, name);
   await expect(item).toBeVisible({ timeout: 5000 });
   // The MoreVert IconButton is the last button within the list item
   // Use force:true in case the button is partially hidden behind scroll
@@ -132,27 +99,27 @@ async function clickProjectMenuButton(name: string): Promise<void> {
 // ============================================================================
 
 test.describe('Projects Section - Basic Display', () => {
-  test('shows Projects section in left sidebar', async () => {
+  test('shows Projects section in left sidebar', async ({ page }) => {
     // The Projects heading should be visible in the sidebar
     await expect(page.getByText('Projects').first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('shows "No projects yet" when no projects exist', async () => {
+  test('shows "No projects yet" when no projects exist', async ({ page }) => {
     // Initially should show empty state
     await expect(page.getByText('No projects yet')).toBeVisible({ timeout: 5000 });
   });
 
-  test('displays project after creation via API', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'My Test Project', 'TEST');
+  test('displays project after creation via API', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'My Test Project', 'TEST');
 
     // Project should appear in the nav
-    await expect(getProjectListItem('My Test Project')).toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'My Test Project')).toBeVisible({ timeout: 5000 });
   });
 });
 
 test.describe('Projects Section - Create Button', () => {
-  test('+ button opens create project dialog', async () => {
+  test('+ button opens create project dialog', async ({ page }) => {
     // Click the + button in the Projects section
     const addButton = page.locator('button[title="Create project"]');
     await expect(addButton).toBeVisible({ timeout: 5000 });
@@ -164,7 +131,7 @@ test.describe('Projects Section - Create Button', () => {
 });
 
 test.describe('Projects Section - Overflow Menu', () => {
-  test('shows Show Deleted toggle in overflow menu', async () => {
+  test('shows Show Deleted toggle in overflow menu', async ({ page }) => {
     // Click the ... overflow menu
     const overflowButton = page.locator('button[title="Project options"]');
     await expect(overflowButton).toBeVisible({ timeout: 5000 });
@@ -177,18 +144,18 @@ test.describe('Projects Section - Overflow Menu', () => {
     });
   });
 
-  test('toggling Show Deleted reveals deleted projects', async () => {
-    const sdId = await getSdId();
-    const projectId = await createProject(sdId, 'Doomed Project', 'DOOM');
+  test('toggling Show Deleted reveals deleted projects', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'Doomed Project', 'DOOM');
 
     // Wait for project to appear
-    await expect(getProjectListItem('Doomed Project')).toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Doomed Project')).toBeVisible({ timeout: 5000 });
 
     // Delete the project via API
-    await deleteProject(projectId);
+    await deleteProject(page, projectId);
 
     // Project should disappear from the active list
-    await expect(getProjectListItem('Doomed Project')).not.toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Doomed Project')).not.toBeVisible({ timeout: 5000 });
 
     // Open overflow menu and toggle Show Deleted
     const overflowButton = page.locator('button[title="Project options"]');
@@ -198,20 +165,20 @@ test.describe('Projects Section - Overflow Menu', () => {
     await page.locator('[role="menuitem"]', { hasText: 'Show Deleted' }).click();
 
     // Deleted project should now be visible with "Deleted" chip
-    await expect(getProjectListItem('Doomed Project')).toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Doomed Project')).toBeVisible({ timeout: 5000 });
   });
 });
 
 test.describe('Projects Section - Active Project Menu', () => {
-  test('three-dot menu shows Edit and Delete for active projects', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Active Project', 'ACTV');
+  test('three-dot menu shows Edit and Delete for active projects', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Active Project', 'ACTV');
 
     // Wait for project to appear
-    await expect(getProjectListItem('Active Project')).toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Active Project')).toBeVisible({ timeout: 5000 });
 
     // Click three-dot menu on the project
-    await clickProjectMenuButton('Active Project');
+    await clickProjectMenuButton(page, 'Active Project');
 
     // Should see Edit and Delete options
     await expect(page.locator('[role="menuitem"]', { hasText: 'Edit' })).toBeVisible({
@@ -220,14 +187,14 @@ test.describe('Projects Section - Active Project Menu', () => {
     await expect(page.locator('[role="menuitem"]', { hasText: 'Delete' })).toBeVisible();
   });
 
-  test('Edit opens ProjectSettingsDialog', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Editable Project', 'EDIT');
+  test('Edit opens ProjectSettingsDialog', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Editable Project', 'EDIT');
 
-    await expect(getProjectListItem('Editable Project')).toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Editable Project')).toBeVisible({ timeout: 5000 });
 
     // Open three-dot menu
-    await clickProjectMenuButton('Editable Project');
+    await clickProjectMenuButton(page, 'Editable Project');
 
     // Click Edit
     await page.locator('[role="menuitem"]', { hasText: 'Edit' }).click();
@@ -238,14 +205,14 @@ test.describe('Projects Section - Active Project Menu', () => {
     await expect(page.getByText('Add State')).toBeVisible({ timeout: 5000 });
   });
 
-  test('Delete shows confirmation and removes project', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Delete Me', 'DELM');
+  test('Delete shows confirmation and removes project', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Delete Me', 'DELM');
 
-    await expect(getProjectListItem('Delete Me')).toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Delete Me')).toBeVisible({ timeout: 5000 });
 
     // Open three-dot menu
-    await clickProjectMenuButton('Delete Me');
+    await clickProjectMenuButton(page, 'Delete Me');
 
     // Click Delete
     await page.locator('[role="menuitem"]', { hasText: 'Delete' }).click();
@@ -259,17 +226,17 @@ test.describe('Projects Section - Active Project Menu', () => {
     await confirmDialog.locator('button', { hasText: 'Delete' }).click();
 
     // Project should disappear from active list
-    await expect(getProjectListItem('Delete Me')).not.toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Delete Me')).not.toBeVisible({ timeout: 5000 });
   });
 });
 
 test.describe('Projects Section - Deleted Project Menu', () => {
-  test('three-dot menu shows Restore and Purge Forever for deleted projects', async () => {
-    const sdId = await getSdId();
-    const projectId = await createProject(sdId, 'Deleted Project', 'DELP');
+  test('three-dot menu shows Restore and Purge Forever for deleted projects', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'Deleted Project', 'DELP');
 
     // Delete the project
-    await deleteProject(projectId);
+    await deleteProject(page, projectId);
 
     // Enable Show Deleted
     const overflowButton = page.locator('button[title="Project options"]');
@@ -281,10 +248,10 @@ test.describe('Projects Section - Deleted Project Menu', () => {
     await expect(page.locator('[role="menu"]')).not.toBeVisible({ timeout: 5000 });
 
     // Project should appear
-    await expect(getProjectListItem('Deleted Project')).toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Deleted Project')).toBeVisible({ timeout: 5000 });
 
     // Open three-dot menu on the deleted project
-    await clickProjectMenuButton('Deleted Project');
+    await clickProjectMenuButton(page, 'Deleted Project');
 
     // Should see Restore and Purge Forever
     await expect(page.locator('[role="menuitem"]', { hasText: 'Restore' })).toBeVisible({
@@ -293,12 +260,12 @@ test.describe('Projects Section - Deleted Project Menu', () => {
     await expect(page.locator('[role="menuitem"]', { hasText: 'Purge Forever' })).toBeVisible();
   });
 
-  test('Restore brings project back to active list', async () => {
-    const sdId = await getSdId();
-    const projectId = await createProject(sdId, 'Restorable', 'REST');
+  test('Restore brings project back to active list', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'Restorable', 'REST');
 
     // Delete the project
-    await deleteProject(projectId);
+    await deleteProject(page, projectId);
 
     // Enable Show Deleted
     const overflowButton = page.locator('button[title="Project options"]');
@@ -309,24 +276,24 @@ test.describe('Projects Section - Deleted Project Menu', () => {
     // Wait for the overflow menu to close before opening the project menu
     await expect(page.locator('[role="menu"]')).not.toBeVisible({ timeout: 5000 });
 
-    await expect(getProjectListItem('Restorable')).toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Restorable')).toBeVisible({ timeout: 5000 });
 
     // Open three-dot menu on the deleted project
-    await clickProjectMenuButton('Restorable');
+    await clickProjectMenuButton(page, 'Restorable');
 
     // Click Restore
     await page.locator('[role="menuitem"]', { hasText: 'Restore' }).click();
 
     // Project should still be visible but without "Deleted" chip
-    await expect(getProjectListItem('Restorable')).toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Restorable')).toBeVisible({ timeout: 5000 });
   });
 
-  test('Purge Forever shows confirmation and permanently removes project', async () => {
-    const sdId = await getSdId();
-    const projectId = await createProject(sdId, 'Purgeable', 'PURG');
+  test('Purge Forever shows confirmation and permanently removes project', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'Purgeable', 'PURG');
 
     // Delete the project first
-    await deleteProject(projectId);
+    await deleteProject(page, projectId);
 
     // Enable Show Deleted
     const overflowButton = page.locator('button[title="Project options"]');
@@ -337,10 +304,10 @@ test.describe('Projects Section - Deleted Project Menu', () => {
     // Wait for the overflow menu to close before opening the project menu
     await expect(page.locator('[role="menu"]')).not.toBeVisible({ timeout: 5000 });
 
-    await expect(getProjectListItem('Purgeable')).toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Purgeable')).toBeVisible({ timeout: 5000 });
 
     // Open three-dot menu on the deleted project
-    await clickProjectMenuButton('Purgeable');
+    await clickProjectMenuButton(page, 'Purgeable');
 
     // Click Purge Forever
     await page.locator('[role="menuitem"]', { hasText: 'Purge Forever' }).click();
@@ -357,6 +324,6 @@ test.describe('Projects Section - Deleted Project Menu', () => {
     await confirmDialog.locator('button', { hasText: 'Purge Forever' }).click();
 
     // Project should be completely gone
-    await expect(getProjectListItem('Purgeable')).not.toBeVisible({ timeout: 5000 });
+    await expect(getProjectListItem(page, 'Purgeable')).not.toBeVisible({ timeout: 5000 });
   });
 });

@@ -3,11 +3,7 @@
  * Phase 2.5.8: Notes List Polish
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import path from 'path';
-import fs from 'fs/promises';
-import os from 'os';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import {
   DEBOUNCE_SAVE_PERIOD,
   waitForAppReady,
@@ -46,46 +42,19 @@ function getNotesList(window: Page) {
 test.describe.configure({ mode: 'serial' });
 
 test.describe('Permanent Delete and Duplicate Note', () => {
-  let electronApp: ElectronApplication;
+  let app: ElectronApplication;
   let window: Page;
-  let testDbPath: string;
-  let testStorageDir: string;
 
-  test.beforeEach(async () => {
-    // Create temp directories
-    testDbPath = path.join(os.tmpdir(), `notecove-test-${Date.now()}.db`);
-    testStorageDir = path.join(os.tmpdir(), `notecove-test-storage-${Date.now()}`);
-    await fs.mkdir(testStorageDir, { recursive: true });
-
-    // Launch Electron app with test database
-    electronApp = await electron.launch({
-      args: ['.'],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
-      },
+  test.beforeEach(async ({ launchInstance, storageDir }) => {
+    const instance = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'perm-delete-dup-test' },
     });
-
-    // Wait for the first window
-    window = await electronApp.firstWindow();
+    app = instance.app;
+    window = instance.window;
 
     // Wait for app to be ready
     await waitForAppReady(window);
-  });
-
-  test.afterEach(async () => {
-    // Close app
-    await electronApp.close();
-
-    // Clean up test files
-    try {
-      await fs.unlink(testDbPath);
-      await fs.rm(testStorageDir, { recursive: true, force: true });
-    } catch (err) {
-      // Ignore cleanup errors
-    }
   });
 
   test('should permanently delete a note from Recently Deleted', async () => {

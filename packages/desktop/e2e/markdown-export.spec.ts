@@ -4,9 +4,7 @@
  * Tests exporting notes to markdown format via context menu.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
+import { test, expect } from './fixtures';
 import { mkdtempSync, rmSync, readdirSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -15,35 +13,10 @@ import { waitForEditorReady, CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers'
 /** Time to wait for export file I/O to complete (ms). No observable signal exists. */
 const EXPORT_FILE_IO_SETTLE = 4000;
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
 let exportDir: string;
 
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-export-'));
+test.beforeEach(async ({ page, electronApp }) => {
   exportDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-export-output-'));
-  console.log('[E2E Export] Launching Electron with userData at:', testUserDataDir);
-  console.log('[E2E Export] Export directory:', exportDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Capture renderer console logs
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
 
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 10000 });
@@ -63,23 +36,19 @@ test.beforeEach(async () => {
     },
     { exportPath: exportDir }
   );
-}, 60000);
+});
 
 test.afterEach(async () => {
-  await electronApp.close();
-
-  // Clean up the temporary directories
+  // Clean up the export directory
   try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
     rmSync(exportDir, { recursive: true, force: true });
-    console.log('[E2E Export] Cleaned up test directories');
-  } catch (err) {
-    console.error('[E2E Export] Failed to clean up test directories:', err);
+  } catch {
+    // Ignore cleanup errors
   }
 });
 
 test.describe('Markdown Export - Context Menu', () => {
-  test('should show "Export to Markdown" option in context menu', async () => {
+  test('should show "Export to Markdown" option in context menu', async ({ page }) => {
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -99,7 +68,7 @@ test.describe('Markdown Export - Context Menu', () => {
     await page.keyboard.press('Escape');
   });
 
-  test('should export single note to markdown file via context menu', async () => {
+  test('should export single note to markdown file via context menu', async ({ page }) => {
     // Create a note with specific content
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -150,7 +119,7 @@ test.describe('Markdown Export - Context Menu', () => {
     expect(content).toContain('This is the content of my test note.');
   });
 
-  test('should show multi-note export option when multiple notes selected', async () => {
+  test('should show multi-note export option when multiple notes selected', async ({ page }) => {
     // Create first note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -204,7 +173,7 @@ test.describe('Markdown Export - Context Menu', () => {
     await page.keyboard.press('Escape');
   });
 
-  test('should export multiple selected notes', async () => {
+  test('should export multiple selected notes', async ({ page }) => {
     // Create first note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -286,7 +255,10 @@ test.describe('Markdown Export - Context Menu', () => {
 });
 
 test.describe('Markdown Export - File Menu', () => {
-  test('should export all notes via File menu "Export All Notes to Markdown..."', async () => {
+  test('should export all notes via File menu "Export All Notes to Markdown..."', async ({
+    page,
+    electronApp,
+  }) => {
     // Create first note with specific content
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -343,7 +315,10 @@ test.describe('Markdown Export - File Menu', () => {
     expect(allContent).toContain('Content of the second note.');
   });
 
-  test('should export notes from folder when viewing a specific folder', async () => {
+  test('should export notes from folder when viewing a specific folder', async ({
+    page,
+    electronApp,
+  }) => {
     // Select "All Notes" first to ensure we create a root-level folder
     await page.locator('text=All Notes/Tasks').first().click();
 

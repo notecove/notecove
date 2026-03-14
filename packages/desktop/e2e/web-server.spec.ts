@@ -6,18 +6,23 @@
  * - Browser client authentication
  * - Simultaneous Electron + browser editing
  * - WebSocket reconnection
+ *
+ * Note: These tests manage Electron launch manually because they need to write
+ * config.json to the userData directory before Electron starts, and they also
+ * launch a separate Chromium browser for web client testing.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page, Browser, BrowserContext } from 'playwright';
-import { chromium } from 'playwright';
-import { join, resolve } from 'path';
+import { test, expect, electron } from './fixtures';
+import type { ElectronApplication, Page } from './fixtures';
+import { Browser, BrowserContext, chromium } from 'playwright';
+import { join } from 'path';
 import { mkdtempSync, rmSync, existsSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { DEBOUNCE_SAVE_PERIOD, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
+import { MAIN_PATH, clearMacOSSavedState } from './fixtures';
 
 // Check if browser bundle exists (required for web app serving)
-const distBrowserPath = resolve(__dirname, '..', 'dist-browser');
+const distBrowserPath = join(__dirname, '..', 'dist-browser');
 const hasBrowserBundle = existsSync(distBrowserPath);
 
 // Run tests serially to avoid port conflicts
@@ -36,9 +41,6 @@ let testPort: number;
 let portCounter = 0;
 
 test.beforeEach(async ({}, testInfo) => {
-  // Use absolute path to ensure correct resolution
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
   // Create a unique temporary directory for this test's userData
   testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-webserver-e2e-'));
 
@@ -52,16 +54,14 @@ test.beforeEach(async ({}, testInfo) => {
   // Base port 8765, each test gets a different port
   testPort = 8765 + portCounter++;
 
-  console.log('[E2E] Launching Electron with main process at:', mainPath);
-  console.log('[E2E] Using fresh userData directory:', testUserDataDir);
-  console.log('[E2E] Using port:', testPort);
-
   // Launch Electron app with extended timeout
+  clearMacOSSavedState();
   electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
+    args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
     env: {
       ...process.env,
       NODE_ENV: 'test',
+      E2E_HEADLESS: '1',
     },
     timeout: 60000,
   });
@@ -100,9 +100,8 @@ test.afterEach(async () => {
         // Server might not be running
       }
     });
-    console.log('[E2E] Stopped web server via IPC');
-  } catch (err) {
-    console.error('[E2E] Error stopping web server via IPC:', err);
+  } catch {
+    // Ignore errors stopping web server
   }
 
   // Fallback: try UI-based stop
@@ -127,13 +126,12 @@ test.afterEach(async () => {
         const serverSwitch = electronPage.locator('input[type="checkbox"]').first();
         await serverSwitch.click();
         await electronPage.waitForSelector('text=Stopped', { timeout: 5000 });
-        console.log('[E2E] Stopped web server via UI');
       }
     } catch {
       // Server wasn't running or couldn't be accessed
     }
-  } catch (err) {
-    console.error('[E2E] Error stopping web server via UI:', err);
+  } catch {
+    // Ignore UI stop errors
   }
 
   // Close browser
@@ -141,8 +139,8 @@ test.afterEach(async () => {
     await browserPage?.close();
     await browserContext?.close();
     await browser?.close();
-  } catch (err) {
-    console.error('[E2E] Error closing browser:', err);
+  } catch {
+    // Ignore browser close errors
   }
 
   // Close Electron app
@@ -151,17 +149,17 @@ test.afterEach(async () => {
       electronApp.close(),
       new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
     ]);
-  } catch (err) {
-    console.error('[E2E] Error closing app:', err);
+  } catch {
+    // Ignore close errors
   }
 
   // Clean up the temporary user data directory
   try {
     rmSync(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E] Cleaned up test userData directory:', testUserDataDir);
-  } catch (err) {
-    console.error('[E2E] Failed to clean up test userData directory:', err);
+  } catch {
+    // Ignore cleanup errors
   }
+  clearMacOSSavedState();
 
   // Wait for OS to fully release the TCP port after server shutdown — no observable signal
   await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_SAVE_PERIOD));
@@ -183,7 +181,6 @@ async function openWebServerSettings() {
   const portInput = electronPage.locator('input[type="number"]');
   await portInput.clear();
   await portInput.fill(testPort.toString());
-  console.log('[E2E] Set port to:', testPort);
 }
 
 test.describe('Web Server', () => {
@@ -257,9 +254,7 @@ test.describe('Web Server', () => {
     }
 
     // Navigate browser to the URL
-    console.log('[E2E] Navigating browser to:', fullUrl);
     const response = await browserPage.goto(fullUrl);
-    console.log('[E2E] Browser response status:', response?.status());
 
     // Wait for React app to initialize - look for any sign of app loading
     // Give it some time since React needs to hydrate after initial HTML load — no observable signal
@@ -267,7 +262,6 @@ test.describe('Web Server', () => {
 
     // Get the page content and log it for debugging
     const pageContent = await browserPage.content();
-    console.log('[E2E] Browser page content length:', pageContent.length);
 
     // The app should have loaded - verify we're not on an error page
     expect(pageContent).not.toContain('401');

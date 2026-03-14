@@ -13,10 +13,9 @@
  * via activity log polling and applies the CRDT update.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { join } from 'path';
+import { mkdtempSync } from 'fs';
 import { tmpdir, homedir } from 'os';
 import * as http from 'http';
 import { getFirstSdId, createProject, createTask, getTask } from './cross-machine-sync-helpers';
@@ -78,22 +77,15 @@ function cliRequest(
 test.describe.serial('CLI task mutations replicate via CRDT', () => {
   test.setTimeout(300000); // 5 minutes
 
-  let instance1: ElectronApplication;
-  let instance2: ElectronApplication;
   let window1: Page;
   let window2: Page;
-  let sharedStorageDir: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
-  let testId: string;
   let instance1SocketPath: string;
 
-  test.beforeEach(async () => {
-    testId = Date.now().toString();
-
-    sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-cli-sync-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-cli-user1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-cli-user2-${testId}-`));
+  test('CLI PATCH task state replicates to second instance via CRDT', async ({
+    launchInstance,
+  }) => {
+    const testId = Date.now().toString();
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), `notecove-cli-sync-${testId}-`));
 
     const instance1Id = `cli-sync-${testId}-01`;
     instance1SocketPath = getTestSocketPath(instance1Id);
@@ -102,44 +94,33 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
     console.log('[CLI Sync Test] Shared SD:', sharedStorageDir);
     console.log('[CLI Sync Test] Instance1 socket:', instance1SocketPath);
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: instance1Id,
-      },
+    const inst1 = await launchInstance({
+      name: instance1Id,
+      storageDir: sharedStorageDir,
       timeout: 120000,
     });
 
-    instance1.on('console', (msg) => {
+    inst1.app.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
 
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: `cli-sync-${testId}-02`,
-      },
+    const inst2 = await launchInstance({
+      name: `cli-sync-${testId}-02`,
+      storageDir: sharedStorageDir,
       timeout: 120000,
     });
 
-    instance2.on('console', (msg) => {
+    inst2.app.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
 
-    window1 = await instance1.firstWindow({ timeout: 120000 });
+    window1 = inst1.window;
+    window2 = inst2.window;
+
     window1.on('console', (msg) => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
 
-    window2 = await instance2.firstWindow({ timeout: 120000 });
     window2.on('console', (msg) => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
@@ -156,39 +137,7 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
     });
 
     console.log('[CLI Sync Test] Both instances ready');
-  }, 240000);
 
-  test.afterEach(async () => {
-    console.log('[CLI Sync Test] Cleaning up...');
-
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[CLI Sync Test] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
-    try {
-      await rm(sharedStorageDir, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      await rm(userDataDir2, { recursive: true, force: true });
-    } catch (error) {
-      console.error('[CLI Sync Test] Cleanup failed:', error);
-    }
-  });
-
-  test('CLI PATCH task state replicates to second instance via CRDT', async () => {
     // Set up: create project and task in instance 1
     const sdId = await getFirstSdId(window1);
     console.log('[CLI Sync Test] SD ID:', sdId);
@@ -256,7 +205,58 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
     }).toPass({ timeout: 60000 });
   });
 
-  test('CLI DELETE task replicates deletion to second instance via CRDT', async () => {
+  test('CLI DELETE task replicates deletion to second instance via CRDT', async ({
+    launchInstance,
+  }) => {
+    const testId = Date.now().toString();
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), `notecove-cli-sync-${testId}-`));
+
+    const instance1Id = `cli-sync-${testId}-01`;
+    instance1SocketPath = getTestSocketPath(instance1Id);
+
+    const inst1 = await launchInstance({
+      name: instance1Id,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+
+    inst1.app.on('console', (msg) => {
+      console.log('[Instance1]:', msg.text());
+    });
+
+    const inst2 = await launchInstance({
+      name: `cli-sync-${testId}-02`,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+
+    inst2.app.on('console', (msg) => {
+      console.log('[Instance2]:', msg.text());
+    });
+
+    window1 = inst1.window;
+    window2 = inst2.window;
+
+    window1.on('console', (msg) => {
+      console.log('[Instance1 Renderer]:', msg.text());
+    });
+
+    window2.on('console', (msg) => {
+      console.log('[Instance2 Renderer]:', msg.text());
+    });
+
+    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
+    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
+
+    await expect(window1.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(window2.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
+      timeout: 10000,
+    });
+
+    console.log('[CLI Sync Test] Both instances ready');
+
     // Set up: create project and task in instance 1
     const sdId = await getFirstSdId(window1);
 

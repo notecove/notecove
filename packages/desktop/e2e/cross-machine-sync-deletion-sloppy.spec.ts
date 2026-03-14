@@ -8,14 +8,12 @@
  * 3. Folder move with sloppy sync
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
-import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import { getFirstSdId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
 import {
@@ -33,23 +31,19 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
   let window2: Page;
   let sd1: string;
   let sd2: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
   let simulator: FileSyncSimulator;
 
   test.beforeEach(async () => {
     const testId = Date.now().toString();
 
     // Create separate SD directories
-    sd1 = await mkdtemp(join(tmpdir(), `notecove-delsloppy-sd1-${testId}-`));
-    sd2 = await mkdtemp(join(tmpdir(), `notecove-delsloppy-sd2-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-delsloppy-userdata1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-delsloppy-userdata2-${testId}-`));
+    sd1 = mkdtempSync(join(tmpdir(), `notecove-delsloppy-sd1-${testId}-`));
+    sd2 = mkdtempSync(join(tmpdir(), `notecove-delsloppy-sd2-${testId}-`));
 
     console.log('[DelSloppy] Test ID:', testId);
     console.log('[DelSloppy] SD1:', sd1);
     console.log('[DelSloppy] SD2:', sd2);
-  }, 120000);
+  });
 
   test.afterEach(async () => {
     console.log('[DelSloppy] Cleaning up...');
@@ -58,31 +52,10 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
       await simulator.stop();
     }
 
-    // Close instances with timeout to prevent hanging
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[DelSloppy] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
-    // Clean up temporary directories
+    // SD cleanup (instances are auto-cleaned by launchInstance)
     try {
-      await rm(sd1, { recursive: true, force: true });
-      await rm(sd2, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      await rm(userDataDir2, { recursive: true, force: true });
+      rmSync(sd1, { recursive: true, force: true });
+      rmSync(sd2, { recursive: true, force: true });
       console.log('[DelSloppy] Cleanup complete');
     } catch (error) {
       console.error('[DelSloppy] Cleanup failed:', error);
@@ -98,9 +71,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
    * Note: Soft-delete doesn't write to activity log - it writes to deletion log.
    * Deletion sync is separate from activity sync.
    */
-  test('should sync note deletion to Instance 2 note list', async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
+  test('should sync note deletion to Instance 2 note list', async ({ launchInstance }) => {
     // Start file sync simulator
     console.log('[DeletionSync] Starting file sync simulator...');
     const logger = new SimulatorLogger({
@@ -116,22 +87,17 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
 
     // Launch both instances
     console.log('[DeletionSync] Launching Instance 1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'deletion-instance-0001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'deletion-instance-0001',
+      storageDir: sd1,
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
 
-    window1 = await getFirstWindow(instance1);
     await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[DeletionSync] Instance 1 ready');
 
@@ -139,22 +105,17 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await waitForFileSyncBarrier(simulator);
 
     console.log('[DeletionSync] Launching Instance 2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'deletion-instance-0002',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'deletion-instance-0002',
+      storageDir: sd2,
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
 
-    window2 = await getFirstWindow(instance2);
     await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[DeletionSync] Instance 2 ready');
 
@@ -223,7 +184,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await expect(noteToDelete2).not.toBeVisible({ timeout: 60000 });
     console.log('[DeletionSync] Note removed from Instance 2: true');
 
-    console.log('[DeletionSync] ✅ Deletion sync test passed!');
+    console.log('[DeletionSync] Deletion sync test passed!');
   });
 
   /**
@@ -235,9 +196,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
    * This verifies that even with slow/partial sync (like iCloud, Dropbox, Google Drive),
    * all updates eventually sync correctly.
    */
-  test('should handle partial/slow sync without missing updates', async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
+  test('should handle partial/slow sync without missing updates', async ({ launchInstance }) => {
     // Start file sync simulator with SLOPPY SYNC - partial and slow
     console.log('[SloppySync] Starting file sync simulator with sloppy settings...');
     const logger = new SimulatorLogger({
@@ -253,22 +212,17 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
 
     // Launch Instance 1
     console.log('[SloppySync] Launching Instance 1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'sloppy-instance-000001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'sloppy-instance-000001',
+      storageDir: sd1,
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
 
-    window1 = await getFirstWindow(instance1);
     await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[SloppySync] Instance 1 ready');
 
@@ -277,22 +231,17 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
 
     // Launch Instance 2
     console.log('[SloppySync] Launching Instance 2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'sloppy-instance-000002',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'sloppy-instance-000002',
+      storageDir: sd2,
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
 
-    window2 = await getFirstWindow(instance2);
     await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[SloppySync] Instance 2 ready');
 
@@ -355,7 +304,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await expect(editor2).toContainText('Third line', { timeout: 10000 });
     console.log('[SloppySync] Instance 2 has all content: true');
 
-    console.log('[SloppySync] ✅ Sloppy sync test passed!');
+    console.log('[SloppySync] Sloppy sync test passed!');
   });
 
   /**
@@ -366,9 +315,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
    * 2. Instance B reads activity log → reloads folder CRDT
    * 3. Renamed folder appears in Instance B's folder tree
    */
-  test('should sync folder rename to Instance 2 folder tree', async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
+  test('should sync folder rename to Instance 2 folder tree', async ({ launchInstance }) => {
     // Start file sync simulator
     console.log('[FolderRenameSync] Starting file sync simulator...');
     const logger = new SimulatorLogger({
@@ -384,22 +331,17 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
 
     // Launch both instances
     console.log('[FolderRenameSync] Launching Instance 1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'folder-instance-0001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'folder-instance-0001',
+      storageDir: sd1,
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
 
-    window1 = await getFirstWindow(instance1);
     await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[FolderRenameSync] Instance 1 ready');
 
@@ -407,22 +349,17 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await waitForFileSyncBarrier(simulator);
 
     console.log('[FolderRenameSync] Launching Instance 2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'folder-instance-0002',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'folder-instance-0002',
+      storageDir: sd2,
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
 
-    window2 = await getFirstWindow(instance2);
     await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[FolderRenameSync] Instance 2 ready');
 
@@ -475,7 +412,7 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await expect(renamedFolder2).toBeVisible({ timeout: 60000 });
     console.log('[FolderRenameSync] Renamed folder synced to Instance 2: true');
 
-    console.log('[FolderRenameSync] ✅ Folder rename sync test passed!');
+    console.log('[FolderRenameSync] Folder rename sync test passed!');
   });
 
   /**
@@ -484,9 +421,9 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
    * Uses partial sync to simulate real-world conditions (iCloud, Dropbox, etc.).
    * Verifies that folder moves sync correctly even with slow/partial file syncing.
    */
-  test('should sync folder move to Instance 2 even with sloppy sync', async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
+  test('should sync folder move to Instance 2 even with sloppy sync', async ({
+    launchInstance,
+  }) => {
     // Start file sync simulator with SLOPPY SYNC
     console.log('[SloppyFolderMove] Starting file sync simulator with sloppy settings...');
     const logger = new SimulatorLogger({
@@ -502,22 +439,17 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
 
     // Launch Instance 1
     console.log('[SloppyFolderMove] Launching Instance 1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'sloppyfold-instance-01',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'sloppyfold-instance-01',
+      storageDir: sd1,
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
 
-    window1 = await getFirstWindow(instance1);
     await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[SloppyFolderMove] Instance 1 ready');
 
@@ -526,22 +458,17 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
 
     // Launch Instance 2
     console.log('[SloppyFolderMove] Launching Instance 2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'sloppyfold-instance-02',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'sloppyfold-instance-02',
+      storageDir: sd2,
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
 
-    window2 = await getFirstWindow(instance2);
     await waitForEditorReady(window2, { timeout: 20000 });
     console.log('[SloppyFolderMove] Instance 2 ready');
 
@@ -604,6 +531,6 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await expect(notesList2.locator('li')).toHaveCount(1, { timeout: 60000 });
     console.log('[SloppyFolderMove] Instance 2 notes in Work folder: 1');
 
-    console.log('[SloppyFolderMove] ✅ Sloppy folder move sync test passed!');
+    console.log('[SloppyFolderMove] Sloppy folder move sync test passed!');
   });
 });

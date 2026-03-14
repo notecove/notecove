@@ -6,10 +6,8 @@
  * Bug 3: Note deletion doesn't sync correctly - folder counts don't update
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
@@ -34,14 +32,6 @@ const INITIAL_SYNC_SETTLE = 8000;
  */
 const OS_RESOURCE_RELEASE = 1000;
 
-/**
- * Helper to get the first window with a longer timeout.
- * The default firstWindow() timeout is 30 seconds, which can be flaky on slower machines.
- */
-async function getFirstWindow(app: ElectronApplication, timeoutMs = 60000): Promise<Page> {
-  return app.waitForEvent('window', { timeout: timeoutMs });
-}
-
 test.describe('Bug 1: Title becomes Untitled when clicking away during load', () => {
   let instance1: ElectronApplication;
   let instance2: ElectronApplication;
@@ -49,23 +39,19 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
   let window2: Page;
   let sd1: string;
   let sd2: string;
-  let userData1: string;
-  let userData2: string;
   let simulator: FileSyncSimulator;
 
   test.beforeEach(async () => {
     const testId = Date.now().toString();
 
     // Create separate SD directories for each instance (like cross-machine-sync pattern)
-    sd1 = await mkdtemp(join(tmpdir(), `notecove-bug1-sd1-${testId}-`));
-    sd2 = await mkdtemp(join(tmpdir(), `notecove-bug1-sd2-${testId}-`));
-    userData1 = await mkdtemp(join(tmpdir(), `notecove-bug1-userdata1-${testId}-`));
-    userData2 = await mkdtemp(join(tmpdir(), `notecove-bug1-userdata2-${testId}-`));
+    sd1 = mkdtempSync(join(tmpdir(), `notecove-bug1-sd1-${testId}-`));
+    sd2 = mkdtempSync(join(tmpdir(), `notecove-bug1-sd2-${testId}-`));
 
     console.log('[Bug 1] Test ID:', testId);
     console.log('[Bug 1] SD1:', sd1);
     console.log('[Bug 1] SD2:', sd2);
-  }, 180000);
+  });
 
   test.afterEach(async () => {
     console.log('[Bug 1] Cleaning up...');
@@ -74,26 +60,19 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
       await simulator.stop();
     }
 
-    if (instance1) {
-      await instance1.close();
-    }
-    if (instance2) {
-      await instance2.close();
-    }
-
-    // Clean up temporary directories
+    // SD cleanup (instances are auto-cleaned by launchInstance)
     try {
-      await rm(sd1, { recursive: true, force: true });
-      await rm(sd2, { recursive: true, force: true });
-      await rm(userData1, { recursive: true, force: true });
-      await rm(userData2, { recursive: true, force: true });
+      rmSync(sd1, { recursive: true, force: true });
+      rmSync(sd2, { recursive: true, force: true });
       console.log('[Bug 1] Cleanup complete');
     } catch (error) {
       console.error('[Bug 1] Cleanup failed:', error);
     }
   });
 
-  test('should not change title to Untitled when clicking away during load', async () => {
+  test('should not change title to Untitled when clicking away during load', async ({
+    launchInstance,
+  }) => {
     console.log('[Bug 1] Testing title preservation during quick navigation...');
 
     // Create simulator with fast delays for this test
@@ -115,22 +94,15 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     // Brief settle for simulator to initialize file watchers — no observable signal
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
     // Launch instance 1 connected to SD1
     console.log('[Bug 1] Launching instance 1 on SD1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userData1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'critical-bug-inst-0001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'critical-bug-inst-0001',
+      storageDir: sd1,
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
-    window1 = await getFirstWindow(instance1);
     window1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
@@ -139,18 +111,13 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
 
     // Launch instance 2 connected to SD2
     console.log('[Bug 1] Launching instance 2 on SD2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userData2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'critical-bug-inst-0002',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'critical-bug-inst-0002',
+      storageDir: sd2,
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
@@ -199,18 +166,13 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     // Wait for OS to release file handles and resources before relaunching
     await new Promise((resolve) => setTimeout(resolve, OS_RESOURCE_RELEASE));
 
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userData2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'bug1-instance-2-reload',
-      },
-      timeout: 60000,
+    const inst2reload = await launchInstance({
+      name: 'bug1-instance-2-reload',
+      storageDir: sd2,
     });
+    instance2 = inst2reload.app;
+    window2 = inst2reload.window;
 
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2 Reload]:', msg.text());
     });
@@ -242,18 +204,13 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     // Wait for OS to release file handles and resources before relaunching
     await new Promise((resolve) => setTimeout(resolve, OS_RESOURCE_RELEASE));
 
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userData2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'critical-bug-reload-02',
-      },
-      timeout: 60000,
+    const inst2reload2 = await launchInstance({
+      name: 'critical-bug-reload-02',
+      storageDir: sd2,
     });
+    instance2 = inst2reload2.app;
+    window2 = inst2reload2.window;
 
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2 Reload2]:', msg.text());
     });

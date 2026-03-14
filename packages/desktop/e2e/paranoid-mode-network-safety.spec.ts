@@ -7,13 +7,12 @@
  * 3. Have link display preference locked to "secure"
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, readFileSync } from 'fs';
-import { tmpdir, homedir } from 'os';
-import { clearMacOSSavedState } from './fixtures';
-import { waitForAppReady, waitForEditorReady, waitForDialog } from './utils/e2e-wait-helpers';
+import { test, expect, electron, type ElectronApplication, type Page } from './fixtures';
+import { MAIN_PATH, clearMacOSSavedState } from './fixtures';
+import { join } from 'path';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'fs';
+import { tmpdir } from 'os';
+import { waitForEditorReady, waitForDialog } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -25,7 +24,6 @@ let testUserDataDir: string;
 async function launchAppWithParanoidProfile(): Promise<void> {
   clearMacOSSavedState();
 
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
   testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-paranoid-e2e-'));
   console.log('[E2E Paranoid] Launching Electron with userData at:', testUserDataDir);
 
@@ -57,7 +55,7 @@ async function launchAppWithParanoidProfile(): Promise<void> {
   mkdirSync(storagePath, { recursive: true });
 
   electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`, `--profile=Paranoid Test`],
+    args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`, `--profile=Paranoid Test`],
     env: {
       ...process.env,
       NODE_ENV: 'test', // Use test mode to skip picker and go directly to main app

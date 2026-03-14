@@ -7,16 +7,8 @@
  * @see plans/add-images/PLAN-PHASE-2.md
  */
 
-import { test, expect, type Page, type ElectronApplication } from '@playwright/test';
-import { _electron as electron } from 'playwright';
-import path from 'path';
-import fs from 'fs/promises';
-import os from 'os';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
-
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
 
 // Helper to write an image to clipboard - creates a simple colored bitmap
 async function writeTestImageToClipboard(electronApp: ElectronApplication): Promise<void> {
@@ -84,52 +76,15 @@ async function pasteImageToEditor(electronApp: ElectronApplication, page: Page):
   }, pngBase64);
 }
 
-test.beforeEach(async () => {
-  // Create unique temp directory for this test
-  testUserDataDir = path.join(
-    os.tmpdir(),
-    `notecove-e2e-image-paste-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-  );
-  await fs.mkdir(testUserDataDir, { recursive: true });
-  console.log('[E2E ImagePaste] Launching Electron with userData at:', testUserDataDir);
-
-  // Launch Electron app
-  electronApp = await electron.launch({
-    args: ['.', `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-  });
-
-  // Get the first window
-  page = await electronApp.firstWindow();
+test.beforeEach(async ({ page }) => {
   await waitForAppReady(page);
 });
 
-test.afterEach(async () => {
-  if (electronApp) {
-    try {
-      await Promise.race([
-        electronApp.close(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-      ]);
-    } catch (err) {
-      console.error('[E2E ImagePaste] Error closing app:', err);
-    }
-  }
-
-  // Clean up test userData directory
-  try {
-    await fs.rm(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E ImagePaste] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('[E2E ImagePaste] Failed to clean up test userData directory:', err);
-  }
-});
-
 test.describe('Image Paste from Clipboard', () => {
-  test('should insert image node when pasting image from clipboard', async () => {
+  test('should insert image node when pasting image from clipboard', async ({
+    page,
+    electronApp,
+  }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -154,7 +109,7 @@ test.describe('Image Paste from Clipboard', () => {
     expect(imageId).toBeTruthy();
   });
 
-  test('should insert image at cursor position', async () => {
+  test('should insert image at cursor position', async ({ page, electronApp }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -185,7 +140,7 @@ test.describe('Image Paste from Clipboard', () => {
     await expect(editor).toContainText('After image');
   });
 
-  test('should handle multiple image pastes', async () => {
+  test('should handle multiple image pastes', async ({ page, electronApp }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -215,7 +170,7 @@ test.describe('Image Paste from Clipboard', () => {
     await expect(imageNodes).toHaveCount(2, { timeout: 5000 });
   });
 
-  test('should NOT insert image when pasting plain text', async () => {
+  test('should NOT insert image when pasting plain text', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -248,7 +203,7 @@ test.describe('Image Paste from Clipboard', () => {
     await expect(editor).toContainText('This is plain text');
   });
 
-  test('should show loading spinner while image is being saved', async () => {
+  test('should show loading spinner while image is being saved', async ({ page, electronApp }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -284,7 +239,7 @@ test.describe('Image Paste - HTML with Remote Images', () => {
 });
 
 test.describe('Image Paste - Edge Cases', () => {
-  test('should handle paste when editor is empty', async () => {
+  test('should handle paste when editor is empty', async ({ page, electronApp }) => {
     // Wait for default note to load
     await page.waitForSelector('.ProseMirror', { timeout: 10000 });
     const editor = page.locator('.ProseMirror');
@@ -303,7 +258,7 @@ test.describe('Image Paste - Edge Cases', () => {
     await expect(imageNode).toBeVisible({ timeout: 5000 });
   });
 
-  test('should handle paste in middle of text', async () => {
+  test('should handle paste in middle of text', async ({ page, electronApp }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);

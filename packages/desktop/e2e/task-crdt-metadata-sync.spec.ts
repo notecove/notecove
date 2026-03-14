@@ -8,112 +8,16 @@
  * - CRDT files on disk contain correct metadata and relationships
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
-import { mkdtemp, rm, readdir, readFile } from 'fs/promises';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
+import { readdir, readFile } from 'fs/promises';
+import { join } from 'path';
 import { tmpdir } from 'os';
 import { getFirstSdId, createProject, createTask, listTasks } from './cross-machine-sync-helpers';
 import { waitForEditorReady, CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers';
 
 test.describe.serial('task CRDT metadata persistence', () => {
   test.setTimeout(300000); // 5 minutes
-
-  let instance1: ElectronApplication;
-  let instance2: ElectronApplication;
-  let window1: Page;
-  let window2: Page;
-  let sharedStorageDir: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
-
-  test.beforeEach(async () => {
-    const testId = Date.now().toString();
-
-    sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-crdt-meta-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-user1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-user2-${testId}-`));
-
-    console.log('[CRDT Meta Test] Test ID:', testId);
-    console.log('[CRDT Meta Test] Shared SD:', sharedStorageDir);
-
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: `crdt-meta-${testId}-01`,
-      },
-      timeout: 120000,
-    });
-
-    instance1.on('console', (msg) => {
-      console.log('[Instance1]:', msg.text());
-    });
-
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: `crdt-meta-${testId}-02`,
-      },
-      timeout: 120000,
-    });
-
-    instance2.on('console', (msg) => {
-      console.log('[Instance2]:', msg.text());
-    });
-
-    window1 = await instance1.firstWindow({ timeout: 120000 });
-    window1.on('console', (msg) => {
-      console.log('[Instance1 Renderer]:', msg.text());
-    });
-
-    window2 = await instance2.firstWindow({ timeout: 120000 });
-    window2.on('console', (msg) => {
-      console.log('[Instance2 Renderer]:', msg.text());
-    });
-
-    await waitForEditorReady(window1);
-    await waitForEditorReady(window2);
-
-    console.log('[CRDT Meta Test] Both instances ready');
-  }, 240000);
-
-  test.afterEach(async () => {
-    console.log('[CRDT Meta Test] Cleaning up...');
-
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[CRDT Meta Test] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
-    try {
-      await rm(sharedStorageDir, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      await rm(userDataDir2, { recursive: true, force: true });
-    } catch (error) {
-      console.error('[CRDT Meta Test] Cleanup failed:', error);
-    }
-  });
 
   // Helper to get task with full metadata
   async function getTask(
@@ -230,263 +134,308 @@ test.describe.serial('task CRDT metadata persistence', () => {
     }, taskId);
   }
 
-  test('task state update in instance 1 syncs to instance 2', async () => {
-    const sdId = await getFirstSdId(window1);
+  test('task state update in instance 1 syncs to instance 2', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-crdt-meta-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'crdt-meta-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'crdt-meta-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
 
-    // Create project with states
-    const project = await createProject(window1, sdId, 'State Test', 'st');
+      const window1 = inst1.window;
+      const window2 = inst2.window;
 
-    // Create task
-    const task = await createTask(window1, project.id, 'State Test Task');
-    console.log('[CRDT Meta Test] Task created:', task.id);
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'State Test', 'st');
+      const task = await createTask(window1, project.id, 'State Test Task');
+      console.log('[CRDT Meta Test] Task created:', task.id);
 
-    // Wait for task to sync to instance 2
-    let taskBefore: Awaited<ReturnType<typeof getTask>> = null;
-    await expect(async () => {
-      taskBefore = await getTask(window2, task.id);
-      expect(taskBefore).toBeTruthy();
-    }).toPass({ timeout: 30000 });
-    const initialStateId = taskBefore?.stateId;
-    console.log('[CRDT Meta Test] Initial state:', initialStateId);
+      let taskBefore: Awaited<ReturnType<typeof getTask>> = null;
+      await expect(async () => {
+        taskBefore = await getTask(window2, task.id);
+        expect(taskBefore).toBeTruthy();
+      }).toPass({ timeout: 30000 });
+      const initialStateId = taskBefore?.stateId;
+      console.log('[CRDT Meta Test] Initial state:', initialStateId);
 
-    // Get states for the project
-    const states = await window1.evaluate(async (projectId) => {
-      return (
-        window as unknown as {
-          electronAPI: {
-            project: {
-              getStates: (projectId: string) => Promise<{ id: string; name: string }[]>;
-            };
-          };
-        }
-      ).electronAPI.project.getStates(projectId);
-    }, project.id);
-
-    console.log('[CRDT Meta Test] Available states:', states);
-
-    // Find a different state
-    const newState = states.find((s) => s.id !== initialStateId);
-    if (!newState) {
-      console.log('[CRDT Meta Test] Only one state available, skipping state change test');
-      return;
-    }
-
-    // Update state in instance 1
-    await updateTask(window1, task.id, { stateId: newState.id });
-    console.log('[CRDT Meta Test] Updated state to:', newState.id);
-
-    // Verify state update syncs to instance 2
-    await expect(async () => {
-      const taskAfter = await getTask(window2, task.id);
-      expect(taskAfter?.stateId).toBe(newState.id);
-    }).toPass({ timeout: 30000 });
-
-    console.log('[CRDT Meta Test] ✅ Task state synced via CRDT');
-  });
-
-  test('task priority update in instance 1 syncs to instance 2', async () => {
-    const sdId = await getFirstSdId(window1);
-
-    // Create project and task
-    const project = await createProject(window1, sdId, 'Priority Test', 'pt');
-
-    const task = await createTask(window1, project.id, 'Priority Test Task');
-    console.log('[CRDT Meta Test] Task created:', task.id);
-
-    // Wait for task to sync to instance 2
-    await expect(async () => {
-      const t = await getTask(window2, task.id);
-      expect(t).toBeTruthy();
-    }).toPass({ timeout: 30000 });
-
-    // Set priority in instance 1
-    await updateTask(window1, task.id, { priority: 5 }); // P5 = lowest
-    console.log('[CRDT Meta Test] Set priority to 5');
-
-    // Verify priority syncs to instance 2
-    await expect(async () => {
-      const taskAfter = await getTask(window2, task.id);
-      expect(taskAfter?.priority).toBe(5);
-    }).toPass({ timeout: 30000 });
-
-    console.log('[CRDT Meta Test] ✅ Task priority synced via CRDT');
-  });
-
-  test('task blocker relationship syncs via CRDT', async () => {
-    const sdId = await getFirstSdId(window1);
-
-    // Create project
-    const project = await createProject(window1, sdId, 'Blocker Test', 'bt');
-
-    // Create two tasks
-    const task1 = await createTask(window1, project.id, 'Task 1');
-    const task2 = await createTask(window1, project.id, 'Task 2 (blocked)');
-    console.log('[CRDT Meta Test] Created tasks:', task1.id, task2.id);
-
-    // Wait for tasks to sync to instance 2
-    await expect(async () => {
-      const t1 = await getTask(window2, task1.id);
-      const t2 = await getTask(window2, task2.id);
-      expect(t1).toBeTruthy();
-      expect(t2).toBeTruthy();
-    }).toPass({ timeout: 30000 });
-
-    // Add blocker in instance 1: task1 blocks task2
-    await addBlocker(window1, task2.id, task1.id);
-    console.log('[CRDT Meta Test] Added blocker: task1 blocks task2');
-
-    // Verify blocker syncs to instance 2
-    let blockers2: string[] = [];
-    await expect(async () => {
-      blockers2 = await getBlockers(window2, task2.id);
-      expect(blockers2).toContain(task1.id);
-    }).toPass({ timeout: 30000 });
-    console.log('[CRDT Meta Test] Blockers in instance 2:', blockers2);
-
-    expect(blockers2).toContain(task1.id);
-
-    console.log('[CRDT Meta Test] ✅ Task blocker relationship synced via CRDT');
-  });
-
-  test('task discoveredFrom relationship syncs via CRDT', async () => {
-    const sdId = await getFirstSdId(window1);
-
-    // Create project
-    const project = await createProject(window1, sdId, 'DiscoveredFrom Test', 'df');
-
-    // Create two tasks
-    const task1 = await createTask(window1, project.id, 'Source Task');
-    const task2 = await createTask(window1, project.id, 'Discovered Task');
-    console.log('[CRDT Meta Test] Created tasks:', task1.id, task2.id);
-
-    // Wait for tasks to sync to instance 2
-    await expect(async () => {
-      const t1 = await getTask(window2, task1.id);
-      const t2 = await getTask(window2, task2.id);
-      expect(t1).toBeTruthy();
-      expect(t2).toBeTruthy();
-    }).toPass({ timeout: 30000 });
-
-    // Add discoveredFrom in instance 1: task2 discovered from task1
-    await addDiscoveredFrom(window1, task2.id, task1.id);
-    console.log('[CRDT Meta Test] Added discoveredFrom: task2 from task1');
-
-    // Verify discoveredFrom syncs to instance 2
-    await expect(async () => {
-      const discoveredFrom2 = await window2.evaluate(async (taskId) => {
-        const sources = await (
+      const states = await window1.evaluate(async (projectId) => {
+        return (
           window as unknown as {
             electronAPI: {
-              task: {
-                getDiscoveredFrom: (taskId: string) => Promise<{ id: string }[]>;
+              project: {
+                getStates: (projectId: string) => Promise<{ id: string; name: string }[]>;
               };
             };
           }
-        ).electronAPI.task.getDiscoveredFrom(taskId);
-        return sources.map((s) => s.id);
-      }, task2.id);
+        ).electronAPI.project.getStates(projectId);
+      }, project.id);
 
-      console.log('[CRDT Meta Test] DiscoveredFrom in instance 2:', discoveredFrom2);
-      expect(discoveredFrom2).toContain(task1.id);
-    }).toPass({ timeout: 30000 });
+      console.log('[CRDT Meta Test] Available states:', states);
 
-    console.log('[CRDT Meta Test] ✅ Task discoveredFrom relationship synced via CRDT');
-  });
-
-  test('multiple metadata updates sync correctly', async () => {
-    const sdId = await getFirstSdId(window1);
-
-    // Create project
-    const project = await createProject(window1, sdId, 'Multi Update Test', 'mu');
-
-    const task = await createTask(window1, project.id, 'Multi Update Task');
-    console.log('[CRDT Meta Test] Task created:', task.id);
-
-    // Wait for task to sync to instance 2
-    await expect(async () => {
-      const t = await getTask(window2, task.id);
-      expect(t).toBeTruthy();
-    }).toPass({ timeout: 30000 });
-
-    // Update multiple fields in instance 1
-    await updateTask(window1, task.id, {
-      priority: 4,
-    });
-    console.log('[CRDT Meta Test] Updated priority');
-
-    // Verify priority syncs to instance 2
-    await expect(async () => {
-      const taskAfter = await getTask(window2, task.id);
-      console.log(`[CRDT Meta Test] priority=${taskAfter?.priority}`);
-      expect(taskAfter?.priority).toBe(4);
-    }).toPass({ timeout: 60000 });
-
-    console.log('[CRDT Meta Test] ✅ Multiple metadata updates synced via CRDT');
-  });
-
-  test('CRDT files contain relationships in Y.Map format', async () => {
-    const sdId = await getFirstSdId(window1);
-
-    // Create project and tasks
-    const project = await createProject(window1, sdId, 'CRDT File Test', 'cf');
-
-    const task1 = await createTask(window1, project.id, 'Task 1');
-    const task2 = await createTask(window1, project.id, 'Task 2');
-    console.log('[CRDT Meta Test] Created tasks:', task1.id, task2.id);
-
-    // Add blocker
-    await addBlocker(window1, task2.id, task1.id);
-    console.log('[CRDT Meta Test] Added blocker');
-
-    // Wait for CRDT files to be written to disk (no UI signal available;
-    // using longer wait than CRDT_SYNC_BARRIER to account for blocker write + flush)
-    await window1.waitForTimeout(CRDT_SYNC_BARRIER + 2000);
-
-    // Find task CRDT directory
-    const tasksPath = join(sharedStorageDir, 'tasks');
-    let taskPath: string | null = null;
-
-    const first2Dirs = await readdir(tasksPath);
-    for (const dir1 of first2Dirs) {
-      const dir1Path = join(tasksPath, dir1);
-      try {
-        const next2Dirs = await readdir(dir1Path);
-        for (const dir2 of next2Dirs) {
-          const dir2Path = join(dir1Path, dir2);
-          try {
-            const taskIds = await readdir(dir2Path);
-            if (taskIds.includes(task2.id)) {
-              taskPath = join(dir2Path, task2.id);
-              break;
-            }
-          } catch {
-            /* ignore */
-          }
-        }
-        if (taskPath) break;
-      } catch {
-        /* ignore */
+      const newState = states.find((s) => s.id !== initialStateId);
+      if (!newState) {
+        console.log('[CRDT Meta Test] Only one state available, skipping state change test');
+        return;
       }
+
+      await updateTask(window1, task.id, { stateId: newState.id });
+      console.log('[CRDT Meta Test] Updated state to:', newState.id);
+
+      await expect(async () => {
+        const taskAfter = await getTask(window2, task.id);
+        expect(taskAfter?.stateId).toBe(newState.id);
+      }).toPass({ timeout: 30000 });
+
+      console.log('[CRDT Meta Test] Task state synced via CRDT');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
     }
+  });
 
-    expect(taskPath).toBeTruthy();
-    console.log('[CRDT Meta Test] Found task directory:', taskPath);
+  test('task priority update in instance 1 syncs to instance 2', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-crdt-meta-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'crdt-meta-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'crdt-meta-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
 
-    // Read CRDT log files
-    const logsPath = join(taskPath!, 'logs');
-    const logFiles = await readdir(logsPath);
-    const crdtLogFiles = logFiles.filter((f) => f.endsWith('.crdtlog'));
+      const window1 = inst1.window;
+      const window2 = inst2.window;
 
-    expect(crdtLogFiles.length).toBeGreaterThan(0);
-    console.log('[CRDT Meta Test] Found CRDT log files:', crdtLogFiles.length);
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'Priority Test', 'pt');
+      const task = await createTask(window1, project.id, 'Priority Test Task');
 
-    // Read one of the log files to verify it's not empty
-    const logFilePath = join(logsPath, crdtLogFiles[0]);
-    const logContent = await readFile(logFilePath);
+      await expect(async () => {
+        const t = await getTask(window2, task.id);
+        expect(t).toBeTruthy();
+      }).toPass({ timeout: 30000 });
 
-    expect(logContent.length).toBeGreaterThan(0);
-    console.log('[CRDT Meta Test] CRDT log file size:', logContent.length, 'bytes');
+      await updateTask(window1, task.id, { priority: 5 });
 
-    console.log('[CRDT Meta Test] ✅ CRDT files exist with relationship data');
+      await expect(async () => {
+        const taskAfter = await getTask(window2, task.id);
+        expect(taskAfter?.priority).toBe(5);
+      }).toPass({ timeout: 30000 });
+
+      console.log('[CRDT Meta Test] Task priority synced via CRDT');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
+
+  test('task blocker relationship syncs via CRDT', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-crdt-meta-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'crdt-meta-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'crdt-meta-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
+
+      const window1 = inst1.window;
+      const window2 = inst2.window;
+
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'Blocker Test', 'bt');
+      const task1 = await createTask(window1, project.id, 'Task 1');
+      const task2 = await createTask(window1, project.id, 'Task 2 (blocked)');
+
+      await expect(async () => {
+        const t1 = await getTask(window2, task1.id);
+        const t2 = await getTask(window2, task2.id);
+        expect(t1).toBeTruthy();
+        expect(t2).toBeTruthy();
+      }).toPass({ timeout: 30000 });
+
+      await addBlocker(window1, task2.id, task1.id);
+
+      let blockers2: string[] = [];
+      await expect(async () => {
+        blockers2 = await getBlockers(window2, task2.id);
+        expect(blockers2).toContain(task1.id);
+      }).toPass({ timeout: 30000 });
+
+      expect(blockers2).toContain(task1.id);
+      console.log('[CRDT Meta Test] Task blocker relationship synced via CRDT');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
+
+  test('task discoveredFrom relationship syncs via CRDT', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-crdt-meta-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'crdt-meta-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'crdt-meta-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
+
+      const window1 = inst1.window;
+      const window2 = inst2.window;
+
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'DiscoveredFrom Test', 'df');
+      const task1 = await createTask(window1, project.id, 'Source Task');
+      const task2 = await createTask(window1, project.id, 'Discovered Task');
+
+      await expect(async () => {
+        const t1 = await getTask(window2, task1.id);
+        const t2 = await getTask(window2, task2.id);
+        expect(t1).toBeTruthy();
+        expect(t2).toBeTruthy();
+      }).toPass({ timeout: 30000 });
+
+      await addDiscoveredFrom(window1, task2.id, task1.id);
+
+      await expect(async () => {
+        const discoveredFrom2 = await window2.evaluate(async (taskId) => {
+          const sources = await (
+            window as unknown as {
+              electronAPI: {
+                task: {
+                  getDiscoveredFrom: (taskId: string) => Promise<{ id: string }[]>;
+                };
+              };
+            }
+          ).electronAPI.task.getDiscoveredFrom(taskId);
+          return sources.map((s) => s.id);
+        }, task2.id);
+
+        expect(discoveredFrom2).toContain(task1.id);
+      }).toPass({ timeout: 30000 });
+
+      console.log('[CRDT Meta Test] Task discoveredFrom relationship synced via CRDT');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
+
+  test('multiple metadata updates sync correctly', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-crdt-meta-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'crdt-meta-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'crdt-meta-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
+
+      const window1 = inst1.window;
+      const window2 = inst2.window;
+
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'Multi Update Test', 'mu');
+      const task = await createTask(window1, project.id, 'Multi Update Task');
+
+      await expect(async () => {
+        const t = await getTask(window2, task.id);
+        expect(t).toBeTruthy();
+      }).toPass({ timeout: 30000 });
+
+      await updateTask(window1, task.id, { priority: 4 });
+
+      await expect(async () => {
+        const taskAfter = await getTask(window2, task.id);
+        expect(taskAfter?.priority).toBe(4);
+      }).toPass({ timeout: 60000 });
+
+      console.log('[CRDT Meta Test] Multiple metadata updates synced via CRDT');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
+
+  test('CRDT files contain relationships in Y.Map format', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-crdt-meta-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'crdt-meta-01',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+
+      const window1 = inst1.window;
+
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'CRDT File Test', 'cf');
+      const task1 = await createTask(window1, project.id, 'Task 1');
+      const task2 = await createTask(window1, project.id, 'Task 2');
+
+      await addBlocker(window1, task2.id, task1.id);
+
+      await window1.waitForTimeout(CRDT_SYNC_BARRIER + 2000);
+
+      // Find task CRDT directory
+      const tasksPath = join(sharedStorageDir, 'tasks');
+      let taskPath: string | null = null;
+
+      const first2Dirs = await readdir(tasksPath);
+      for (const dir1 of first2Dirs) {
+        const dir1Path = join(tasksPath, dir1);
+        try {
+          const next2Dirs = await readdir(dir1Path);
+          for (const dir2 of next2Dirs) {
+            const dir2Path = join(dir1Path, dir2);
+            try {
+              const taskIds = await readdir(dir2Path);
+              if (taskIds.includes(task2.id)) {
+                taskPath = join(dir2Path, task2.id);
+                break;
+              }
+            } catch {
+              /* ignore */
+            }
+          }
+          if (taskPath) break;
+        } catch {
+          /* ignore */
+        }
+      }
+
+      expect(taskPath).toBeTruthy();
+
+      const logsPath = join(taskPath!, 'logs');
+      const logFiles = await readdir(logsPath);
+      const crdtLogFiles = logFiles.filter((f) => f.endsWith('.crdtlog'));
+
+      expect(crdtLogFiles.length).toBeGreaterThan(0);
+
+      const logFilePath = join(logsPath, crdtLogFiles[0]);
+      const logContent = await readFile(logFilePath);
+
+      expect(logContent.length).toBeGreaterThan(0);
+      console.log('[CRDT Meta Test] CRDT files exist with relationship data');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
   });
 });

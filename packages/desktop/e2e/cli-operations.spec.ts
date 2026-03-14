@@ -5,44 +5,18 @@
  * to reflect changes made via CLI.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
+import { test, expect, type ElectronApplication } from './fixtures';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync, writeFileSync, readdirSync, readFileSync } from 'fs';
 import { tmpdir, homedir } from 'os';
 import { execSync } from 'child_process';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
+const cliPath = resolve(__dirname, '..', '..', 'cli', 'dist', 'index.js');
+
 let testCwd: string;
-let cliPath: string;
 
-test.beforeEach(async () => {
-  // Use absolute path to ensure correct resolution
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  cliPath = resolve(__dirname, '..', '..', 'cli', 'dist', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-cli-e2e-'));
+test.beforeEach(async ({ page }) => {
   testCwd = mkdtempSync(join(tmpdir(), 'notecove-cli-cwd-'));
-
-  console.log('[E2E] Launching Electron with main process at:', mainPath);
-  console.log('[E2E] Using fresh userData directory:', testUserDataDir);
-  console.log('[E2E] CLI working directory:', testCwd);
-
-  // Launch Electron app
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  // Get the first window
-  page = await electronApp.firstWindow();
 
   // Wait for app to be ready
   await page.waitForSelector('body', { timeout: 10000 });
@@ -51,22 +25,11 @@ test.beforeEach(async () => {
   await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
   // CLI server needs extra time to bind its socket after the UI loads — no observable signal for socket readiness
   await page.waitForTimeout(3000);
-}, 60000);
+});
 
 test.afterEach(async () => {
-  // Close app
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E] Error closing app:', err);
-  }
-
   // Clean up
   try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
     rmSync(testCwd, { recursive: true, force: true });
   } catch (err) {
     console.error('[E2E] Failed to clean up test directories:', err);
@@ -128,10 +91,9 @@ function findInstanceByPid(pid: number): { profileId: string; instanceId: string
 /**
  * Helper to initialize CLI in the test directory
  */
-async function initCLI() {
+async function initCLI(electronApp: ElectronApplication) {
   // Get the PID of our Electron instance
   const electronPid = electronApp.process().pid;
-  console.log(`[E2E] Electron process PID: ${electronPid}`);
 
   // Find our instance in the registry by PID
   let profileId: string | undefined;
@@ -192,8 +154,11 @@ async function initCLI() {
 }
 
 test.describe('CLI Note Operations', () => {
-  test('should create a note and have it appear immediately in UI', async () => {
-    await initCLI();
+  test('should create a note and have it appear immediately in UI', async ({
+    page,
+    electronApp,
+  }) => {
+    await initCLI(electronApp);
 
     // Wait for notes list to be ready after CLI init
     await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
@@ -248,8 +213,8 @@ test.describe('CLI Note Operations', () => {
     await expect(noteListItem.locator('[data-testid="note-title"]')).not.toContainText('Untitled');
   });
 
-  test('should update note content via CLI and reflect in UI', async () => {
-    await initCLI();
+  test('should update note content via CLI and reflect in UI', async ({ page, electronApp }) => {
+    await initCLI(electronApp);
 
     // Wait for notes list to be ready after CLI init
     await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
@@ -285,8 +250,8 @@ test.describe('CLI Note Operations', () => {
     await expect(noteListItem.locator('[data-testid="note-title"]')).toContainText('Updated Title');
   });
 
-  test('should delete note via CLI and remove from UI', async () => {
-    await initCLI();
+  test('should delete note via CLI and remove from UI', async ({ page, electronApp }) => {
+    await initCLI(electronApp);
 
     // Wait for notes list to be ready after CLI init
     await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
@@ -311,8 +276,8 @@ test.describe('CLI Note Operations', () => {
     await expect(page.locator(`[data-note-id="${noteId}"]`)).toBeVisible();
   });
 
-  test('should handle markdown format correctly', async () => {
-    await initCLI();
+  test('should handle markdown format correctly', async ({ page, electronApp }) => {
+    await initCLI(electronApp);
 
     // Wait for notes list to be ready after CLI init
     await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
@@ -350,8 +315,8 @@ const x = 42;
     expect(content).toContain('const x = 42');
   });
 
-  test('should handle text format correctly', async () => {
-    await initCLI();
+  test('should handle text format correctly', async ({ page, electronApp }) => {
+    await initCLI(electronApp);
 
     // Wait for notes list to be ready after CLI init
     await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
@@ -369,8 +334,8 @@ const x = 42;
     expect(content).toContain('With multiple lines');
   });
 
-  test('should create note from file', async () => {
-    await initCLI();
+  test('should create note from file', async ({ page, electronApp }) => {
+    await initCLI(electronApp);
 
     // Wait for notes list to be ready after CLI init
     await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
@@ -393,16 +358,16 @@ const x = 42;
 });
 
 test.describe('CLI Folder Operations', () => {
-  test('should list folders', async () => {
-    await initCLI();
+  test('should list folders', async ({ electronApp }) => {
+    await initCLI(electronApp);
 
     const output = runCLI('folder list');
     // Should show storage directory name
     expect(output).toBeTruthy();
   });
 
-  test('should create note in specific folder', async () => {
-    await initCLI();
+  test('should create note in specific folder', async ({ electronApp }) => {
+    await initCLI(electronApp);
 
     // TODO: This requires creating a folder first through the UI or another mechanism
     // For now, just verify the --folder option is accepted
@@ -411,8 +376,8 @@ test.describe('CLI Folder Operations', () => {
 });
 
 test.describe('CLI Search Operations', () => {
-  test('should search notes', async () => {
-    await initCLI();
+  test('should search notes', async ({ electronApp }) => {
+    await initCLI(electronApp);
 
     // Create some notes
     runCLI('note create --content "# Searchable Note\n\nWith unique content XYZ123"');

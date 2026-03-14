@@ -11,66 +11,14 @@
  * @see plans/yjs-client-doc-id-architecture/GAP-ANALYSIS.md
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync, readdirSync, statSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect } from './fixtures';
+import { readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { DEBOUNCE_SAVE_PERIOD, waitForEditorReady } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-spurious-'));
-  console.log('[E2E] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  electronApp.on('console', (msg) => {
-    console.log('[Electron Console]:', msg.text());
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Capture renderer console logs - important for debugging
-  page.on('console', (msg) => {
-    const text = msg.text();
-    // Log all useNoteSync messages to help debug
-    if (text.includes('useNoteSync') || text.includes('CRDT')) {
-      console.log('[Renderer]:', text);
-    }
-  });
-}, 60000);
-
-test.afterEach(async () => {
-  if (electronApp) {
-    await electronApp.close();
-  }
-
-  // Clean up the temporary user data directory
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E] Failed to clean up test userData directory:', err);
-  }
-});
-
 // Run tests serially since they share Electron process resources
 test.describe.serial('Spurious Update Prevention', () => {
-  test('opening a note should NOT update the modified timestamp', async () => {
+  test('opening a note should NOT update the modified timestamp', async ({ page }) => {
     // Wait for app to fully load
     await page.waitForSelector('text=Folders', { timeout: 15000 });
 
@@ -95,7 +43,6 @@ test.describe.serial('Spurious Update Prevention', () => {
     });
 
     expect(noteInfo1).not.toBeNull();
-    console.log('[E2E] Initial note state:', noteInfo1);
 
     // Now close the note by creating a new one and switching to it
     // This unloads the original note
@@ -128,14 +75,12 @@ test.describe.serial('Spurious Update Prevention', () => {
       return { id: originalId, modified: note?.modified };
     }, noteInfo1!.id);
 
-    console.log('[E2E] After re-opening note:', noteInfo2);
-
     // The modified timestamp should NOT have changed
     // This is the key assertion - if it fails, spurious updates are happening
     expect(noteInfo2?.modified).toBe(noteInfo1?.modified);
   });
 
-  test('typing in a note SHOULD update the modified timestamp', async () => {
+  test('typing in a note SHOULD update the modified timestamp', async ({ page }) => {
     // Wait for app to fully load
     await page.waitForSelector('text=Folders', { timeout: 15000 });
 
@@ -157,7 +102,6 @@ test.describe.serial('Spurious Update Prevention', () => {
     });
 
     expect(noteInfo1).not.toBeNull();
-    console.log('[E2E] Before typing:', noteInfo1);
 
     // Type something in the editor
     await editor.click();
@@ -172,13 +116,11 @@ test.describe.serial('Spurious Update Prevention', () => {
       return { id: originalId, modified: note?.modified };
     }, noteInfo1!.id);
 
-    console.log('[E2E] After typing:', noteInfo2);
-
     // The modified timestamp SHOULD have changed (user made a real edit)
     expect(noteInfo2?.modified).toBeGreaterThan(noteInfo1!.modified!);
   });
 
-  test('opening a note should NOT write to CRDT log', async () => {
+  test('opening a note should NOT write to CRDT log', async ({ page }) => {
     // Wait for app to fully load
     await page.waitForSelector('text=Folders', { timeout: 15000 });
 
@@ -238,7 +180,6 @@ test.describe.serial('Spurious Update Prevention', () => {
 
     // Get initial log state
     const logsBefore = getLogFilesInfo(notesDir, noteInfo!.noteId);
-    console.log('[E2E] CRDT logs before re-open:', logsBefore);
 
     // Close the note by creating a new one
     await page.click('button[title="Create note"]');
@@ -259,12 +200,10 @@ test.describe.serial('Spurious Update Prevention', () => {
 
     // Get log state after re-opening
     const logsAfter = getLogFilesInfo(notesDir, noteInfo!.noteId);
-    console.log('[E2E] CRDT logs after re-open:', logsAfter);
 
     // The log file size should NOT have increased
     // (allowing for small variations due to timing, but not significant increases)
     const sizeDiff = logsAfter.totalSize - logsBefore.totalSize;
-    console.log('[E2E] Log size difference:', sizeDiff, 'bytes');
 
     // If spurious updates are happening, we'd see ~769+ bytes added
     // Allow a small margin for any legitimate metadata updates

@@ -4,12 +4,8 @@
  * Tests the search UI and FTS5 full-text search capabilities.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { test, expect, electron } from './fixtures';
+import { MAIN_PATH } from './fixtures';
 import {
   waitForAppReady,
   waitForEditorReady,
@@ -17,52 +13,14 @@ import {
   DEBOUNCE_SAVE_PERIOD,
 } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-search-'));
-  console.log('[E2E Search] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Capture renderer console logs
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 10000 });
   await waitForAppReady(page);
-}, 60000);
-
-test.afterEach(async () => {
-  await electronApp.close();
-
-  // Clean up the temporary user data directory
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E Search] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('[E2E Search] Failed to clean up test userData directory:', err);
-  }
 });
 
 test.describe('Note Search UI', () => {
-  test('should display search box in notes list panel', async () => {
+  test('should display search box in notes list panel', async ({ page }) => {
     // Look for search input in the notes list panel (middle panel)
     const middlePanel = page.locator('#middle-panel');
     const searchInput = middlePanel.locator('input[type="text"]').first();
@@ -71,7 +29,7 @@ test.describe('Note Search UI', () => {
     await expect(searchInput).toHaveAttribute('placeholder', /search/i);
   });
 
-  test('should allow typing in search box', async () => {
+  test('should allow typing in search box', async ({ page }) => {
     const middlePanel = page.locator('#middle-panel');
     const searchInput = middlePanel.locator('input[type="text"]').first();
 
@@ -81,7 +39,7 @@ test.describe('Note Search UI', () => {
     await expect(searchInput).toHaveValue('test query');
   });
 
-  test('should have clear button when search has text', async () => {
+  test('should have clear button when search has text', async ({ page }) => {
     const middlePanel = page.locator('#middle-panel');
     const searchInput = middlePanel.locator('input[type="text"]').first();
 
@@ -101,7 +59,7 @@ test.describe('Note Search UI', () => {
 });
 
 test.describe('Note Search Functionality', () => {
-  test('should search note content and display results', async () => {
+  test('should search note content and display results', async ({ page }) => {
     // Create a note with searchable content
     const createButton = page.getByTitle('Create note');
     await createButton.click();
@@ -130,7 +88,7 @@ test.describe('Note Search Functionality', () => {
     });
   });
 
-  test('should filter notes list based on search query', async () => {
+  test('should filter notes list based on search query', async ({ page }) => {
     // Create two notes with different content
     const createButton = page.getByTitle('Create note');
 
@@ -181,7 +139,7 @@ test.describe('Note Search Functionality', () => {
     await expect(notesList.locator('text=Second Note About Dogs').first()).toBeVisible();
   });
 
-  test('should show empty state when no search results', async () => {
+  test('should show empty state when no search results', async ({ page }) => {
     // Search for something that doesn't exist
     const middlePanel = page.locator('#middle-panel');
     const searchInput = middlePanel.locator('input[type="text"]').first();
@@ -195,7 +153,11 @@ test.describe('Note Search Functionality', () => {
     });
   });
 
-  test('should persist search query across app restarts', async () => {
+  test('should persist search query across app restarts', async ({
+    page,
+    electronApp,
+    testUserDataDir,
+  }) => {
     // Enter a search query
     const middlePanel = page.locator('#middle-panel');
     const searchInput = middlePanel.locator('input[type="text"]').first();
@@ -209,9 +171,8 @@ test.describe('Note Search Functionality', () => {
     await electronApp.close();
 
     // Relaunch with same userData
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-    electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
+    const relaunchedApp = await electron.launch({
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
       env: {
         ...process.env,
         NODE_ENV: 'test',
@@ -219,14 +180,18 @@ test.describe('Note Search Functionality', () => {
       timeout: 60000,
     });
 
-    page = await electronApp.firstWindow();
-    await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await waitForAppReady(page);
+    try {
+      const relaunchedPage = await relaunchedApp.firstWindow();
+      await relaunchedPage.waitForSelector('text=Folders', { timeout: 10000 });
+      await waitForAppReady(relaunchedPage);
 
-    // Check that search query persisted
-    const newMiddlePanel = page.locator('#middle-panel');
-    const newSearchInput = newMiddlePanel.locator('input[type="text"]').first();
+      // Check that search query persisted
+      const newMiddlePanel = relaunchedPage.locator('#middle-panel');
+      const newSearchInput = newMiddlePanel.locator('input[type="text"]').first();
 
-    await expect(newSearchInput).toHaveValue('persistent search');
+      await expect(newSearchInput).toHaveValue('persistent search');
+    } finally {
+      await relaunchedApp.close().catch(() => {});
+    }
   });
 });

@@ -5,11 +5,15 @@
  * 1. Title updates when editing notes
  * 2. Content persists when switching between notes
  * 3. Multi-window: switching away from note in one window doesn't clear it in other windows
+ *
+ * NOTE: These tests are state-dependent (each test relies on state from previous tests),
+ * so they use manual beforeAll/afterAll shared-instance setup instead of per-test fixtures.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
+import { expect, electron, MAIN_PATH, clearMacOSSavedState } from './fixtures';
+import { test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve, join } from 'path';
+import { join } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import {
@@ -24,18 +28,19 @@ let testUserDataDir: string;
 
 test.describe('Note Switching', () => {
   test.beforeAll(async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+    clearMacOSSavedState();
 
     // Create a unique temporary directory for this test's userData
     testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-'));
-    console.log('[Note Switching E2E] Launching Electron with main process at:', mainPath);
+    console.log('[Note Switching E2E] Launching Electron with main process at:', MAIN_PATH);
     console.log('[Note Switching E2E] Using fresh userData directory:', testUserDataDir);
 
     electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
       env: {
         ...process.env,
         NODE_ENV: 'test',
+        E2E_HEADLESS: '1',
       },
       timeout: 60000,
     });
@@ -66,6 +71,8 @@ test.describe('Note Switching', () => {
     } catch (err) {
       console.error('[Note Switching E2E] Failed to clean up test userData directory:', err);
     }
+
+    clearMacOSSavedState();
   });
 
   test('should update note title when editing', async () => {
@@ -238,18 +245,19 @@ test.describe('Note Switching - Multi-Window', () => {
   let testUserDataDir2: string;
 
   test.beforeAll(async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+    clearMacOSSavedState();
 
     // Create a unique temporary directory for this test's userData
     testUserDataDir2 = mkdtempSync(join(tmpdir(), 'notecove-e2e-'));
-    console.log('[Multi-Window E2E] Launching Electron with main process at:', mainPath);
+    console.log('[Multi-Window E2E] Launching Electron with main process at:', MAIN_PATH);
     console.log('[Multi-Window E2E] Using fresh userData directory:', testUserDataDir2);
 
     electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir2}`],
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir2}`],
       env: {
         ...process.env,
         NODE_ENV: 'test',
+        E2E_HEADLESS: '1',
       },
       timeout: 60000,
     });
@@ -275,6 +283,8 @@ test.describe('Note Switching - Multi-Window', () => {
     } catch (err) {
       console.error('[Multi-Window E2E] Failed to clean up test userData directory:', err);
     }
+
+    clearMacOSSavedState();
   });
 
   test('should not clear content in window 2 when switching away in window 1', async () => {

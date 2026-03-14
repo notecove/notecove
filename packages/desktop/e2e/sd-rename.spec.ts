@@ -4,55 +4,28 @@
  * Tests the SD rename functionality via right-click context menu.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { waitForAppReady, waitForContextMenu, waitForDialog } from './utils/e2e-wait-helpers';
 
 test.describe('Storage Directory Rename', () => {
-  let electronApp: ElectronApplication;
+  let app: ElectronApplication;
   let window: Page;
-  let testDbPath: string;
-  let testStorageDir: string;
 
-  test.beforeEach(async () => {
-    // Create temp directories
-    testDbPath = path.join(os.tmpdir(), `notecove-test-${Date.now()}.db`);
-    testStorageDir = path.join(os.tmpdir(), `notecove-test-storage-${Date.now()}`);
-    await fs.mkdir(testStorageDir, { recursive: true });
-
-    // Launch Electron app with test database
-    electronApp = await electron.launch({
-      args: ['.'],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
-      },
+  test.beforeEach(async ({ launchInstance, storageDir }) => {
+    const instance = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'sd-rename-test' },
     });
+    app = instance.app;
+    window = instance.window;
 
-    // Wait for the first window
-    window = await electronApp.firstWindow();
     await window.waitForLoadState('domcontentloaded');
 
     // Wait for app to be ready
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-  });
-
-  test.afterEach(async () => {
-    // Close app
-    await electronApp.close();
-
-    // Clean up test files
-    try {
-      await fs.unlink(testDbPath);
-      await fs.rm(testStorageDir, { recursive: true, force: true });
-    } catch (err) {
-      // Ignore cleanup errors
-    }
   });
 
   test('should show context menu when right-clicking an SD item', async () => {
@@ -308,47 +281,21 @@ test.describe('Storage Directory Rename', () => {
 });
 
 test.describe('Storage Directory Rename - Folder Panel', () => {
-  let electronApp: ElectronApplication;
+  let app: ElectronApplication;
   let window: Page;
-  let testDbPath: string;
-  let testStorageDir: string;
 
-  test.beforeEach(async () => {
-    // Create temp directories
-    testDbPath = path.join(os.tmpdir(), `notecove-test-${Date.now()}.db`);
-    testStorageDir = path.join(os.tmpdir(), `notecove-test-storage-${Date.now()}`);
-    await fs.mkdir(testStorageDir, { recursive: true });
-
-    // Launch Electron app with test database
-    electronApp = await electron.launch({
-      args: ['.'],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
-      },
+  test.beforeEach(async ({ launchInstance, storageDir }) => {
+    const instance = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'sd-rename-folder-panel-test' },
     });
+    app = instance.app;
+    window = instance.window;
 
-    // Wait for the first window
-    window = await electronApp.firstWindow();
     await window.waitForLoadState('domcontentloaded');
 
     // Wait for app to be ready
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-  });
-
-  test.afterEach(async () => {
-    // Close app
-    await electronApp.close();
-
-    // Clean up test files
-    try {
-      await fs.unlink(testDbPath);
-      await fs.rm(testStorageDir, { recursive: true, force: true });
-    } catch (err) {
-      // Ignore cleanup errors
-    }
   });
 
   test('should show context menu with Rename option when right-clicking SD in folder panel', async () => {

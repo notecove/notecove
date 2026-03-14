@@ -8,10 +8,8 @@
  * 3. Folder move sync to running Instance 2
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -20,7 +18,7 @@ import {
   inspectSDContents,
   waitForSDSync,
 } from './utils/sync-simulator';
-import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import {
   waitForEditorReady,
   waitForContextMenu,
@@ -36,23 +34,19 @@ test.describe('cross-machine sync - new note creation', () => {
   let window2: Page;
   let sd1: string;
   let sd2: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
   let simulator: FileSyncSimulator;
 
   test.beforeEach(async () => {
     const testId = Date.now().toString();
 
     // Create separate SD directories
-    sd1 = await mkdtemp(join(tmpdir(), `notecove-newnote-sd1-${testId}-`));
-    sd2 = await mkdtemp(join(tmpdir(), `notecove-newnote-sd2-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-newnote-userdata1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-newnote-userdata2-${testId}-`));
+    sd1 = mkdtempSync(join(tmpdir(), `notecove-newnote-sd1-${testId}-`));
+    sd2 = mkdtempSync(join(tmpdir(), `notecove-newnote-sd2-${testId}-`));
 
     console.log('[NewNoteSync] Test ID:', testId);
     console.log('[NewNoteSync] SD1:', sd1);
     console.log('[NewNoteSync] SD2:', sd2);
-  }, 120000);
+  });
 
   test.afterEach(async () => {
     console.log('[NewNoteSync] Cleaning up...');
@@ -61,40 +55,19 @@ test.describe('cross-machine sync - new note creation', () => {
       await simulator.stop();
     }
 
-    // Close instances with timeout to prevent hanging
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[NewNoteSync] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
-    // Clean up temporary directories
+    // SD cleanup (instances are auto-cleaned by launchInstance)
     try {
-      await rm(sd1, { recursive: true, force: true });
-      await rm(sd2, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      await rm(userDataDir2, { recursive: true, force: true });
+      rmSync(sd1, { recursive: true, force: true });
+      rmSync(sd2, { recursive: true, force: true });
       console.log('[NewNoteSync] Cleanup complete');
     } catch (error) {
       console.error('[NewNoteSync] Cleanup failed:', error);
     }
   });
 
-  test('should sync newly created note when Instance 2 launches after sync', async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
+  test('should sync newly created note when Instance 2 launches after sync', async ({
+    launchInstance,
+  }) => {
     // Use a shared SD ID for both instances so they recognize each other's files
     const sharedSdId = 'test-sd-newnote-shared';
 
@@ -114,23 +87,17 @@ test.describe('cross-machine sync - new note creation', () => {
 
     // === Launch Instance 1 ===
     console.log('[NewNoteSync] Launching Instance 1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        TEST_SD_ID: sharedSdId,
-        INSTANCE_ID: 'newnote-instance-00001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'newnote-instance-00001',
+      storageDir: sd1,
+      env: { TEST_SD_ID: sharedSdId },
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
-
-    window1 = await getFirstWindow(instance1);
     window1.on('console', (msg) => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
@@ -205,23 +172,17 @@ test.describe('cross-machine sync - new note creation', () => {
 
     // === Launch Instance 2 ===
     console.log('[NewNoteSync] Launching Instance 2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        TEST_SD_ID: sharedSdId,
-        INSTANCE_ID: 'newnote-instance-00002',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'newnote-instance-00002',
+      storageDir: sd2,
+      env: { TEST_SD_ID: sharedSdId },
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
-
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
@@ -242,7 +203,7 @@ test.describe('cross-machine sync - new note creation', () => {
     await expect(noteWithTitle).toHaveCount(1, { timeout: 30000 });
     console.log(`[NewNoteSync] Instance 2 has note with title "${testTitle}": true`);
 
-    console.log('[NewNoteSync] ✅ New note creation sync test passed!');
+    console.log('[NewNoteSync] New note creation sync test passed!');
   });
 
   /**
@@ -251,9 +212,9 @@ test.describe('cross-machine sync - new note creation', () => {
    *
    * This is the key test for the reported bug: "new notes don't appear in other instances"
    */
-  test('should sync newly created note to RUNNING Instance 2 via activity watcher', async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
+  test('should sync newly created note to RUNNING Instance 2 via activity watcher', async ({
+    launchInstance,
+  }) => {
     // Use a shared SD ID for both instances so they recognize each other's files
     const sharedSdId = 'test-sd-livenew-shared';
 
@@ -272,23 +233,18 @@ test.describe('cross-machine sync - new note creation', () => {
 
     // === Launch BOTH instances first ===
     console.log('[LiveNewNote] Launching Instance 1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        TEST_SD_ID: sharedSdId,
-        INSTANCE_ID: 'livenew-instance-00001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'livenew-instance-00001',
+      storageDir: sd1,
+      env: { TEST_SD_ID: sharedSdId },
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
 
-    window1 = await getFirstWindow(instance1);
     await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[LiveNewNote] Instance 1 ready');
 
@@ -298,23 +254,17 @@ test.describe('cross-machine sync - new note creation', () => {
 
     // Now launch Instance 2 (it will see the welcome note)
     console.log('[LiveNewNote] Launching Instance 2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        TEST_SD_ID: sharedSdId,
-        INSTANCE_ID: 'livenew-instance-00002',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'livenew-instance-00002',
+      storageDir: sd2,
+      env: { TEST_SD_ID: sharedSdId },
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
-
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
@@ -373,7 +323,7 @@ test.describe('cross-machine sync - new note creation', () => {
     await expect(noteWithTitle).toHaveCount(1, { timeout: 5000 });
     console.log('[LiveNewNote] Instance 2 has note with title: true');
 
-    console.log('[LiveNewNote] ✅ Live new note sync test passed!');
+    console.log('[LiveNewNote] Live new note sync test passed!');
   });
 
   /**
@@ -382,9 +332,9 @@ test.describe('cross-machine sync - new note creation', () => {
    *
    * This tests folder metadata sync via activity watcher.
    */
-  test('should sync note folder move to RUNNING Instance 2 via activity watcher', async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
+  test('should sync note folder move to RUNNING Instance 2 via activity watcher', async ({
+    launchInstance,
+  }) => {
     // Use a shared SD ID for both instances so they recognize each other's files
     const sharedSdId = 'test-sd-livemove-shared';
 
@@ -403,23 +353,18 @@ test.describe('cross-machine sync - new note creation', () => {
 
     // === Launch both instances ===
     console.log('[LiveFolderMove] Launching Instance 1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        TEST_SD_ID: sharedSdId,
-        INSTANCE_ID: 'livemove-instance-0001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'livemove-instance-0001',
+      storageDir: sd1,
+      env: { TEST_SD_ID: sharedSdId },
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
 
-    window1 = await getFirstWindow(instance1);
     await waitForEditorReady(window1, { timeout: 20000 });
     console.log('[LiveFolderMove] Instance 1 ready');
 
@@ -429,23 +374,17 @@ test.describe('cross-machine sync - new note creation', () => {
 
     // Launch Instance 2
     console.log('[LiveFolderMove] Launching Instance 2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        TEST_SD_ID: sharedSdId,
-        INSTANCE_ID: 'livemove-instance-0002',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'livemove-instance-0002',
+      storageDir: sd2,
+      env: { TEST_SD_ID: sharedSdId },
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
-
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
@@ -537,6 +476,6 @@ test.describe('cross-machine sync - new note creation', () => {
     await expect(welcomeNoteInFolder).toBeVisible({ timeout: 10000 });
     console.log('[LiveFolderMove] Welcome note visible in folder: true');
 
-    console.log('[LiveFolderMove] ✅ Live folder move sync test passed!');
+    console.log('[LiveFolderMove] Live folder move sync test passed!');
   });
 });

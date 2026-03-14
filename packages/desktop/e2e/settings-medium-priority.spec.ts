@@ -8,62 +8,21 @@
  * - Cloud storage quick-add buttons
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 
 test.describe('Settings - Medium Priority Features', () => {
-  let electronApp: ElectronApplication;
-  let window: Page;
-  let testDbPath: string;
-  let testStorageDir: string;
+  test('should open Settings via keyboard shortcut Cmd+,', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { window } = await launchInstance({ storageDir });
 
-  test.beforeEach(async () => {
-    // Create temp directories with unique names (timestamp + random + process ID)
-    const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(7)}-${process.pid}`;
-    testDbPath = path.join(os.tmpdir(), `notecove-test-${uniqueId}.db`);
-    testStorageDir = path.join(os.tmpdir(), `notecove-test-storage-${uniqueId}`);
-    await fs.mkdir(testStorageDir, { recursive: true });
-
-    // Launch Electron app with test database
-    electronApp = await electron.launch({
-      args: ['.'],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
-      },
-    });
-
-    // Wait for the first window
-    window = await electronApp.firstWindow();
     await window.waitForLoadState('domcontentloaded');
-
-    // Wait for app to be ready
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-  });
 
-  test.afterEach(async () => {
-    // Close app and wait for it to fully shut down
-    await electronApp.close();
-
-    // Wait a bit to ensure all file handles are released
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    // Clean up test files
-    try {
-      await fs.unlink(testDbPath);
-      await fs.rm(testStorageDir, { recursive: true, force: true });
-    } catch (err) {
-      // Ignore cleanup errors (file might not exist or be in use)
-      console.log('Cleanup warning:', err);
-    }
-  });
-
-  test('should open Settings via keyboard shortcut Cmd+,', async () => {
     // Press Cmd+, (on macOS) or Ctrl+, (on other platforms)
     const isMac = process.platform === 'darwin';
     const modifier = isMac ? 'Meta' : 'Control';
@@ -75,7 +34,15 @@ test.describe('Settings - Medium Priority Features', () => {
     await expect(settingsDialog).toBeVisible({ timeout: 5000 });
   });
 
-  test('should select theme preset and persist across restarts', async () => {
+  test('should select theme preset and persist across restarts', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({ storageDir });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
     // Open Settings via keyboard shortcut
     const isMac = process.platform === 'darwin';
     const modifier = isMac ? 'Meta' : 'Control';
@@ -106,39 +73,31 @@ test.describe('Settings - Medium Priority Features', () => {
     expect(savedValue).toBe('vs-code-dark');
 
     // Close and reopen the app
-    await electronApp.close();
+    await app.close();
 
     // Wait for app to fully shut down
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
-    electronApp = await electron.launch({
-      args: ['.'],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
-      },
-    });
+    // Relaunch with same storage dir
+    const instance2 = await launchInstance({ storageDir });
 
-    window = await electronApp.firstWindow();
-    await window.waitForLoadState('domcontentloaded');
-    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    await instance2.window.waitForLoadState('domcontentloaded');
+    await instance2.window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
     // Verify value persisted in database after restart
-    const loadedValue = await window.evaluate(async () => {
+    const loadedValue = await instance2.window.evaluate(async () => {
       return await window.electronAPI.appState.get('themePreset');
     });
     expect(loadedValue).toBe('vs-code-dark');
 
     // Open settings to verify UI reflects persisted theme
-    await window.keyboard.press(`${modifier}+Comma`);
+    await instance2.window.keyboard.press(`${modifier}+Comma`);
 
     // Navigate to Appearance tab
-    await window.locator('button[role="tab"]', { hasText: 'Appearance' }).click();
+    await instance2.window.locator('button[role="tab"]', { hasText: 'Appearance' }).click();
 
     // Verify VS Code Dark preset is still selected after restart
-    const darkButtonAfterRestart = window.locator('button[role="button"]', {
+    const darkButtonAfterRestart = instance2.window.locator('button[role="button"]', {
       hasText: 'VS Code Dark',
     });
     await expect(darkButtonAfterRestart).toHaveAttribute('aria-pressed', 'true', {
@@ -146,7 +105,15 @@ test.describe('Settings - Medium Priority Features', () => {
     });
   });
 
-  test('should change body font family and apply to editor', async () => {
+  test('should change body font family and apply to editor', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { window } = await launchInstance({ storageDir });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
     // Open Settings via keyboard shortcut
     const isMac = process.platform === 'darwin';
     const modifier = isMac ? 'Meta' : 'Control';
@@ -205,7 +172,15 @@ test.describe('Settings - Medium Priority Features', () => {
     // (This would require a note with a code block, skip for now)
   });
 
-  test('should show cloud storage quick-add buttons if directories exist', async () => {
+  test('should show cloud storage quick-add buttons if directories exist', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { window } = await launchInstance({ storageDir });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
     // Create test cloud storage directories
     const testCloudDirs: Record<string, string> = {};
 
@@ -251,7 +226,15 @@ test.describe('Settings - Medium Priority Features', () => {
     }
   });
 
-  test('should populate SD path when clicking cloud storage button', async () => {
+  test('should populate SD path when clicking cloud storage button', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { window } = await launchInstance({ storageDir });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
     // Create a test cloud storage directory that will be detected
     const testDropboxPath = path.join(os.homedir(), 'Dropbox');
     let createdTestDir = false;

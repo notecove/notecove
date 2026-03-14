@@ -31,113 +31,97 @@ Testing with two Electron instances sharing the same storage directory. Essentia
 | `e2e/multi-sd-cross-instance.spec.ts`  | Multi-SD cross-instance scenarios   |
 | `e2e/task-cross-instance-sync.spec.ts` | Task sync between instances         |
 
-## Pattern: Two Instance Setup
+## Pattern: Two Instance Setup (using shared fixtures)
+
+Use the `launchInstance` fixture from `./fixtures` — it handles Electron launch, user-data-dir creation, close-with-timeout, and cleanup automatically.
+
+### Shared Storage (same-machine sync)
 
 ```typescript
-import { test, expect, _electron as electron } from '@playwright/test';
-import { mkdtemp, rm } from 'fs/promises';
-import { tmpdir } from 'os';
-import { join, resolve } from 'path';
+import { test, expect } from './fixtures';
 
-test.describe.serial('cross-instance sync', () => {
-  let instance1: ElectronApplication;
-  let instance2: ElectronApplication;
-  let window1: Page;
-  let window2: Page;
-  let sharedStorageDir: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
+test('note created in instance 1 appears in instance 2', async ({ launchInstance, storageDir }) => {
+  // Both instances share the same storage directory
+  const inst1 = await launchInstance({ name: 'inst1', storageDir });
+  const inst2 = await launchInstance({ name: 'inst2', storageDir });
 
-  test.beforeEach(async () => {
-    const testId = Date.now().toString();
+  // Create note in instance 1
+  const note = await createNote(inst1.window, sdId, folderId, 'Test Note');
 
-    // Shared storage, separate user data
-    sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-shared-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-user1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-user2-${testId}-`));
-
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-    // Launch first instance
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'instance-01',
-      },
-      timeout: 120000,
-    });
-
-    // Launch second instance
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'instance-02',
-      },
-      timeout: 120000,
-    });
-
-    window1 = await instance1.firstWindow({ timeout: 120000 });
-    window2 = await instance2.firstWindow({ timeout: 120000 });
-
-    // Wait for both to be ready
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
-  });
-
-  test.afterEach(async () => {
-    // Close with timeout to prevent hanging
-    const closeWithTimeout = async (instance, name) => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
-    // Clean up temp directories
-    await rm(sharedStorageDir, { recursive: true, force: true });
-    await rm(userDataDir1, { recursive: true, force: true });
-    await rm(userDataDir2, { recursive: true, force: true });
-  });
-
-  test('note created in instance 1 appears in instance 2', async () => {
-    // Create note in instance 1
-    const note = await createNote(window1, sdId, folderId, 'Test Note');
-
-    // Wait for sync (activity log polling)
-    await window1.waitForTimeout(5000);
-    await window2.waitForTimeout(5000);
-
-    // Verify in instance 2
-    const notes = await listNotes(window2, sdId);
-    expect(notes.some((n) => n.id === note.id)).toBe(true);
-  });
+  // Verify in instance 2 using retrying assertion (handles sync wait)
+  await expect(() => {
+    return listNotes(inst2.window, sdId).then((notes) =>
+      expect(notes.some((n) => n.id === note.id)).toBe(true)
+    );
+  }).toPass({ timeout: 15000 });
 });
 ```
+
+### Separate Storage with FileSyncSimulator (cross-machine sync)
+
+```typescript
+import { test, expect } from './fixtures';
+import { mkdtempSync } from 'fs';
+import { join } from 'path';
+import { tmpdir } from 'os';
+import { FileSyncSimulator } from './utils/sync-simulator';
+
+test('syncs across machines', async ({ launchInstance }) => {
+  const sd1 = mkdtempSync(join(tmpdir(), 'sd1-'));
+  const sd2 = mkdtempSync(join(tmpdir(), 'sd2-'));
+
+  const inst1 = await launchInstance({ name: 'inst1', storageDir: sd1 });
+  const inst2 = await launchInstance({ name: 'inst2', storageDir: sd2 });
+
+  const simulator = new FileSyncSimulator(sd1, sd2);
+  await simulator.start();
+
+  try {
+    // ... test logic
+  } finally {
+    await simulator.stop();
+    rmSync(sd1, { recursive: true, force: true });
+    rmSync(sd2, { recursive: true, force: true });
+  }
+});
+```
+
+### What `launchInstance` handles for you
+
+- Creates a temp `userDataDir` (cleaned up automatically)
+- Sets `NODE_ENV: 'test'`, `E2E_HEADLESS: '1'`
+- Sets `INSTANCE_ID` from `options.name`
+- Sets `TEST_STORAGE_DIR` from `options.storageDir`
+- Launches Electron with `MAIN_PATH` and `--user-data-dir=...`
+- Returns `{ app: ElectronApplication, window: Page, userDataDir: string }`
+- Closes app with timeout on test teardown
+- Clears macOS saved state
+
+### What you still handle
+
+- SD directory creation/cleanup for multi-SD tests
+- FileSyncSimulator lifecycle
+- Test data setup (creating notes, folders, etc.)
+- App-ready waits (`waitForEditorReady`, etc.)
 
 ## Key Considerations
 
 ### Sync Timing
 
-Both instances poll for changes via activity logs. Default polling interval is ~1-2 seconds. Add appropriate waits:
+Both instances poll for changes via activity logs. Default polling interval is ~1-2 seconds. **Use retrying assertions instead of fixed waits:**
 
 ```typescript
-// Wait for ActivitySync to detect and process changes
-await window1.waitForTimeout(5000);
-await window2.waitForTimeout(5000);
+// GOOD: Retrying assertion handles sync timing
+await expect(() => {
+  return listNotes(inst2.window, sdId).then((notes) =>
+    expect(notes.some((n) => n.id === note.id)).toBe(true)
+  );
+}).toPass({ timeout: 15000 });
+
+// BAD: Fixed delay
+await inst2.window.waitForTimeout(5000);
+const notes = await listNotes(inst2.window, sdId);
+expect(notes.some((n) => n.id === note.id)).toBe(true);
 ```
 
 ### Instance Identification

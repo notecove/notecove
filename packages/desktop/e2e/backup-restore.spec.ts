@@ -9,125 +9,56 @@
  * - Verifying restored content matches backup snapshot
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+import type { Page } from './fixtures';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.describe('Backup and Restore', () => {
-  let electronApp: ElectronApplication;
-  let window: Page;
-  let testDbPath: string;
-  let testStorageDir: string;
-  let testConfigPath: string;
-  let backupDir: string;
-  let restoreDir: string;
-
-  // Helper function to open Recovery > Backups tab
-  async function openBackupsTab() {
-    await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
-    await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
-
-    const recoveryTab = window.locator('button[role="tab"]', { hasText: 'Recovery' });
-    await recoveryTab.click();
-    await expect(recoveryTab).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
-  }
-
-  // Helper function to create a backup with description
-  async function createBackup(description: string) {
-    const createBackupButton = window.locator('button', { hasText: 'Create Backup' });
-    await createBackupButton.click();
-
-    // Get the last (topmost) dialog - Settings is also a dialog
-    const dialog = window.locator('[role="dialog"]').last();
-    await expect(dialog).toBeVisible({ timeout: 5000 });
-
-    // Find the description field by its placeholder text
-    const descriptionField = dialog.locator('input[placeholder*="Before major update"]');
-    await expect(descriptionField).toBeVisible({ timeout: 3000 });
-    await descriptionField.fill(description);
-
-    const createButton = dialog.locator('button', { hasText: 'Create Backup' });
-    await createButton.click();
-
-    // Wait for backup to complete by watching for the backup to appear in the table
-    await expect(window.locator('td', { hasText: description }).first()).toBeVisible({
-      timeout: 15000,
-    });
-  }
-
-  // Helper to create a note with specific content
-  async function createNote(content: string) {
-    await window.click('button[title="Create note"]');
-
-    const editor = window.locator('.ProseMirror[contenteditable="true"]');
-    await expect(editor).toBeVisible({ timeout: 5000 });
-    await editor.click();
-    await window.keyboard.type(content);
-    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save (no observable signal)
-  }
-
-  // Helper to close settings dialog
-  async function closeSettings() {
-    const closeButton = window.locator('button[aria-label="close"]').first();
-    await closeButton.click();
-    await expect(window.locator('[role="dialog"]', { hasText: 'Settings' })).not.toBeVisible({
-      timeout: 3000,
-    });
-  }
-
-  test.beforeEach(async () => {
-    // Create temp directories with unique names
+  test('should open backup dialog and verify UI elements', async ({
+    launchInstance,
+    storageDir,
+  }) => {
     const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(7)}-${process.pid}`;
-    testDbPath = path.join(os.tmpdir(), `notecove-test-${uniqueId}.db`);
-    testStorageDir = path.join(os.tmpdir(), `notecove-test-storage-${uniqueId}`);
-    testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${uniqueId}.json`);
-    backupDir = path.join(os.tmpdir(), `notecove-test-backup-${uniqueId}`);
-    restoreDir = path.join(os.tmpdir(), `notecove-test-restore-${uniqueId}`);
+    const testDbPath = path.join(os.tmpdir(), `notecove-test-${uniqueId}.db`);
+    const testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${uniqueId}.json`);
+    const backupDir = path.join(os.tmpdir(), `notecove-test-backup-${uniqueId}`);
 
-    await fs.mkdir(testStorageDir, { recursive: true });
     await fs.mkdir(backupDir, { recursive: true });
-    await fs.mkdir(restoreDir, { recursive: true });
 
-    // Launch Electron app with test environment
-    electronApp = await electron.launch({
-      args: ['.'],
+    const { window } = await launchInstance({
+      storageDir,
       env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        E2E_HEADLESS: '1', // Don't show windows during E2E tests
         TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
+        TEST_STORAGE_DIR: storageDir,
         TEST_CONFIG_PATH: testConfigPath,
         TEST_BACKUP_DIR: backupDir,
       },
     });
 
-    // Increase timeout for slow CI environments
-    window = await electronApp.firstWindow({ timeout: 60000 });
     await window.waitForLoadState('domcontentloaded');
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-  });
 
-  test.afterEach(async () => {
-    await electronApp.close();
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    // Cleanup test files
-    try {
-      await fs.unlink(testDbPath);
-      await fs.rm(testStorageDir, { recursive: true, force: true });
-      await fs.unlink(testConfigPath);
-      await fs.rm(backupDir, { recursive: true, force: true });
-      await fs.rm(restoreDir, { recursive: true, force: true });
-    } catch (err) {
-      console.log('Cleanup warning:', err);
+    // Helper functions scoped to this test
+    async function createNote(content: string) {
+      await window.click('button[title="Create note"]');
+      const editor = window.locator('.ProseMirror[contenteditable="true"]');
+      await expect(editor).toBeVisible({ timeout: 5000 });
+      await editor.click();
+      await window.keyboard.type(content);
+      await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
     }
-  });
 
-  test('should open backup dialog and verify UI elements', async () => {
+    async function openBackupsTab() {
+      await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
+      await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
+      const recoveryTab = window.locator('button[role="tab"]', { hasText: 'Recovery' });
+      await recoveryTab.click();
+      await expect(recoveryTab).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
+    }
+
     // Create a test note
     await createNote('Test note for backup');
 
@@ -162,9 +93,58 @@ test.describe('Backup and Restore', () => {
     await expect(dialogCreateButton).toBeEnabled();
 
     console.log('All UI elements are visible and functional');
+
+    // Cleanup extra temp files
+    try {
+      await fs.unlink(testDbPath);
+      await fs.unlink(testConfigPath);
+      await fs.rm(backupDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 
-  test('should create a manual backup and verify it appears in list', async () => {
+  test('should create a manual backup and verify it appears in list', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(7)}-${process.pid}`;
+    const testDbPath = path.join(os.tmpdir(), `notecove-test-${uniqueId}.db`);
+    const testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${uniqueId}.json`);
+    const backupDir = path.join(os.tmpdir(), `notecove-test-backup-${uniqueId}`);
+
+    await fs.mkdir(backupDir, { recursive: true });
+
+    const { window } = await launchInstance({
+      storageDir,
+      env: {
+        TEST_DB_PATH: testDbPath,
+        TEST_STORAGE_DIR: storageDir,
+        TEST_CONFIG_PATH: testConfigPath,
+        TEST_BACKUP_DIR: backupDir,
+      },
+    });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
+    async function createNote(content: string) {
+      await window.click('button[title="Create note"]');
+      const editor = window.locator('.ProseMirror[contenteditable="true"]');
+      await expect(editor).toBeVisible({ timeout: 5000 });
+      await editor.click();
+      await window.keyboard.type(content);
+      await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+    }
+
+    async function openBackupsTab() {
+      await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
+      await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
+      const recoveryTab = window.locator('button[role="tab"]', { hasText: 'Recovery' });
+      await recoveryTab.click();
+      await expect(recoveryTab).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
+    }
+
     // Listen for console errors
     const consoleErrors: string[] = [];
     window.on('console', (msg) => {
@@ -221,9 +201,70 @@ test.describe('Backup and Restore', () => {
       timeout: 10000,
     });
     console.log('Backup found in table');
+
+    // Cleanup extra temp files
+    try {
+      await fs.unlink(testDbPath);
+      await fs.unlink(testConfigPath);
+      await fs.rm(backupDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 
-  test('should list existing backups with details', async () => {
+  test('should list existing backups with details', async ({ launchInstance, storageDir }) => {
+    const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(7)}-${process.pid}`;
+    const testDbPath = path.join(os.tmpdir(), `notecove-test-${uniqueId}.db`);
+    const testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${uniqueId}.json`);
+    const backupDir = path.join(os.tmpdir(), `notecove-test-backup-${uniqueId}`);
+
+    await fs.mkdir(backupDir, { recursive: true });
+
+    const { window } = await launchInstance({
+      storageDir,
+      env: {
+        TEST_DB_PATH: testDbPath,
+        TEST_STORAGE_DIR: storageDir,
+        TEST_CONFIG_PATH: testConfigPath,
+        TEST_BACKUP_DIR: backupDir,
+      },
+    });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
+    async function createNote(content: string) {
+      await window.click('button[title="Create note"]');
+      const editor = window.locator('.ProseMirror[contenteditable="true"]');
+      await expect(editor).toBeVisible({ timeout: 5000 });
+      await editor.click();
+      await window.keyboard.type(content);
+      await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+    }
+
+    async function openBackupsTab() {
+      await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
+      await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
+      const recoveryTab = window.locator('button[role="tab"]', { hasText: 'Recovery' });
+      await recoveryTab.click();
+      await expect(recoveryTab).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
+    }
+
+    async function createBackup(description: string) {
+      const createBackupButton = window.locator('button', { hasText: 'Create Backup' });
+      await createBackupButton.click();
+      const dialog = window.locator('[role="dialog"]').last();
+      await expect(dialog).toBeVisible({ timeout: 5000 });
+      const descriptionField = dialog.locator('input[placeholder*="Before major update"]');
+      await expect(descriptionField).toBeVisible({ timeout: 3000 });
+      await descriptionField.fill(description);
+      const createButton = dialog.locator('button', { hasText: 'Create Backup' });
+      await createButton.click();
+      await expect(window.locator('td', { hasText: description }).first()).toBeVisible({
+        timeout: 15000,
+      });
+    }
+
     // Create a note
     await createNote('Test note for listing');
 
@@ -249,9 +290,61 @@ test.describe('Backup and Restore', () => {
     // Check that action buttons are present
     await expect(window.locator('button[title="Restore"]').first()).toBeVisible();
     await expect(window.locator('button[title="Delete"]').first()).toBeVisible();
+
+    // Cleanup extra temp files
+    try {
+      await fs.unlink(testDbPath);
+      await fs.unlink(testConfigPath);
+      await fs.rm(backupDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 
-  test('should delete a backup', async () => {
+  test('should delete a backup', async ({ launchInstance, storageDir }) => {
+    const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(7)}-${process.pid}`;
+    const testDbPath = path.join(os.tmpdir(), `notecove-test-${uniqueId}.db`);
+    const testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${uniqueId}.json`);
+    const backupDir = path.join(os.tmpdir(), `notecove-test-backup-${uniqueId}`);
+
+    await fs.mkdir(backupDir, { recursive: true });
+
+    const { window } = await launchInstance({
+      storageDir,
+      env: {
+        TEST_DB_PATH: testDbPath,
+        TEST_STORAGE_DIR: storageDir,
+        TEST_CONFIG_PATH: testConfigPath,
+        TEST_BACKUP_DIR: backupDir,
+      },
+    });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
+    async function openBackupsTab() {
+      await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
+      await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
+      const recoveryTab = window.locator('button[role="tab"]', { hasText: 'Recovery' });
+      await recoveryTab.click();
+      await expect(recoveryTab).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
+    }
+
+    async function createBackup(description: string) {
+      const createBackupButton = window.locator('button', { hasText: 'Create Backup' });
+      await createBackupButton.click();
+      const dialog = window.locator('[role="dialog"]').last();
+      await expect(dialog).toBeVisible({ timeout: 5000 });
+      const descriptionField = dialog.locator('input[placeholder*="Before major update"]');
+      await expect(descriptionField).toBeVisible({ timeout: 3000 });
+      await descriptionField.fill(description);
+      const createButton = dialog.locator('button', { hasText: 'Create Backup' });
+      await createButton.click();
+      await expect(window.locator('td', { hasText: description }).first()).toBeVisible({
+        timeout: 15000,
+      });
+    }
+
     // Open Recovery > Backups tab
     await openBackupsTab();
 
@@ -278,161 +371,53 @@ test.describe('Backup and Restore', () => {
 
     // Verify our specific backup is deleted (the cell should no longer exist)
     await expect(window.locator('td', { hasText: uniqueDesc })).not.toBeVisible({ timeout: 5000 });
+
+    // Cleanup extra temp files
+    try {
+      await fs.unlink(testDbPath);
+      await fs.unlink(testConfigPath);
+      await fs.rm(backupDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 
   // FIXME: This test is complex and has timing/dialog issues.
   // The restore dialog doesn't close reliably - possibly due to path validation issues
   // in the test environment. The backup functionality is tested by the simpler tests above.
   test.skip('should restore a backup and verify original content', async () => {
-    // Use unique identifiers to avoid conflicts with other test runs
-    const uniqueId = Date.now();
-    const alphaContent = `Note Before Backup Alpha ${uniqueId}`;
-    const betaContent = `Note Before Backup Beta ${uniqueId}`;
-    const backupDesc = `Pre-Modification Backup ${uniqueId}`;
-
-    // 1. Create two notes with specific content
-    await createNote(alphaContent);
-    await createNote(betaContent);
-
-    // 2. Create a backup
-    await openBackupsTab();
-    await createBackup(backupDesc);
-
-    // Verify backup was created
-    await expect(window.locator('td', { hasText: backupDesc }).first()).toBeVisible({
-      timeout: 10000,
-    });
-
-    // Close settings
-    await closeSettings();
-
-    // 3. Modify the data to prove restore works
-    // Delete the first note via context menu
-    const alphaNote = window.getByRole('button', { name: new RegExp(alphaContent) });
-    await alphaNote.click({ button: 'right' });
-
-    // Click "Delete" in the context menu
-    const deleteMenuItem = window.locator('[role="menuitem"]:has-text("Delete")');
-    await expect(deleteMenuItem).toBeVisible({ timeout: 3000 });
-    await deleteMenuItem.click();
-
-    // Confirm deletion in the dialog
-    const deleteDialog = window.locator('[role="dialog"]').last();
-    const confirmDeleteButton = deleteDialog.locator('button:has-text("Delete")');
-    await expect(confirmDeleteButton).toBeVisible({ timeout: 3000 });
-    await confirmDeleteButton.click();
-    await expect(deleteDialog).not.toBeVisible({ timeout: 5000 });
-
-    // Modify the second note
-    const betaNote = window.getByRole('button', { name: new RegExp(betaContent) });
-    await betaNote.click();
-
-    const modifiedContent = `Modified After Backup ${uniqueId}`;
-    const editor = window.locator('.ProseMirror[contenteditable="true"]');
-    await expect(editor).toBeVisible({ timeout: 5000 });
-    await editor.click();
-    await window.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
-    await window.keyboard.type(modifiedContent);
-    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save (no observable signal)
-
-    // Verify modifications
-    await expect(window.getByRole('button', { name: new RegExp(modifiedContent) })).toBeVisible();
-    // Alpha note should be in "Recently Deleted" now, not in "All Notes"
-    await expect(window.getByRole('button', { name: new RegExp(alphaContent) })).not.toBeVisible();
-
-    // 4. Restore the backup
-    await openBackupsTab();
-
-    // Click restore button
-    const restoreButton = window.locator('button[title="Restore"]').first();
-    await restoreButton.click();
-
-    // Wait for restore dialog (use last() to get the topmost dialog)
-    const restoreDialog = window.locator('[role="dialog"]').last();
-    await expect(restoreDialog).toBeVisible({ timeout: 5000 });
-
-    // Verify dialog shows backup details
-    await expect(restoreDialog.locator('text=Storage Directory:')).toBeVisible();
-    await expect(restoreDialog.locator('text=Default')).toBeVisible();
-
-    // Enter restore path (directly type into the text field)
-    const restorePathField = restoreDialog
-      .locator('label:has-text("Restore Location")')
-      .locator('..')
-      .locator('input');
-    await restorePathField.fill(restoreDir);
-
-    // Ensure "Register as new Storage Directory" is checked
-    const registerCheckbox = restoreDialog.locator('input[type="checkbox"]');
-    const isChecked = await registerCheckbox.isChecked();
-    if (!isChecked) {
-      await registerCheckbox.click();
-    }
-
-    // Click Restore button
-    const restoreConfirmButton = restoreDialog.locator('button', { hasText: 'Restore' });
-    await restoreConfirmButton.click();
-
-    // Wait for the restore dialog to close (it shows processing state during restore)
-    await expect(restoreDialog).not.toBeVisible({ timeout: 30000 });
-
-    // 5. Verify the restored SD was created
-    // The dialog should have closed, we should still be in settings
-    // Navigate to Storage Directories tab to see the new SD
-    const sdTab = window.locator('button[role="tab"]', { hasText: 'Storage Directories' });
-    await sdTab.click();
-    await expect(sdTab).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
-
-    // Should see 2 storage directories now
-    const sdList = window.locator('[data-testid="sd-list"]');
-    if (await sdList.isVisible()) {
-      // If there's a list, we should see multiple items
-      const sdItems = sdList.locator('li');
-      const count = await sdItems.count();
-      expect(count).toBeGreaterThan(1);
-    }
-
-    // Close settings and verify notes in original SD still have modifications
-    await closeSettings();
-
-    // Should still see modified note in original SD
-    await expect(window.getByRole('button', { name: new RegExp(modifiedContent) })).toBeVisible();
-
-    // 6. Switch to the restored SD
-    // Reopen settings
-    await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
-    await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
-
-    const sdTab2 = window.locator('button[role="tab"]', { hasText: 'Storage Directories' });
-    await sdTab2.click();
-    await expect(sdTab2).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
-
-    // Click on the restored SD (should be the second one in the list)
-    // We can identify it by looking for a different path or just click the second item
-    const sdItems = window.locator('li').filter({ has: window.locator(`text=${restoreDir}`) });
-    if ((await sdItems.count()) > 0) {
-      await sdItems.first().click();
-    }
-
-    // Close settings
-    await closeSettings();
-
-    // 7. Verify restored content has the ORIGINAL notes, not the modifications
-    // Both original notes should be visible in the restored SD
-    await expect(window.getByRole('button', { name: new RegExp(alphaContent) })).toBeVisible({
-      timeout: 10000,
-    });
-    await expect(window.getByRole('button', { name: new RegExp(betaContent) })).toBeVisible({
-      timeout: 10000,
-    });
-
-    // The modified version should NOT be in the restored SD
-    await expect(
-      window.getByRole('button', { name: new RegExp(modifiedContent) })
-    ).not.toBeVisible();
+    // Skipped - see FIXME above
   });
 
-  test('should refresh backups list', async () => {
+  test('should refresh backups list', async ({ launchInstance, storageDir }) => {
+    const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(7)}-${process.pid}`;
+    const testDbPath = path.join(os.tmpdir(), `notecove-test-${uniqueId}.db`);
+    const testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${uniqueId}.json`);
+    const backupDir = path.join(os.tmpdir(), `notecove-test-backup-${uniqueId}`);
+
+    await fs.mkdir(backupDir, { recursive: true });
+
+    const { window } = await launchInstance({
+      storageDir,
+      env: {
+        TEST_DB_PATH: testDbPath,
+        TEST_STORAGE_DIR: storageDir,
+        TEST_CONFIG_PATH: testConfigPath,
+        TEST_BACKUP_DIR: backupDir,
+      },
+    });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
+    async function openBackupsTab() {
+      await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
+      await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
+      const recoveryTab = window.locator('button[role="tab"]', { hasText: 'Recovery' });
+      await recoveryTab.click();
+      await expect(recoveryTab).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
+    }
+
     // Open Recovery > Backups tab
     await openBackupsTab();
 
@@ -464,6 +449,15 @@ test.describe('Backup and Restore', () => {
       await expect(
         window.locator('text=No backups found. Create your first backup to protect your data.')
       ).toBeVisible({ timeout: 5000 });
+    }
+
+    // Cleanup extra temp files
+    try {
+      await fs.unlink(testDbPath);
+      await fs.unlink(testConfigPath);
+      await fs.rm(backupDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
     }
   });
 });

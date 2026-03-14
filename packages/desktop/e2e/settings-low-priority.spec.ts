@@ -7,34 +7,18 @@
  * - Database path configuration
  */
 
-import {
-  test,
-  expect,
-  type ElectronApplication,
-  type Page,
-  _electron as electron,
-} from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
 
 test.describe('Phase 2.6 Low Priority Settings', () => {
-  let electronApp: ElectronApplication;
-  let window: Page;
-  let testDbPath: string;
-  let testStorageDir: string;
-  let testConfigPath: string;
-
-  test.beforeEach(async () => {
-    // Create unique test paths for parallel execution
-    const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(7)}-${process.pid}`;
-    testDbPath = path.join(os.tmpdir(), `notecove-test-${uniqueId}.db`);
-    testStorageDir = path.join(os.tmpdir(), `notecove-test-storage-${uniqueId}`);
-    testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${uniqueId}.json`);
-
-    await fs.mkdir(testStorageDir, { recursive: true });
-
-    // Enable all feature flags so Telemetry and Web Server tabs are visible
+  test('should persist user settings (username and handle)', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    // Create config with feature flags
+    const testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${Date.now()}.json`);
     await fs.writeFile(
       testConfigPath,
       JSON.stringify(
@@ -44,40 +28,16 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
       )
     );
 
-    // Launch Electron app with test environment
-    electronApp = await electron.launch({
-      args: ['.'],
+    const { app, window } = await launchInstance({
+      storageDir,
       env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
         TEST_CONFIG_PATH: testConfigPath,
       },
     });
 
-    // Wait for the main window
-    window = await electronApp.firstWindow();
     await window.waitForLoadState('domcontentloaded');
-
-    // Wait for app to be fully ready (editor visible)
     await window.waitForSelector('.ProseMirror', { timeout: 10000 });
-  });
 
-  test.afterEach(async () => {
-    await electronApp.close();
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    // Cleanup test files
-    try {
-      await fs.unlink(testDbPath);
-      await fs.rm(testStorageDir, { recursive: true, force: true });
-      await fs.unlink(testConfigPath);
-    } catch (err) {
-      console.log('Cleanup warning:', err);
-    }
-  });
-
-  test('should persist user settings (username and handle)', async () => {
     // Open Settings dialog with Cmd+,
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
 
@@ -123,9 +83,40 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     // Verify settings persisted
     await expect(usernameField2).toHaveValue('Test User');
     await expect(handleField2).toHaveValue('testuser');
+
+    // Clean up config file
+    try {
+      await fs.unlink(testConfigPath);
+    } catch {
+      // ignore
+    }
   });
 
-  test('should show Settings menu item and open Settings dialog', async () => {
+  test('should show Settings menu item and open Settings dialog', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    // Create config with feature flags
+    const testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${Date.now()}.json`);
+    await fs.writeFile(
+      testConfigPath,
+      JSON.stringify(
+        { featureFlags: { telemetry: true, viewHistory: true, webServer: true } },
+        null,
+        2
+      )
+    );
+
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: {
+        TEST_CONFIG_PATH: testConfigPath,
+      },
+    });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('.ProseMirror', { timeout: 10000 });
+
     // On macOS, we can't easily click menu items in E2E tests, so we test the keyboard shortcut
     // which is wired to the same handler as the menu item
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
@@ -142,5 +133,12 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     await expect(window.locator('button[role="tab"]', { hasText: 'Telemetry' })).toBeVisible();
     await expect(window.locator('button[role="tab"]', { hasText: 'Web Server' })).toBeVisible();
     await expect(window.locator('button[role="tab"]', { hasText: 'Recovery' })).toBeVisible();
+
+    // Clean up config file
+    try {
+      await fs.unlink(testConfigPath);
+    } catch {
+      // ignore
+    }
   });
 });

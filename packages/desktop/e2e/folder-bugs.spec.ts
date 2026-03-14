@@ -12,99 +12,28 @@
  * 5. Folder changes don't replicate across windows
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
-import { join } from 'path';
-import { tmpdir } from 'os';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
 import { getFirstSdId, getAllNotesTestId, getFolderTestId } from './utils/sd-helpers';
 import { createDemoFolders, DemoFolderIds } from './utils/folder-helpers';
 import { KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testStorageDir: string;
-let testUserDataDir: string;
 let sdId: string;
 let folderIds: DemoFolderIds;
 
-test.beforeEach(async () => {
-  // Create a unique temp directory for THIS test's storage
-  testStorageDir = await mkdtemp(join(tmpdir(), 'notecove-folder-test-'));
-  console.log('[E2E] Test storage directory:', testStorageDir);
-
-  // Create a unique temporary directory for this test's userData (database)
-  testUserDataDir = await mkdtemp(join(tmpdir(), 'notecove-e2e-'));
-  console.log('[E2E] Test userData directory:', testUserDataDir);
-
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  console.log('[E2E] Launching Electron with main process at:', mainPath);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-      TEST_STORAGE_DIR: testStorageDir,
-    },
-    timeout: 60000,
-  });
-
-  electronApp.on('console', (msg) => {
-    console.log('[Electron Console]:', msg.text());
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Capture renderer console logs
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
-  // Wait for app to be ready and get SD ID
-  await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-  sdId = await getFirstSdId(page);
-
-  // Create demo folders (no longer auto-created)
-  folderIds = await createDemoFolders(page, sdId);
-}, 60000);
-
-test.afterEach(async () => {
-  if (electronApp) {
-    try {
-      await electronApp.close();
-      // Wait for app to fully close and release file handles
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-    } catch (err) {
-      // App may already be closed by test (e.g., restart tests)
-      console.log('[E2E] App already closed or failed to close:', err);
-    }
-  }
-
-  // Clean up test storage directory
-  if (testStorageDir) {
-    try {
-      await rm(testStorageDir, { recursive: true, force: true });
-      console.log('[E2E] Cleaned up test storage:', testStorageDir);
-    } catch (error) {
-      console.error('[E2E] Failed to clean up test storage:', error);
-    }
-  }
-
-  // Clean up test userData directory
-  if (testUserDataDir) {
-    try {
-      await rm(testUserDataDir, { recursive: true, force: true });
-      console.log('[E2E] Cleaned up test userData:', testUserDataDir);
-    } catch (error) {
-      console.error('[E2E] Failed to clean up test userData:', error);
-    }
-  }
-});
-
 test.describe('Bug: Right-click rename renames wrong folder', () => {
-  test('should rename the clicked nested folder, not its parent', async () => {
+  test('should rename the clicked nested folder, not its parent', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    // Wait for app to be ready and get SD ID
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+
+    // Create demo folders (no longer auto-created)
+    folderIds = await createDemoFolders(page, sdId);
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -154,7 +83,16 @@ test.describe('Bug: Right-click rename renames wrong folder', () => {
 });
 
 test.describe('Bug: Drag-and-drop moves wrong folder', () => {
-  test('should move only the dragged folder, not its parent', async () => {
+  test('should move only the dragged folder, not its parent', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -214,7 +152,16 @@ test.describe('Bug: Drag-and-drop moves wrong folder', () => {
 });
 
 test.describe('Bug: Drag-and-drop stops working after first drag', () => {
-  test('should continue to work for multiple drag operations', async () => {
+  test('should continue to work for multiple drag operations', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -265,7 +212,16 @@ test.describe('Bug: Drag-and-drop stops working after first drag', () => {
 });
 
 test.describe("Bug: Folders don't persist across app restarts", () => {
-  test('should persist created folders after app restart', async () => {
+  test('should persist created folders after app restart', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app: electronApp, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
     // Select "All Notes"
@@ -292,28 +248,28 @@ test.describe("Bug: Folders don't persist across app restarts", () => {
     // Close the app
     await electronApp.close();
 
-    // Relaunch the app with same storage directory and userData
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-    electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: testStorageDir,
-      },
-      timeout: 60000,
-    });
+    // Relaunch the app with same storage directory
+    const relaunch = await launchInstance({ storageDir });
 
-    page = await electronApp.firstWindow();
+    const page2 = relaunch.window;
 
     // Wait for app to load
-    await page.waitForSelector('text=Folders', { timeout: 10000 });
+    await page2.waitForSelector('text=Folders', { timeout: 10000 });
 
     // Verify the folder still exists after restart
-    await expect(page.locator('text=Persistent Test Folder')).toBeVisible();
+    await expect(page2.locator('text=Persistent Test Folder')).toBeVisible();
   });
 
-  test('should persist renamed folders after app restart', async () => {
+  test('should persist renamed folders after app restart', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app: electronApp, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
     // Right-click on "Work" and rename it
@@ -335,32 +291,31 @@ test.describe("Bug: Folders don't persist across app restarts", () => {
     await page.waitForSelector('text=Rename Folder', { state: 'hidden' });
     await page.waitForSelector('text=Career', { timeout: 5000 });
 
-    // Close and relaunch with same storage directory and userData
+    // Close and relaunch with same storage directory
     await electronApp.close();
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-    electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: testStorageDir,
-      },
-      timeout: 60000,
-    });
+    const relaunch = await launchInstance({ storageDir });
+    const page2 = relaunch.window;
 
-    page = await electronApp.firstWindow();
-
-    await page.waitForSelector('text=Folders', { timeout: 10000 });
+    await page2.waitForSelector('text=Folders', { timeout: 10000 });
 
     // Verify the folder was renamed and persisted
-    await expect(page.locator('text=Career')).toBeVisible();
-    await expect(page.locator('text=Work')).not.toBeVisible();
+    await expect(page2.locator('text=Career')).toBeVisible();
+    await expect(page2.locator('text=Work')).not.toBeVisible();
   });
 });
 
 test.describe("Bug: Folder changes don't sync across windows", () => {
-  test('should sync folder creation across multiple windows in same instance', async () => {
+  test('should sync folder creation across multiple windows in same instance', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app: electronApp, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
     // Wait for first window to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
     // Create a second window using the testing IPC method
@@ -414,7 +369,16 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
     }
   });
 
-  test('should sync folder rename across multiple windows in same instance', async () => {
+  test('should sync folder rename across multiple windows in same instance', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app: electronApp, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
     // Wait for first window to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -467,7 +431,16 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
     }
   });
 
-  test('should sync folder move across multiple windows in same instance', async () => {
+  test('should sync folder move across multiple windows in same instance', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app: electronApp, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
     // Wait for first window to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -516,7 +489,9 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
     }
   });
 
-  test('should sync folder changes across separate Electron instances', async () => {
+  test('should sync folder changes across separate Electron instances', async ({
+    launchInstance,
+  }) => {
     // This test launches TWO separate Electron processes (not just windows)
     // to test true cross-instance sync via file system + file watchers
     //
@@ -525,39 +500,31 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
     // - Different user data dirs (for Electron app data)
     // - SAME storage directory (for shared folder/note CRDT files)
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-    const tmpDir = require('os').tmpdir();
     const testRunId = Date.now();
+    const { mkdtempSync } = require('fs');
+    const { tmpdir } = require('os');
+    const { resolve } = require('path');
 
-    // Each instance gets its own user data directory (for app state, SQLite cache, etc.)
-    const userDataDir1 = resolve(tmpDir, `notecove-test-instance1-${testRunId}`);
-    const userDataDir2 = resolve(tmpDir, `notecove-test-instance2-${testRunId}`);
+    // Both instances share the SAME storage directory for CRDT files
+    const sharedStorageDir = mkdtempSync(
+      resolve(tmpdir(), `notecove-test-shared-storage-${testRunId}-`)
+    );
 
-    // BUT: Both instances share the SAME storage directory for CRDT files
-    const sharedStorageDir = resolve(tmpDir, `notecove-test-shared-storage-${testRunId}`);
-
-    console.log('[SYNC TEST] User data dir 1:', userDataDir1);
-    console.log('[SYNC TEST] User data dir 2:', userDataDir2);
     console.log('[SYNC TEST] Shared storage dir:', sharedStorageDir);
 
     // Launch FIRST Electron instance
     console.log('[SYNC TEST] Launching first Electron instance...');
-    const electronApp1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        INSTANCE_ID: 'folder-bug-instance-01',
-        TEST_STORAGE_DIR: sharedStorageDir, // Point to shared storage
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'folder-bug-instance-01',
+      storageDir: sharedStorageDir,
     });
+
+    const electronApp1 = inst1.app;
+    const page1 = inst1.window;
 
     electronApp1.on('console', (msg) => {
       console.log('[Instance 1 Console]:', msg.text());
     });
-
-    const page1 = await electronApp1.firstWindow();
     page1.on('console', (msg) => {
       console.log('[Instance 1 Renderer]:', msg.text());
     });
@@ -567,22 +534,17 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
 
     // Launch SECOND Electron instance (separate process, different user data, SAME storage)
     console.log('[SYNC TEST] Launching second Electron instance...');
-    const electronApp2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        INSTANCE_ID: 'folder-bug-instance-02',
-        TEST_STORAGE_DIR: sharedStorageDir, // Same shared storage!
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'folder-bug-instance-02',
+      storageDir: sharedStorageDir,
     });
+
+    const electronApp2 = inst2.app;
+    const page2 = inst2.window;
 
     electronApp2.on('console', (msg) => {
       console.log('[Instance 2 Console]:', msg.text());
     });
-
-    const page2 = await electronApp2.firstWindow();
     page2.on('console', (msg) => {
       console.log('[Instance 2 Renderer]:', msg.text());
     });
@@ -592,7 +554,7 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
 
     console.log('[SYNC TEST] Both instances loaded. Testing sync...');
 
-    // Get the SD ID from instance 1 (not the global sdId from beforeEach)
+    // Get the SD ID from instance 1
     const instance1SdId = await getFirstSdId(page1);
     console.log('[SYNC TEST] Instance 1 SD ID:', instance1SdId);
 
@@ -624,7 +586,7 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
       console.log('[SYNC TEST] Checking instance 2 for synced folder...');
       await expect(page2.locator('text=Cross Instance Sync Test')).toBeVisible({ timeout: 30000 });
 
-      console.log('[SYNC TEST] ✓ Folder creation synced!');
+      console.log('[SYNC TEST] Folder creation synced!');
 
       // TEST 2: Rename the folder in instance 2, verify sync to instance 1
       console.log('[SYNC TEST] Renaming folder in instance 2...');
@@ -656,19 +618,27 @@ test.describe("Bug: Folder changes don't sync across windows", () => {
       await expect(page1.locator('text=Synced and Renamed')).toBeVisible({ timeout: 30000 });
       await expect(page1.locator('text=Cross Instance Sync Test')).not.toBeVisible();
 
-      console.log('[SYNC TEST] ✓ Folder rename synced!');
+      console.log('[SYNC TEST] Folder rename synced!');
     } finally {
-      // Clean up: close both instances
-      console.log('[SYNC TEST] Closing instances...');
-      await electronApp1.close();
-      await electronApp2.close();
+      // Clean up shared storage dir
+      const { rmSync } = require('fs');
+      rmSync(sharedStorageDir, { recursive: true, force: true });
       console.log('[SYNC TEST] Test complete');
     }
   });
 });
 
 test.describe('Bug: Expand/collapse all button does not work', () => {
-  test('should actually expand and collapse tree nodes when button is clicked', async () => {
+  test('should actually expand and collapse tree nodes when button is clicked', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -705,7 +675,16 @@ test.describe('Bug: Expand/collapse all button does not work', () => {
 });
 
 test.describe('Bug: Folders without children show expand icon', () => {
-  test('should NOT show expand/collapse chevron for childless folders', async () => {
+  test('should NOT show expand/collapse chevron for childless folders', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -746,7 +725,16 @@ test.describe('Bug: Folders without children show expand icon', () => {
 });
 
 test.describe('Bug: Drag shadow shows multiple items', () => {
-  test('should only show the dragged folder in drag preview, not other folders', async () => {
+  test('should only show the dragged folder in drag preview, not other folders', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 

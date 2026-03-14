@@ -8,10 +8,10 @@
  *   cd packages/desktop && npx playwright test --config screenshot.config.ts
  */
 
-import { test, _electron as electron, type Page, type ElectronApplication } from '@playwright/test';
+import { test, electron, type Page, type ElectronApplication } from './fixtures';
+import { MAIN_PATH, clearMacOSSavedState } from './fixtures';
 import { resolve, join } from 'path';
 import { mkdirSync, readdirSync } from 'fs';
-import { clearMacOSSavedState } from './fixtures';
 import { waitForDialog, waitForDialogClosed } from './utils/e2e-wait-helpers';
 
 const OUTPUT_DIR = resolve(
@@ -24,7 +24,6 @@ const OUTPUT_DIR = resolve(
   'images',
   'screenshots'
 );
-const MAIN_PATH = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 const PROFILE_NAME = 'Personal 0.3.1';
 const VIEWPORT = { width: 1440, height: 900 };
 

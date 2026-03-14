@@ -2,11 +2,7 @@
  * E2E tests for Recently Deleted folder bugs
  */
 
-import { test, expect, type Page, type ElectronApplication } from '@playwright/test';
-import { _electron as electron } from 'playwright';
-import { resolve, join } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect, type Page } from './fixtures';
 import { getFirstSdId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
 import {
@@ -17,59 +13,13 @@ import {
   waitForDialogClosed,
 } from './utils/e2e-wait-helpers';
 
-/**
- * Helper to get the first window with a longer timeout.
- * The default firstWindow() timeout is 30 seconds, which can be flaky on slower machines.
- */
-async function getFirstWindow(app: ElectronApplication, timeoutMs = 60000): Promise<Page> {
-  return app.waitForEvent('window', { timeout: timeoutMs });
-}
-
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-recently-deleted-'));
-  console.log('[E2E Recently Deleted] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await getFirstWindow(electronApp);
-
-  // Capture renderer console logs
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 15000 });
 
   // Create Work folder (no longer auto-created) - needed by Bug 4 test
   const sdId = await getFirstSdId(page);
   await createFolder(page, sdId, 'Work');
-}, 120000);
-
-test.afterEach(async () => {
-  await electronApp.close();
-
-  // Clean up the temporary user data directory
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E Recently Deleted] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('Failed to clean up test directory:', err);
-  }
 });
 
 test.describe('Recently Deleted Folder Bugs', () => {
@@ -111,7 +61,9 @@ test.describe('Recently Deleted Folder Bugs', () => {
     await waitForDialogClosed(page);
   }
 
-  test('Bug 1: + button should not create notes when Recently Deleted is selected', async () => {
+  test('Bug 1: + button should not create notes when Recently Deleted is selected', async ({
+    page,
+  }) => {
     console.log('[Bug 1] Creating test note...');
     // Create a test note first
     await createTestNote(page, 'Test Note for Recently Deleted');
@@ -163,12 +115,16 @@ test.describe('Recently Deleted Folder Bugs', () => {
 
   // SKIP: Drag-drop doesn't work reliably with react-dnd in Playwright.
   // Use the context menu "Restore" option instead, which is tested in note-context-menu.spec.ts
-  test.skip('Bug 2: Dragging note from Recently Deleted should restore to target folder', async () => {
+  test.skip('Bug 2: Dragging note from Recently Deleted should restore to target folder', async ({
+    page,
+  }) => {
     // This test is skipped because Playwright drag simulation doesn't work reliably with react-dnd.
     // The restore functionality is tested via context menu in note-context-menu.spec.ts
   });
 
-  test('Bug 3: Note title should not change to "Untitled" when selected in Recently Deleted', async () => {
+  test('Bug 3: Note title should not change to "Untitled" when selected in Recently Deleted', async ({
+    page,
+  }) => {
     console.log('[Bug 3] Creating test note...');
     // Create a test note first
     await createTestNote(page, 'Test Note for Title Check');
@@ -213,7 +169,7 @@ test.describe('Recently Deleted Folder Bugs', () => {
     console.log('[Bug 3] Test passed!');
   });
 
-  test('Bug 4: Changing folders should not change editor pane content', async () => {
+  test('Bug 4: Changing folders should not change editor pane content', async ({ page }) => {
     console.log('[Bug 4] Creating first test note...');
     // Create first test note
     await createTestNote(page, 'First Test Note');

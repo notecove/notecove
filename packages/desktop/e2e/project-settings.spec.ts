@@ -10,63 +10,19 @@
  * (regression tests for the CRDT→SQLite sync race condition).
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect, type Page } from './fixtures';
 import { waitForEditorReady, waitForDialog } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-projsettings-'));
-  console.log('[E2E ProjectSettings] Launching with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await waitForEditorReady(page, { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E ProjectSettings] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E ProjectSettings] Failed to clean up:', err);
-  }
 });
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
-async function getSdId(): Promise<string> {
+async function getSdId(page: Page): Promise<string> {
   return page.evaluate(() => {
     return (
       window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
@@ -76,7 +32,12 @@ async function getSdId(): Promise<string> {
   });
 }
 
-async function createProject(sdId: string, name: string, slug: string): Promise<string> {
+async function createProject(
+  page: Page,
+  sdId: string,
+  name: string,
+  slug: string
+): Promise<string> {
   return page.evaluate(
     async ({ sdId, name, slug }) => {
       const api = window as unknown as {
@@ -107,13 +68,13 @@ async function createProject(sdId: string, name: string, slug: string): Promise<
 }
 
 /** No-op: Projects are now in the sidebar nav, not in a Settings dialog tab. */
-async function openProjectsTab(): Promise<void> {
+async function openProjectsTab(_page: Page): Promise<void> {
   // Projects tab was removed from Settings dialog; projects are in the sidebar.
   // Nothing to do here — the sidebar Projects section is expanded by default.
 }
 
 /** Open project settings via the sidebar Projects section three-dot menu. */
-async function openProjectSettings(projectName: string): Promise<void> {
+async function openProjectSettings(page: Page, projectName: string): Promise<void> {
   const projectsSection = page.locator('[data-testid="projects-section"]');
   await expect(projectsSection).toBeVisible({ timeout: 5000 });
   const projectRow = projectsSection.locator('[role="button"]', { hasText: projectName });
@@ -129,7 +90,7 @@ async function openProjectSettings(projectName: string): Promise<void> {
  * MUI nests dialogs, so when Add State dialog opens on top of Settings dialog,
  * we want the last one in the DOM.
  */
-function getInnermostDialog(): ReturnType<Page['locator']> {
+function getInnermostDialog(page: Page): ReturnType<Page['locator']> {
   return page.locator('[role="dialog"]').last();
 }
 
@@ -155,12 +116,12 @@ async function clickListItemButton(
 // ============================================================================
 
 test.describe('State Configuration', () => {
-  test('adding a state shows it in the list immediately', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'State Add Test', 'STAD');
+  test('adding a state shows it in the list immediately', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'State Add Test', 'STAD');
 
-    await openProjectsTab();
-    await openProjectSettings('State Add Test');
+    await openProjectsTab(page);
+    await openProjectSettings(page, 'State Add Test');
 
     // Should see the default states
     await expect(page.locator('text=To Do').first()).toBeVisible({ timeout: 5000 });
@@ -170,7 +131,7 @@ test.describe('State Configuration', () => {
     await addButton.click();
 
     // Fill in the state name in the innermost dialog
-    const dialog = getInnermostDialog();
+    const dialog = getInnermostDialog(page);
     await expect(dialog.locator('text=Add State')).toBeVisible({ timeout: 5000 });
 
     const nameInput = dialog.locator('input[type="text"]').first();
@@ -183,12 +144,12 @@ test.describe('State Configuration', () => {
     await expect(page.locator('text=In Review').first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('editing a state name shows the change immediately', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'State Edit Test', 'STED');
+  test('editing a state name shows the change immediately', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'State Edit Test', 'STED');
 
-    await openProjectsTab();
-    await openProjectSettings('State Edit Test');
+    await openProjectsTab(page);
+    await openProjectSettings(page, 'State Edit Test');
 
     // Wait for states to load
     await expect(page.locator('text=Doing').first()).toBeVisible({ timeout: 5000 });
@@ -199,7 +160,7 @@ test.describe('State Configuration', () => {
     await clickListItemButton(doingItem, 2); // Edit button
 
     // Change the name in the innermost dialog
-    const dialog = getInnermostDialog();
+    const dialog = getInnermostDialog(page);
     await expect(dialog.locator('text=Edit State')).toBeVisible({ timeout: 5000 });
     const nameInput = dialog.locator('input[type="text"]').first();
     await nameInput.clear();
@@ -212,12 +173,12 @@ test.describe('State Configuration', () => {
     await expect(page.locator('text=In Progress').first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('reordering states updates the list immediately', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'State Reorder Test', 'STRO');
+  test('reordering states updates the list immediately', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'State Reorder Test', 'STRO');
 
-    await openProjectsTab();
-    await openProjectSettings('State Reorder Test');
+    await openProjectsTab(page);
+    await openProjectSettings(page, 'State Reorder Test');
 
     // Wait for states to load
     await expect(page.locator('text=To Do').first()).toBeVisible({ timeout: 5000 });
@@ -264,9 +225,9 @@ test.describe('State Configuration', () => {
     expect(sorted[1]?.name).toBe('To Do');
   });
 
-  test('deleting a state removes it from the list immediately', async () => {
-    const sdId = await getSdId();
-    const projectId = await createProject(sdId, 'State Delete Test', 'STDL');
+  test('deleting a state removes it from the list immediately', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'State Delete Test', 'STDL');
 
     // Add a fourth state so we can delete one
     await page.evaluate(
@@ -291,8 +252,8 @@ test.describe('State Configuration', () => {
       { projectId }
     );
 
-    await openProjectsTab();
-    await openProjectSettings('State Delete Test');
+    await openProjectsTab(page);
+    await openProjectSettings(page, 'State Delete Test');
 
     // Wait for the extra state to appear
     await expect(page.locator('text=Extra State').first()).toBeVisible({ timeout: 5000 });
@@ -302,7 +263,7 @@ test.describe('State Configuration', () => {
     await clickListItemButton(extraItem, 3); // Delete button
 
     // Confirm deletion in the innermost dialog
-    const confirmDialog = getInnermostDialog();
+    const confirmDialog = getInnermostDialog(page);
     await expect(confirmDialog.locator('text=Delete State?')).toBeVisible({ timeout: 5000 });
     await confirmDialog.locator('button', { hasText: 'Delete' }).click();
 
@@ -316,12 +277,12 @@ test.describe('State Configuration', () => {
 // ============================================================================
 
 test.describe('Type Configuration', () => {
-  test('adding a type shows it in the list immediately', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Type Add Test', 'TYAD');
+  test('adding a type shows it in the list immediately', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Type Add Test', 'TYAD');
 
-    await openProjectsTab();
-    await openProjectSettings('Type Add Test');
+    await openProjectsTab(page);
+    await openProjectSettings(page, 'Type Add Test');
 
     // Click "Add Type" button
     const addButton = page.locator('button', { hasText: 'Add Type' });
@@ -329,7 +290,7 @@ test.describe('Type Configuration', () => {
     await addButton.click();
 
     // Fill in the type name in the innermost dialog
-    const dialog = getInnermostDialog();
+    const dialog = getInnermostDialog(page);
     await expect(dialog.locator('text=Add Type')).toBeVisible({ timeout: 5000 });
 
     const nameInput = dialog.locator('input[type="text"]').first();
@@ -342,12 +303,12 @@ test.describe('Type Configuration', () => {
     await expect(page.locator('text=Enhancement').first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('editing a type name shows the change immediately', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Type Edit Test', 'TYED');
+  test('editing a type name shows the change immediately', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Type Edit Test', 'TYED');
 
-    await openProjectsTab();
-    await openProjectSettings('Type Edit Test');
+    await openProjectsTab(page);
+    await openProjectSettings(page, 'Type Edit Test');
 
     // Wait for Bug type to load
     const addTypeBtn = page.locator('button', { hasText: 'Add Type' });
@@ -360,7 +321,7 @@ test.describe('Type Configuration', () => {
     await clickListItemButton(bugItem, 2);
 
     // Change the name in the innermost dialog
-    const dialog = getInnermostDialog();
+    const dialog = getInnermostDialog(page);
     await expect(dialog.locator('text=Edit Type')).toBeVisible({ timeout: 5000 });
     const nameInput = dialog.locator('input[type="text"]').first();
     await nameInput.clear();
@@ -373,9 +334,9 @@ test.describe('Type Configuration', () => {
     await expect(page.locator('text=Defect').first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('deleting a type removes it from the list immediately', async () => {
-    const sdId = await getSdId();
-    const projectId = await createProject(sdId, 'Type Delete Test', 'TYDL');
+  test('deleting a type removes it from the list immediately', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'Type Delete Test', 'TYDL');
 
     // Add an extra type so we can delete one
     await page.evaluate(
@@ -399,8 +360,8 @@ test.describe('Type Configuration', () => {
       { projectId }
     );
 
-    await openProjectsTab();
-    await openProjectSettings('Type Delete Test');
+    await openProjectsTab(page);
+    await openProjectSettings(page, 'Type Delete Test');
 
     // Wait for the extra type to appear
     await expect(page.locator('text=Temporary').first()).toBeVisible({ timeout: 5000 });
@@ -410,7 +371,7 @@ test.describe('Type Configuration', () => {
     await clickListItemButton(extraItem, 3);
 
     // Confirm deletion in the innermost dialog
-    const confirmDialog = getInnermostDialog();
+    const confirmDialog = getInnermostDialog(page);
     await expect(confirmDialog.locator('text=Delete Type?')).toBeVisible({ timeout: 5000 });
     await confirmDialog.locator('button', { hasText: 'Delete' }).click();
 
@@ -424,12 +385,12 @@ test.describe('Type Configuration', () => {
 // ============================================================================
 
 test.describe('Project Description', () => {
-  test('editing project description persists the change', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Desc Test', 'DESC');
+  test('editing project description persists the change', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Desc Test', 'DESC');
 
-    await openProjectsTab();
-    await openProjectSettings('Desc Test');
+    await openProjectsTab(page);
+    await openProjectSettings(page, 'Desc Test');
 
     // Find description field (multiline text field)
     const descField = page.locator('textarea').first();
@@ -448,7 +409,7 @@ test.describe('Project Description', () => {
       await backButton.click();
 
       // Re-open the project settings
-      await openProjectSettings('Desc Test');
+      await openProjectSettings(page, 'Desc Test');
 
       // Description should still be there
       const descFieldAgain = page.locator('textarea').first();

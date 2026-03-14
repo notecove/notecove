@@ -9,9 +9,7 @@
  * at the OS level before reaching the renderer.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -31,55 +29,26 @@ async function openImportDialog(electronApp: ElectronApplication, page: Page): P
   await waitForDialog(page);
 }
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
 let importDir: string;
 
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-import-'));
+test.beforeEach(async ({ page }) => {
   importDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-import-source-'));
-  console.log('[E2E Import] Launching Electron with userData at:', testUserDataDir);
-  console.log('[E2E Import] Import source directory:', importDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Capture renderer console logs
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
 
   // Wait for app to be ready
   await waitForAppReady(page);
-}, 60000);
+});
 
 test.afterEach(async () => {
-  await electronApp.close();
-
-  // Clean up the temporary directories
+  // Clean up the import directory
   try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
     rmSync(importDir, { recursive: true, force: true });
-    console.log('[E2E Import] Cleaned up test directories');
-  } catch (err) {
-    console.error('[E2E Import] Failed to clean up test directories:', err);
+  } catch {
+    // Ignore cleanup errors
   }
 });
 
 test.describe('Markdown Import', () => {
-  test('should import a single markdown file', async () => {
+  test('should import a single markdown file', async ({ page, electronApp }) => {
     // Create a test markdown file
     const testFilePath = join(importDir, 'test-note.md');
     writeFileSync(
@@ -138,7 +107,7 @@ This is the content of my test note.
     ).toBeVisible({ timeout: 5000 });
   });
 
-  test('should import a folder with multiple markdown files', async () => {
+  test('should import a folder with multiple markdown files', async ({ page, electronApp }) => {
     // Create test markdown files in the import directory
     writeFileSync(
       join(importDir, 'note1.md'),
@@ -214,7 +183,7 @@ Content of third note.
     ).toBeVisible();
   });
 
-  test('should preserve folder structure when importing', async () => {
+  test('should preserve folder structure when importing', async ({ page, electronApp }) => {
     // Create nested folder structure
     const docsDir = join(importDir, 'docs');
     const guidesDir = join(importDir, 'docs', 'guides');
@@ -269,7 +238,7 @@ Content of third note.
     await expect(foldersList.locator('text=docs')).toBeVisible({ timeout: 5000 });
   });
 
-  test('should cancel import operation', async () => {
+  test('should cancel import operation', async ({ page, electronApp }) => {
     // Create a test file
     writeFileSync(join(importDir, 'test.md'), '# Test\n\nContent.');
 
@@ -302,7 +271,7 @@ Content of third note.
     await expect(page.locator('text=Import Markdown')).not.toBeVisible({ timeout: 3000 });
   });
 
-  test('should handle dialog cancellation gracefully', async () => {
+  test('should handle dialog cancellation gracefully', async ({ page, electronApp }) => {
     // Mock dialog to return canceled
     await electronApp.evaluate(({ dialog }) => {
       dialog.showOpenDialog = async () => {
@@ -322,7 +291,7 @@ Content of third note.
     await expect(page.locator('text=Select a markdown file or folder')).toBeVisible();
   });
 
-  test('should import markdown file with images', async () => {
+  test('should import markdown file with images', async ({ page, electronApp }) => {
     // Create a test image (1x1 red PNG)
     const pngData = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
@@ -412,7 +381,7 @@ End of note.
     ); // Phase 8 base32 format: notes_{noteId}_{base32Id}
   });
 
-  test('should resolve inter-note links when importing', async () => {
+  test('should resolve inter-note links when importing', async ({ page, electronApp }) => {
     // Create two markdown files that link to each other
     writeFileSync(
       join(importDir, 'note-a.md'),

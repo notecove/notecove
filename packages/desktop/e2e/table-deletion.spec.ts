@@ -7,48 +7,10 @@
  * - Cmd+X with cursor in table cell (cuts cell content)
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { test, expect, type Page } from './fixtures';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-table-deletion-'));
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  page.on('console', (msg) => {
-    if (msg.type() === 'error' || msg.type() === 'warning') {
-      console.log('[Renderer Console]:', msg.text());
-    }
-  });
-
+test.beforeEach(async ({ page }) => {
   await page.waitForSelector('text=Folders', { timeout: 10000 });
-}, 60000);
-
-test.afterEach(async () => {
-  await electronApp.close();
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch {
-    // ignore cleanup errors
-  }
 });
 
 /**
@@ -86,7 +48,7 @@ async function insertTableViaSlashCommand(page: Page): Promise<boolean> {
 }
 
 test.describe('Table Deletion', () => {
-  test('should delete entire table via delete table toolbar button', async () => {
+  test('should delete entire table via delete table toolbar button', async ({ page }) => {
     await createNewNote(page);
     const editor = page.locator('.ProseMirror');
 
@@ -111,7 +73,7 @@ test.describe('Table Deletion', () => {
     await expect(table).not.toBeVisible();
   });
 
-  test('should delete row via toolbar button at minimum size', async () => {
+  test('should delete row via toolbar button at minimum size', async ({ page }) => {
     await createNewNote(page);
     const editor = page.locator('.ProseMirror');
 
@@ -153,7 +115,7 @@ test.describe('Table Deletion', () => {
     await expect(table).not.toBeVisible();
   });
 
-  test('should preserve surrounding content when deleting table', async () => {
+  test('should preserve surrounding content when deleting table', async ({ page }) => {
     await createNewNote(page);
     const editor = page.locator('.ProseMirror');
 

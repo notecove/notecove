@@ -9,51 +9,7 @@
  * - @-mentions
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-comments-'));
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Wait for app to be ready
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E Comments] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E Comments] Failed to clean up:', err);
-  }
-});
+import { test, expect, type Page } from './fixtures';
 
 /**
  * Helper to type text in the editor
@@ -95,7 +51,7 @@ async function openCommentPanel(page: Page) {
 }
 
 test.describe('Comments - Basic CRUD', () => {
-  test('should show comment button in toolbar when text is selected', async () => {
+  test('should show comment button in toolbar when text is selected', async ({ page }) => {
     // Type some text
     await typeInEditor(page, 'This is some text to comment on.');
 
@@ -107,7 +63,7 @@ test.describe('Comments - Basic CRUD', () => {
     await expect(commentButton).toBeVisible();
   });
 
-  test('should add comment using keyboard shortcut', async () => {
+  test('should add comment using keyboard shortcut', async ({ page }) => {
     // Type some text
     await typeInEditor(page, 'Text that needs a comment.');
 
@@ -136,7 +92,7 @@ test.describe('Comments - Basic CRUD', () => {
     expect(inputVisible || panelVisible).toBe(true);
   });
 
-  test('should display comment panel with threads', async () => {
+  test('should display comment panel with threads', async ({ page }) => {
     // Type and select text
     await typeInEditor(page, 'Important text here.');
     await page.keyboard.press('Meta+a');
@@ -165,7 +121,7 @@ test.describe('Comments - Basic CRUD', () => {
 });
 
 test.describe('Comments - Context Menu', () => {
-  test('should show Add Comment in context menu when text selected', async () => {
+  test('should show Add Comment in context menu when text selected', async ({ page }) => {
     // Type some text
     await typeInEditor(page, 'Right click on this text.');
 
@@ -189,7 +145,7 @@ test.describe('Comments - Context Menu', () => {
 });
 
 test.describe('Comments - Editor Keyboard Input', () => {
-  test('should allow typing j/k/e in editor when comment panel is open', async () => {
+  test('should allow typing j/k/e in editor when comment panel is open', async ({ page }) => {
     // Type some initial text and add a comment to open the panel
     await typeInEditor(page, 'Initial text.');
     await page.keyboard.press('Meta+a');
@@ -226,7 +182,7 @@ test.describe('Comments - Editor Keyboard Input', () => {
 });
 
 test.describe('Comments - Highlight Integration', () => {
-  test('should show highlighted text after adding comment', async () => {
+  test('should show highlighted text after adding comment', async ({ page }) => {
     // Type text
     await typeInEditor(page, 'This text will be highlighted.');
 
@@ -258,7 +214,7 @@ test.describe('Comments - Highlight Integration', () => {
 });
 
 test.describe('Comments - Panel Display', () => {
-  test('should show comment count badge', async () => {
+  test('should show comment count badge', async ({ page }) => {
     // The comment count badge should be visible in the UI
     // Look for it in the toolbar or panel toggle
     const badge = page.locator('[class*="badge" i], .MuiBadge-root');
@@ -268,7 +224,7 @@ test.describe('Comments - Panel Display', () => {
     // This test verifies the UI structure exists
   });
 
-  test('should toggle resolved comments visibility', async () => {
+  test('should toggle resolved comments visibility', async ({ page }) => {
     // Open comment panel
     await typeInEditor(page, 'Test text.');
     await page.keyboard.press('Meta+a');
@@ -281,7 +237,7 @@ test.describe('Comments - Panel Display', () => {
 });
 
 test.describe('Comments - Reply Flow', () => {
-  test('should show reply button on comment thread', async () => {
+  test('should show reply button on comment thread', async ({ page }) => {
     // Create a comment first
     await typeInEditor(page, 'Text to comment on.');
     await page.keyboard.press('Meta+a');
@@ -307,7 +263,7 @@ test.describe('Comments - Reply Flow', () => {
 });
 
 test.describe('Comments - Reactions', () => {
-  test('should show reaction picker on comment', async () => {
+  test('should show reaction picker on comment', async ({ page }) => {
     // Create a comment
     await typeInEditor(page, 'React to this text.');
     await page.keyboard.press('Meta+a');
@@ -331,7 +287,7 @@ test.describe('Comments - Reactions', () => {
 });
 
 test.describe('Comments - @Mentions', () => {
-  test('should show mention autocomplete when typing @', async () => {
+  test('should show mention autocomplete when typing @', async ({ page }) => {
     // Create a comment and start typing @
     await typeInEditor(page, 'Mention test text.');
     await page.keyboard.press('Meta+a');
@@ -352,7 +308,7 @@ test.describe('Comments - @Mentions', () => {
 });
 
 test.describe('Comments - Edit and Delete', () => {
-  test('should show edit button for own comments', async () => {
+  test('should show edit button for own comments', async ({ page }) => {
     // Create a comment
     await typeInEditor(page, 'Editable comment text.');
     await page.keyboard.press('Meta+a');
@@ -372,7 +328,7 @@ test.describe('Comments - Edit and Delete', () => {
     // Edit button should be visible for user's own comments
   });
 
-  test('should show delete confirmation dialog', async () => {
+  test('should show delete confirmation dialog', async ({ page }) => {
     // Create a comment
     await typeInEditor(page, 'Comment to delete.');
     await page.keyboard.press('Meta+a');
@@ -400,7 +356,7 @@ test.describe('Comments - Edit and Delete', () => {
 });
 
 test.describe('Comments - Resolution', () => {
-  test('should show resolve button on comment thread', async () => {
+  test('should show resolve button on comment thread', async ({ page }) => {
     // Create a comment
     await typeInEditor(page, 'Resolvable comment.');
     await page.keyboard.press('Meta+a');

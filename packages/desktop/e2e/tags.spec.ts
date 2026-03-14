@@ -4,11 +4,8 @@
  * Tests tag parsing, rendering, and basic functionality.
  */
 
-import { test, expect, type Page, type ElectronApplication } from '@playwright/test';
-import { _electron as electron } from 'playwright';
-import path from 'path';
-import fs from 'fs/promises';
-import os from 'os';
+import { test, expect, electron } from './fixtures';
+import { MAIN_PATH } from './fixtures';
 import {
   waitForAppReady,
   waitForEditorReady,
@@ -16,33 +13,11 @@ import {
   KEYBOARD_SETTLE,
 } from './utils/e2e-wait-helpers';
 
-// Tests share an Electron instance via beforeAll, so they must run serially
+// Keep serial mode for port/resource safety
 test.describe.configure({ mode: 'serial' });
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeAll(async () => {
-  // Create unique temp directory for this test
-  testUserDataDir = path.join(
-    os.tmpdir(),
-    `notecove-e2e-tags-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-  );
-  await fs.mkdir(testUserDataDir, { recursive: true });
-  console.log('[E2E Tags] Launching Electron with userData at:', testUserDataDir);
-
-  // Launch Electron app
-  electronApp = await electron.launch({
-    args: ['.', `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-  });
-
-  // Get the first window
-  page = await electronApp.firstWindow();
+// Clean up all notes before each test to ensure test isolation
+test.beforeEach(async ({ page }) => {
   await page.waitForLoadState('domcontentloaded');
   await waitForAppReady(page);
 
@@ -56,24 +31,7 @@ test.beforeAll(async () => {
   await page.reload();
   await page.waitForLoadState('domcontentloaded');
   await waitForAppReady(page);
-});
 
-test.afterAll(async () => {
-  if (electronApp) {
-    await electronApp.close();
-  }
-
-  // Clean up test userData directory
-  try {
-    await fs.rm(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E Tags] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('[E2E Tags] Failed to clean up test userData directory:', err);
-  }
-});
-
-// Clean up all notes before each test to ensure test isolation
-test.beforeEach(async () => {
   await page.evaluate(async () => {
     const sds = await window.electronAPI.sd.list();
     for (const sd of sds) {
@@ -99,7 +57,11 @@ test.beforeEach(async () => {
 });
 
 // Helper function to wait for a tag to be indexed in the database
-async function waitForTagIndexed(tagName: string, timeout = 10000) {
+async function waitForTagIndexed(
+  page: import('playwright').Page,
+  tagName: string,
+  timeout = 10000
+) {
   await expect(async () => {
     const tags = await page.evaluate(async () => {
       const allTags = await window.electronAPI.tag.getAll();
@@ -110,7 +72,7 @@ async function waitForTagIndexed(tagName: string, timeout = 10000) {
 }
 
 test.describe('Tags System - Basic Functionality', () => {
-  test('should render hashtags with styling in editor', async () => {
+  test('should render hashtags with styling in editor', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -133,7 +95,7 @@ test.describe('Tags System - Basic Functionality', () => {
     expect(dataTag).toBe('work');
   });
 
-  test('should support multiple hashtags in one note', async () => {
+  test('should support multiple hashtags in one note', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -155,7 +117,7 @@ test.describe('Tags System - Basic Functionality', () => {
     expect(tags).toContain('#react');
   });
 
-  test('should support tags with numbers and underscores', async () => {
+  test('should support tags with numbers and underscores', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -175,7 +137,7 @@ test.describe('Tags System - Basic Functionality', () => {
     expect(count).toBe(3);
   });
 
-  test('should persist hashtag styling after typing more content', async () => {
+  test('should persist hashtag styling after typing more content', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -203,7 +165,7 @@ test.describe('Tags System - Basic Functionality', () => {
     await expect(tag2Button).toBeVisible({ timeout: 3000 });
   });
 
-  test('should handle hashtags at different positions in text', async () => {
+  test('should handle hashtags at different positions in text', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -224,7 +186,7 @@ test.describe('Tags System - Basic Functionality', () => {
     expect(tags).toContain('#end');
   });
 
-  test('should not treat # without alphanumeric chars as hashtag', async () => {
+  test('should not treat # without alphanumeric chars as hashtag', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -240,7 +202,7 @@ test.describe('Tags System - Basic Functionality', () => {
     await expect(hashtags).toHaveCount(0, { timeout: 5000 });
   });
 
-  test('should NOT style URL fragments as hashtags', async () => {
+  test('should NOT style URL fragments as hashtags', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -262,7 +224,7 @@ test.describe('Tags System - Basic Functionality', () => {
     expect(count).toBe(0);
   });
 
-  test('should style real hashtags but not URL fragments in same note', async () => {
+  test('should style real hashtags but not URL fragments in same note', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -289,7 +251,7 @@ test.describe('Tags System - Basic Functionality', () => {
     expect(tags).not.toContain('#section');
   });
 
-  test('should update tag styling after editing', async () => {
+  test('should update tag styling after editing', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -316,7 +278,11 @@ test.describe('Tags System - Basic Functionality', () => {
 });
 
 test.describe('Tags System - Persistence', () => {
-  test('should persist hashtag styling across app restarts', async () => {
+  test('should persist hashtag styling across app restarts', async ({
+    page,
+    electronApp,
+    testUserDataDir,
+  }) => {
     // Create a note with hashtags
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -329,38 +295,41 @@ test.describe('Tags System - Persistence', () => {
     // Close and reopen app
     await electronApp.close();
 
-    electronApp = await electron.launch({
-      args: ['.', `--user-data-dir=${testUserDataDir}`],
+    const newApp = await electron.launch({
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
       env: {
         ...process.env,
         NODE_ENV: 'test',
+        E2E_HEADLESS: '1',
       },
     });
 
-    page = await electronApp.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
-    await waitForAppReady(page);
+    const newPage = await newApp.firstWindow();
+    await newPage.waitForLoadState('domcontentloaded');
+    await waitForAppReady(newPage);
 
     // Navigate to "All Notes" folder first
-    await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
+    await newPage.getByRole('button', { name: /All Notes\/Tasks/ }).click();
 
     // Click on the note we created (by its title content)
-    await page.getByRole('button', { name: /Persistent tags:/ }).click();
-    await waitForEditorReady(page);
+    await newPage.getByRole('button', { name: /Persistent tags:/ }).click();
+    await waitForEditorReady(newPage);
 
     // Verify hashtags are still styled
-    const hashtags = page.locator('.ProseMirror .hashtag');
+    const hashtags = newPage.locator('.ProseMirror .hashtag');
     const count = await hashtags.count();
     expect(count).toBeGreaterThanOrEqual(2);
 
     const tags = await hashtags.allTextContents();
     expect(tags).toContain('#test');
     expect(tags).toContain('#restart');
+
+    await newApp.close();
   });
 });
 
 test.describe('Tags System - Database Indexing', () => {
-  test('should index tags in database when note is created', async () => {
+  test('should index tags in database when note is created', async ({ page }) => {
     // Create a note with hashtags
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -385,7 +354,7 @@ test.describe('Tags System - Database Indexing', () => {
     expect(allTags.length).toBeGreaterThanOrEqual(3);
   });
 
-  test('should update tag index when note is edited', async () => {
+  test('should update tag index when note is edited', async ({ page }) => {
     // Create a note with one unique tag
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -421,7 +390,7 @@ test.describe('Tags System - Database Indexing', () => {
     expect(allTags).toContain('editnew');
   });
 
-  test('should remove tags from index when deleted from note', async () => {
+  test('should remove tags from index when deleted from note', async ({ page }) => {
     // Create a note with multiple unique tags
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -463,7 +432,7 @@ test.describe('Tags System - Database Indexing', () => {
 });
 
 test.describe('Tags System - Autocomplete', () => {
-  test('should show autocomplete suggestions when typing #', async () => {
+  test('should show autocomplete suggestions when typing #', async ({ page }) => {
     // First, create a few notes with tags to populate the tag database
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -528,7 +497,7 @@ test.describe('Tags System - Autocomplete', () => {
     await expect(autocomplete1Item).toBeVisible({ timeout: 5000 });
   });
 
-  test('should filter autocomplete suggestions based on query', async () => {
+  test('should filter autocomplete suggestions based on query', async ({ page }) => {
     // Create notes with different tags
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -539,7 +508,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for programming tag to be indexed in database
-    await waitForTagIndexed('programming');
+    await waitForTagIndexed(page, 'programming');
 
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -550,7 +519,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for project tag to be indexed in database
-    await waitForTagIndexed('project');
+    await waitForTagIndexed(page, 'project');
 
     // Create new note and test filtering
     await page.click('button[title="Create note"]');
@@ -584,7 +553,7 @@ test.describe('Tags System - Autocomplete', () => {
     await expect(programmingItem).toBeVisible({ timeout: 2000 });
   });
 
-  test('should insert tag when autocomplete suggestion is selected', async () => {
+  test('should insert tag when autocomplete suggestion is selected', async ({ page }) => {
     // Create a note with a tag
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -595,7 +564,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for insertme tag to be indexed in database
-    await waitForTagIndexed('insertme');
+    await waitForTagIndexed(page, 'insertme');
 
     // Create new note and use autocomplete
     await page.click('button[title="Create note"]');
@@ -632,7 +601,7 @@ test.describe('Tags System - Autocomplete', () => {
     await expect(insertmeButton).toBeVisible();
   });
 
-  test('should navigate autocomplete with arrow keys', async () => {
+  test('should navigate autocomplete with arrow keys', async ({ page }) => {
     // Create multiple notes with tags
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -643,7 +612,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for alpha tag to be indexed in database
-    await waitForTagIndexed('alpha');
+    await waitForTagIndexed(page, 'alpha');
 
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -654,7 +623,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for beta tag to be indexed in database
-    await waitForTagIndexed('beta');
+    await waitForTagIndexed(page, 'beta');
 
     // Create new note
     await page.click('button[title="Create note"]');
@@ -687,7 +656,7 @@ test.describe('Tags System - Autocomplete', () => {
     expect(content).toContain('#alpha');
   });
 
-  test('should close autocomplete on Escape', async () => {
+  test('should close autocomplete on Escape', async ({ page }) => {
     // Create a note with a tag
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -698,7 +667,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for escape tag to be indexed in database
-    await waitForTagIndexed('escape');
+    await waitForTagIndexed(page, 'escape');
 
     // Create new note
     await page.click('button[title="Create note"]');
@@ -730,7 +699,7 @@ test.describe('Tags System - Autocomplete', () => {
     await expect(escapeItem).not.toBeVisible();
   });
 
-  test('should show tag usage count in autocomplete', async () => {
+  test('should show tag usage count in autocomplete', async ({ page }) => {
     // Create multiple notes with the same tag
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -741,7 +710,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for counted tag to be indexed in database
-    await waitForTagIndexed('counted');
+    await waitForTagIndexed(page, 'counted');
 
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -786,7 +755,7 @@ test.describe('Tags System - Autocomplete', () => {
     await expect(countedWithCount).toBeVisible({ timeout: 5000 });
   });
 
-  test('should allow creating a new tag by typing and pressing Enter', async () => {
+  test('should allow creating a new tag by typing and pressing Enter', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -836,7 +805,7 @@ test.describe('Tags System - Autocomplete', () => {
 });
 
 test.describe('Tags System - Tag Panel', () => {
-  test('should display tag panel with tags and counts', async () => {
+  test('should display tag panel with tags and counts', async ({ page }) => {
     // Create notes with tags
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -845,7 +814,7 @@ test.describe('Tags System - Tag Panel', () => {
     await editor.click();
     await page.keyboard.type('Note with #panel1 tag');
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
-    await waitForTagIndexed('panel1');
+    await waitForTagIndexed(page, 'panel1');
 
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -854,7 +823,7 @@ test.describe('Tags System - Tag Panel', () => {
     await editor.click();
     await page.keyboard.type('Note with #panel2 and #panel1 tags');
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
-    await waitForTagIndexed('panel2');
+    await waitForTagIndexed(page, 'panel2');
 
     // Wait for panel1 to have count 2 in database
     await expect(async () => {
@@ -881,7 +850,7 @@ test.describe('Tags System - Tag Panel', () => {
     await expect(panel2Chip).toContainText('1');
   });
 
-  test('should filter notes when clicking a tag', async () => {
+  test('should filter notes when clicking a tag', async ({ page }) => {
     // Create notes with different tags
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -924,7 +893,7 @@ test.describe('Tags System - Tag Panel', () => {
     await expect(otherNote).not.toBeVisible();
   });
 
-  test('should support multi-tag filtering with AND logic', async () => {
+  test('should support multi-tag filtering with AND logic', async ({ page }) => {
     // Create notes with different tag combinations
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -1031,7 +1000,7 @@ test.describe('Tags System - Tag Panel', () => {
     await expect(noteC).not.toBeVisible();
   });
 
-  test('should clear all tag filters with clear button', async () => {
+  test('should clear all tag filters with clear button', async ({ page }) => {
     // Navigate to "All Notes" and clear any existing filters first
     await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
 
@@ -1079,7 +1048,9 @@ test.describe('Tags System - Tag Panel', () => {
     await expect(noteWithTag2).toBeVisible();
   });
 
-  test('should cycle through tri-state tag filtering (include → exclude → neutral)', async () => {
+  test('should cycle through tri-state tag filtering (include → exclude → neutral)', async ({
+    page,
+  }) => {
     // Create notes with tags
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -1125,7 +1096,7 @@ test.describe('Tags System - Tag Panel', () => {
     await expect(noteWithTag2).toBeVisible();
   });
 
-  test('should update tag counts when notes are edited', async () => {
+  test('should update tag counts when notes are edited', async ({ page }) => {
     // Create a note with a unique tag
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);

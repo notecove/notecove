@@ -7,10 +7,9 @@
  * Measures actual latency to identify sync bottlenecks.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
+import { join } from 'path';
 import { tmpdir } from 'os';
 import {
   getFirstSdId,
@@ -32,428 +31,461 @@ import { waitForEditorReady } from './utils/e2e-wait-helpers';
 test.describe.serial('task relationship cross-instance sync', () => {
   test.setTimeout(300000); // 5 minutes
 
-  let instance1: ElectronApplication;
-  let instance2: ElectronApplication;
-  let window1: Page;
-  let window2: Page;
-  let sharedStorageDir: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
-  let testId: string;
-
-  // Shared state across tests
-  let sdId: string;
-  let projectId: string;
-  let taskAId: string;
-  let taskBId: string;
-  let taskCId: string;
-
-  test.beforeAll(async () => {
-    testId = Date.now().toString();
-
-    sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-rel-sync-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-rel-ud1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-rel-ud2-${testId}-`));
-
-    console.log('[RelSync] Test ID:', testId);
-    console.log('[RelSync] Shared SD:', sharedStorageDir);
-
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-    // Launch instance 1
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: `rel-sync-${testId}-01`,
-      },
-      timeout: 120000,
-    });
-
-    // Capture main process logs with timestamps
-    instance1.on('console', (msg) => {
-      console.log(`[I1 main ${Date.now()}]: ${msg.text()}`);
-    });
-
-    // Launch instance 2
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: `rel-sync-${testId}-02`,
-      },
-      timeout: 120000,
-    });
-
-    instance2.on('console', (msg) => {
-      console.log(`[I2 main ${Date.now()}]: ${msg.text()}`);
-    });
-
-    window1 = await instance1.firstWindow({ timeout: 120000 });
-    window1.on('console', (msg) => {
-      console.log(`[I1 renderer ${Date.now()}]: ${msg.text()}`);
-    });
-
-    window2 = await instance2.firstWindow({ timeout: 120000 });
-    window2.on('console', (msg) => {
-      console.log(`[I2 renderer ${Date.now()}]: ${msg.text()}`);
-    });
-
-    // Wait for both instances to be ready
-    await waitForEditorReady(window1);
-    await waitForEditorReady(window2);
-
-    console.log('[RelSync] Both instances ready');
-
-    // Get SD ID
-    sdId = await getFirstSdId(window1);
-    console.log('[RelSync] SD ID:', sdId);
-
-    // Create project in instance 1
-    const project = await createProject(window1, sdId, 'RelSync Test', 'RST');
-    projectId = project.id;
-    console.log('[RelSync] Created project:', projectId);
-
-    // Create three tasks in instance 1
-    const taskA = await createTask(window1, projectId, 'Task A - Target');
-    const taskB = await createTask(window1, projectId, 'Task B - Blocker');
-    const taskC = await createTask(window1, projectId, 'Task C - Source');
-    taskAId = taskA.id;
-    taskBId = taskB.id;
-    taskCId = taskC.id;
-    console.log('[RelSync] Created tasks:', { taskAId, taskBId, taskCId });
-
-    // Wait for tasks to sync to instance 2
-    const syncStart = Date.now();
-    await expect
-      .poll(
-        async () => {
-          const tasks = await listTasks(window2, projectId);
-          return tasks.filter((t) => !t.deleted).length;
-        },
-        { timeout: 30000, intervals: [500] }
-      )
-      .toBe(3);
-
-    console.log(`[RelSync] Tasks synced to instance 2 in ${Date.now() - syncStart}ms`);
-  });
-
-  test.afterAll(async () => {
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[RelSync] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
+  test('blocker added in instance 1 syncs to instance 2', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-rel-sync-'));
     try {
-      await rm(sharedStorageDir, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      await rm(userDataDir2, { recursive: true, force: true });
-    } catch (error) {
-      console.error('[RelSync] Cleanup failed:', error);
+      const inst1 = await launchInstance({
+        name: 'rel-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'rel-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
+
+      const window1 = inst1.window;
+      const window2 = inst2.window;
+
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'RelSync Test', 'RST');
+      const taskA = await createTask(window1, project.id, 'Task A - Target');
+      const taskB = await createTask(window1, project.id, 'Task B - Blocker');
+
+      await expect
+        .poll(
+          async () => {
+            const tasks = await listTasks(window2, project.id);
+            return tasks.filter((t) => !t.deleted).length;
+          },
+          { timeout: 30000, intervals: [500] }
+        )
+        .toBeGreaterThanOrEqual(2);
+
+      console.log(`[RelSync] Adding blocker: task ${taskB.id} blocks task ${taskA.id}`);
+      const addStart = Date.now();
+
+      await addBlocker(window1, taskA.id, taskB.id);
+
+      const blockers1 = await getBlockers(window1, taskA.id);
+      expect(blockers1.length).toBe(1);
+      expect(blockers1[0]!.id).toBe(taskB.id);
+
+      let syncedAt: number | null = null;
+      await expect
+        .poll(
+          async () => {
+            const blockers = await getBlockers(window2, taskA.id);
+            if (blockers.length > 0 && !syncedAt) {
+              syncedAt = Date.now();
+              console.log(`[RelSync] Instance 2 received blocker after ${syncedAt - addStart}ms`);
+            }
+            return blockers.length;
+          },
+          { timeout: 15000, intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000] }
+        )
+        .toBe(1);
+
+      const blockers2 = await getBlockers(window2, taskA.id);
+      expect(blockers2[0]!.id).toBe(taskB.id);
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
     }
   });
 
-  test('blocker added in instance 1 syncs to instance 2', async () => {
-    console.log(`[RelSync] Adding blocker: task ${taskBId} blocks task ${taskAId}`);
-    const addStart = Date.now();
+  test('discovered-from added in instance 1 syncs to instance 2', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-rel-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'rel-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'rel-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
 
-    // Add blocker in instance 1
-    await addBlocker(window1, taskAId, taskBId);
-    console.log(`[RelSync] addBlocker IPC completed in ${Date.now() - addStart}ms`);
+      const window1 = inst1.window;
+      const window2 = inst2.window;
 
-    // Verify instance 1 sees the blocker immediately
-    const blockers1 = await getBlockers(window1, taskAId);
-    expect(blockers1.length).toBe(1);
-    expect(blockers1[0]!.id).toBe(taskBId);
-    console.log(`[RelSync] Instance 1 has blocker (${Date.now() - addStart}ms)`);
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'RelSync DF Test', 'RDF');
+      const taskA = await createTask(window1, project.id, 'Task A - Target');
+      const taskC = await createTask(window1, project.id, 'Task C - Source');
 
-    // Poll instance 2 for the blocker with tight timing
-    const pollStart = Date.now();
-    let pollCount = 0;
-    let syncedAt: number | null = null;
+      await expect
+        .poll(
+          async () => {
+            const tasks = await listTasks(window2, project.id);
+            return tasks.filter((t) => !t.deleted).length;
+          },
+          { timeout: 30000, intervals: [500] }
+        )
+        .toBeGreaterThanOrEqual(2);
 
-    await expect
-      .poll(
-        async () => {
-          pollCount++;
-          const blockers = await getBlockers(window2, taskAId);
-          if (blockers.length > 0 && !syncedAt) {
-            syncedAt = Date.now();
-            console.log(
-              `[RelSync] Instance 2 received blocker after ${syncedAt - addStart}ms total, ` +
-                `${syncedAt - pollStart}ms polling, ${pollCount} polls`
-            );
-          }
-          return blockers.length;
-        },
-        {
-          timeout: 15000,
-          intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000],
-          message: 'Blocker should sync to instance 2',
-        }
-      )
-      .toBe(1);
+      const addStart = Date.now();
+      await addDiscoveredFrom(window1, taskA.id, taskC.id);
 
-    const totalTime = (syncedAt ?? Date.now()) - addStart;
-    console.log(`[RelSync] BLOCKER SYNC LATENCY: ${totalTime}ms`);
+      const df1 = await getDiscoveredFrom(window1, taskA.id);
+      expect(df1.length).toBe(1);
+      expect(df1[0]!.id).toBe(taskC.id);
 
-    // Verify the correct blocker
-    const blockers2 = await getBlockers(window2, taskAId);
-    expect(blockers2[0]!.id).toBe(taskBId);
+      let syncedAt: number | null = null;
+      await expect
+        .poll(
+          async () => {
+            const df = await getDiscoveredFrom(window2, taskA.id);
+            if (df.length > 0 && !syncedAt) {
+              syncedAt = Date.now();
+              console.log(
+                `[RelSync] Instance 2 received discovered-from after ${syncedAt - addStart}ms`
+              );
+            }
+            return df.length;
+          },
+          { timeout: 15000, intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000] }
+        )
+        .toBe(1);
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
   });
 
-  test('discovered-from added in instance 1 syncs to instance 2', async () => {
-    console.log(`[RelSync] Adding discovered-from: task ${taskAId} discovered from ${taskCId}`);
-    const addStart = Date.now();
+  test('parent task set in instance 1 syncs to instance 2', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-rel-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'rel-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'rel-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
 
-    // Add discovered-from in instance 1
-    await addDiscoveredFrom(window1, taskAId, taskCId);
-    console.log(`[RelSync] addDiscoveredFrom IPC completed in ${Date.now() - addStart}ms`);
+      const window1 = inst1.window;
+      const window2 = inst2.window;
 
-    // Verify instance 1 sees it
-    const df1 = await getDiscoveredFrom(window1, taskAId);
-    expect(df1.length).toBe(1);
-    expect(df1[0]!.id).toBe(taskCId);
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'RelSync Parent Test', 'RPT');
+      const taskA = await createTask(window1, project.id, 'Task A - Parent');
+      const taskC = await createTask(window1, project.id, 'Task C - Child');
 
-    // Poll instance 2
-    const pollStart = Date.now();
-    let syncedAt: number | null = null;
+      await expect
+        .poll(
+          async () => {
+            const tasks = await listTasks(window2, project.id);
+            return tasks.filter((t) => !t.deleted).length;
+          },
+          { timeout: 30000, intervals: [500] }
+        )
+        .toBeGreaterThanOrEqual(2);
 
-    await expect
-      .poll(
-        async () => {
-          const df = await getDiscoveredFrom(window2, taskAId);
-          if (df.length > 0 && !syncedAt) {
-            syncedAt = Date.now();
-            console.log(
-              `[RelSync] Instance 2 received discovered-from after ${syncedAt - addStart}ms`
-            );
-          }
-          return df.length;
-        },
-        {
-          timeout: 15000,
-          intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000],
-          message: 'Discovered-from should sync to instance 2',
-        }
-      )
-      .toBe(1);
+      const addStart = Date.now();
+      await updateTask(window1, taskC.id, { parentTaskId: taskA.id });
 
-    const totalTime = (syncedAt ?? Date.now()) - addStart;
-    console.log(`[RelSync] DISCOVERED-FROM SYNC LATENCY: ${totalTime}ms`);
+      const parent1 = await getParentTask(window1, taskC.id);
+      expect(parent1).not.toBeNull();
+      expect(parent1!.id).toBe(taskA.id);
+
+      let syncedAt: number | null = null;
+      await expect
+        .poll(
+          async () => {
+            const parent = await getParentTask(window2, taskC.id);
+            if (parent && !syncedAt) {
+              syncedAt = Date.now();
+              console.log(
+                `[RelSync] Instance 2 received parent task after ${syncedAt - addStart}ms`
+              );
+            }
+            return parent?.id ?? null;
+          },
+          { timeout: 15000, intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000] }
+        )
+        .toBe(taskA.id);
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
   });
 
-  test('parent task set in instance 1 syncs to instance 2', async () => {
-    console.log(`[RelSync] Setting parent of ${taskCId} to ${taskAId}`);
-    const addStart = Date.now();
+  test('blocker added in instance 2 syncs back to instance 1', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-rel-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'rel-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'rel-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
 
-    // Set parent in instance 1
-    await updateTask(window1, taskCId, { parentTaskId: taskAId });
-    console.log(`[RelSync] updateTask (parentTaskId) IPC completed in ${Date.now() - addStart}ms`);
+      const window1 = inst1.window;
+      const window2 = inst2.window;
 
-    // Verify instance 1 sees parent
-    const parent1 = await getParentTask(window1, taskCId);
-    expect(parent1).not.toBeNull();
-    expect(parent1!.id).toBe(taskAId);
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'RelSync Reverse Test', 'RRV');
+      const taskB = await createTask(window1, project.id, 'Task B - Target');
+      const taskC = await createTask(window1, project.id, 'Task C - Blocker');
 
-    // Poll instance 2
-    const pollStart = Date.now();
-    let syncedAt: number | null = null;
+      await expect
+        .poll(
+          async () => {
+            const tasks = await listTasks(window2, project.id);
+            return tasks.filter((t) => !t.deleted).length;
+          },
+          { timeout: 30000, intervals: [500] }
+        )
+        .toBeGreaterThanOrEqual(2);
 
-    await expect
-      .poll(
-        async () => {
-          const parent = await getParentTask(window2, taskCId);
-          if (parent && !syncedAt) {
-            syncedAt = Date.now();
-            console.log(`[RelSync] Instance 2 received parent task after ${syncedAt - addStart}ms`);
-          }
-          return parent?.id ?? null;
-        },
-        {
-          timeout: 15000,
-          intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000],
-          message: 'Parent task should sync to instance 2',
-        }
-      )
-      .toBe(taskAId);
+      const addStart = Date.now();
+      await addBlocker(window2, taskB.id, taskC.id);
 
-    const totalTime = (syncedAt ?? Date.now()) - addStart;
-    console.log(`[RelSync] PARENT TASK SYNC LATENCY: ${totalTime}ms`);
+      let syncedAt: number | null = null;
+      await expect
+        .poll(
+          async () => {
+            const blockers = await getBlockers(window1, taskB.id);
+            if (blockers.length > 0 && !syncedAt) {
+              syncedAt = Date.now();
+              console.log(`[RelSync] Instance 1 received blocker after ${syncedAt - addStart}ms`);
+            }
+            return blockers.length;
+          },
+          { timeout: 15000, intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000] }
+        )
+        .toBe(1);
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
   });
 
-  test('blocker added in instance 2 syncs back to instance 1', async () => {
-    console.log(`[RelSync] Adding blocker in instance 2: task ${taskCId} blocks task ${taskBId}`);
-    const addStart = Date.now();
+  test('clearing parent task syncs to instance 2', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-rel-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'rel-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'rel-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
 
-    // Add blocker in instance 2
-    await addBlocker(window2, taskBId, taskCId);
-    console.log(`[RelSync] addBlocker IPC completed in ${Date.now() - addStart}ms`);
+      const window1 = inst1.window;
+      const window2 = inst2.window;
 
-    // Poll instance 1
-    let syncedAt: number | null = null;
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'RelSync Clear Parent', 'RCP');
+      const taskA = await createTask(window1, project.id, 'Task A - Parent');
+      const taskC = await createTask(window1, project.id, 'Task C - Child');
 
-    await expect
-      .poll(
-        async () => {
-          const blockers = await getBlockers(window1, taskBId);
-          if (blockers.length > 0 && !syncedAt) {
-            syncedAt = Date.now();
-            console.log(`[RelSync] Instance 1 received blocker after ${syncedAt - addStart}ms`);
-          }
-          return blockers.length;
-        },
-        {
-          timeout: 15000,
-          intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000],
-          message: 'Blocker should sync from instance 2 to instance 1',
-        }
-      )
-      .toBe(1);
+      await expect
+        .poll(
+          async () => {
+            const tasks = await listTasks(window2, project.id);
+            return tasks.filter((t) => !t.deleted).length;
+          },
+          { timeout: 30000, intervals: [500] }
+        )
+        .toBeGreaterThanOrEqual(2);
 
-    const totalTime = (syncedAt ?? Date.now()) - addStart;
-    console.log(`[RelSync] REVERSE BLOCKER SYNC LATENCY: ${totalTime}ms`);
+      // Set parent first
+      await updateTask(window1, taskC.id, { parentTaskId: taskA.id });
+
+      await expect
+        .poll(
+          async () => {
+            const parent = await getParentTask(window2, taskC.id);
+            return parent?.id ?? null;
+          },
+          { timeout: 15000, intervals: [500] }
+        )
+        .toBe(taskA.id);
+
+      // Now clear parent
+      const clearStart = Date.now();
+      await updateTask(window1, taskC.id, { parentTaskId: null });
+
+      const parent1 = await getParentTask(window1, taskC.id);
+      expect(parent1).toBeNull();
+
+      let syncedAt: number | null = null;
+      await expect
+        .poll(
+          async () => {
+            const parent = await getParentTask(window2, taskC.id);
+            if (!parent && !syncedAt) {
+              syncedAt = Date.now();
+              console.log(
+                `[RelSync] Instance 2 received cleared parent after ${syncedAt - clearStart}ms`
+              );
+            }
+            return parent;
+          },
+          { timeout: 15000, intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000] }
+        )
+        .toBeNull();
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
   });
 
-  test('clearing parent task syncs to instance 2', async () => {
-    // First verify the parent is set from previous test
-    const parentBefore = await getParentTask(window2, taskCId);
-    expect(parentBefore).not.toBeNull();
-    console.log(`[RelSync] Parent before clear: ${parentBefore?.id}`);
+  test('remove blocker on A → B blocker removed', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-rel-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'rel-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'rel-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
 
-    const clearStart = Date.now();
+      const window1 = inst1.window;
+      const window2 = inst2.window;
 
-    // Clear parent in instance 1
-    await updateTask(window1, taskCId, { parentTaskId: null });
-    console.log(`[RelSync] Cleared parent task in instance 1 in ${Date.now() - clearStart}ms`);
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'RelSync Remove Blocker', 'RRB');
+      const taskA = await createTask(window1, project.id, 'Task A - Target');
+      const taskB = await createTask(window1, project.id, 'Task B - Blocker');
 
-    // Verify instance 1 sees null
-    const parent1 = await getParentTask(window1, taskCId);
-    expect(parent1).toBeNull();
+      await expect
+        .poll(
+          async () => {
+            const tasks = await listTasks(window2, project.id);
+            return tasks.filter((t) => !t.deleted).length;
+          },
+          { timeout: 30000, intervals: [500] }
+        )
+        .toBeGreaterThanOrEqual(2);
 
-    // Poll instance 2 for null parent
-    let syncedAt: number | null = null;
+      // Add blocker first
+      await addBlocker(window1, taskA.id, taskB.id);
 
-    await expect
-      .poll(
-        async () => {
-          const parent = await getParentTask(window2, taskCId);
-          if (!parent && !syncedAt) {
-            syncedAt = Date.now();
-            console.log(
-              `[RelSync] Instance 2 received cleared parent after ${syncedAt - clearStart}ms`
-            );
-          }
-          return parent;
-        },
-        {
-          timeout: 15000,
-          intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000],
-          message: 'Cleared parent should sync to instance 2',
-        }
-      )
-      .toBeNull();
+      await expect
+        .poll(
+          async () => {
+            const blockers = await getBlockers(window2, taskA.id);
+            return blockers.length;
+          },
+          { timeout: 15000, intervals: [500] }
+        )
+        .toBe(1);
 
-    const totalTime = (syncedAt ?? Date.now()) - clearStart;
-    console.log(`[RelSync] CLEAR PARENT SYNC LATENCY: ${totalTime}ms`);
+      // Now remove blocker
+      const removeStart = Date.now();
+      await removeBlocker(window1, taskA.id, taskB.id);
+
+      const blockers1 = await getBlockers(window1, taskA.id);
+      expect(blockers1.find((b) => b.id === taskB.id)).toBeUndefined();
+
+      let syncedAt: number | null = null;
+      await expect
+        .poll(
+          async () => {
+            const blockers = await getBlockers(window2, taskA.id);
+            const found = blockers.find((b) => b.id === taskB.id);
+            if (!found && !syncedAt) {
+              syncedAt = Date.now();
+              console.log(
+                `[RelSync] Instance 2 received blocker removal after ${syncedAt - removeStart}ms`
+              );
+            }
+            return found;
+          },
+          { timeout: 15000, intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000] }
+        )
+        .toBeUndefined();
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
   });
 
-  test('remove blocker on A → B blocker removed', async () => {
-    // taskB already blocks taskA from earlier test
-    const blockersBefore = await getBlockers(window1, taskAId);
-    expect(blockersBefore.length).toBeGreaterThan(0);
-    console.log(`[RelSync] Blockers before remove: ${blockersBefore.length}`);
+  test('remove discovered-from on A → B relationship removed', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-rel-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'rel-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'rel-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
 
-    const removeStart = Date.now();
-    await removeBlocker(window1, taskAId, taskBId);
+      const window1 = inst1.window;
+      const window2 = inst2.window;
 
-    // Verify instance 1 sees no blocker
-    const blockers1 = await getBlockers(window1, taskAId);
-    expect(blockers1.find((b) => b.id === taskBId)).toBeUndefined();
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'RelSync Remove DF', 'RRD');
+      const taskA = await createTask(window1, project.id, 'Task A - Target');
+      const taskC = await createTask(window1, project.id, 'Task C - Source');
 
-    // Poll instance 2
-    let syncedAt: number | null = null;
+      await expect
+        .poll(
+          async () => {
+            const tasks = await listTasks(window2, project.id);
+            return tasks.filter((t) => !t.deleted).length;
+          },
+          { timeout: 30000, intervals: [500] }
+        )
+        .toBeGreaterThanOrEqual(2);
 
-    await expect
-      .poll(
-        async () => {
-          const blockers = await getBlockers(window2, taskAId);
-          const found = blockers.find((b) => b.id === taskBId);
-          if (!found && !syncedAt) {
-            syncedAt = Date.now();
-            console.log(
-              `[RelSync] Instance 2 received blocker removal after ${syncedAt - removeStart}ms`
-            );
-          }
-          return found;
-        },
-        {
-          timeout: 15000,
-          intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000],
-          message: 'Blocker removal should sync to instance 2',
-        }
-      )
-      .toBeUndefined();
+      // Add discovered-from first
+      await addDiscoveredFrom(window1, taskA.id, taskC.id);
 
-    const totalTime = (syncedAt ?? Date.now()) - removeStart;
-    console.log(`[RelSync] REMOVE BLOCKER SYNC LATENCY: ${totalTime}ms`);
-  });
+      await expect
+        .poll(
+          async () => {
+            const df = await getDiscoveredFrom(window2, taskA.id);
+            return df.length;
+          },
+          { timeout: 15000, intervals: [500] }
+        )
+        .toBe(1);
 
-  test('remove discovered-from on A → B relationship removed', async () => {
-    // taskA has discovered-from taskC from earlier test
-    const dfBefore = await getDiscoveredFrom(window1, taskAId);
-    expect(dfBefore.length).toBeGreaterThan(0);
-    console.log(`[RelSync] DiscoveredFrom before remove: ${dfBefore.length}`);
+      // Now remove it
+      const removeStart = Date.now();
+      await removeDiscoveredFrom(window1, taskA.id, taskC.id);
 
-    const removeStart = Date.now();
-    await removeDiscoveredFrom(window1, taskAId, taskCId);
+      const df1 = await getDiscoveredFrom(window1, taskA.id);
+      expect(df1.find((d) => d.id === taskC.id)).toBeUndefined();
 
-    // Verify instance 1 sees no relationship
-    const df1 = await getDiscoveredFrom(window1, taskAId);
-    expect(df1.find((d) => d.id === taskCId)).toBeUndefined();
-
-    // Poll instance 2
-    let syncedAt: number | null = null;
-
-    await expect
-      .poll(
-        async () => {
-          const df = await getDiscoveredFrom(window2, taskAId);
-          const found = df.find((d) => d.id === taskCId);
-          if (!found && !syncedAt) {
-            syncedAt = Date.now();
-            console.log(
-              `[RelSync] Instance 2 received discovered-from removal after ${syncedAt - removeStart}ms`
-            );
-          }
-          return found;
-        },
-        {
-          timeout: 15000,
-          intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000],
-          message: 'Discovered-from removal should sync to instance 2',
-        }
-      )
-      .toBeUndefined();
-
-    const totalTime = (syncedAt ?? Date.now()) - removeStart;
-    console.log(`[RelSync] REMOVE DISCOVERED-FROM SYNC LATENCY: ${totalTime}ms`);
+      let syncedAt: number | null = null;
+      await expect
+        .poll(
+          async () => {
+            const df = await getDiscoveredFrom(window2, taskA.id);
+            const found = df.find((d) => d.id === taskC.id);
+            if (!found && !syncedAt) {
+              syncedAt = Date.now();
+              console.log(
+                `[RelSync] Instance 2 received discovered-from removal after ${syncedAt - removeStart}ms`
+              );
+            }
+            return found;
+          },
+          { timeout: 15000, intervals: [200, 200, 200, 500, 500, 1000, 1000, 2000] }
+        )
+        .toBeUndefined();
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
   });
 });

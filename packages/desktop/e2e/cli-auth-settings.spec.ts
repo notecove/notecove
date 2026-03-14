@@ -14,15 +14,7 @@
  * user-data dir with its own DB.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
+import { test, expect, type Page } from './fixtures';
 
 /** Sample CLI authorization entries for testing */
 const testAuthorizations = [
@@ -50,7 +42,7 @@ const testAuthorizations = [
  * Seed CLI authorization entries via the test-only cli-auth:store IPC handler.
  * This calls storeCLIAuthorization in the main process through the app's own DB connection.
  */
-async function seedAuthEntries(entries: typeof testAuthorizations): Promise<void> {
+async function seedAuthEntries(page: Page, entries: typeof testAuthorizations): Promise<void> {
   for (const entry of entries) {
     await page.evaluate(async (auth) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,7 +52,7 @@ async function seedAuthEntries(entries: typeof testAuthorizations): Promise<void
   }
 }
 
-async function openSettingsAndNavigateToCLIKeys(): Promise<void> {
+async function openSettingsAndNavigateToCLIKeys(page: Page): Promise<void> {
   const isMac = process.platform === 'darwin';
   const modifier = isMac ? 'Meta' : 'Control';
   await page.keyboard.press(`${modifier}+Comma`);
@@ -74,42 +66,8 @@ async function openSettingsAndNavigateToCLIKeys(): Promise<void> {
   await expect(cliKeysTab).toHaveAttribute('aria-selected', 'true', { timeout: 3000 });
 }
 
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-cliauth-'));
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-  await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch {
-    // Ignore close errors
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch {
-    // Ignore cleanup errors
-  }
-});
-
 test.describe('CLI Auth Settings Tab', () => {
-  test('CLI Keys tab is visible in Settings dialog', async () => {
+  test('CLI Keys tab is visible in Settings dialog', async ({ page }) => {
     const isMac = process.platform === 'darwin';
     const modifier = isMac ? 'Meta' : 'Control';
     await page.keyboard.press(`${modifier}+Comma`);
@@ -121,9 +79,9 @@ test.describe('CLI Auth Settings Tab', () => {
     await expect(cliKeysTab).toBeVisible();
   });
 
-  test('shows empty state when no CLI keys exist', async () => {
+  test('shows empty state when no CLI keys exist', async ({ page }) => {
     // No seeding — DB has empty cli_authorizations table
-    await openSettingsAndNavigateToCLIKeys();
+    await openSettingsAndNavigateToCLIKeys(page);
 
     // Should show heading
     await expect(page.getByRole('heading', { name: 'CLI Authorization Keys' })).toBeVisible({
@@ -134,10 +92,10 @@ test.describe('CLI Auth Settings Tab', () => {
     await expect(page.getByText('notecove init')).toBeVisible();
   });
 
-  test('displays CLI auth entries with scope details', async () => {
-    await seedAuthEntries(testAuthorizations);
+  test('displays CLI auth entries with scope details', async ({ page }) => {
+    await seedAuthEntries(page, testAuthorizations);
 
-    await openSettingsAndNavigateToCLIKeys();
+    await openSettingsAndNavigateToCLIKeys(page);
 
     // Should show both auth entries — use getByText to avoid regex interpretation
     await expect(page.getByText('/tmp/test-project-alpha')).toBeVisible({ timeout: 5000 });
@@ -156,11 +114,11 @@ test.describe('CLI Auth Settings Tab', () => {
     await expect(page.getByText('All notes', { exact: true })).toBeVisible(); // beta's scope
   });
 
-  test('secret is masked by default and can be revealed', async () => {
+  test('secret is masked by default and can be revealed', async ({ page }) => {
     // Use only ONE auth entry to avoid multiple masked-secret matches
-    await seedAuthEntries([testAuthorizations[0]]);
+    await seedAuthEntries(page, [testAuthorizations[0]]);
 
-    await openSettingsAndNavigateToCLIKeys();
+    await openSettingsAndNavigateToCLIKeys(page);
 
     // Wait for the entry to appear
     await expect(page.getByText('/tmp/test-project-alpha')).toBeVisible({ timeout: 5000 });
@@ -186,10 +144,10 @@ test.describe('CLI Auth Settings Tab', () => {
     await expect(page.getByText('secret-alpha-abc123')).not.toBeVisible();
   });
 
-  test('revoke single key with confirmation dialog', async () => {
-    await seedAuthEntries(testAuthorizations);
+  test('revoke single key with confirmation dialog', async ({ page }) => {
+    await seedAuthEntries(page, testAuthorizations);
 
-    await openSettingsAndNavigateToCLIKeys();
+    await openSettingsAndNavigateToCLIKeys(page);
 
     // Wait for entries to load
     await expect(page.getByText('Active Keys (2)')).toBeVisible({ timeout: 5000 });
@@ -213,10 +171,10 @@ test.describe('CLI Auth Settings Tab', () => {
     await expect(page.getByText('Active Keys (1)')).toBeVisible({ timeout: 5000 });
   });
 
-  test('revoke all keys with confirmation dialog', async () => {
-    await seedAuthEntries(testAuthorizations);
+  test('revoke all keys with confirmation dialog', async ({ page }) => {
+    await seedAuthEntries(page, testAuthorizations);
 
-    await openSettingsAndNavigateToCLIKeys();
+    await openSettingsAndNavigateToCLIKeys(page);
 
     await expect(page.getByText('Active Keys (2)')).toBeVisible({ timeout: 5000 });
 

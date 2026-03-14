@@ -7,11 +7,7 @@
  * - Empty trash functionality for tasks
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
-import { mkdtemp, rm, readdir, access } from 'fs/promises';
-import { tmpdir } from 'os';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import { getFirstSdId, createProject, createTask, listTasks } from './cross-machine-sync-helpers';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
@@ -20,65 +16,21 @@ test.describe.serial('task permanent deletion', () => {
 
   let instance1: ElectronApplication;
   let window1: Page;
-  let sharedStorageDir: string;
-  let userDataDir1: string;
 
-  test.beforeEach(async () => {
-    const testId = Date.now().toString();
-
-    sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-task-del-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-user1-${testId}-`));
-
-    console.log('[Task Deletion Test] Test ID:', testId);
-    console.log('[Task Deletion Test] Shared SD:', sharedStorageDir);
-
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'task-del-instance-01',
-      },
+  test.beforeEach(async ({ launchInstance, storageDir }) => {
+    const inst = await launchInstance({
+      storageDir,
+      name: 'task-del-instance-01',
       timeout: 120000,
     });
 
-    instance1.on('console', (msg) => {
-      console.log('[Instance1]:', msg.text());
-    });
-
-    window1 = await instance1.firstWindow({ timeout: 120000 });
-    window1.on('console', (msg) => {
-      console.log('[Instance1 Renderer]:', msg.text());
-    });
+    instance1 = inst.app;
+    window1 = inst.window;
 
     await waitForEditorReady(window1);
 
     console.log('[Task Deletion Test] Instance ready');
-  }, 240000);
-
-  test.afterEach(async () => {
-    console.log('[Task Deletion Test] Cleaning up...');
-
-    if (instance1) {
-      try {
-        await Promise.race([
-          instance1.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 15000)),
-        ]);
-      } catch (err) {
-        console.log('[Task Deletion Test] Warning: Instance close timeout, forcing kill');
-        await instance1.process().kill('SIGKILL');
-      }
-    }
-
-    await rm(sharedStorageDir, { recursive: true, force: true });
-    await rm(userDataDir1, { recursive: true, force: true });
-
-    console.log('[Task Deletion Test] Cleanup complete');
-  }, 60000);
+  });
 
   test('permanent task deletion removes from disk and database', async () => {
     console.log('[Test] Creating project and task...');

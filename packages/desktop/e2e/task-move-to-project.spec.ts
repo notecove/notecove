@@ -4,52 +4,14 @@
  * Tests the moveToProject feature: state/type mapping, subtask handling, etc.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect, type Page } from './fixtures';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-move-task-'));
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
+test.beforeEach(async ({ page }) => {
   await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E] Failed to clean up:', err);
-  }
 });
 
 // Helper: get default SD
-async function getSdId(): Promise<string> {
+async function getSdId(page: Page): Promise<string> {
   return page.evaluate(async () => {
     const sds = await (
       window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
@@ -60,6 +22,7 @@ async function getSdId(): Promise<string> {
 
 // Helper: create project
 async function createProject(
+  page: Page,
   sdId: string,
   name: string,
   slugPrefix: string
@@ -86,6 +49,7 @@ async function createProject(
 
 // Helper: get project states
 async function getProjectStates(
+  page: Page,
   projectId: string
 ): Promise<{ id: string; name: string; isTerminal: boolean; color: string }[]> {
   return page.evaluate(async (pid) => {
@@ -104,7 +68,10 @@ async function getProjectStates(
 }
 
 // Helper: get project types
-async function getProjectTypes(projectId: string): Promise<{ id: string; name: string }[]> {
+async function getProjectTypes(
+  page: Page,
+  projectId: string
+): Promise<{ id: string; name: string }[]> {
   return page.evaluate(async (pid) => {
     return (
       window as unknown as {
@@ -120,6 +87,7 @@ async function getProjectTypes(projectId: string): Promise<{ id: string; name: s
 
 // Helper: add project state
 async function addProjectState(
+  page: Page,
   projectId: string,
   state: { name: string; color: string; isTerminal: boolean }
 ): Promise<{ id: string; name: string }> {
@@ -145,6 +113,7 @@ async function addProjectState(
 
 // Helper: add project type
 async function addProjectType(
+  page: Page,
   projectId: string,
   type: { name: string; icon?: string }
 ): Promise<{ id: string; name: string }> {
@@ -170,6 +139,7 @@ async function addProjectType(
 
 // Helper: create task
 async function createTask(
+  page: Page,
   projectId: string,
   title: string
 ): Promise<{ id: string; title: string; projectId: string }> {
@@ -193,7 +163,10 @@ async function createTask(
 }
 
 // Helper: get task
-async function getTask(taskId: string): Promise<{
+async function getTask(
+  page: Page,
+  taskId: string
+): Promise<{
   id: string;
   projectId: string;
   projectSlugPrefix: string;
@@ -203,7 +176,7 @@ async function getTask(taskId: string): Promise<{
   stateName: string;
   typeName: string | null;
 } | null> {
-  return page.evaluate(async (id) => {
+  return page.evaluate(async (id: string) => {
     return (
       window as unknown as {
         electronAPI: {
@@ -227,6 +200,7 @@ async function getTask(taskId: string): Promise<{
 
 // Helper: move task to project
 async function moveTaskToProject(
+  page: Page,
   taskId: string,
   targetProjectId: string,
   overrides?: { stateId?: string; typeId?: string | null }
@@ -252,7 +226,7 @@ async function moveTaskToProject(
 }
 
 // Helper: list tasks in project
-async function listTasks(projectId: string): Promise<{ id: string; title: string }[]> {
+async function listTasks(page: Page, projectId: string): Promise<{ id: string; title: string }[]> {
   return page.evaluate(async (pid) => {
     return (
       window as unknown as {
@@ -267,7 +241,11 @@ async function listTasks(projectId: string): Promise<{ id: string; title: string
 }
 
 // Helper: set task parent
-async function setTaskParent(taskId: string, parentTaskId: string | null): Promise<void> {
+async function setTaskParent(
+  page: Page,
+  taskId: string,
+  parentTaskId: string | null
+): Promise<void> {
   await page.evaluate(
     async ({ taskId, parentTaskId }) => {
       return (
@@ -285,31 +263,31 @@ async function setTaskParent(taskId: string, parentTaskId: string | null): Promi
 }
 
 test.describe('Move Task to Project', () => {
-  test('moves task to another project with state mapped by name', async () => {
-    const sdId = await getSdId();
+  test('moves task to another project with state mapped by name', async ({ page }) => {
+    const sdId = await getSdId(page);
 
     // Create two projects
-    const projectA = await createProject(sdId, 'Source Project', 'SRC');
-    const projectB = await createProject(sdId, 'Target Project', 'TGT');
+    const projectA = await createProject(page, sdId, 'Source Project', 'SRC');
+    const projectB = await createProject(page, sdId, 'Target Project', 'TGT');
 
     // Both get default states (Triage, Doing, Done). Get their states.
-    const statesA = await getProjectStates(projectA.id);
-    const statesB = await getProjectStates(projectB.id);
+    const statesA = await getProjectStates(page, projectA.id);
+    const statesB = await getProjectStates(page, projectB.id);
     expect(statesA.length).toBeGreaterThanOrEqual(3);
     expect(statesB.length).toBeGreaterThanOrEqual(3);
 
     // Create task in project A
-    const task = await createTask(projectA.id, 'Task to Move');
-    const taskBefore = await getTask(task.id);
+    const task = await createTask(page, projectA.id, 'Task to Move');
+    const taskBefore = await getTask(page, task.id);
     expect(taskBefore).not.toBeNull();
     expect(taskBefore!.projectId).toBe(projectA.id);
     expect(taskBefore!.projectSlugPrefix).toBe('SRC');
 
     // Move task to project B (no overrides - should auto-map state by name)
-    await moveTaskToProject(task.id, projectB.id);
+    await moveTaskToProject(page, task.id, projectB.id);
 
     // Verify task is now in project B with updated slug prefix
-    const taskAfter = await getTask(task.id);
+    const taskAfter = await getTask(page, task.id);
     expect(taskAfter).not.toBeNull();
     expect(taskAfter!.projectId).toBe(projectB.id);
     expect(taskAfter!.projectSlugPrefix).toBe('TGT');
@@ -320,28 +298,28 @@ test.describe('Move Task to Project', () => {
     expect(taskAfter!.stateId).toBe(matchedState!.id);
 
     // Verify task no longer listed in project A, now in project B
-    const tasksInA = await listTasks(projectA.id);
+    const tasksInA = await listTasks(page, projectA.id);
     expect(tasksInA.find((t) => t.id === task.id)).toBeFalsy();
 
-    const tasksInB = await listTasks(projectB.id);
+    const tasksInB = await listTasks(page, projectB.id);
     expect(tasksInB.find((t) => t.id === task.id)).toBeTruthy();
   });
 
-  test('maps state to override when no matching state name', async () => {
-    const sdId = await getSdId();
+  test('maps state to override when no matching state name', async ({ page }) => {
+    const sdId = await getSdId(page);
 
-    const projectA = await createProject(sdId, 'Project Alpha', 'ALP');
-    const projectB = await createProject(sdId, 'Project Beta', 'BET');
+    const projectA = await createProject(page, sdId, 'Project Alpha', 'ALP');
+    const projectB = await createProject(page, sdId, 'Project Beta', 'BET');
 
     // Add a custom state to project A that doesn't exist in B
-    const customState = await addProjectState(projectA.id, {
+    const customState = await addProjectState(page, projectA.id, {
       name: 'In Review',
       color: '#FF9800',
       isTerminal: false,
     });
 
     // Create task in project A and set it to the custom state
-    const task = await createTask(projectA.id, 'Custom State Task');
+    const task = await createTask(page, projectA.id, 'Custom State Task');
     await page.evaluate(
       async ({ taskId, stateId }) => {
         return (
@@ -356,79 +334,79 @@ test.describe('Move Task to Project', () => {
     );
 
     // Get target project's states for the override
-    const statesB = await getProjectStates(projectB.id);
+    const statesB = await getProjectStates(page, projectB.id);
     const targetState = statesB.find((s) => !s.isTerminal)!;
 
     // Move with explicit state override
-    await moveTaskToProject(task.id, projectB.id, { stateId: targetState.id });
+    await moveTaskToProject(page, task.id, projectB.id, { stateId: targetState.id });
 
-    const taskAfter = await getTask(task.id);
+    const taskAfter = await getTask(page, task.id);
     expect(taskAfter!.projectId).toBe(projectB.id);
     expect(taskAfter!.stateId).toBe(targetState.id);
   });
 
-  test('clears parentTaskId when moving task with a parent', async () => {
-    const sdId = await getSdId();
+  test('clears parentTaskId when moving task with a parent', async ({ page }) => {
+    const sdId = await getSdId(page);
 
-    const projectA = await createProject(sdId, 'Parent Project', 'PAR');
-    const projectB = await createProject(sdId, 'Other Project', 'OTH');
+    const projectA = await createProject(page, sdId, 'Parent Project', 'PAR');
+    const projectB = await createProject(page, sdId, 'Other Project', 'OTH');
 
     // Create parent and child in project A
-    const parent = await createTask(projectA.id, 'Parent Task');
-    const child = await createTask(projectA.id, 'Child Task');
+    const parent = await createTask(page, projectA.id, 'Parent Task');
+    const child = await createTask(page, projectA.id, 'Child Task');
 
     // Set parent
-    await setTaskParent(child.id, parent.id);
+    await setTaskParent(page, child.id, parent.id);
 
-    const childBefore = await getTask(child.id);
+    const childBefore = await getTask(page, child.id);
     expect(childBefore!.parentTaskId).toBe(parent.id);
 
     // Move child to project B
-    await moveTaskToProject(child.id, projectB.id);
+    await moveTaskToProject(page, child.id, projectB.id);
 
     // Parent should be cleared (parent is in different project now)
-    const childAfter = await getTask(child.id);
+    const childAfter = await getTask(page, child.id);
     expect(childAfter!.projectId).toBe(projectB.id);
     expect(childAfter!.parentTaskId).toBeNull();
   });
 
-  test('subtasks stay in original project when parent is moved', async () => {
-    const sdId = await getSdId();
+  test('subtasks stay in original project when parent is moved', async ({ page }) => {
+    const sdId = await getSdId(page);
 
-    const projectA = await createProject(sdId, 'Subtask Project', 'SUB');
-    const projectB = await createProject(sdId, 'Destination', 'DST');
+    const projectA = await createProject(page, sdId, 'Subtask Project', 'SUB');
+    const projectB = await createProject(page, sdId, 'Destination', 'DST');
 
     // Create parent and subtask in project A
-    const parent = await createTask(projectA.id, 'Parent');
-    const subtask = await createTask(projectA.id, 'Subtask');
+    const parent = await createTask(page, projectA.id, 'Parent');
+    const subtask = await createTask(page, projectA.id, 'Subtask');
 
-    await setTaskParent(subtask.id, parent.id);
+    await setTaskParent(page, subtask.id, parent.id);
 
     // Move parent to project B
-    await moveTaskToProject(parent.id, projectB.id);
+    await moveTaskToProject(page, parent.id, projectB.id);
 
     // Parent moved
-    const parentAfter = await getTask(parent.id);
+    const parentAfter = await getTask(page, parent.id);
     expect(parentAfter!.projectId).toBe(projectB.id);
 
     // Subtask stays in project A with cleared parent
-    const subtaskAfter = await getTask(subtask.id);
+    const subtaskAfter = await getTask(page, subtask.id);
     expect(subtaskAfter!.projectId).toBe(projectA.id);
     expect(subtaskAfter!.parentTaskId).toBeNull();
   });
 
-  test('maps type by name when target has matching type', async () => {
-    const sdId = await getSdId();
+  test('maps type by name when target has matching type', async ({ page }) => {
+    const sdId = await getSdId(page);
 
-    const projectA = await createProject(sdId, 'Typed Source', 'TYS');
-    const projectB = await createProject(sdId, 'Typed Target', 'TYT');
+    const projectA = await createProject(page, sdId, 'Typed Source', 'TYS');
+    const projectB = await createProject(page, sdId, 'Typed Target', 'TYT');
 
     // Add same type name to both projects
-    const typeA = await addProjectType(projectA.id, { name: 'Bug', icon: 'bug' });
-    await addProjectType(projectB.id, { name: 'Bug', icon: 'bug' });
+    const typeA = await addProjectType(page, projectA.id, { name: 'Bug', icon: 'bug' });
+    await addProjectType(page, projectB.id, { name: 'Bug', icon: 'bug' });
 
     // Create task with type in project A
-    const task = await createTask(projectA.id, 'Typed Task');
+    const task = await createTask(page, projectA.id, 'Typed Task');
     await page.evaluate(
       async ({ taskId, typeId }) => {
         return (
@@ -445,23 +423,23 @@ test.describe('Move Task to Project', () => {
     );
 
     // Move to project B - type should auto-map
-    await moveTaskToProject(task.id, projectB.id);
+    await moveTaskToProject(page, task.id, projectB.id);
 
-    const taskAfter = await getTask(task.id);
+    const taskAfter = await getTask(page, task.id);
     expect(taskAfter!.projectId).toBe(projectB.id);
     expect(taskAfter!.typeName).toBe('Bug');
   });
 
-  test('clears type when target has no matching type', async () => {
-    const sdId = await getSdId();
+  test('clears type when target has no matching type', async ({ page }) => {
+    const sdId = await getSdId(page);
 
-    const projectA = await createProject(sdId, 'Has Types', 'HAS');
-    const projectB = await createProject(sdId, 'No Match Types', 'NOM');
+    const projectA = await createProject(page, sdId, 'Has Types', 'HAS');
+    const projectB = await createProject(page, sdId, 'No Match Types', 'NOM');
 
     // Add a unique type to project A only
-    const typeA = await addProjectType(projectA.id, { name: 'Epic', icon: 'star' });
+    const typeA = await addProjectType(page, projectA.id, { name: 'Epic', icon: 'star' });
 
-    const task = await createTask(projectA.id, 'Epic Task');
+    const task = await createTask(page, projectA.id, 'Epic Task');
     await page.evaluate(
       async ({ taskId, typeId }) => {
         return (
@@ -478,20 +456,20 @@ test.describe('Move Task to Project', () => {
     );
 
     // Move - type should be cleared (no matching name)
-    await moveTaskToProject(task.id, projectB.id);
+    await moveTaskToProject(page, task.id, projectB.id);
 
-    const taskAfter = await getTask(task.id);
+    const taskAfter = await getTask(page, task.id);
     expect(taskAfter!.projectId).toBe(projectB.id);
     expect(taskAfter!.typeId).toBeNull();
   });
 
-  test('broadcast task:updated event includes new projectSlugPrefix', async () => {
-    const sdId = await getSdId();
+  test('broadcast task:updated event includes new projectSlugPrefix', async ({ page }) => {
+    const sdId = await getSdId(page);
 
-    const projectA = await createProject(sdId, 'Broadcast Source', 'BSR');
-    const projectB = await createProject(sdId, 'Broadcast Target', 'BTG');
+    const projectA = await createProject(page, sdId, 'Broadcast Source', 'BSR');
+    const projectB = await createProject(page, sdId, 'Broadcast Target', 'BTG');
 
-    const task = await createTask(projectA.id, 'Broadcast Test Task');
+    const task = await createTask(page, projectA.id, 'Broadcast Test Task');
 
     // Set up a listener for task:updated before moving
     const updatedTask = await page.evaluate(

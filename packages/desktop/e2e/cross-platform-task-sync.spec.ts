@@ -9,11 +9,8 @@
  * desktop correctly processes them (and vice versa).
  */
 
-import { test, expect } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { _electron as electron } from 'playwright';
-import { mkdtemp, rm, readdir, readFile, stat } from 'fs/promises';
-import { tmpdir } from 'os';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
 import { existsSync } from 'fs';
 import {
@@ -28,81 +25,33 @@ import {
   writeActivityLogEntry,
   loadExistingTaskDoc,
 } from './utils/ios-simulator';
-import {
-  getFirstSdId,
-  createProject,
-  createTask,
-  listTasks,
-  getFirstWindow,
-} from './cross-machine-sync-helpers';
+import { getFirstSdId, createProject, createTask, listTasks } from './cross-machine-sync-helpers';
 import { DEBOUNCE_SAVE_PERIOD, waitForEditorReady } from './utils/e2e-wait-helpers';
 
 // Increase test timeout for sync operations
 test.setTimeout(120000);
 
-let app: ElectronApplication;
-let window: Page;
-let sdPath: string;
-let userDataDir: string;
-
-test.beforeEach(async () => {
-  const testId = Date.now().toString();
-
-  // Create temp directories
-  sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-sd-${testId}-`));
-  userDataDir = await mkdtemp(join(tmpdir(), `notecove-e2e-user-${testId}-`));
-
-  console.log(`[Test Setup] Test ID: ${testId}`);
-  console.log(`[Test Setup] SD path: ${sdPath}`);
-  console.log(`[Test Setup] User data dir: ${userDataDir}`);
-
-  // Use the same pattern as working task-sync tests
-  const mainPath = join(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Launch desktop app with test SD
-  app = await electron.launch({
-    args: [mainPath, `--user-data-dir=${userDataDir}`],
-    env: {
-      ...process.env,
-      TEST_STORAGE_DIR: sdPath,
-      INSTANCE_ID: 'desktop-test-e2e',
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  app.on('console', (msg) => {
-    console.log('[App]:', msg.text());
-  });
-
-  window = await getFirstWindow(app);
-  window.on('console', (msg) => {
-    console.log('[Renderer]:', msg.text());
-  });
-
-  // Wait for app to be ready (editor loaded)
-  await waitForEditorReady(window);
-
-  console.log('[Test Setup] App ready');
-});
-
-test.afterEach(async () => {
-  // Close app
-  if (app) {
-    await app.close().catch(() => {});
-  }
-
-  // Clean up temp directories
-  if (sdPath) {
-    await rm(sdPath, { recursive: true, force: true }).catch(() => {});
-  }
-  if (userDataDir) {
-    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
-  }
-});
-
 test.describe('iOS -> Desktop Task Sync', () => {
-  test('task created on iOS syncs to desktop, soft-deleted on iOS syncs to desktop, hard-deleted on iOS syncs to desktop', async () => {
+  test('task created on iOS syncs to desktop, soft-deleted on iOS syncs to desktop, hard-deleted on iOS syncs to desktop', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      name: 'desktop-test-e2e',
+      storageDir,
+    });
+
+    app.on('console', (msg) => {
+      console.log('[App]:', msg.text());
+    });
+    window.on('console', (msg) => {
+      console.log('[Renderer]:', msg.text());
+    });
+
+    // Wait for app to be ready (editor loaded)
+    await waitForEditorReady(window);
+    console.log('[Test Setup] App ready');
+
     // Step 1: Get SD ID from desktop
     const sdId = await getFirstSdId(window);
     console.log(`[Test] SD ID: ${sdId}`);
@@ -118,7 +67,7 @@ test.describe('iOS -> Desktop Task Sync', () => {
     const taskId = 'ios-created-task-' + Date.now().toString(36);
     console.log(`[Test] Simulating iOS task creation: ${taskId}`);
 
-    const doc = await simulateIOSCreateTask(sdPath, taskId, {
+    const doc = await simulateIOSCreateTask(storageDir, taskId, {
       title: 'Task Created on iOS',
       sdId,
       projectId: project.id,
@@ -126,12 +75,12 @@ test.describe('iOS -> Desktop Task Sync', () => {
     });
 
     // Debug: List activity directory contents
-    const activityDir = join(sdPath, 'activity');
+    const activityDir = join(storageDir, 'activity');
     const activityFiles = await readdir(activityDir);
     console.log(`[Test] Activity directory contents: ${activityFiles.join(', ')}`);
 
     // Debug: List task directory contents
-    const taskPath = getShardedTaskPath(sdPath, taskId);
+    const taskPath = getShardedTaskPath(storageDir, taskId);
     console.log(`[Test] Task path: ${taskPath}`);
     console.log(`[Test] Task path exists: ${existsSync(taskPath)}`);
     if (existsSync(taskPath)) {
@@ -156,7 +105,7 @@ test.describe('iOS -> Desktop Task Sync', () => {
 
     // Step 5: Simulate iOS soft-deleting the task
     console.log('[Test] Simulating iOS soft-delete...');
-    await simulateIOSSoftDeleteTask(sdPath, taskId, doc, 2);
+    await simulateIOSSoftDeleteTask(storageDir, taskId, doc, 2);
 
     // Step 6: Wait for desktop to see the task as deleted
     console.log('[Test] Waiting for desktop to sync soft-delete...');
@@ -189,12 +138,12 @@ test.describe('iOS -> Desktop Task Sync', () => {
     console.log('[Test] Soft-delete synced to desktop successfully');
 
     // Step 7: Get vector clock before permanent delete
-    const vectorClock = await getTaskVectorClock(sdPath, taskId);
+    const vectorClock = await getTaskVectorClock(storageDir, taskId);
     console.log('[Test] Vector clock before permanent delete:', vectorClock);
 
     // Step 8: Simulate iOS permanently deleting the task
     console.log('[Test] Simulating iOS permanent delete...');
-    await simulateIOSPermanentDeleteTask(sdPath, taskId, vectorClock);
+    await simulateIOSPermanentDeleteTask(storageDir, taskId, vectorClock);
 
     // Step 9: Wait for desktop to remove the task completely
     console.log('[Test] Waiting for desktop to sync permanent delete...');
@@ -216,7 +165,7 @@ test.describe('iOS -> Desktop Task Sync', () => {
     }).toPass({ timeout: 30000 });
 
     // Also verify task directory is gone
-    const taskPathFinal = getShardedTaskPath(sdPath, taskId);
+    const taskPathFinal = getShardedTaskPath(storageDir, taskId);
     expect(existsSync(taskPathFinal)).toBe(false);
 
     console.log('[Test] Permanent delete synced to desktop successfully');
@@ -224,7 +173,24 @@ test.describe('iOS -> Desktop Task Sync', () => {
 });
 
 test.describe('Desktop -> iOS Task Sync', () => {
-  test('task created on desktop syncs (files), soft-deleted on desktop syncs (files), hard-deleted on desktop syncs (files)', async () => {
+  test('task created on desktop syncs (files), soft-deleted on desktop syncs (files), hard-deleted on desktop syncs (files)', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      name: 'desktop-test-e2e',
+      storageDir,
+    });
+
+    app.on('console', (msg) => {
+      console.log('[App]:', msg.text());
+    });
+    window.on('console', (msg) => {
+      console.log('[Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(window);
+
     // Step 1: Get SD ID from desktop
     const sdId = await getFirstSdId(window);
     console.log(`[Test] SD ID: ${sdId}`);
@@ -241,7 +207,7 @@ test.describe('Desktop -> iOS Task Sync', () => {
     console.log(`[Test] Created task: ${task.id}`);
 
     // Step 4: Verify task files exist in SD (iOS would read these)
-    const taskPath = getShardedTaskPath(sdPath, task.id);
+    const taskPath = getShardedTaskPath(storageDir, task.id);
     const logsDir = join(taskPath, 'logs');
 
     await expect(async () => {
@@ -252,7 +218,7 @@ test.describe('Desktop -> iOS Task Sync', () => {
     }).toPass({ timeout: 10000 });
 
     // Verify activity log has the task entry
-    const activityDir = join(sdPath, 'activity');
+    const activityDir = join(storageDir, 'activity');
     await expect(async () => {
       const activityFiles = await readdir(activityDir);
       expect(activityFiles.length).toBeGreaterThan(0);
@@ -334,7 +300,7 @@ test.describe('Desktop -> iOS Task Sync', () => {
     }).toPass({ timeout: 10000 });
 
     // Step 9: Verify deletion log has entry
-    const deletedDir = join(sdPath, 'deleted');
+    const deletedDir = join(storageDir, 'deleted');
     await expect(async () => {
       expect(existsSync(deletedDir)).toBe(true);
       const deletionFiles = await readdir(deletedDir);
@@ -363,8 +329,24 @@ test.describe('Desktop -> iOS Task Sync', () => {
 });
 
 test.describe('Round-trip Sync Verification', () => {
-  test('desktop creates task, iOS receives it, iOS deletes it, desktop receives deletion', async () => {
+  test('desktop creates task, iOS receives it, iOS deletes it, desktop receives deletion', async ({
+    launchInstance,
+    storageDir,
+  }) => {
     // This test combines both directions in a single flow
+    const { app, window } = await launchInstance({
+      name: 'desktop-test-e2e',
+      storageDir,
+    });
+
+    app.on('console', (msg) => {
+      console.log('[App]:', msg.text());
+    });
+    window.on('console', (msg) => {
+      console.log('[Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(window);
 
     // Step 1: Setup
     const sdId = await getFirstSdId(window);
@@ -376,7 +358,7 @@ test.describe('Round-trip Sync Verification', () => {
     console.log(`[Test] Desktop created task: ${task.id}`);
 
     // Step 3: Verify files exist for iOS
-    const taskPath = getShardedTaskPath(sdPath, task.id);
+    const taskPath = getShardedTaskPath(storageDir, task.id);
     await expect(async () => {
       expect(existsSync(join(taskPath, 'logs'))).toBe(true);
     }).toPass({ timeout: 10000 });
@@ -388,15 +370,15 @@ test.describe('Round-trip Sync Verification', () => {
     console.log(`[Test] Existing logs before iOS delete: ${existingLogs.join(', ')}`);
 
     // Load the existing CRDT state and modify it
-    const doc = await loadExistingTaskDoc(sdPath, task.id);
+    const doc = await loadExistingTaskDoc(storageDir, task.id);
     const metadata = doc.getMap('metadata');
     metadata.set('deleted', true);
     metadata.set('modified', Date.now());
 
     // Write the updated state to a new log file
-    await writeTaskCRDTLog(sdPath, task.id, doc, 100);
+    await writeTaskCRDTLog(storageDir, task.id, doc, 100);
     // Write activity log entry
-    await writeActivityLogEntry(sdPath, 'task', task.id, 100);
+    await writeActivityLogEntry(storageDir, 'task', task.id, 100);
 
     // Step 5: Wait for desktop to see the deletion
     console.log('[Test] Waiting for desktop to sync iOS soft-delete...');
@@ -411,8 +393,8 @@ test.describe('Round-trip Sync Verification', () => {
     console.log('[Test] Round-trip soft-delete synced successfully');
 
     // Step 6: Simulate iOS permanent delete
-    const vectorClock = await getTaskVectorClock(sdPath, task.id);
-    await simulateIOSPermanentDeleteTask(sdPath, task.id, vectorClock);
+    const vectorClock = await getTaskVectorClock(storageDir, task.id);
+    await simulateIOSPermanentDeleteTask(storageDir, task.id, vectorClock);
 
     // Step 7: Wait for desktop to remove task
     await expect(async () => {

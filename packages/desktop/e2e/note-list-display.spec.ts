@@ -6,11 +6,7 @@
  * 2. Snippets should show actual content (not empty, not from wrong block)
  */
 
-import { test, expect, type Page, type ElectronApplication } from '@playwright/test';
-import { _electron as electron } from 'playwright';
-import path from 'path';
-import fs from 'fs/promises';
-import os from 'os';
+import { test, expect } from './fixtures';
 import { getFirstSdId } from './utils/sd-helpers';
 import {
   waitForAppReady,
@@ -19,51 +15,12 @@ import {
   CRDT_SYNC_BARRIER,
 } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-// Use beforeEach/afterEach to ensure each test gets a fresh Electron app
-// This prevents race conditions when tests run in parallel
-test.beforeEach(async () => {
-  // Create unique temp directory for this test
-  testUserDataDir = path.join(
-    os.tmpdir(),
-    `notecove-e2e-list-display-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-  );
-  await fs.mkdir(testUserDataDir, { recursive: true });
-  console.log('[E2E List Display] Launching Electron with userData at:', testUserDataDir);
-
-  // Launch Electron app
-  electronApp = await electron.launch({
-    args: ['.', `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-  });
-
-  // Get the first window
-  page = await electronApp.firstWindow();
+test.beforeEach(async ({ page }) => {
   await waitForAppReady(page);
 });
 
-test.afterEach(async () => {
-  if (electronApp) {
-    await electronApp.close();
-  }
-
-  // Clean up test userData directory
-  try {
-    await fs.rm(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E List Display] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('[E2E List Display] Failed to clean up test userData directory:', err);
-  }
-});
-
 test.describe('Note List Display - Link Resolution', () => {
-  test('should display linked note title instead of UUID in notes list title', async () => {
+  test('should display linked note title instead of UUID in notes list title', async ({ page }) => {
     // Step 1: Create a target note that will be linked to
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -115,7 +72,9 @@ test.describe('Note List Display - Link Resolution', () => {
     await expect(noteWithUuid).not.toBeVisible();
   });
 
-  test('should display linked note title instead of UUID in notes list snippet', async () => {
+  test('should display linked note title instead of UUID in notes list snippet', async ({
+    page,
+  }) => {
     // Step 1: Create a target note that will be linked to
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -173,7 +132,7 @@ test.describe('Note List Display - Link Resolution', () => {
     await expect(noteItem).not.toContainText(targetNoteId);
   });
 
-  test('should display "deleted note" for broken links in notes list', async () => {
+  test('should display "deleted note" for broken links in notes list', async ({ page }) => {
     // Create a note with a link to a non-existent note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -204,7 +163,7 @@ test.describe('Note List Display - Link Resolution', () => {
 });
 
 test.describe('Note List Display - Snippet Generation', () => {
-  test('should show snippet from second paragraph, not empty', async () => {
+  test('should show snippet from second paragraph, not empty', async ({ page }) => {
     // Create a note with multiple paragraphs
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -238,7 +197,7 @@ test.describe('Note List Display - Snippet Generation', () => {
     await expect(snippetContent).toBeVisible({ timeout: 10000 });
   });
 
-  test('should skip empty lines when generating snippet', async () => {
+  test('should skip empty lines when generating snippet', async ({ page }) => {
     // Create a note with empty lines between paragraphs
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -268,7 +227,9 @@ test.describe('Note List Display - Snippet Generation', () => {
     await expect(snippetContent).toBeVisible({ timeout: 5000 });
   });
 
-  test('should show code block content in snippet when it is the first content', async () => {
+  test('should show code block content in snippet when it is the first content', async ({
+    page,
+  }) => {
     // Create a note where the first content after title is a code block
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -300,7 +261,7 @@ test.describe('Note List Display - Snippet Generation', () => {
     await expect(snippetContent).toBeVisible({ timeout: 10000 });
   });
 
-  test('should show descriptive content before code block in snippet', async () => {
+  test('should show descriptive content before code block in snippet', async ({ page }) => {
     // Create a note with descriptive text followed by code
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -336,7 +297,9 @@ test.describe('Note List Display - Snippet Generation', () => {
 });
 
 test.describe('Note List Display - Search with Link Resolution', () => {
-  test('should display linked note title instead of UUID in search result snippets', async () => {
+  test('should display linked note title instead of UUID in search result snippets', async ({
+    page,
+  }) => {
     // Step 1: Create a target note that will be linked to
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -394,7 +357,9 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await expect(snippetWithUuid).not.toBeVisible();
   });
 
-  test('should display linked note title instead of UUID in search result titles', async () => {
+  test('should display linked note title instead of UUID in search result titles', async ({
+    page,
+  }) => {
     // Step 1: Create a target note that will be linked to
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -446,7 +411,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await expect(titleWithUuid).not.toBeVisible();
   });
 
-  test('should display "deleted note" for broken links in search results', async () => {
+  test('should display "deleted note" for broken links in search results', async ({ page }) => {
     // Create a note with a link to a non-existent note ID
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -481,7 +446,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
 });
 
 test.describe('Note List Display - Searchable Link Titles', () => {
-  test('should find notes by searching for link title text', async () => {
+  test('should find notes by searching for link title text', async ({ page }) => {
     // Create first SD if needed
     const createSdButton = page.getByText('Create Storage Directory');
     if (await createSdButton.isVisible({ timeout: 2000 }).catch(() => false)) {
@@ -552,7 +517,7 @@ test.describe('Note List Display - Searchable Link Titles', () => {
 });
 
 test.describe('Note List Display - Title Change Propagation', () => {
-  test('should update link titles in backlinks when note title changes', async () => {
+  test('should update link titles in backlinks when note title changes', async ({ page }) => {
     // Create first SD if needed
     const createSdButton = page.getByText('Create Storage Directory');
     if (await createSdButton.isVisible({ timeout: 2000 }).catch(() => false)) {

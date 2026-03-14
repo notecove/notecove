@@ -6,12 +6,7 @@
  * were being written to {SD}/notes/ instead of {SD}/tasks/.
  */
 
-import { test, expect } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { _electron as electron } from 'playwright';
-import { mkdtemp, rm } from 'fs/promises';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import {
   simulateIOSCreateTaskWithComment,
   addCommentToTaskDoc,
@@ -28,63 +23,25 @@ import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.setTimeout(120000);
 
-let app: ElectronApplication;
-let window: Page;
-let sdPath: string;
-let userDataDir: string;
+test.describe('iOS -> Desktop Task Comment Sync', () => {
+  test('task with comment created on iOS syncs comment to desktop', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { window } = await launchInstance({
+      storageDir,
+      name: 'desktop-comment-test',
+    });
 
-test.beforeEach(async () => {
-  const testId = Date.now().toString();
+    await waitForEditorReady(window);
 
-  sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-task-comments-${testId}-`));
-  userDataDir = await mkdtemp(join(tmpdir(), `notecove-e2e-user-${testId}-`));
-
-  console.log(`[Test Setup] SD path: ${sdPath}`);
-
-  const mainPath = join(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  app = await electron.launch({
-    args: [mainPath, `--user-data-dir=${userDataDir}`],
-    env: {
-      ...process.env,
-      TEST_STORAGE_DIR: sdPath,
-      INSTANCE_ID: 'desktop-comment-test',
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  window = await getFirstWindow(app);
-  window.on('console', (msg) => {
-    console.log('[Renderer]:', msg.text());
-  });
-
-  await waitForEditorReady(window);
-
-  console.log('[Test Setup] App ready');
-});
-
-test.afterEach(async () => {
-  if (app) {
-    await app.close().catch(() => {});
-  }
-  if (sdPath) {
-    await rm(sdPath, { recursive: true, force: true }).catch(() => {});
-  }
-  if (userDataDir) {
-    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
-  }
-});
-
-test.describe('iOS → Desktop Task Comment Sync', () => {
-  test('task with comment created on iOS syncs comment to desktop', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Comment Sync Project', 'CSP');
 
     const taskId = 'ios-comment-task-' + Date.now().toString(36);
 
     // Create task with a comment via iOS simulator
-    const { threadId } = await simulateIOSCreateTaskWithComment(sdPath, taskId, {
+    const { threadId } = await simulateIOSCreateTaskWithComment(storageDir, taskId, {
       title: 'Task With Comment',
       sdId,
       projectId: project.id,
@@ -126,14 +83,24 @@ test.describe('iOS → Desktop Task Comment Sync', () => {
     console.log('[Test] Task comment from iOS synced to desktop');
   });
 
-  test('comment added to existing task on iOS syncs to desktop', async () => {
+  test('comment added to existing task on iOS syncs to desktop', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { window } = await launchInstance({
+      storageDir,
+      name: 'desktop-comment-test',
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Add Comment Project', 'ACP');
 
     const taskId = 'ios-addcomment-task-' + Date.now().toString(36);
 
     // Create task with an initial comment
-    const { doc } = await simulateIOSCreateTaskWithComment(sdPath, taskId, {
+    const { doc } = await simulateIOSCreateTaskWithComment(storageDir, taskId, {
       title: 'Task Without Comment Initially',
       sdId,
       projectId: project.id,
@@ -153,8 +120,8 @@ test.describe('iOS → Desktop Task Comment Sync', () => {
       authorName: 'Another iOS User',
     });
 
-    await writeTaskCRDTLog(sdPath, taskId, doc, 2);
-    await writeActivityLogEntry(sdPath, 'task', taskId, 2);
+    await writeTaskCRDTLog(storageDir, taskId, doc, 2);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 2);
 
     // Verify both comments synced
     await expect(async () => {

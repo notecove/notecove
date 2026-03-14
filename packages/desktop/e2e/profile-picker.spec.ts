@@ -3,13 +3,18 @@
  *
  * These tests verify the profile selection flow on first launch.
  * Note: These tests DO NOT set NODE_ENV=test so the profile picker is shown.
+ *
+ * These tests manage Electron launch manually because they need NODE_ENV=undefined
+ * (not 'test') and various custom launch configurations that don't fit the
+ * standard test fixture pattern.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
-import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from 'fs';
+import { test, expect, electron } from './fixtures';
+import type { ElectronApplication, Page } from './fixtures';
+import { join } from 'path';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
+import { MAIN_PATH, clearMacOSSavedState } from './fixtures';
 
 let electronApp: ElectronApplication;
 let pickerPage: Page;
@@ -19,13 +24,11 @@ let testUserDataDir: string;
  * Helper to launch app WITHOUT test mode so profile picker appears
  */
 async function launchAppWithProfilePicker(args: string[] = []): Promise<void> {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
   testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-profile-picker-e2e-'));
-  console.log('[E2E Profile] Launching Electron with userData at:', testUserDataDir);
 
+  clearMacOSSavedState();
   electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`, ...args],
+    args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`, ...args],
     // Note: NOT setting NODE_ENV=test so profile picker shows
     // But we do set E2E_FAST_SHUTDOWN for faster cleanup
     // E2E_HEADLESS=1 hides windows without skipping profile picker logic
@@ -37,10 +40,6 @@ async function launchAppWithProfilePicker(args: string[] = []): Promise<void> {
       E2E_SKIP_LEGAL: '1', // Skip legal acceptance dialog in E2E tests
     },
     timeout: 60000,
-  });
-
-  electronApp.on('console', (msg) => {
-    console.log('[Electron Console]:', msg.text());
   });
 
   // Get the first window - should be profile picker
@@ -57,19 +56,19 @@ async function cleanup(): Promise<void> {
         electronApp.close(),
         new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
       ]);
-    } catch (err) {
-      console.error('[E2E Profile] Error closing app:', err);
+    } catch {
+      // Ignore close errors
     }
   }
 
   if (testUserDataDir) {
     try {
       rmSync(testUserDataDir, { recursive: true, force: true });
-      console.log('[E2E Profile] Cleaned up test userData directory:', testUserDataDir);
-    } catch (err) {
-      console.error('[E2E Profile] Failed to clean up test userData directory:', err);
+    } catch {
+      // Ignore cleanup errors
     }
   }
+  clearMacOSSavedState();
 }
 
 test.describe('Profile Picker', () => {
@@ -199,18 +198,18 @@ test.describe('Profile Picker', () => {
         electronApp.close(),
         new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
       ]);
-    } catch (err) {
-      console.error('[E2E Profile] Error closing app:', err);
+    } catch {
+      // Ignore close errors
     }
 
     // Now relaunch with --profile=Development using the SAME userData directory
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
     // Reuse the existing userData directory (don't create a new one)
     testUserDataDir = savedUserDataDir;
 
+    clearMacOSSavedState();
     electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`, '--profile=Development'],
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`, '--profile=Development'],
       env: {
         ...process.env,
         NODE_ENV: undefined,
@@ -232,16 +231,15 @@ test.describe('Profile Picker', () => {
   }, 90000);
 
   test('should recover from corrupted profiles.json', async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
     testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-corrupt-profile-e2e-'));
 
     // Create corrupted profiles.json
     const profilesPath = join(testUserDataDir, 'profiles.json');
     writeFileSync(profilesPath, '{ invalid json content');
 
+    clearMacOSSavedState();
     electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
       env: {
         ...process.env,
         NODE_ENV: undefined,
@@ -268,7 +266,6 @@ test.describe('Profile Picker - Scroll and Keyboard', () => {
   });
 
   test('should scroll to pre-selected profile when list overflows', async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
     testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-profile-picker-e2e-'));
 
     // Create 12 dev profiles; the last one has the highest lastUsed so it gets pre-selected.
@@ -291,8 +288,9 @@ test.describe('Profile Picker - Scroll and Keyboard', () => {
       JSON.stringify({ profiles, defaultProfileId: null, skipPicker: false })
     );
 
+    clearMacOSSavedState();
     electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
       env: {
         ...process.env,
         NODE_ENV: undefined,
@@ -301,10 +299,6 @@ test.describe('Profile Picker - Scroll and Keyboard', () => {
         E2E_SKIP_LEGAL: '1',
       },
       timeout: 60000,
-    });
-
-    electronApp.on('console', (msg) => {
-      console.log('[Electron Console]:', msg.text());
     });
 
     pickerPage = await electronApp.firstWindow();

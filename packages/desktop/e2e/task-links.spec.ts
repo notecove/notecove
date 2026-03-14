@@ -5,48 +5,24 @@
  * preview popup, and navigation.
  */
 
-import { test, expect, type Page, type ElectronApplication } from '@playwright/test';
-import { _electron as electron } from 'playwright';
-import path from 'path';
-import fs from 'fs/promises';
-import os from 'os';
+import { test, expect } from './fixtures';
 import { getFirstSdId } from './utils/sd-helpers';
 import { waitForEditorReady, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
-// Tests share an Electron instance via beforeAll, so they must run serially
+// Keep serial mode for port/resource safety
 test.describe.configure({ mode: 'serial' });
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-let sdId: string;
-let projectId: string;
-let projectSlugPrefix: string;
-
-test.beforeAll(async () => {
-  // Create unique temp directory for this test
-  testUserDataDir = path.join(
-    os.tmpdir(),
-    `notecove-e2e-task-links-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-  );
-  await fs.mkdir(testUserDataDir, { recursive: true });
-  console.log('[E2E Task Links] Launching Electron with userData at:', testUserDataDir);
-
-  // Launch Electron app
-  electronApp = await electron.launch({
-    args: ['.', `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-  });
-
-  // Get the first window
-  page = await electronApp.firstWindow();
+// Each test creates its own project and cleans up notes/tasks
+test.beforeEach(async ({ page }) => {
   await waitForEditorReady(page);
+});
 
-  // Get the SD ID for use in all tests
-  sdId = await getFirstSdId(page);
+/**
+ * Helper to set up a project for task link tests.
+ * Returns sdId, projectId, and projectSlugPrefix.
+ */
+async function setupProject(page: import('playwright').Page) {
+  const sdId = await getFirstSdId(page);
 
   // Create a project for testing
   const project = await page.evaluate(async (id) => {
@@ -58,27 +34,17 @@ test.beforeAll(async () => {
     return newProject;
   }, sdId);
 
-  projectId = project.id;
-  projectSlugPrefix = project.slugPrefix;
-  console.log('[E2E Task Links] Created project:', projectSlugPrefix);
-});
+  return { sdId, projectId: project.id, projectSlugPrefix: project.slugPrefix };
+}
 
-test.afterAll(async () => {
-  if (electronApp) {
-    await electronApp.close();
-  }
-
-  // Clean up test userData directory
-  try {
-    await fs.rm(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E Task Links] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('[E2E Task Links] Failed to clean up test userData directory:', err);
-  }
-});
-
-// Clean up notes and tasks before each test to ensure test isolation
-test.beforeEach(async () => {
+/**
+ * Helper to clean up notes and tasks for a given sdId and projectId.
+ */
+async function cleanupNotesAndTasks(
+  page: import('playwright').Page,
+  sdId: string,
+  projectId: string
+) {
   await page.evaluate(
     async ({ sdId: id, projectId: pid }) => {
       // Clean up notes
@@ -97,10 +63,13 @@ test.beforeEach(async () => {
   );
   // Brief settle for UI to process cleanup (no observable signal)
   await page.waitForTimeout(300);
-});
+}
 
 test.describe('Task Links - Basic Rendering', () => {
-  test('should render task link as styled chip', async () => {
+  test('should render task link as styled chip', async ({ page }) => {
+    const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
     // Create a task first
     const task = await page.evaluate(
       async ({ projectId: pid }) => {
@@ -132,7 +101,10 @@ test.describe('Task Links - Basic Rendering', () => {
     expect(linkText).toContain('Test Task for Rendering');
   });
 
-  test('should show broken link styling for deleted task', async () => {
+  test('should show broken link styling for deleted task', async ({ page }) => {
+    const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
     // Create and immediately delete a task
     const task = await page.evaluate(
       async ({ projectId: pid }) => {
@@ -167,7 +139,10 @@ test.describe('Task Links - Basic Rendering', () => {
 });
 
 test.describe('Task Links - Autocomplete', () => {
-  test('should show autocomplete when typing [[T:', async () => {
+  test('should show autocomplete when typing [[T:', async ({ page }) => {
+    const { sdId, projectId } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
     // Create a task first
     await page.evaluate(
       async ({ projectId: pid }) => {
@@ -205,7 +180,10 @@ test.describe('Task Links - Autocomplete', () => {
     await expect(targetTaskItem).toBeVisible({ timeout: 5000 });
   });
 
-  test('should insert task link when autocomplete suggestion is selected', async () => {
+  test('should insert task link when autocomplete suggestion is selected', async ({ page }) => {
+    const { sdId, projectId } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
     // Create a task
     const task = await page.evaluate(
       async ({ projectId: pid }) => {
@@ -252,7 +230,10 @@ test.describe('Task Links - Autocomplete', () => {
     expect(linkText).toContain('Insert Me Task');
   });
 
-  test('should close autocomplete on Escape', async () => {
+  test('should close autocomplete on Escape', async ({ page }) => {
+    const { sdId, projectId } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
     // Create a task
     await page.evaluate(
       async ({ projectId: pid }) => {
@@ -295,7 +276,10 @@ test.describe('Task Links - Autocomplete', () => {
 });
 
 test.describe('Task Links - Preview Popup', () => {
-  test('should show preview popup on click', async () => {
+  test('should show preview popup on click', async ({ page }) => {
+    const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
     // Create a task
     const task = await page.evaluate(
       async ({ projectId: pid }) => {
@@ -327,7 +311,10 @@ test.describe('Task Links - Preview Popup', () => {
     await expect(openTaskButton).toBeVisible({ timeout: 5000 });
   });
 
-  test('should close preview popup on Escape', async () => {
+  test('should close preview popup on Escape', async ({ page }) => {
+    const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
     // Create a task
     const task = await page.evaluate(
       async ({ projectId: pid }) => {
@@ -367,7 +354,10 @@ test.describe('Task Links - Preview Popup', () => {
 });
 
 test.describe('Task Links - Live Updates', () => {
-  test('should update chip when task state changes', async () => {
+  test('should update chip when task state changes', async ({ page }) => {
+    const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
     // Create a task
     const task = await page.evaluate(
       async ({ projectId: pid }) => {

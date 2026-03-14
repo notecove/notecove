@@ -12,14 +12,12 @@
  * - Folder deletion syncs (soft delete)
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { join } from 'path';
 import { mkdtemp, rm, readdir, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import {
   getFirstSdId,
-  getFirstWindow,
   createNote,
   listNotes,
   deleteNote,
@@ -34,69 +32,35 @@ import { waitForEditorReady } from './utils/e2e-wait-helpers';
 test.describe.serial('deletion sync - vector clocks', () => {
   test.setTimeout(300000); // 5 minutes for cross-instance tests
 
+  let sharedStorageDir: string;
   let instance1: ElectronApplication;
   let instance2: ElectronApplication;
   let window1: Page;
   let window2: Page;
-  let sharedStorageDir: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
 
-  test.beforeEach(async () => {
+  test.beforeEach(async ({ launchInstance }) => {
     const testId = Date.now().toString();
 
     sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-deletion-sync-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-userdata1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-userdata2-${testId}-`));
 
     console.log('[Deletion Sync Test] Test ID:', testId);
     console.log('[Deletion Sync Test] Shared SD:', sharedStorageDir);
-    console.log('[Deletion Sync Test] User data 1:', userDataDir1);
-    console.log('[Deletion Sync Test] User data 2:', userDataDir2);
-
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
     console.log('[Deletion Sync Test] Launching instances...');
 
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'deletion-sync-instance-01',
-      },
-      timeout: 120000,
+    const inst1 = await launchInstance({
+      name: 'deletion-sync-instance-01',
+      storageDir: sharedStorageDir,
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
-    instance1.on('console', (msg) => {
-      console.log('[Instance1]:', msg.text());
+    const inst2 = await launchInstance({
+      name: 'deletion-sync-instance-02',
+      storageDir: sharedStorageDir,
     });
-
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'deletion-sync-instance-02',
-      },
-      timeout: 120000,
-    });
-
-    instance2.on('console', (msg) => {
-      console.log('[Instance2]:', msg.text());
-    });
-
-    window1 = await instance1.firstWindow({ timeout: 120000 });
-    window1.on('console', (msg) => {
-      console.log('[Instance1 Renderer]:', msg.text());
-    });
-
-    window2 = await instance2.firstWindow({ timeout: 120000 });
-    window2.on('console', (msg) => {
-      console.log('[Instance2 Renderer]:', msg.text());
-    });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     await waitForEditorReady(window1, { timeout: 30000 });
     await waitForEditorReady(window2, { timeout: 30000 });
@@ -105,30 +69,8 @@ test.describe.serial('deletion sync - vector clocks', () => {
   }, 240000);
 
   test.afterEach(async () => {
-    console.log('[Deletion Sync Test] Cleaning up...');
-
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[Deletion Sync Test] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
     try {
       await rm(sharedStorageDir, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      await rm(userDataDir2, { recursive: true, force: true });
       console.log('[Deletion Sync Test] Cleanup complete');
     } catch (error) {
       console.error('[Deletion Sync Test] Cleanup failed:', error);
@@ -196,7 +138,7 @@ test.describe.serial('deletion sync - vector clocks', () => {
       }
     }).toPass({ timeout: 30000 });
 
-    console.log('[Deletion Sync Test] ✅ Note deletion synced from instance 1 to instance 2');
+    console.log('[Deletion Sync Test] Note deletion synced from instance 1 to instance 2');
   });
 
   test('task deletion in instance 1 syncs to instance 2', async () => {
@@ -225,13 +167,12 @@ test.describe.serial('deletion sync - vector clocks', () => {
     await expect(async () => {
       const tasksAfter = await listTasks(window2, project.id);
       const deletedTask = tasksAfter.find((t) => t.id === task.id);
-      // Task should either be marked as deleted or not in the list
       if (deletedTask) {
         expect(deletedTask.deleted).toBe(true);
       }
     }).toPass({ timeout: 60000 });
 
-    console.log('[Deletion Sync Test] ✅ Task deletion synced from instance 1 to instance 2');
+    console.log('[Deletion Sync Test] Task deletion synced from instance 1 to instance 2');
   });
 
   test('deletion log entries created with vector clocks', async () => {
@@ -251,11 +192,9 @@ test.describe.serial('deletion sync - vector clocks', () => {
       const deletionContents = await readdir(deletionDir);
       console.log('[Deletion Sync Test] Deletion directory contents:', deletionContents);
 
-      // Deletion log files should have format: {profileId}.{instanceId}.deletions
       const deletionFiles = deletionContents.filter((f) => f.includes('.deletions'));
       expect(deletionFiles.length).toBeGreaterThan(0);
 
-      // Read one of the deletion log files
       const deletionFile = deletionFiles[0];
       if (deletionFile) {
         const deletionPath = join(deletionDir, deletionFile);
@@ -265,38 +204,33 @@ test.describe.serial('deletion sync - vector clocks', () => {
         console.log('[Deletion Sync Test] Deletion log lines:', lines.length);
 
         if (lines.length > 0) {
-          // Parse the first deletion entry
           const entry = JSON.parse(lines[0]!);
           console.log('[Deletion Sync Test] Deletion entry:', entry);
 
-          // Verify structure
           expect(entry).toHaveProperty('itemType');
           expect(entry).toHaveProperty('itemId');
           expect(entry).toHaveProperty('timestamp');
           expect(entry).toHaveProperty('vectorClock');
 
-          // Vector clock should be an object/map
           expect(typeof entry.vectorClock).toBe('object');
 
           console.log(
-            '[Deletion Sync Test] ✅ Deletion log entry has correct format with vector clock'
+            '[Deletion Sync Test] Deletion log entry has correct format with vector clock'
           );
         }
       }
     } catch (error) {
       console.log('[Deletion Sync Test] Deletion log check:', error);
-      console.log('[Deletion Sync Test] ⚠️  Deletion log check skipped (directory not found)');
+      console.log('[Deletion Sync Test] Deletion log check skipped (directory not found)');
     }
   });
 
   test('folder deletion (soft delete) syncs between instances', async () => {
     const sdId = await getFirstSdId(window1);
 
-    // Create folder in instance 1
     const folder = await createFolder(window1, sdId, 'Folder To Delete');
     console.log('[Deletion Sync Test] Folder created in instance 1:', folder.id);
 
-    // Wait for folder to sync to instance 2
     await expect(async () => {
       const foldersBefore = await listFolders(window2, sdId);
       const folderInInstance2 = foldersBefore.find((f) => f.id === folder.id);
@@ -304,11 +238,9 @@ test.describe.serial('deletion sync - vector clocks', () => {
       expect(folderInInstance2?.deleted).toBe(false);
     }).toPass({ timeout: 30000 });
 
-    // Delete folder in instance 1
     await deleteFolder(window1, sdId, folder.id);
     console.log('[Deletion Sync Test] Folder deleted in instance 1');
 
-    // Wait for deletion to sync to instance 2
     await expect(async () => {
       const foldersAfter = await listFolders(window2, sdId);
       const deletedFolder = foldersAfter.find((f) => f.id === folder.id);
@@ -317,26 +249,23 @@ test.describe.serial('deletion sync - vector clocks', () => {
       }
     }).toPass({ timeout: 30000 });
 
-    console.log('[Deletion Sync Test] ✅ Folder deletion synced from instance 1 to instance 2');
+    console.log('[Deletion Sync Test] Folder deletion synced from instance 1 to instance 2');
   });
 
   test('multiple concurrent deletions converge correctly', async () => {
     const sdId = await getFirstSdId(window1);
 
-    // Create notes in instance 1
     const note1 = await createNote(window1, sdId, null, 'Concurrent Delete 1');
     const note2 = await createNote(window1, sdId, null, 'Concurrent Delete 2');
 
     console.log('[Deletion Sync Test] Created two notes:', note1.id, note2.id);
 
-    // Wait for both notes to sync to instance 2
     await expect(async () => {
       const notesBefore = await listNotes(window2, sdId);
       expect(notesBefore.find((n) => n.id === note1.id)).toBeTruthy();
       expect(notesBefore.find((n) => n.id === note2.id)).toBeTruthy();
     }).toPass({ timeout: 30000 });
 
-    // Delete note1 from instance 1, note2 from instance 2 (concurrent)
     const delete1Promise = deleteNote(window1, note1.id);
     const delete2Promise = deleteNote(window2, note2.id);
 
@@ -344,12 +273,10 @@ test.describe.serial('deletion sync - vector clocks', () => {
 
     console.log('[Deletion Sync Test] Concurrent deletions performed');
 
-    // Both instances should see both deletions
     await expect(async () => {
       const notesInInstance1 = await listNotes(window1, sdId);
       const notesInInstance2 = await listNotes(window2, sdId);
 
-      // Check if notes are deleted or filtered out
       const note1InI1 = notesInInstance1.find((n) => n.id === note1.id);
       const note2InI1 = notesInInstance1.find((n) => n.id === note2.id);
       const note1InI2 = notesInInstance2.find((n) => n.id === note1.id);
@@ -361,28 +288,23 @@ test.describe.serial('deletion sync - vector clocks', () => {
       if (note2InI2) expect(note2InI2.deleted).toBe(true);
     }).toPass({ timeout: 30000 });
 
-    console.log('[Deletion Sync Test] ✅ Concurrent deletions converged correctly');
+    console.log('[Deletion Sync Test] Concurrent deletions converged correctly');
   });
 
-  test('deletion persists across instance restart', async () => {
+  test('deletion persists across instance restart', async ({ launchInstance }) => {
     const sdId = await getFirstSdId(window1);
 
-    // Create note
     const note = await createNote(window1, sdId, null, 'Persistent Deletion Test');
     console.log('[Deletion Sync Test] Note created:', note.id);
 
-    // Wait for sync
-    // Wait for note to sync to instance 2
     await expect(async () => {
       const notesBefore = await listNotes(window2, sdId);
       expect(notesBefore.find((n) => n.id === note.id)).toBeTruthy();
     }).toPass({ timeout: 30000 });
 
-    // Delete note in instance 1
     await deleteNote(window1, note.id);
     console.log('[Deletion Sync Test] Note deleted in instance 1');
 
-    // Wait for deletion to sync to instance 2
     await expect(async () => {
       const notesAfterDelete = await listNotes(window2, sdId);
       const deletedNote = notesAfterDelete.find((n) => n.id === note.id);
@@ -393,41 +315,17 @@ test.describe.serial('deletion sync - vector clocks', () => {
 
     console.log('[Deletion Sync Test] Deletion synced, restarting instance 2...');
 
-    // Close and restart instance 2
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[Deletion Sync Test] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance2, 'instance2');
-    // Allow OS to release file handles before restarting instance
+    // Close instance 2 and relaunch
+    await instance2.close();
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    // Restart instance 2
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'deletion-sync-instance-02',
-      },
-      timeout: 120000,
+    const inst2b = await launchInstance({
+      name: 'deletion-sync-instance-02',
+      storageDir: sharedStorageDir,
     });
+    instance2 = inst2b.app;
+    window2 = inst2b.window;
 
-    window2 = await getFirstWindow(instance2);
     await waitForEditorReady(window2, { timeout: 15000 });
 
     console.log('[Deletion Sync Test] Instance 2 restarted');
@@ -441,6 +339,6 @@ test.describe.serial('deletion sync - vector clocks', () => {
       }
     }).toPass({ timeout: 15000 });
 
-    console.log('[Deletion Sync Test] ✅ Deletion persisted across instance restart');
+    console.log('[Deletion Sync Test] Deletion persisted across instance restart');
   });
 });

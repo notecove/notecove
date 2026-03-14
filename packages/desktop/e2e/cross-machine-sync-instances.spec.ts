@@ -11,14 +11,12 @@
  * 5. Validate CRDT log sequence numbers are in order
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger, validateAllSequences } from './utils/sync-simulator';
-import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import {
   waitForEditorReady,
   DEBOUNCE_SAVE_PERIOD,
@@ -32,23 +30,19 @@ test.describe('cross-machine sync - two instances', () => {
   let window2: Page;
   let sd1: string;
   let sd2: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
   let simulator: FileSyncSimulator;
 
   test.beforeEach(async () => {
     const testId = Date.now().toString();
 
     // Create separate SD directories for each instance
-    sd1 = await mkdtemp(join(tmpdir(), `notecove-sd1-${testId}-`));
-    sd2 = await mkdtemp(join(tmpdir(), `notecove-sd2-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-userdata1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-userdata2-${testId}-`));
+    sd1 = mkdtempSync(join(tmpdir(), `notecove-sd1-${testId}-`));
+    sd2 = mkdtempSync(join(tmpdir(), `notecove-sd2-${testId}-`));
 
     console.log('[Two Instances] Test ID:', testId);
     console.log('[Two Instances] SD1:', sd1);
     console.log('[Two Instances] SD2:', sd2);
-  }, 180000);
+  });
 
   test.afterEach(async () => {
     console.log('[Two Instances] Cleaning up...');
@@ -57,38 +51,19 @@ test.describe('cross-machine sync - two instances', () => {
       await simulator.stop();
     }
 
-    // Close instances with timeout to prevent hanging
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[Two Instances] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
-    // Clean up temporary directories
+    // SD cleanup (instances are auto-cleaned by launchInstance)
     try {
-      await rm(sd1, { recursive: true, force: true });
-      await rm(sd2, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      await rm(userDataDir2, { recursive: true, force: true });
+      rmSync(sd1, { recursive: true, force: true });
+      rmSync(sd2, { recursive: true, force: true });
       console.log('[Two Instances] Cleanup complete');
     } catch (error) {
       console.error('[Two Instances] Cleanup failed:', error);
     }
   });
 
-  test('should sync content from Instance A to Instance B through file sync', async () => {
+  test('should sync content from Instance A to Instance B through file sync', async ({
+    launchInstance,
+  }) => {
     // Create simulator with moderate delays
     const logger = new SimulatorLogger({
       enabled: true,
@@ -109,26 +84,18 @@ test.describe('cross-machine sync - two instances', () => {
     // Simulator init settle: file watcher needs time to start monitoring
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
     // Launch instance 1 FIRST connected to SD1
     console.log('[Two Instances] Launching instance 1 on SD1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'cross-machine-inst-001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'cross-machine-inst-001',
+      storageDir: sd1,
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
-
-    window1 = await getFirstWindow(instance1);
     window1.on('console', (msg) => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
@@ -142,22 +109,16 @@ test.describe('cross-machine sync - two instances', () => {
 
     // Launch instance 2 connected to SD2 (should discover Instance 1's synced welcome note)
     console.log('[Two Instances] Launching instance 2 on SD2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'cross-mach-instance-02',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'cross-mach-instance-02',
+      storageDir: sd2,
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
-
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
@@ -188,22 +149,16 @@ test.describe('cross-machine sync - two instances', () => {
     await waitForFileSyncBarrier(simulator);
 
     console.log('[Two Instances] Relaunching instance 2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'cross-mach-reload-0002',
-      },
-      timeout: 60000,
+    const inst2reload = await launchInstance({
+      name: 'cross-mach-reload-0002',
+      storageDir: sd2,
     });
+    instance2 = inst2reload.app;
+    window2 = inst2reload.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2 Reload]:', msg.text());
     });
-
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2 Reload Renderer]:', msg.text());
     });
@@ -217,13 +172,13 @@ test.describe('cross-machine sync - two instances', () => {
     // Calculate sync latency
     const syncEndTime = Date.now();
     const syncLatency = (syncEndTime - syncStartTime) / 1000;
-    console.log(`[Two Instances] ✅ Sync completed in ${syncLatency.toFixed(1)}s`);
+    console.log(`[Two Instances] Sync completed in ${syncLatency.toFixed(1)}s`);
 
     // Warn if >20s, fail if >60s (extended for partial sync scenarios)
     if (syncLatency > 60) {
       throw new Error(`Sync latency exceeded 60s: ${syncLatency.toFixed(1)}s`);
     } else if (syncLatency > 20) {
-      console.warn(`[Two Instances] ⚠️  Sync latency >20s: ${syncLatency.toFixed(1)}s`);
+      console.warn(`[Two Instances] Sync latency >20s: ${syncLatency.toFixed(1)}s`);
     }
 
     // Validate sequence numbers in CRDT logs
@@ -242,7 +197,7 @@ test.describe('cross-machine sync - two instances', () => {
       throw new Error('SD2 has out-of-order sequence numbers');
     }
 
-    console.log('[Two Instances] ✅ All sequence numbers are in order');
+    console.log('[Two Instances] All sequence numbers are in order');
 
     // Checkpoint: Basic sync works through file sync simulator
     // - Content synced from Instance A to Instance B
@@ -250,7 +205,9 @@ test.describe('cross-machine sync - two instances', () => {
     // - Sequence numbers are monotonically increasing
   });
 
-  test('should sync bidirectional edits with word-by-word typing triggering multiple syncs', async () => {
+  test('should sync bidirectional edits with word-by-word typing triggering multiple syncs', async ({
+    launchInstance,
+  }) => {
     // Create simulator with moderate delays
     const logger = new SimulatorLogger({
       enabled: true,
@@ -270,27 +227,19 @@ test.describe('cross-machine sync - two instances', () => {
     // Simulator init settle: file watcher needs time to start monitoring
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
     // Launch instance 1 FIRST and wait for welcome note to be created and synced
     // This ensures Instance 2 loads the same note instead of creating its own
     console.log('[Bidirectional] Launching instance 1 on SD1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'bidirect-instance-0001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'bidirect-instance-0001',
+      storageDir: sd1,
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
-
-    window1 = await getFirstWindow(instance1);
     window1.on('console', (msg) => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
@@ -304,22 +253,16 @@ test.describe('cross-machine sync - two instances', () => {
 
     // Launch instance 2 connected to SD2 (should load synced note)
     console.log('[Bidirectional] Launching instance 2 on SD2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'bidirect-instance-0002',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'bidirect-instance-0002',
+      storageDir: sd2,
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
-
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
@@ -358,22 +301,16 @@ test.describe('cross-machine sync - two instances', () => {
 
     await waitForFileSyncBarrier(simulator);
 
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'bidirect-reload-000021',
-      },
-      timeout: 60000,
+    const inst2reload = await launchInstance({
+      name: 'bidirect-reload-000021',
+      storageDir: sd2,
     });
+    instance2 = inst2reload.app;
+    window2 = inst2reload.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2 Reload1]:', msg.text());
     });
-
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2 Reload1 Renderer]:', msg.text());
     });
@@ -383,7 +320,7 @@ test.describe('cross-machine sync - two instances', () => {
     // Verify instance 2 sees instance 1's content
     const editor2 = window2.locator('.ProseMirror');
     await expect(editor2).toContainText(contentFromInstance1, { timeout: 10000 });
-    console.log('[Bidirectional] ✅ Instance 2 received Instance 1 content');
+    console.log('[Bidirectional] Instance 2 received Instance 1 content');
 
     // === Phase 2: Instance 2 types with human-like behavior ===
     await editor2.click();
@@ -410,22 +347,16 @@ test.describe('cross-machine sync - two instances', () => {
 
     await waitForFileSyncBarrier(simulator);
 
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'bidirect-reload-000001',
-      },
-      timeout: 60000,
+    const inst1reload = await launchInstance({
+      name: 'bidirect-reload-000001',
+      storageDir: sd1,
     });
+    instance1 = inst1reload.app;
+    window1 = inst1reload.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1 Reload]:', msg.text());
     });
-
-    window1 = await getFirstWindow(instance1);
     window1.on('console', (msg) => {
       console.log('[Instance1 Reload Renderer]:', msg.text());
     });
@@ -435,7 +366,7 @@ test.describe('cross-machine sync - two instances', () => {
     // Verify instance 1 sees the final content (which includes both Instance 1 and Instance 2 edits)
     const editor1Reload = window1.locator('.ProseMirror');
     await expect(editor1Reload).toContainText(contentFromInstance2, { timeout: 10000 });
-    console.log('[Bidirectional] ✅ Instance 1 received all content from both instances');
+    console.log('[Bidirectional] Instance 1 received all content from both instances');
 
     // Validate sequence numbers
     console.log('[Bidirectional] Validating CRDT log sequence numbers...');
@@ -452,10 +383,8 @@ test.describe('cross-machine sync - two instances', () => {
       throw new Error('SD2 has out-of-order sequence numbers');
     }
 
-    console.log('[Bidirectional] ✅ All sequence numbers are in order');
-    console.log(
-      '[Bidirectional] ✅ Bidirectional sync with human-like typing completed successfully'
-    );
+    console.log('[Bidirectional] All sequence numbers are in order');
+    console.log('[Bidirectional] Bidirectional sync with human-like typing completed successfully');
 
     // Checkpoint: Bidirectional sync works
     // - Instance 1 typed content, synced to Instance 2
@@ -484,7 +413,9 @@ test.describe('cross-machine sync - two instances', () => {
    * - ActivitySync calls reloadNote()
    * - But the editor/TipTap isn't notified of the CRDT merge
    */
-  test('should update live editor when remote instance types (EXPECTED TO FAIL)', async () => {
+  test('should update live editor when remote instance types (EXPECTED TO FAIL)', async ({
+    launchInstance,
+  }) => {
     // Create simulator with short delays for faster iteration
     const logger = new SimulatorLogger({
       enabled: true,
@@ -504,26 +435,18 @@ test.describe('cross-machine sync - two instances', () => {
     // Simulator init settle: file watcher needs time to start monitoring
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
     // Launch instance 1 FIRST
     console.log('[LiveEditorSync] Launching instance 1 on SD1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'live-editor-instance-1',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'live-editor-instance-1',
+      storageDir: sd1,
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
     instance1.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
-
-    window1 = await getFirstWindow(instance1);
     window1.on('console', (msg) => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
@@ -538,22 +461,16 @@ test.describe('cross-machine sync - two instances', () => {
 
     // Launch instance 2
     console.log('[LiveEditorSync] Launching instance 2 on SD2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'live-editor-instance-2',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'live-editor-instance-2',
+      storageDir: sd2,
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
     instance2.on('console', (msg) => {
       console.log('[Instance2]:', msg.text());
     });
-
-    window2 = await getFirstWindow(instance2);
     window2.on('console', (msg) => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
@@ -604,7 +521,7 @@ test.describe('cross-machine sync - two instances', () => {
     // If it passes, the bug is already fixed!
     await expect(editor2).toContainText(liveTestContent, { timeout: 20000 });
 
-    console.log('[LiveEditorSync] ✅ Live editor sync works! (Bug is fixed)');
+    console.log('[LiveEditorSync] Live editor sync works! (Bug is fixed)');
 
     // Checkpoint: Live editor sync works
     // - Instance 1 typed content

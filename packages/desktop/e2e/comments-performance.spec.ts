@@ -7,55 +7,11 @@
  * - Editor typing should not lag
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect, type Page } from './fixtures';
 import { KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
-
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
 
 // Longer timeout for performance tests
 test.setTimeout(120000);
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-comments-perf-'));
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Wait for app to be ready
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E Comments Perf] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E Comments Perf] Failed to clean up:', err);
-  }
-});
 
 /**
  * Helper to type text in the editor
@@ -91,7 +47,7 @@ async function createCommentViaUI(page: Page, commentText: string) {
 }
 
 test.describe('Comments Performance', () => {
-  test('should handle 20 comments without lag', async () => {
+  test('should handle 20 comments without lag', async ({ page }) => {
     // Create base text
     await typeInEditor(page, 'This is a test note with many comments. '.repeat(10));
 
@@ -147,7 +103,7 @@ test.describe('Comments Performance', () => {
     expect(avgCreateTime).toBeLessThan(2000);
   });
 
-  test('should render comment panel smoothly with many threads', async () => {
+  test('should render comment panel smoothly with many threads', async ({ page }) => {
     // Type some content first
     await typeInEditor(page, 'Performance test content for comments panel rendering.');
 
@@ -178,7 +134,7 @@ test.describe('Comments Performance', () => {
     expect(interactionTime).toBeLessThan(1000);
   });
 
-  test('should maintain editor responsiveness with comment highlights', async () => {
+  test('should maintain editor responsiveness with comment highlights', async ({ page }) => {
     // Create content with comments
     await typeInEditor(
       page,

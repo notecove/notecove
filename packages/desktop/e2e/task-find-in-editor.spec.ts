@@ -5,63 +5,19 @@
  * both in the main window and in project windows.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-task-find-'));
-  console.log('[E2E Task Find] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await waitForEditorReady(page);
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E Task Find] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E Task Find] Failed to clean up:', err);
-  }
 });
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
-async function getSdId(): Promise<string> {
+async function getSdId(page: Page): Promise<string> {
   return page.evaluate(() => {
     return (
       window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
@@ -72,6 +28,7 @@ async function getSdId(): Promise<string> {
 }
 
 async function createProject(
+  page: Page,
   sdId: string,
   name: string,
   slugPrefix: string
@@ -109,6 +66,7 @@ async function createProject(
 }
 
 async function createTask(
+  page: Page,
   projectId: string,
   title: string
 ): Promise<{ id: string; title: string }> {
@@ -131,7 +89,7 @@ async function createTask(
   );
 }
 
-async function createNote(sdId: string, title: string): Promise<string> {
+async function createNote(page: Page, sdId: string, title: string): Promise<string> {
   return page.evaluate(
     async ({ sdId, title }) => {
       const api = window as unknown as {
@@ -151,7 +109,7 @@ async function createNote(sdId: string, title: string): Promise<string> {
 }
 
 /** Select a task in the main window by clicking on it in the middle panel. */
-async function selectTaskInMainWindow(taskTitle: string): Promise<void> {
+async function selectTaskInMainWindow(page: Page, taskTitle: string): Promise<void> {
   // Ensure we're in "All" view
   const allButton = page.locator('button[value="all"]');
   if (await allButton.isVisible()) {
@@ -165,7 +123,11 @@ async function selectTaskInMainWindow(taskTitle: string): Promise<void> {
 }
 
 /** Open a project window by clicking on the project in the sidebar. */
-async function selectProject(projectName: string): Promise<Page> {
+async function selectProject(
+  page: Page,
+  electronApp: ElectronApplication,
+  projectName: string
+): Promise<Page> {
   const projectItem = page.locator(`text=${projectName}`).first();
   await expect(projectItem).toBeVisible({ timeout: 5000 });
   await projectItem.click();
@@ -182,12 +144,12 @@ async function selectProject(projectName: string): Promise<Page> {
 // ============================================================================
 
 test.describe('Find in Task Description - Main Window', () => {
-  test('Cmd+F opens search panel when task is selected', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Find Test Project', 'find');
-    await createTask(project.id, 'Task For Find Test');
+  test('Cmd+F opens search panel when task is selected', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Find Test Project', 'find');
+    await createTask(page, project.id, 'Task For Find Test');
 
-    await selectTaskInMainWindow('Task For Find Test');
+    await selectTaskInMainWindow(page, 'Task For Find Test');
 
     // Press Cmd+F
     await page.keyboard.press('Meta+f');
@@ -198,12 +160,12 @@ test.describe('Find in Task Description - Main Window', () => {
     await expect(searchInput).toBeVisible({ timeout: 5000 });
   });
 
-  test('search highlights matches in task description', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Highlight Test Project', 'high');
-    await createTask(project.id, 'Task With Description');
+  test('search highlights matches in task description', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Highlight Test Project', 'high');
+    await createTask(page, project.id, 'Task With Description');
 
-    await selectTaskInMainWindow('Task With Description');
+    await selectTaskInMainWindow(page, 'Task With Description');
 
     // Type some text into the task description editor
     const rightPanel = page.locator('#right-panel');
@@ -224,12 +186,12 @@ test.describe('Find in Task Description - Main Window', () => {
     await expect(highlight).toBeVisible({ timeout: 5000 });
   });
 
-  test('Escape closes the search panel', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Close Test Project', 'clos');
-    await createTask(project.id, 'Task For Close Test');
+  test('Escape closes the search panel', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Close Test Project', 'clos');
+    await createTask(page, project.id, 'Task For Close Test');
 
-    await selectTaskInMainWindow('Task For Close Test');
+    await selectTaskInMainWindow(page, 'Task For Close Test');
 
     // Open search panel
     await page.keyboard.press('Meta+f');
@@ -251,13 +213,13 @@ test.describe('Find in Task Description - Main Window', () => {
 // ============================================================================
 
 test.describe('Find in Task Description - Project Window', () => {
-  test('Cmd+F opens search panel in project window task detail', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'PW Find Test Project', 'pwfn');
-    await createTask(project.id, 'PW Task For Find');
+  test('Cmd+F opens search panel in project window task detail', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'PW Find Test Project', 'pwfn');
+    await createTask(page, project.id, 'PW Task For Find');
 
     // Open the project window
-    const projectWindow = await selectProject('PW Find Test Project');
+    const projectWindow = await selectProject(page, electronApp, 'PW Find Test Project');
 
     // Click on the task in the project window to select it
     const taskInWindow = projectWindow.locator('text=PW Task For Find').first();
@@ -281,9 +243,9 @@ test.describe('Find in Task Description - Project Window', () => {
 // ============================================================================
 
 test.describe('Find in Editor - Regression', () => {
-  test('Cmd+F still works for notes', async () => {
-    const sdId = await getSdId();
-    await createNote(sdId, 'Note For Find Regression');
+  test('Cmd+F still works for notes', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createNote(page, sdId, 'Note For Find Regression');
 
     // Click on the note to select it
     const noteElement = page.locator('text=Note For Find Regression').first();

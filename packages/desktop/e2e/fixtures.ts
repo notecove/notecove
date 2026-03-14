@@ -3,6 +3,12 @@
  *
  * Provides custom test fixtures that handle common setup/teardown tasks.
  * Use these fixtures by importing from this file instead of @playwright/test.
+ *
+ * Three tiers:
+ *   1. Basic: `test` — provides electronApp, page, testUserDataDir
+ *   2. Custom env: use `test.use({ extraEnv: { TEST_STORAGE_DIR: ... } })`
+ *      or use the `storageDir` fixture for auto-created/cleaned storage dirs
+ *   3. Multi-instance: use `launchInstance` fixture to spawn additional apps
  */
 
 import { test as base, _electron as electron } from '@playwright/test';
@@ -10,6 +16,9 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync, existsSync, readdirSync } from 'fs';
 import { tmpdir, homedir } from 'os';
+
+/** Path to the compiled Electron main process entry point */
+export const MAIN_PATH = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
 /**
  * Clear macOS saved application state for Electron apps.
@@ -61,6 +70,48 @@ export async function launchElectronClean(
   return electron.launch(options);
 }
 
+/** Close an Electron app with a timeout to prevent hanging */
+async function closeAppWithTimeout(app: ElectronApplication, timeoutMs = 5000): Promise<void> {
+  try {
+    await Promise.race([
+      app.close(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), timeoutMs)),
+    ]);
+  } catch {
+    // Ignore close errors
+  }
+}
+
+/** Clean up a directory, ignoring errors */
+function cleanupDir(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+/** A launched Electron instance with its window and data directory */
+export interface ElectronInstance {
+  app: ElectronApplication;
+  window: Page;
+  userDataDir: string;
+}
+
+/**
+ * Options for launching an additional Electron instance.
+ */
+export interface LaunchInstanceOptions {
+  /** Instance name used in temp dir naming and INSTANCE_ID env var */
+  name?: string;
+  /** Storage directory path. If not provided, uses the test's storageDir fixture */
+  storageDir?: string;
+  /** Additional environment variables */
+  env?: Record<string, string>;
+  /** Launch timeout in ms (default: 60000) */
+  timeout?: number;
+}
+
 /**
  * Extended test fixtures with automatic Electron app management
  */
@@ -68,54 +119,54 @@ export interface TestFixtures {
   electronApp: ElectronApplication;
   page: Page;
   testUserDataDir: string;
+  /** Auto-created storage directory, cleaned up after test */
+  storageDir: string;
+  /** Extra env vars merged into electronApp launch. Set via test.use({ extraEnv: {...} }) */
+  extraEnv: Record<string, string>;
+  /** Launch additional Electron instances for multi-instance tests */
+  launchInstance: (options?: LaunchInstanceOptions) => Promise<ElectronInstance>;
 }
 
 /**
- * Custom test that provides electronApp, page, and testUserDataDir fixtures.
- * Automatically clears macOS saved state before launching to prevent dialogs.
+ * Custom test that provides electronApp, page, testUserDataDir, storageDir,
+ * extraEnv, and launchInstance fixtures.
  */
 export const test = base.extend<TestFixtures>({
+  extraEnv: [{}, { option: true }],
+
   // eslint-disable-next-line no-empty-pattern
   testUserDataDir: async ({}, use) => {
     const dir = mkdtempSync(join(tmpdir(), 'notecove-e2e-'));
     await use(dir);
-    // Cleanup after test
-    try {
-      rmSync(dir, { recursive: true, force: true });
-    } catch {
-      // Ignore cleanup errors
-    }
+    cleanupDir(dir);
   },
 
-  electronApp: async ({ testUserDataDir }, use) => {
-    // Clear macOS saved state BEFORE launching Electron
+  // eslint-disable-next-line no-empty-pattern
+  storageDir: async ({}, use) => {
+    const dir = mkdtempSync(join(tmpdir(), 'notecove-e2e-sd-'));
+    await use(dir);
+    cleanupDir(dir);
+  },
+
+  electronApp: async ({ testUserDataDir, extraEnv }, use) => {
     clearMacOSSavedState();
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+    const env: Record<string, string> = {
+      ...process.env,
+      NODE_ENV: 'test',
+      E2E_HEADLESS: '1',
+      ...extraEnv,
+    } as Record<string, string>;
 
     const app = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        E2E_HEADLESS: '1', // Don't show windows during E2E tests
-      },
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
+      env,
       timeout: 60000,
     });
 
     await use(app);
 
-    // Close app after test
-    try {
-      await Promise.race([
-        app.close(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-      ]);
-    } catch {
-      // Ignore close errors
-    }
-
-    // Clear saved state again after closing (in case of crash)
+    await closeAppWithTimeout(app);
     clearMacOSSavedState();
   },
 
@@ -123,7 +174,54 @@ export const test = base.extend<TestFixtures>({
     const page = await electronApp.firstWindow();
     await use(page);
   },
+
+  // eslint-disable-next-line no-empty-pattern
+  launchInstance: async ({}, use) => {
+    const instances: ElectronInstance[] = [];
+    let instanceCounter = 0;
+
+    const launcher = async (options: LaunchInstanceOptions = {}): Promise<ElectronInstance> => {
+      instanceCounter++;
+      const name = options.name ?? `instance-${instanceCounter}`;
+      const userDataDir = mkdtempSync(join(tmpdir(), `notecove-e2e-${name}-`));
+
+      clearMacOSSavedState();
+
+      const env: Record<string, string> = {
+        ...process.env,
+        NODE_ENV: 'test',
+        E2E_HEADLESS: '1',
+        INSTANCE_ID: name,
+        ...options.env,
+      } as Record<string, string>;
+
+      if (options.storageDir) {
+        env.TEST_STORAGE_DIR = options.storageDir;
+      }
+
+      const app = await electron.launch({
+        args: [MAIN_PATH, `--user-data-dir=${userDataDir}`],
+        env,
+        timeout: options.timeout ?? 60000,
+      });
+
+      const window = await app.firstWindow();
+      const instance: ElectronInstance = { app, window, userDataDir };
+      instances.push(instance);
+      return instance;
+    };
+
+    await use(launcher);
+
+    // Cleanup all launched instances
+    for (const inst of instances) {
+      await closeAppWithTimeout(inst.app);
+      cleanupDir(inst.userDataDir);
+    }
+    clearMacOSSavedState();
+  },
 });
 
 export { expect } from '@playwright/test';
 export { _electron as electron } from '@playwright/test';
+export type { Page, ElectronApplication } from '@playwright/test';

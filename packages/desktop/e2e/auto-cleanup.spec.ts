@@ -3,8 +3,8 @@
  * Phase 2.5.8: Notes List Polish
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+import type { Page } from './fixtures';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
@@ -42,54 +42,27 @@ function getNotesList(window: Page) {
 test.describe.configure({ mode: 'serial' });
 
 test.describe('Auto-cleanup of Recently Deleted notes', () => {
-  let electronApp: ElectronApplication;
-  let window: Page;
-  let testDbPath: string;
-  let testStorageDir: string;
-  let sdId: string;
+  test('should automatically delete notes older than 30 days from Recently Deleted on app start', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    // Create temp DB path
+    const testDbPath = path.join(os.tmpdir(), `notecove-test-${Date.now()}.db`);
 
-  test.beforeEach(async () => {
-    // Create temp directories
-    testDbPath = path.join(os.tmpdir(), `notecove-test-${Date.now()}.db`);
-    testStorageDir = path.join(os.tmpdir(), `notecove-test-storage-${Date.now()}`);
-    await fs.mkdir(testStorageDir, { recursive: true });
-
-    // Launch Electron app with test database
-    electronApp = await electron.launch({
-      args: ['.'],
+    const { app: electronApp, window } = await launchInstance({
+      storageDir,
       env: {
-        ...process.env,
-        NODE_ENV: 'test',
         TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
+        TEST_STORAGE_DIR: storageDir,
       },
     });
 
-    // Wait for the first window
-    window = await electronApp.firstWindow();
     await window.waitForLoadState('domcontentloaded');
-
-    // Wait for app to be ready
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
     // Get the SD ID for use in tests
-    sdId = await getFirstSdId(window);
-  });
+    const sdId = await getFirstSdId(window);
 
-  test.afterEach(async () => {
-    // Close app
-    await electronApp.close();
-
-    // Clean up test files
-    try {
-      await fs.unlink(testDbPath);
-      await fs.rm(testStorageDir, { recursive: true, force: true });
-    } catch (err) {
-      // Ignore cleanup errors
-    }
-  });
-
-  test('should automatically delete notes older than 30 days from Recently Deleted on app start', async () => {
     // Create a note
     await createTestNote(window, 'Old note that should be auto-cleaned');
 
@@ -137,24 +110,21 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
     // Restart the app to trigger auto-cleanup
     await electronApp.close();
 
-    electronApp = await electron.launch({
-      args: ['.'],
+    const { window: window2 } = await launchInstance({
+      storageDir,
       env: {
-        ...process.env,
-        NODE_ENV: 'test',
         TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
+        TEST_STORAGE_DIR: storageDir,
       },
     });
 
-    window = await electronApp.firstWindow();
-    await window.waitForLoadState('domcontentloaded');
-    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
+    await window2.waitForLoadState('domcontentloaded');
+    await window2.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
 
     // Check what notes are in Recently Deleted (via API, not UI)
     // Note: sdId is refreshed after app restart in the test
-    const currentSdId = await getFirstSdId(window);
-    const remainingNotes = await window.evaluate(async (id) => {
+    const currentSdId = await getFirstSdId(window2);
+    const remainingNotes = await window2.evaluate(async (id) => {
       const notes = await window.electronAPI.note.list(id, `recently-deleted:${id}`);
       return notes.map((n) => ({
         id: n.id,
@@ -167,9 +137,35 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
 
     // Verify the old note has been permanently deleted
     expect(remainingNotes).toHaveLength(0);
+
+    // Clean up test DB
+    try {
+      await fs.unlink(testDbPath);
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 
-  test('should not delete notes younger than 30 days from Recently Deleted', async () => {
+  test('should not delete notes younger than 30 days from Recently Deleted', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    // Create temp DB path
+    const testDbPath = path.join(os.tmpdir(), `notecove-test-${Date.now()}.db`);
+
+    const { app: electronApp, window } = await launchInstance({
+      storageDir,
+      env: {
+        TEST_DB_PATH: testDbPath,
+        TEST_STORAGE_DIR: storageDir,
+      },
+    });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
+    const sdId = await getFirstSdId(window);
+
     // Create a note
     await createTestNote(window, 'Recent note that should NOT be auto-cleaned');
 
@@ -231,31 +227,28 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
 
     // Also check the storage directory for CRDT files
     const notesDirContent = execSync(
-      `ls -la "${testStorageDir}/notes/" 2>/dev/null || echo "no notes dir"`,
+      `ls -la "${storageDir}/notes/" 2>/dev/null || echo "no notes dir"`,
       {
         encoding: 'utf-8',
       }
     );
     console.log('[Test] Notes directory after close:\n', notesDirContent);
 
-    electronApp = await electron.launch({
-      args: ['.'],
+    const { window: window2 } = await launchInstance({
+      storageDir,
       env: {
-        ...process.env,
-        NODE_ENV: 'test',
         TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
+        TEST_STORAGE_DIR: storageDir,
       },
     });
 
-    window = await electronApp.firstWindow();
-    await window.waitForLoadState('domcontentloaded');
-    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    await window2.waitForLoadState('domcontentloaded');
+    await window2.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
     // Debug: Check what notes are in the database after restart (before navigating to Recently Deleted)
     // Note: Need to get fresh SD ID after restart
-    const sdIdAfterRestart = await getFirstSdId(window);
-    const notesAfterRestart = await window.evaluate(async (id) => {
+    const sdIdAfterRestart = await getFirstSdId(window2);
+    const notesAfterRestart = await window2.evaluate(async (id) => {
       const allNotes = await window.electronAPI.note.list(id, null);
       const deletedNotes = await window.electronAPI.note.list(id, `recently-deleted:${id}`);
       return {
@@ -295,14 +288,37 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
     }
 
     // Navigate to Recently Deleted
-    await window.click('text=Recently Deleted');
+    await window2.click('text=Recently Deleted');
 
     // Verify the recent note is still there
-    const remainingItems = getNotesList(window);
+    const remainingItems = getNotesList(window2);
     await expect(remainingItems).toHaveCount(1);
+
+    // Clean up test DB
+    try {
+      await fs.unlink(testDbPath);
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 
-  test('should log auto-cleanup activity', async () => {
+  test('should log auto-cleanup activity', async ({ launchInstance, storageDir }) => {
+    // Create temp DB path
+    const testDbPath = path.join(os.tmpdir(), `notecove-test-${Date.now()}.db`);
+
+    const { app: electronApp, window } = await launchInstance({
+      storageDir,
+      env: {
+        TEST_DB_PATH: testDbPath,
+        TEST_STORAGE_DIR: storageDir,
+      },
+    });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
+    const sdId = await getFirstSdId(window);
+
     // This test verifies that auto-cleanup logs what it does
     // We'll check the log file for cleanup messages
 
@@ -339,23 +355,27 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
     // Restart to trigger auto-cleanup
     await electronApp.close();
 
-    electronApp = await electron.launch({
-      args: ['.'],
+    const { window: window2 } = await launchInstance({
+      storageDir,
       env: {
-        ...process.env,
-        NODE_ENV: 'test',
         TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
+        TEST_STORAGE_DIR: storageDir,
       },
     });
 
-    window = await electronApp.firstWindow();
-    await window.waitForLoadState('domcontentloaded');
-    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
+    await window2.waitForLoadState('domcontentloaded');
+    await window2.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
 
     // Check that cleanup was logged to file
     const logContent = await fs.readFile('/var/tmp/auto-cleanup.log', 'utf-8');
     expect(logContent).toContain('auto-cleanup');
     expect(logContent).toContain('Permanently deleting note');
+
+    // Clean up test DB
+    try {
+      await fs.unlink(testDbPath);
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 });

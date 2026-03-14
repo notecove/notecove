@@ -1,5 +1,5 @@
 /**
- * iOS↔Desktop Task Sync E2E Tests
+ * iOS<->Desktop Task Sync E2E Tests
  *
  * Tests the sync flow between desktop and iOS for task field updates.
  * Complements cross-platform-task-sync.spec.ts with field-level sync tests:
@@ -8,11 +8,8 @@
  * Tasks use a sharded per-item CRDT doc at {SD}/tasks/{first}/{second}/{taskId}/logs/.
  */
 
-import { test, expect } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { _electron as electron } from 'playwright';
-import { mkdtemp, rm, readdir, readFile } from 'fs/promises';
-import { tmpdir } from 'os';
+import { test, expect, type Page } from './fixtures';
+import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
 import { existsSync } from 'fs';
 import {
@@ -31,8 +28,6 @@ import {
   listTasks,
   getTask,
   updateTask,
-  updateTaskPriority,
-  getFirstWindow,
   createSmartFolder,
 } from './cross-machine-sync-helpers';
 import {
@@ -43,56 +38,18 @@ import {
 
 test.setTimeout(120000);
 
-let app: ElectronApplication;
-let window: Page;
-let sdPath: string;
-let userDataDir: string;
+test.describe('iOS -> Desktop Task State Change (Kanban DnD)', () => {
+  test('task state change on iOS (drag-and-drop) syncs to desktop', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-task-test' },
+    });
 
-test.beforeEach(async () => {
-  const testId = Date.now().toString();
+    await waitForEditorReady(window);
 
-  sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-task-${testId}-`));
-  userDataDir = await mkdtemp(join(tmpdir(), `notecove-e2e-user-${testId}-`));
-
-  console.log(`[Test Setup] SD path: ${sdPath}`);
-
-  const mainPath = join(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  app = await electron.launch({
-    args: [mainPath, `--user-data-dir=${userDataDir}`],
-    env: {
-      ...process.env,
-      TEST_STORAGE_DIR: sdPath,
-      INSTANCE_ID: 'desktop-task-test',
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  window = await getFirstWindow(app);
-  window.on('console', (msg) => {
-    console.log('[Renderer]:', msg.text());
-  });
-
-  await waitForEditorReady(window);
-
-  console.log('[Test Setup] App ready');
-});
-
-test.afterEach(async () => {
-  if (app) {
-    await app.close().catch(() => {});
-  }
-  if (sdPath) {
-    await rm(sdPath, { recursive: true, force: true }).catch(() => {});
-  }
-  if (userDataDir) {
-    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
-  }
-});
-
-test.describe('iOS → Desktop Task State Change (Kanban DnD)', () => {
-  test('task state change on iOS (drag-and-drop) syncs to desktop', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Kanban DnD Project', 'KBN');
     // No observable signal for project CRDT flush to disk; wait for debounce save period
@@ -108,10 +65,10 @@ test.describe('iOS → Desktop Task State Change (Kanban DnD)', () => {
       stateId: 'todo',
     });
 
-    await writeTaskCRDTLog(sdPath, taskId, doc, 1);
-    await writeActivityLogEntry(sdPath, 'task', taskId, 1);
+    await writeTaskCRDTLog(storageDir, taskId, doc, 1);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 1);
 
-    // Wait for initial sync — task should appear with stateId 'todo'
+    // Wait for initial sync -- task should appear with stateId 'todo'
     await expect(async () => {
       const tasks = await listTasks(window, project.id);
       expect(tasks.find((t) => t.id === taskId)).toBeTruthy();
@@ -122,10 +79,10 @@ test.describe('iOS → Desktop Task State Change (Kanban DnD)', () => {
     metadata.set('stateId', 'doing');
     metadata.set('modified', Date.now());
 
-    await writeTaskCRDTLog(sdPath, taskId, doc, 2);
-    await writeActivityLogEntry(sdPath, 'task', taskId, 2);
+    await writeTaskCRDTLog(storageDir, taskId, doc, 2);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 2);
 
-    // Wait for state change to sync — verify desktop sees 'doing'
+    // Wait for state change to sync -- verify desktop sees 'doing'
     await expect(async () => {
       const tasks: { id: string; stateId: string }[] = await window.evaluate(async (projectId) => {
         const api = window as unknown as {
@@ -146,8 +103,18 @@ test.describe('iOS → Desktop Task State Change (Kanban DnD)', () => {
   });
 });
 
-test.describe('iOS → Desktop Task Field Sync', () => {
-  test('task created on iOS with all fields syncs to desktop', async () => {
+test.describe('iOS -> Desktop Task Field Sync', () => {
+  test('task created on iOS with all fields syncs to desktop', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-task-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Field Test Project', 'FLD');
     // No observable signal for project CRDT flush to disk; wait for debounce save period
@@ -165,8 +132,8 @@ test.describe('iOS → Desktop Task Field Sync', () => {
       typeId: 'feature',
     });
 
-    await writeTaskCRDTLog(sdPath, taskId, doc, 1);
-    await writeActivityLogEntry(sdPath, 'task', taskId, 1);
+    await writeTaskCRDTLog(storageDir, taskId, doc, 1);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 1);
 
     // Wait for sync
     await expect(async () => {
@@ -179,7 +146,14 @@ test.describe('iOS → Desktop Task Field Sync', () => {
     console.log('[Test] Task with all fields synced to desktop');
   });
 
-  test('task field updates on iOS sync to desktop', async () => {
+  test('task field updates on iOS sync to desktop', async ({ launchInstance, storageDir }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-task-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Update Project', 'UPD');
     // No observable signal for project CRDT flush to disk; wait for debounce save period
@@ -195,8 +169,8 @@ test.describe('iOS → Desktop Task Field Sync', () => {
       stateId: 'todo',
     });
 
-    await writeTaskCRDTLog(sdPath, taskId, doc, 1);
-    await writeActivityLogEntry(sdPath, 'task', taskId, 1);
+    await writeTaskCRDTLog(storageDir, taskId, doc, 1);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 1);
 
     // Wait for initial sync
     await expect(async () => {
@@ -209,8 +183,8 @@ test.describe('iOS → Desktop Task Field Sync', () => {
     metadata.set('title', 'Updated Title');
     metadata.set('modified', Date.now());
 
-    await writeTaskCRDTLog(sdPath, taskId, doc, 2);
-    await writeActivityLogEntry(sdPath, 'task', taskId, 2);
+    await writeTaskCRDTLog(storageDir, taskId, doc, 2);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 2);
 
     // Wait for title update to sync
     await expect(async () => {
@@ -223,7 +197,14 @@ test.describe('iOS → Desktop Task Field Sync', () => {
     console.log('[Test] Task field updates synced to desktop');
   });
 
-  test('task soft-delete on iOS syncs to desktop', async () => {
+  test('task soft-delete on iOS syncs to desktop', async ({ launchInstance, storageDir }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-task-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Delete Project', 'DEL');
     // No observable signal for project CRDT flush to disk; wait for debounce save period
@@ -231,7 +212,7 @@ test.describe('iOS → Desktop Task Field Sync', () => {
 
     const taskId = 'ios-del-task-' + Date.now().toString(36);
 
-    const doc = await simulateIOSCreateTask(sdPath, taskId, {
+    const doc = await simulateIOSCreateTask(storageDir, taskId, {
       title: 'To Be Deleted',
       sdId,
       projectId: project.id,
@@ -244,7 +225,7 @@ test.describe('iOS → Desktop Task Field Sync', () => {
     }).toPass({ timeout: 30000 });
 
     // Soft-delete
-    await simulateIOSSoftDeleteTask(sdPath, taskId, doc, 2);
+    await simulateIOSSoftDeleteTask(storageDir, taskId, doc, 2);
 
     // Wait for deletion to sync
     await expect(async () => {
@@ -259,8 +240,18 @@ test.describe('iOS → Desktop Task Field Sync', () => {
   });
 });
 
-test.describe('Desktop → iOS Task Sync', () => {
-  test('task created on desktop produces CRDT files for iOS', async () => {
+test.describe('Desktop -> iOS Task Sync', () => {
+  test('task created on desktop produces CRDT files for iOS', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-task-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Desktop Task Project', 'DTP');
     // No observable signal for project CRDT flush to disk; wait for debounce save period
@@ -270,7 +261,7 @@ test.describe('Desktop → iOS Task Sync', () => {
     console.log(`[Test] Created task: ${task.id}`);
 
     // Verify task CRDT files exist
-    const taskPath = getShardedTaskPath(sdPath, task.id);
+    const taskPath = getShardedTaskPath(storageDir, task.id);
     const logsDir = join(taskPath, 'logs');
 
     await expect(async () => {
@@ -281,7 +272,7 @@ test.describe('Desktop → iOS Task Sync', () => {
     }).toPass({ timeout: 10000 });
 
     // Verify activity log
-    const activityDir = join(sdPath, 'activity');
+    const activityDir = join(storageDir, 'activity');
     await expect(async () => {
       const activityFiles = await readdir(activityDir);
       let found = false;
@@ -298,7 +289,7 @@ test.describe('Desktop → iOS Task Sync', () => {
     }).toPass({ timeout: 10000 });
 
     // Verify iOS can read the task
-    const doc = await loadExistingTaskDoc(sdPath, task.id);
+    const doc = await loadExistingTaskDoc(storageDir, task.id);
     const metadata = doc.getMap('metadata');
     expect(metadata.get('title')).toBe('Desktop Task');
     expect(metadata.get('isTask')).toBe(true);
@@ -306,7 +297,17 @@ test.describe('Desktop → iOS Task Sync', () => {
     console.log('[Test] Desktop task CRDT files readable by iOS');
   });
 
-  test('task soft-deleted on desktop updates CRDT files', async () => {
+  test('task soft-deleted on desktop updates CRDT files', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-task-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Soft Del Project', 'SDP');
     // No observable signal for project CRDT flush to disk; wait for debounce save period
@@ -315,7 +316,7 @@ test.describe('Desktop → iOS Task Sync', () => {
     const task = await createTask(window, project.id, 'Will Be Deleted');
 
     // Wait for CRDT files
-    const taskPath = getShardedTaskPath(sdPath, task.id);
+    const taskPath = getShardedTaskPath(storageDir, task.id);
     await expect(async () => {
       expect(existsSync(join(taskPath, 'logs'))).toBe(true);
     }).toPass({ timeout: 10000 });
@@ -334,7 +335,7 @@ test.describe('Desktop → iOS Task Sync', () => {
     await window.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Verify iOS can read the deleted flag
-    const doc = await loadExistingTaskDoc(sdPath, task.id);
+    const doc = await loadExistingTaskDoc(storageDir, task.id);
     const metadata = doc.getMap('metadata');
     expect(metadata.get('deleted')).toBe(true);
 
@@ -342,8 +343,15 @@ test.describe('Desktop → iOS Task Sync', () => {
   });
 });
 
-test.describe('iOS → Desktop Task Priority Sync', () => {
-  test('task priority changed on iOS syncs to desktop', async () => {
+test.describe('iOS -> Desktop Task Priority Sync', () => {
+  test('task priority changed on iOS syncs to desktop', async ({ launchInstance, storageDir }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-task-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Priority iOS Project', 'PIO');
     // No observable signal for project CRDT flush to disk; wait for debounce save period
@@ -359,8 +367,8 @@ test.describe('iOS → Desktop Task Priority Sync', () => {
       priority: 1,
     });
 
-    await writeTaskCRDTLog(sdPath, taskId, doc, 1);
-    await writeActivityLogEntry(sdPath, 'task', taskId, 1);
+    await writeTaskCRDTLog(storageDir, taskId, doc, 1);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 1);
 
     // Wait for sync
     await expect(async () => {
@@ -373,8 +381,8 @@ test.describe('iOS → Desktop Task Priority Sync', () => {
     metadata.set('priority', 4);
     metadata.set('modified', Date.now());
 
-    await writeTaskCRDTLog(sdPath, taskId, doc, 2);
-    await writeActivityLogEntry(sdPath, 'task', taskId, 2);
+    await writeTaskCRDTLog(storageDir, taskId, doc, 2);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 2);
 
     // Verify desktop sees new priority
     await expect(async () => {
@@ -387,8 +395,18 @@ test.describe('iOS → Desktop Task Priority Sync', () => {
   });
 });
 
-test.describe('Desktop → iOS Task Field Updates CRDT', () => {
-  test('desktop updates task fields → CRDT metadata updated', async () => {
+test.describe('Desktop -> iOS Task Field Updates CRDT', () => {
+  test('desktop updates task fields -> CRDT metadata updated', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-task-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Field CRDT Project', 'FCP');
     // No observable signal for project CRDT flush to disk; wait for debounce save period
@@ -397,7 +415,7 @@ test.describe('Desktop → iOS Task Field Updates CRDT', () => {
     const task = await createTask(window, project.id, 'CRDT Field Task');
 
     // Wait for CRDT files
-    const taskPath = getShardedTaskPath(sdPath, task.id);
+    const taskPath = getShardedTaskPath(storageDir, task.id);
     await expect(async () => {
       expect(existsSync(join(taskPath, 'logs'))).toBe(true);
     }).toPass({ timeout: 10000 });
@@ -409,7 +427,7 @@ test.describe('Desktop → iOS Task Field Updates CRDT', () => {
     await window.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Verify CRDT has updated fields for iOS to read
-    const doc = await loadExistingTaskDoc(sdPath, task.id);
+    const doc = await loadExistingTaskDoc(storageDir, task.id);
     const metadata = doc.getMap('metadata');
     expect(metadata.get('title')).toBe('Updated CRDT Title');
     expect(metadata.get('priority')).toBe(3);
@@ -418,13 +436,23 @@ test.describe('Desktop → iOS Task Field Updates CRDT', () => {
   });
 });
 
-test.describe('iOS → Desktop Task Hashtag Tag Indexing', () => {
+test.describe('iOS -> Desktop Task Hashtag Tag Indexing', () => {
   // Regression test: when a task is synced from iOS (via sd-watcher-callbacks.ts),
   // hashtags in the task body content must be indexed in note_tags so that
   // smart folder tag filters can find the task. Previously, upsertTaskFromSync
   // wrote content_text but never called syncNoteIndexes, so note_tags was
   // out of sync with the actual content.
-  test('task created on iOS with hashtag in body should appear in smart folder with tag filter', async () => {
+  test('task created on iOS with hashtag in body should appear in smart folder with tag filter', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-task-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Hashtag Tag Test', 'HGT');
     // No observable signal for project CRDT flush to disk; wait for debounce save period
@@ -441,8 +469,8 @@ test.describe('iOS → Desktop Task Hashtag Tag Indexing', () => {
       contentText: 'Fix #ios bug in navigation',
     });
 
-    await writeTaskCRDTLog(sdPath, taskId, doc, 1);
-    await writeActivityLogEntry(sdPath, 'task', taskId, 1);
+    await writeTaskCRDTLog(storageDir, taskId, doc, 1);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 1);
 
     // Wait for task to sync to desktop
     await expect(async () => {
@@ -481,7 +509,7 @@ test.describe('iOS → Desktop Task Hashtag Tag Indexing', () => {
       { field: 'modified', direction: 'desc' }
     );
 
-    // Query the smart folder — task must appear
+    // Query the smart folder -- task must appear
     const results = await window.evaluate(async (sfId) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const api = window as any;

@@ -7,14 +7,7 @@
  * @see plans/task-attachments/PLAN.md Phase 4
  */
 
-import { test, expect } from '@playwright/test';
-import {
-  setupTest,
-  createNoteViaAPI,
-  openNoteInEditor,
-  waitForEditorToSettle,
-  type TestContext,
-} from './test-helpers';
+import { test, expect } from './fixtures';
 import { writeFileSync, mkdtempSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -81,13 +74,9 @@ function createTempVideo(): string {
 }
 
 test.describe('Task Attachments', () => {
-  let ctx: TestContext;
   let projectId: string;
 
-  test.beforeEach(async () => {
-    ctx = await setupTest();
-    const { page } = ctx;
-
+  test.beforeEach(async ({ page }) => {
     // Create a project for tasks
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
     const project = await page.evaluate(
@@ -103,15 +92,7 @@ test.describe('Task Attachments', () => {
     projectId = project.id;
   });
 
-  test.afterEach(async () => {
-    if (ctx?.cleanup) {
-      await ctx.cleanup();
-    }
-  });
-
-  test('should add PDF attachment to task', async () => {
-    const { page } = ctx;
-
+  test('should add PDF attachment to task', async ({ page }) => {
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
 
     // Create a task
@@ -156,9 +137,7 @@ test.describe('Task Attachments', () => {
     expect(pdfPathResult).toContain('.pdf');
   });
 
-  test('should add video attachment to task', async () => {
-    const { page } = ctx;
-
+  test('should add video attachment to task', async ({ page }) => {
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
 
     // Create a task
@@ -199,9 +178,7 @@ test.describe('Task Attachments', () => {
     expect(videoPathResult).toContain('.mp4');
   });
 
-  test('should delete PDF attachment from task', async () => {
-    const { page } = ctx;
-
+  test('should delete PDF attachment from task', async ({ page }) => {
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
 
     // Create task with PDF
@@ -247,9 +224,7 @@ test.describe('Task Attachments', () => {
     expect(attachment.deleted_at).not.toBeNull();
   });
 
-  test('should delete video attachment from task', async () => {
-    const { page } = ctx;
-
+  test('should delete video attachment from task', async ({ page }) => {
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
 
     // Create task with video
@@ -295,9 +270,7 @@ test.describe('Task Attachments', () => {
     expect(attachment.deleted_at).not.toBeNull();
   });
 
-  test('should restore task attachments when task is deleted and restored', async () => {
-    const { page } = ctx;
-
+  test('should restore task attachments when task is deleted and restored', async ({ page }) => {
     const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
 
     // Create task with attachment

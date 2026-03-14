@@ -6,36 +6,34 @@
  * @see plans/retain-note-state/PLAN.md
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import {
+  test,
+  expect,
+  electron,
+  MAIN_PATH,
+  clearMacOSSavedState,
+  type ElectronApplication,
+  type Page,
+} from './fixtures';
 import { SD_INIT_SETTLE } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
-let testUserDataDir: string;
-const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
 /**
  * Launch the app and wait for it to be ready
  */
-async function launchApp(extraArgs: string[] = []): Promise<void> {
-  console.log('[E2E] Launching Electron with main process at:', mainPath);
-  console.log('[E2E] Using userData directory:', testUserDataDir);
+async function launchApp(testUserDataDir: string, extraArgs: string[] = []): Promise<void> {
+  clearMacOSSavedState();
 
   electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`, ...extraArgs],
+    args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`, ...extraArgs],
     env: {
       ...process.env,
       NODE_ENV: 'test',
+      E2E_HEADLESS: '1',
     },
     timeout: 60000,
-  });
-
-  electronApp.on('console', (msg) => {
-    console.log('[Electron Console]:', msg.text());
   });
 
   page = await electronApp.firstWindow();
@@ -65,30 +63,17 @@ async function closeApp(): Promise<void> {
 }
 
 test.describe('Window State Restoration', () => {
-  test.beforeEach(async () => {
-    // Create a unique temporary directory for this test's userData
-    testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-window-state-'));
-    console.log('[E2E] Created fresh userData directory:', testUserDataDir);
-  });
-
   test.afterEach(async () => {
     // Close any open apps
     if (electronApp) {
       await closeApp();
     }
-
-    // Clean up the temporary user data directory
-    try {
-      rmSync(testUserDataDir, { recursive: true, force: true });
-      console.log('[E2E] Cleaned up test userData directory:', testUserDataDir);
-    } catch (err) {
-      console.error('[E2E] Failed to clean up test userData directory:', err);
-    }
+    clearMacOSSavedState();
   });
 
-  test('should persist window bounds across restarts', async () => {
+  test('should persist window bounds across restarts', async ({ testUserDataDir }) => {
     // First launch - move and resize window
-    await launchApp();
+    await launchApp(testUserDataDir);
 
     // Get initial bounds
     const initialBounds = await electronApp.evaluate(async ({ BrowserWindow }) => {
@@ -114,7 +99,7 @@ test.describe('Window State Restoration', () => {
     await closeApp();
 
     // Relaunch the app
-    await launchApp();
+    await launchApp(testUserDataDir);
 
     // Check that bounds were restored
     const restoredBounds = await electronApp.evaluate(async ({ BrowserWindow }) => {
@@ -132,9 +117,9 @@ test.describe('Window State Restoration', () => {
     }
   });
 
-  test('should skip restoration with --fresh flag', async () => {
+  test('should skip restoration with --fresh flag', async ({ testUserDataDir }) => {
     // First launch - move window to custom position
-    await launchApp();
+    await launchApp(testUserDataDir);
 
     // Move the window to a custom position
     const customBounds = { x: 200, y: 200, width: 900, height: 600 };
@@ -155,7 +140,7 @@ test.describe('Window State Restoration', () => {
     await new Promise((resolve) => setTimeout(resolve, SD_INIT_SETTLE));
 
     // Relaunch with --fresh flag
-    await launchApp(['--fresh']);
+    await launchApp(testUserDataDir, ['--fresh']);
 
     // Check that bounds were NOT restored (should be default)
     const bounds = await electronApp.evaluate(async ({ BrowserWindow }) => {
@@ -172,9 +157,9 @@ test.describe('Window State Restoration', () => {
     }
   });
 
-  test('should restore maximized state', async () => {
+  test('should restore maximized state', async ({ testUserDataDir }) => {
     // First launch - maximize window
-    await launchApp();
+    await launchApp(testUserDataDir);
 
     // Maximize the window
     await electronApp.evaluate(async ({ BrowserWindow }) => {
@@ -198,7 +183,7 @@ test.describe('Window State Restoration', () => {
     await closeApp();
 
     // Relaunch the app
-    await launchApp();
+    await launchApp(testUserDataDir);
 
     // Check that maximized state was restored
     const isMaximizedAfter = await electronApp.evaluate(async ({ BrowserWindow }) => {
@@ -210,13 +195,15 @@ test.describe('Window State Restoration', () => {
     expect(isMaximizedAfter).toBe(true);
   });
 
-  test('should quit app on first app.quit() call (macOS quit bug fix)', async () => {
+  test('should quit app on first app.quit() call (macOS quit bug fix)', async ({
+    testUserDataDir,
+  }) => {
     // This test verifies the fix for the macOS quit bug where:
     // - First Cmd+Q (app.quit()) closes the window but doesn't quit the app
     // - Second Cmd+Q actually quits
     // The fix ensures the app quits on the first app.quit() call.
 
-    await launchApp();
+    await launchApp(testUserDataDir);
 
     // Track if the process exits
     const electronProcess = electronApp.process();

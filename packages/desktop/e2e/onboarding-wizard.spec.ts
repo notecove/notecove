@@ -5,12 +5,11 @@
  * with different modes (Local, Cloud, Paranoid, Custom).
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'fs';
-import { tmpdir, homedir } from 'os';
-import { clearMacOSSavedState } from './fixtures';
+import { test, expect, electron, type ElectronApplication, type Page } from './fixtures';
+import { MAIN_PATH, clearMacOSSavedState } from './fixtures';
+import { join } from 'path';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
 
 let electronApp: ElectronApplication;
 let pickerPage: Page;
@@ -22,13 +21,11 @@ let testUserDataDir: string;
 async function launchAppWithProfilePicker(): Promise<void> {
   clearMacOSSavedState();
 
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
   testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-wizard-e2e-'));
   console.log('[E2E Wizard] Launching Electron with userData at:', testUserDataDir);
 
   electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
+    args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
     env: {
       ...process.env,
       NODE_ENV: undefined, // Explicitly unset so profile picker shows

@@ -16,63 +16,19 @@
  * - Column reorder operating on unsorted array
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-kanbanediting-'));
-  console.log('[E2E KanbanEditing] Launching with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await waitForEditorReady(page, { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E KanbanEditing] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E KanbanEditing] Failed to clean up:', err);
-  }
 });
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
-async function getSdId(): Promise<string> {
+async function getSdId(page: Page): Promise<string> {
   return page.evaluate(() => {
     return (
       window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
@@ -82,7 +38,12 @@ async function getSdId(): Promise<string> {
   });
 }
 
-async function createProject(sdId: string, name: string, slug: string): Promise<string> {
+async function createProject(
+  page: Page,
+  sdId: string,
+  name: string,
+  slug: string
+): Promise<string> {
   return page.evaluate(
     async ({ sdId, name, slug }) => {
       const api = window as unknown as {
@@ -112,7 +73,11 @@ async function createProject(sdId: string, name: string, slug: string): Promise<
   );
 }
 
-async function selectProject(projectName: string): Promise<Page> {
+async function selectProject(
+  page: Page,
+  electronApp: ElectronApplication,
+  projectName: string
+): Promise<Page> {
   const projectItem = page.locator(`text=${projectName}`).first();
   await expect(projectItem).toBeVisible({ timeout: 5000 });
   await projectItem.click();
@@ -126,6 +91,7 @@ async function selectProject(projectName: string): Promise<Page> {
 }
 
 async function createTask(
+  page: Page,
   projectId: string,
   title: string,
   options?: { stateId?: string; typeId?: string }
@@ -158,6 +124,7 @@ async function createTask(
 }
 
 async function getProjectStates(
+  page: Page,
   projectId: string
 ): Promise<Array<{ id: string; name: string; order: number }>> {
   return page.evaluate(async (pid: string) => {
@@ -174,6 +141,7 @@ async function getProjectStates(
 }
 
 async function getProjectTypes(
+  page: Page,
   projectId: string
 ): Promise<Array<{ id: string; name: string; order: number }>> {
   return page.evaluate(async (pid: string) => {
@@ -211,11 +179,14 @@ async function switchToCustomBoard(projectWindow: Page): Promise<void> {
 // ============================================================================
 
 test.describe('Board Column Editing', () => {
-  test('editing board name and saving preserves the board (not creating a new one)', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Board Edit Name', 'BEDN');
+  test('editing board name and saving preserves the board (not creating a new one)', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Board Edit Name', 'BEDN');
 
-    const projectWindow = await selectProject('Board Edit Name');
+    const projectWindow = await selectProject(page, electronApp, 'Board Edit Name');
 
     // Open board settings
     const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
@@ -258,11 +229,11 @@ test.describe('Board Column Editing', () => {
     expect(count).toBeLessThanOrEqual(3); // board + settings/separator + new board
   });
 
-  test('editing board columns persists after save', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Board Edit Cols', 'BEDC');
+  test('editing board columns persists after save', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Board Edit Cols', 'BEDC');
 
-    const projectWindow = await selectProject('Board Edit Cols');
+    const projectWindow = await selectProject(page, electronApp, 'Board Edit Cols');
 
     // Get the initial column count
     const initialColumns = projectWindow.locator('[data-testid^="kanban-column-"]');
@@ -297,11 +268,11 @@ test.describe('Board Column Editing', () => {
 // ============================================================================
 
 test.describe('Board Creation', () => {
-  test('creating a new board shows it in the board selector', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Board Create', 'BCRT');
+  test('creating a new board shows it in the board selector', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Board Create', 'BCRT');
 
-    const projectWindow = await selectProject('Board Create');
+    const projectWindow = await selectProject(page, electronApp, 'Board Create');
 
     // Open board menu
     const boardChip = projectWindow.locator('text=Main Board').first();
@@ -340,9 +311,9 @@ test.describe('Board Creation', () => {
 // ============================================================================
 
 test.describe('Board Switching', () => {
-  test('switching between boards shows correct board', async () => {
-    const sdId = await getSdId();
-    const projectId = await createProject(sdId, 'Board Switch', 'BSWT');
+  test('switching between boards shows correct board', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'Board Switch', 'BSWT');
 
     // Create a second board via API
     await page.evaluate(
@@ -372,7 +343,7 @@ test.describe('Board Switching', () => {
       { projectId }
     );
 
-    const projectWindow = await selectProject('Board Switch');
+    const projectWindow = await selectProject(page, electronApp, 'Board Switch');
 
     // Should start on Main Board
     await expect(projectWindow.locator('text=Main Board').first()).toBeVisible({ timeout: 5000 });
@@ -398,11 +369,14 @@ test.describe('Board Switching', () => {
 // ============================================================================
 
 test.describe('Filter Builder UI', () => {
-  test('filter builder shows state checkboxes when editing a custom board column', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Filter UI State', 'FUIS');
+  test('filter builder shows state checkboxes when editing a custom board column', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Filter UI State', 'FUIS');
 
-    const projectWindow = await selectProject('Filter UI State');
+    const projectWindow = await selectProject(page, electronApp, 'Filter UI State');
 
     // Open board settings and switch to Custom
     await openBoardSettings(projectWindow);
@@ -421,11 +395,14 @@ test.describe('Filter Builder UI', () => {
     await expect(dialog.locator('text=Done').first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('filter builder shows type checkboxes when editing a custom board column', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Filter UI Type', 'FUIT');
+  test('filter builder shows type checkboxes when editing a custom board column', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Filter UI Type', 'FUIT');
 
-    const projectWindow = await selectProject('Filter UI Type');
+    const projectWindow = await selectProject(page, electronApp, 'Filter UI Type');
 
     // Open board settings and switch to Custom
     await openBoardSettings(projectWindow);
@@ -450,20 +427,20 @@ test.describe('Filter Builder UI', () => {
 // ============================================================================
 
 test.describe('Custom Board Column Filtering', () => {
-  test('column with state filter only shows tasks in that state', async () => {
-    const sdId = await getSdId();
-    const projectId = await createProject(sdId, 'Filter State', 'FLTS');
+  test('column with state filter only shows tasks in that state', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'Filter State', 'FLTS');
 
     // Get states so we know IDs
-    const states = await getProjectStates(projectId);
+    const states = await getProjectStates(page, projectId);
     const sortedStates = [...states].sort((a, b) => a.order - b.order);
     const todoState = sortedStates[0]!; // "To Do"
     const doingState = sortedStates[1]!; // "Doing"
 
     // Create tasks in different states
-    await createTask(projectId, 'Todo Task A');
-    await createTask(projectId, 'Todo Task B');
-    await createTask(projectId, 'Doing Task C', { stateId: doingState.id });
+    await createTask(page, projectId, 'Todo Task A');
+    await createTask(page, projectId, 'Todo Task B');
+    await createTask(page, projectId, 'Doing Task C', { stateId: doingState.id });
 
     // Create a custom board via API with a state-filtered column
     await page.evaluate(
@@ -511,7 +488,7 @@ test.describe('Custom Board Column Filtering', () => {
       { projectId, todoStateId: todoState.id, doingStateId: doingState.id }
     );
 
-    const projectWindow = await selectProject('Filter State');
+    const projectWindow = await selectProject(page, electronApp, 'Filter State');
 
     // Switch to State Filter Board
     const boardChip = projectWindow.locator('text=Main Board').first();
@@ -535,19 +512,19 @@ test.describe('Custom Board Column Filtering', () => {
     await expect(doingColumn.locator('text=Todo Task A')).not.toBeVisible();
   });
 
-  test('column with type filter only shows tasks of that type', async () => {
-    const sdId = await getSdId();
-    const projectId = await createProject(sdId, 'Filter Type', 'FLTT');
+  test('column with type filter only shows tasks of that type', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'Filter Type', 'FLTT');
 
     // Get types so we know IDs
-    const types = await getProjectTypes(projectId);
+    const types = await getProjectTypes(page, projectId);
     const bugType = types.find((t) => t.name === 'Bug')!;
     const featureType = types.find((t) => t.name === 'Feature')!;
 
     // Create tasks with different types
-    await createTask(projectId, 'Bug Task 1', { typeId: bugType.id });
-    await createTask(projectId, 'Feature Task 1', { typeId: featureType.id });
-    await createTask(projectId, 'Bug Task 2', { typeId: bugType.id });
+    await createTask(page, projectId, 'Bug Task 1', { typeId: bugType.id });
+    await createTask(page, projectId, 'Feature Task 1', { typeId: featureType.id });
+    await createTask(page, projectId, 'Bug Task 2', { typeId: bugType.id });
 
     // Create a custom board with type-filtered columns
     await page.evaluate(
@@ -595,7 +572,7 @@ test.describe('Custom Board Column Filtering', () => {
       { projectId, bugTypeId: bugType.id, featureTypeId: featureType.id }
     );
 
-    const projectWindow = await selectProject('Filter Type');
+    const projectWindow = await selectProject(page, electronApp, 'Filter Type');
 
     // Switch to Type Filter Board
     const boardChip = projectWindow.locator('text=Main Board').first();
@@ -625,11 +602,14 @@ test.describe('Custom Board Column Filtering', () => {
 // ============================================================================
 
 test.describe('Custom Board Column Deletion', () => {
-  test('deleting a column from a custom board removes it and saves', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Col Delete', 'CDEL');
+  test('deleting a column from a custom board removes it and saves', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Col Delete', 'CDEL');
 
-    const projectWindow = await selectProject('Col Delete');
+    const projectWindow = await selectProject(page, electronApp, 'Col Delete');
 
     // Open board settings and switch to Custom
     await openBoardSettings(projectWindow);
@@ -680,9 +660,9 @@ test.describe('Custom Board Column Deletion', () => {
 // ============================================================================
 
 test.describe('Custom Board Column Reordering', () => {
-  test('reordering custom board columns persists the new order', async () => {
-    const sdId = await getSdId();
-    const projectId = await createProject(sdId, 'Col Reorder', 'CREO');
+  test('reordering custom board columns persists the new order', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'Col Reorder', 'CREO');
 
     // Create a custom board with 3 columns via API
     await page.evaluate(
@@ -720,7 +700,7 @@ test.describe('Custom Board Column Reordering', () => {
       { projectId }
     );
 
-    const projectWindow = await selectProject('Col Reorder');
+    const projectWindow = await selectProject(page, electronApp, 'Col Reorder');
 
     // Switch to Reorder Board
     const boardChip = projectWindow.locator('text=Main Board').first();

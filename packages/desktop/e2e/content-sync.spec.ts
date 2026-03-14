@@ -8,14 +8,12 @@
  * documents would not sync until the deleting instance also added content.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
-import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import {
   waitForEditorReady,
   KEYBOARD_SETTLE,
@@ -29,22 +27,18 @@ test.describe('cross-machine content sync', () => {
   let window2: Page;
   let sd1: string;
   let sd2: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
   let simulator: FileSyncSimulator;
 
   test.beforeEach(async () => {
     const testId = Date.now().toString();
 
-    sd1 = await mkdtemp(join(tmpdir(), `notecove-content-sd1-${testId}-`));
-    sd2 = await mkdtemp(join(tmpdir(), `notecove-content-sd2-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-content-ud1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-content-ud2-${testId}-`));
+    sd1 = mkdtempSync(join(tmpdir(), `notecove-content-sd1-${testId}-`));
+    sd2 = mkdtempSync(join(tmpdir(), `notecove-content-sd2-${testId}-`));
 
     console.log('[ContentSync] Test ID:', testId);
     console.log('[ContentSync] SD1:', sd1);
     console.log('[ContentSync] SD2:', sd2);
-  }, 120000);
+  });
 
   test.afterEach(async () => {
     console.log('[ContentSync] Cleaning up...');
@@ -53,29 +47,10 @@ test.describe('cross-machine content sync', () => {
       await simulator.stop();
     }
 
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[ContentSync] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
+    // SD cleanup (instances are auto-cleaned by launchInstance)
     try {
-      await rm(sd1, { recursive: true, force: true });
-      await rm(sd2, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      await rm(userDataDir2, { recursive: true, force: true });
+      rmSync(sd1, { recursive: true, force: true });
+      rmSync(sd2, { recursive: true, force: true });
       console.log('[ContentSync] Cleanup complete');
     } catch (error) {
       console.error('[ContentSync] Cleanup failed:', error);
@@ -86,9 +61,12 @@ test.describe('cross-machine content sync', () => {
    * Helper to launch both instances with a file sync simulator.
    * Returns after both instances are ready with the editor visible.
    */
-  async function launchBothInstances(prefix: string): Promise<void> {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
+  async function launchBothInstances(
+    prefix: string,
+    launchInstance: (
+      options?: import('./fixtures').LaunchInstanceOptions
+    ) => Promise<import('./fixtures').ElectronInstance>
+  ): Promise<void> {
     // Start file sync simulator with fast sync
     console.log(`[${prefix}] Starting file sync simulator...`);
     const logger = new SimulatorLogger({ prefix: `[${prefix}]` });
@@ -102,19 +80,14 @@ test.describe('cross-machine content sync', () => {
 
     // Launch Instance 1
     console.log(`[${prefix}] Launching Instance 1...`);
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: `content-sync-inst-001`,
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'content-sync-inst-001',
+      storageDir: sd1,
     });
-    instance1.on('console', (msg) => console.log('[Instance1]:', msg.text()));
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
-    window1 = await getFirstWindow(instance1);
+    instance1.on('console', (msg) => console.log('[Instance1]:', msg.text()));
     window1.on('console', (msg) => console.log('[Instance1 Renderer]:', msg.text()));
     await waitForEditorReady(window1, { timeout: 20000 });
     console.log(`[${prefix}] Instance 1 ready`);
@@ -125,19 +98,14 @@ test.describe('cross-machine content sync', () => {
 
     // Launch Instance 2
     console.log(`[${prefix}] Launching Instance 2...`);
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: `content-sync-inst-002`,
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'content-sync-inst-002',
+      storageDir: sd2,
     });
-    instance2.on('console', (msg) => console.log('[Instance2]:', msg.text()));
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
-    window2 = await getFirstWindow(instance2);
+    instance2.on('console', (msg) => console.log('[Instance2]:', msg.text()));
     window2.on('console', (msg) => console.log('[Instance2 Renderer]:', msg.text()));
     await waitForEditorReady(window2, { timeout: 20000 });
     console.log(`[${prefix}] Instance 2 ready`);
@@ -152,8 +120,8 @@ test.describe('cross-machine content sync', () => {
   /**
    * Test that text additions typed into Instance 1's editor sync to Instance 2.
    */
-  test('should sync text additions to Instance 2 editor', async () => {
-    await launchBothInstances('AddSync');
+  test('should sync text additions to Instance 2 editor', async ({ launchInstance }) => {
+    await launchBothInstances('AddSync', launchInstance);
 
     const editor1 = window1.locator('.ProseMirror');
     const editor2 = window2.locator('.ProseMirror');
@@ -193,8 +161,8 @@ test.describe('cross-machine content sync', () => {
    * This was the bug: deletions wouldn't sync because the isOwnFile check used
    * OR logic, causing activity log files to be incorrectly skipped.
    */
-  test('should sync text deletions to Instance 2 editor', async () => {
-    await launchBothInstances('DelSync');
+  test('should sync text deletions to Instance 2 editor', async ({ launchInstance }) => {
+    await launchBothInstances('DelSync', launchInstance);
 
     const editor1 = window1.locator('.ProseMirror');
     const editor2 = window2.locator('.ProseMirror');
@@ -270,8 +238,8 @@ test.describe('cross-machine content sync', () => {
    * round-trip of content modifications without any additional changes needed
    * to trigger sync.
    */
-  test('should sync both additions and deletions in sequence', async () => {
-    await launchBothInstances('FullSync');
+  test('should sync both additions and deletions in sequence', async ({ launchInstance }) => {
+    await launchBothInstances('FullSync', launchInstance);
 
     const editor1 = window1.locator('.ProseMirror');
     const editor2 = window2.locator('.ProseMirror');

@@ -12,7 +12,7 @@
  * 2. File-based simulation (for CI and when simulator unavailable)
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { existsSync } from 'fs';
 import { rm, readdir, readFile } from 'fs/promises';
 import { join } from 'path';

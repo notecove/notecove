@@ -24,10 +24,7 @@
  * rather than E2E simulation of drag events.
  */
 
-import { test, expect, _electron as electron, ElectronApplication, Page } from '@playwright/test';
-import * as path from 'path';
-import * as os from 'os';
-import * as fs from 'fs';
+import { test, expect, type Page } from './fixtures';
 import { getFirstSdId, getAllNotesTestId, getRecentlyDeletedTestId } from './utils/sd-helpers';
 import {
   waitForAppReady,
@@ -41,47 +38,20 @@ import { waitForFolderInSidebar } from './utils/ui-verification-helpers';
 // Skip these tests - Playwright doesn't reliably simulate react-dnd drag events
 test.skip(true, 'Playwright drag simulation does not work reliably with react-dnd');
 
-let electronApp: ElectronApplication;
-let window: Page;
-let testUserDataDir: string;
 let sdId: string;
 
-test.beforeEach(async () => {
-  // Create a unique temporary directory for this test
-  testUserDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notecove-test-drag-drop-'));
-
-  electronApp = await electron.launch({
-    args: [
-      path.join(__dirname, '../dist-electron/main/index.js'),
-      `--user-data-dir=${testUserDataDir}`,
-    ],
-    env: {
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  window = await electronApp.firstWindow();
-  await window.waitForLoadState('domcontentloaded');
+test.beforeEach(async ({ page }) => {
+  await page.waitForLoadState('domcontentloaded');
 
   // Wait for app to be ready
-  await waitForAppReady(window);
+  await waitForAppReady(page);
 
   // Get the SD ID for use in tests
-  sdId = await getFirstSdId(window);
-});
-
-test.afterEach(async () => {
-  await electronApp.close();
-
-  // Clean up temporary directory
-  if (testUserDataDir && fs.existsSync(testUserDataDir)) {
-    fs.rmSync(testUserDataDir, { recursive: true, force: true });
-  }
+  sdId = await getFirstSdId(page);
 });
 
 test.describe('Note Drag & Drop - Single Note', () => {
-  test('should drag a note to a folder', async () => {
+  test('should drag a note to a folder', async ({ page: window }) => {
     // Wait for folder panel to load
     await window.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -123,7 +93,7 @@ test.describe('Note Drag & Drop - Single Note', () => {
     await expect(notesInFolder).toHaveCount(1);
   });
 
-  test('should drag a note to "All Notes" (root level)', async () => {
+  test('should drag a note to "All Notes" (root level)', async ({ page: window }) => {
     // Wait for folder panel to load
     await window.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -169,7 +139,7 @@ test.describe('Note Drag & Drop - Single Note', () => {
     await expect(notesInRoot.first()).toBeVisible();
   });
 
-  test('should drag a note to "Recently Deleted" to delete it', async () => {
+  test('should drag a note to "Recently Deleted" to delete it', async ({ page: window }) => {
     // Wait for folder panel to load
     await window.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -212,7 +182,7 @@ test.describe('Note Drag & Drop - Single Note', () => {
 });
 
 test.describe('Note Drag & Drop - Multi-Select', () => {
-  test('should drag multiple selected notes to a folder', async () => {
+  test('should drag multiple selected notes to a folder', async ({ page: window }) => {
     // Wait for folder panel to load
     await window.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -279,7 +249,7 @@ test.describe('Note Drag & Drop - Multi-Select', () => {
     await expect(notesInFolder).toHaveCount(3);
   });
 
-  test('should drag multiple selected notes to "Recently Deleted"', async () => {
+  test('should drag multiple selected notes to "Recently Deleted"', async ({ page: window }) => {
     // Wait for folder panel to load
     await window.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -338,7 +308,7 @@ test.describe('Note Drag & Drop - Multi-Select', () => {
     await expect(deletedNotes).toHaveCount(2);
   });
 
-  test('should clear multi-select badge after dropping notes', async () => {
+  test('should clear multi-select badge after dropping notes', async ({ page: window }) => {
     // Wait for folder panel to load
     await window.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -420,7 +390,7 @@ test.describe('Note Drag & Drop - Multi-Select', () => {
 });
 
 test.describe('Note Drag & Drop - Visual Feedback', () => {
-  test('should show visual feedback during drag', async () => {
+  test('should show visual feedback during drag', async ({ page: window }) => {
     // Wait for folder panel to load
     await window.waitForSelector('text=Folders', { timeout: 10000 });
 

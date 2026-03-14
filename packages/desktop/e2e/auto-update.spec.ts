@@ -6,64 +6,12 @@
  * 2. UpdateNotification component renders correctly when update events fire
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
-import { clearMacOSSavedState } from './fixtures';
+import { test, expect } from './fixtures';
 
 test.describe.configure({ mode: 'serial' });
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  clearMacOSSavedState();
-
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-auto-update-'));
-  console.log('[E2E Auto-Update] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Wait for app to be ready
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-});
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E Auto-Update] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E Auto-Update] Failed to clean up test userData directory:', err);
-  }
-
-  clearMacOSSavedState();
-});
-
 test.describe('Auto-Update', () => {
-  test('Application menu contains "Check for Updates..." item', async () => {
+  test('Application menu contains "Check for Updates..." item', async ({ electronApp }) => {
     // Access the application menu via Electron's Menu API
     // On macOS it's in the app menu (first item), on other platforms it's in Help
     const menuItemInfo = await electronApp.evaluate(({ Menu }) => {
@@ -101,7 +49,13 @@ test.describe('Auto-Update', () => {
     expect(menuItemInfo.enabled).toBe(false);
   });
 
-  test('UpdateNotification shows "checking" state when update:checking event fires', async () => {
+  test('UpdateNotification shows "checking" state when update:checking event fires', async ({
+    page,
+    electronApp,
+  }) => {
+    // Wait for app to be ready
+    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+
     // Verify no notification is visible initially
     const initialNotification = await page.locator('[data-testid="update-notification"]').count();
     expect(initialNotification).toBe(0);
@@ -119,7 +73,10 @@ test.describe('Auto-Update', () => {
     await expect(notification).toContainText('Checking for updates');
   });
 
-  test('UpdateNotification shows download progress', async () => {
+  test('UpdateNotification shows download progress', async ({ page, electronApp }) => {
+    // Wait for app to be ready
+    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+
     // Send update:available followed by download progress
     await electronApp.evaluate(({ BrowserWindow }) => {
       for (const win of BrowserWindow.getAllWindows()) {
@@ -148,7 +105,13 @@ test.describe('Auto-Update', () => {
     await expect(notification).toContainText('46%');
   });
 
-  test('UpdateNotification shows "ready to install" with Restart and Later buttons', async () => {
+  test('UpdateNotification shows "ready to install" with Restart and Later buttons', async ({
+    page,
+    electronApp,
+  }) => {
+    // Wait for app to be ready
+    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+
     // Send update:downloaded event
     await electronApp.evaluate(({ BrowserWindow }) => {
       for (const win of BrowserWindow.getAllWindows()) {
@@ -168,7 +131,10 @@ test.describe('Auto-Update', () => {
     await expect(laterButton).toBeVisible();
   });
 
-  test('Clicking "Later" dismisses the notification', async () => {
+  test('Clicking "Later" dismisses the notification', async ({ page, electronApp }) => {
+    // Wait for app to be ready
+    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+
     // Show the update downloaded notification
     await electronApp.evaluate(({ BrowserWindow }) => {
       for (const win of BrowserWindow.getAllWindows()) {
@@ -187,7 +153,13 @@ test.describe('Auto-Update', () => {
     await expect(notification).not.toBeVisible({ timeout: 3000 });
   });
 
-  test('UpdateNotification shows error state with Dismiss button', async () => {
+  test('UpdateNotification shows error state with Dismiss button', async ({
+    page,
+    electronApp,
+  }) => {
+    // Wait for app to be ready
+    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+
     // Send update:error event
     await electronApp.evaluate(({ BrowserWindow }) => {
       for (const win of BrowserWindow.getAllWindows()) {

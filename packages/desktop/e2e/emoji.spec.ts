@@ -5,72 +5,28 @@
  * Each test launches a fresh Electron instance for isolation.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve, join } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect } from './fixtures';
 import { CLIPBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
 let consoleMessages: string[];
 
 test.describe('Emoji', () => {
-  test.beforeEach(async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+  test.beforeEach(async ({ page }) => {
     consoleMessages = [];
-
-    // Create a unique temporary directory for this test's userData
-    testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-emoji-'));
-    console.log('[Emoji E2E] Launching Electron with main process at:', mainPath);
-    console.log('[Emoji E2E] Using fresh userData directory:', testUserDataDir);
-
-    electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-      },
-      timeout: 60000,
-    });
-
-    // Get the first window
-    page = await electronApp.firstWindow();
 
     // Collect console messages for debugging and synchronization
     page.on('console', (msg) => {
       const text = msg.text();
       consoleMessages.push(text);
-      console.log('[Page]:', text);
     });
 
     await page.waitForSelector('body', { timeout: 10000 });
-    console.log('[Emoji E2E] Window loaded');
 
     // Wait for app to be ready
     await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
   });
 
-  test.afterEach(async () => {
-    console.log('[Emoji E2E] Closing Electron app');
-    try {
-      await electronApp.close();
-    } catch (err) {
-      console.error('[Emoji E2E] Failed to close Electron app:', err);
-    }
-
-    // Clean up the temporary user data directory
-    try {
-      rmSync(testUserDataDir, { recursive: true, force: true });
-      console.log('[Emoji E2E] Cleaned up test userData directory:', testUserDataDir);
-    } catch (err) {
-      console.error('[Emoji E2E] Failed to clean up test userData directory:', err);
-    }
-  });
-
-  test('should render Unicode emoji when shortcode is typed', async () => {
+  test('should render Unicode emoji when shortcode is typed', async ({ page }) => {
     console.log('[Test] Starting Unicode emoji rendering test');
 
     // Wait for the editor to be ready
@@ -144,7 +100,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Unicode emoji rendering test passed');
   });
 
-  test('emoji registry should be loaded with emojis', async () => {
+  test('emoji registry should be loaded with emojis', async ({ page }) => {
     console.log('[Test] Starting emoji registry check test');
 
     // Wait for the page to be ready
@@ -184,7 +140,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Emoji registry check test passed');
   });
 
-  test('should render blob emoji when custom shortcode is typed', async () => {
+  test('should render blob emoji when custom shortcode is typed', async ({ page }) => {
     console.log('[Test] Starting blob emoji rendering test');
 
     // Wait for the editor to be ready
@@ -240,7 +196,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Blob emoji rendering test passed');
   });
 
-  test('should show emoji autocomplete when typing colon', async () => {
+  test('should show emoji autocomplete when typing colon', async ({ page }) => {
     console.log('[Test] Starting emoji autocomplete test');
 
     // Wait for the editor to be ready
@@ -263,7 +219,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Emoji autocomplete test passed');
   });
 
-  test('should insert emoji from autocomplete', async () => {
+  test('should insert emoji from autocomplete', async ({ page }) => {
     console.log('[Test] Starting emoji insertion from autocomplete test');
 
     // Wait for the editor to be ready
@@ -304,7 +260,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Emoji insertion from autocomplete test passed');
   });
 
-  test('should open emoji picker from toolbar', async () => {
+  test('should open emoji picker from toolbar', async ({ page }) => {
     console.log('[Test] Starting emoji picker test');
 
     // Wait for the editor to be ready
@@ -329,7 +285,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Emoji picker test passed');
   });
 
-  test('emoji picker should contain emojis (not be empty)', async () => {
+  test('emoji picker should contain emojis (not be empty)', async ({ page }) => {
     console.log('[Test] Starting emoji picker contains emojis test');
 
     // Wait for the editor to be ready
@@ -368,7 +324,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Emoji picker contains emojis test passed');
   });
 
-  test('should insert emoji from picker', async () => {
+  test('should insert emoji from picker', async ({ page }) => {
     console.log('[Test] Starting emoji insertion from picker test');
 
     // Wait for the editor to be ready
@@ -400,7 +356,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Emoji insertion from picker test passed');
   });
 
-  test('should show variant picker on right-click for emojis with variants', async () => {
+  test('should show variant picker on right-click for emojis with variants', async ({ page }) => {
     console.log('[Test] Starting variant picker test');
 
     // Wait for the editor to be ready

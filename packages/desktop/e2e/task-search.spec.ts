@@ -4,67 +4,17 @@
  * Tests that tasks appear in search results alongside notes
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect, type Page } from './fixtures';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-task-search-'));
-  console.log('[E2E Task Search] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  electronApp.on('console', (msg) => {
-    console.log('[Electron Console]:', msg.text());
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Capture renderer console logs
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E Task Search] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E Task Search] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('[E2E Task Search] Failed to clean up test userData directory:', err);
-  }
 });
 
 /**
  * Helper: Get the SD ID from the app
  */
-async function getSdId(): Promise<string> {
+async function getSdId(page: Page): Promise<string> {
   const sdId = await page.evaluate(() => {
     return (
       window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
@@ -79,6 +29,7 @@ async function getSdId(): Promise<string> {
  * Helper: Create a project
  */
 async function createProject(
+  page: Page,
   sdId: string,
   name: string,
   slugPrefix: string
@@ -111,6 +62,7 @@ async function createProject(
  * Helper: Create a task
  */
 async function createTask(
+  page: Page,
   projectId: string,
   title: string
 ): Promise<{ id: string; title: string; projectSlugPrefix: string }> {
@@ -137,22 +89,19 @@ async function createTask(
 }
 
 test.describe('Task Search', () => {
-  test('search finds tasks', async () => {
+  test('search finds tasks', async ({ page }) => {
     // Get the SD ID
-    const sdId = await getSdId();
+    const sdId = await getSdId(page);
     expect(sdId).toBeTruthy();
-    console.log('[E2E Task Search] Using SD:', sdId);
 
     // Create a project
-    const project = await createProject(sdId, 'Search Test Project', 'srch');
+    const project = await createProject(page, sdId, 'Search Test Project', 'srch');
     expect(project).toBeTruthy();
-    console.log('[E2E Task Search] Created project:', project.slugPrefix);
 
     // Create a task with a unique searchable title
     const uniqueTaskTitle = 'UniqueSearchableTask12345';
-    const task = await createTask(project.id, uniqueTaskTitle);
+    const task = await createTask(page, project.id, uniqueTaskTitle);
     expect(task).toBeTruthy();
-    console.log('[E2E Task Search] Created task:', task.title);
 
     // Search for the unique task title
     const middlePanel = page.locator('#middle-panel');
@@ -167,19 +116,18 @@ test.describe('Task Search', () => {
     await expect(taskInResults).toBeVisible({ timeout: 5000 });
   });
 
-  test('search result shows task info (slug, state indicator)', async () => {
+  test('search result shows task info (slug, state indicator)', async ({ page }) => {
     // Get the SD ID
-    const sdId = await getSdId();
+    const sdId = await getSdId(page);
     expect(sdId).toBeTruthy();
 
     // Create a project
-    const project = await createProject(sdId, 'Info Test Project', 'info');
+    const project = await createProject(page, sdId, 'Info Test Project', 'info');
     expect(project).toBeTruthy();
 
     // Create a task
-    const task = await createTask(project.id, 'TaskWithInfo67890');
+    const task = await createTask(page, project.id, 'TaskWithInfo67890');
     expect(task).toBeTruthy();
-    console.log('[E2E Task Search] Created task with slug prefix:', task.projectSlugPrefix);
 
     // Search for the task
     const middlePanel = page.locator('#middle-panel');
@@ -199,17 +147,17 @@ test.describe('Task Search', () => {
     await expect(taskTitle).toBeVisible();
   });
 
-  test('clicking search result opens task detail panel', async () => {
+  test('clicking search result opens task detail panel', async ({ page }) => {
     // Get the SD ID
-    const sdId = await getSdId();
+    const sdId = await getSdId(page);
     expect(sdId).toBeTruthy();
 
     // Create a project
-    const project = await createProject(sdId, 'Click Test Project', 'clck');
+    const project = await createProject(page, sdId, 'Click Test Project', 'clck');
     expect(project).toBeTruthy();
 
     // Create a task
-    const task = await createTask(project.id, 'ClickableSearchTask99999');
+    const task = await createTask(page, project.id, 'ClickableSearchTask99999');
     expect(task).toBeTruthy();
 
     // Search for the task

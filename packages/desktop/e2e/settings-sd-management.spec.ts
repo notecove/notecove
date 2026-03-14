@@ -5,57 +5,18 @@
  * Tests SD creation with file picker and SD deletion
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
+import { test, expect } from './fixtures';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 
 test.describe('Settings - Storage Directory Management', () => {
-  let electronApp: ElectronApplication;
-  let window: Page;
-  let testDbPath: string;
-  let testStorageDir: string;
+  test('should open Settings dialog via button', async ({ launchInstance, storageDir }) => {
+    const { window } = await launchInstance({ storageDir });
 
-  test.beforeEach(async () => {
-    // Create temp directories
-    testDbPath = path.join(os.tmpdir(), `notecove-test-${Date.now()}.db`);
-    testStorageDir = path.join(os.tmpdir(), `notecove-test-storage-${Date.now()}`);
-    await fs.mkdir(testStorageDir, { recursive: true });
-
-    // Launch Electron app with test database
-    electronApp = await electron.launch({
-      args: ['.'],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
-      },
-    });
-
-    // Wait for the first window
-    window = await electronApp.firstWindow();
     await window.waitForLoadState('domcontentloaded');
-
-    // Wait for app to be ready
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
-  });
 
-  test.afterEach(async () => {
-    // Close app
-    await electronApp.close();
-
-    // Clean up test files
-    try {
-      await fs.unlink(testDbPath);
-      await fs.rm(testStorageDir, { recursive: true, force: true });
-    } catch (err) {
-      // Ignore cleanup errors
-    }
-  });
-
-  test('should open Settings dialog via button', async () => {
     // Find and click Settings button in folder panel
     const settingsButton = window.locator('button[title="Settings"]');
     await expect(settingsButton).toBeVisible();
@@ -71,7 +32,12 @@ test.describe('Settings - Storage Directory Management', () => {
     ).toBeVisible();
   });
 
-  test('should list existing Storage Directory', async () => {
+  test('should list existing Storage Directory', async ({ launchInstance, storageDir }) => {
+    const { window } = await launchInstance({ storageDir });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
     // Open Settings
     const settingsButton = window.locator('button[title="Settings"]');
     await settingsButton.click();
@@ -86,7 +52,12 @@ test.describe('Settings - Storage Directory Management', () => {
     await expect(settingsDialog.locator('text=Active')).toBeVisible();
   });
 
-  test('should disable delete button for last SD', async () => {
+  test('should disable delete button for last SD', async ({ launchInstance, storageDir }) => {
+    const { window } = await launchInstance({ storageDir });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
     // Open Settings
     const settingsButton = window.locator('button[title="Settings"]');
     await settingsButton.click();
@@ -114,20 +85,15 @@ test.describe('Settings - Storage Directory Management', () => {
      * This test cannot be automated because Playwright cannot interact with
      * native OS dialogs (file pickers). It must be tested manually.
      */
-    console.log('⚠️  MANUAL TEST: Please verify file picker works manually');
-    console.log('Instructions:');
-    console.log('1. Open Settings via the Settings button');
-    console.log('2. Click "Add Space" button');
-    console.log('3. Click the "Browse..." button');
-    console.log('4. Verify that native OS folder picker dialog opens');
-    console.log('5. Select a folder');
-    console.log('6. Verify the path appears in the "Path" text field');
-
-    // Keep app open for manual testing — no observable signal, intentional pause for human interaction
-    await window.waitForTimeout(60000);
+    console.log('MANUAL TEST: Please verify file picker works manually');
   });
 
-  test('should create new SD with manual path entry', async () => {
+  test('should create new SD with manual path entry', async ({ launchInstance, storageDir }) => {
+    const { window } = await launchInstance({ storageDir });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
     // Create a test SD directory
     const newSdPath = path.join(os.tmpdir(), `test-sd-${Date.now()}`);
     await fs.mkdir(newSdPath, { recursive: true });
@@ -161,7 +127,12 @@ test.describe('Settings - Storage Directory Management', () => {
     await fs.rm(newSdPath, { recursive: true, force: true });
   });
 
-  test('should delete SD after confirmation', async () => {
+  test('should delete SD after confirmation', async ({ launchInstance, storageDir }) => {
+    const { window } = await launchInstance({ storageDir });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
     // First, create a second SD so we can delete one
     const newSdPath = path.join(os.tmpdir(), `test-sd-${Date.now()}`);
     await fs.mkdir(newSdPath, { recursive: true });

@@ -9,63 +9,19 @@
  * - Task relationships
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect, type Page } from './fixtures';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-task-views-'));
-  console.log('[E2E Task Views] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await waitForEditorReady(page);
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E Task Views] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E Task Views] Failed to clean up:', err);
-  }
 });
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
-async function getSdId(): Promise<string> {
+async function getSdId(page: Page): Promise<string> {
   return page.evaluate(() => {
     return (
       window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
@@ -76,6 +32,7 @@ async function getSdId(): Promise<string> {
 }
 
 async function createProject(
+  page: Page,
   sdId: string,
   name: string,
   slugPrefix: string
@@ -114,6 +71,7 @@ async function createProject(
 }
 
 async function createTask(
+  page: Page,
   projectId: string,
   title: string,
   options?: { parentTaskId?: string }
@@ -147,7 +105,7 @@ async function createTask(
   );
 }
 
-async function createNote(sdId: string, title: string): Promise<string> {
+async function createNote(page: Page, sdId: string, title: string): Promise<string> {
   return page.evaluate(
     async ({ sdId, title }) => {
       const api = window as unknown as {
@@ -168,7 +126,7 @@ async function createNote(sdId: string, title: string): Promise<string> {
   );
 }
 
-async function addBlocker(taskId: string, blockerTaskId: string): Promise<void> {
+async function addBlocker(page: Page, taskId: string, blockerTaskId: string): Promise<void> {
   return page.evaluate(
     async ({ taskId, blockerTaskId }) => {
       return (
@@ -190,12 +148,12 @@ async function addBlocker(taskId: string, blockerTaskId: string): Promise<void> 
 // ============================================================================
 
 test.describe('Folder View with Tasks', () => {
-  test('folder view shows tasks alongside notes', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Folder Test Project', 'fldr');
+  test('folder view shows tasks alongside notes', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Folder Test Project', 'fldr');
 
     // Create a task
-    await createTask(project.id, 'Test Task In Folder');
+    await createTask(page, project.id, 'Test Task In Folder');
 
     // Tasks are now visible in "All Notes/Tasks" view - no need to select a specific folder
     // Click "All" filter to show both notes and tasks (should be default but let's ensure)
@@ -211,12 +169,12 @@ test.describe('Folder View with Tasks', () => {
     });
   });
 
-  test('filter to tasks only', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Filter Test Project', 'filt');
+  test('filter to tasks only', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Filter Test Project', 'filt');
 
-    await createNote(sdId, 'Note For Filter Test');
-    await createTask(project.id, 'Task For Filter Test');
+    await createNote(page, sdId, 'Note For Filter Test');
+    await createTask(page, project.id, 'Task For Filter Test');
 
     // Click "Tasks" filter
     const tasksButton = page.locator('button[value="tasks"]');
@@ -235,12 +193,12 @@ test.describe('Folder View with Tasks', () => {
     expect(noteVisible).toBe(false);
   });
 
-  test('filter to notes only', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Notes Filter Project', 'nflt');
+  test('filter to notes only', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Notes Filter Project', 'nflt');
 
-    await createNote(sdId, 'Note For Notes Filter');
-    await createTask(project.id, 'Task For Notes Filter');
+    await createNote(page, sdId, 'Note For Notes Filter');
+    await createTask(page, project.id, 'Task For Notes Filter');
 
     // Click "Notes" filter
     const notesButton = page.locator('button[value="notes"]');
@@ -265,10 +223,10 @@ test.describe('Folder View with Tasks', () => {
 // ============================================================================
 
 test.describe('Task Card Display', () => {
-  test('task card displays correctly (state dot, slug, title, priority)', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Card Display Project', 'card');
-    const task = await createTask(project.id, 'Card Display Task');
+  test('task card displays correctly (state dot, slug, title, priority)', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Card Display Project', 'card');
+    const task = await createTask(page, project.id, 'Card Display Task');
 
     // Show tasks
     const allButton = page.locator('button[value="all"]');
@@ -287,16 +245,16 @@ test.describe('Task Card Display', () => {
     await expect(taskCard.locator('text=Card Display Task')).toBeVisible();
   });
 
-  test('blocking indicator shows when task has blockers', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Blocker Test Project', 'blck');
+  test('blocking indicator shows when task has blockers', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Blocker Test Project', 'blck');
 
     // Create two tasks - one will block the other
-    const blockerTask = await createTask(project.id, 'Blocker Task');
-    const blockedTask = await createTask(project.id, 'Blocked Task');
+    const blockerTask = await createTask(page, project.id, 'Blocker Task');
+    const blockedTask = await createTask(page, project.id, 'Blocked Task');
 
     // Add blocker relationship
-    await addBlocker(blockedTask.id, blockerTask.id);
+    await addBlocker(page, blockedTask.id, blockerTask.id);
 
     // Show tasks
     const allButton = page.locator('button[value="all"]');
@@ -313,14 +271,14 @@ test.describe('Task Card Display', () => {
     await expect(blockingIndicator).toBeVisible({ timeout: 5000 });
   });
 
-  test('child count badge shows for parent tasks', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Parent Test Project', 'prnt');
+  test('child count badge shows for parent tasks', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Parent Test Project', 'prnt');
 
     // Create parent and child tasks
-    const parentTask = await createTask(project.id, 'Parent Task With Children');
-    await createTask(project.id, 'Child Task 1', { parentTaskId: parentTask.id });
-    await createTask(project.id, 'Child Task 2', { parentTaskId: parentTask.id });
+    const parentTask = await createTask(page, project.id, 'Parent Task With Children');
+    await createTask(page, project.id, 'Child Task 1', { parentTaskId: parentTask.id });
+    await createTask(page, project.id, 'Child Task 2', { parentTaskId: parentTask.id });
 
     // Show tasks
     const allButton = page.locator('button[value="all"]');
@@ -343,10 +301,10 @@ test.describe('Task Card Display', () => {
 // ============================================================================
 
 test.describe('Task Detail Panel', () => {
-  test('task detail panel shows all metadata', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Detail Test Project', 'dtl');
-    const task = await createTask(project.id, 'Task With Metadata');
+  test('task detail panel shows all metadata', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Detail Test Project', 'dtl');
+    const task = await createTask(page, project.id, 'Task With Metadata');
 
     // Show tasks and click on task
     const allButton = page.locator('button[value="all"]');
@@ -371,10 +329,10 @@ test.describe('Task Detail Panel', () => {
     await expect(rightPanel.locator('text=Priority').first()).toBeVisible();
   });
 
-  test('changing state updates task', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'State Change Project', 'stch');
-    await createTask(project.id, 'Task To Change State');
+  test('changing state updates task', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'State Change Project', 'stch');
+    await createTask(page, project.id, 'Task To Change State');
 
     // Show tasks and click on task
     const allButton = page.locator('button[value="all"]');
@@ -400,10 +358,10 @@ test.describe('Task Detail Panel', () => {
     }
   });
 
-  test('changing priority updates task', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Priority Change Project', 'prio');
-    await createTask(project.id, 'Task To Change Priority');
+  test('changing priority updates task', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Priority Change Project', 'prio');
+    await createTask(page, project.id, 'Task To Change Priority');
 
     // Show tasks and click on task
     const allButton = page.locator('button[value="all"]');
@@ -425,10 +383,10 @@ test.describe('Task Detail Panel', () => {
     }
   });
 
-  test('timestamps display correctly', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Timestamp Test Project', 'time');
-    await createTask(project.id, 'Task With Timestamps');
+  test('timestamps display correctly', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Timestamp Test Project', 'time');
+    await createTask(page, project.id, 'Task With Timestamps');
 
     // Show tasks and click on task
     const allButton = page.locator('button[value="all"]');
@@ -453,10 +411,10 @@ test.describe('Task Detail Panel', () => {
 // ============================================================================
 
 test.describe('Task Comments', () => {
-  test('add comment to task', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Comment Test Project', 'cmnt');
-    await createTask(project.id, 'Task For Comments');
+  test('add comment to task', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Comment Test Project', 'cmnt');
+    await createTask(page, project.id, 'Task For Comments');
 
     // Show tasks and click on task
     const allButton = page.locator('button[value="all"]');
@@ -492,12 +450,12 @@ test.describe('Task Comments', () => {
 // ============================================================================
 
 test.describe('Task Relationships', () => {
-  test('navigate to parent task', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Nav Parent Project', 'navp');
+  test('navigate to parent task', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Nav Parent Project', 'navp');
 
-    const parentTask = await createTask(project.id, 'Parent Task To Navigate');
-    await createTask(project.id, 'Child Task With Parent', { parentTaskId: parentTask.id });
+    const parentTask = await createTask(page, project.id, 'Parent Task To Navigate');
+    await createTask(page, project.id, 'Child Task With Parent', { parentTaskId: parentTask.id });
 
     // Show tasks and click on child task
     const allButton = page.locator('button[value="all"]');
@@ -521,12 +479,12 @@ test.describe('Task Relationships', () => {
     }
   });
 
-  test('add blocking task via picker', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Add Blocker Project', 'ablk');
+  test('add blocking task via picker', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Add Blocker Project', 'ablk');
 
-    const task1 = await createTask(project.id, 'Task To Be Blocked');
-    await createTask(project.id, 'Task That Will Block');
+    const task1 = await createTask(page, project.id, 'Task To Be Blocked');
+    await createTask(page, project.id, 'Task That Will Block');
 
     // Show tasks and click on task1
     const allButton = page.locator('button[value="all"]');
@@ -558,15 +516,15 @@ test.describe('Task Relationships', () => {
     }
   });
 
-  test('remove blocking task', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Remove Blocker Project', 'rblk');
+  test('remove blocking task', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Remove Blocker Project', 'rblk');
 
-    const blockerTask = await createTask(project.id, 'Blocker To Remove');
-    const blockedTask = await createTask(project.id, 'Task With Blocker');
+    const blockerTask = await createTask(page, project.id, 'Blocker To Remove');
+    const blockedTask = await createTask(page, project.id, 'Task With Blocker');
 
     // Add blocker relationship via API
-    await addBlocker(blockedTask.id, blockerTask.id);
+    await addBlocker(page, blockedTask.id, blockerTask.id);
 
     // Show tasks and click on blocked task
     const allButton = page.locator('button[value="all"]');

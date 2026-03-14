@@ -4,13 +4,7 @@
  * Tests the note context menu functionality and soft-delete behavior.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
-import { clearMacOSSavedState } from './fixtures';
+import { test, expect } from './fixtures';
 import {
   waitForAppReady,
   waitForNoteCreated,
@@ -25,73 +19,11 @@ import {
 // Run tests in this file serially to avoid Electron process conflicts
 test.describe.configure({ mode: 'serial' });
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-let testStorageDir: string;
-
-test.beforeEach(async () => {
-  clearMacOSSavedState();
-
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create unique temporary directories for this test's userData and storage
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-note-menu-'));
-  testStorageDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-note-menu-sd-'));
-  console.log('[E2E Note Menu] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-      TEST_STORAGE_DIR: testStorageDir,
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Capture renderer console logs
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
-  // Wait for app to be ready
-  await waitForAppReady(page, { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  // Robust cleanup - handle cases where app may have crashed
-  try {
-    if (electronApp) {
-      await Promise.race([
-        electronApp.close(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 10000)),
-      ]).catch((err) => {
-        console.error('[E2E Note Menu] Failed to close Electron app:', err);
-      });
-    }
-  } catch (err) {
-    console.error('[E2E Note Menu] Error during app cleanup:', err);
-  }
-
-  // Clean up the temporary directories
-  for (const dir of [testUserDataDir, testStorageDir]) {
-    try {
-      if (dir) {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    } catch (err) {
-      console.error('[E2E Note Menu] Failed to clean up directory:', err);
-    }
-  }
-
-  clearMacOSSavedState();
-});
-
 test.describe('Note Context Menu', () => {
-  test('should show context menu when right-clicking a note', async () => {
+  test('should show context menu when right-clicking a note', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -114,7 +46,10 @@ test.describe('Note Context Menu', () => {
     await page.keyboard.press('Escape');
   });
 
-  test('should have "Delete" option in context menu', async () => {
+  test('should have "Delete" option in context menu', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -136,7 +71,10 @@ test.describe('Note Context Menu', () => {
 });
 
 test.describe('Note Deletion', () => {
-  test('should show confirmation dialog when deleting a note', async () => {
+  test('should show confirmation dialog when deleting a note', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -159,7 +97,10 @@ test.describe('Note Deletion', () => {
     await page.keyboard.press('Escape');
   });
 
-  test('should delete note when confirmed', async () => {
+  test('should delete note when confirmed', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -194,7 +135,10 @@ test.describe('Note Deletion', () => {
     expect(afterCount).toBe(beforeCount - 1);
   });
 
-  test('should move deleted note to "Recently Deleted" folder', async () => {
+  test('should move deleted note to "Recently Deleted" folder', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -236,7 +180,10 @@ test.describe('Note Deletion', () => {
     await expect(deletedNotesList).toContainText(noteTitle);
   });
 
-  test('should not show deleted notes in "All Notes"', async () => {
+  test('should not show deleted notes in "All Notes"', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Count notes before creating a new one (should have default note)
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     const initialCount = await notesList.locator('li').count();
@@ -277,7 +224,10 @@ test.describe('Note Deletion', () => {
     expect(finalCount).toBe(initialCount);
   });
 
-  test('should not show deleted notes in search results', async () => {
+  test('should not show deleted notes in search results', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Create a note with searchable content
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -321,7 +271,10 @@ test.describe('Note Deletion', () => {
     await expect(searchResults.locator('li')).toHaveCount(0);
   });
 
-  test('should restore note from Recently Deleted', async () => {
+  test('should restore note from Recently Deleted', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -385,7 +338,10 @@ test.describe('Note Deletion', () => {
     await expect(allNotesList).toContainText('Note to restore');
   });
 
-  test('should cancel deletion when clicking cancel', async () => {
+  test('should cancel deletion when clicking cancel', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -415,7 +371,10 @@ test.describe('Note Deletion', () => {
 });
 
 test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
-  test('should show "Move to..." option in context menu', async () => {
+  test('should show "Move to..." option in context menu', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -435,7 +394,10 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.keyboard.press('Escape');
   });
 
-  test('should show move dialog with folder selection', async () => {
+  test('should show move dialog with folder selection', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -492,7 +454,10 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.keyboard.press('Escape');
   });
 
-  test('should move note to a folder', async () => {
+  test('should move note to a folder', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -582,7 +547,10 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await expect(folderNotesList).toContainText(noteTitle);
   });
 
-  test('should move note from folder to "All Notes (No Folder)"', async () => {
+  test('should move note from folder to "All Notes (No Folder)"', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -662,7 +630,10 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await expect(allNotesList).toContainText(noteTitle);
   });
 
-  test('should move note between folders', async () => {
+  test('should move note between folders', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -743,7 +714,10 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await expect(folderBNotesList).toContainText(noteTitle);
   });
 
-  test('should disable Move button when selecting current folder', async () => {
+  test('should disable Move button when selecting current folder', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -804,7 +778,10 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.keyboard.press('Escape');
   });
 
-  test('should cancel move operation', async () => {
+  test('should cancel move operation', async ({ page }) => {
+    // Wait for app to be ready
+    await waitForAppReady(page, { timeout: 15000 });
+
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 

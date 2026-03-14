@@ -4,11 +4,8 @@
  * Tests inter-note link parsing, rendering, autocomplete, and navigation.
  */
 
-import { test, expect, type Page, type ElectronApplication } from '@playwright/test';
-import { _electron as electron } from 'playwright';
-import path from 'path';
-import fs from 'fs/promises';
-import os from 'os';
+import { test, expect, electron } from './fixtures';
+import { MAIN_PATH } from './fixtures';
 import { getFirstSdId } from './utils/sd-helpers';
 import {
   waitForAppReady,
@@ -18,56 +15,13 @@ import {
   CLIPBOARD_SETTLE,
 } from './utils/e2e-wait-helpers';
 
-// Tests share an Electron instance via beforeAll, so they must run serially
+// Keep serial mode for port/resource safety
 test.describe.configure({ mode: 'serial' });
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-let sdId: string;
-
-test.beforeAll(async () => {
-  // Create unique temp directory for this test
-  testUserDataDir = path.join(
-    os.tmpdir(),
-    `notecove-e2e-links-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-  );
-  await fs.mkdir(testUserDataDir, { recursive: true });
-  console.log('[E2E Links] Launching Electron with userData at:', testUserDataDir);
-
-  // Launch Electron app
-  electronApp = await electron.launch({
-    args: ['.', `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-  });
-
-  // Get the first window
-  page = await electronApp.firstWindow();
+// Clean up all notes before each test to ensure test isolation
+test.beforeEach(async ({ page }) => {
   await waitForAppReady(page);
 
-  // Get the SD ID for use in all tests
-  sdId = await getFirstSdId(page);
-});
-
-test.afterAll(async () => {
-  if (electronApp) {
-    await electronApp.close();
-  }
-
-  // Clean up test userData directory
-  try {
-    await fs.rm(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E Links] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('[E2E Links] Failed to clean up test userData directory:', err);
-  }
-});
-
-// Clean up all notes before each test to ensure test isolation
-test.beforeEach(async () => {
   await page.evaluate(async () => {
     const sds = await window.electronAPI.sd.list();
     for (const sd of sds) {
@@ -80,7 +34,9 @@ test.beforeEach(async () => {
 });
 
 test.describe('Inter-Note Links - Basic Rendering', () => {
-  test('should render inter-note links with styling', async () => {
+  test('should render inter-note links with styling', async ({ page }) => {
+    const sdId = await getFirstSdId(page);
+
     // Create a target note first
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -115,7 +71,9 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
     expect(dataNoteId).toBe(targetNoteId);
   });
 
-  test('should support multiple links in one note', async () => {
+  test('should support multiple links in one note', async ({ page }) => {
+    const sdId = await getFirstSdId(page);
+
     // Create two target notes
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -164,7 +122,7 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
 });
 
 test.describe('Inter-Note Links - Autocomplete', () => {
-  test('should show autocomplete when typing [[', async () => {
+  test('should show autocomplete when typing [[', async ({ page }) => {
     // Create a target note first
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -202,7 +160,7 @@ test.describe('Inter-Note Links - Autocomplete', () => {
     await expect(targetNoteItem).toBeVisible({ timeout: 5000 });
   });
 
-  test('should filter autocomplete suggestions based on query', async () => {
+  test('should filter autocomplete suggestions based on query', async ({ page }) => {
     // Create multiple target notes
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -251,7 +209,9 @@ test.describe('Inter-Note Links - Autocomplete', () => {
     await expect(projectItem).toBeVisible({ timeout: 5000 });
   });
 
-  test('should insert link when autocomplete suggestion is selected', async () => {
+  test('should insert link when autocomplete suggestion is selected', async ({ page }) => {
+    const sdId = await getFirstSdId(page);
+
     // Create a target note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -304,7 +264,7 @@ test.describe('Inter-Note Links - Autocomplete', () => {
     expect(content).toContain('Insert Me Note');
   });
 
-  test('should close autocomplete on Escape', async () => {
+  test('should close autocomplete on Escape', async ({ page }) => {
     // Create a target note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -346,7 +306,9 @@ test.describe('Inter-Note Links - Autocomplete', () => {
 });
 
 test.describe('Inter-Note Links - Navigation', () => {
-  test('should navigate to linked note on single click', async () => {
+  test('should navigate to linked note on single click', async ({ page }) => {
+    const sdId = await getFirstSdId(page);
+
     // Create target note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -383,7 +345,9 @@ test.describe('Inter-Note Links - Navigation', () => {
 });
 
 test.describe('Inter-Note Links - Database Indexing', () => {
-  test('should index links in database when note is created', async () => {
+  test('should index links in database when note is created', async ({ page }) => {
+    const sdId = await getFirstSdId(page);
+
     // Create target notes
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -448,7 +412,7 @@ test.describe('Inter-Note Links - Database Indexing', () => {
 });
 
 test.describe('Inter-Note Links - Broken Links', () => {
-  test('should show broken link styling for non-existent note', async () => {
+  test('should show broken link styling for non-existent note', async ({ page }) => {
     // Create a note with a link to a non-existent note ID
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -475,7 +439,13 @@ test.describe('Inter-Note Links - Broken Links', () => {
 });
 
 test.describe('Inter-Note Links - Persistence', () => {
-  test('should persist links across app restarts', async () => {
+  test('should persist links across app restarts', async ({
+    page,
+    electronApp,
+    testUserDataDir,
+  }) => {
+    const sdId = await getFirstSdId(page);
+
     // Create target note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -504,30 +474,33 @@ test.describe('Inter-Note Links - Persistence', () => {
     // Close and reopen app
     await electronApp.close();
 
-    electronApp = await electron.launch({
-      args: ['.', `--user-data-dir=${testUserDataDir}`],
+    const newApp = await electron.launch({
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
       env: {
         ...process.env,
         NODE_ENV: 'test',
+        E2E_HEADLESS: '1',
       },
     });
 
-    page = await electronApp.firstWindow();
-    await waitForAppReady(page);
+    const newPage = await newApp.firstWindow();
+    await waitForAppReady(newPage);
 
     // Navigate to "All Notes"
-    await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
+    await newPage.getByRole('button', { name: /All Notes\/Tasks/ }).click();
 
     // Click on the note with the link
-    const persistentNote = page.getByRole('button', { name: /Persistent link:/ });
+    const persistentNote = newPage.getByRole('button', { name: /Persistent link:/ });
     await expect(persistentNote).toBeVisible({ timeout: 5000 });
     await persistentNote.click();
 
     // Verify link is still styled
-    const linkElement = page.locator('.ProseMirror .inter-note-link');
+    const linkElement = newPage.locator('.ProseMirror .inter-note-link');
     await expect(linkElement).toBeVisible({ timeout: 5000 });
 
     const dataNoteId = await linkElement.getAttribute('data-note-id');
     expect(dataNoteId).toBe(targetNoteId);
+
+    await newApp.close();
   });
 });

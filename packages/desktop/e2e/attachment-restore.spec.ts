@@ -7,14 +7,8 @@
  * @see plans/task-attachments/PLAN.md Phase 3.7.2
  */
 
-import { test, expect } from '@playwright/test';
-import {
-  setupTest,
-  createNoteViaAPI,
-  openNoteInEditor,
-  waitForEditorToSettle,
-  type TestContext,
-} from './test-helpers';
+import { test, expect } from './fixtures';
+import { createNoteViaAPI, openNoteInEditor, waitForEditorToSettle } from './test-helpers';
 import { writeFileSync, mkdtempSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -72,23 +66,9 @@ function createTempPDF(): string {
 }
 
 test.describe('Attachment Restore Flow', () => {
-  let ctx: TestContext;
-
-  test.beforeEach(async () => {
-    ctx = await setupTest();
-  });
-
-  test.afterEach(async () => {
-    if (ctx?.cleanup) {
-      await ctx.cleanup();
-    }
-  });
-
-  test('should restore PDF attachment when note is restored from trash', async () => {
-    const { page } = ctx;
-
+  test('should restore PDF attachment when note is restored from trash', async ({ page }) => {
     // Create a note
-    const { noteId } = await createNoteViaAPI(ctx, {
+    const { noteId } = await createNoteViaAPI({ page } as any, {
       title: 'Note with PDF to delete',
       content: 'This note has an attachment',
     });
@@ -161,11 +141,9 @@ test.describe('Attachment Restore Flow', () => {
     }).toPass({ timeout: 5000 });
   });
 
-  test('should restore video attachment when note is restored from trash', async () => {
-    const { page } = ctx;
-
+  test('should restore video attachment when note is restored from trash', async ({ page }) => {
     // Create a note
-    const { noteId } = await createNoteViaAPI(ctx, {
+    const { noteId } = await createNoteViaAPI({ page } as any, {
       title: 'Note with video to delete',
       content: 'This note has a video',
     });
@@ -245,10 +223,8 @@ test.describe('Attachment Restore Flow', () => {
     }).toPass({ timeout: 5000 });
   });
 
-  test('should restore multiple attachments when note is restored', async () => {
-    const { page } = ctx;
-
-    const { noteId } = await createNoteViaAPI(ctx, {
+  test('should restore multiple attachments when note is restored', async ({ page }) => {
+    const { noteId } = await createNoteViaAPI({ page } as any, {
       title: 'Note with multiple attachments',
       content: 'This note has PDF and video',
     });

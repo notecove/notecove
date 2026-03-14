@@ -7,14 +7,12 @@
  * 3. Replies sync live
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
-import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - comments', () => {
@@ -24,23 +22,19 @@ test.describe('cross-machine sync - comments', () => {
   let window2: Page;
   let sd1: string;
   let sd2: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
   let simulator: FileSyncSimulator;
 
   test.beforeEach(async () => {
     const testId = Date.now().toString();
 
     // Create separate SD directories for each instance
-    sd1 = await mkdtemp(join(tmpdir(), `notecove-comments-sd1-${testId}-`));
-    sd2 = await mkdtemp(join(tmpdir(), `notecove-comments-sd2-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-comments-userdata1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-comments-userdata2-${testId}-`));
+    sd1 = mkdtempSync(join(tmpdir(), `notecove-comments-sd1-${testId}-`));
+    sd2 = mkdtempSync(join(tmpdir(), `notecove-comments-sd2-${testId}-`));
 
     console.log('[Comments Sync] Test ID:', testId);
     console.log('[Comments Sync] SD1:', sd1);
     console.log('[Comments Sync] SD2:', sd2);
-  }, 180000);
+  });
 
   test.afterEach(async () => {
     console.log('[Comments Sync] Cleaning up...');
@@ -49,31 +43,10 @@ test.describe('cross-machine sync - comments', () => {
       await simulator.stop();
     }
 
-    // Close instances with timeout to prevent hanging
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[Comments Sync] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
-    // Clean up temporary directories
+    // SD cleanup (instances are auto-cleaned by launchInstance)
     try {
-      await rm(sd1, { recursive: true, force: true });
-      await rm(sd2, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      await rm(userDataDir2, { recursive: true, force: true });
+      rmSync(sd1, { recursive: true, force: true });
+      rmSync(sd2, { recursive: true, force: true });
       console.log('[Comments Sync] Cleanup complete');
     } catch (error) {
       console.error('[Comments Sync] Cleanup failed:', error);
@@ -83,7 +56,11 @@ test.describe('cross-machine sync - comments', () => {
   /**
    * Helper to launch both instances with file sync simulator
    */
-  async function launchBothInstances() {
+  async function launchBothInstances(
+    launchInstance: (
+      options?: import('./fixtures').LaunchInstanceOptions
+    ) => Promise<import('./fixtures').ElectronInstance>
+  ) {
     const logger = new SimulatorLogger({
       enabled: true,
       verbose: false,
@@ -103,22 +80,15 @@ test.describe('cross-machine sync - comments', () => {
     // Simulator init settle: file watcher needs time to start monitoring
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
     // Launch instance 1 connected to SD1
     console.log('[Comments Sync] Launching instance 1 on SD1...');
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'comment-sync-inst-0001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'comment-sync-inst-0001',
+      storageDir: sd1,
     });
+    instance1 = inst1.app;
+    window1 = inst1.window;
 
-    window1 = await getFirstWindow(instance1);
     await waitForEditorReady(window1, { timeout: 15000 });
 
     // Configure profile for instance 1
@@ -133,18 +103,13 @@ test.describe('cross-machine sync - comments', () => {
 
     // Launch instance 2 connected to SD2
     console.log('[Comments Sync] Launching instance 2 on SD2...');
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'comment-sync-inst-0002',
-      },
-      timeout: 60000,
+    const inst2 = await launchInstance({
+      name: 'comment-sync-inst-0002',
+      storageDir: sd2,
     });
+    instance2 = inst2.app;
+    window2 = inst2.window;
 
-    window2 = await getFirstWindow(instance2);
     await waitForEditorReady(window2, { timeout: 15000 });
 
     // Configure profile for instance 2
@@ -253,8 +218,8 @@ test.describe('cross-machine sync - comments', () => {
     await confirmButton.click();
   }
 
-  test('should sync comment from Instance A to Instance B', async () => {
-    await launchBothInstances();
+  test('should sync comment from Instance A to Instance B', async ({ launchInstance }) => {
+    await launchBothInstances(launchInstance);
 
     // Instance 1: Type some content
     const editor1 = window1.locator('.ProseMirror');
@@ -284,11 +249,13 @@ test.describe('cross-machine sync - comments', () => {
     await expect.poll(() => countCommentHighlights(window2), { timeout: 60000 }).toBeGreaterThan(0);
     console.log('[Comments Sync] Instance 2 has comment highlight');
 
-    console.log('[Comments Sync] ✅ Comment synced successfully from Instance 1 to Instance 2');
+    console.log('[Comments Sync] Comment synced successfully from Instance 1 to Instance 2');
   });
 
-  test('should preserve both comments when created concurrently on different text portions', async () => {
-    await launchBothInstances();
+  test('should preserve both comments when created concurrently on different text portions', async ({
+    launchInstance,
+  }) => {
+    await launchBothInstances(launchInstance);
 
     // First, establish shared content with multiple words
     const editor1 = window1.locator('.ProseMirror');
@@ -355,9 +322,7 @@ test.describe('cross-machine sync - comments', () => {
     console.log('[Comments Sync] Instance 2 thread IDs after sync:', threadIds2After);
     expect(threadIds1After.sort()).toEqual(threadIds2After.sort());
 
-    console.log(
-      '[Comments Sync] ✅ Both concurrent comments preserved and synced to both instances'
-    );
+    console.log('[Comments Sync] Both concurrent comments preserved and synced to both instances');
   });
 
   // ==========================================================================
@@ -365,10 +330,12 @@ test.describe('cross-machine sync - comments', () => {
   // These tests reproduce specific bugs found during manual testing
   // ==========================================================================
 
-  test('comment sidebar should show synced comments (not just badge)', async () => {
+  test('comment sidebar should show synced comments (not just badge)', async ({
+    launchInstance,
+  }) => {
     // BUG: Badge shows 1 comment but sidebar is empty when clicked
     // Expected: When badge shows 1, clicking "view comments" should show 1 thread
-    await launchBothInstances();
+    await launchBothInstances(launchInstance);
 
     // Instance 1: Create content and add a comment
     const editor1 = window1.locator('.ProseMirror');
@@ -407,13 +374,13 @@ test.describe('cross-machine sync - comments', () => {
     await expect(threads).toHaveCount(1, { timeout: 10000 });
     console.log('[Comments Sync] Instance 2 sidebar shows 1 thread');
 
-    console.log('[Comments Sync] ✅ Badge and sidebar counts match');
+    console.log('[Comments Sync] Badge and sidebar counts match');
   });
 
-  test('comments from B should appear on A without note switch', async () => {
+  test('comments from B should appear on A without note switch', async ({ launchInstance }) => {
     // BUG: Comments created on B don't show on A unless A switches notes
     // Expected: Comments should sync live without requiring note switch
-    await launchBothInstances();
+    await launchBothInstances(launchInstance);
 
     // Create shared content
     const editor1 = window1.locator('.ProseMirror');
@@ -442,13 +409,13 @@ test.describe('cross-machine sync - comments', () => {
     await expect.poll(() => countCommentHighlights(window1), { timeout: 60000 }).toBeGreaterThan(0);
     console.log('[Comments Sync] Instance A has comment highlight after sync');
 
-    console.log('[Comments Sync] ✅ Comment from B synced to A without note switch');
+    console.log('[Comments Sync] Comment from B synced to A without note switch');
   });
 
-  test('comment deletion should sync live', async () => {
+  test('comment deletion should sync live', async ({ launchInstance }) => {
     // BUG: When a comment is deleted on one instance, it doesn't sync to the other
     // Expected: Deletes should sync live like creates
-    await launchBothInstances();
+    await launchBothInstances(launchInstance);
 
     // Create content and add a comment on instance 1
     const editor1 = window1.locator('.ProseMirror');
@@ -488,12 +455,12 @@ test.describe('cross-machine sync - comments', () => {
     await expect.poll(() => countCommentHighlights(window2), { timeout: 60000 }).toBe(0);
     console.log('[Comments Sync] Instance 2 has no highlights after sync');
 
-    console.log('[Comments Sync] ✅ Comment deletion synced to instance B');
+    console.log('[Comments Sync] Comment deletion synced to instance B');
   });
 
-  test('comment author should show profile name not anonymous', async () => {
+  test('comment author should show profile name not anonymous', async ({ launchInstance }) => {
     // Verifies that author shows the configured profile name, not "Anonymous"
-    await launchBothInstances();
+    await launchBothInstances(launchInstance);
 
     // Create content
     const editor1 = window1.locator('.ProseMirror');
@@ -540,6 +507,6 @@ test.describe('cross-machine sync - comments', () => {
     );
     expect(hasAnonymous).toBe(false);
 
-    console.log('[Comments Sync] ✅ Author name is "User A" as expected');
+    console.log('[Comments Sync] Author name is "User A" as expected');
   });
 });

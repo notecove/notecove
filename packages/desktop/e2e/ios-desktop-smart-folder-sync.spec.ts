@@ -1,19 +1,14 @@
 /**
- * iOS↔Desktop Smart Folder Sync E2E Tests
+ * iOS<->Desktop Smart Folder Sync E2E Tests
  *
  * Tests the sync flow between desktop and iOS for smart folder operations.
  * Smart folders use a singleton CRDT doc per SD at {SD}/virtual-folders/logs/.
  *
- * - iOS → Desktop: iOS simulator writes smart folder CRDT log files, desktop picks them up
- * - Desktop → iOS: Desktop creates smart folders, we verify CRDT files on disk
+ * - iOS -> Desktop: iOS simulator writes smart folder CRDT log files, desktop picks them up
+ * - Desktop -> iOS: Desktop creates smart folders, we verify CRDT files on disk
  */
 
-import { test, expect } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { _electron as electron } from 'playwright';
-import { mkdtemp, rm } from 'fs/promises';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { test, expect, type Page } from './fixtures';
 import { existsSync } from 'fs';
 import {
   simulateIOSCreateSmartFolder,
@@ -28,66 +23,24 @@ import {
   listSmartFolders,
   updateSmartFolder,
   deleteSmartFolder as deleteSmartFolderIPC,
-  getFirstWindow,
 } from './cross-machine-sync-helpers';
 import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.setTimeout(120000);
 
-let app: ElectronApplication;
-let window: Page;
-let sdPath: string;
-let userDataDir: string;
+test.describe('iOS -> Desktop Smart Folder Sync', () => {
+  test('smart folder created on iOS syncs to desktop', async ({ launchInstance, storageDir }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-sf-test' },
+    });
 
-test.beforeEach(async () => {
-  const testId = Date.now().toString();
+    await waitForEditorReady(window);
 
-  sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-sf-${testId}-`));
-  userDataDir = await mkdtemp(join(tmpdir(), `notecove-e2e-sf-user-${testId}-`));
-
-  console.log(`[Test Setup] SD path: ${sdPath}`);
-
-  const mainPath = join(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  app = await electron.launch({
-    args: [mainPath, `--user-data-dir=${userDataDir}`],
-    env: {
-      ...process.env,
-      TEST_STORAGE_DIR: sdPath,
-      INSTANCE_ID: 'desktop-sf-test',
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  window = await getFirstWindow(app);
-  window.on('console', (msg) => {
-    console.log('[Renderer]:', msg.text());
-  });
-
-  await waitForEditorReady(window);
-
-  console.log('[Test Setup] App ready');
-});
-
-test.afterEach(async () => {
-  if (app) {
-    await app.close().catch(() => {});
-  }
-  if (sdPath) {
-    await rm(sdPath, { recursive: true, force: true }).catch(() => {});
-  }
-  if (userDataDir) {
-    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
-  }
-});
-
-test.describe('iOS → Desktop Smart Folder Sync', () => {
-  test('smart folder created on iOS syncs to desktop', async () => {
     const sdId = await getFirstSdId(window);
     const sfId = 'ios-sf-' + Date.now().toString(36);
 
-    await simulateIOSCreateSmartFolder(sdPath, sdId, {
+    await simulateIOSCreateSmartFolder(storageDir, sdId, {
       id: sfId,
       name: 'iOS Smart Folder',
       icon: 'star',
@@ -105,11 +58,18 @@ test.describe('iOS → Desktop Smart Folder Sync', () => {
     console.log('[Test] iOS smart folder synced to desktop');
   });
 
-  test('smart folder renamed on iOS syncs to desktop', async () => {
+  test('smart folder renamed on iOS syncs to desktop', async ({ launchInstance, storageDir }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-sf-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const sfId = 'ios-sf-rename-' + Date.now().toString(36);
 
-    const doc = await simulateIOSCreateSmartFolder(sdPath, sdId, {
+    const doc = await simulateIOSCreateSmartFolder(storageDir, sdId, {
       id: sfId,
       name: 'Old SF Name',
       icon: 'star',
@@ -123,7 +83,7 @@ test.describe('iOS → Desktop Smart Folder Sync', () => {
     }).toPass({ timeout: 30000 });
 
     // Rename on iOS
-    await simulateIOSUpdateSmartFolder(sdPath, doc, sfId, { name: 'New SF Name' }, 2);
+    await simulateIOSUpdateSmartFolder(storageDir, doc, sfId, { name: 'New SF Name' }, 2);
 
     await expect(async () => {
       const list = await listSmartFolders(window, sdId);
@@ -135,11 +95,21 @@ test.describe('iOS → Desktop Smart Folder Sync', () => {
     console.log('[Test] iOS smart folder rename synced to desktop');
   });
 
-  test('smart folder filter updated on iOS syncs to desktop', async () => {
+  test('smart folder filter updated on iOS syncs to desktop', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-sf-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const sfId = 'ios-sf-filter-' + Date.now().toString(36);
 
-    const doc = await simulateIOSCreateSmartFolder(sdPath, sdId, {
+    const doc = await simulateIOSCreateSmartFolder(storageDir, sdId, {
       id: sfId,
       name: 'Filter SF',
       icon: 'star',
@@ -153,7 +123,7 @@ test.describe('iOS → Desktop Smart Folder Sync', () => {
     }).toPass({ timeout: 30000 });
 
     // Update filter on iOS
-    await simulateIOSUpdateSmartFolder(sdPath, doc, sfId, { filter: { tags: ['new'] } }, 2);
+    await simulateIOSUpdateSmartFolder(storageDir, doc, sfId, { filter: { tags: ['new'] } }, 2);
 
     await expect(async () => {
       const item = await window.evaluate(async (id) => {
@@ -169,11 +139,18 @@ test.describe('iOS → Desktop Smart Folder Sync', () => {
     console.log('[Test] iOS smart folder filter update synced to desktop');
   });
 
-  test('smart folder deleted on iOS syncs to desktop', async () => {
+  test('smart folder deleted on iOS syncs to desktop', async ({ launchInstance, storageDir }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-sf-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
     const sfId = 'ios-sf-delete-' + Date.now().toString(36);
 
-    const doc = await simulateIOSCreateSmartFolder(sdPath, sdId, {
+    const doc = await simulateIOSCreateSmartFolder(storageDir, sdId, {
       id: sfId,
       name: 'Delete SF',
       icon: 'star',
@@ -187,7 +164,7 @@ test.describe('iOS → Desktop Smart Folder Sync', () => {
     }).toPass({ timeout: 30000 });
 
     // Delete on iOS
-    await simulateIOSDeleteSmartFolder(sdPath, doc, sfId, 2);
+    await simulateIOSDeleteSmartFolder(storageDir, doc, sfId, 2);
 
     await expect(async () => {
       const list = await listSmartFolders(window, sdId);
@@ -199,8 +176,18 @@ test.describe('iOS → Desktop Smart Folder Sync', () => {
   });
 });
 
-test.describe('Desktop → iOS Smart Folder Sync - CRDT Inspection', () => {
-  test('desktop creates smart folder → CRDT files at virtual-folders/logs/', async () => {
+test.describe('Desktop -> iOS Smart Folder Sync - CRDT Inspection', () => {
+  test('desktop creates smart folder -> CRDT files at virtual-folders/logs/', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-sf-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
 
     const sf = await createSmartFolder(
@@ -214,21 +201,31 @@ test.describe('Desktop → iOS Smart Folder Sync - CRDT Inspection', () => {
     console.log(`[Test] Created smart folder: ${sf.id}`);
 
     // Verify CRDT log files exist
-    const logsDir = getSmartFolderLogsPath(sdPath);
+    const logsDir = getSmartFolderLogsPath(storageDir);
 
     await expect(async () => {
       expect(existsSync(logsDir)).toBe(true);
     }).toPass({ timeout: 10000 });
 
     // Verify iOS can read the smart folder from CRDT logs
-    const doc = await loadExistingSmartFolderDoc(sdPath);
+    const doc = await loadExistingSmartFolderDoc(storageDir);
     const sfMap = doc.getMap('smartFolders');
     expect(sfMap.size).toBeGreaterThan(0);
 
     console.log('[Test] Desktop smart folder CRDT files readable by iOS');
   });
 
-  test('desktop updates smart folder → CRDT contains updated fields', async () => {
+  test('desktop updates smart folder -> CRDT contains updated fields', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-sf-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
 
     const sf = await createSmartFolder(
@@ -242,7 +239,7 @@ test.describe('Desktop → iOS Smart Folder Sync - CRDT Inspection', () => {
 
     // Wait for CRDT files
     await expect(async () => {
-      expect(existsSync(getSmartFolderLogsPath(sdPath))).toBe(true);
+      expect(existsSync(getSmartFolderLogsPath(storageDir))).toBe(true);
     }).toPass({ timeout: 10000 });
 
     // Update on desktop
@@ -255,7 +252,7 @@ test.describe('Desktop → iOS Smart Folder Sync - CRDT Inspection', () => {
     await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify CRDT has updated fields
-    const doc = await loadExistingSmartFolderDoc(sdPath);
+    const doc = await loadExistingSmartFolderDoc(storageDir);
     const sfMap = doc.getMap('smartFolders');
     const folder = sfMap.get(sf.id) as Map<string, unknown>;
     expect(folder).toBeTruthy();
@@ -267,7 +264,17 @@ test.describe('Desktop → iOS Smart Folder Sync - CRDT Inspection', () => {
     console.log('[Test] Desktop smart folder update readable by iOS via CRDT');
   });
 
-  test('desktop deletes smart folder → CRDT contains deleted=true', async () => {
+  test('desktop deletes smart folder -> CRDT contains deleted=true', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-sf-test' },
+    });
+
+    await waitForEditorReady(window);
+
     const sdId = await getFirstSdId(window);
 
     const sf = await createSmartFolder(
@@ -281,7 +288,7 @@ test.describe('Desktop → iOS Smart Folder Sync - CRDT Inspection', () => {
 
     // Wait for CRDT files
     await expect(async () => {
-      expect(existsSync(getSmartFolderLogsPath(sdPath))).toBe(true);
+      expect(existsSync(getSmartFolderLogsPath(storageDir))).toBe(true);
     }).toPass({ timeout: 10000 });
 
     // Delete on desktop
@@ -290,7 +297,7 @@ test.describe('Desktop → iOS Smart Folder Sync - CRDT Inspection', () => {
     await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify CRDT shows deleted=true
-    const doc = await loadExistingSmartFolderDoc(sdPath);
+    const doc = await loadExistingSmartFolderDoc(storageDir);
     const sfMap = doc.getMap('smartFolders');
     const folder = sfMap.get(sf.id) as Map<string, unknown>;
     expect(folder).toBeTruthy();

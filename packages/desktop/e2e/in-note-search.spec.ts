@@ -6,60 +6,17 @@
  * because Playwright keyboard simulation doesn't work reliably in Electron.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { test, expect } from './fixtures';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-in-note-search-'));
-  console.log('[E2E In-Note Search] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Capture renderer console logs
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 10000 });
   await waitForEditorReady(page);
-}, 60000);
-
-test.afterEach(async () => {
-  await electronApp.close();
-
-  // Clean up the temporary user data directory
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E In-Note Search] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('[E2E In-Note Search] Failed to clean up test userData directory:', err);
-  }
 });
 
 test.describe('In-Note Search Panel - Basic Functionality', () => {
-  test('should open search panel and not crash', async () => {
+  test('should open search panel and not crash', async ({ page }) => {
     // Create a note first
     const createButton = page.getByTitle('Create note');
     await createButton.click();
@@ -84,7 +41,7 @@ test.describe('In-Note Search Panel - Basic Functionality', () => {
     await expect(editor).toBeVisible();
   });
 
-  test('should allow typing in search box without crashing', async () => {
+  test('should allow typing in search box without crashing', async ({ page }) => {
     // Create a note with content
     const createButton = page.getByTitle('Create note');
     await createButton.click();
@@ -111,7 +68,7 @@ test.describe('In-Note Search Panel - Basic Functionality', () => {
     await expect(searchInput).toHaveValue('test');
   });
 
-  test('should close search panel with Escape key', async () => {
+  test('should close search panel with Escape key', async ({ page }) => {
     const createButton = page.getByTitle('Create note');
     await createButton.click();
     await waitForEditorReady(page);
@@ -133,7 +90,7 @@ test.describe('In-Note Search Panel - Basic Functionality', () => {
     await expect(searchInput).not.toBeVisible();
   });
 
-  test('should display case-sensitive checkbox', async () => {
+  test('should display case-sensitive checkbox', async ({ page }) => {
     const createButton = page.getByTitle('Create note');
     await createButton.click();
     await waitForEditorReady(page);
@@ -153,7 +110,7 @@ test.describe('In-Note Search Panel - Basic Functionality', () => {
 });
 
 test.describe('In-Note Search - Search Results', () => {
-  test('should show match counter when searching', async () => {
+  test('should show match counter when searching', async ({ page }) => {
     // Create a note with searchable content
     const createButton = page.getByTitle('Create note');
     await createButton.click();
@@ -179,7 +136,7 @@ test.describe('In-Note Search - Search Results', () => {
     await expect(matchCounter).toBeVisible({ timeout: 5000 });
   });
 
-  test('should show "No matches" when search term not found', async () => {
+  test('should show "No matches" when search term not found', async ({ page }) => {
     const createButton = page.getByTitle('Create note');
     await createButton.click();
     await waitForEditorReady(page);
@@ -201,7 +158,7 @@ test.describe('In-Note Search - Search Results', () => {
     await expect(page.locator('text=/no matches/i')).toBeVisible({ timeout: 5000 });
   });
 
-  test('should navigate to next match with Enter key', async () => {
+  test('should navigate to next match with Enter key', async ({ page }) => {
     const createButton = page.getByTitle('Create note');
     await createButton.click();
     await waitForEditorReady(page);
@@ -231,7 +188,7 @@ test.describe('In-Note Search - Search Results', () => {
     await expect(page.locator('text=2/3')).toBeVisible({ timeout: 5000 });
   });
 
-  test('should navigate to previous match with Shift+Enter', async () => {
+  test('should navigate to previous match with Shift+Enter', async ({ page }) => {
     const createButton = page.getByTitle('Create note');
     await createButton.click();
     await waitForEditorReady(page);
@@ -269,7 +226,7 @@ test.describe('In-Note Search - Search Results', () => {
 });
 
 test.describe('In-Note Search - Cleanup on Close', () => {
-  test('should clear search highlights when panel is closed with Escape', async () => {
+  test('should clear search highlights when panel is closed with Escape', async ({ page }) => {
     const createButton = page.getByTitle('Create note');
     await createButton.click();
     await waitForEditorReady(page);
@@ -306,7 +263,9 @@ test.describe('In-Note Search - Cleanup on Close', () => {
     await expect(highlightsAfterClose).toHaveCount(0, { timeout: 5000 });
   });
 
-  test('should clear search highlights when panel is closed with close button', async () => {
+  test('should clear search highlights when panel is closed with close button', async ({
+    page,
+  }) => {
     const createButton = page.getByTitle('Create note');
     await createButton.click();
     await waitForEditorReady(page);
@@ -338,7 +297,7 @@ test.describe('In-Note Search - Cleanup on Close', () => {
     await expect(highlightsAfterClose).toHaveCount(0, { timeout: 5000 });
   });
 
-  test('should close search panel when switching notes', async () => {
+  test('should close search panel when switching notes', async ({ page }) => {
     // Create first note
     const createButton = page.getByTitle('Create note');
     await createButton.click();
@@ -365,7 +324,7 @@ test.describe('In-Note Search - Cleanup on Close', () => {
     await expect(searchInput).not.toBeVisible({ timeout: 5000 });
   });
 
-  test('should retain search term when reopening panel on same note', async () => {
+  test('should retain search term when reopening panel on same note', async ({ page }) => {
     const createButton = page.getByTitle('Create note');
     await createButton.click();
     await waitForEditorReady(page);
@@ -399,7 +358,7 @@ test.describe('In-Note Search - Cleanup on Close', () => {
 });
 
 test.describe('In-Note Search - Case Sensitivity', () => {
-  test('should respect case-sensitive option', async () => {
+  test('should respect case-sensitive option', async ({ page }) => {
     const createButton = page.getByTitle('Create note');
     await createButton.click();
     await waitForEditorReady(page);

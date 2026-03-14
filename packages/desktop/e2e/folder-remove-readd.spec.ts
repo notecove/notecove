@@ -11,9 +11,8 @@
  * sd-init-handler re-initialization paths.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { join } from 'path';
 import { mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
@@ -109,249 +108,201 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
   test.setTimeout(300000); // 5 minutes
 
   let sharedStorageDir: string;
-  let userDataDir: string;
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
   test.beforeEach(async () => {
     const testId = Date.now().toString();
     sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-remove-readd-${testId}-`));
-    userDataDir = await mkdtemp(join(tmpdir(), `notecove-remove-readd-u-${testId}-`));
 
     console.log('[Remove/Re-add] Shared SD:', sharedStorageDir);
-    console.log('[Remove/Re-add] User data:', userDataDir);
   });
 
   test.afterEach(async () => {
     await rm(sharedStorageDir, { recursive: true, force: true }).catch(() => {});
-    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
   });
 
-  test('folders survive SD remove and re-add in same instance', async () => {
-    let app: ElectronApplication | undefined;
+  test('folders survive SD remove and re-add in same instance', async ({ launchInstance }) => {
     // Use a proper UUID as SD ID so migrateAndGetSdId preserves it on re-add.
     // This matches production behavior where SD_ID contains a valid UUID.
     const stableSdId = randomUUID();
 
-    try {
-      app = await electron.launch({
-        args: [mainPath, `--user-data-dir=${userDataDir}`],
-        env: {
-          ...process.env,
-          NODE_ENV: 'test',
-          TEST_STORAGE_DIR: sharedStorageDir,
-          TEST_SD_ID: stableSdId,
-          INSTANCE_ID: 'remove-readd-instance-01',
-        },
-        timeout: 120000,
-      });
+    const { app, window } = await launchInstance({
+      name: 'remove-readd-instance-01',
+      storageDir: sharedStorageDir,
+      env: { TEST_SD_ID: stableSdId },
+    });
 
-      app.on('console', (msg) => {
-        console.log('[App]:', msg.text());
-      });
+    app.on('console', (msg) => {
+      console.log('[App]:', msg.text());
+    });
 
-      const window = await app.firstWindow({ timeout: 120000 });
-      window.on('console', (msg) => {
-        console.log('[R]:', msg.text());
-      });
+    window.on('console', (msg) => {
+      console.log('[R]:', msg.text());
+    });
 
-      await waitForEditorReady(window, { timeout: 30000 });
+    await waitForEditorReady(window, { timeout: 30000 });
 
-      // ===== Phase 1: Create folders =====
-      console.log('[Remove/Re-add] Phase 1: Creating folders...');
+    // ===== Phase 1: Create folders =====
+    console.log('[Remove/Re-add] Phase 1: Creating folders...');
 
-      const sdId = await getFirstSdId(window);
-      console.log('[Remove/Re-add] SD ID:', sdId);
+    const sdId = await getFirstSdId(window);
+    console.log('[Remove/Re-add] SD ID:', sdId);
 
-      const root1 = await createFolder(window, sdId, 'Engineering');
-      const root2 = await createFolder(window, sdId, 'Marketing');
-      const child1 = await createFolder(window, sdId, 'Backend', root1.id);
-      const child2 = await createFolder(window, sdId, 'Frontend', root1.id);
+    const root1 = await createFolder(window, sdId, 'Engineering');
+    const root2 = await createFolder(window, sdId, 'Marketing');
+    const child1 = await createFolder(window, sdId, 'Backend', root1.id);
+    const child2 = await createFolder(window, sdId, 'Frontend', root1.id);
 
-      // Verify folders exist
-      const foldersBeforeRemove = await listFolders(window, sdId);
-      console.log(
-        '[Remove/Re-add] Folders before remove:',
-        foldersBeforeRemove.map((f) => f.name)
-      );
-      expect(foldersBeforeRemove.length).toBe(4);
+    // Verify folders exist
+    const foldersBeforeRemove = await listFolders(window, sdId);
+    console.log(
+      '[Remove/Re-add] Folders before remove:',
+      foldersBeforeRemove.map((f) => f.name)
+    );
+    expect(foldersBeforeRemove.length).toBe(4);
 
-      await waitForFolderInSidebar(window, 'Engineering');
-      await waitForFolderInSidebar(window, 'Marketing');
+    await waitForFolderInSidebar(window, 'Engineering');
+    await waitForFolderInSidebar(window, 'Marketing');
 
-      // ===== Phase 2: Remove the SD =====
-      console.log('[Remove/Re-add] Phase 2: Removing SD...');
+    // ===== Phase 2: Remove the SD =====
+    console.log('[Remove/Re-add] Phase 2: Removing SD...');
 
-      // Get the SD path before deletion (we'll need it for re-add)
-      const sdsBeforeDelete = await listSDs(window);
-      const sdInfo = sdsBeforeDelete.find((s) => s.id === sdId);
-      expect(sdInfo).toBeTruthy();
-      const sdPath = sdInfo!.path;
-      console.log('[Remove/Re-add] SD path:', sdPath);
+    // Get the SD path before deletion (we'll need it for re-add)
+    const sdsBeforeDelete = await listSDs(window);
+    const sdInfo = sdsBeforeDelete.find((s) => s.id === sdId);
+    expect(sdInfo).toBeTruthy();
+    const sdPath = sdInfo!.path;
+    console.log('[Remove/Re-add] SD path:', sdPath);
 
-      // Write SD_ID file so migrateAndGetSdId will return the same ID on re-add
-      // (In test mode, the SD is created directly in DB without an SD_ID file)
-      await writeFile(join(sdPath, 'SD_ID'), sdId);
+    // Write SD_ID file so migrateAndGetSdId will return the same ID on re-add
+    // (In test mode, the SD is created directly in DB without an SD_ID file)
+    await writeFile(join(sdPath, 'SD_ID'), sdId);
 
-      await deleteSD(window, sdId);
+    await deleteSD(window, sdId);
 
-      // Verify SD is gone from list
-      await expect(async () => {
-        const sds = await listSDs(window);
-        expect(sds.find((s) => s.id === sdId)).toBeUndefined();
-      }).toPass({ timeout: 10000 });
-      const sdsAfterDelete = await listSDs(window);
-      console.log(
-        '[Remove/Re-add] SDs after delete:',
-        sdsAfterDelete.map((s) => s.id)
-      );
-      expect(sdsAfterDelete.find((s) => s.id === sdId)).toBeUndefined();
+    // Verify SD is gone from list
+    await expect(async () => {
+      const sds = await listSDs(window);
+      expect(sds.find((s) => s.id === sdId)).toBeUndefined();
+    }).toPass({ timeout: 10000 });
+    const sdsAfterDelete = await listSDs(window);
+    console.log(
+      '[Remove/Re-add] SDs after delete:',
+      sdsAfterDelete.map((s) => s.id)
+    );
+    expect(sdsAfterDelete.find((s) => s.id === sdId)).toBeUndefined();
 
-      // ===== Phase 3: Re-add the same SD =====
-      console.log('[Remove/Re-add] Phase 3: Re-adding SD...');
+    // ===== Phase 3: Re-add the same SD =====
+    console.log('[Remove/Re-add] Phase 3: Re-adding SD...');
 
-      // Re-add using sd:create (the "add existing SD by path" handler)
-      // This mirrors what happens when user selects an existing SD folder
-      const readdedSdId = await addExistingSD(window, 'Re-added Space', sdPath);
-      console.log('[Remove/Re-add] Re-added SD ID:', readdedSdId);
-      console.log('[Remove/Re-add] Original SD ID:', sdId);
+    // Re-add using sd:create (the "add existing SD by path" handler)
+    // This mirrors what happens when user selects an existing SD folder
+    const readdedSdId = await addExistingSD(window, 'Re-added Space', sdPath);
+    console.log('[Remove/Re-add] Re-added SD ID:', readdedSdId);
+    console.log('[Remove/Re-add] Original SD ID:', sdId);
 
-      // Note: SD ID may differ in test mode (test-sd-xxx is not a valid UUID,
-      // so migrateAndGetSdId generates a new one). In production, the SD_ID file
-      // contains a valid UUID that's preserved across remove/re-add.
+    // Note: SD ID may differ in test mode (test-sd-xxx is not a valid UUID,
+    // so migrateAndGetSdId generates a new one). In production, the SD_ID file
+    // contains a valid UUID that's preserved across remove/re-add.
 
-      // ===== Phase 4: Verify folders survived =====
-      console.log('[Remove/Re-add] Phase 4: Verifying folders...');
+    // ===== Phase 4: Verify folders survived =====
+    console.log('[Remove/Re-add] Phase 4: Verifying folders...');
 
-      // Use the re-added SD ID for queries
-      const queryId = readdedSdId;
+    // Use the re-added SD ID for queries
+    const queryId = readdedSdId;
 
-      // Check via IPC (folder:list for specific SD) - retry until initialization completes
-      let foldersAfterReadd: Awaited<ReturnType<typeof listFolders>> = [];
-      await expect(async () => {
-        foldersAfterReadd = await listFolders(window, queryId);
-        expect(foldersAfterReadd.length).toBe(4);
-      }).toPass({ timeout: 30000 });
-      console.log(
-        '[Remove/Re-add] Folders after re-add:',
-        foldersAfterReadd.map((f) => `${f.name} (parent: ${f.parentId ?? 'root'})`)
-      );
+    // Check via IPC (folder:list for specific SD) - retry until initialization completes
+    let foldersAfterReadd: Awaited<ReturnType<typeof listFolders>> = [];
+    await expect(async () => {
+      foldersAfterReadd = await listFolders(window, queryId);
+      expect(foldersAfterReadd.length).toBe(4);
+    }).toPass({ timeout: 30000 });
+    console.log(
+      '[Remove/Re-add] Folders after re-add:',
+      foldersAfterReadd.map((f) => `${f.name} (parent: ${f.parentId ?? 'root'})`)
+    );
 
-      // Verify specific folders
-      const eng = foldersAfterReadd.find((f) => f.name === 'Engineering');
-      const mkt = foldersAfterReadd.find((f) => f.name === 'Marketing');
-      const be = foldersAfterReadd.find((f) => f.name === 'Backend');
-      const fe = foldersAfterReadd.find((f) => f.name === 'Frontend');
+    // Verify specific folders
+    const eng = foldersAfterReadd.find((f) => f.name === 'Engineering');
+    const mkt = foldersAfterReadd.find((f) => f.name === 'Marketing');
+    const be = foldersAfterReadd.find((f) => f.name === 'Backend');
+    const fe = foldersAfterReadd.find((f) => f.name === 'Frontend');
 
-      expect(eng).toBeTruthy();
-      expect(mkt).toBeTruthy();
-      expect(be).toBeTruthy();
-      expect(fe).toBeTruthy();
+    expect(eng).toBeTruthy();
+    expect(mkt).toBeTruthy();
+    expect(be).toBeTruthy();
+    expect(fe).toBeTruthy();
 
-      // Verify hierarchy
-      expect(eng!.parentId).toBeNull();
-      expect(mkt!.parentId).toBeNull();
-      expect(be!.parentId).toBe(root1.id);
-      expect(fe!.parentId).toBe(root1.id);
+    // Verify hierarchy
+    expect(eng!.parentId).toBeNull();
+    expect(mkt!.parentId).toBeNull();
+    expect(be!.parentId).toBe(root1.id);
+    expect(fe!.parentId).toBe(root1.id);
 
-      // Also check via folder:listAll (the frontend's actual query path)
-      const allFolders = await listAllFolders(window);
-      const sdFolders = allFolders.find((sf) => sf.sdId === queryId);
-      console.log(
-        '[Remove/Re-add] folder:listAll folders:',
-        sdFolders?.folders.map((f) => f.name) ?? 'SD NOT FOUND'
-      );
-      expect(sdFolders).toBeTruthy();
-      expect(sdFolders!.folders.length).toBe(4);
+    // Also check via folder:listAll (the frontend's actual query path)
+    const allFolders = await listAllFolders(window);
+    const sdFolders = allFolders.find((sf) => sf.sdId === queryId);
+    console.log(
+      '[Remove/Re-add] folder:listAll folders:',
+      sdFolders?.folders.map((f) => f.name) ?? 'SD NOT FOUND'
+    );
+    expect(sdFolders).toBeTruthy();
+    expect(sdFolders!.folders.length).toBe(4);
 
-      // Note: sidebar UI verification skipped — after SD remove/re-add with a
-      // potentially new SD ID, the sidebar may need explicit activation and refresh.
-      // The IPC-level assertions above verify the critical data integrity.
+    // Note: sidebar UI verification skipped — after SD remove/re-add with a
+    // potentially new SD ID, the sidebar may need explicit activation and refresh.
+    // The IPC-level assertions above verify the critical data integrity.
 
-      console.log('[Remove/Re-add] All folders survived remove/re-add!');
-    } finally {
-      if (app) {
-        try {
-          await Promise.race([
-            app.close(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000)),
-          ]);
-        } catch {
-          /* ignore close errors */
-        }
-      }
-    }
+    console.log('[Remove/Re-add] All folders survived remove/re-add!');
   });
 
-  test('notes survive SD remove and re-add in same instance', async () => {
-    let app: ElectronApplication | undefined;
+  test('notes survive SD remove and re-add in same instance', async ({ launchInstance }) => {
+    const { app, window } = await launchInstance({
+      name: 'remove-readd-notes-01',
+      storageDir: sharedStorageDir,
+    });
 
-    try {
-      app = await electron.launch({
-        args: [mainPath, `--user-data-dir=${userDataDir}`],
-        env: {
-          ...process.env,
-          NODE_ENV: 'test',
-          TEST_STORAGE_DIR: sharedStorageDir,
-          INSTANCE_ID: 'remove-readd-notes-01',
-        },
-        timeout: 120000,
-      });
+    await waitForEditorReady(window, { timeout: 30000 });
 
-      const window = await app.firstWindow({ timeout: 120000 });
-      await waitForEditorReady(window, { timeout: 30000 });
+    // ===== Phase 1: Create folder + notes =====
+    const sdId = await getFirstSdId(window);
+    const folder = await createFolder(window, sdId, 'Test Folder');
+    const note1 = await createNote(window, sdId, folder.id, 'Note in folder');
+    const note2 = await createNote(window, sdId, null, 'Note at root');
+    await waitForFolderInSidebar(window, 'Test Folder');
 
-      // ===== Phase 1: Create folder + notes =====
-      const sdId = await getFirstSdId(window);
-      const folder = await createFolder(window, sdId, 'Test Folder');
-      const note1 = await createNote(window, sdId, folder.id, 'Note in folder');
-      const note2 = await createNote(window, sdId, null, 'Note at root');
-      await waitForFolderInSidebar(window, 'Test Folder');
+    const notesBeforeRemove = await listNotes(window, sdId);
+    console.log('[Remove/Re-add Notes] Notes before remove:', notesBeforeRemove.length);
 
-      const notesBeforeRemove = await listNotes(window, sdId);
-      console.log('[Remove/Re-add Notes] Notes before remove:', notesBeforeRemove.length);
+    // Get SD info for re-add
+    const sds = await listSDs(window);
+    const sdPath = sds.find((s) => s.id === sdId)!.path;
 
-      // Get SD info for re-add
-      const sds = await listSDs(window);
-      const sdPath = sds.find((s) => s.id === sdId)!.path;
+    // Write SD_ID file for re-add
+    await writeFile(join(sdPath, 'SD_ID'), sdId);
 
-      // Write SD_ID file for re-add
-      await writeFile(join(sdPath, 'SD_ID'), sdId);
+    // ===== Phase 2: Remove and re-add =====
+    await deleteSD(window, sdId);
 
-      // ===== Phase 2: Remove and re-add =====
-      await deleteSD(window, sdId);
+    const readdedId = await addExistingSD(window, 'Re-added', sdPath);
+    console.log('[Remove/Re-add Notes] Re-added SD ID:', readdedId, '(was:', sdId, ')');
 
-      const readdedId = await addExistingSD(window, 'Re-added', sdPath);
-      console.log('[Remove/Re-add Notes] Re-added SD ID:', readdedId, '(was:', sdId, ')');
+    // ===== Phase 3: Verify (retry until re-initialization completes) =====
+    let foldersAfter: Awaited<ReturnType<typeof listFolders>> = [];
+    await expect(async () => {
+      foldersAfter = await listFolders(window, readdedId);
+      expect(foldersAfter.length).toBeGreaterThanOrEqual(1);
+    }).toPass({ timeout: 30000 });
+    console.log(
+      '[Remove/Re-add Notes] Folders after re-add:',
+      foldersAfter.map((f) => f.name)
+    );
 
-      // ===== Phase 3: Verify (retry until re-initialization completes) =====
-      let foldersAfter: Awaited<ReturnType<typeof listFolders>> = [];
-      await expect(async () => {
-        foldersAfter = await listFolders(window, readdedId);
-        expect(foldersAfter.length).toBeGreaterThanOrEqual(1);
-      }).toPass({ timeout: 30000 });
-      console.log(
-        '[Remove/Re-add Notes] Folders after re-add:',
-        foldersAfter.map((f) => f.name)
-      );
+    // Notes should be re-discovered (at least 2)
+    await expect(async () => {
+      const notesAfter = await listNotes(window, readdedId);
+      expect(notesAfter.length).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 30000 });
 
-      // Notes should be re-discovered (at least 2)
-      await expect(async () => {
-        const notesAfter = await listNotes(window, readdedId);
-        expect(notesAfter.length).toBeGreaterThanOrEqual(2);
-      }).toPass({ timeout: 30000 });
-
-      console.log('[Remove/Re-add Notes] Folder and notes survived!');
-    } finally {
-      if (app) {
-        try {
-          await Promise.race([
-            app.close(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000)),
-          ]);
-        } catch {
-          /* ignore */
-        }
-      }
-    }
+    console.log('[Remove/Re-add Notes] Folder and notes survived!');
   });
 });

@@ -8,9 +8,9 @@
  * @see plans/scroll-position-recall/PLAN.md
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve, join } from 'path';
+import { test, expect, electron, type ElectronApplication, type Page } from './fixtures';
+import { MAIN_PATH } from './fixtures';
+import { join } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import {
@@ -23,17 +23,16 @@ import {
 let electronApp: ElectronApplication;
 let page: Page;
 let testUserDataDir: string;
-const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
 /**
  * Launch the app and wait for it to be ready
  */
 async function launchApp(): Promise<void> {
-  console.log('[E2E] Launching Electron with main process at:', mainPath);
+  console.log('[E2E] Launching Electron with main process at:', MAIN_PATH);
   console.log('[E2E] Using userData directory:', testUserDataDir);
 
   electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
+    args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
     env: {
       ...process.env,
       NODE_ENV: 'test',

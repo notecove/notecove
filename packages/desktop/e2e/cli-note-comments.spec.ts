@@ -5,53 +5,26 @@
  * exercising the full stack: CLI → HTTP → CLI Server → CRDT → Database.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
+import { test, expect, type ElectronApplication } from './fixtures';
 import { join, resolve } from 'path';
-import { mkdtempSync, rmSync, writeFileSync, readdirSync, readFileSync } from 'fs';
+import { writeFileSync, readdirSync, readFileSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir, homedir } from 'os';
 import { execSync } from 'child_process';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
+const cliPath = resolve(__dirname, '..', '..', 'cli', 'dist', 'index.js');
+
 let testCwd: string;
-let cliPath: string;
 
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  cliPath = resolve(__dirname, '..', '..', 'cli', 'dist', 'index.js');
-
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-cli-comments-e2e-'));
+test.beforeEach(async ({ page }) => {
   testCwd = mkdtempSync(join(tmpdir(), 'notecove-cli-comments-cwd-'));
 
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
   await page.waitForSelector('body', { timeout: 10000 });
   await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
   await page.waitForTimeout(3000);
-}, 60000);
+});
 
 test.afterEach(async () => {
   try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
     rmSync(testCwd, { recursive: true, force: true });
   } catch (err) {
     console.error('[E2E] Failed to clean up test directories:', err);
@@ -100,7 +73,7 @@ function findInstanceByPid(pid: number): { profileId: string; instanceId: string
   return null;
 }
 
-async function initCLI() {
+async function initCLI(electronApp: ElectronApplication) {
   const electronPid = electronApp.process().pid;
 
   let profileId: string | undefined;
@@ -149,8 +122,8 @@ async function initCLI() {
 }
 
 test.describe('CLI Note Comments', () => {
-  test('should add a comment to a note and list it', async () => {
-    await initCLI();
+  test('should add a comment to a note and list it', async ({ electronApp }) => {
+    await initCLI(electronApp);
 
     // Create a note
     const noteResult = runCLIJSON('note create --content "# Test Note\\n\\nSome content"');
@@ -171,8 +144,8 @@ test.describe('CLI Note Comments', () => {
     expect(comments[0].replies).toHaveLength(0);
   });
 
-  test('should reply to a note comment', async () => {
-    await initCLI();
+  test('should reply to a note comment', async ({ electronApp }) => {
+    await initCLI(electronApp);
 
     // Create a note
     const noteResult = runCLIJSON('note create --content "# Reply Test\\n\\nContent"');
@@ -194,8 +167,8 @@ test.describe('CLI Note Comments', () => {
     expect(comments[0].replies[0].content).toBe('This is a reply');
   });
 
-  test('should handle multiple comments on same note', async () => {
-    await initCLI();
+  test('should handle multiple comments on same note', async ({ electronApp }) => {
+    await initCLI(electronApp);
 
     // Create a note
     const noteResult = runCLIJSON('note create --content "# Multi-Comment Test"');
@@ -216,8 +189,8 @@ test.describe('CLI Note Comments', () => {
     expect(contents).toContain('Third comment');
   });
 
-  test('should show comments in note show --json output', async () => {
-    await initCLI();
+  test('should show comments in note show --json output', async ({ electronApp }) => {
+    await initCLI(electronApp);
 
     // Create a note
     const noteResult = runCLIJSON('note create --content "# Comments in Show"');

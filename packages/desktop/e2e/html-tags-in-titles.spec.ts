@@ -8,24 +8,16 @@
  * appear with HTML/XML markup instead of clean text.
  */
 
-import {
-  test,
-  expect,
-  _electron as electron,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
-import path from 'path';
+import { test, expect } from './fixtures';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
-import { mkdir } from 'fs/promises';
+import path from 'path';
 import { waitForAppReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 const E2E_LOG_PREFIX = '[E2E HTML Tags]';
 
 test.describe('HTML Tags in Titles When Loading Existing SD', () => {
   let testSdPath: string;
-  let testUserDataDir: string;
 
   test.beforeEach(async () => {
     // Create temp SD directory that will contain notes with rich text
@@ -34,7 +26,6 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
   });
 
   test.afterEach(async () => {
-    // Clean up - note: testUserDataDir cleanup happens in the test itself
     if (testSdPath) {
       try {
         rmSync(testSdPath, { recursive: true, force: true });
@@ -45,38 +36,31 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     }
   });
 
-  test('should show clean titles without HTML tags when loading existing SD', async () => {
+  test('should show clean titles without HTML tags when loading existing SD', async ({
+    launchInstance,
+  }) => {
     console.log(`${E2E_LOG_PREFIX} Step 1: Create first app instance with notes`);
 
     // Launch first instance to create notes with rich text
-    testUserDataDir = mkdtempSync(path.join(tmpdir(), 'notecove-e2e-html-'));
-    let electronApp = await electron.launch({
-      args: [
-        path.join(__dirname, '../dist-electron/main/index.js'),
-        `--user-data-dir=${testUserDataDir}`,
-      ],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: testSdPath,
-      },
+    const inst1 = await launchInstance({
+      name: 'html-tags-inst1',
+      storageDir: testSdPath,
     });
 
-    let page = await electronApp.firstWindow();
-    await waitForAppReady(page);
-    await page.waitForSelector('[data-testid="app-root"]', { timeout: 10000 });
+    await waitForAppReady(inst1.window);
+    await inst1.window.waitForSelector('[data-testid="app-root"]', { timeout: 10000 });
 
     console.log(`${E2E_LOG_PREFIX} Step 2: Create notes with rich text content`);
 
     // Get the SD ID from the first SD
-    const sdId = await page.evaluate(async () => {
+    const sdId = await inst1.window.evaluate(async () => {
       const sds = await window.electronAPI.sd.list();
       return sds[0].id;
     });
     console.log(`${E2E_LOG_PREFIX} Using SD ID: ${sdId}`);
 
     // Create first note with bold text
-    await page.evaluate(async (id) => {
+    await inst1.window.evaluate(async (id) => {
       const noteId = await window.electronAPI.note.create(
         id,
         null,
@@ -86,7 +70,7 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     }, sdId);
 
     // Create second note with italic and link
-    await page.evaluate(async (id) => {
+    await inst1.window.evaluate(async (id) => {
       const noteId = await window.electronAPI.note.create(
         id,
         null,
@@ -96,7 +80,7 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     }, sdId);
 
     // Create third note with heading
-    await page.evaluate(async (id) => {
+    await inst1.window.evaluate(async (id) => {
       const noteId = await window.electronAPI.note.create(
         id,
         null,
@@ -111,16 +95,16 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
 
     // Debounce auto-save: no observable signal for disk sync completion
     console.log(`${E2E_LOG_PREFIX} Waiting for notes to sync to disk...`);
-    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD + 500);
+    await inst1.window.waitForTimeout(DEBOUNCE_SAVE_PERIOD + 500);
 
     console.log(`${E2E_LOG_PREFIX} Step 3: Close first instance`);
-    await electronApp.close();
+    await inst1.app.close();
 
     // Small delay before relaunching
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
     // Debug: List files in test SD
-    const { readdirSync, readFileSync } = await import('fs');
+    const { readdirSync } = await import('fs');
     const files = readdirSync(testSdPath);
     console.log(`${E2E_LOG_PREFIX} Files in test SD:`, files);
     const notesPath = `${testSdPath}/notes`;
@@ -154,33 +138,24 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
 
     console.log(`${E2E_LOG_PREFIX} Step 4: Launch second instance with fresh database`);
 
-    // Create new userData directory for second instance (fresh database)
-    const secondUserDataDir = mkdtempSync(path.join(tmpdir(), 'notecove-e2e-html2-'));
-    electronApp = await electron.launch({
-      args: [
-        path.join(__dirname, '../dist-electron/main/index.js'),
-        `--user-data-dir=${secondUserDataDir}`,
-      ],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-      },
-    });
+    // Create new instance with fresh database (no TEST_STORAGE_DIR — it's a fresh app)
+    const inst2 = await launchInstance({ name: 'html-tags-inst2' });
 
-    page = await electronApp.firstWindow();
-    await waitForAppReady(page);
-    await page.waitForSelector('[data-testid="app-root"]', { timeout: 10000 });
+    await waitForAppReady(inst2.window);
+    await inst2.window.waitForSelector('[data-testid="app-root"]', { timeout: 10000 });
 
     console.log(`${E2E_LOG_PREFIX} Step 5: Add existing SD through settings`);
 
     // Open Settings
-    await page.locator('button[title="Settings"]').click();
+    await inst2.window.locator('button[title="Settings"]').click();
 
     // Click Add Space
-    await page.locator('button:has-text("Add Space")').click();
+    await inst2.window.locator('button:has-text("Add Space")').click();
 
     // Wait for Add SD dialog
-    const addDialog = page.locator('[role="dialog"]').filter({ hasText: 'Add Storage Space' });
+    const addDialog = inst2.window
+      .locator('[role="dialog"]')
+      .filter({ hasText: 'Add Storage Space' });
     await expect(addDialog).toBeVisible();
 
     // Fill in the form with the existing SD path
@@ -191,14 +166,14 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     await addDialog.locator('button:has-text("Add")').click();
 
     // SD initialization + CRDT loading from disk: no observable signal for completion
-    await page.waitForTimeout(5000);
+    await inst2.window.waitForTimeout(5000);
 
     // Close settings
-    await page.keyboard.press('Escape');
+    await inst2.window.keyboard.press('Escape');
 
     // Get the newly added SD ID
     console.log(`${E2E_LOG_PREFIX} Finding the newly added SD`);
-    const newSdId = await page.evaluate(async () => {
+    const newSdId = await inst2.window.evaluate(async () => {
       const sds = await window.electronAPI.sd.list();
       const newSd = sds.find((sd) => sd.name === 'Existing SD');
       return newSd?.id;
@@ -208,10 +183,10 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     console.log(`${E2E_LOG_PREFIX} Step 6: Verify note titles are clean (no HTML/XML tags)`);
 
     // Wait for notes list to populate
-    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 5000 });
+    await inst2.window.waitForSelector('[data-testid="notes-list"]', { timeout: 5000 });
 
     // Debug: Check what notes are in the newly added SD
-    const allNotes = await page.evaluate(async (sdId) => {
+    const allNotes = await inst2.window.evaluate(async (sdId) => {
       return await window.electronAPI.note.list(sdId);
     }, newSdId);
     console.log(`${E2E_LOG_PREFIX} Notes from API for new SD "${newSdId}":`, allNotes.length);
@@ -229,7 +204,7 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
       const hasHtmlInContent = /<[^>]+>/.test(note.contentText || '');
       if (hasHtmlInTitle || hasHtmlInContent) {
         console.log(
-          `${E2E_LOG_PREFIX}   ⚠️  HTML tags found! hasHtmlInTitle:`,
+          `${E2E_LOG_PREFIX}   HTML tags found! hasHtmlInTitle:`,
           hasHtmlInTitle,
           'hasHtmlInContent:',
           hasHtmlInContent
@@ -238,7 +213,7 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     }
 
     // Get all note items
-    const noteItems = page.locator('[data-testid="note-list-item"]');
+    const noteItems = inst2.window.locator('[data-testid="note-list-item"]');
     const count = await noteItems.count();
 
     console.log(`${E2E_LOG_PREFIX} Found ${count} note elements in DOM`);
@@ -277,20 +252,5 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     }
 
     console.log(`${E2E_LOG_PREFIX} Test passed - all titles are clean!`);
-
-    // Cleanup both userData directories
-    await electronApp.close();
-    try {
-      rmSync(testUserDataDir, { recursive: true, force: true });
-      console.log(`${E2E_LOG_PREFIX} Cleaned up first userData directory`);
-    } catch (error) {
-      console.error(`${E2E_LOG_PREFIX} Error cleaning up first userData:`, error);
-    }
-    try {
-      rmSync(secondUserDataDir, { recursive: true, force: true });
-      console.log(`${E2E_LOG_PREFIX} Cleaned up second userData directory`);
-    } catch (error) {
-      console.error(`${E2E_LOG_PREFIX} Error cleaning up second userData:`, error);
-    }
   });
 });

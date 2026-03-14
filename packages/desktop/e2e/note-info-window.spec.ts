@@ -8,27 +8,13 @@
  * These tests open Note Info via the renderer API (window.electronAPI.window.openNoteInfo).
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
 import {
   waitForAppReady,
   waitForNoteCreated,
   waitForEditorReady,
   DEBOUNCE_SAVE_PERIOD,
 } from './utils/e2e-wait-helpers';
-
-/**
- * Get the first window. Uses firstWindow() which handles windows
- * that were created during launch (before this call).
- * waitForEvent('window') would miss already-created windows.
- */
-async function getFirstWindow(app: ElectronApplication): Promise<Page> {
-  return app.firstWindow();
-}
 
 /**
  * Open Note Info window for the currently selected note via the renderer API.
@@ -65,62 +51,13 @@ async function openNoteInfoForSelectedNote(page: Page, app: ElectronApplication)
   return noteId;
 }
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-note-info-'));
-  console.log('[E2E Note Info] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await getFirstWindow(electronApp);
-
-  // Capture renderer console logs
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await waitForAppReady(page);
-}, 60000);
-
-test.afterEach(async () => {
-  // Robust cleanup - handle cases where app may have crashed
-  try {
-    if (electronApp) {
-      await electronApp.close().catch((err) => {
-        console.error('[E2E Note Info] Failed to close Electron app:', err);
-      });
-    }
-  } catch (err) {
-    console.error('[E2E Note Info] Error during app cleanup:', err);
-  }
-
-  // Clean up the temporary user data directory
-  try {
-    if (testUserDataDir) {
-      rmSync(testUserDataDir, { recursive: true, force: true });
-      console.log('[E2E Note Info] Cleaned up test userData directory');
-    }
-  } catch (err) {
-    console.error('[E2E Note Info] Failed to clean up test userData directory:', err);
-  }
 });
 
 test.describe('Note Info Window', () => {
-  test('should open Note Info window via API', async () => {
+  test('should open Note Info window via API', async ({ page, electronApp }) => {
     // Create a note first
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -154,7 +91,10 @@ test.describe('Note Info Window', () => {
   // (like CmdOrCtrl+Shift+I) are handled at the OS level before reaching the renderer,
   // so they can't be triggered via Playwright in headless E2E tests.
   // The keyboard shortcut works correctly in the actual app.
-  test.skip('should open Note Info window from keyboard shortcut', async () => {
+  test.skip('should open Note Info window from keyboard shortcut', async ({
+    page,
+    electronApp,
+  }) => {
     // Create a note and select it
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -182,7 +122,7 @@ test.describe('Note Info Window', () => {
     expect(windows.length).toBe(initialWindowCount + 1);
   });
 
-  test('Note Info window should display basic information', async () => {
+  test('Note Info window should display basic information', async ({ page, electronApp }) => {
     // Create a note with content
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -218,7 +158,7 @@ test.describe('Note Info Window', () => {
     }
   });
 
-  test('Note Info window should not show Pack Count', async () => {
+  test('Note Info window should not show Pack Count', async ({ page, electronApp }) => {
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
@@ -242,7 +182,10 @@ test.describe('Note Info Window', () => {
     }
   });
 
-  test('Note Info window should show full folder path with SD name', async () => {
+  test('Note Info window should show full folder path with SD name', async ({
+    page,
+    electronApp,
+  }) => {
     // Click "All Notes" first to set active SD context (required for folder creation)
     await page.locator('text=All Notes/Tasks').first().click();
 
@@ -293,7 +236,10 @@ test.describe('Note Info Window', () => {
     }
   });
 
-  test('should open multiple Note Info windows for different notes', async () => {
+  test('should open multiple Note Info windows for different notes', async ({
+    page,
+    electronApp,
+  }) => {
     // Create two notes
     const createButton = page.locator('#middle-panel button[title="Create note"]');
 

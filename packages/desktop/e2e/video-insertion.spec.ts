@@ -7,15 +7,9 @@
  * @see plans/task-attachments/PLAN.md Phase 3.6
  */
 
-import { test, expect } from '@playwright/test';
-import {
-  setupTest,
-  createNoteViaAPI,
-  openNoteInEditor,
-  waitForEditorToSettle,
-  type TestContext,
-} from './test-helpers';
-import { writeFileSync, unlinkSync, mkdtempSync } from 'fs';
+import { test, expect } from './fixtures';
+import { createNoteViaAPI, openNoteInEditor, waitForEditorToSettle } from './test-helpers';
+import { writeFileSync, mkdtempSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
@@ -42,22 +36,9 @@ function createTestVideoBuffer(): Buffer {
 }
 
 test.describe('Video Insertion', () => {
-  let ctx: TestContext;
-
-  test.beforeEach(async () => {
-    ctx = await setupTest();
-  });
-
-  test.afterEach(async () => {
-    if (ctx?.cleanup) {
-      await ctx.cleanup();
-    }
-  });
-
-  test('should insert video attachment into note via IPC', async () => {
-    const { page } = ctx;
+  test('should insert video attachment into note via IPC', async ({ page }) => {
     // Create a note
-    const { noteId } = await createNoteViaAPI(ctx, {
+    const { noteId } = await createNoteViaAPI({ page } as any, {
       title: 'Note with video',
       content: '',
     });
@@ -121,9 +102,8 @@ test.describe('Video Insertion', () => {
     // This test requires access to editor.commands which isn't available in E2E
   });
 
-  test('should export video via IPC', async () => {
-    const { page } = ctx;
-    const { noteId } = await createNoteViaAPI(ctx, {
+  test('should export video via IPC', async ({ page }) => {
+    const { noteId } = await createNoteViaAPI({ page } as any, {
       title: 'Note with exportable video',
       content: '',
     });
@@ -156,9 +136,8 @@ test.describe('Video Insertion', () => {
     expect(retrievedVideoPath).toContain('.mp4');
   });
 
-  test('should delete video attachment via IPC', async () => {
-    const { page } = ctx;
-    const { noteId } = await createNoteViaAPI(ctx, {
+  test('should delete video attachment via IPC', async ({ page }) => {
+    const { noteId } = await createNoteViaAPI({ page } as any, {
       title: 'Note with deletable video',
       content: '',
     });

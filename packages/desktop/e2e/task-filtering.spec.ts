@@ -4,59 +4,11 @@
  * Tests that tasks are properly separated from notes in the list view
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect } from './fixtures';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-task-filter-'));
-  console.log('[E2E] Launching Electron with main process at:', mainPath);
-  console.log('[E2E] Using fresh userData directory:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  electronApp.on('console', (msg) => {
-    console.log('[Electron Console]:', msg.text());
-  });
-
-  page = await electronApp.firstWindow();
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E] Cleaned up test userData directory:', testUserDataDir);
-  } catch (err) {
-    console.error('[E2E] Failed to clean up test userData directory:', err);
-  }
-});
-
 test.describe('Task/Note Filtering', () => {
-  test('tasks should not appear in the notes list, only in tasks section', async () => {
+  test('tasks should not appear in the notes list, only in tasks section', async ({ page }) => {
     // Wait for app to be ready
     await waitForEditorReady(page);
 
@@ -183,7 +135,9 @@ test.describe('Task/Note Filtering', () => {
     expect(taskCards).toBeGreaterThan(0);
   });
 
-  test('clicking a task should open the task detail panel, not the note editor', async () => {
+  test('clicking a task should open the task detail panel, not the note editor', async ({
+    page,
+  }) => {
     // Wait for app to be ready
     await waitForEditorReady(page);
 

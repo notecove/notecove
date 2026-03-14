@@ -6,11 +6,7 @@
  * - Delete task from context menu
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
-import { tmpdir } from 'os';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import { getFirstSdId, createProject, createTask, listTasks } from './cross-machine-sync-helpers';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
@@ -19,65 +15,21 @@ test.describe.serial('task UI deletion', () => {
 
   let instance: ElectronApplication;
   let window: Page;
-  let sharedStorageDir: string;
-  let userDataDir: string;
 
-  test.beforeEach(async () => {
-    const testId = Date.now().toString();
-
-    sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-task-ui-del-${testId}-`));
-    userDataDir = await mkdtemp(join(tmpdir(), `notecove-user-${testId}-`));
-
-    console.log('[Task UI Deletion Test] Test ID:', testId);
-    console.log('[Task UI Deletion Test] Shared SD:', sharedStorageDir);
-
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-    instance = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: 'task-ui-del-instance-01',
-      },
+  test.beforeEach(async ({ launchInstance, storageDir }) => {
+    const inst = await launchInstance({
+      storageDir,
+      name: 'task-ui-del-instance-01',
       timeout: 120000,
     });
 
-    instance.on('console', (msg) => {
-      console.log('[Instance]:', msg.text());
-    });
-
-    window = await instance.firstWindow({ timeout: 120000 });
-    window.on('console', (msg) => {
-      console.log('[Instance Renderer]:', msg.text());
-    });
+    instance = inst.app;
+    window = inst.window;
 
     await waitForEditorReady(window);
 
     console.log('[Task UI Deletion Test] Instance ready');
-  }, 240000);
-
-  test.afterEach(async () => {
-    console.log('[Task UI Deletion Test] Cleaning up...');
-
-    if (instance) {
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 15000)),
-        ]);
-      } catch (err) {
-        console.log('[Task UI Deletion Test] Warning: Instance close timeout, forcing kill');
-        await instance.process().kill('SIGKILL');
-      }
-    }
-
-    await rm(sharedStorageDir, { recursive: true, force: true });
-    await rm(userDataDir, { recursive: true, force: true });
-
-    console.log('[Task UI Deletion Test] Cleanup complete');
-  }, 60000);
+  });
 
   test('delete task from detail panel', async () => {
     console.log('[Test] Creating project and task...');
@@ -103,12 +55,12 @@ test.describe.serial('task UI deletion', () => {
     console.log('[Test] Opening task in detail panel...');
 
     // Click "Tasks" filter to show tasks
-    const tasksButton = await window.locator('button[value="tasks"]');
+    const tasksButton = window.locator('button[value="tasks"]');
     if (await tasksButton.isVisible()) {
       await tasksButton.click();
     }
 
-    const middlePanel = await window.locator('#middle-panel');
+    const middlePanel = window.locator('#middle-panel');
 
     // Click on task to open detail panel
     const taskElement = middlePanel.locator('text=Task to Delete from Detail Panel').first();
@@ -118,14 +70,14 @@ test.describe.serial('task UI deletion', () => {
     console.log('[Test] Clicking delete button in detail panel...');
 
     // Click delete button in detail panel header (identified by aria-label)
-    const deleteButton = await window.locator('[aria-label="Delete task"]');
+    const deleteButton = window.locator('[aria-label="Delete task"]');
     await expect(deleteButton).toBeVisible({ timeout: 5000 });
     await deleteButton.click();
 
     console.log('[Test] Confirming deletion...');
 
     // Confirm deletion dialog
-    const confirmButton = await window.locator('button:has-text("Delete")');
+    const confirmButton = window.locator('button:has-text("Delete")');
     await confirmButton.click();
 
     console.log('[Test] Verifying task is deleted...');
@@ -169,12 +121,12 @@ test.describe.serial('task UI deletion', () => {
     console.log('[Test] Right-clicking task to open context menu...');
 
     // Click "Tasks" filter to show tasks
-    const tasksButton = await window.locator('button[value="tasks"]');
+    const tasksButton = window.locator('button[value="tasks"]');
     if (await tasksButton.isVisible()) {
       await tasksButton.click();
     }
 
-    const middlePanel = await window.locator('#middle-panel');
+    const middlePanel = window.locator('#middle-panel');
 
     // Right-click on task to open context menu
     const taskElement = middlePanel.locator('text=Task to Delete from Context Menu').first();
@@ -184,14 +136,14 @@ test.describe.serial('task UI deletion', () => {
     console.log('[Test] Clicking delete in context menu...');
 
     // Find and click "Delete" menu item using role
-    const deleteMenuItem = await window.getByRole('menuitem', { name: /delete/i });
+    const deleteMenuItem = window.getByRole('menuitem', { name: /delete/i });
     await expect(deleteMenuItem).toBeVisible({ timeout: 5000 });
     await deleteMenuItem.click();
 
     console.log('[Test] Confirming deletion...');
 
     // Confirm deletion dialog
-    const confirmButton = await window.locator('button:has-text("Delete")');
+    const confirmButton = window.locator('button:has-text("Delete")');
     await confirmButton.click();
 
     console.log('[Test] Verifying task is deleted...');

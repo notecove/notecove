@@ -15,125 +15,17 @@
  * - Task persistence across instance restart
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
-import { mkdtemp, rm, readdir } from 'fs/promises';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
+import { readdir } from 'fs/promises';
+import { join } from 'path';
 import { tmpdir } from 'os';
-import {
-  getFirstSdId,
-  getFirstWindow,
-  createProject,
-  createTask,
-  listTasks,
-} from './cross-machine-sync-helpers';
+import { getFirstSdId, createProject, createTask, listTasks } from './cross-machine-sync-helpers';
+import { restartApp } from './utils/multi-instance-helpers';
 import { waitForEditorReady, CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers';
 
 test.describe.serial('task cross-instance sync - full workflow', () => {
   test.setTimeout(300000); // 5 minutes for cross-instance tests
-
-  let instance1: ElectronApplication;
-  let instance2: ElectronApplication;
-  let window1: Page;
-  let window2: Page;
-  let sharedStorageDir: string;
-  let userDataDir1: string;
-  let userDataDir2: string;
-  let testId: string;
-
-  test.beforeEach(async () => {
-    testId = Date.now().toString();
-
-    sharedStorageDir = await mkdtemp(join(tmpdir(), `notecove-task-full-sync-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-userdata1-${testId}-`));
-    userDataDir2 = await mkdtemp(join(tmpdir(), `notecove-userdata2-${testId}-`));
-
-    console.log('[Task Full Sync Test] Test ID:', testId);
-    console.log('[Task Full Sync Test] Shared SD:', sharedStorageDir);
-    console.log('[Task Full Sync Test] User data 1:', userDataDir1);
-    console.log('[Task Full Sync Test] User data 2:', userDataDir2);
-
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-    // Launch both instances
-    console.log('[Task Full Sync Test] Launching instances...');
-
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: `task-sync-${testId}-01`,
-      },
-      timeout: 120000,
-    });
-
-    instance1.on('console', (msg) => {
-      console.log('[Instance1]:', msg.text());
-    });
-
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: `task-sync-${testId}-02`,
-      },
-      timeout: 120000,
-    });
-
-    instance2.on('console', (msg) => {
-      console.log('[Instance2]:', msg.text());
-    });
-
-    window1 = await instance1.firstWindow({ timeout: 120000 });
-    window1.on('console', (msg) => {
-      console.log('[Instance1 Renderer]:', msg.text());
-    });
-
-    window2 = await instance2.firstWindow({ timeout: 120000 });
-    window2.on('console', (msg) => {
-      console.log('[Instance2 Renderer]:', msg.text());
-    });
-
-    await waitForEditorReady(window1);
-    await waitForEditorReady(window2);
-
-    console.log('[Task Full Sync Test] Both instances ready');
-  }, 240000);
-
-  test.afterEach(async () => {
-    console.log('[Task Full Sync Test] Cleaning up...');
-
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[Task Full Sync Test] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-    await closeWithTimeout(instance2, 'instance2');
-
-    try {
-      await rm(sharedStorageDir, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      await rm(userDataDir2, { recursive: true, force: true });
-      console.log('[Task Full Sync Test] Cleanup complete');
-    } catch (error) {
-      console.error('[Task Full Sync Test] Cleanup failed:', error);
-    }
-  });
 
   // Helper functions
   async function listNotes(window: Page, sdId: string): Promise<{ id: string; title: string }[]> {
@@ -167,323 +59,335 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
     }, projectId);
   }
 
-  test('task created in instance 1 syncs to instance 2', async () => {
-    // Get SD ID
-    const sdId = await getFirstSdId(window1);
-    console.log('[Task Full Sync Test] SD ID:', sdId);
-
-    // Create project in instance 1
-    const project = await createProject(window1, sdId, 'Cross Instance Test', 'cit');
-    console.log('[Task Full Sync Test] Project created in instance 1:', project.id);
-
-    // Verify project syncs to instance 2
-    await expect(async () => {
-      const project2 = await getProject(window2, project.id);
-      expect(project2).toBeTruthy();
-      expect(project2?.name).toBe('Cross Instance Test');
-    }).toPass({ timeout: 30000 });
-
-    // Create task in instance 1
-    const task = await createTask(window1, project.id, 'Sync Test Task');
-    console.log('[Task Full Sync Test] Task created in instance 1:', task.id);
-
-    // Verify task syncs to instance 2
-    await expect(async () => {
-      const tasks2 = await listTasks(window2, project.id);
-      console.log('[Task Full Sync Test] Tasks in instance 2:', tasks2);
-      const syncedTask = tasks2.find((t) => t.id === task.id);
-      expect(syncedTask).toBeTruthy();
-      expect(syncedTask?.title).toBe('Sync Test Task');
-    }).toPass({ timeout: 30000 });
-
-    console.log('[Task Full Sync Test] ✅ Task synced from instance 1 to instance 2');
-  });
-
-  test('task does NOT appear in note list', async () => {
-    const sdId = await getFirstSdId(window1);
-
-    // Create project and task
-    const project = await createProject(window1, sdId, 'Task Not Note Test', 'tnn');
-
-    const task = await createTask(window1, project.id, 'This is a Task');
-    console.log('[Task Full Sync Test] Task created:', task.id);
-
-    // Get note list from instance 1
-    const notes1 = await listNotes(window1, sdId);
-    console.log(
-      '[Task Full Sync Test] Notes in instance 1:',
-      notes1.map((n) => n.title)
-    );
-
-    // Task should NOT be in notes list
-    const taskInNotes = notes1.find((n) => n.id === task.id);
-    expect(taskInNotes).toBeUndefined();
-
-    // Get note list from instance 2
-    const notes2 = await listNotes(window2, sdId);
-    console.log(
-      '[Task Full Sync Test] Notes in instance 2:',
-      notes2.map((n) => n.title)
-    );
-
-    // Task should NOT be in notes list on instance 2 either
-    const taskInNotes2 = notes2.find((n) => n.id === task.id);
-    expect(taskInNotes2).toBeUndefined();
-
-    console.log('[Task Full Sync Test] ✅ Task does not appear in note list');
-  });
-
-  test('task CRDT files stored in tasks directory not notes directory', async () => {
-    const sdId = await getFirstSdId(window1);
-
-    // Create project and task
-    const project = await createProject(window1, sdId, 'Directory Test', 'dir');
-
-    const task = await createTask(window1, project.id, 'Directory Test Task');
-    console.log('[Task Full Sync Test] Task created:', task.id);
-
-    // Wait for CRDT files to be written to disk (no UI signal available)
-    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
-
-    // Check that task directory exists in {SD}/tasks/ not {SD}/notes/
-    const tasksPath = join(sharedStorageDir, 'tasks');
-    console.log('[Task Full Sync Test] Looking for tasks in:', tasksPath);
-
-    const first2Dirs = await readdir(tasksPath);
-    console.log('[Task Full Sync Test] Tasks first-level dirs:', first2Dirs);
-
-    let foundTaskDir = false;
-
-    for (const dir1 of first2Dirs) {
-      const dir1Path = join(tasksPath, dir1);
-      try {
-        const next2Dirs = await readdir(dir1Path);
-        for (const dir2 of next2Dirs) {
-          const dir2Path = join(dir1Path, dir2);
-          try {
-            const taskIds = await readdir(dir2Path);
-            if (taskIds.includes(task.id)) {
-              foundTaskDir = true;
-              console.log('[Task Full Sync Test] Found task directory:', join(dir2Path, task.id));
-
-              // Verify it has logs subdirectory
-              const taskPath = join(dir2Path, task.id);
-              const taskContents = await readdir(taskPath);
-              expect(taskContents).toContain('logs');
-              break;
-            }
-          } catch {
-            /* ignore */
-          }
-        }
-        if (foundTaskDir) break;
-      } catch {
-        /* ignore */
-      }
-    }
-
-    expect(foundTaskDir).toBe(true);
-
-    // Verify task is NOT in notes directory
-    const notesPath = join(sharedStorageDir, 'notes');
-    let taskInNotesDir = false;
-
+  test('task created in instance 1 syncs to instance 2', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-task-full-sync-'));
     try {
-      const notesFirst2 = await readdir(notesPath);
-      for (const dir1 of notesFirst2) {
-        const dir1Path = join(notesPath, dir1);
+      const inst1 = await launchInstance({
+        name: 'task-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'task-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
+
+      const window1 = inst1.window;
+      const window2 = inst2.window;
+
+      const sdId = await getFirstSdId(window1);
+
+      const project = await createProject(window1, sdId, 'Cross Instance Test', 'cit');
+
+      await expect(async () => {
+        const project2 = await getProject(window2, project.id);
+        expect(project2).toBeTruthy();
+        expect(project2?.name).toBe('Cross Instance Test');
+      }).toPass({ timeout: 30000 });
+
+      const task = await createTask(window1, project.id, 'Sync Test Task');
+
+      await expect(async () => {
+        const tasks2 = await listTasks(window2, project.id);
+        const syncedTask = tasks2.find((t) => t.id === task.id);
+        expect(syncedTask).toBeTruthy();
+        expect(syncedTask?.title).toBe('Sync Test Task');
+      }).toPass({ timeout: 30000 });
+
+      console.log('[Task Full Sync Test] Task synced from instance 1 to instance 2');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
+
+  test('task does NOT appear in note list', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-task-full-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'task-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'task-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
+
+      const window1 = inst1.window;
+      const window2 = inst2.window;
+
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'Task Not Note Test', 'tnn');
+      const task = await createTask(window1, project.id, 'This is a Task');
+
+      const notes1 = await listNotes(window1, sdId);
+      expect(notes1.find((n) => n.id === task.id)).toBeUndefined();
+
+      const notes2 = await listNotes(window2, sdId);
+      expect(notes2.find((n) => n.id === task.id)).toBeUndefined();
+
+      console.log('[Task Full Sync Test] Task does not appear in note list');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
+
+  test('task CRDT files stored in tasks directory not notes directory', async ({
+    launchInstance,
+  }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-task-full-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'task-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+
+      const window1 = inst1.window;
+
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'Directory Test', 'dir');
+      const task = await createTask(window1, project.id, 'Directory Test Task');
+
+      await window1.waitForTimeout(CRDT_SYNC_BARRIER);
+
+      const tasksPath = join(sharedStorageDir, 'tasks');
+      const first2Dirs = await readdir(tasksPath);
+
+      let foundTaskDir = false;
+      for (const dir1 of first2Dirs) {
+        const dir1Path = join(tasksPath, dir1);
         try {
           const next2Dirs = await readdir(dir1Path);
           for (const dir2 of next2Dirs) {
             const dir2Path = join(dir1Path, dir2);
             try {
-              const noteIds = await readdir(dir2Path);
-              if (noteIds.includes(task.id)) {
-                taskInNotesDir = true;
+              const taskIds = await readdir(dir2Path);
+              if (taskIds.includes(task.id)) {
+                foundTaskDir = true;
+                const taskPath = join(dir2Path, task.id);
+                const taskContents = await readdir(taskPath);
+                expect(taskContents).toContain('logs');
                 break;
               }
             } catch {
               /* ignore */
             }
           }
-          if (taskInNotesDir) break;
+          if (foundTaskDir) break;
         } catch {
           /* ignore */
         }
       }
-    } catch {
-      // Notes directory might not exist yet
-    }
 
-    expect(taskInNotesDir).toBe(false);
+      expect(foundTaskDir).toBe(true);
 
-    console.log('[Task Full Sync Test] ✅ Task stored in tasks/ directory not notes/ directory');
-  });
-
-  test('task update in instance 1 syncs to instance 2', async () => {
-    const sdId = await getFirstSdId(window1);
-
-    // Create project and task
-    const project = await createProject(window1, sdId, 'Update Test', 'upd');
-
-    const task = await createTask(window1, project.id, 'Original Title');
-    console.log('[Task Full Sync Test] Task created:', task.id);
-
-    // Wait for initial task to sync to instance 2
-    await expect(async () => {
-      const tasks2Before = await listTasks(window2, project.id);
-      const initialTask = tasks2Before.find((t) => t.id === task.id);
-      expect(initialTask?.title).toBe('Original Title');
-    }).toPass({ timeout: 30000 });
-
-    // Update task in instance 1
-    await window1.evaluate(
-      async ({ taskId, title }) => {
-        return (
-          window as unknown as {
-            electronAPI: {
-              task: {
-                update: (taskId: string, updates: { title: string }) => Promise<unknown>;
-              };
-            };
-          }
-        ).electronAPI.task.update(taskId, { title });
-      },
-      { taskId: task.id, title: 'Updated Title' }
-    );
-
-    console.log('[Task Full Sync Test] Task updated in instance 1');
-
-    // Verify update syncs to instance 2
-    await expect(async () => {
-      const tasks2After = await listTasks(window2, project.id);
-      const updatedTask = tasks2After.find((t) => t.id === task.id);
-      expect(updatedTask?.title).toBe('Updated Title');
-    }).toPass({ timeout: 60000 });
-
-    console.log('[Task Full Sync Test] ✅ Task update synced from instance 1 to instance 2');
-  });
-
-  test('task persists across instance 2 restart', async () => {
-    const sdId = await getFirstSdId(window1);
-
-    // Create project and task
-    const project = await createProject(window1, sdId, 'Persistence Test', 'per');
-
-    const task = await createTask(window1, project.id, 'Persistent Task');
-    console.log('[Task Full Sync Test] Task created:', task.id);
-
-    // Wait for task to sync to instance 2
-    await expect(async () => {
-      const tasks2Before = await listTasks(window2, project.id);
-      const taskBefore = tasks2Before.find((t) => t.id === task.id);
-      expect(taskBefore).toBeTruthy();
-    }).toPass({ timeout: 30000 });
-
-    console.log('[Task Full Sync Test] Task synced to instance 2, restarting instance 2...');
-
-    // Close instance 2
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
+      // Verify task is NOT in notes directory
+      const notesPath = join(sharedStorageDir, 'notes');
+      let taskInNotesDir = false;
       try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[Task Full Sync Test] Error closing ${name}:`, err);
+        const notesFirst2 = await readdir(notesPath);
+        for (const dir1 of notesFirst2) {
+          const dir1Path = join(notesPath, dir1);
+          try {
+            const next2Dirs = await readdir(dir1Path);
+            for (const dir2 of next2Dirs) {
+              const dir2Path = join(dir1Path, dir2);
+              try {
+                const noteIds = await readdir(dir2Path);
+                if (noteIds.includes(task.id)) {
+                  taskInNotesDir = true;
+                  break;
+                }
+              } catch {
+                /* ignore */
+              }
+            }
+            if (taskInNotesDir) break;
+          } catch {
+            /* ignore */
+          }
+        }
+      } catch {
+        // Notes directory might not exist yet
       }
-    };
 
-    await closeWithTimeout(instance2, 'instance2');
+      expect(taskInNotesDir).toBe(false);
+      console.log('[Task Full Sync Test] Task stored in tasks/ directory not notes/ directory');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
 
-    // Restart instance 2
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+  test('task update in instance 1 syncs to instance 2', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-task-full-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'task-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'task-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
 
-    instance2 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir2}`],
-      env: {
-        ...process.env,
+      const window1 = inst1.window;
+      const window2 = inst2.window;
+
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'Update Test', 'upd');
+      const task = await createTask(window1, project.id, 'Original Title');
+
+      await expect(async () => {
+        const tasks2Before = await listTasks(window2, project.id);
+        const initialTask = tasks2Before.find((t) => t.id === task.id);
+        expect(initialTask?.title).toBe('Original Title');
+      }).toPass({ timeout: 30000 });
+
+      await window1.evaluate(
+        async ({ taskId, title }) => {
+          return (
+            window as unknown as {
+              electronAPI: {
+                task: {
+                  update: (taskId: string, updates: { title: string }) => Promise<unknown>;
+                };
+              };
+            }
+          ).electronAPI.task.update(taskId, { title });
+        },
+        { taskId: task.id, title: 'Updated Title' }
+      );
+
+      await expect(async () => {
+        const tasks2After = await listTasks(window2, project.id);
+        const updatedTask = tasks2After.find((t) => t.id === task.id);
+        expect(updatedTask?.title).toBe('Updated Title');
+      }).toPass({ timeout: 60000 });
+
+      console.log('[Task Full Sync Test] Task update synced from instance 1 to instance 2');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
+
+  test('task persists across instance 2 restart', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-task-full-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'task-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'task-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
+
+      const window1 = inst1.window;
+      let window2 = inst2.window;
+
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'Persistence Test', 'per');
+      const task = await createTask(window1, project.id, 'Persistent Task');
+
+      await expect(async () => {
+        const tasks2Before = await listTasks(window2, project.id);
+        expect(tasks2Before.find((t) => t.id === task.id)).toBeTruthy();
+      }).toPass({ timeout: 30000 });
+
+      console.log('[Task Full Sync Test] Task synced to instance 2, restarting...');
+
+      const restarted = await restartApp(inst2.app, inst2.userDataDir, {
         NODE_ENV: 'test',
         TEST_STORAGE_DIR: sharedStorageDir,
-        INSTANCE_ID: `task-sync-${testId}-02`,
-      },
-      timeout: 120000,
-    });
+        INSTANCE_ID: 'task-sync-02',
+      });
 
-    window2 = await getFirstWindow(instance2);
-    await waitForEditorReady(window2, { timeout: 15000 });
+      await waitForEditorReady(restarted.window, { timeout: 15000 });
 
-    console.log('[Task Full Sync Test] Instance 2 restarted');
+      const tasks2After = await listTasks(restarted.window, project.id);
+      const taskAfter = tasks2After.find((t) => t.id === task.id);
+      expect(taskAfter).toBeTruthy();
+      expect(taskAfter?.title).toBe('Persistent Task');
 
-    // Verify task still exists in instance 2
-    const tasks2After = await listTasks(window2, project.id);
-    const taskAfter = tasks2After.find((t) => t.id === task.id);
-
-    console.log('[Task Full Sync Test] Tasks after restart:', tasks2After);
-
-    expect(taskAfter).toBeTruthy();
-    expect(taskAfter?.title).toBe('Persistent Task');
-
-    console.log('[Task Full Sync Test] ✅ Task persisted across instance 2 restart');
-  });
-
-  test('activity log entries created for task operations', async () => {
-    const sdId = await getFirstSdId(window1);
-
-    // Create project and task
-    const project = await createProject(window1, sdId, 'Activity Log Test', 'act');
-
-    const task = await createTask(window1, project.id, 'Activity Test Task');
-    console.log('[Task Full Sync Test] Task created:', task.id);
-
-    // Wait for activity log to be written to disk (no UI signal available)
-    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
-
-    // Check for activity log directory and files
-    const activityDir = join(sharedStorageDir, 'activity');
-
-    try {
-      const activityContents = await readdir(activityDir);
-      console.log('[Task Full Sync Test] Activity directory contents:', activityContents);
-
-      const logFiles = activityContents.filter((f) => f.endsWith('.log'));
-      expect(logFiles.length).toBeGreaterThan(0);
-
-      console.log('[Task Full Sync Test] ✅ Activity log files found:', logFiles.length);
-    } catch (error) {
-      console.log('[Task Full Sync Test] Activity directory check:', error);
-      // This might fail if activity logging isn't fully wired up yet
-      console.log('[Task Full Sync Test] ⚠️  Activity log check skipped');
+      console.log('[Task Full Sync Test] Task persisted across instance 2 restart');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
     }
   });
 
-  test('multiple tasks from same project sync correctly', async () => {
-    const sdId = await getFirstSdId(window1);
+  test('activity log entries created for task operations', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-task-full-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'task-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
 
-    // Create project
-    const project = await createProject(window1, sdId, 'Multi Task Test', 'mtt');
+      const window1 = inst1.window;
 
-    // Create multiple tasks
-    const task1 = await createTask(window1, project.id, 'Task One');
-    const task2 = await createTask(window1, project.id, 'Task Two');
-    const task3 = await createTask(window1, project.id, 'Task Three');
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'Activity Log Test', 'act');
+      const task = await createTask(window1, project.id, 'Activity Test Task');
 
-    console.log('[Task Full Sync Test] Created 3 tasks:', task1.id, task2.id, task3.id);
+      await window1.waitForTimeout(CRDT_SYNC_BARRIER);
 
-    // Verify all tasks sync to instance 2
-    await expect(async () => {
-      const tasks2 = await listTasks(window2, project.id);
-      console.log('[Task Full Sync Test] Tasks in instance 2:', tasks2);
-      expect(tasks2.length).toBeGreaterThanOrEqual(3);
-      expect(tasks2.find((t) => t.id === task1.id)?.title).toBe('Task One');
-      expect(tasks2.find((t) => t.id === task2.id)?.title).toBe('Task Two');
-      expect(tasks2.find((t) => t.id === task3.id)?.title).toBe('Task Three');
-    }).toPass({ timeout: 30000 });
+      const activityDir = join(sharedStorageDir, 'activity');
+      try {
+        const activityContents = await readdir(activityDir);
+        const logFiles = activityContents.filter((f) => f.endsWith('.log'));
+        expect(logFiles.length).toBeGreaterThan(0);
+        console.log('[Task Full Sync Test] Activity log files found:', logFiles.length);
+      } catch (error) {
+        console.log('[Task Full Sync Test] Activity log check skipped');
+      }
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
 
-    console.log('[Task Full Sync Test] ✅ Multiple tasks synced correctly');
+  test('multiple tasks from same project sync correctly', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-task-full-sync-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'task-sync-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'task-sync-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
+
+      const window1 = inst1.window;
+      const window2 = inst2.window;
+
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'Multi Task Test', 'mtt');
+
+      const task1 = await createTask(window1, project.id, 'Task One');
+      const task2 = await createTask(window1, project.id, 'Task Two');
+      const task3 = await createTask(window1, project.id, 'Task Three');
+
+      await expect(async () => {
+        const tasks2 = await listTasks(window2, project.id);
+        expect(tasks2.length).toBeGreaterThanOrEqual(3);
+        expect(tasks2.find((t) => t.id === task1.id)?.title).toBe('Task One');
+        expect(tasks2.find((t) => t.id === task2.id)?.title).toBe('Task Two');
+        expect(tasks2.find((t) => t.id === task3.id)?.title).toBe('Task Three');
+      }).toPass({ timeout: 30000 });
+
+      console.log('[Task Full Sync Test] Multiple tasks synced correctly');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
   });
 });

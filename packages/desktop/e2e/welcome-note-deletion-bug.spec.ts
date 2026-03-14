@@ -11,57 +11,24 @@
  * 6. Click "Recently Deleted" - welcome note is there! (wrong!)
  */
 
-import { test, expect, Page, ElectronApplication } from '@playwright/test';
-import { tmpdir } from 'os';
-import { mkdtempSync, rmSync } from 'fs';
-import { join } from 'path';
-import { _electron as electron } from 'playwright';
+import { test, expect } from './fixtures';
 import { getFirstSdId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let userDataDir: string;
-
-test.beforeAll(async () => {
-  // Create unique temp directory for this test
-  userDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-welcome-note-bug-'));
-  console.log('[E2E Welcome Note Bug] Launching Electron with userData at:', userDataDir);
-
-  // Launch Electron app
-  electronApp = await electron.launch({
-    args: ['.', `--user-data-dir=${userDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-  });
-
-  // Get the first window
-  page = await electronApp.firstWindow();
+// Create test folders before running the test
+test.beforeEach(async ({ page }) => {
   await page.waitForLoadState('domcontentloaded');
   await page.waitForSelector('text=Folders', { timeout: 10000 });
-});
 
-test.afterAll(async () => {
-  // Close the Electron app
-  await electronApp.close();
-
-  // Clean up temp directory
-  console.log('[E2E Welcome Note Bug] Cleaning up test userData directory');
-  rmSync(userDataDir, { recursive: true, force: true });
-  console.log('[E2E Welcome Note Bug] Cleaned up test userData directory');
-});
-
-// Create test folders before running the test
-test.beforeEach(async () => {
   // Get SD ID and create folders (no longer auto-created)
   const sdId = await getFirstSdId(page);
   await createFolder(page, sdId, 'Personal');
   await createFolder(page, sdId, 'Work');
 });
 
-test('should not move welcome note to Recently Deleted when switching folders', async () => {
+test('should not move welcome note to Recently Deleted when switching folders', async ({
+  page,
+}) => {
   // Wait for app to load
   await page.waitForSelector('text=Folders', { timeout: 10000 });
 

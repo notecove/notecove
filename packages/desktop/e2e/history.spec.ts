@@ -9,11 +9,8 @@
  * - Handling empty/metadata-only sessions
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import path from 'path';
+import { test, expect, type Page } from './fixtures';
 import fs from 'fs/promises';
-import os from 'os';
 import {
   waitForEditorReady,
   waitForAppReady,
@@ -22,14 +19,8 @@ import {
 } from './utils/e2e-wait-helpers';
 
 test.describe('Note History', () => {
-  let electronApp: ElectronApplication;
-  let window: Page;
-  let testDbPath: string;
-  let testStorageDir: string;
-  let testConfigPath: string;
-
   // Helper function to create a note with specific content
-  async function createNote(content: string) {
+  async function createNote(window: Page, content: string) {
     await window.click('button[title="Create note"]');
     await waitForEditorReady(window);
 
@@ -41,7 +32,7 @@ test.describe('Note History', () => {
   }
 
   // Helper function to edit the current note
-  async function editNote(additionalContent: string) {
+  async function editNote(window: Page, additionalContent: string) {
     const editor = window.locator('.ProseMirror');
     await editor.click();
 
@@ -54,7 +45,7 @@ test.describe('Note History', () => {
   }
 
   // Helper function to open history panel
-  async function openHistoryPanel() {
+  async function openHistoryPanel(window: Page) {
     // Use keyboard shortcut (Cmd+Option+H on Mac, Ctrl+Alt+H on Windows/Linux)
     // Note: Cmd+Y was changed to Cmd+Option+H because Cmd+Y is reserved for redo
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+h' : 'Control+Alt+h');
@@ -65,14 +56,14 @@ test.describe('Note History', () => {
   }
 
   // Helper function to close history panel
-  async function closeHistoryPanel() {
+  async function closeHistoryPanel(window: Page) {
     const closeButton = window.locator('button[aria-label="close"]');
     await closeButton.click();
     await expect(window.getByRole('heading', { name: 'History' })).not.toBeVisible();
   }
 
   // Helper function to select a session in the list
-  async function selectSession(index: number) {
+  async function selectSession(window: Page, index: number) {
     // Find session list items specifically - we need to be more specific to avoid matching folder tree buttons
     // The history panel has a drawer, and sessions are in MUI ListItemButton components within that drawer
     // Look for buttons with "Today", "Yesterday", or date format like "Jan 1, 2024"
@@ -101,123 +92,127 @@ test.describe('Note History', () => {
   }
 
   // Helper function to get editor content
-  async function getEditorContent(): Promise<string> {
+  async function getEditorContent(window: Page): Promise<string> {
     const editor = window.locator('.ProseMirror');
     return (await editor.textContent()) || '';
   }
 
-  test.beforeEach(async () => {
-    // Create temp directories with unique names
-    const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(7)}-${process.pid}`;
-    testDbPath = path.join(os.tmpdir(), `notecove-test-${uniqueId}.db`);
-    testStorageDir = path.join(os.tmpdir(), `notecove-test-storage-${uniqueId}`);
-    testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${uniqueId}.json`);
-
-    await fs.mkdir(testStorageDir, { recursive: true });
-
-    // Enable viewHistory feature flag for history tests
+  test('should open and close history panel', async ({ launchInstance, storageDir }) => {
+    const testConfigPath = `${storageDir}/test-config.json`;
     await fs.writeFile(
       testConfigPath,
       JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
     );
 
-    // Launch Electron app with test environment
-    electronApp = await electron.launch({
-      args: ['.'],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_DB_PATH: testDbPath,
-        TEST_STORAGE_DIR: testStorageDir,
-        TEST_CONFIG_PATH: testConfigPath,
-      },
+    const { window } = await launchInstance({
+      storageDir,
+      env: { TEST_CONFIG_PATH: testConfigPath },
     });
 
-    // Get the first window
-    window = await electronApp.firstWindow();
     await waitForAppReady(window);
-  });
 
-  test.afterEach(async () => {
-    // Close app
-    if (electronApp) {
-      await electronApp.close();
-    }
-
-    // Clean up test files
-    try {
-      await fs.unlink(testDbPath);
-      await fs.rm(testStorageDir, { recursive: true, force: true });
-      await fs.unlink(testConfigPath);
-    } catch (error) {
-      // Ignore cleanup errors
-    }
-  });
-
-  test('should open and close history panel', async () => {
     // Create a note first
-    await createNote('Sample note content');
+    await createNote(window, 'Sample note content');
 
     // Open history panel
-    await openHistoryPanel();
+    await openHistoryPanel(window);
 
     // Verify history panel is visible
     const historyHeader = window.getByRole('heading', { name: 'History' });
     await expect(historyHeader).toBeVisible();
 
     // Close history panel
-    await closeHistoryPanel();
+    await closeHistoryPanel(window);
 
     // Verify panel is closed
     await expect(historyHeader).not.toBeVisible();
   });
 
-  test('should display session list', async () => {
+  test('should display session list', async ({ launchInstance, storageDir }) => {
+    const testConfigPath = `${storageDir}/test-config.json`;
+    await fs.writeFile(
+      testConfigPath,
+      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+    );
+
+    const { window } = await launchInstance({
+      storageDir,
+      env: { TEST_CONFIG_PATH: testConfigPath },
+    });
+
+    await waitForAppReady(window);
+
     // Create a note
-    await createNote('Initial content');
+    await createNote(window, 'Initial content');
 
     // Edit the note
-    await editNote('Additional content');
+    await editNote(window, 'Additional content');
 
     // Open history panel
-    await openHistoryPanel();
+    await openHistoryPanel(window);
 
     // Should show at least one session
     const sessionList = window.locator('[role="button"]', { hasText: /Today|Yesterday/ });
     await expect(sessionList.first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('should show preview when selecting a session', async () => {
+  test('should show preview when selecting a session', async ({ launchInstance, storageDir }) => {
+    const testConfigPath = `${storageDir}/test-config.json`;
+    await fs.writeFile(
+      testConfigPath,
+      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+    );
+
+    const { window } = await launchInstance({
+      storageDir,
+      env: { TEST_CONFIG_PATH: testConfigPath },
+    });
+
+    await waitForAppReady(window);
+
     // Create a note
-    await createNote('Version 1');
+    await createNote(window, 'Version 1');
 
     // Open history panel
-    await openHistoryPanel();
+    await openHistoryPanel(window);
 
     // Select the first session (selectSession now waits 3 seconds internally)
-    await selectSession(0);
+    await selectSession(window, 0);
 
     // Session detail view should be visible - check for the restore button (selectSession waits for this)
     const restoreButton = window.locator('button', { hasText: 'Restore to This Version' });
     await expect(restoreButton).toBeVisible({ timeout: 15000 });
   });
 
-  test('should restore previous version', async () => {
+  test('should restore previous version', async ({ launchInstance, storageDir }) => {
+    const testConfigPath = `${storageDir}/test-config.json`;
+    await fs.writeFile(
+      testConfigPath,
+      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+    );
+
+    const { window } = await launchInstance({
+      storageDir,
+      env: { TEST_CONFIG_PATH: testConfigPath },
+    });
+
+    await waitForAppReady(window);
+
     // Create a note with initial content
-    await createNote('Original content');
+    await createNote(window, 'Original content');
 
     // Edit the note
-    await editNote('Modified content');
+    await editNote(window, 'Modified content');
 
     // Verify current content includes modification
-    let currentContent = await getEditorContent();
+    let currentContent = await getEditorContent(window);
     expect(currentContent).toContain('Modified content');
 
     // Open history panel
-    await openHistoryPanel();
+    await openHistoryPanel(window);
 
     // Select a session (selectSession now waits 3 seconds internally)
-    await selectSession(0);
+    await selectSession(window, 0);
 
     // Click restore button
     const restoreButton = window.locator('button', { hasText: 'Restore to This Version' });
@@ -228,64 +223,122 @@ test.describe('Note History', () => {
     await expect(window.locator('text=History').first()).not.toBeVisible();
 
     // Verify content was restored
-    currentContent = await getEditorContent();
+    currentContent = await getEditorContent(window);
     // Content should have been restored (exact check depends on which version we restored)
     expect(currentContent.length).toBeGreaterThan(0);
   });
 
-  test('should handle empty sessions gracefully', async () => {
+  test('should handle empty sessions gracefully', async ({ launchInstance, storageDir }) => {
+    const testConfigPath = `${storageDir}/test-config.json`;
+    await fs.writeFile(
+      testConfigPath,
+      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+    );
+
+    const { window } = await launchInstance({
+      storageDir,
+      env: { TEST_CONFIG_PATH: testConfigPath },
+    });
+
+    await waitForAppReady(window);
+
     // Create a note
-    await createNote('Test content');
+    await createNote(window, 'Test content');
 
     // Open history panel
-    await openHistoryPanel();
+    await openHistoryPanel(window);
 
     // Select first session
-    await selectSession(0);
+    await selectSession(window, 0);
 
     // Session detail should be visible - just check restore button exists
     const restoreButton = window.locator('button', { hasText: 'Restore to This Version' });
     await expect(restoreButton).toBeVisible({ timeout: 15000 });
   });
 
-  test('should display timeline scrubber for sessions with multiple updates', async () => {
+  test('should display timeline scrubber for sessions with multiple updates', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const testConfigPath = `${storageDir}/test-config.json`;
+    await fs.writeFile(
+      testConfigPath,
+      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+    );
+
+    const { window } = await launchInstance({
+      storageDir,
+      env: { TEST_CONFIG_PATH: testConfigPath },
+    });
+
+    await waitForAppReady(window);
+
     // Create a note
-    await createNote('Start');
+    await createNote(window, 'Start');
 
     // Make several edits
     for (let i = 1; i <= 3; i++) {
-      await editNote(` Edit ${i}`);
+      await editNote(window, ` Edit ${i}`);
     }
 
     // Open history panel
-    await openHistoryPanel();
+    await openHistoryPanel(window);
 
     // Select first session
-    await selectSession(0);
+    await selectSession(window, 0);
 
     // Session detail should be visible with restore button
     const restoreButton = window.locator('button', { hasText: 'Restore to This Version' });
     await expect(restoreButton).toBeVisible({ timeout: 15000 });
   });
 
-  test('should show session stats', async () => {
+  test('should show session stats', async ({ launchInstance, storageDir }) => {
+    const testConfigPath = `${storageDir}/test-config.json`;
+    await fs.writeFile(
+      testConfigPath,
+      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+    );
+
+    const { window } = await launchInstance({
+      storageDir,
+      env: { TEST_CONFIG_PATH: testConfigPath },
+    });
+
+    await waitForAppReady(window);
+
     // Create a note
-    await createNote('Test note');
+    await createNote(window, 'Test note');
 
     // Open history panel
-    await openHistoryPanel();
+    await openHistoryPanel(window);
 
     // Stats should be visible (sessions count, updates count, devices)
     const stats = window.locator('text=/\\d+ sessions/');
     await expect(stats).toBeVisible({ timeout: 5000 });
   });
 
-  test('should display "No history available" for notes without history', async () => {
+  test('should display "No history available" for notes without history', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const testConfigPath = `${storageDir}/test-config.json`;
+    await fs.writeFile(
+      testConfigPath,
+      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+    );
+
+    const { window } = await launchInstance({
+      storageDir,
+      env: { TEST_CONFIG_PATH: testConfigPath },
+    });
+
+    await waitForAppReady(window);
+
     // Create a brand new note
-    await createNote('Brand new note');
+    await createNote(window, 'Brand new note');
 
     // Open history panel immediately
-    await openHistoryPanel();
+    await openHistoryPanel(window);
 
     // Should show either empty state or a single session
     const historyPanel = window.locator('text=History').first();

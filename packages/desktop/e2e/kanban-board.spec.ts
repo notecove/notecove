@@ -9,63 +9,19 @@
  * - Board selector and settings
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-kanban-'));
-  console.log('[E2E Kanban] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await waitForEditorReady(page, { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E Kanban] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E Kanban] Failed to clean up:', err);
-  }
 });
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
-async function getSdId(): Promise<string> {
+async function getSdId(page: Page): Promise<string> {
   return page.evaluate(() => {
     return (
       window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
@@ -76,6 +32,7 @@ async function getSdId(): Promise<string> {
 }
 
 async function createProject(
+  page: Page,
   sdId: string,
   name: string,
   slugPrefix: string
@@ -113,6 +70,7 @@ async function createProject(
 }
 
 async function createTask(
+  page: Page,
   projectId: string,
   title: string,
   options?: { stateId?: string }
@@ -153,6 +111,7 @@ async function createTask(
 }
 
 async function getProjectStates(
+  page: Page,
   projectId: string
 ): Promise<Array<{ id: string; name: string; order: number }>> {
   return page.evaluate(async (projectId) => {
@@ -168,7 +127,11 @@ async function getProjectStates(
   }, projectId);
 }
 
-async function selectProject(projectName: string): Promise<Page> {
+async function selectProject(
+  page: Page,
+  electronApp: ElectronApplication,
+  projectName: string
+): Promise<Page> {
   // Click on the project in the sidebar Projects section
   const projectItem = page.locator(`text=${projectName}`).first();
   await expect(projectItem).toBeVisible({ timeout: 5000 });
@@ -188,15 +151,15 @@ async function selectProject(projectName: string): Promise<Page> {
 // ============================================================================
 
 test.describe('Kanban Board Display', () => {
-  test('kanban view shows columns for each state', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Kanban Column Test', 'kcol');
+  test('kanban view shows columns for each state', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Kanban Column Test', 'kcol');
 
     // Get the states for this project
-    const states = await getProjectStates(project.id);
+    const states = await getProjectStates(page, project.id);
 
     // Select the project to open Kanban view
-    const projectWindow = await selectProject('Kanban Column Test');
+    const projectWindow = await selectProject(page, electronApp, 'Kanban Column Test');
 
     // Verify each state has a column
     for (const state of states) {
@@ -208,18 +171,18 @@ test.describe('Kanban Board Display', () => {
     }
   });
 
-  test('tasks appear in correct columns based on state', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Task Column Test', 'tcol');
+  test('tasks appear in correct columns based on state', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Task Column Test', 'tcol');
 
     // Get states
-    const states = await getProjectStates(project.id);
+    const states = await getProjectStates(page, project.id);
     const todoState = states.find((s) => s.name === 'To Do');
     const doingState = states.find((s) => s.name === 'Doing');
 
     // Create tasks in different states
-    await createTask(project.id, 'Todo Task');
-    const doingTask = await createTask(project.id, 'Doing Task');
+    await createTask(page, project.id, 'Todo Task');
+    const doingTask = await createTask(page, project.id, 'Doing Task');
 
     // Move the second task to Doing state
     if (doingState) {
@@ -238,7 +201,7 @@ test.describe('Kanban Board Display', () => {
     }
 
     // Select project to open Kanban view
-    const projectWindow = await selectProject('Task Column Test');
+    const projectWindow = await selectProject(page, electronApp, 'Task Column Test');
 
     // Verify tasks are in correct columns
     if (todoState) {
@@ -252,20 +215,20 @@ test.describe('Kanban Board Display', () => {
     }
   });
 
-  test('task count shows in column header', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Count Test', 'cnt');
+  test('task count shows in column header', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Count Test', 'cnt');
 
     // Create multiple tasks
-    await createTask(project.id, 'Task 1');
-    await createTask(project.id, 'Task 2');
-    await createTask(project.id, 'Task 3');
+    await createTask(page, project.id, 'Task 1');
+    await createTask(page, project.id, 'Task 2');
+    await createTask(page, project.id, 'Task 3');
 
     // Select project
-    const projectWindow = await selectProject('Count Test');
+    const projectWindow = await selectProject(page, electronApp, 'Count Test');
 
     // Get states and find To Do column
-    const states = await getProjectStates(project.id);
+    const states = await getProjectStates(page, project.id);
     const todoState = states.find((s) => s.name === 'To Do');
 
     if (todoState) {
@@ -281,24 +244,24 @@ test.describe('Kanban Board Display', () => {
 // ============================================================================
 
 test.describe('Board Selector', () => {
-  test('board selector dropdown shows current board name', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Board Selector Test', 'bsel');
+  test('board selector dropdown shows current board name', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Board Selector Test', 'bsel');
 
     // Select project
-    const projectWindow = await selectProject('Board Selector Test');
+    const projectWindow = await selectProject(page, electronApp, 'Board Selector Test');
 
     // Board selector should show "Main Board" (default board name)
     const boardChip = projectWindow.locator('text=Main Board').first();
     await expect(boardChip).toBeVisible({ timeout: 5000 });
   });
 
-  test('clicking board selector opens menu', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Board Menu Test', 'bmnu');
+  test('clicking board selector opens menu', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Board Menu Test', 'bmnu');
 
     // Select project
-    const projectWindow = await selectProject('Board Menu Test');
+    const projectWindow = await selectProject(page, electronApp, 'Board Menu Test');
 
     // Click board selector
     const boardChip = projectWindow.locator('text=Main Board').first();
@@ -319,12 +282,12 @@ test.describe('Board Selector', () => {
 // ============================================================================
 
 test.describe('Board Settings', () => {
-  test('settings button opens board settings dialog', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Settings Test', 'sett');
+  test('settings button opens board settings dialog', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Settings Test', 'sett');
 
     // Select project
-    const projectWindow = await selectProject('Settings Test');
+    const projectWindow = await selectProject(page, electronApp, 'Settings Test');
 
     // Click settings button
     const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
@@ -339,12 +302,12 @@ test.describe('Board Settings', () => {
     await expect(dialog.locator('text=Edit Board')).toBeVisible();
   });
 
-  test('board name can be changed in settings', async () => {
-    const sdId = await getSdId();
-    await createProject(sdId, 'Rename Board Test', 'rnbd');
+  test('board name can be changed in settings', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Rename Board Test', 'rnbd');
 
     // Select project
-    const projectWindow = await selectProject('Rename Board Test');
+    const projectWindow = await selectProject(page, electronApp, 'Rename Board Test');
 
     // Open settings
     const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
@@ -382,14 +345,14 @@ test.describe('Board Settings', () => {
 // ============================================================================
 
 test.describe('Task Selection in Kanban', () => {
-  test('clicking task card selects it', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Task Select Test', 'tsel');
+  test('clicking task card selects it', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Task Select Test', 'tsel');
 
-    await createTask(project.id, 'Selectable Task');
+    await createTask(page, project.id, 'Selectable Task');
 
     // Select project
-    const projectWindow = await selectProject('Task Select Test');
+    const projectWindow = await selectProject(page, electronApp, 'Task Select Test');
 
     // Click on task card
     const taskCard = projectWindow.locator('text=Selectable Task').first();

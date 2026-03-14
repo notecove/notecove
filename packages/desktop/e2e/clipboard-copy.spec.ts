@@ -8,64 +8,17 @@
  * Note: Tests run serially because they share the system clipboard.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect } from './fixtures';
 import { KEYBOARD_SETTLE, CLIPBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 // Run tests serially since they share the system clipboard
 test.describe.configure({ mode: 'serial' });
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-clipboard-'));
-  console.log('[E2E] Launching Electron with main process at:', mainPath);
-  console.log('[E2E] Using fresh userData directory:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Clear clipboard at the start of each test to avoid cross-test contamination
-  await electronApp.evaluate(async ({ clipboard }) => {
-    clipboard.writeText('');
-  });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([
-      electronApp.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-    ]);
-  } catch (err) {
-    console.error('[E2E] Error closing app:', err);
-  }
-
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E] Cleaned up test userData directory:', testUserDataDir);
-  } catch (err) {
-    console.error('[E2E] Failed to clean up test userData directory:', err);
-  }
-});
-
 test.describe('Clipboard Copy', () => {
-  test('copying paragraphs should preserve blank lines between them', async () => {
+  test('copying paragraphs should preserve blank lines between them', async ({
+    page,
+    electronApp,
+  }) => {
     // Create a new note to ensure editor is ready
     await page.click('button[title="Create note"]');
 
@@ -105,14 +58,15 @@ test.describe('Clipboard Copy', () => {
       return clipboard.readText();
     });
 
-    console.log('[E2E] Clipboard text:', JSON.stringify(clipboardText));
-
     // Paragraphs should be separated by double newlines (blank line between them)
     const expected = 'First paragraph\n\nSecond paragraph\n\nThird paragraph';
     expect(clipboardText).toBe(expected);
   });
 
-  test('copying bullet list items should use single newlines between them', async () => {
+  test('copying bullet list items should use single newlines between them', async ({
+    page,
+    electronApp,
+  }) => {
     // Create a new note to ensure editor is ready
     await page.click('button[title="Create note"]');
 
@@ -155,14 +109,15 @@ test.describe('Clipboard Copy', () => {
       return clipboard.readText();
     });
 
-    console.log('[E2E] Clipboard text for list:', JSON.stringify(clipboardText));
-
     // Expected: header and list separated by blank line, list items with - markers
     const expected = 'My List\n\n- First item\n- Second item\n- Third item';
     expect(clipboardText).toBe(expected);
   });
 
-  test('copying mixed content (header + list) should have correct spacing', async () => {
+  test('copying mixed content (header + list) should have correct spacing', async ({
+    page,
+    electronApp,
+  }) => {
     // Create a new note to ensure editor is ready
     await page.click('button[title="Create note"]');
 
@@ -203,8 +158,6 @@ test.describe('Clipboard Copy', () => {
       return clipboard.readText();
     });
 
-    console.log('[E2E] Clipboard text for mixed content:', JSON.stringify(clipboardText));
-
     // Expected: paragraph and list separated by blank line, list items with - markers
     const expected =
       'Your responsibilities:\n\n' +
@@ -215,7 +168,10 @@ test.describe('Clipboard Copy', () => {
   });
 
   // TODO: TipTap 3 changed clipboard serialization for lists - needs investigation
-  test.skip('copying paragraph followed by list followed by paragraphs', async () => {
+  test.skip('copying paragraph followed by list followed by paragraphs', async ({
+    page,
+    electronApp,
+  }) => {
     // This matches the exact user scenario from the bug report
     const editor = page.locator('.ProseMirror[contenteditable="true"]');
     await expect(editor).toBeVisible({ timeout: 10000 });
@@ -258,8 +214,6 @@ test.describe('Clipboard Copy', () => {
       return clipboard.readText();
     });
 
-    console.log('[E2E] Clipboard text for complex content:', JSON.stringify(clipboardText));
-
     // Expected format:
     // - Header paragraph
     // - List items with - markers and single newlines between them
@@ -277,7 +231,7 @@ test.describe('Clipboard Copy', () => {
     expect(clipboardText).toBe(expected);
   });
 
-  test('copying just bullet list should use single newlines', async () => {
+  test('copying just bullet list should use single newlines', async ({ page, electronApp }) => {
     // Create a new note to ensure editor is ready
     await page.click('button[title="Create note"]');
 
@@ -305,10 +259,6 @@ test.describe('Clipboard Copy', () => {
 
     await page.waitForTimeout(CLIPBOARD_SETTLE); // Allow content to settle before clipboard operation
 
-    // Log what's in the editor before copying
-    const editorContent = await editor.textContent();
-    console.log('[E2E] Editor content before copy:', JSON.stringify(editorContent));
-
     // Select all and copy - ensure editor has focus
     await editor.focus();
     await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
@@ -321,8 +271,6 @@ test.describe('Clipboard Copy', () => {
     const clipboardText = await electronApp.evaluate(async ({ clipboard }) => {
       return clipboard.readText();
     });
-
-    console.log('[E2E] Clipboard text for bullet list only:', JSON.stringify(clipboardText));
 
     // List items should have - markers and single newlines
     const expected = '- First item\n- Second item\n- Third item';

@@ -1,17 +1,15 @@
 /**
- * iOS↔Desktop Folder Sync E2E Tests
+ * iOS<->Desktop Folder Sync E2E Tests
  *
  * Tests the sync flow between desktop and iOS for folder operations.
  * Folders use a non-sharded SD-level CRDT doc (one FolderTreeDoc per SD),
  * stored at {SD}/folders/logs/.
  *
- * - iOS → Desktop: iOS simulator writes folder CRDT log files, desktop picks them up
- * - Desktop → iOS: Desktop creates folders, we verify CRDT files on disk
+ * - iOS -> Desktop: iOS simulator writes folder CRDT log files, desktop picks them up
+ * - Desktop -> iOS: Desktop creates folders, we verify CRDT files on disk
  */
 
-import { test, expect } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { _electron as electron } from 'playwright';
+import { test, expect, type Page } from './fixtures';
 import { mkdtemp, rm, readdir, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -32,63 +30,39 @@ import {
   createFolder,
   listFolders,
   deleteFolder as deleteFolderIPC,
-  getFirstWindow,
 } from './cross-machine-sync-helpers';
 import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.setTimeout(120000);
 
-let app: ElectronApplication;
-let window: Page;
-let sdPath: string;
-let userDataDir: string;
+test.describe('iOS -> Desktop Folder Sync', () => {
+  let sdPath: string;
 
-test.beforeEach(async () => {
-  const testId = Date.now().toString();
-
-  sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-folder-${testId}-`));
-  userDataDir = await mkdtemp(join(tmpdir(), `notecove-e2e-user-${testId}-`));
-
-  console.log(`[Test Setup] SD path: ${sdPath}`);
-
-  const mainPath = join(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  app = await electron.launch({
-    args: [mainPath, `--user-data-dir=${userDataDir}`],
-    env: {
-      ...process.env,
-      TEST_STORAGE_DIR: sdPath,
-      INSTANCE_ID: 'desktop-folder-test',
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
+  test.beforeEach(async () => {
+    const testId = Date.now().toString();
+    sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-folder-${testId}-`));
+    console.log(`[Test Setup] SD path: ${sdPath}`);
   });
 
-  window = await getFirstWindow(app);
-  window.on('console', (msg) => {
-    console.log('[Renderer]:', msg.text());
+  test.afterEach(async () => {
+    if (sdPath) {
+      await rm(sdPath, { recursive: true, force: true }).catch(() => {});
+    }
   });
 
-  await waitForEditorReady(window);
+  test('folder created on iOS syncs to desktop', async ({ launchInstance }) => {
+    const inst = await launchInstance({
+      name: 'desktop-folder-test',
+      storageDir: sdPath,
+    });
 
-  console.log('[Test Setup] App ready');
-});
+    inst.window.on('console', (msg) => {
+      console.log('[Renderer]:', msg.text());
+    });
 
-test.afterEach(async () => {
-  if (app) {
-    await app.close().catch(() => {});
-  }
-  if (sdPath) {
-    await rm(sdPath, { recursive: true, force: true }).catch(() => {});
-  }
-  if (userDataDir) {
-    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
-  }
-});
+    await waitForEditorReady(inst.window);
 
-test.describe('iOS → Desktop Folder Sync', () => {
-  test('folder created on iOS syncs to desktop', async () => {
-    const sdId = await getFirstSdId(window);
+    const sdId = await getFirstSdId(inst.window);
     console.log(`[Test] SD ID: ${sdId}`);
 
     const folderId = 'ios-folder-' + Date.now().toString(36);
@@ -104,7 +78,7 @@ test.describe('iOS → Desktop Folder Sync', () => {
     // Wait for desktop to pick up the folder via activity sync
     console.log('[Test] Waiting for desktop to sync folder...');
     await expect(async () => {
-      const folders = await listFolders(window, sdId);
+      const folders = await listFolders(inst.window, sdId);
       const found = folders.find((f) => f.id === folderId);
       expect(found).toBeTruthy();
       expect(found!.name).toBe('Work');
@@ -113,8 +87,19 @@ test.describe('iOS → Desktop Folder Sync', () => {
     console.log('[Test] Folder synced to desktop successfully');
   });
 
-  test('folder renamed on iOS syncs to desktop', async () => {
-    const sdId = await getFirstSdId(window);
+  test('folder renamed on iOS syncs to desktop', async ({ launchInstance }) => {
+    const inst = await launchInstance({
+      name: 'desktop-folder-test',
+      storageDir: sdPath,
+    });
+
+    inst.window.on('console', (msg) => {
+      console.log('[Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(inst.window);
+
+    const sdId = await getFirstSdId(inst.window);
     const folderId = 'ios-rename-folder-' + Date.now().toString(36);
 
     // Create folder
@@ -127,7 +112,7 @@ test.describe('iOS → Desktop Folder Sync', () => {
 
     // Wait for initial sync
     await expect(async () => {
-      const folders = await listFolders(window, sdId);
+      const folders = await listFolders(inst.window, sdId);
       expect(folders.find((f) => f.id === folderId)).toBeTruthy();
     }).toPass({ timeout: 30000 });
 
@@ -136,7 +121,7 @@ test.describe('iOS → Desktop Folder Sync', () => {
 
     // Wait for rename to sync
     await expect(async () => {
-      const folders = await listFolders(window, sdId);
+      const folders = await listFolders(inst.window, sdId);
       const found = folders.find((f) => f.id === folderId);
       expect(found).toBeTruthy();
       expect(found!.name).toBe('New Name');
@@ -145,8 +130,19 @@ test.describe('iOS → Desktop Folder Sync', () => {
     console.log('[Test] Folder rename synced to desktop successfully');
   });
 
-  test('folder deleted on iOS syncs to desktop', async () => {
-    const sdId = await getFirstSdId(window);
+  test('folder deleted on iOS syncs to desktop', async ({ launchInstance }) => {
+    const inst = await launchInstance({
+      name: 'desktop-folder-test',
+      storageDir: sdPath,
+    });
+
+    inst.window.on('console', (msg) => {
+      console.log('[Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(inst.window);
+
+    const sdId = await getFirstSdId(inst.window);
     const folderId = 'ios-delete-folder-' + Date.now().toString(36);
 
     // Create folder
@@ -159,7 +155,7 @@ test.describe('iOS → Desktop Folder Sync', () => {
 
     // Wait for initial sync
     await expect(async () => {
-      const folders = await listFolders(window, sdId);
+      const folders = await listFolders(inst.window, sdId);
       expect(folders.find((f) => f.id === folderId)).toBeTruthy();
     }).toPass({ timeout: 30000 });
 
@@ -168,7 +164,7 @@ test.describe('iOS → Desktop Folder Sync', () => {
 
     // Wait for deletion to sync - folder should disappear from active list
     await expect(async () => {
-      const folders = await listFolders(window, sdId);
+      const folders = await listFolders(inst.window, sdId);
       const found = folders.find((f) => f.id === folderId);
       expect(found).toBeUndefined();
     }).toPass({ timeout: 30000 });
@@ -177,13 +173,38 @@ test.describe('iOS → Desktop Folder Sync', () => {
   });
 });
 
-test.describe('Desktop → iOS Folder Sync', () => {
-  test('folder created on desktop produces CRDT files for iOS', async () => {
-    const sdId = await getFirstSdId(window);
+test.describe('Desktop -> iOS Folder Sync', () => {
+  let sdPath: string;
+
+  test.beforeEach(async () => {
+    const testId = Date.now().toString();
+    sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-folder-${testId}-`));
+    console.log(`[Test Setup] SD path: ${sdPath}`);
+  });
+
+  test.afterEach(async () => {
+    if (sdPath) {
+      await rm(sdPath, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
+  test('folder created on desktop produces CRDT files for iOS', async ({ launchInstance }) => {
+    const inst = await launchInstance({
+      name: 'desktop-folder-test',
+      storageDir: sdPath,
+    });
+
+    inst.window.on('console', (msg) => {
+      console.log('[Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(inst.window);
+
+    const sdId = await getFirstSdId(inst.window);
     console.log(`[Test] SD ID: ${sdId}`);
 
     // Create folder on desktop
-    const folder = await createFolder(window, sdId, 'Desktop Folder');
+    const folder = await createFolder(inst.window, sdId, 'Desktop Folder');
     console.log(`[Test] Created folder: ${folder.id}`);
 
     // Verify folder CRDT log files exist at the SD-level path
@@ -223,11 +244,22 @@ test.describe('Desktop → iOS Folder Sync', () => {
     console.log('[Test] Desktop folder CRDT files readable by iOS');
   });
 
-  test('folder renamed on desktop updates CRDT files', async () => {
-    const sdId = await getFirstSdId(window);
+  test('folder renamed on desktop updates CRDT files', async ({ launchInstance }) => {
+    const inst = await launchInstance({
+      name: 'desktop-folder-test',
+      storageDir: sdPath,
+    });
+
+    inst.window.on('console', (msg) => {
+      console.log('[Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(inst.window);
+
+    const sdId = await getFirstSdId(inst.window);
 
     // Create folder
-    const folder = await createFolder(window, sdId, 'Before Rename');
+    const folder = await createFolder(inst.window, sdId, 'Before Rename');
     console.log(`[Test] Created folder: ${folder.id}`);
 
     // Wait for initial CRDT files
@@ -237,7 +269,7 @@ test.describe('Desktop → iOS Folder Sync', () => {
     }).toPass({ timeout: 10000 });
 
     // Rename folder via IPC
-    await window.evaluate(
+    await inst.window.evaluate(
       async ({ sdId, folderId, newName }) => {
         const api = window as unknown as {
           electronAPI: {
@@ -250,7 +282,7 @@ test.describe('Desktop → iOS Folder Sync', () => {
     );
 
     // No observable signal for CRDT flush to disk; wait for debounce save period
-    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+    await inst.window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify iOS can read the renamed folder from CRDT logs
     const doc = await loadExistingFolderDoc(sdPath, sdId);
@@ -271,9 +303,34 @@ test.describe('Desktop → iOS Folder Sync', () => {
   });
 });
 
-test.describe('iOS → Desktop Folder Reparent', () => {
-  test('folder reparented on iOS syncs hierarchy to desktop', async () => {
-    const sdId = await getFirstSdId(window);
+test.describe('iOS -> Desktop Folder Reparent', () => {
+  let sdPath: string;
+
+  test.beforeEach(async () => {
+    const testId = Date.now().toString();
+    sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-folder-${testId}-`));
+    console.log(`[Test Setup] SD path: ${sdPath}`);
+  });
+
+  test.afterEach(async () => {
+    if (sdPath) {
+      await rm(sdPath, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
+  test('folder reparented on iOS syncs hierarchy to desktop', async ({ launchInstance }) => {
+    const inst = await launchInstance({
+      name: 'desktop-folder-test',
+      storageDir: sdPath,
+    });
+
+    inst.window.on('console', (msg) => {
+      console.log('[Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(inst.window);
+
+    const sdId = await getFirstSdId(inst.window);
     const parentId = 'ios-parent-' + Date.now().toString(36);
     const childId = 'ios-child-' + Date.now().toString(36);
 
@@ -287,7 +344,7 @@ test.describe('iOS → Desktop Folder Reparent', () => {
 
     // Wait for initial sync
     await expect(async () => {
-      const folders = await listFolders(window, sdId);
+      const folders = await listFolders(inst.window, sdId);
       expect(folders.find((f) => f.id === parentId)).toBeTruthy();
       expect(folders.find((f) => f.id === childId)).toBeTruthy();
     }).toPass({ timeout: 30000 });
@@ -303,7 +360,7 @@ test.describe('iOS → Desktop Folder Reparent', () => {
 
     // Verify desktop sees the hierarchy
     await expect(async () => {
-      const folders = await listFolders(window, sdId);
+      const folders = await listFolders(inst.window, sdId);
       const child = folders.find((f) => f.id === childId);
       expect(child).toBeTruthy();
       expect(child!.parentId).toBe(parentId);
@@ -313,12 +370,37 @@ test.describe('iOS → Desktop Folder Reparent', () => {
   });
 });
 
-test.describe('Desktop → iOS Folder Delete CRDT', () => {
-  test('folder deleted on desktop → CRDT contains deleted=true', async () => {
-    const sdId = await getFirstSdId(window);
+test.describe('Desktop -> iOS Folder Delete CRDT', () => {
+  let sdPath: string;
+
+  test.beforeEach(async () => {
+    const testId = Date.now().toString();
+    sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-folder-${testId}-`));
+    console.log(`[Test Setup] SD path: ${sdPath}`);
+  });
+
+  test.afterEach(async () => {
+    if (sdPath) {
+      await rm(sdPath, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
+  test('folder deleted on desktop -> CRDT contains deleted=true', async ({ launchInstance }) => {
+    const inst = await launchInstance({
+      name: 'desktop-folder-test',
+      storageDir: sdPath,
+    });
+
+    inst.window.on('console', (msg) => {
+      console.log('[Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(inst.window);
+
+    const sdId = await getFirstSdId(inst.window);
 
     // Create folder on desktop
-    const folder = await createFolder(window, sdId, 'Delete CRDT Check');
+    const folder = await createFolder(inst.window, sdId, 'Delete CRDT Check');
     console.log(`[Test] Created folder: ${folder.id}`);
 
     // Wait for CRDT files
@@ -328,9 +410,9 @@ test.describe('Desktop → iOS Folder Delete CRDT', () => {
     }).toPass({ timeout: 10000 });
 
     // Delete the folder
-    await deleteFolderIPC(window, sdId, folder.id);
+    await deleteFolderIPC(inst.window, sdId, folder.id);
     // No observable signal for CRDT flush to disk; wait for debounce save period
-    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+    await inst.window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify CRDT shows deleted=true for iOS to read
     const doc = await loadExistingFolderDoc(sdPath, sdId);
@@ -351,11 +433,38 @@ test.describe('Desktop → iOS Folder Delete CRDT', () => {
 });
 
 test.describe('Round-trip Folder Sync', () => {
-  test('desktop creates folder, iOS reads it, iOS renames it, desktop sees rename', async () => {
-    const sdId = await getFirstSdId(window);
+  let sdPath: string;
+
+  test.beforeEach(async () => {
+    const testId = Date.now().toString();
+    sdPath = await mkdtemp(join(tmpdir(), `notecove-e2e-folder-${testId}-`));
+    console.log(`[Test Setup] SD path: ${sdPath}`);
+  });
+
+  test.afterEach(async () => {
+    if (sdPath) {
+      await rm(sdPath, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
+  test('desktop creates folder, iOS reads it, iOS renames it, desktop sees rename', async ({
+    launchInstance,
+  }) => {
+    const inst = await launchInstance({
+      name: 'desktop-folder-test',
+      storageDir: sdPath,
+    });
+
+    inst.window.on('console', (msg) => {
+      console.log('[Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(inst.window);
+
+    const sdId = await getFirstSdId(inst.window);
 
     // Desktop creates folder
-    const folder = await createFolder(window, sdId, 'Round Trip Folder');
+    const folder = await createFolder(inst.window, sdId, 'Round Trip Folder');
     console.log(`[Test] Desktop created folder: ${folder.id}`);
 
     // Wait for CRDT files to be written
@@ -383,7 +492,7 @@ test.describe('Round-trip Folder Sync', () => {
     // Wait for desktop to see the rename
     console.log('[Test] Waiting for desktop to sync iOS rename...');
     await expect(async () => {
-      const folders = await listFolders(window, sdId);
+      const folders = await listFolders(inst.window, sdId);
       const found = folders.find((f) => f.id === folder.id);
       expect(found).toBeTruthy();
       expect(found!.name).toBe('iOS Renamed');

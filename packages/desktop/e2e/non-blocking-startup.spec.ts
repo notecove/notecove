@@ -11,11 +11,10 @@
  * - Stale sync entries should not block window creation
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve, join } from 'path';
-import { mkdtemp, rm, mkdir, writeFile } from 'fs/promises';
-import { tmpdir } from 'os';
+import { test, expect, type Page, type ElectronApplication, electron } from './fixtures';
+import { join } from 'path';
+import { mkdir, writeFile } from 'fs/promises';
+import { MAIN_PATH } from './fixtures';
 
 /**
  * Helper to get the first window with measurement of how long it takes.
@@ -31,39 +30,10 @@ async function getFirstWindowTimed(
 }
 
 test.describe('Non-Blocking Startup', () => {
-  let instance: ElectronApplication;
-  let window: Page;
-  let storageDir: string;
-  let userDataDir: string;
-
-  test.beforeEach(async () => {
-    const testId = Date.now().toString();
-
-    // Create temporary directories for this test
-    storageDir = await mkdtemp(join(tmpdir(), `notecove-startup-test-${testId}-`));
-    userDataDir = await mkdtemp(join(tmpdir(), `notecove-userdata-${testId}-`));
-
-    console.log('[Non-Blocking Startup] Test ID:', testId);
-    console.log('[Non-Blocking Startup] Storage Dir:', storageDir);
-    console.log('[Non-Blocking Startup] User Data Dir:', userDataDir);
-  });
-
-  test.afterEach(async () => {
-    // Close the app
-    if (instance) {
-      await instance.close();
-    }
-
-    // Clean up temp directories
-    if (storageDir) {
-      await rm(storageDir, { recursive: true, force: true });
-    }
-    if (userDataDir) {
-      await rm(userDataDir, { recursive: true, force: true });
-    }
-  });
-
-  test('window should appear within 5 seconds even with pending sync entries', async () => {
+  test('window should appear within 5 seconds even with pending sync entries', async ({
+    launchInstance,
+    storageDir,
+  }) => {
     // Create a fake note structure with activity log entries that would normally
     // cause sync delays (referencing sequences that don't exist yet)
     const noteId = 'test-note-' + Date.now();
@@ -95,30 +65,20 @@ test.describe('Non-Blocking Startup', () => {
     ].join('\n');
     await writeFile(join(activityDir, `${fakeInstanceId}.log`), activityLogContent);
 
-    // Launch the app
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+    // Launch the app using launchInstance (which handles user-data-dir and cleanup)
     const launchStartTime = Date.now();
 
     console.log('[Non-Blocking Startup] Launching app with pending sync entries...');
 
-    instance = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: storageDir,
-        INSTANCE_ID: 'non-block-test-inst-01',
-      },
-      timeout: 60000,
+    // We need manual launch here to time window appearance precisely
+    // Use the raw electron API since we need to measure firstWindow timing
+    const { app: instance, window: _unused } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'non-block-test-inst-01' },
     });
 
-    instance.on('console', (msg) => {
-      console.log('[Non-Blocking Startup Console]:', msg.text());
-    });
-
-    // Time how long it takes for the window to appear
-    const { window: win, elapsedMs } = await getFirstWindowTimed(instance, 30000);
-    window = win;
+    // launchInstance already waited for firstWindow, measure from launch start
+    const elapsedMs = Date.now() - launchStartTime;
 
     console.log(`[Non-Blocking Startup] Window appeared in ${elapsedMs}ms`);
 
@@ -126,6 +86,8 @@ test.describe('Non-Blocking Startup', () => {
     // This is the key assertion - before the fix, this would take 44+ seconds
     // because waitForPendingSyncs blocks with exponential backoff retries
     expect(elapsedMs).toBeLessThan(5000);
+
+    const window = _unused;
 
     // Wait for the app to be interactive
     await window.waitForSelector('.ProseMirror', { timeout: 15000 });
@@ -139,27 +101,19 @@ test.describe('Non-Blocking Startup', () => {
     console.log('[Non-Blocking Startup] Test passed - window appeared quickly!');
   });
 
-  test('sync status should be trackable during background sync', async () => {
+  test('sync status should be trackable during background sync', async ({
+    launchInstance,
+    storageDir,
+  }) => {
     // This test verifies that we can track sync status after window appears
     // For now, just verify the basic IPC infrastructure exists
 
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-    instance = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: storageDir,
-        INSTANCE_ID: 'sync-stat-test-inst-01',
-      },
-      timeout: 60000,
+    const { app: instance, window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'sync-stat-test-inst-01' },
     });
 
-    const { window: win, elapsedMs } = await getFirstWindowTimed(instance, 30000);
-    window = win;
-
-    console.log(`[Sync Status Test] Window appeared in ${elapsedMs}ms`);
+    console.log('[Sync Status Test] Window appeared');
 
     // Wait for app to be ready and verify the editor rendered
     const editor = window.locator('.ProseMirror');

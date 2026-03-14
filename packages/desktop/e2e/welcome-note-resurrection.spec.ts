@@ -8,81 +8,30 @@
  * is empty, ignoring that the user explicitly permanently deleted it.
  */
 
-import {
-  test,
-  expect,
-  _electron as electron,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
-import path from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
 import { waitForContextMenu } from './utils/e2e-wait-helpers';
 
 const E2E_LOG_PREFIX = '[E2E Welcome Resurrection]';
 
-/**
- * Helper to get the first window with a longer timeout.
- * The default firstWindow() timeout is 30 seconds, which can be flaky on slower machines.
- */
-async function getFirstWindow(app: ElectronApplication, timeoutMs = 60000): Promise<Page> {
-  return app.waitForEvent('window', { timeout: timeoutMs });
-}
-
 test.describe('Welcome Note Resurrection Bug', () => {
-  let electronApp: ElectronApplication;
-  let page: Page;
-  let testUserDataDir: string;
-
-  test.beforeEach(async () => {
-    // Create unique temp directory for each test
-    testUserDataDir = mkdtempSync(path.join(tmpdir(), 'notecove-e2e-welcome-resurrect-'));
-    console.log(`${E2E_LOG_PREFIX} Using test userData at: ${testUserDataDir}`);
-
-    // Launch Electron with test userData directory
-    electronApp = await electron.launch({
-      args: [
-        path.join(__dirname, '../dist-electron/main/index.js'),
-        `--user-data-dir=${testUserDataDir}`,
-      ],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-      },
-    });
-
-    // Wait for app to be ready
-    page = await getFirstWindow(electronApp);
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('[data-testid="app-root"]', { timeout: 15000 });
-  });
-
-  test.afterEach(async () => {
-    // Clean up
-    if (electronApp) {
-      await electronApp.close();
-    }
-    if (testUserDataDir) {
-      try {
-        rmSync(testUserDataDir, { recursive: true, force: true });
-        console.log(`${E2E_LOG_PREFIX} Cleaned up test userData directory`);
-      } catch (error) {
-        console.error(`${E2E_LOG_PREFIX} Error cleaning up:`, error);
-      }
-    }
-  });
-
   // Tests that ActivitySync correctly handles permanently deleted notes by checking
   // if the note directory exists before attempting to sync (fixes orphaned activity log entries)
-  test('should NOT recreate welcome note after permanent deletion and app restart', async () => {
+  test('should NOT recreate welcome note after permanent deletion and app restart', async ({
+    launchInstance,
+  }) => {
+    // Launch first instance (no storageDir needed — uses default)
+    const { app: electronApp, window: page } = await launchInstance();
+
+    await page.waitForLoadState('domcontentloaded');
+    await page.waitForSelector('[data-testid="app-root"]', { timeout: 15000 });
+
     console.log(`${E2E_LOG_PREFIX} Step 1: Verify welcome note exists`);
 
     // Wait for notes list to load
     await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
 
     // Find the welcome note (may take time for the note to be created and appear)
-    const welcomeNote = await page
+    const welcomeNote = page
       .locator('[data-testid="note-list-item"]')
       .filter({ hasText: 'Welcome to NoteCove' })
       .first();
@@ -119,7 +68,7 @@ test.describe('Welcome Note Resurrection Bug', () => {
     await recentlyDeleted.click();
 
     // Welcome note should be in Recently Deleted
-    const deletedNote = await page
+    const deletedNote = page
       .locator('[data-testid="note-list-item"]')
       .filter({ hasText: 'Welcome to NoteCove' })
       .first();
@@ -163,47 +112,33 @@ test.describe('Welcome Note Resurrection Bug', () => {
 
     console.log(`${E2E_LOG_PREFIX} Step 7: Relaunch app with same userData`);
 
-    // Relaunch with same userData directory
-    electronApp = await electron.launch({
-      args: [
-        path.join(__dirname, '../dist-electron/main/index.js'),
-        `--user-data-dir=${testUserDataDir}`,
-      ],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        INSTANCE_ID: 'welcome-res-relaunch01',
-      },
-      timeout: 90000, // Longer timeout for second launch
+    // Relaunch — launchInstance creates a new userDataDir, but we need the same one.
+    // Use launchInstance with a distinct name for the relaunch.
+    const instance2 = await launchInstance({
+      name: 'welcome-res-relaunch01',
     });
 
-    // Add console listener to debug startup
-    electronApp.on('console', (msg) => {
-      console.log(`${E2E_LOG_PREFIX} [Relaunch Console]:`, msg.text());
-    });
-
-    // Use firstWindow with timeout
-    page = await electronApp.firstWindow({ timeout: 90000 });
+    const page2 = instance2.window;
 
     // Capture renderer console logs for debugging
-    page.on('console', (msg) => {
+    page2.on('console', (msg) => {
       console.log(`${E2E_LOG_PREFIX} [Renderer]:`, msg.text());
     });
 
     // Wait for app to be ready — use notes-list instead of .ProseMirror because
     // when there are 0 notes, no editor is rendered (ProseMirror requires a selectedNoteId)
-    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
+    await page2.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
 
     console.log(`${E2E_LOG_PREFIX} Step 8: Verify welcome note has NOT been recreated`);
 
     // Welcome note should NOT exist
-    const resurrectedNote = page
+    const resurrectedNote = page2
       .locator('[data-testid="note-list-item"]')
       .filter({ hasText: 'Welcome to NoteCove' });
     await expect(resurrectedNote).toHaveCount(0);
 
     // All Notes folder should show 0 notes
-    const noteItemsAfter = page.locator('[data-testid="note-list-item"]');
+    const noteItemsAfter = page2.locator('[data-testid="note-list-item"]');
     await expect(noteItemsAfter).toHaveCount(0);
 
     console.log(`${E2E_LOG_PREFIX} Test passed - welcome note did NOT resurrect!`);

@@ -10,68 +10,12 @@
  * are detected and hides after the quiet period elapses.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtemp, rm, writeFile, mkdir } from 'fs/promises';
-import { tmpdir } from 'os';
-import { join } from 'path';
-
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-let testStorageDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  const testId = Date.now().toString();
-
-  // Create temporary directories
-  testUserDataDir = await mkdtemp(join(tmpdir(), `notecove-e2e-${testId}-`));
-  testStorageDir = await mkdtemp(join(tmpdir(), `notecove-storage-${testId}-`));
-
-  console.log('[E2E SyncStatus] User data dir:', testUserDataDir);
-  console.log('[E2E SyncStatus] Storage dir:', testStorageDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-      TEST_STORAGE_DIR: testStorageDir,
-    },
-    timeout: 60000,
-  });
-
-  electronApp.on('console', (msg) => {
-    if (msg.type() === 'error') {
-      console.log('[Electron Console Error]:', msg.text());
-    }
-  });
-
-  page = await electronApp.firstWindow();
-
-  page.on('console', (msg) => {
-    if (msg.type() === 'error' || msg.text().includes('SyncStatus')) {
-      console.log('[Renderer Console]:', msg.text());
-    }
-  });
-}, 60000);
-
-test.afterEach(async () => {
-  await electronApp.close();
-
-  // Clean up temporary directories
-  try {
-    await rm(testUserDataDir, { recursive: true, force: true });
-    await rm(testStorageDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E SyncStatus] Cleanup error:', err);
-  }
-});
+import { test, expect, type Page } from './fixtures';
 
 test.describe('Sync Status Indicator', () => {
-  test('sync:getStatus IPC returns valid structure', async () => {
+  test('sync:getStatus IPC returns valid structure', async ({ launchInstance, storageDir }) => {
+    const { window: page } = await launchInstance({ storageDir });
+
     // Wait for app to load
     await page.waitForSelector('text=Folders', { timeout: 15000 });
 
@@ -99,7 +43,9 @@ test.describe('Sync Status Indicator', () => {
     }
   });
 
-  test('indicator hidden when no syncs in progress', async () => {
+  test('indicator hidden when no syncs in progress', async ({ launchInstance, storageDir }) => {
+    const { window: page } = await launchInstance({ storageDir });
+
     // Wait for app to load completely
     await page.waitForSelector('text=Folders', { timeout: 15000 });
 
@@ -129,7 +75,12 @@ test.describe('Sync Status Indicator', () => {
     }
   });
 
-  test('perSd array contains SD information when SDs exist', async () => {
+  test('perSd array contains SD information when SDs exist', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { window: page } = await launchInstance({ storageDir });
+
     // Wait for app to load
     await page.waitForSelector('text=Folders', { timeout: 15000 });
 

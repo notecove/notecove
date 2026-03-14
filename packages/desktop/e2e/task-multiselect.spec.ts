@@ -5,78 +5,16 @@
  * and batch move via context menu.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
-import { clearMacOSSavedState } from './fixtures';
+import { test, expect, type Page } from './fixtures';
 
 // Run tests serially to avoid Electron process conflicts
 test.describe.configure({ mode: 'serial' });
-
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  clearMacOSSavedState();
-
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-multiselect-'));
-  console.log('[E2E Multiselect] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
-  // Wait for app to be ready
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('text=Folders', { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    if (electronApp) {
-      await Promise.race([
-        electronApp.close(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 10000)),
-      ]).catch((err) => {
-        console.error('[E2E Multiselect] Failed to close Electron app:', err);
-      });
-    }
-  } catch (err) {
-    console.error('[E2E Multiselect] Error during app cleanup:', err);
-  }
-
-  try {
-    if (testUserDataDir) {
-      rmSync(testUserDataDir, { recursive: true, force: true });
-    }
-  } catch (err) {
-    console.error('[E2E Multiselect] Failed to clean up directory:', err);
-  }
-
-  clearMacOSSavedState();
-});
 
 // ============================================================================
 // Helpers
 // ============================================================================
 
-async function getSdId(): Promise<string> {
+async function getSdId(page: Page): Promise<string> {
   return page.evaluate(() => {
     return (
       window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
@@ -87,6 +25,7 @@ async function getSdId(): Promise<string> {
 }
 
 async function createProject(
+  page: Page,
   sdId: string,
   name: string,
   slugPrefix: string
@@ -111,6 +50,7 @@ async function createProject(
 }
 
 async function createTask(
+  page: Page,
   projectId: string,
   title: string
 ): Promise<{ id: string; title: string; projectSlugPrefix: string }> {
@@ -134,6 +74,7 @@ async function createTask(
 }
 
 async function createFolder(
+  page: Page,
   sdId: string,
   name: string,
   parentId: string | null = null
@@ -159,14 +100,14 @@ async function createFolder(
 // ============================================================================
 
 test.describe('Task Multiselect - Cmd+Click + Batch Delete', () => {
-  test('should select multiple tasks with Cmd+Click and batch delete', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Multiselect Delete Project', 'msd');
+  test('should select multiple tasks with Cmd+Click and batch delete', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Multiselect Delete Project', 'msd');
 
     // Create 3 tasks
-    const task1 = await createTask(project.id, 'Delete Task 1');
-    const task2 = await createTask(project.id, 'Delete Task 2');
-    const task3 = await createTask(project.id, 'Delete Task 3');
+    const task1 = await createTask(page, project.id, 'Delete Task 1');
+    const task2 = await createTask(page, project.id, 'Delete Task 2');
+    const task3 = await createTask(page, project.id, 'Delete Task 3');
 
     // Show tasks only
     const tasksButton = page.locator('button[value="tasks"]');
@@ -243,17 +184,17 @@ test.describe('Task Multiselect - Cmd+Click + Batch Delete', () => {
 // ============================================================================
 
 test.describe('Task Multiselect - Shift+Click + Batch Move', () => {
-  test('should range-select tasks with Shift+Click and batch move to folder', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Multiselect Move Project', 'msm');
+  test('should range-select tasks with Shift+Click and batch move to folder', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Multiselect Move Project', 'msm');
 
     // Create a destination folder
-    const folderId = await createFolder(sdId, 'Destination Folder');
+    const folderId = await createFolder(page, sdId, 'Destination Folder');
 
     // Create 3 tasks
-    const task1 = await createTask(project.id, 'Move Task A');
-    const task2 = await createTask(project.id, 'Move Task B');
-    const task3 = await createTask(project.id, 'Move Task C');
+    const task1 = await createTask(page, project.id, 'Move Task A');
+    const task2 = await createTask(page, project.id, 'Move Task B');
+    const task3 = await createTask(page, project.id, 'Move Task C');
 
     // Show tasks only
     const tasksButton = page.locator('button[value="tasks"]');

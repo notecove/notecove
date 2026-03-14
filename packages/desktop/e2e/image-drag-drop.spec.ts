@@ -7,16 +7,11 @@
  * @see plans/add-images/PLAN-PHASE-2.md
  */
 
-import { test, expect, type Page, type ElectronApplication } from '@playwright/test';
-import { _electron as electron } from 'playwright';
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import path from 'path';
 import fs from 'fs/promises';
-import os from 'os';
 import { waitForAppReady, waitForEditorReady, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
 let testImageDir: string;
 
 /**
@@ -128,58 +123,18 @@ async function dropImageToEditor(page: Page, imagePath: string, imageData: Buffe
   await page.waitForTimeout(KEYBOARD_SETTLE); // Brief pause for in-browser setTimeout(50) to fire
 }
 
-test.beforeEach(async () => {
-  // Create unique temp directory for this test
-  testUserDataDir = path.join(
-    os.tmpdir(),
-    `notecove-e2e-image-drop-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-  );
+test.beforeEach(async ({ page, testUserDataDir }) => {
   testImageDir = path.join(testUserDataDir, 'test-images');
   await fs.mkdir(testImageDir, { recursive: true });
-  console.log('[E2E ImageDragDrop] Launching Electron with userData at:', testUserDataDir);
 
-  // Launch Electron app
-  electronApp = await electron.launch({
-    args: ['.', `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-  });
-
-  // Get the first window
-  page = await electronApp.firstWindow();
   await waitForAppReady(page);
 });
 
-test.afterEach(async () => {
-  if (electronApp) {
-    try {
-      await Promise.race([
-        electronApp.close(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-      ]);
-    } catch (err) {
-      console.error('[E2E ImageDragDrop] Error closing app:', err);
-    }
-  }
-
-  // Clean up test directories
-  try {
-    await fs.rm(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E ImageDragDrop] Cleaned up test directories');
-  } catch (err) {
-    console.error('[E2E ImageDragDrop] Failed to clean up test directories:', err);
-  }
-});
-
 test.describe('Image Drag and Drop from File System', () => {
-  test('should insert image node when dropping image file into editor', async () => {
-    // Capture console logs from the page
-    page.on('console', (msg) => {
-      console.log('[PAGE]', msg.type(), msg.text());
-    });
-
+  test('should insert image node when dropping image file into editor', async ({
+    page,
+    electronApp,
+  }) => {
     // Create a test image file
     const imagePath = await createTestImageFile(electronApp, 'test-drop.png');
     const imageData = await fs.readFile(imagePath);
@@ -207,7 +162,7 @@ test.describe('Image Drag and Drop from File System', () => {
     expect(imageId).toBeTruthy();
   });
 
-  test('should handle multiple dropped images', async () => {
+  test('should handle multiple dropped images', async ({ page, electronApp }) => {
     // Create test image files
     const imagePath1 = await createTestImageFile(electronApp, 'test-drop-1.png');
     const imagePath2 = await createTestImageFile(electronApp, 'test-drop-2.png');
@@ -240,7 +195,7 @@ test.describe('Image Drag and Drop from File System', () => {
     await expect(imageNodes).toHaveCount(2, { timeout: 5000 });
   });
 
-  test('should NOT insert image when dropping non-image file', async () => {
+  test('should NOT insert image when dropping non-image file', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -273,7 +228,7 @@ test.describe('Image Drag and Drop from File System', () => {
     await expect(imageNodes).toHaveCount(0);
   });
 
-  test('should handle drop when editor is empty', async () => {
+  test('should handle drop when editor is empty', async ({ page, electronApp }) => {
     // Create a test image file
     const imagePath = await createTestImageFile(electronApp, 'test-empty-drop.png');
     const imageData = await fs.readFile(imagePath);
@@ -295,7 +250,7 @@ test.describe('Image Drag and Drop from File System', () => {
     await expect(imageNode).toBeVisible({ timeout: 5000 });
   });
 
-  test('should handle drop in middle of text', async () => {
+  test('should handle drop in middle of text', async ({ page, electronApp }) => {
     // Create a test image file
     const imagePath = await createTestImageFile(electronApp, 'test-middle-drop.png');
     const imageData = await fs.readFile(imagePath);

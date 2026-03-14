@@ -5,63 +5,16 @@
  * Related issue: Undo/redo works once then stops working.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { test, expect } from './fixtures';
 import { KEYBOARD_SETTLE, YJS_UNDO_CAPTURE_TIMEOUT } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-undo-redo-'));
-  console.log('[E2E Undo/Redo] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Capture renderer console logs for debugging
-  page.on('console', (msg) => {
-    const text = msg.text();
-    // Only log errors and warnings, not all output
-    if (msg.type() === 'error' || msg.type() === 'warning') {
-      console.log('[Renderer Console]:', text);
-    }
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 10000 });
-}, 60000);
-
-test.afterEach(async () => {
-  await electronApp.close();
-
-  // Clean up the temporary user data directory
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E Undo/Redo] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('[E2E Undo/Redo] Failed to clean up test userData directory:', err);
-  }
 });
 
 test.describe('Undo/Redo - Basic Functionality', () => {
-  test('should undo typed text with Cmd+Z', async () => {
+  test('should undo typed text with Cmd+Z', async ({ page }) => {
     // Use the existing welcome note instead of creating a new one
     // This avoids the issue where switching notes destroys the undo stack
     const editor = page.locator('.ProseMirror');
@@ -94,7 +47,7 @@ test.describe('Undo/Redo - Basic Functionality', () => {
     expect(contentAfter).not.toContain('TESTUNDO');
   });
 
-  test('should undo multiple times consecutively', async () => {
+  test('should undo multiple times consecutively', async ({ page }) => {
     // Use the existing welcome note
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
@@ -148,7 +101,7 @@ test.describe('Undo/Redo - Basic Functionality', () => {
     expect(contentAfterUndo2).not.toBe(contentAfterUndo1);
   });
 
-  test('should redo after undo with Cmd+Shift+Z', async () => {
+  test('should redo after undo with Cmd+Shift+Z', async ({ page }) => {
     // Use existing welcome note
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
@@ -184,7 +137,7 @@ test.describe('Undo/Redo - Basic Functionality', () => {
     expect(contentAfterRedo).toContain('REDO_TEST');
   });
 
-  test('undo button should remain enabled after first undo', async () => {
+  test('undo button should remain enabled after first undo', async ({ page }) => {
     // Use existing welcome note
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
@@ -227,7 +180,7 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 });
 
 test.describe('Undo/Redo - On Existing Notes', () => {
-  test('should undo on existing note (not newly created)', async () => {
+  test('should undo on existing note (not newly created)', async ({ page }) => {
     // Wait for default note to be visible (app creates a welcome note)
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
@@ -256,7 +209,7 @@ test.describe('Undo/Redo - On Existing Notes', () => {
     expect(contentAfterUndo).not.toContain('NEW_TEXT_ADDED');
   });
 
-  test('should undo multiple times on existing note', async () => {
+  test('should undo multiple times on existing note', async ({ page }) => {
     // Wait for default note
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });
@@ -298,7 +251,7 @@ test.describe('Undo/Redo - On Existing Notes', () => {
 });
 
 test.describe('Undo/Redo - Toolbar Buttons', () => {
-  test('undo toolbar button should work multiple times', async () => {
+  test('undo toolbar button should work multiple times', async ({ page }) => {
     // Use existing welcome note
     const editor = page.locator('.ProseMirror');
     await editor.waitFor({ timeout: 10000 });

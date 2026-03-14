@@ -4,79 +4,17 @@
  * Tests pin/unpin for tasks (context menu, detail panel) and notes (editor breadcrumb).
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
-import { clearMacOSSavedState } from './fixtures';
+import { test, expect, type Page } from './fixtures';
 import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 // Run tests serially to avoid Electron process conflicts
 test.describe.configure({ mode: 'serial' });
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  clearMacOSSavedState();
-
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-pin-'));
-  console.log('[E2E Pin] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
-  // Wait for app to be ready
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('text=Folders', { timeout: 30000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    if (electronApp) {
-      await Promise.race([
-        electronApp.close(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 10000)),
-      ]).catch((err) => {
-        console.error('[E2E Pin] Failed to close Electron app:', err);
-      });
-    }
-  } catch (err) {
-    console.error('[E2E Pin] Error during app cleanup:', err);
-  }
-
-  try {
-    if (testUserDataDir) {
-      rmSync(testUserDataDir, { recursive: true, force: true });
-    }
-  } catch (err) {
-    console.error('[E2E Pin] Failed to clean up directory:', err);
-  }
-
-  clearMacOSSavedState();
-});
-
 // ============================================================================
 // Helpers
 // ============================================================================
 
-async function getSdId(): Promise<string> {
+async function getSdId(page: Page): Promise<string> {
   return page.evaluate(() => {
     return (
       window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
@@ -87,6 +25,7 @@ async function getSdId(): Promise<string> {
 }
 
 async function createProject(
+  page: Page,
   sdId: string,
   name: string,
   slugPrefix: string
@@ -111,6 +50,7 @@ async function createProject(
 }
 
 async function createTask(
+  page: Page,
   projectId: string,
   title: string
 ): Promise<{ id: string; title: string; projectSlugPrefix: string }> {
@@ -133,7 +73,7 @@ async function createTask(
   );
 }
 
-async function createNote(sdId: string, title: string): Promise<string> {
+async function createNote(page: Page, sdId: string, title: string): Promise<string> {
   return page.evaluate(
     async ({ sdId, title }) => {
       const api = window as unknown as {
@@ -157,10 +97,12 @@ async function createNote(sdId: string, title: string): Promise<string> {
 // ============================================================================
 
 test.describe('Task Pin - Context Menu', () => {
-  test('should show "Pin" option in task context menu and pin icon after pinning', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Pin Context Menu Project', 'pcm');
-    const task = await createTask(project.id, 'Task To Pin');
+  test('should show "Pin" option in task context menu and pin icon after pinning', async ({
+    page,
+  }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Pin Context Menu Project', 'pcm');
+    const task = await createTask(page, project.id, 'Task To Pin');
 
     // Show all items (notes + tasks)
     const allButton = page.locator('button[value="all"]');
@@ -192,10 +134,10 @@ test.describe('Task Pin - Context Menu', () => {
     await expect(taskCard.locator('[data-testid="PushPinIcon"]')).toBeVisible({ timeout: 5000 });
   });
 
-  test('should show "Unpin" option after task is pinned', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Unpin Context Menu Project', 'ucm');
-    const task = await createTask(project.id, 'Task To Unpin');
+  test('should show "Unpin" option after task is pinned', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Unpin Context Menu Project', 'ucm');
+    const task = await createTask(page, project.id, 'Task To Unpin');
 
     // Show all items
     const allButton = page.locator('button[value="all"]');
@@ -235,13 +177,13 @@ test.describe('Task Pin - Context Menu', () => {
     });
   });
 
-  test('pinned task moves to top of list', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Pin Order Project', 'pord');
+  test('pinned task moves to top of list', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Pin Order Project', 'pord');
 
     // Create two tasks
-    const task1 = await createTask(project.id, 'First Task');
-    const task2 = await createTask(project.id, 'Second Task');
+    const task1 = await createTask(page, project.id, 'First Task');
+    const task2 = await createTask(page, project.id, 'Second Task');
 
     // Filter to tasks only to avoid welcome note interference
     const tasksButton = page.locator('button[value="tasks"]');
@@ -287,10 +229,10 @@ test.describe('Task Pin - Context Menu', () => {
 // ============================================================================
 
 test.describe('Task Pin - Detail Panel', () => {
-  test('should toggle pin from task detail panel header', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Pin Detail Project', 'pdet');
-    const task = await createTask(project.id, 'Task Detail Pin');
+  test('should toggle pin from task detail panel header', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Pin Detail Project', 'pdet');
+    const task = await createTask(page, project.id, 'Task Detail Pin');
 
     // Show all items and click on task
     const allButton = page.locator('button[value="all"]');
@@ -337,9 +279,9 @@ test.describe('Task Pin - Detail Panel', () => {
 // ============================================================================
 
 test.describe('Note Pin - Editor Breadcrumb', () => {
-  test('should toggle pin from note editor breadcrumb', async () => {
-    const sdId = await getSdId();
-    await createNote(sdId, 'Note To Pin In Editor');
+  test('should toggle pin from note editor breadcrumb', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createNote(page, sdId, 'Note To Pin In Editor');
 
     // Click on the note in the list
     const noteElement = page.locator('text=Note To Pin In Editor').first();
@@ -364,7 +306,7 @@ test.describe('Note Pin - Editor Breadcrumb', () => {
     await expect(page.locator('[aria-label="Pin note"]')).toBeVisible({ timeout: 5000 });
   });
 
-  test('pinned note moves to top of list', async () => {
+  test('pinned note moves to top of list', async ({ page }) => {
     // Use UI to create notes so titles are properly set in list
     // Create first note via UI
     const createButton = page.locator('#middle-panel button[title="Create note"]');

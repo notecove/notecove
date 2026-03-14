@@ -4,44 +4,19 @@
  * Tests web link auto-detection, click handling, and popover interactions.
  */
 
-import { test, expect, type Page, type ElectronApplication } from '@playwright/test';
-import { _electron as electron } from 'playwright';
-import path from 'path';
-import fs from 'fs/promises';
-import os from 'os';
+import { test, expect } from './fixtures';
 import {
+  waitForAppReady,
   KEYBOARD_SETTLE,
   CLIPBOARD_SETTLE,
   YJS_UNDO_CAPTURE_TIMEOUT,
 } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-// Tests share an Electron instance via beforeAll, so they must run serially
+// Keep serial mode for port/resource safety
 test.describe.configure({ mode: 'serial' });
 
-test.beforeAll(async () => {
-  // Create unique temp directory for this test
-  testUserDataDir = path.join(
-    os.tmpdir(),
-    `notecove-e2e-weblinks-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-  );
-  await fs.mkdir(testUserDataDir, { recursive: true });
-  console.log('[E2E WebLinks] Launching Electron with userData at:', testUserDataDir);
-
-  // Launch Electron app
-  electronApp = await electron.launch({
-    args: ['.', `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-  });
-
-  // Get the first window
-  page = await electronApp.firstWindow();
+// Clean up all notes and set link preference before each test
+test.beforeEach(async ({ page }) => {
   await page.waitForLoadState('domcontentloaded');
   await page.waitForSelector('.ProseMirror', { timeout: 15000 });
 
@@ -55,24 +30,7 @@ test.beforeAll(async () => {
   await page.reload();
   await page.waitForLoadState('domcontentloaded');
   await page.waitForSelector('.ProseMirror', { timeout: 15000 });
-});
 
-test.afterAll(async () => {
-  if (electronApp) {
-    await electronApp.close();
-  }
-
-  // Clean up test userData directory
-  try {
-    await fs.rm(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E WebLinks] Cleaned up test userData directory');
-  } catch (err) {
-    console.error('[E2E WebLinks] Failed to clean up test userData directory:', err);
-  }
-});
-
-// Clean up all notes before each test to ensure test isolation
-test.beforeEach(async () => {
   await page.evaluate(async () => {
     const sds = await window.electronAPI.sd.list();
     for (const sd of sds) {
@@ -85,7 +43,7 @@ test.beforeEach(async () => {
 });
 
 test.describe('Web Links - Auto-detection', () => {
-  test('should auto-detect URLs when typing and pressing space', async () => {
+  test('should auto-detect URLs when typing and pressing space', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -109,7 +67,7 @@ test.describe('Web Links - Auto-detection', () => {
     expect(linkText).toBe('https://example.com');
   });
 
-  test('should auto-detect URLs when typing and pressing enter', async () => {
+  test('should auto-detect URLs when typing and pressing enter', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -130,7 +88,7 @@ test.describe('Web Links - Auto-detection', () => {
     expect(href).toBe('https://enter-test.com');
   });
 
-  test('should auto-detect URLs when pasting', async () => {
+  test('should auto-detect URLs when pasting', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -156,7 +114,7 @@ test.describe('Web Links - Auto-detection', () => {
 });
 
 test.describe('Web Links - Click Handling', () => {
-  test('should open link in browser on Cmd+click', async () => {
+  test('should open link in browser on Cmd+click', async ({ page }) => {
     // Create a new note with a link
     await page.click('button[title="Create note"]');
 
@@ -195,7 +153,7 @@ test.describe('Web Links - Click Handling', () => {
     expect(result.url).toBe('https://httpstat.us/200');
   });
 
-  test('should show popover on regular click (not open link)', async () => {
+  test('should show popover on regular click (not open link)', async ({ page }) => {
     // Create a new note with a link
     await page.click('button[title="Create note"]');
 
@@ -238,7 +196,7 @@ test.describe('Web Links - Click Handling', () => {
 });
 
 test.describe('Web Links - Popover Actions', () => {
-  test('should edit link URL from popover', async () => {
+  test('should edit link URL from popover', async ({ page }) => {
     // Create a new note with a link
     await page.click('button[title="Create note"]');
 
@@ -278,7 +236,7 @@ test.describe('Web Links - Popover Actions', () => {
     expect(updatedHref).toBe('https://new-url.com');
   });
 
-  test('should remove link but keep text from popover', async () => {
+  test('should remove link but keep text from popover', async ({ page }) => {
     // Create a new note with a link
     await page.click('button[title="Create note"]');
 
@@ -311,7 +269,7 @@ test.describe('Web Links - Popover Actions', () => {
 });
 
 test.describe('Web Links - Markdown Syntax', () => {
-  test('should convert [text](url) to link with text visible', async () => {
+  test('should convert [text](url) to link with text visible', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -335,7 +293,7 @@ test.describe('Web Links - Markdown Syntax', () => {
     expect(href).toBe('https://markdown-test.com');
   });
 
-  test('should handle URLs with parentheses (Wikipedia style)', async () => {
+  test('should handle URLs with parentheses (Wikipedia style)', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -362,7 +320,7 @@ test.describe('Web Links - Markdown Syntax', () => {
 });
 
 test.describe('Web Links - Toolbar Button', () => {
-  test('should show link button in toolbar', async () => {
+  test('should show link button in toolbar', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -371,7 +329,7 @@ test.describe('Web Links - Toolbar Button', () => {
     await expect(linkButton).toBeVisible();
   });
 
-  test('should prompt for URL when text is selected', async () => {
+  test('should prompt for URL when text is selected', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -417,7 +375,7 @@ test.describe('Web Links - Toolbar Button', () => {
     expect(linkText).toBe('Click here');
   });
 
-  test('should open edit popover when cursor is in existing link', async () => {
+  test('should open edit popover when cursor is in existing link', async ({ page }) => {
     // Create a new note with a link
     await page.click('button[title="Create note"]');
 
@@ -453,7 +411,7 @@ test.describe('Web Links - Toolbar Button', () => {
 });
 
 test.describe('Web Links - Cmd+K Shortcut', () => {
-  test('should prompt for URL when Cmd+K pressed with selection', async () => {
+  test('should prompt for URL when Cmd+K pressed with selection', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -495,7 +453,7 @@ test.describe('Web Links - Cmd+K Shortcut', () => {
     expect(linkText).toBe('Link this');
   });
 
-  test('should open edit popover when Cmd+K pressed in existing link', async () => {
+  test('should open edit popover when Cmd+K pressed in existing link', async ({ page }) => {
     // Create a new note with a link
     await page.click('button[title="Create note"]');
 
@@ -527,7 +485,7 @@ test.describe('Web Links - Cmd+K Shortcut', () => {
     await expect(popover).toContainText('https://existing-cmdk.com');
   });
 
-  test('should show text+URL dialog when Cmd+K pressed with no selection', async () => {
+  test('should show text+URL dialog when Cmd+K pressed with no selection', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -575,7 +533,7 @@ test.describe('Web Links - Paste Detection', () => {
   // The paste goes through Electron's menu accelerator handler, not the renderer's
   // keydown/paste events. This works for real users but can't be tested with Playwright.
   // The implementation in TipTapEditor.tsx handles keydown Cmd+V to linkify selected text.
-  test.skip('should linkify selected text when URL is pasted', async () => {
+  test.skip('should linkify selected text when URL is pasted', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -645,7 +603,7 @@ test.describe('Web Links - Paste Detection', () => {
 });
 
 test.describe('Web Links - Styling', () => {
-  test('should have correct styling (blue, underlined)', async () => {
+  test('should have correct styling (blue, underlined)', async ({ page }) => {
     // Create a new note with a link
     await page.click('button[title="Create note"]');
 
@@ -662,7 +620,7 @@ test.describe('Web Links - Styling', () => {
 });
 
 test.describe('Web Links - Edge Cases', () => {
-  test('should NOT linkify URLs in code blocks', async () => {
+  test('should NOT linkify URLs in code blocks', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -686,7 +644,7 @@ test.describe('Web Links - Edge Cases', () => {
     await expect(linkInsideCode).toHaveCount(0);
   });
 
-  test('should NOT linkify URLs in inline code', async () => {
+  test('should NOT linkify URLs in inline code', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -706,7 +664,7 @@ test.describe('Web Links - Edge Cases', () => {
     await expect(linkInsideInlineCode).toHaveCount(0);
   });
 
-  test('should exclude trailing punctuation from URL', async () => {
+  test('should exclude trailing punctuation from URL', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -732,7 +690,7 @@ test.describe('Web Links - Edge Cases', () => {
     expect(await linkElement.getAttribute('href')).toBe('https://example.com');
   });
 
-  test('should handle undo/redo for auto-linked URLs', async () => {
+  test('should handle undo/redo for auto-linked URLs', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -775,7 +733,7 @@ test.describe('Web Links - Edge Cases', () => {
     expect(await linkElement.getAttribute('href')).toBe('https://undo-test.com');
   });
 
-  test('should NOT auto-link bare domains without scheme', async () => {
+  test('should NOT auto-link bare domains without scheme', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -795,7 +753,7 @@ test.describe('Web Links - Edge Cases', () => {
     expect(content).toContain('google.com');
   });
 
-  test('should NOT auto-link localhost without scheme', async () => {
+  test('should NOT auto-link localhost without scheme', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -811,7 +769,7 @@ test.describe('Web Links - Edge Cases', () => {
     await expect(linkElement).toHaveCount(0);
   });
 
-  test('should NOT auto-link localhost with port but without scheme', async () => {
+  test('should NOT auto-link localhost with port but without scheme', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -827,7 +785,7 @@ test.describe('Web Links - Edge Cases', () => {
     await expect(linkElement).toHaveCount(0);
   });
 
-  test('should auto-link localhost WITH http scheme', async () => {
+  test('should auto-link localhost WITH http scheme', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -844,7 +802,7 @@ test.describe('Web Links - Edge Cases', () => {
     expect(await linkElement.getAttribute('href')).toBe('http://localhost:3000');
   });
 
-  test('should NOT auto-link domain-like text (foo.bar)', async () => {
+  test('should NOT auto-link domain-like text (foo.bar)', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -860,7 +818,7 @@ test.describe('Web Links - Edge Cases', () => {
     await expect(linkElement).toHaveCount(0);
   });
 
-  test('should still auto-link URLs with https scheme', async () => {
+  test('should still auto-link URLs with https scheme', async ({ page }) => {
     // Create a new note
     await page.click('button[title="Create note"]');
 
@@ -879,7 +837,7 @@ test.describe('Web Links - Edge Cases', () => {
 });
 
 test.describe('Web Links - Bare URL Sync', () => {
-  test('should update href when editing via popover', async () => {
+  test('should update href when editing via popover', async ({ page }) => {
     // Create a new note with a bare URL link
     await page.click('button[title="Create note"]');
 
@@ -925,7 +883,7 @@ test.describe('Web Links - Bare URL Sync', () => {
   });
 
   // TODO: TipTap 3 changed link editing behavior - needs investigation
-  test.skip('should allow inline text edits that maintain link', async () => {
+  test.skip('should allow inline text edits that maintain link', async ({ page }) => {
     // Create a new note with a bare URL link
     await page.click('button[title="Create note"]');
 
@@ -970,7 +928,7 @@ test.describe('Web Links - Bare URL Sync', () => {
     expect(await updatedLinkElement.getAttribute('href')).toBe('https://example.com');
   });
 
-  test('should preserve link when deleting and retyping partial text', async () => {
+  test('should preserve link when deleting and retyping partial text', async ({ page }) => {
     // Create a new note with a bare URL link
     await page.click('button[title="Create note"]');
 

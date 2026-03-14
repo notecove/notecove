@@ -4,11 +4,11 @@
  * Tests project window opening, focusing, persistence, and multi-window behavior
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { join, resolve } from 'path';
+import { test, expect, electron, type ElectronApplication, type Page } from './fixtures';
+import { MAIN_PATH } from './fixtures';
 import { mkdtempSync, rmSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
+import { join } from 'path';
 import {
   waitForEditorReady,
   waitForAppReady,
@@ -16,54 +16,16 @@ import {
   SD_INIT_SETTLE,
 } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-project-window-'));
-  console.log('[E2E Project Window] Launching Electron with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  page = await electronApp.firstWindow();
-
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-
+test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
   await waitForEditorReady(page, { timeout: 15000 });
-}, 60000);
-
-test.afterEach(async () => {
-  try {
-    await Promise.race([electronApp.close(), new Promise((resolve) => setTimeout(resolve, 5000))]);
-  } catch (error) {
-    console.error('[E2E Project Window] Error closing Electron:', error);
-  }
-
-  // Cleanup test directory
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (error) {
-    console.error('[E2E Project Window] Error cleaning up test directory:', error);
-  }
 });
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
-async function getSdId(): Promise<string> {
+async function getSdId(page: Page): Promise<string> {
   return page.evaluate(() => {
     return (
       window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
@@ -74,6 +36,7 @@ async function getSdId(): Promise<string> {
 }
 
 async function createProject(
+  page: Page,
   sdId: string,
   name: string,
   slugPrefix: string
@@ -111,7 +74,7 @@ async function createProject(
   );
 }
 
-async function openProjectWindow(projectId: string): Promise<void> {
+async function openProjectWindow(page: Page, projectId: string): Promise<void> {
   await page.evaluate(async (id) => {
     await (
       window as unknown as {
@@ -122,6 +85,7 @@ async function openProjectWindow(projectId: string): Promise<void> {
 }
 
 async function createTask(
+  page: Page,
   projectId: string,
   title: string
 ): Promise<{ id: string; title: string; stateId: string }> {
@@ -145,7 +109,7 @@ async function createTask(
   );
 }
 
-async function waitForBoards(projectId: string): Promise<void> {
+async function waitForBoards(page: Page, projectId: string): Promise<void> {
   // Wait for the project to have at least one board (board creation is async)
   await page.evaluate(async (id) => {
     const api = window as unknown as {
@@ -173,12 +137,12 @@ async function waitForBoards(projectId: string): Promise<void> {
 // ============================================================================
 
 test.describe('Project Window Lifecycle', () => {
-  test('should open a project window when clicking a project', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Test Project 1', 'PROJ1');
+  test('should open a project window when clicking a project', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Project 1', 'PROJ1');
 
     // Open project window via API
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
 
     // Verify a new window was created
     await expect(async () => {
@@ -194,12 +158,15 @@ test.describe('Project Window Lifecycle', () => {
     await projectWindow.close();
   });
 
-  test('should focus existing window when clicking same project again', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Test Focus Project', 'FOCUS');
+  test('should focus existing window when clicking same project again', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Focus Project', 'FOCUS');
 
     // Open project window
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
 
     await expect(async () => {
       expect(electronApp.windows().length).toBeGreaterThan(1);
@@ -209,7 +176,7 @@ test.describe('Project Window Lifecycle', () => {
     const initialWindowCount = windowsAfterFirstClick.length;
 
     // Open the same project again
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
 
     // Brief settle to ensure no spurious window opens — no observable signal
     await page.waitForTimeout(KEYBOARD_SETTLE);
@@ -221,28 +188,31 @@ test.describe('Project Window Lifecycle', () => {
     await projectWindow.close();
   });
 
-  test('should allow multiple project windows to be open simultaneously', async () => {
-    const sdId = await getSdId();
+  test('should allow multiple project windows to be open simultaneously', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
     const initialWindows = electronApp.windows();
     const initialCount = initialWindows.length;
 
     // Create and open first project
-    const project1 = await createProject(sdId, 'Multi Window Project 1', 'MW1');
-    await openProjectWindow(project1.id);
+    const project1 = await createProject(page, sdId, 'Multi Window Project 1', 'MW1');
+    await openProjectWindow(page, project1.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBe(initialCount + 1);
     }).toPass({ timeout: 10000 });
 
     // Create and open second project
-    const project2 = await createProject(sdId, 'Multi Window Project 2', 'MW2');
-    await openProjectWindow(project2.id);
+    const project2 = await createProject(page, sdId, 'Multi Window Project 2', 'MW2');
+    await openProjectWindow(page, project2.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBe(initialCount + 2);
     }).toPass({ timeout: 10000 });
 
     // Create and open third project
-    const project3 = await createProject(sdId, 'Multi Window Project 3', 'MW3');
-    await openProjectWindow(project3.id);
+    const project3 = await createProject(page, sdId, 'Multi Window Project 3', 'MW3');
+    await openProjectWindow(page, project3.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBe(initialCount + 3);
     }).toPass({ timeout: 10000 });
@@ -257,18 +227,18 @@ test.describe('Project Window Lifecycle', () => {
     }
   });
 
-  test('should select task and show detail panel in right pane', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Test Task Selection', 'TASK');
+  test('should select task and show detail panel in right pane', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Task Selection', 'TASK');
 
     // Wait for board to be created (happens async after project creation)
-    await waitForBoards(project.id);
+    await waitForBoards(page, project.id);
 
     // Create a task
-    await createTask(project.id, 'Test Task Detail');
+    await createTask(page, project.id, 'Test Task Detail');
 
     // Open project window
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBeGreaterThan(1);
     }).toPass({ timeout: 10000 });
@@ -294,12 +264,12 @@ test.describe('Project Window Lifecycle', () => {
     await projectWindow.close();
   });
 
-  test('should toggle between Kanban and List view modes', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Test View Toggle', 'VIEW');
+  test('should toggle between Kanban and List view modes', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test View Toggle', 'VIEW');
 
     // Open project window
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBeGreaterThan(1);
     }).toPass({ timeout: 10000 });
@@ -324,12 +294,12 @@ test.describe('Project Window Lifecycle', () => {
 });
 
 test.describe('Project Window Search', () => {
-  test('should show search input in project window header', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Test Search Input', 'SRCH');
+  test('should show search input in project window header', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Search Input', 'SRCH');
 
     // Open project window
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBeGreaterThan(1);
     }).toPass({ timeout: 10000 });
@@ -346,20 +316,20 @@ test.describe('Project Window Search', () => {
     await projectWindow.close();
   });
 
-  test('should filter tasks by search query', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Test Search Filter', 'FILT');
+  test('should filter tasks by search query', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Search Filter', 'FILT');
 
     // Wait for board to be created
-    await waitForBoards(project.id);
+    await waitForBoards(page, project.id);
 
     // Create tasks with distinct names
-    await createTask(project.id, 'Apple Task');
-    await createTask(project.id, 'Banana Task');
-    await createTask(project.id, 'Cherry Task');
+    await createTask(page, project.id, 'Apple Task');
+    await createTask(page, project.id, 'Banana Task');
+    await createTask(page, project.id, 'Cherry Task');
 
     // Open project window
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBeGreaterThan(1);
     }).toPass({ timeout: 10000 });
@@ -398,19 +368,19 @@ test.describe('Project Window Search', () => {
     await projectWindow.close();
   });
 
-  test('should clear search and show all tasks', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Test Clear Search', 'CLR');
+  test('should clear search and show all tasks', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Clear Search', 'CLR');
 
     // Wait for board to be created
-    await waitForBoards(project.id);
+    await waitForBoards(page, project.id);
 
     // Create tasks
-    await createTask(project.id, 'First Task');
-    await createTask(project.id, 'Second Task');
+    await createTask(page, project.id, 'First Task');
+    await createTask(page, project.id, 'Second Task');
 
     // Open project window
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBeGreaterThan(1);
     }).toPass({ timeout: 10000 });
@@ -447,18 +417,21 @@ test.describe('Project Window Search', () => {
     await projectWindow.close();
   });
 
-  test('should show "No matching tasks" when search finds nothing', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Test No Results', 'NORES');
+  test('should show "No matching tasks" when search finds nothing', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test No Results', 'NORES');
 
     // Wait for board to be created
-    await waitForBoards(project.id);
+    await waitForBoards(page, project.id);
 
     // Create a task
-    await createTask(project.id, 'Only Task');
+    await createTask(page, project.id, 'Only Task');
 
     // Open project window
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBeGreaterThan(1);
     }).toPass({ timeout: 10000 });
@@ -484,19 +457,19 @@ test.describe('Project Window Search', () => {
     await projectWindow.close();
   });
 
-  test('should preserve search query when toggling view modes', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Test Search View Toggle', 'SVTOG');
+  test('should preserve search query when toggling view modes', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Search View Toggle', 'SVTOG');
 
     // Wait for board to be created
-    await waitForBoards(project.id);
+    await waitForBoards(page, project.id);
 
     // Create tasks
-    await createTask(project.id, 'Target Task');
-    await createTask(project.id, 'Other Task');
+    await createTask(page, project.id, 'Target Task');
+    await createTask(page, project.id, 'Other Task');
 
     // Open project window
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBeGreaterThan(1);
     }).toPass({ timeout: 10000 });
@@ -535,12 +508,16 @@ test.describe('Project Window Search', () => {
 });
 
 test.describe('Project Window Persistence', () => {
-  test('should restore window position and size across app restart', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Test Window Persistence', 'PERS');
+  test('should restore window position and size across app restart', async ({
+    page,
+    electronApp,
+    testUserDataDir,
+  }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Window Persistence', 'PERS');
 
     // Open project window
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBeGreaterThan(1);
     }).toPass({ timeout: 10000 });
@@ -566,9 +543,8 @@ test.describe('Project Window Persistence', () => {
     await electronApp.close();
 
     // Relaunch the app with the same userData directory
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-    electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
+    const relaunchedApp = await electron.launch({
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
       env: {
         ...process.env,
         NODE_ENV: 'test',
@@ -576,56 +552,64 @@ test.describe('Project Window Persistence', () => {
       timeout: 60000,
     });
 
-    page = await electronApp.firstWindow();
-    await waitForAppReady(page, { timeout: 15000 });
+    try {
+      const relaunchedPage = await relaunchedApp.firstWindow();
+      await waitForAppReady(relaunchedPage, { timeout: 15000 });
 
-    // Give time for project window restoration
-    await expect(async () => {
-      expect(electronApp.windows().length).toBeGreaterThanOrEqual(2);
-    }).toPass({ timeout: 15000 });
+      // Give time for project window restoration
+      await expect(async () => {
+        expect(relaunchedApp.windows().length).toBeGreaterThanOrEqual(2);
+      }).toPass({ timeout: 15000 });
 
-    // Check if project window was restored
-    const restoredWindows = electronApp.windows();
+      // Check if project window was restored
+      const restoredWindows = relaunchedApp.windows();
 
-    // Should have main window + restored project window
-    expect(restoredWindows.length).toBeGreaterThanOrEqual(2);
+      // Should have main window + restored project window
+      expect(restoredWindows.length).toBeGreaterThanOrEqual(2);
 
-    // Find the project window (not the main window)
-    let restoredProjectWindow: Page | undefined;
-    for (const win of restoredWindows) {
-      const url = win.url();
-      if (url.includes('projectWindow=')) {
-        restoredProjectWindow = win;
-        break;
+      // Find the project window (not the main window)
+      let restoredProjectWindow: Page | undefined;
+      for (const win of restoredWindows) {
+        const url = win.url();
+        if (url.includes('projectWindow=')) {
+          restoredProjectWindow = win;
+          break;
+        }
       }
-    }
 
-    // Verify project window was restored
-    expect(restoredProjectWindow).toBeDefined();
+      // Verify project window was restored
+      expect(restoredProjectWindow).toBeDefined();
 
-    if (restoredProjectWindow) {
-      // Verify the window size was persisted (within reasonable margin)
-      const restoredBounds = await electronApp.evaluate(async ({ BrowserWindow }) => {
-        const wins = BrowserWindow.getAllWindows();
-        const projectWin = wins.find((w) => w.webContents.getURL().includes('projectWindow='));
-        return projectWin ? projectWin.getBounds() : null;
-      });
+      if (restoredProjectWindow) {
+        // Verify the window size was persisted (within reasonable margin)
+        const restoredBounds = await relaunchedApp.evaluate(async ({ BrowserWindow }) => {
+          const wins = BrowserWindow.getAllWindows();
+          const projectWin = wins.find((w) => w.webContents.getURL().includes('projectWindow='));
+          return projectWin ? projectWin.getBounds() : null;
+        });
 
-      expect(restoredBounds).toBeDefined();
-      if (restoredBounds) {
-        // Allow small margin for timing/rounding
-        expect(Math.abs(restoredBounds.width - 1000)).toBeLessThan(50);
-        expect(Math.abs(restoredBounds.height - 700)).toBeLessThan(50);
+        expect(restoredBounds).toBeDefined();
+        if (restoredBounds) {
+          // Allow small margin for timing/rounding
+          expect(Math.abs(restoredBounds.width - 1000)).toBeLessThan(50);
+          expect(Math.abs(restoredBounds.height - 700)).toBeLessThan(50);
+        }
       }
+    } finally {
+      await relaunchedApp.close().catch(() => {});
     }
   });
 
-  test('should restore view mode preference across app restart', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Test View Mode Persistence', 'VPERS');
+  test('should restore view mode preference across app restart', async ({
+    page,
+    electronApp,
+    testUserDataDir,
+  }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test View Mode Persistence', 'VPERS');
 
     // Open project window
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
     await expect(async () => {
       expect(electronApp.windows().length).toBeGreaterThan(1);
     }).toPass({ timeout: 10000 });
@@ -645,9 +629,8 @@ test.describe('Project Window Persistence', () => {
     await electronApp.close();
 
     // Relaunch the app with the same userData directory
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-    electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
+    const relaunchedApp = await electron.launch({
+      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
       env: {
         ...process.env,
         NODE_ENV: 'test',
@@ -655,47 +638,51 @@ test.describe('Project Window Persistence', () => {
       timeout: 60000,
     });
 
-    page = await electronApp.firstWindow();
-    await waitForAppReady(page, { timeout: 15000 });
+    try {
+      const relaunchedPage = await relaunchedApp.firstWindow();
+      await waitForAppReady(relaunchedPage, { timeout: 15000 });
 
-    // Wait for project window restoration
-    await expect(async () => {
-      expect(electronApp.windows().length).toBeGreaterThanOrEqual(2);
-    }).toPass({ timeout: 15000 });
+      // Wait for project window restoration
+      await expect(async () => {
+        expect(relaunchedApp.windows().length).toBeGreaterThanOrEqual(2);
+      }).toPass({ timeout: 15000 });
 
-    // Find the restored project window
-    const restoredWindows = electronApp.windows();
-    let restoredProjectWindow: Page | undefined;
-    for (const win of restoredWindows) {
-      const url = win.url();
-      if (url.includes('projectWindow=')) {
-        restoredProjectWindow = win;
-        break;
+      // Find the restored project window
+      const restoredWindows = relaunchedApp.windows();
+      let restoredProjectWindow: Page | undefined;
+      for (const win of restoredWindows) {
+        const url = win.url();
+        if (url.includes('projectWindow=')) {
+          restoredProjectWindow = win;
+          break;
+        }
       }
-    }
 
-    expect(restoredProjectWindow).toBeDefined();
+      expect(restoredProjectWindow).toBeDefined();
 
-    if (restoredProjectWindow) {
-      await restoredProjectWindow.waitForLoadState('domcontentloaded');
+      if (restoredProjectWindow) {
+        await restoredProjectWindow.waitForLoadState('domcontentloaded');
 
-      // Verify list view toggle button exists (view mode was persisted)
-      const restoredViewToggle = restoredProjectWindow.locator('[aria-label="Toggle view mode"]');
-      await expect(restoredViewToggle).toBeVisible();
+        // Verify list view toggle button exists (view mode was persisted)
+        const restoredViewToggle = restoredProjectWindow.locator('[aria-label="Toggle view mode"]');
+        await expect(restoredViewToggle).toBeVisible();
+      }
+    } finally {
+      await relaunchedApp.close().catch(() => {});
     }
   });
 
-  test('should purge archived project and free slug for reuse', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Purge Test Project', 'PURG');
+  test('should purge archived project and free slug for reuse', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Purge Test Project', 'PURG');
 
     // Wait for board to be created
-    await waitForBoards(project.id);
+    await waitForBoards(page, project.id);
 
     // Create some tasks in the project
-    await createTask(project.id, 'Purge Task 1');
-    await createTask(project.id, 'Purge Task 2');
-    await createTask(project.id, 'Purge Task 3');
+    await createTask(page, project.id, 'Purge Task 1');
+    await createTask(page, project.id, 'Purge Task 2');
+    await createTask(page, project.id, 'Purge Task 3');
 
     // Archive the project first (required before purge)
     await page.evaluate(async (projectId) => {
@@ -731,11 +718,11 @@ test.describe('Project Window Persistence', () => {
     expect(projectAfterPurge).toBeNull();
 
     // Verify the slug is reusable by creating a new project with the same slug
-    const newProject = await createProject(sdId, 'Reused Slug Project', 'PURG');
+    const newProject = await createProject(page, sdId, 'Reused Slug Project', 'PURG');
     expect(newProject.slugPrefix).toBe('PURG');
   });
 
-  test('should close project window when its SD is removed', async () => {
+  test('should close project window when its SD is removed', async ({ page, electronApp }) => {
     // Create a second SD at a temp directory
     const secondSdPath = mkdtempSync(join(tmpdir(), 'notecove-e2e-second-sd-'));
     mkdirSync(secondSdPath, { recursive: true });
@@ -755,10 +742,10 @@ test.describe('Project Window Persistence', () => {
     }).toPass({ timeout: 10000 });
 
     // Create a project in the second SD
-    const project = await createProject(secondSdId, 'SD Removal Test Project', 'SDRM');
+    const project = await createProject(page, secondSdId, 'SD Removal Test Project', 'SDRM');
 
     // Open a project window for it
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
 
     // Verify project window is open (main + project)
     await expect(async () => {
@@ -787,12 +774,12 @@ test.describe('Project Window Persistence', () => {
     }
   });
 
-  test('should close project window when project is archived', async () => {
-    const sdId = await getSdId();
-    const project = await createProject(sdId, 'Archive Test Project', 'ARCHP');
+  test('should close project window when project is archived', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Archive Test Project', 'ARCHP');
 
     // Open project window
-    await openProjectWindow(project.id);
+    await openProjectWindow(page, project.id);
 
     // Verify project window is open
     await expect(async () => {

@@ -9,54 +9,14 @@
  * 4. Bidirectional editing works
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { test, expect, type Page } from './fixtures';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let window1: Page;
 let window2: Page;
-let testUserDataDir: string;
 
 test.describe('Collaboration Demo', () => {
-  test.beforeEach(async () => {
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-    // Create a unique temporary directory for this test's userData
-    testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-'));
-    console.log('[Collaboration E2E] Launching Electron with main process at:', mainPath);
-    console.log(
-      '[Collaboration E2E] Launching fresh Electron instance with userData at:',
-      testUserDataDir
-    );
-
-    electronApp = await electron.launch({
-      args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-      },
-      timeout: 60000,
-    });
-
-    // Listen for console messages from Electron
-    electronApp.on('console', (msg) => {
-      console.log('[Electron Console]:', msg.text());
-    });
-
-    // Get the first window
-    window1 = await electronApp.firstWindow();
-
-    // Listen to window1 console (no TipTap logs in production)
-    window1.on('console', (msg) => {
-      if (msg.text().includes('[TipTap]')) {
-        console.log('[Window1]:', msg.text());
-      }
-    });
+  test.beforeEach(async ({ electronApp, page }) => {
+    const window1 = page;
 
     await window1.waitForSelector('body', { timeout: 10000 });
 
@@ -76,29 +36,11 @@ test.describe('Collaboration Demo', () => {
 
     window2 = await windowPromise;
 
-    // Listen to window2 console (no TipTap logs in production)
-    window2.on('console', (msg) => {
-      if (msg.text().includes('[TipTap]')) {
-        console.log('[Window2]:', msg.text());
-      }
-    });
-
     await waitForEditorReady(window2, { timeout: 5000 });
-  }, 60000);
-
-  test.afterEach(async () => {
-    await electronApp.close();
-
-    // Clean up the temporary user data directory
-    try {
-      rmSync(testUserDataDir, { recursive: true, force: true });
-      console.log('[Collaboration E2E] Cleaned up test userData directory:', testUserDataDir);
-    } catch (err) {
-      console.error('[Collaboration E2E] Failed to clean up test userData directory:', err);
-    }
   });
 
-  test('should open multiple windows without duplication', async () => {
+  test('should open multiple windows without duplication', async ({ page }) => {
+    const window1 = page;
     // Wait for first window to be ready
     await waitForEditorReady(window1, { timeout: 5000 });
 

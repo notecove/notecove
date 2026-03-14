@@ -11,10 +11,8 @@
  * This is a foundation test before adding partial sync and file ordering.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtemp, rm } from 'fs/promises';
+import { test, expect, type Page } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -23,68 +21,31 @@ import {
   inspectSDContents,
   formatSDContents,
 } from './utils/sync-simulator';
-import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import { waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - file sync simulator', () => {
-  let instance1: ElectronApplication;
-  let window1: Page;
+  let simulator: FileSyncSimulator;
   let sd1: string;
   let sd2: string;
-  let userDataDir1: string;
-  let simulator: FileSyncSimulator;
 
-  test.beforeEach(async () => {
+  test.afterEach(async () => {
+    if (simulator) {
+      await simulator.stop();
+    }
+  });
+
+  test('should sync files from SD1 to SD2 and trigger app file watcher', async ({
+    launchInstance,
+  }) => {
     const testId = Date.now().toString();
-
-    // Create separate SD directories (not shared like smoke test)
-    sd1 = await mkdtemp(join(tmpdir(), `notecove-sd1-${testId}-`));
-    sd2 = await mkdtemp(join(tmpdir(), `notecove-sd2-${testId}-`));
-    userDataDir1 = await mkdtemp(join(tmpdir(), `notecove-userdata1-${testId}-`));
+    sd1 = mkdtempSync(join(tmpdir(), `notecove-sd1-${testId}-`));
+    sd2 = mkdtempSync(join(tmpdir(), `notecove-sd2-${testId}-`));
 
     console.log('[File Sync Simulator] Test ID:', testId);
     console.log('[File Sync Simulator] SD1:', sd1);
     console.log('[File Sync Simulator] SD2:', sd2);
-    console.log('[File Sync Simulator] User data 1:', userDataDir1);
-  }, 120000);
 
-  test.afterEach(async () => {
-    console.log('[File Sync Simulator] Cleaning up...');
-
-    if (simulator) {
-      await simulator.stop();
-    }
-
-    // Close instances with timeout to prevent hanging
-    const closeWithTimeout = async (
-      instance: ElectronApplication | undefined,
-      name: string
-    ): Promise<void> => {
-      if (!instance) return;
-      try {
-        await Promise.race([
-          instance.close(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
-        ]);
-      } catch (err) {
-        console.error(`[File Sync Simulator] Error closing ${name}:`, err);
-      }
-    };
-
-    await closeWithTimeout(instance1, 'instance1');
-
-    // Clean up temporary directories
-    try {
-      await rm(sd1, { recursive: true, force: true });
-      await rm(sd2, { recursive: true, force: true });
-      await rm(userDataDir1, { recursive: true, force: true });
-      console.log('[File Sync Simulator] Cleanup complete');
-    } catch (error) {
-      console.error('[File Sync Simulator] Cleanup failed:', error);
-    }
-  });
-
-  test('should sync files from SD1 to SD2 and trigger app file watcher', async () => {
     // Create simulator with fast delays for testing
     const logger = new SimulatorLogger({
       enabled: true,
@@ -107,24 +68,17 @@ test.describe('cross-machine sync - file sync simulator', () => {
 
     // Launch instance 1 connected to SD1
     console.log('[File Sync Simulator] Launching instance 1 on SD1...');
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'file-sync-test-inst-01',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'file-sync-test-inst-01',
+      storageDir: sd1,
     });
 
-    instance1.on('console', (msg) => {
+    inst1.app.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
 
-    window1 = await getFirstWindow(instance1);
+    const window1 = inst1.window;
     window1.on('console', (msg) => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
@@ -168,13 +122,26 @@ test.describe('cross-machine sync - file sync simulator', () => {
     // Verify note content matches
     expect(sd2Contents.notes[0]?.id).toBe(sd1Contents.notes[0]?.id);
 
-    console.log('[File Sync Simulator] ✅ Files synced successfully from SD1 to SD2');
+    console.log('[File Sync Simulator] Files synced successfully from SD1 to SD2');
 
-    // Checkpoint: File sync simulator successfully copies files with delay
-    // and the files are detected in the destination SD
+    // Clean up SD dirs
+    try {
+      rmSync(sd1, { recursive: true, force: true });
+      rmSync(sd2, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 
-  test('should handle partial file sync (300/500 bytes with delay)', async () => {
+  test('should handle partial file sync (300/500 bytes with delay)', async ({ launchInstance }) => {
+    const testId = Date.now().toString();
+    sd1 = mkdtempSync(join(tmpdir(), `notecove-sd1-${testId}-`));
+    sd2 = mkdtempSync(join(tmpdir(), `notecove-sd2-${testId}-`));
+
+    console.log('[File Sync Simulator] Test ID:', testId);
+    console.log('[File Sync Simulator] SD1:', sd1);
+    console.log('[File Sync Simulator] SD2:', sd2);
+
     // Create simulator with partial sync enabled
     const logger = new SimulatorLogger({
       enabled: true,
@@ -196,24 +163,17 @@ test.describe('cross-machine sync - file sync simulator', () => {
 
     // Launch instance 1 connected to SD1
     console.log('[Partial Sync Test] Launching instance 1 on SD1...');
-    const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
 
-    instance1 = await electron.launch({
-      args: [mainPath, `--user-data-dir=${userDataDir1}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'partial-sync-inst-0001',
-      },
-      timeout: 60000,
+    const inst1 = await launchInstance({
+      name: 'partial-sync-inst-0001',
+      storageDir: sd1,
     });
 
-    instance1.on('console', (msg) => {
+    inst1.app.on('console', (msg) => {
       console.log('[Instance1]:', msg.text());
     });
 
-    window1 = await getFirstWindow(instance1);
+    const window1 = inst1.window;
     window1.on('console', (msg) => {
       console.log('[Instance1 Renderer]:', msg.text());
     });
@@ -271,9 +231,14 @@ test.describe('cross-machine sync - file sync simulator', () => {
     // Log sizes should match when complete
     expect(sd2ContentsFinal.notes[0]?.totalLogSize).toBe(sd1Contents.notes[0]?.totalLogSize);
 
-    console.log('[Partial Sync Test] ✅ Partial file sync completed successfully');
+    console.log('[Partial Sync Test] Partial file sync completed successfully');
 
-    // Checkpoint: App correctly waits for complete file before reading
-    // The app's LogReader should handle partial files gracefully by stopping at incomplete records
+    // Clean up SD dirs
+    try {
+      rmSync(sd1, { recursive: true, force: true });
+      rmSync(sd2, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 });

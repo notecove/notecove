@@ -5,97 +5,39 @@
  * after navigating away and back or reloading.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
+import { test, expect } from './fixtures';
 import { resolve } from 'path';
-import { mkdtempSync, rmSync, existsSync } from 'fs';
-import { tmpdir } from 'os';
+import { existsSync } from 'fs';
 import { join } from 'path';
 import { execSync } from 'child_process';
 import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
 // Capture all console logs for debugging
 const consoleLogs: Array<{ type: string; text: string; timestamp: number }> = [];
 
-test.beforeEach(async () => {
+test.beforeEach(async ({ electronApp, page }) => {
   consoleLogs.length = 0; // Clear logs from previous test
-
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-crdt-'));
-  console.log('[E2E] Test userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
 
   // Capture main process console logs
   electronApp.on('console', (msg) => {
     const text = msg.text();
     consoleLogs.push({ type: 'main', text, timestamp: Date.now() });
-    console.log('[Main]:', text);
   });
-
-  page = await electronApp.firstWindow();
 
   // Capture renderer console logs
   page.on('console', (msg) => {
     const text = msg.text();
     consoleLogs.push({ type: 'renderer', text, timestamp: Date.now() });
-    console.log('[Renderer]:', text);
   });
 
   // Capture page errors
   page.on('pageerror', (err) => {
     consoleLogs.push({ type: 'error', text: err.toString(), timestamp: Date.now() });
-    console.error('[Page Error]:', err);
   });
-}, 60000);
-
-test.afterEach(async () => {
-  // Print summary of relevant logs
-  console.log('\n=== LOG SUMMARY ===');
-  const relevantLogs = consoleLogs.filter(
-    (log) =>
-      log.text.includes('TipTapEditor') ||
-      log.text.includes('useNoteSync') ||
-      log.text.includes('Update event') ||
-      log.text.includes('updateHandler') ||
-      log.text.includes('CRDT Manager') ||
-      log.text.includes('applyUpdate')
-  );
-
-  if (relevantLogs.length > 0) {
-    relevantLogs.forEach((log) => {
-      console.log(`[${log.type}] ${log.text}`);
-    });
-  } else {
-    console.log('No relevant logs found - this indicates update handler is not being called!');
-  }
-  console.log('===================\n');
-
-  await electronApp.close();
-
-  // Clean up the temporary user data directory
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-  } catch (err) {
-    console.error('[E2E] Failed to clean up test userData directory:', err);
-  }
 });
 
 test.describe('CRDT Persistence Debug', () => {
-  test('should show update handler being called when typing', async () => {
+  test('should show update handler being called when typing', async ({ page }) => {
     // Wait for app to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -155,7 +97,7 @@ test.describe('CRDT Persistence Debug', () => {
     await expect(editor).toContainText(testText);
   });
 
-  test('should persist text after navigating away and back', async () => {
+  test('should persist text after navigating away and back', async ({ page }) => {
     // Wait for app to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -210,7 +152,10 @@ test.describe('CRDT Persistence Debug', () => {
     expect(editorContent).toContain(bodyText);
   });
 
-  test('should have proper parent references in CRDT updates', async () => {
+  test('should have proper parent references in CRDT updates', async ({
+    page,
+    testUserDataDir,
+  }) => {
     // Wait for app to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 

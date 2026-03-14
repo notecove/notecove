@@ -4,64 +4,17 @@
  * Tests folder CRUD operations including context menus
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
-import { resolve } from 'path';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { test, expect, type Page } from './fixtures';
 import { KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
-
-let electronApp: ElectronApplication;
-let page: Page;
-let testUserDataDir: string;
-
-test.beforeEach(async () => {
-  const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
-
-  // Create a unique temporary directory for this test's userData
-  testUserDataDir = mkdtempSync(join(tmpdir(), 'notecove-e2e-'));
-  console.log('[E2E] Launching fresh Electron instance with userData at:', testUserDataDir);
-
-  electronApp = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testUserDataDir}`],
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-    },
-    timeout: 60000,
-  });
-
-  electronApp.on('console', (msg) => {
-    console.log('[Electron Console]:', msg.text());
-  });
-
-  page = await electronApp.firstWindow();
-
-  // Capture renderer console logs
-  page.on('console', (msg) => {
-    console.log('[Renderer Console]:', msg.text());
-  });
-}, 60000);
-
-test.afterEach(async () => {
-  await electronApp.close();
-
-  // Clean up the temporary user data directory
-  try {
-    rmSync(testUserDataDir, { recursive: true, force: true });
-    console.log('[E2E] Cleaned up test userData directory:', testUserDataDir);
-  } catch (err) {
-    console.error('[E2E] Failed to clean up test userData directory:', err);
-  }
-});
 
 /**
  * Helper function to ensure an SD node is in the desired expansion state
+ * @param page - The Playwright page
  * @param sdNode - The SD node locator
  * @param shouldBeExpanded - Whether the SD should be expanded (true) or collapsed (false)
  */
 async function ensureSDExpansionState(
+  page: Page,
   sdNode: ReturnType<typeof page.locator>,
   shouldBeExpanded: boolean
 ): Promise<void> {
@@ -83,21 +36,14 @@ async function ensureSDExpansionState(
 
   const isCurrentlyExpanded = await allNotesNode.isVisible().catch(() => false);
 
-  console.log(
-    `[E2E] SD ${sdId} is currently ${isCurrentlyExpanded ? 'expanded' : 'collapsed'}, want ${shouldBeExpanded ? 'expanded' : 'collapsed'}`
-  );
-
   // If current state doesn't match desired state, click to toggle
   if (isCurrentlyExpanded !== shouldBeExpanded) {
-    console.log(`[E2E] Clicking SD node to ${shouldBeExpanded ? 'expand' : 'collapse'} it`);
     await sdNode.click();
 
     // Wait for the expansion/collapse animation and state change
     if (shouldBeExpanded) {
-      // If we want it expanded, wait for All Notes to become visible
       await expect(allNotesNode).toBeVisible({ timeout: 2000 });
     } else {
-      // If we want it collapsed, wait for All Notes to be hidden
       await expect(allNotesNode).not.toBeVisible({ timeout: 2000 });
     }
   }
@@ -112,13 +58,13 @@ async function ensureSDExpansionState(
 }
 
 test.describe('Folder Context Menu', () => {
-  test('should create a folder using the plus button', async () => {
+  test('should create a folder using the plus button', async ({ page }) => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
-    await ensureSDExpansionState(firstSDNode, true);
+    await ensureSDExpansionState(page, firstSDNode, true);
 
     // Now find and click "All Notes" (should be visible after expanding SD)
     await page.locator('text=All Notes/Tasks').first().click();
@@ -152,13 +98,13 @@ test.describe('Folder Context Menu', () => {
     await expect(page.locator(`text=${folderName}`)).toBeVisible();
   });
 
-  test('should open context menu on right-click', async () => {
+  test('should open context menu on right-click', async ({ page }) => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
-    await ensureSDExpansionState(firstSDNode, true);
+    await ensureSDExpansionState(page, firstSDNode, true);
 
     // Select "All Notes" first to ensure we create a root-level folder
     await page.locator('text=All Notes/Tasks').first().click();
@@ -194,7 +140,7 @@ test.describe('Folder Context Menu', () => {
     await expect(page.locator('role=menuitem[name="Delete"]')).toBeVisible();
   });
 
-  test('should rename folder via context menu', async () => {
+  test('should rename folder via context menu', async ({ page }) => {
     // Wait for folder panel
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -204,7 +150,7 @@ test.describe('Folder Context Menu', () => {
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
-    await ensureSDExpansionState(firstSDNode, true);
+    await ensureSDExpansionState(page, firstSDNode, true);
 
     // Select "All Notes" first
     await page.locator('text=All Notes/Tasks').first().click();
@@ -256,7 +202,7 @@ test.describe('Folder Context Menu', () => {
     await expect(page.locator(`text=${renamedFolderName}`)).toBeVisible();
   });
 
-  test('should delete folder via context menu', async () => {
+  test('should delete folder via context menu', async ({ page }) => {
     // Wait for folder panel
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -266,7 +212,7 @@ test.describe('Folder Context Menu', () => {
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
-    await ensureSDExpansionState(firstSDNode, true);
+    await ensureSDExpansionState(page, firstSDNode, true);
 
     // Select "All Notes" first
     await page.locator('text=All Notes/Tasks').first().click();
@@ -305,13 +251,13 @@ test.describe('Folder Context Menu', () => {
     await expect(page.locator('text=Folder To Delete')).not.toBeVisible();
   });
 
-  test('should not collapse folder when clicking on folder name', async () => {
+  test('should not collapse folder when clicking on folder name', async ({ page }) => {
     // Wait for folder panel
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
-    await ensureSDExpansionState(firstSDNode, true);
+    await ensureSDExpansionState(page, firstSDNode, true);
 
     // Select "All Notes" first
     await page.locator('text=All Notes/Tasks').first().click();
@@ -359,7 +305,7 @@ test.describe('Folder Context Menu', () => {
 });
 
 test.describe('Folder Drag & Drop UI', () => {
-  test('should have draggable attribute on user folders', async () => {
+  test('should have draggable attribute on user folders', async ({ page }) => {
     // Wait for folder panel
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
@@ -385,13 +331,13 @@ test.describe('Folder Drag & Drop UI', () => {
     }
   });
 
-  test('should not have draggable attribute on special items', async () => {
+  test('should not have draggable attribute on special items', async ({ page }) => {
     // Wait for folder panel
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
-    await ensureSDExpansionState(firstSDNode, true);
+    await ensureSDExpansionState(page, firstSDNode, true);
 
     // Note: react-dnd-treeview uses role="button" for tree items, not role="treeitem"
     // The library prevents dragging special items via canDrag() callback
@@ -413,13 +359,13 @@ test.describe('Folder Drag & Drop UI', () => {
     // where we verify special items cannot be dragged via react-dnd's canDrag
   });
 
-  test('should display folders with proper hierarchy', async () => {
+  test('should display folders with proper hierarchy', async ({ page }) => {
     // Wait for folder panel header (use exact text match to avoid matching "Smart Folders")
     await page.waitForSelector('#left-panel h6:text-is("Folders")', { timeout: 10000 });
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
-    await ensureSDExpansionState(firstSDNode, true);
+    await ensureSDExpansionState(page, firstSDNode, true);
 
     // Verify special items are present (using text instead of test ID since SD ID is dynamic)
     await expect(page.locator('text=All Notes/Tasks').first()).toBeVisible();
