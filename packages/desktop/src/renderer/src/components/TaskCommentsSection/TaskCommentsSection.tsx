@@ -241,7 +241,8 @@ export function TaskCommentsSection({ taskId }: TaskCommentsSectionProps) {
           size="small"
           fullWidth
           multiline
-          rows={2}
+          minRows={2}
+          maxRows={6}
           placeholder="Add a comment... (type @ to mention)"
           value={newComment}
           onChange={handleNewCommentChange}
@@ -498,7 +499,8 @@ function CommentThread({
               size="small"
               fullWidth
               multiline
-              rows={2}
+              minRows={2}
+              maxRows={6}
               value={editText}
               onChange={(e) => {
                 onEditChange(e.target.value);
@@ -608,7 +610,8 @@ function CommentThread({
               size="small"
               fullWidth
               multiline
-              rows={2}
+              minRows={2}
+              maxRows={6}
               placeholder="Write a reply... (type @ to mention)"
               value={replyText}
               onChange={onReplyChange}

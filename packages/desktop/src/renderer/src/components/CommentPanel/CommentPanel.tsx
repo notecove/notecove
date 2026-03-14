@@ -719,7 +719,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                         size="small"
                         fullWidth
                         multiline
-                        rows={2}
+                        minRows={2}
+                        maxRows={6}
                         value={editText}
                         onChange={handleEditTextChange}
                         inputRef={editInputRef}
@@ -867,7 +868,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                         size="small"
                         fullWidth
                         multiline
-                        rows={2}
+                        minRows={2}
+                        maxRows={6}
                         placeholder="Write a reply... (type @ to mention)"
                         value={replyText}
                         onChange={handleReplyTextChange}
