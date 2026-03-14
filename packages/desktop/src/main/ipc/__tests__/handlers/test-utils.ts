@@ -279,6 +279,7 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
         modified: Date.now(),
         order: 0,
       }),
+      extractAllProjects: jest.fn().mockReturnValue([]),
       reorderProjects: jest.fn(),
       addState: jest.fn(),
       updateState: jest.fn(),

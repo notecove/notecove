@@ -102,6 +102,7 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
   let mocks: AllMocks;
   let mockProjectsDoc: {
     createProject: jest.Mock;
+    extractAllProjects: jest.Mock;
     addState: jest.Mock;
     updateState: jest.Mock;
     removeState: jest.Mock;
@@ -186,6 +187,45 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
 
       // CRDT must NOT be mutated when slug is invalid
       expect(mockProjectsDoc.createProject).not.toHaveBeenCalled();
+    });
+
+    test('throws "already in use" when CRDT has project with same slug (case-insensitive)', async () => {
+      mockProjectRepo.isSlugPrefixAvailable.mockResolvedValue(true);
+      // CRDT already has a project with same slug (different case)
+      mockProjectsDoc.extractAllProjects.mockReturnValue([
+        {
+          id: 'existing-id',
+          sdId: 'test-sd-id',
+          name: 'Existing',
+          slugPrefix: 'mp', // lowercase, input is 'MP'
+          deleted: false,
+          purged: false,
+        },
+      ]);
+
+      await expect(invokeHandler('project:create', mockEvent, createInput)).rejects.toThrow(
+        /already in use/i
+      );
+      expect(mockProjectsDoc.createProject).not.toHaveBeenCalled();
+    });
+
+    test('throws friendly error when cache retrieval fails after sync (slug conflict)', async () => {
+      // First call: slug appears available (pre-check passes)
+      // Second call: slug is taken (conflict discovered after sync)
+      mockProjectRepo.isSlugPrefixAvailable
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(false);
+      // Simulate: sync succeeds but project not in cache (slug conflict during sync)
+      mockProjectRepo.getProject.mockResolvedValue(null);
+
+      await expect(invokeHandler('project:create', mockEvent, createInput)).rejects.toThrow(
+        /already exists|already in use/i
+      );
+
+      // Should NOT throw the cryptic "Failed to retrieve created project from cache" message
+      await expect(invokeHandler('project:create', mockEvent, createInput)).rejects.not.toThrow(
+        /failed to retrieve/i
+      );
     });
 
     test('creates project successfully when slug is available', async () => {

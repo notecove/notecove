@@ -122,17 +122,24 @@ function handleCreateProject(ctx: HandlerContext) {
     const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
-    // Validate slug uniqueness before touching CRDT
-    const slugAvailable = await projectRepo.isSlugPrefixAvailable(
-      input.sdId,
-      input.slugPrefix.toLowerCase()
-    );
+    // Validate slug uniqueness in SQLite cache (case-insensitive)
+    const slugAvailable = await projectRepo.isSlugPrefixAvailable(input.sdId, input.slugPrefix);
     if (!slugAvailable) {
       throw new Error(`Slug prefix "${input.slugPrefix}" is already in use`);
     }
 
     // Load ProjectsDoc for the SD (CRDT source of truth)
     const projectsDoc = await crdtManager.loadProjectsDoc(input.sdId);
+
+    // Also check CRDT for slug conflicts (cache may be stale)
+    const existingProjects = projectsDoc.extractAllProjects();
+    const crdtConflict = existingProjects.some(
+      (p) =>
+        !p.deleted && !p.purged && p.slugPrefix.toLowerCase() === input.slugPrefix.toLowerCase()
+    );
+    if (crdtConflict) {
+      throw new Error(`Slug prefix "${input.slugPrefix}" is already in use`);
+    }
 
     // Create project in CRDT
     const project = projectsDoc.createProject(input);
@@ -178,7 +185,15 @@ function handleCreateProject(ctx: HandlerContext) {
     // Return cached data from SQLite (CRDT auto-syncs to cache)
     const cachedProject = await projectRepo.getProject(project.id);
     if (!cachedProject) {
-      throw new Error(`Failed to retrieve created project from cache: ${project.id}`);
+      // Most likely cause: another project already holds this slug_prefix in SQLite
+      // (CRDT/cache desync — the pre-check passed but sync hit a UNIQUE constraint)
+      const slugConflict = !(await projectRepo.isSlugPrefixAvailable(input.sdId, input.slugPrefix));
+      if (slugConflict) {
+        throw new Error(`Slug prefix "${input.slugPrefix}" is already in use`);
+      }
+      throw new Error(
+        `Project was created but could not be verified. Please check your project list.`
+      );
     }
     return cachedProject;
   };

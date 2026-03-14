@@ -185,10 +185,15 @@ export const CreateProjectDialog: React.FC<CreateProjectDialogProps> = ({
       onClose();
     } catch (err) {
       console.error('Failed to create project:', err);
-      if (err instanceof Error && err.message.includes('UNIQUE')) {
+      // Strip Electron IPC error wrapper: "Error invoking remote method '...': Error: <actual>"
+      let message = err instanceof Error ? err.message : 'Failed to create project';
+      const ipcPrefix = /^Error invoking remote method '[^']+': Error: /;
+      message = message.replace(ipcPrefix, '');
+
+      if (message.includes('UNIQUE') || /already in use/i.test(message)) {
         setError('A project with this slug prefix already exists');
       } else {
-        setError(err instanceof Error ? err.message : 'Failed to create project');
+        setError(message);
       }
     } finally {
       setCreating(false);

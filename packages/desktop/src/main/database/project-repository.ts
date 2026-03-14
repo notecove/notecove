@@ -299,8 +299,8 @@ export class ProjectRepository {
    */
   async isSlugPrefixAvailable(sdId: UUID, slugPrefix: string): Promise<boolean> {
     const existing = await this.adapter.get<{ id: string }>(
-      'SELECT id FROM projects WHERE sd_id = ? AND slug_prefix = ?',
-      [sdId, slugPrefix.toLowerCase()]
+      'SELECT id FROM projects WHERE sd_id = ? AND slug_prefix = ? COLLATE NOCASE',
+      [sdId, slugPrefix]
     );
     return !existing;
   }
