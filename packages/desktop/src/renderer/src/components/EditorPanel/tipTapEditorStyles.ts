@@ -58,6 +58,10 @@ export function getTipTapEditorStyles(
     '& .ProseMirror': {
       minHeight: '100%',
       outline: 'none',
+      // Scroll-past-end: allow the last line to be scrolled well into view,
+      // even when it wraps beyond the editor width. Without this, wrapped
+      // last lines can't be reached via mouse wheel scroll.
+      paddingBottom: '50vh',
       // Custom font family for body text (if set)
       ...(fontFamily && { fontFamily }),
       // Preserve tab characters and multiple spaces while still allowing text wrap
