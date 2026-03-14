@@ -10,7 +10,12 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
+import {
+  waitForAppReady,
+  waitForEditorReady,
+  waitForNoteCreated,
+  DEBOUNCE_SAVE_PERIOD,
+} from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -41,7 +46,7 @@ test.beforeEach(async () => {
 
   // Wait for app to be ready
   await page.waitForSelector('text=Folders', { timeout: 10000 });
-  await page.waitForTimeout(1000);
+  await waitForAppReady(page);
 }, 60000);
 
 test.afterEach(async () => {
@@ -86,7 +91,6 @@ test.describe('Note Search UI', () => {
     // Type text
     await searchInput.click();
     await searchInput.fill('test');
-    await page.waitForTimeout(500);
 
     // Clear button should appear (X icon or similar)
     const clearButton = middlePanel
@@ -101,15 +105,16 @@ test.describe('Note Search Functionality', () => {
     // Create a note with searchable content
     const createButton = page.getByTitle('Create note');
     await createButton.click();
-    await page.waitForTimeout(500);
+    await waitForNoteCreated(page);
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
-    await page.waitForTimeout(1000); // Wait for note to be fully selected and editor initialized
+    await waitForEditorReady(page);
     const testContent =
       'Searchable Test Note\nThis note contains unique search terms like xyzabc123';
     await editor.type(testContent);
-    await page.waitForTimeout(1500); // Wait for debounce (300ms) + save + FTS indexing
+    // Wait for debounce save + FTS indexing (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Now search for the unique term
     const middlePanel = page.locator('#middle-panel');
@@ -117,7 +122,6 @@ test.describe('Note Search Functionality', () => {
 
     await searchInput.click();
     await searchInput.fill('xyzabc123');
-    await page.waitForTimeout(1500); // Wait for search debounce (300ms) + query execution
 
     // Verify the note appears in results
     const notesList = middlePanel.locator('[role="list"], .notes-list, ul').first();
@@ -132,31 +136,32 @@ test.describe('Note Search Functionality', () => {
 
     // First note
     await createButton.click();
-    await page.waitForTimeout(500);
+    await waitForNoteCreated(page);
     const editor = page.locator('.ProseMirror');
     await editor.click();
     // Use type() instead of fill() to properly trigger ProseMirror's input handling
     await editor.type('First Note About Cats');
     await page.keyboard.press('Enter');
     await editor.type('Cats are great pets');
-    await page.waitForTimeout(4000); // Wait for debounce (300ms) + save + FTS indexing
+    // Wait for debounce save + FTS indexing (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Second note
     await createButton.click();
-    await page.waitForTimeout(500);
+    await waitForNoteCreated(page);
     await editor.click();
     // Use type() instead of fill() to properly trigger ProseMirror's input handling
     await editor.type('Second Note About Dogs');
     await page.keyboard.press('Enter');
     await editor.type('Dogs are loyal companions');
-    await page.waitForTimeout(4000); // Wait for debounce (300ms) + save + FTS indexing
+    // Wait for debounce save + FTS indexing (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Search for "cats"
     const middlePanel = page.locator('#middle-panel');
     const searchInput = middlePanel.locator('input[type="text"]').first();
     await searchInput.click();
     await searchInput.fill('cats');
-    await page.waitForTimeout(1500); // Wait for search debounce (300ms) + query execution
 
     // Should see first note but not second
     const notesList = middlePanel;
@@ -170,7 +175,6 @@ test.describe('Note Search Functionality', () => {
       .locator('button[aria-label*="clear" i], button[aria-label*="reset" i]')
       .first();
     await clearButton.click();
-    await page.waitForTimeout(500);
 
     // Both notes should be visible again
     await expect(notesList.locator('text=First Note About Cats').first()).toBeVisible();
@@ -184,7 +188,6 @@ test.describe('Note Search Functionality', () => {
 
     await searchInput.click();
     await searchInput.fill('xyznonexistentterm999');
-    await page.waitForTimeout(500);
 
     // Should show "no results" message
     await expect(middlePanel.locator('text=/no results|no notes found/i')).toBeVisible({
@@ -199,8 +202,8 @@ test.describe('Note Search Functionality', () => {
 
     await searchInput.click();
     await searchInput.fill('persistent search');
-    // Wait longer for search query to be persisted to appState
-    await page.waitForTimeout(2000);
+    // Wait for search query to be persisted to appState (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Close and reopen app
     await electronApp.close();
@@ -218,8 +221,7 @@ test.describe('Note Search Functionality', () => {
 
     page = await electronApp.firstWindow();
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    // Wait longer for app to fully initialize and load search query from appState
-    await page.waitForTimeout(2000);
+    await waitForAppReady(page);
 
     // Check that search query persisted
     const newMiddlePanel = page.locator('#middle-panel');

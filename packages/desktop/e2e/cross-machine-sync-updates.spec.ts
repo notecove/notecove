@@ -17,7 +17,11 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
 import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
-import { waitForEditorReady, waitForContextMenu } from './utils/e2e-wait-helpers';
+import {
+  waitForEditorReady,
+  waitForContextMenu,
+  DEBOUNCE_SAVE_PERIOD,
+} from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - note updates', () => {
   let instance1: ElectronApplication;
@@ -187,14 +191,11 @@ test.describe('cross-machine sync - note updates', () => {
     // Type the suffix (appending to the title properly updates Y.js)
     await window1.keyboard.type(titleSuffix);
 
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
-
     // The expected title is now "Welcome to NoteCove" + suffix
     const newTitle = `Welcome to NoteCove${titleSuffix}`;
     console.log(`[LiveTitleSync] New title: ${newTitle}`);
 
-    // Verify title changed in Instance 1's note list using retrying assertion
+    // Verify title changed in Instance 1's note list (retrying assertion handles debounce wait)
     const notesList1 = window1.locator('[data-testid="notes-list"]');
     const updatedNote1 = notesList1.locator(`li:has-text("${newTitle}")`);
     await expect(updatedNote1).toBeVisible({ timeout: 30000 });
@@ -427,10 +428,8 @@ test.describe('cross-machine sync - note updates', () => {
         el.dispatchEvent(event);
       }
     }, initialTitle);
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
 
-    // Wait for sync to Instance 2 - use retrying assertion
+    // Wait for sync to Instance 2 (retrying assertion handles debounce wait)
     console.log('[TitleSyncUnopened] Waiting for new note to sync to Instance 2...');
     const notesList2 = window2.locator('[data-testid="notes-list"]');
     const initialNoteLocator = notesList2.locator(`li:has-text("${initialTitle}")`);
@@ -463,8 +462,6 @@ test.describe('cross-machine sync - note updates', () => {
         el.dispatchEvent(event);
       }
     }, newTitle);
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
 
     // THE KEY TEST: Does Instance 2's note list show the new title?
     // (Note is NOT open in Instance 2 - it's viewing the welcome note)
@@ -578,8 +575,8 @@ test.describe('cross-machine sync - note updates', () => {
     await expect(pinIcon1).not.toBeVisible({ timeout: 30000 });
     console.log('[UnpinSync] Instance 1 note unpinned');
 
-    // Wait for CRDT debounce to flush unpin change to disk so the sync simulator can pick it up
-    await window1.waitForTimeout(2500);
+    // Debounce save: flush unpin change to disk so the sync simulator can pick it up
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
     await waitForFileSyncBarrier(simulator);
     console.log('[UnpinSync] File sync barrier passed after unpin');
 

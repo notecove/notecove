@@ -11,6 +11,7 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { KEYBOARD_SETTLE, YJS_UNDO_CAPTURE_TIMEOUT } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -71,7 +72,8 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
-    await page.waitForTimeout(200);
+    // Keyboard settle: no observable signal for cursor movement completion
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Type some text
     await editor.pressSequentially('TESTUNDO', { delay: 50 });
@@ -101,19 +103,23 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
-    await page.waitForTimeout(200);
+    // Keyboard settle: no observable signal for cursor movement completion
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Type first word
     await editor.pressSequentially('AAA', { delay: 50 });
-    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
+    // Yjs groups edits within this window into one undo step; no observable signal
+    await page.waitForTimeout(YJS_UNDO_CAPTURE_TIMEOUT);
 
     // Type second word
     await editor.pressSequentially('BBB', { delay: 50 });
-    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
+    // Yjs groups edits within this window into one undo step; no observable signal
+    await page.waitForTimeout(YJS_UNDO_CAPTURE_TIMEOUT);
 
     // Type third word
     await editor.pressSequentially('CCC', { delay: 50 });
-    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
+    // Yjs groups edits within this window into one undo step; no observable signal
+    await page.waitForTimeout(YJS_UNDO_CAPTURE_TIMEOUT);
 
     const contentFull = await editor.textContent();
     console.log('[Test] Full content:', contentFull);
@@ -151,7 +157,8 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
-    await page.waitForTimeout(200);
+    // Keyboard settle: no observable signal for cursor movement completion
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Type some text
     await editor.pressSequentially('REDO_TEST', { delay: 50 });
@@ -186,15 +193,18 @@ test.describe('Undo/Redo - Basic Functionality', () => {
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
-    await page.waitForTimeout(200);
+    // Keyboard settle: no observable signal for cursor movement completion
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Type first text
     await editor.pressSequentially('XXX', { delay: 50 });
-    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
+    // Yjs groups edits within this window into one undo step; no observable signal
+    await page.waitForTimeout(YJS_UNDO_CAPTURE_TIMEOUT);
 
     // Type second text
     await editor.pressSequentially('YYY', { delay: 50 });
-    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
+    // Yjs groups edits within this window into one undo step; no observable signal
+    await page.waitForTimeout(YJS_UNDO_CAPTURE_TIMEOUT);
 
     // Get undo button by data-testid
     const undoButton = page.locator('[data-testid="undo-button"]');
@@ -226,7 +236,8 @@ test.describe('Undo/Redo - On Existing Notes', () => {
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
-    await page.waitForTimeout(200);
+    // Keyboard settle: no observable signal for cursor movement completion
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Type some text
     await editor.pressSequentially('NEW_TEXT_ADDED', { delay: 50 });
@@ -254,15 +265,18 @@ test.describe('Undo/Redo - On Existing Notes', () => {
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
-    await page.waitForTimeout(200);
+    // Keyboard settle: no observable signal for cursor movement completion
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Type first addition
     await editor.pressSequentially('AAA', { delay: 50 });
-    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
+    // Yjs groups edits within this window into one undo step; no observable signal
+    await page.waitForTimeout(YJS_UNDO_CAPTURE_TIMEOUT);
 
     // Type second addition
     await editor.pressSequentially('BBB', { delay: 50 });
-    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
+    // Yjs groups edits within this window into one undo step; no observable signal
+    await page.waitForTimeout(YJS_UNDO_CAPTURE_TIMEOUT);
 
     const contentFull = await editor.textContent();
     console.log('[Test] Full content:', contentFull?.substring(0, 100));
@@ -293,13 +307,16 @@ test.describe('Undo/Redo - Toolbar Buttons', () => {
 
     // Move cursor to end
     await page.keyboard.press('Meta+End');
-    await page.waitForTimeout(200);
+    // Keyboard settle: no observable signal for cursor movement completion
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Type text with pauses to create separate undo entries
     await editor.pressSequentially('111', { delay: 50 });
-    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
+    // Yjs groups edits within this window into one undo step; no observable signal
+    await page.waitForTimeout(YJS_UNDO_CAPTURE_TIMEOUT);
     await editor.pressSequentially('222', { delay: 50 });
-    await page.waitForTimeout(600); // Wait for Yjs undo capture timeout to create separate undo entry
+    // Yjs groups edits within this window into one undo step; no observable signal
+    await page.waitForTimeout(YJS_UNDO_CAPTURE_TIMEOUT);
 
     // Find and click undo button by data-testid
     const undoButton = page.locator('[data-testid="undo-button"]');

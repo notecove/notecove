@@ -39,7 +39,11 @@ import {
   moveTask,
 } from './cross-machine-sync-helpers';
 import { restartApp } from './utils/multi-instance-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import {
+  waitForEditorReady,
+  CRDT_SYNC_BARRIER,
+  DEBOUNCE_SAVE_PERIOD,
+} from './utils/e2e-wait-helpers';
 
 test.describe('task sync - CRDT infrastructure', () => {
   let instance1: ElectronApplication;
@@ -203,7 +207,7 @@ test.describe('task sync - CRDT infrastructure', () => {
     console.log('[Task Sync Test] Task created:', task.id);
 
     // Wait for CRDT files to be written to disk (no UI signal available)
-    await window1.waitForTimeout(3000);
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // In test mode with TEST_STORAGE_DIR, the shared dir IS the SD
     // Tasks are stored in {SD}/tasks/{first2}/{next2}/{taskId}/
@@ -268,7 +272,7 @@ test.describe('task sync - CRDT infrastructure', () => {
     console.log('[Task Sync Test] Task created:', task.id);
 
     // Wait for activity log to be written to disk (no UI signal available)
-    await window1.waitForTimeout(3000);
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // In test mode with TEST_STORAGE_DIR, the shared dir IS the SD
     // Check for activity log directory
@@ -653,8 +657,8 @@ test.describe.serial('task deletion cross-instance sync', () => {
 
     // Delete then restore (task:move auto-undeletes when moving a deleted task)
     await deleteTask(window1, task.id);
-    // Wait for delete to complete before moving (no observable condition)
-    await window1.waitForTimeout(3000);
+    // Wait for delete CRDT to propagate before moving (no observable condition)
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
     await moveTask(window1, task.id, folder.id);
 
     await expect(async () => {
@@ -679,7 +683,7 @@ test.describe.serial('task deletion cross-instance sync', () => {
 
     await deleteTask(window1, task.id);
     // Wait for soft delete CRDT to propagate before permanent delete
-    await window1.waitForTimeout(3000);
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
     await permanentDeleteTask(window1, task.id);
 
     await expect(async () => {
@@ -741,8 +745,8 @@ test.describe.serial('task restart persistence', () => {
     const sdId = await getFirstSdId(win);
     const project = await createProject(win, sdId, 'Persist Task', 'PRT');
     const task = await createTask(win, project.id, 'Persistent Task');
-    // Wait for CRDT to be written to disk before restart
-    await win.waitForTimeout(2000);
+    // Wait for CRDT to be written to disk before restart (debounce save window)
+    await win.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -760,8 +764,8 @@ test.describe.serial('task restart persistence', () => {
     const task = await createTask(win, project.id, 'Field Task');
     await updateTaskPriority(win, task.id, 3);
     await updateTaskState(win, task.id, 'doing');
-    // Wait for CRDT to be written to disk before restart
-    await win.waitForTimeout(2000);
+    // Wait for CRDT to be written to disk before restart (debounce save window)
+    await win.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;

@@ -14,7 +14,7 @@ import { resolve, join } from 'path';
 import { mkdtemp, rm, readdir, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { getFirstSdId, createProject, createTask, listTasks } from './cross-machine-sync-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers';
 
 test.describe.serial('task CRDT metadata persistence', () => {
   test.setTimeout(300000); // 5 minutes
@@ -438,8 +438,9 @@ test.describe.serial('task CRDT metadata persistence', () => {
     await addBlocker(window1, task2.id, task1.id);
     console.log('[CRDT Meta Test] Added blocker');
 
-    // Wait for CRDT files to be written to disk
-    await window1.waitForTimeout(5000);
+    // Wait for CRDT files to be written to disk (no UI signal available;
+    // using longer wait than CRDT_SYNC_BARRIER to account for blocker write + flush)
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER + 2000);
 
     // Find task CRDT directory
     const tasksPath = join(sharedStorageDir, 'tasks');

@@ -13,6 +13,12 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { resolve, join } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import {
+  waitForEditorReady,
+  waitForAppReady,
+  DEBOUNCE_SAVE_PERIOD,
+  CRDT_SYNC_BARRIER,
+} from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -71,7 +77,7 @@ async function closeApp(): Promise<void> {
 async function createLongNote(page: Page, title: string): Promise<void> {
   const createButton = page.getByTitle('Create note');
   await createButton.click();
-  await page.waitForTimeout(500); // Wait for note creation to complete
+  await waitForEditorReady(page);
 
   const editor = page.locator('.ProseMirror');
   await editor.click();
@@ -85,7 +91,8 @@ async function createLongNote(page: Page, title: string): Promise<void> {
   }
   await page.keyboard.press('Enter');
   await page.keyboard.type('END OF NOTE');
-  await page.waitForTimeout(1000); // Wait for debounce auto-save period
+  // Wait for debounce auto-save to flush content to disk
+  await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
   // Verify content was added and is scrollable
   const scrollInfo = await page.evaluate(() => {
@@ -125,8 +132,9 @@ async function setScrollPosition(page: Page, scrollTop: number): Promise<void> {
       container.dispatchEvent(new Event('scroll', { bubbles: true }));
     }
   }, scrollTop);
-  // Wait for scroll to settle and scroll event to be reported
-  await page.waitForTimeout(500); // Scroll event propagation delay
+  // Wait for scroll event propagation and debounced scroll handler to fire
+  // No observable signal exists for scroll event processing completion
+  await page.waitForTimeout(500);
 }
 
 /**
@@ -175,8 +183,8 @@ test.describe.skip('Scroll Position Recall - Note Switching', () => {
     // Create first note with lots of content
     await createLongNote(page, 'First Long Note');
 
-    // Wait for isLoading to become false and scroll handler to be attached
-    await page.waitForTimeout(500);
+    // Wait for editor to be ready (scroll handler attaches after editor mounts)
+    await waitForEditorReady(page);
 
     // Get the note ID for later verification
     const firstNoteId = await page.evaluate(() => {
@@ -204,8 +212,8 @@ test.describe.skip('Scroll Position Recall - Note Switching', () => {
     );
     expect(scrollInfo.actualScroll).toBeGreaterThan(50); // Verify we actually scrolled
 
-    // Wait for debounced save (1000ms debounce + extra buffer for persistence)
-    await page.waitForTimeout(2000);
+    // Wait for debounced scroll-position save (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify the scroll position was actually saved
     const savedPosition = await page.evaluate(async () => {
@@ -230,8 +238,9 @@ test.describe.skip('Scroll Position Recall - Note Switching', () => {
     await firstNoteButton.click();
     console.log('[Test] Clicked first note');
 
-    // Wait for note to load and scroll to be restored
-    await page.waitForTimeout(2500);
+    // Wait for note to load and scroll restoration hook to complete (retries up to 3s)
+    // No observable signal for scroll position restoration completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Check scroll position was restored - should be close to what we set
     const restoredScroll = await getScrollPosition(page);
@@ -252,16 +261,16 @@ test.describe.skip('Scroll Position Recall - Note Switching', () => {
     // Create a long note
     await createLongNote(page, 'Bottom Scroll Note');
 
-    // Wait for scroll handler to be attached
-    await page.waitForTimeout(500);
+    // Wait for editor to be ready (scroll handler attaches after editor mounts)
+    await waitForEditorReady(page);
 
     // Scroll to the very bottom
     const bottomScroll = await scrollToBottom(page);
     console.log(`[Test] Scrolled to bottom: ${bottomScroll}`);
     expect(bottomScroll).toBeGreaterThan(50);
 
-    // Wait for debounced save (1000ms debounce + extra buffer)
-    await page.waitForTimeout(2000);
+    // Wait for debounced scroll-position save (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Create another note
     await createLongNote(page, 'Another Note');
@@ -271,8 +280,9 @@ test.describe.skip('Scroll Position Recall - Note Switching', () => {
     const bottomNoteButton = middlePanel.locator('text=Bottom Scroll Note').first();
     await bottomNoteButton.click();
 
-    // Wait for restoration
-    await page.waitForTimeout(2500);
+    // Wait for note to load and scroll restoration hook to complete (retries up to 3s)
+    // No observable signal for scroll position restoration completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Should be near the bottom - verify scroll was restored to a non-zero position
     const restoredScroll = await getScrollPosition(page);
@@ -303,42 +313,48 @@ test.describe.skip('Scroll Position Recall - Note Switching', () => {
 
     // Create three notes with different scroll positions (using percentages)
     await createLongNote(page, 'Note A');
-    await page.waitForTimeout(500); // Wait for scroll handler
+    await waitForEditorReady(page);
     const scrollA = await setScrollPercent(25); // 25% of scrollable height
     console.log(`[Test] Note A set to ${scrollA}px (25%)`);
-    await page.waitForTimeout(2000); // Wait for debounced save
+    // Wait for debounced scroll-position save (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     await createLongNote(page, 'Note B');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
     const scrollB = await setScrollPercent(50); // 50% of scrollable height
     console.log(`[Test] Note B set to ${scrollB}px (50%)`);
-    await page.waitForTimeout(2000);
+    // Wait for debounced scroll-position save (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     await createLongNote(page, 'Note C');
-    await page.waitForTimeout(500);
+    await waitForEditorReady(page);
     const scrollC = await setScrollPercent(75); // 75% of scrollable height
     console.log(`[Test] Note C set to ${scrollC}px (75%)`);
-    await page.waitForTimeout(2000);
+    // Wait for debounced scroll-position save (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const middlePanel = page.locator('#middle-panel');
 
     // Switch to Note A - should restore to ~25%
     await middlePanel.locator('text=Note A').first().click();
-    await page.waitForTimeout(2500);
+    // Wait for scroll restoration hook to complete (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
     let scroll = await getScrollPosition(page);
     console.log(`[Test] Note A restored to ${scroll}px (expected ~${scrollA})`);
     expect(scroll).toBeGreaterThan(0); // Just verify it scrolled
 
     // Switch to Note B - should restore to ~50%
     await middlePanel.locator('text=Note B').first().click();
-    await page.waitForTimeout(2500);
+    // Wait for scroll restoration hook to complete (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
     scroll = await getScrollPosition(page);
     console.log(`[Test] Note B restored to ${scroll}px (expected ~${scrollB})`);
     expect(scroll).toBeGreaterThan(0);
 
     // Switch to Note C - should restore to ~75%
     await middlePanel.locator('text=Note C').first().click();
-    await page.waitForTimeout(2500);
+    // Wait for scroll restoration hook to complete (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
     scroll = await getScrollPosition(page);
     console.log(`[Test] Note C restored to ${scroll}px (expected ~${scrollC})`);
     expect(scroll).toBeGreaterThan(0);
@@ -376,8 +392,8 @@ test.describe('Scroll Position Recall - App Restart', () => {
     await launchApp();
     await createLongNote(page, 'Restart Test Note');
 
-    // Wait for scroll handler to be attached
-    await page.waitForTimeout(500);
+    // Wait for editor to be ready (scroll handler attaches after editor mounts)
+    await waitForEditorReady(page);
 
     // Scroll to 50% of scrollable height
     const scrollInfo = await page.evaluate(() => {
@@ -399,8 +415,8 @@ test.describe('Scroll Position Recall - App Restart', () => {
     );
     expect(scrollInfo.actualScroll).toBeGreaterThan(50);
 
-    // Wait for debounced save (1000ms debounce + extra buffer)
-    await page.waitForTimeout(2500);
+    // Wait for debounced scroll-position save (no observable signal)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify scroll position was saved
     const savedPosition = await page.evaluate(async () => {
@@ -416,9 +432,8 @@ test.describe('Scroll Position Recall - App Restart', () => {
     });
     console.log(`[Test] Document length before close: ${docLength}`);
 
-    // Wait extra time to ensure CRDT updates are flushed to disk
-    // The CRDT manager batches updates - give it time to write everything
-    await page.waitForTimeout(3000);
+    // Wait for CRDT updates to flush to disk (file watcher latency is non-deterministic)
+    await page.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Close app
     await closeApp();
@@ -431,8 +446,8 @@ test.describe('Scroll Position Recall - App Restart', () => {
     await launchApp();
     console.log('[Test] App relaunched');
 
-    // Wait for app to be ready
-    await page.waitForTimeout(1500);
+    // Wait for app to be fully ready after relaunch
+    await waitForAppReady(page);
 
     // Verify scroll positions were loaded
     const loadedPosition = await page.evaluate(async () => {

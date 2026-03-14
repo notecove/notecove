@@ -9,6 +9,43 @@
 
 import { Page, expect } from '@playwright/test';
 
+// ==================== Named Timing Constants ====================
+
+/**
+ * Debounce auto-save period (ms). The editor debounces content saves by this amount.
+ * No observable signal exists — we must wait for the debounce window to close.
+ */
+export const DEBOUNCE_SAVE_PERIOD = 2500;
+
+/**
+ * Yjs undo manager capture timeout (ms). Yjs groups edits within this window
+ * into a single undo step. No observable signal exists.
+ */
+export const YJS_UNDO_CAPTURE_TIMEOUT = 600;
+
+/**
+ * Brief settle time for keyboard actions (ms). Browser key event processing
+ * has no completion signal.
+ */
+export const KEYBOARD_SETTLE = 100;
+
+/**
+ * Brief settle time for clipboard operations (ms).
+ */
+export const CLIPBOARD_SETTLE = 200;
+
+/**
+ * Time for cross-instance CRDT sync propagation via file watchers (ms).
+ * OS file watcher latency is non-deterministic.
+ */
+export const CRDT_SYNC_BARRIER = 3000;
+
+/**
+ * Time for SD initialization on disk after creation (ms).
+ * File system operations have no cross-platform completion signal.
+ */
+export const SD_INIT_SETTLE = 1000;
+
 interface WaitOptions {
   /** Timeout in ms (default 30000) */
   timeout?: number;
@@ -123,4 +160,63 @@ export async function waitForDialogClosed(page: Page, options: WaitOptions = {})
   const { timeout = 10000 } = options;
   const dialog = page.locator('[role="dialog"]');
   await expect(dialog).toHaveCount(0, { timeout });
+}
+
+/**
+ * Wait for the notes list to finish loading after a folder/SD switch.
+ *
+ * If expectedCount is provided, waits for exactly that many notes.
+ * If noteTitle is provided, waits for a note with that title to appear.
+ * Otherwise waits for at least one note-list-item to be visible.
+ *
+ * Replaces the common pattern:
+ *   await folderNode.click();
+ *   await page.waitForTimeout(1000-2000);
+ */
+export async function waitForNotesListLoaded(
+  page: Page,
+  opts: WaitOptions & { expectedCount?: number; noteTitle?: string } = {}
+): Promise<void> {
+  const { timeout = 15000, expectedCount, noteTitle } = opts;
+  const noteItems = page.locator('[data-testid="note-list-item"]');
+  if (noteTitle) {
+    const noteItem = noteItems.filter({ hasText: noteTitle });
+    await expect(noteItem.first()).toBeVisible({ timeout });
+  } else if (expectedCount !== undefined) {
+    await expect(noteItems).toHaveCount(expectedCount, { timeout });
+  } else {
+    await expect(noteItems.first()).toBeVisible({ timeout });
+  }
+}
+
+/**
+ * Wait for a storage directory to appear in the sidebar after creation.
+ *
+ * Replaces the common pattern:
+ *   await page.waitForTimeout(1000-2000); // Wait for SD initialization
+ */
+export async function waitForSdInSidebar(
+  page: Page,
+  sdName: string,
+  options: WaitOptions = {}
+): Promise<void> {
+  const { timeout = 15000 } = options;
+  const sdNode = page.locator('[data-testid^="sd-header-"]', { hasText: sdName });
+  await expect(sdNode.first()).toBeVisible({ timeout });
+}
+
+/**
+ * Wait for a context menu to close/disappear.
+ *
+ * Replaces the common pattern:
+ *   await menuItem.click();
+ *   await page.waitForTimeout(300-500);
+ */
+export async function waitForContextMenuClosed(
+  page: Page,
+  options: WaitOptions = {}
+): Promise<void> {
+  const { timeout = 10000 } = options;
+  const menu = page.locator('[role="menu"]');
+  await expect(menu).toHaveCount(0, { timeout });
 }

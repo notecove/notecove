@@ -14,6 +14,7 @@ import { chromium } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync, existsSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
+import { DEBOUNCE_SAVE_PERIOD, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 // Check if browser bundle exists (required for web app serving)
 const distBrowserPath = resolve(__dirname, '..', 'dist-browser');
@@ -162,8 +163,8 @@ test.afterEach(async () => {
     console.error('[E2E] Failed to clean up test userData directory:', err);
   }
 
-  // Wait for OS to fully release the TCP port after server shutdown
-  await new Promise((resolve) => setTimeout(resolve, 2000));
+  // Wait for OS to fully release the TCP port after server shutdown — no observable signal
+  await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_SAVE_PERIOD));
 });
 
 /**
@@ -261,8 +262,8 @@ test.describe('Web Server', () => {
     console.log('[E2E] Browser response status:', response?.status());
 
     // Wait for React app to initialize - look for any sign of app loading
-    // Give it some time since React needs to hydrate after initial HTML load
-    await browserPage.waitForTimeout(3000);
+    // Give it some time since React needs to hydrate after initial HTML load — no observable signal
+    await browserPage.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the page content and log it for debugging
     const pageContent = await browserPage.content();
@@ -311,7 +312,7 @@ test.describe('Web Server', () => {
     // a retry pattern - checking multiple times for the connection to stabilize.
     let foundConnection = false;
     for (let i = 0; i < 4; i++) {
-      await electronPage.waitForTimeout(2000);
+      await electronPage.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Poll interval for connection count update
       const chip = electronPage.locator('text=1 connection');
       if (await chip.isVisible().catch(() => false)) {
         foundConnection = true;
@@ -407,7 +408,7 @@ test.describe('Web Server - Collaborative Editing', () => {
 
     // Create a new note in Electron
     await electronPage.keyboard.press('Meta+n');
-    await electronPage.waitForTimeout(500);
+    await electronPage.waitForTimeout(KEYBOARD_SETTLE);
 
     // Type in Electron
     const electronEditor = electronPage.locator('.ProseMirror').first();
@@ -415,8 +416,8 @@ test.describe('Web Server - Collaborative Editing', () => {
     const testText = `Test from Electron ${Date.now()}`;
     await electronPage.keyboard.type(testText);
 
-    // Wait for sync
-    await electronPage.waitForTimeout(2000);
+    // Wait for sync — debounce save period
+    await electronPage.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Check if text appears in browser (may need to select the note first)
     // The browser should show the same content via WebSocket sync

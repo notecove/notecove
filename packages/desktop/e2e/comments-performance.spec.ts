@@ -12,6 +12,7 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -126,7 +127,7 @@ test.describe('Comments Performance', () => {
     // Test scrolling in comment panel if visible
     const scrollStart = Date.now();
     await page.mouse.wheel(0, 500);
-    await page.waitForTimeout(100); // Brief settle for scroll action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Brief settle for scroll action (no observable signal)
     await page.mouse.wheel(0, -500);
     const scrollTime = Date.now() - scrollStart;
     console.log(`[Perf] Scroll test time: ${scrollTime}ms`);
@@ -166,7 +167,7 @@ test.describe('Comments Performance', () => {
     const thread = page.locator('[class*="comment" i]').first();
     if (await thread.isVisible()) {
       await thread.click();
-      await page.waitForTimeout(100); // Brief settle for click action
+      await page.waitForTimeout(KEYBOARD_SETTLE); // Brief settle for click action (no observable signal)
     }
 
     const interactionTime = Date.now() - interactionStart;

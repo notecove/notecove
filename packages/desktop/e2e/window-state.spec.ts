@@ -11,6 +11,7 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { SD_INIT_SETTLE } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -106,8 +107,8 @@ test.describe('Window State Restoration', () => {
       }
     }, newBounds);
 
-    // Wait for debounce to settle before closing
-    await page.waitForTimeout(1000); // Wait for window state debounce save to persist bounds
+    // Wait for window state debounce save to persist bounds — no observable signal
+    await page.waitForTimeout(SD_INIT_SETTLE);
 
     // Close the app (should trigger state save)
     await closeApp();
@@ -144,15 +145,14 @@ test.describe('Window State Restoration', () => {
       }
     }, customBounds);
 
-    // Wait for window state debounce save period
-    await page.waitForTimeout(1000);
+    // Wait for window state debounce save — no observable signal
+    await page.waitForTimeout(SD_INIT_SETTLE);
 
     // Close the app
     await closeApp();
 
-    // Wait for OS resource release after app shutdown
-    // Wait for OS to release window resources after app shutdown
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    // Wait for OS to release window resources after app shutdown — no observable signal
+    await new Promise((resolve) => setTimeout(resolve, SD_INIT_SETTLE));
 
     // Relaunch with --fresh flag
     await launchApp(['--fresh']);
@@ -184,8 +184,8 @@ test.describe('Window State Restoration', () => {
       }
     });
 
-    // Wait for window state debounce save to persist maximized state
-    await page.waitForTimeout(500);
+    // Wait for window state debounce save to persist maximized state — no observable signal
+    await page.waitForTimeout(SD_INIT_SETTLE);
 
     // Verify it's maximized
     const isMaximizedBefore = await electronApp.evaluate(async ({ BrowserWindow }) => {

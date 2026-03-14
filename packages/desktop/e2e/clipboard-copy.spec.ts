@@ -13,6 +13,7 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { KEYBOARD_SETTLE, CLIPBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 // Run tests serially since they share the system clipboard
 test.describe.configure({ mode: 'serial' });
@@ -75,29 +76,29 @@ test.describe('Clipboard Copy', () => {
     // Clear any existing content with triple-click to select all in editor, then delete
     await editor.click({ clickCount: 3 });
     await page.keyboard.press('Backspace');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
 
     // Type first paragraph
     await page.keyboard.type('First paragraph');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     // Type second paragraph
     await page.keyboard.type('Second paragraph');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     // Type third paragraph
     await page.keyboard.type('Third paragraph');
 
-    await page.waitForTimeout(200); // Brief settle for keyboard action
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // Allow content to settle before clipboard operation
 
     // Select all content in editor and copy
     // Use Cmd+A only when editor has focus - re-focus first
     await editor.focus();
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.press('Meta+a');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.press('Meta+c');
-    await page.waitForTimeout(200); // Brief settle for clipboard action
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // No observable signal for clipboard write completion
 
     // Get clipboard text from Electron
     const clipboardText = await electronApp.evaluate(async ({ clipboard }) => {
@@ -122,32 +123,32 @@ test.describe('Clipboard Copy', () => {
     // Clear any existing content with triple-click
     await editor.click({ clickCount: 3 });
     await page.keyboard.press('Backspace');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
 
     // Type a header first
     await page.keyboard.type('My List');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
 
     // Create a bullet list using toolbar or markdown syntax
     // Type dash-space to start a bullet list
     await page.keyboard.type('- First item');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.type('Second item');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.type('Third item');
 
-    await page.waitForTimeout(200); // Brief settle for keyboard action
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // Allow content to settle before clipboard operation
 
     // Select all and copy - ensure editor has focus
     await editor.focus();
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.press('Meta+a');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.press('Meta+c');
-    await page.waitForTimeout(200); // Brief settle for clipboard action
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // No observable signal for clipboard write completion
 
     // Get clipboard text from Electron
     const clipboardText = await electronApp.evaluate(async ({ clipboard }) => {
@@ -172,30 +173,30 @@ test.describe('Clipboard Copy', () => {
     // Clear any existing content with triple-click
     await editor.click({ clickCount: 3 });
     await page.keyboard.press('Backspace');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
 
     // Type content that matches the user's reported issue:
     // A header followed by bullet list items
     await page.keyboard.type('Your responsibilities:');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.type('- Analyze and understand the existing codebase thoroughly.');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.type('Determine exactly how this feature integrates.');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.type('Clearly identify anything unclear or ambiguous.');
 
-    await page.waitForTimeout(200); // Brief settle for keyboard action
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // Allow content to settle before clipboard operation
 
     // Select all and copy - ensure editor has focus
     await editor.focus();
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.press('Meta+a');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.press('Meta+c');
-    await page.waitForTimeout(200); // Brief settle for clipboard action
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // No observable signal for clipboard write completion
 
     // Get clipboard text from Electron
     const clipboardText = await electronApp.evaluate(async ({ clipboard }) => {
@@ -223,7 +224,7 @@ test.describe('Clipboard Copy', () => {
     // Clear any existing content
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Backspace');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
 
     // Type: paragraph, list items, paragraph, blank, paragraph
     await page.keyboard.type('Your responsibilities:');
@@ -244,13 +245,13 @@ test.describe('Clipboard Copy', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('Use ~/devel/plans for how to write out the plans');
 
-    await page.waitForTimeout(200); // Brief settle for keyboard action
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // Allow content to settle before clipboard operation
 
     // Select all and copy
     await page.keyboard.press('Meta+a');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.press('Meta+c');
-    await page.waitForTimeout(200); // Brief settle for clipboard action
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // No observable signal for clipboard write completion
 
     // Get clipboard text from Electron
     const clipboardText = await electronApp.evaluate(async ({ clipboard }) => {
@@ -287,22 +288,22 @@ test.describe('Clipboard Copy', () => {
     // Clear any existing content with triple-click
     await editor.click({ clickCount: 3 });
     await page.keyboard.press('Backspace');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
 
     // Create just a bullet list (no preceding paragraph)
     // Use keyboard shortcut instead of '- ' input rule, which doesn't
     // reliably continue the list when it's the very first content
     await page.keyboard.press('Meta+Shift+8');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.type('First item');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.type('Second item');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.type('Third item');
 
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // Allow content to settle before clipboard operation
 
     // Log what's in the editor before copying
     const editorContent = await editor.textContent();
@@ -310,11 +311,11 @@ test.describe('Clipboard Copy', () => {
 
     // Select all and copy - ensure editor has focus
     await editor.focus();
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.press('Meta+a');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for key event processing
     await page.keyboard.press('Meta+c');
-    await page.waitForTimeout(200); // Brief settle for clipboard action
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // No observable signal for clipboard write completion
 
     // Get clipboard text from Electron
     const clipboardText = await electronApp.evaluate(async ({ clipboard }) => {

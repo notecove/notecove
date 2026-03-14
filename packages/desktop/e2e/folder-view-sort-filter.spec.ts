@@ -6,6 +6,13 @@
 
 import { test, expect } from './fixtures';
 import { getFirstSdId } from './utils/sd-helpers';
+import { waitForNotesListLoaded } from './utils/e2e-wait-helpers';
+
+/** Brief delay between note creates to guarantee distinct timestamps (poll interval). */
+const CREATE_TIMESTAMP_GAP = 100;
+
+/** Settle time after project/task creation for cache propagation (no observable signal). */
+const CACHE_PROPAGATION_SETTLE = 500;
 
 /**
  * Helper: Create a folder and multiple notes with known titles/timestamps.
@@ -25,7 +32,7 @@ async function createTestNotesInFolder(
       { sdId, folderId, title }
     );
     // Small delay between creates to ensure different timestamps (poll interval)
-    if (delay) await page.waitForTimeout(delay);
+    if (delay) await page.waitForTimeout(CREATE_TIMESTAMP_GAP);
   }
 }
 
@@ -93,7 +100,9 @@ test.describe('Folder View Sort/Filter', () => {
       await sortSelect.click();
       // Select "Title (A-Z)"
       await page.getByRole('option', { name: 'Title (A-Z)' }).click();
-      await page.waitForTimeout(500);
+
+      // Wait for the notes list to re-render after sort change
+      await waitForNotesListLoaded(page, { expectedCount: 3 });
 
       // Verify order: Alpha, Bravo, Charlie
       const noteItems = page.locator('[data-testid="note-list-item"]');
@@ -128,8 +137,8 @@ test.describe('Folder View Sort/Filter', () => {
       return window.electronAPI.project.create({ sdId, name: 'Filter Project', slugPrefix: 'FLT' });
     }, sdId);
 
-    // Wait for project to be available in cache
-    await page.waitForTimeout(500);
+    // Wait for project to be available in cache (no observable signal)
+    await page.waitForTimeout(CACHE_PROPAGATION_SETTLE);
 
     // Create a task in the folder
     await page.evaluate(
@@ -143,13 +152,13 @@ test.describe('Folder View Sort/Filter', () => {
       { projectId: project.id, folderId }
     );
 
-    await page.waitForTimeout(1000);
+    // Wait for task to be available in cache (no observable signal)
+    await page.waitForTimeout(CACHE_PROPAGATION_SETTLE);
 
     // Navigate to the folder
     await clickFolderInSidebar(page, 'Filter Test Folder');
-    await page.waitForTimeout(1000);
 
-    // Verify both are visible in "all" mode
+    // Verify both are visible in "all" mode (retrying assertions — no waitForTimeout needed)
     await expect(page.getByText('Filter Test Note')).toBeVisible({ timeout: 10000 });
     await expect(page.getByText('Filter Test Task')).toBeVisible({ timeout: 10000 });
 
@@ -158,9 +167,8 @@ test.describe('Folder View Sort/Filter', () => {
     if (await viewFilterSelect.isVisible()) {
       await viewFilterSelect.click();
       await page.getByRole('option', { name: /Notes/ }).click();
-      await page.waitForTimeout(500);
 
-      // Note should be visible, task should be hidden
+      // Note should be visible, task should be hidden (retrying assertions — no waitForTimeout needed)
       await expect(page.getByText('Filter Test Note')).toBeVisible();
       await expect(page.getByText('Filter Test Task')).not.toBeVisible();
     }
@@ -180,26 +188,32 @@ test.describe('Folder View Sort/Filter', () => {
       { title: 'Note Two' },
     ]);
 
-    await page.waitForTimeout(500);
+    // Wait for notes to be available in cache (no observable signal)
+    await page.waitForTimeout(CACHE_PROPAGATION_SETTLE);
 
     // Navigate to folder A
     await clickFolderInSidebar(page, 'Pref Folder A');
-    await page.waitForTimeout(1000);
+
+    // Wait for notes list to load after folder navigation
+    await waitForNotesListLoaded(page, { expectedCount: 2 });
 
     // Change sort to Title (A-Z)
     const sortSelect = page.locator('[data-testid="sort-select"]');
     if (await sortSelect.isVisible()) {
       await sortSelect.click();
       await page.getByRole('option', { name: 'Title (A-Z)' }).click();
-      await page.waitForTimeout(500);
+
+      // Wait for the notes list to re-render after sort change
+      await waitForNotesListLoaded(page, { expectedCount: 2 });
 
       // Navigate to folder B
       await clickFolderInSidebar(page, 'Pref Folder B');
-      await page.waitForTimeout(500);
 
       // Navigate back to folder A
       await clickFolderInSidebar(page, 'Pref Folder A');
-      await page.waitForTimeout(1000);
+
+      // Wait for notes list to load after folder navigation
+      await waitForNotesListLoaded(page, { expectedCount: 2 });
 
       // Sort should still be Title (A-Z) — the persisted preference
       const currentSort = await sortSelect.textContent();

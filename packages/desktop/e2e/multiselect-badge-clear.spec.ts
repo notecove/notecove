@@ -17,7 +17,14 @@ import { resolve } from 'path';
 import { mkdtemp, rm } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
-import { waitForAppReady, waitForContextMenu, waitForDialog } from './utils/e2e-wait-helpers';
+import {
+  waitForAppReady,
+  waitForContextMenu,
+  waitForDialog,
+  waitForDialogClosed,
+  waitForNotesListLoaded,
+  KEYBOARD_SETTLE,
+} from './utils/e2e-wait-helpers';
 
 test.describe('Multi-Select Badge Clear', () => {
   test('should clear multiselect badge after moving notes to folder', async () => {
@@ -63,26 +70,29 @@ test.describe('Multi-Select Badge Clear', () => {
           await window.electronAPI.note.delete(welcomeNote.id);
         }
       }, sd1Id);
-      await window.waitForTimeout(500);
+      await waitForNotesListLoaded(window, { expectedCount: 0 });
 
       console.log('[Test] Step 2: Create notes a, b, c');
       const noteAId = await window.evaluate(async () => {
         const sds = await window.electronAPI.sd.list();
         return await window.electronAPI.note.create(sds[0].id, '', 'A');
       });
-      await window.waitForTimeout(300);
+      // eslint-disable-next-line playwright/no-wait-for-timeout -- brief settle after IPC note creation; no observable UI signal for API-created notes
+      await window.waitForTimeout(KEYBOARD_SETTLE);
 
       const noteBId = await window.evaluate(async () => {
         const sds = await window.electronAPI.sd.list();
         return await window.electronAPI.note.create(sds[0].id, '', 'B');
       });
-      await window.waitForTimeout(300);
+      // eslint-disable-next-line playwright/no-wait-for-timeout -- brief settle after IPC note creation; no observable UI signal for API-created notes
+      await window.waitForTimeout(KEYBOARD_SETTLE);
 
       const noteCId = await window.evaluate(async () => {
         const sds = await window.electronAPI.sd.list();
         return await window.electronAPI.note.create(sds[0].id, '', 'C');
       });
-      await window.waitForTimeout(500);
+      // eslint-disable-next-line playwright/no-wait-for-timeout -- brief settle after IPC note creation; no observable UI signal for API-created notes
+      await window.waitForTimeout(KEYBOARD_SETTLE);
 
       console.log('[Test] Created notes:', { noteAId, noteBId, noteCId });
 
@@ -112,21 +122,24 @@ test.describe('Multi-Select Badge Clear', () => {
       await noteAItem.waitFor({ state: 'visible', timeout: 10000 });
       console.log('[Test] Clicking note A with Cmd');
       await noteAItem.click({ modifiers: ['Meta'] });
-      await window.waitForTimeout(500);
+      // Settle after click selection
+      await window.waitForTimeout(KEYBOARD_SETTLE);
 
       // Click on note B with Cmd key
       const noteBItem = window.locator(`[data-testid="note-list-item"][data-note-id="${noteBId}"]`);
       await noteBItem.waitFor({ state: 'visible', timeout: 10000 });
       console.log('[Test] Clicking note B with Cmd');
       await noteBItem.click({ modifiers: ['Meta'] });
-      await window.waitForTimeout(500);
+      // Settle after click selection
+      await window.waitForTimeout(KEYBOARD_SETTLE);
 
       // Click on note C with Cmd key
       const noteCItem = window.locator(`[data-testid="note-list-item"][data-note-id="${noteCId}"]`);
       await noteCItem.waitFor({ state: 'visible', timeout: 10000 });
       console.log('[Test] Clicking note C with Cmd');
       await noteCItem.click({ modifiers: ['Meta'] });
-      await window.waitForTimeout(500);
+      // Settle after click selection
+      await window.waitForTimeout(KEYBOARD_SETTLE);
 
       // Verify badge is showing by looking for Typography component with the text
       const badgeBeforeMove = await window.evaluate(() => {
@@ -168,12 +181,13 @@ test.describe('Multi-Select Badge Clear', () => {
         .locator('[role="treeitem"]')
         .filter({ hasText: 'Target Folder' });
       await targetFolderItem.click();
-      await window.waitForTimeout(300);
+      // Settle after selecting folder in dialog
+      await window.waitForTimeout(KEYBOARD_SETTLE);
 
       // Click the Move button in the dialog
       const moveButton = window.locator('button:has-text("Move")');
       await moveButton.click();
-      await window.waitForTimeout(2000);
+      await waitForDialogClosed(window);
 
       console.log('[Test] Step 7: Check if multiselect badge state is cleared');
 

@@ -16,6 +16,7 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { KEYBOARD_SETTLE, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -74,7 +75,8 @@ async function createNoteAndClear(page: Page) {
   // Clear default H1
   await page.keyboard.press('Control+A');
   await page.keyboard.press('Delete');
-  await page.waitForTimeout(200); // Brief pause after bulk delete for editor to settle
+  // Brief pause after bulk delete for editor to settle
+  await page.waitForTimeout(KEYBOARD_SETTLE);
 
   return editor;
 }
@@ -176,7 +178,7 @@ test.describe('Task List - Alternative Input Syntax', () => {
     // First create a bullet list
     await page.keyboard.type('- Item');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Wait for Enter key to settle before typing
 
     // Now type [] which should convert current bullet to task
     await page.keyboard.type('[] Task from shorthand');
@@ -191,7 +193,7 @@ test.describe('Task List - Alternative Input Syntax', () => {
     // First create a bullet list
     await page.keyboard.type('- Item');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Wait for Enter key to settle before typing
 
     // Now type [ ] which should convert current bullet to task
     await page.keyboard.type('[ ] Task from shorthand');
@@ -205,7 +207,7 @@ test.describe('Task List - Alternative Input Syntax', () => {
 
     // Create a bullet list with some text
     await page.keyboard.type('- some text');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Wait for typing to settle before appending
 
     // Now type " [] " after the existing text - should NOT convert
     await page.keyboard.type(' [] more text');
@@ -225,7 +227,7 @@ test.describe('Task List - Alternative Input Syntax', () => {
 
     // Create a bullet list
     await page.keyboard.type('- hello world');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Wait for typing to settle before appending
 
     // Type [] after a space (matches the regex \s\[\s?\]\s but should not convert)
     await page.keyboard.type(' [] ');
@@ -247,7 +249,7 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
     // First type some regular text to establish we're in a paragraph
     await page.keyboard.type('Title');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Wait for Enter key to settle before typing
 
     // Now type [] at start of new paragraph - should create a bullet list with task item
     await page.keyboard.type('[] Standalone task');
@@ -268,7 +270,7 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
 
     await page.keyboard.type('Title');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Wait for Enter key to settle before typing
 
     await page.keyboard.type('[ ] Task with space');
 
@@ -282,7 +284,7 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
 
     await page.keyboard.type('Title');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Wait for Enter key to settle before typing
 
     await page.keyboard.type('[x] Already done');
 
@@ -296,7 +298,7 @@ test.describe('Task List - Standalone Input Syntax (Creates List)', () => {
 
     await page.keyboard.type('Title');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Wait for Enter key to settle before typing
 
     await page.keyboard.type('[n] Not doing this');
 
@@ -629,7 +631,7 @@ test.describe('Task List - Auto-Sort Behavior', () => {
     // Ensure editor has focus for undo to work
     const editor = page.locator('.ProseMirror');
     await editor.focus();
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Wait for focus to settle before undo
     await page.keyboard.press('Meta+z');
 
     // Undo restores the checked state but not position (auto-sort already happened)
@@ -680,7 +682,7 @@ test.describe('Task List - Persistence', () => {
     await page.keyboard.type('[x] Checked item');
     await page.keyboard.press('Enter');
     await page.keyboard.type('[n] Nope item');
-    await page.waitForTimeout(1000); // Wait for auto-save debounce
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for auto-save debounce
 
     // Verify tasks were created
     let taskItems = page.locator('li[data-type="taskItem"]');
@@ -696,7 +698,7 @@ test.describe('Task List - Persistence', () => {
     await page.keyboard.press('Control+A');
     await page.keyboard.press('Delete');
     await page.keyboard.type('Second Note');
-    await page.waitForTimeout(1000); // Wait for auto-save debounce
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for auto-save debounce
 
     // Switch back to first note
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -722,7 +724,7 @@ test.describe('Task List - Keyboard Behavior', () => {
     // Create first task
     await page.keyboard.type('- [] First task');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Wait for Enter key to settle before typing
 
     // Should still be in task list context, typing [] should create another task
     await page.keyboard.type('[] Second task');
@@ -739,7 +741,7 @@ test.describe('Task List - Keyboard Behavior', () => {
     await page.keyboard.type('- [] Only task');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter'); // Double enter to exit list
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Wait for Enter key to settle before typing
 
     // Now typing should create a paragraph, not a task
     await page.keyboard.type('This is a paragraph');

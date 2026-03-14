@@ -186,7 +186,7 @@ test.describe('Paranoid Mode - Network Safety', () => {
 
     // Type a URL that would normally trigger an oembed fetch
     await page.keyboard.type('https://www.youtube.com/watch?v=dQw4w9WgXcQ ');
-    await page.waitForTimeout(2000); // Network request timing window - must wait to detect any outbound requests
+    await page.waitForTimeout(2000); // No observable signal — must wait for network request timing window to detect any outbound requests
 
     // In paranoid mode, no oembed/preview network requests should have been made
     const previewRequests = networkRequests.filter(

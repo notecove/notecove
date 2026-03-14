@@ -305,11 +305,10 @@ test.describe('Multi-Select Functionality', () => {
     await expect(dialogTitle).toBeVisible();
 
     await confirmButton.click();
-    await window.waitForTimeout(500);
+    await waitForDialogClosed(window);
 
     // Verify notes count decreased by 2
-    const newCount = await notes.count();
-    expect(newCount).toBe(initialCount - 2);
+    await expect(notes).toHaveCount(initialCount - 2, { timeout: 5000 });
 
     // Verify badge disappeared
     const badge = window.locator('text=/notes selected/');
@@ -320,7 +319,6 @@ test.describe('Multi-Select Functionality', () => {
     // Click "All Notes" first to set active SD context (required for folder creation)
     const allNotesFolder = window.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesFolder.click();
-    await window.waitForTimeout(500);
 
     // Create a folder
     const createFolderButton = window.locator('button[title="Create folder"]');
@@ -336,9 +334,7 @@ test.describe('Multi-Select Functionality', () => {
     await window.waitForSelector('text=Test Folder', { timeout: 5000 });
 
     // Navigate back to "All Notes" to ensure notes are created there, not in the new folder
-    // Increased wait time to ensure folder deselection completes
     await allNotesFolder.click();
-    await window.waitForTimeout(1000);
     // Verify we're on All Notes by checking the notes panel header (now shows "Items" since tasks and notes are combined)
     await expect(window.locator('h6:has-text("Items")')).toBeVisible({ timeout: 5000 });
 
@@ -370,13 +366,10 @@ test.describe('Multi-Select Functionality', () => {
     const dialogTitle = window.locator('text=Move 2 Notes to Folder');
     await expect(dialogTitle).toBeVisible();
 
-    // Wait for dialog to be fully loaded
-    await window.waitForTimeout(300);
-
     // Find and click the "Test Folder" tree item in the folder picker
     const testFolderOption = window.locator('[role="treeitem"]').filter({ hasText: 'Test Folder' });
+    await expect(testFolderOption).toBeVisible({ timeout: 5000 });
     await testFolderOption.click();
-    await window.waitForTimeout(300);
 
     // Click Move button
     const moveButton = window.locator('div[role="dialog"] button:has-text("Move")');
@@ -395,12 +388,10 @@ test.describe('Multi-Select Functionality', () => {
     // Navigate to the folder to verify notes were moved
     const testFolder = window.locator('[aria-label="Test Folder"]');
     await testFolder.click();
-    await window.waitForTimeout(500);
 
     // Should now see the 2 notes in the folder
     const folderNotes = window.locator('[data-testid="notes-list"] .MuiListItemButton-root');
-    const folderCount = await folderNotes.count();
-    expect(folderCount).toBe(2);
+    await expect(folderNotes).toHaveCount(2, { timeout: 5000 });
   });
 
   test('should add right-clicked note to selection if not already selected', async () => {

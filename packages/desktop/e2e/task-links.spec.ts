@@ -11,7 +11,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId } from './utils/sd-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 // Tests share an Electron instance via beforeAll, so they must run serially
 test.describe.configure({ mode: 'serial' });
@@ -95,7 +95,8 @@ test.beforeEach(async () => {
     },
     { sdId, projectId }
   );
-  await page.waitForTimeout(300); // Allow UI to update
+  // Brief settle for UI to process cleanup (no observable signal)
+  await page.waitForTimeout(300);
 });
 
 test.describe('Task Links - Basic Rendering', () => {
@@ -192,7 +193,7 @@ test.describe('Task Links - Autocomplete', () => {
     // Brief pauses between keystrokes to allow autocomplete to process
     for (const char of '[[T:Auto') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE);
     }
 
     // Verify that the target task appears in autocomplete suggestions
@@ -229,7 +230,7 @@ test.describe('Task Links - Autocomplete', () => {
     // Brief pauses between keystrokes to allow autocomplete to process
     for (const char of '[[T:Insert') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE);
     }
 
     // Wait for autocomplete suggestion
@@ -275,7 +276,7 @@ test.describe('Task Links - Autocomplete', () => {
     // Brief pauses between keystrokes to allow autocomplete to process
     for (const char of '[[T:Escape') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE);
     }
 
     // Wait for autocomplete suggestion to appear

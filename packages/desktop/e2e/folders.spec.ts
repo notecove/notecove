@@ -10,6 +10,7 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -199,7 +200,7 @@ test.describe('Folder Context Menu', () => {
 
     // Close any open menus/modals by pressing Escape
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Brief settle for keyboard action
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
@@ -261,7 +262,7 @@ test.describe('Folder Context Menu', () => {
 
     // Close any open menus/modals by pressing Escape
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(100); // Brief settle for keyboard action
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Brief settle for keyboard action
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();

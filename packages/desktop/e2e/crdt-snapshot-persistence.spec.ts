@@ -11,6 +11,7 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -51,9 +52,9 @@ test.describe('CRDT Snapshot Persistence', () => {
     console.log(`[E2E] Typing test text: "${testText}"`);
     await editor.type(testText, { delay: 50 });
 
-    // Wait for debounce auto-save period and snapshots to be created
+    // Debounce auto-save + snapshot flush: no observable signal for disk writes
     // (threshold is 10 edits, each character is an edit, 22 chars = 2+ snapshots)
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD + 500);
 
     // Verify text appears in editor
     const content1 = await editor.textContent();

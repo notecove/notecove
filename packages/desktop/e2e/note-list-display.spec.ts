@@ -12,7 +12,12 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId } from './utils/sd-helpers';
-import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
+import {
+  waitForAppReady,
+  waitForEditorReady,
+  DEBOUNCE_SAVE_PERIOD,
+  CRDT_SYNC_BARRIER,
+} from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -66,7 +71,8 @@ test.describe('Note List Display - Link Resolution', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('My Target Note');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    // Wait for debounce auto-save to persist the note
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the target note ID
     const sdId = await getFirstSdId(page);
@@ -85,7 +91,8 @@ test.describe('Note List Display - Link Resolution', () => {
     await editor.click();
     // Type a title that includes a link to the target note
     await page.keyboard.type(`Note linking to [[${targetNoteId}|My Target Note]]`);
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period and database update
+    // Wait for debounce auto-save to persist the note
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Step 3: Verify the notes list shows the linked note's title, not the UUID
     // Find the note in the notes list by clicking on All Notes
@@ -116,7 +123,8 @@ test.describe('Note List Display - Link Resolution', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Snippet Target Note');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    // Wait for debounce auto-save to persist the note
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the target note ID
     const sdId = await getFirstSdId(page);
@@ -140,7 +148,8 @@ test.describe('Note List Display - Link Resolution', () => {
     await page.keyboard.type(
       `Check out this note: [[${targetNoteId}|Snippet Target Note]] for more info`
     );
-    await page.waitForTimeout(3500); // Wait for auto-save and database update
+    // Wait for debounce auto-save to persist the note (assertions retry for DB propagation)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Step 3: Verify the notes list snippet shows the linked note's title, not the UUID
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
@@ -174,7 +183,8 @@ test.describe('Note List Display - Link Resolution', () => {
     // Use a fake UUID that doesn't exist
     const fakeNoteId = 'deadbeef-dead-beef-dead-beefdeadbeef';
     await page.keyboard.type(`Title with broken link [[${fakeNoteId}|Some Note]]`);
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period and database update
+    // Wait for debounce auto-save to persist the note
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify the notes list shows "deleted note" for the broken link
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
@@ -209,7 +219,8 @@ test.describe('Note List Display - Snippet Generation', () => {
     // Press Enter to create third paragraph
     await page.keyboard.press('Enter');
     await page.keyboard.type('This is the third paragraph');
-    await page.waitForTimeout(3500); // Wait for auto-save (increased for debounce)
+    // Wait for debounce auto-save to persist the note (assertions retry for DB propagation)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Navigate to All Notes to see the list
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
@@ -242,7 +253,8 @@ test.describe('Note List Display - Snippet Generation', () => {
     await page.keyboard.press('Enter');
     // Type actual content
     await page.keyboard.type('Content after empty lines should be in snippet');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    // Wait for debounce auto-save to persist the note
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Navigate to All Notes
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
@@ -273,7 +285,8 @@ test.describe('Note List Display - Snippet Generation', () => {
     await page.keyboard.type('const x = 42;');
     await page.keyboard.press('Enter');
     await page.keyboard.type('console.log(x);');
-    await page.waitForTimeout(3500); // Wait for auto-save
+    // Wait for debounce auto-save to persist the note (assertions retry for DB propagation)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Navigate to All Notes
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
@@ -305,7 +318,8 @@ test.describe('Note List Display - Snippet Generation', () => {
     await page.keyboard.type('```');
     await page.keyboard.press('Enter');
     await page.keyboard.type('some code here');
-    await page.waitForTimeout(3500); // Wait for auto-save
+    // Wait for debounce auto-save to persist the note (assertions retry for DB propagation)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Navigate to All Notes
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
@@ -330,7 +344,8 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Search Target Note');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    // Wait for debounce auto-save to persist the note
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the target note ID
     const sdId = await getFirstSdId(page);
@@ -352,7 +367,8 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await page.keyboard.type(
       `This note references [[${targetNoteId}|Search Target Note]] for details.`
     );
-    await page.waitForTimeout(3500); // Wait for auto-save and FTS indexing
+    // Wait for debounce auto-save to persist the note (assertions retry for FTS indexing)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Step 3: Search for the note
     const searchInput = page.locator('input[placeholder*="Search"]').first();
@@ -386,7 +402,8 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Title Target Note');
-    await page.waitForTimeout(2500);
+    // Wait for debounce auto-save to persist the note
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the target note ID
     const sdId = await getFirstSdId(page);
@@ -406,7 +423,8 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await page.keyboard.type(`Meeting about [[${targetNoteId}|Title Target Note]]`);
     await page.keyboard.press('Enter');
     await page.keyboard.type('Some body content here');
-    await page.waitForTimeout(3500);
+    // Wait for debounce auto-save to persist the note (assertions retry for FTS indexing)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Step 3: Search for the note
     const searchInput = page.locator('input[placeholder*="Search"]').first();
@@ -440,7 +458,8 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await page.keyboard.type(
       'This references [[00000000-0000-0000-0000-000000000000|Deleted Note]] which does not exist.'
     );
-    await page.waitForTimeout(3500);
+    // Wait for debounce auto-save to persist the note (assertions retry for FTS indexing)
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Search for the note
     const searchInput = page.locator('input[placeholder*="Search"]').first();
@@ -476,7 +495,8 @@ test.describe('Note List Display - Searchable Link Titles', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Project Alpha Documentation');
-    await page.waitForTimeout(2500); // Wait for note to be saved
+    // Wait for debounce auto-save to persist the note
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the target note ID
     const sdId = await getFirstSdId(page);
@@ -498,7 +518,8 @@ test.describe('Note List Display - Searchable Link Titles', () => {
     await page.keyboard.type(
       `Discussed [[${targetNoteId}|Project Alpha Documentation]] in today's standup.`
     );
-    await page.waitForTimeout(10000); // Wait for note to be saved, file watcher, and FTS to update
+    // Wait for debounce save + file watcher + FTS re-indexing; no observable signal for FTS completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
 
     console.log('[Test] Created linking note, waiting for FTS indexing...');
 
@@ -545,7 +566,8 @@ test.describe('Note List Display - Title Change Propagation', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Original Title');
-    await page.waitForTimeout(2500); // Wait for note to be saved
+    // Wait for debounce auto-save to persist the note
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get target note ID
     const sdId = await getFirstSdId(page);
@@ -565,7 +587,8 @@ test.describe('Note List Display - Title Change Propagation', () => {
     await page.keyboard.type('Linking Note');
     await page.keyboard.press('Enter');
     await page.keyboard.type(`See [[${targetNoteId}|Original Title]] for details.`);
-    await page.waitForTimeout(5000); // Wait longer for note to be saved, links extracted, and cache updated
+    // Wait for debounce save + link extraction + cache update; no observable signal for link cache
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
 
     // Go to "All Notes" view to see the list
     const allNotesButton = page.getByText('All Notes').first();
@@ -602,8 +625,9 @@ test.describe('Note List Display - Title Change Propagation', () => {
     // Select all content and replace with new title
     await page.keyboard.press('Meta+A'); // Select all (Cmd+A on macOS)
     await page.keyboard.type('Updated Title');
-    // Wait for: debounce (300ms) + CRDT save to disk + file watcher + backlink re-indexing + cache update
-    await page.waitForTimeout(8000);
+    // Wait for debounce + CRDT save + file watcher + backlink re-indexing + cache update;
+    // no observable signal for the full backlink propagation pipeline
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
 
     console.log('[Test] Renamed note to "Updated Title"');
 

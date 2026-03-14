@@ -9,6 +9,7 @@
 
 import { test, expect } from './fixtures';
 import { getFirstSdId } from './utils/sd-helpers';
+import { KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -224,7 +225,7 @@ test.describe('Intermixed notes and tasks', () => {
     // Create items with distinct names so we can check order
     // We'll create them in a specific order and check that they intermix by modified date
     await createNote(page, sdId, folderId, 'Note Alpha');
-    await page.waitForTimeout(100); // Ensure different timestamps
+    await page.waitForTimeout(KEYBOARD_SETTLE); // ensure different timestamps — no observable signal
 
     // Create a task and move it to the folder
     const task1 = await createTask(page, project.id, 'Task Beta');
@@ -234,10 +235,10 @@ test.describe('Intermixed notes and tasks', () => {
       },
       { taskId: task1.id, folderId }
     );
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // ensure different timestamps — no observable signal
 
     await createNote(page, sdId, folderId, 'Note Gamma');
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // ensure different timestamps — no observable signal
 
     const task2 = await createTask(page, project.id, 'Task Delta');
     await page.evaluate(

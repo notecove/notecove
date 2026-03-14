@@ -31,6 +31,7 @@ import {
   getProjectStates,
   getFirstWindow,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.setTimeout(120000);
 
@@ -65,7 +66,7 @@ test.beforeEach(async () => {
     console.log('[Renderer]:', msg.text());
   });
 
-  await window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+  await waitForEditorReady(window);
 
   console.log('[Test Setup] App ready');
 });
@@ -251,7 +252,8 @@ test.describe('Desktop → iOS Project CRDT Updates', () => {
 
     // Update project name on desktop
     await updateProject(window, project.id, { name: 'Updated CRDT Proj' });
-    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
+    // No observable signal for CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify CRDT has updated name
     const doc = await loadExistingProjectsDoc(sdPath, sdId);
@@ -289,7 +291,8 @@ test.describe('Desktop → iOS Project CRDT Updates', () => {
       color: '#EF4444',
       isTerminal: false,
     });
-    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
+    // No observable signal for CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify CRDT has the new state
     const doc = await loadExistingProjectsDoc(sdPath, sdId);

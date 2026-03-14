@@ -14,6 +14,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
+import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.describe('Backup and Restore', () => {
   let electronApp: ElectronApplication;
@@ -65,7 +66,7 @@ test.describe('Backup and Restore', () => {
     await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await window.keyboard.type(content);
-    await window.waitForTimeout(2500); // Wait for debounce auto-save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save (no observable signal)
   }
 
   // Helper to close settings dialog
@@ -332,7 +333,7 @@ test.describe('Backup and Restore', () => {
     await editor.click();
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
     await window.keyboard.type(modifiedContent);
-    await window.waitForTimeout(2500); // Wait for debounce auto-save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save (no observable signal)
 
     // Verify modifications
     await expect(window.getByRole('button', { name: new RegExp(modifiedContent) })).toBeVisible();

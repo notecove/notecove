@@ -19,7 +19,11 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger, validateAllSequences } from './utils/sync-simulator';
 import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import {
+  waitForEditorReady,
+  DEBOUNCE_SAVE_PERIOD,
+  KEYBOARD_SETTLE,
+} from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - two instances', () => {
   let instance1: ElectronApplication;
@@ -102,6 +106,7 @@ test.describe('cross-machine sync - two instances', () => {
 
     // Start the simulator
     await simulator.start();
+    // Simulator init settle: file watcher needs time to start monitoring
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
@@ -171,8 +176,8 @@ test.describe('cross-machine sync - two instances', () => {
     await editor1.click();
     await editor1.fill(testContent);
 
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     console.log('[Two Instances] Waiting for sync...');
 
@@ -262,6 +267,7 @@ test.describe('cross-machine sync - two instances', () => {
 
     // Start the simulator
     await simulator.start();
+    // Simulator init settle: file watcher needs time to start monitoring
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
@@ -330,7 +336,7 @@ test.describe('cross-machine sync - two instances', () => {
     // The content will be wherever the cursor naturally ends up
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
-    // Brief pause for click to register
+    // Keyboard settle: click registration has no completion signal
     await window1.waitForTimeout(200);
 
     // Use fill() for atomic content update (like Step 7 test)
@@ -340,8 +346,8 @@ test.describe('cross-machine sync - two instances', () => {
 
     console.log('[Bidirectional] Instance 1 finished typing, waiting for sync...');
 
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Wait for files to sync to SD2
     await waitForFileSyncBarrier(simulator);
@@ -381,7 +387,7 @@ test.describe('cross-machine sync - two instances', () => {
 
     // === Phase 2: Instance 2 types with human-like behavior ===
     await editor2.click();
-    // Brief pause for click to register
+    // Keyboard settle: click registration has no completion signal
     await window2.waitForTimeout(200);
 
     // Add content from Instance 2 - use fill to replace with combined content
@@ -392,8 +398,8 @@ test.describe('cross-machine sync - two instances', () => {
 
     console.log('[Bidirectional] Instance 2 finished typing, waiting for sync...');
 
-    // Wait for debounce auto-save period
-    await window2.waitForTimeout(2500);
+    // Debounce save: no observable signal exists for auto-save flush
+    await window2.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Wait for files to sync back to SD1
     await waitForFileSyncBarrier(simulator);
@@ -495,6 +501,7 @@ test.describe('cross-machine sync - two instances', () => {
 
     // Start the simulator
     await simulator.start();
+    // Simulator init settle: file watcher needs time to start monitoring
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
@@ -566,15 +573,15 @@ test.describe('cross-machine sync - two instances', () => {
     // Instance 1 types unique content using keyboard (not .fill() which doesn't trigger Y.js)
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
-    // Brief pause for click to register
+    // Keyboard settle: click registration has no completion signal
     await window1.waitForTimeout(200);
 
     // First select all and delete to clear the welcome content
     await window1.keyboard.press('Meta+a');
-    // Brief pause for selection to apply
-    await window1.waitForTimeout(100);
+    // Keyboard settle: browser key event processing has no completion signal
+    await window1.waitForTimeout(KEYBOARD_SETTLE);
     await window1.keyboard.press('Delete');
-    // Brief pause for delete to apply
+    // Keyboard settle: deletion processing has no completion signal
     await window1.waitForTimeout(200);
 
     const liveTestContent = `Live sync test ${Date.now()}`;
@@ -582,8 +589,8 @@ test.describe('cross-machine sync - two instances', () => {
     // Use keyboard.type() to trigger actual TipTap/Y.js transactions
     await window1.keyboard.type(liveTestContent);
 
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Wait for file sync (activity log + CRDT log)
     console.log('[LiveEditorSync] Waiting for file sync to SD2...');

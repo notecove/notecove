@@ -6,6 +6,12 @@
 
 import { test, expect } from './fixtures';
 import { getFirstSdId } from './utils/sd-helpers';
+import {
+  waitForEditorReady,
+  SD_INIT_SETTLE,
+  DEBOUNCE_SAVE_PERIOD,
+  KEYBOARD_SETTLE,
+} from './utils/e2e-wait-helpers';
 
 /**
  * Helper: Create a smart folder via the API and wait for it to appear in the sidebar.
@@ -170,8 +176,8 @@ test.describe('Smart Folders', () => {
       { sdId }
     );
 
-    // Wait for the note to be indexed
-    await page.waitForTimeout(1000); // Wait for note/tag to be indexed in database
+    // Wait for the note to be indexed — no observable signal
+    await page.waitForTimeout(SD_INIT_SETTLE);
 
     // Create a smart folder that filters by text search
     const sfId = await createSmartFolderAndWait(page, sdId, 'Search Test', {
@@ -224,7 +230,8 @@ test.describe('Smart Folders', () => {
       { sdId }
     );
 
-    await page.waitForTimeout(1000); // Wait for note/tag to be indexed in database
+    // Wait for the note to be indexed — no observable signal
+    await page.waitForTimeout(SD_INIT_SETTLE);
 
     // Create smart folder with notes-only text search
     const sfId = await createSmartFolderAndWait(page, sdId, 'Notes Only Search', {
@@ -272,24 +279,24 @@ test.describe('Smart Folders', () => {
       { sdId }
     );
 
-    // Click the note in the sidebar to select it
-    await page.waitForTimeout(500); // Wait for editor to load and settle
+    // Wait for editor to settle after note creation — no observable signal
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Type a hashtag in the editor to create a tag
     // First, navigate to the created note by clicking on "Untitled" in the list
     const untitledButton = page.getByRole('button', { name: /Untitled/ }).first();
     await untitledButton.click();
 
-    // Wait for editor to load
-    await page.waitForTimeout(500); // Wait for editor to load and settle
+    // Wait for editor to be ready after note selection
+    await waitForEditorReady(page);
 
     // Type in the editor to add a hashtag
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await editor.pressSequentially('#e2etesttag ', { delay: 50 });
 
-    // Wait for the tag to be synced to the database
-    await page.waitForTimeout(2000); // Wait for tag to be synced to database
+    // Wait for tag to be synced to database — no observable signal
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the tag ID from the database
     const tagId = await page.evaluate(async () => {

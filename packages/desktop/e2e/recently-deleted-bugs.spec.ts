@@ -9,7 +9,13 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { getFirstSdId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
-import { waitForEditorReady, waitForContextMenu } from './utils/e2e-wait-helpers';
+import {
+  DEBOUNCE_SAVE_PERIOD,
+  waitForEditorReady,
+  waitForContextMenu,
+  waitForDialog,
+  waitForDialogClosed,
+} from './utils/e2e-wait-helpers';
 
 /**
  * Helper to get the first window with a longer timeout.
@@ -82,7 +88,8 @@ test.describe('Recently Deleted Folder Bugs', () => {
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await editor.pressSequentially(content);
-    await page.waitForTimeout(1000); // Wait for debounce auto-save period
+    // No observable signal for debounce save completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
   }
 
   async function deleteNote(page: Page) {
@@ -95,13 +102,13 @@ test.describe('Recently Deleted Folder Bugs', () => {
     // Click Delete in context menu
     const deleteMenuItem = page.locator('[role="menu"]').locator('text=Delete').first();
     await deleteMenuItem.click();
+    await waitForDialog(page);
 
     // Confirm deletion in dialog
     const deleteDialog = page.locator('[role="dialog"]').last();
     const confirmDeleteButton = deleteDialog.locator('button:has-text("Delete")');
     await confirmDeleteButton.click();
-    // Wait for deletion to process
-    await page.waitForTimeout(500); // Wait for delete operation to complete
+    await waitForDialogClosed(page);
   }
 
   test('Bug 1: + button should not create notes when Recently Deleted is selected', async () => {
@@ -131,7 +138,8 @@ test.describe('Recently Deleted Folder Bugs', () => {
     const countBefore = await notesInRecentlyDeleted.count();
     await createButton.click();
 
-    // Brief pause to let any erroneous note creation complete
+    // Intentional pause: verify no note is created asynchronously after click.
+    // No observable signal — we are asserting absence, so a brief wait is needed.
     await page.waitForTimeout(500);
 
     // Count should remain the same

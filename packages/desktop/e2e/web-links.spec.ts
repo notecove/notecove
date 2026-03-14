@@ -9,6 +9,11 @@ import { _electron as electron } from 'playwright';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
+import {
+  KEYBOARD_SETTLE,
+  CLIPBOARD_SETTLE,
+  YJS_UNDO_CAPTURE_TIMEOUT,
+} from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -382,7 +387,8 @@ test.describe('Web Links - Toolbar Button', () => {
     for (let i = 0; i < 10; i++) {
       await page.keyboard.press('Shift+ArrowRight');
     }
-    await page.waitForTimeout(200);
+    // Brief settle for keyboard selection to complete
+    await page.waitForTimeout(CLIPBOARD_SETTLE);
 
     // Click the link button
     const linkButton = page.locator('button[aria-label="Insert link"]');
@@ -463,11 +469,13 @@ test.describe('Web Links - Cmd+K Shortcut', () => {
     for (let i = 0; i < 9; i++) {
       await page.keyboard.press('Shift+ArrowRight');
     }
-    await page.waitForTimeout(200);
+    // Brief settle for keyboard selection to complete
+    await page.waitForTimeout(CLIPBOARD_SETTLE);
 
     // Press Cmd+K - ensure editor has focus first
     await editor.focus();
-    await page.waitForTimeout(100);
+    // Settle after focus before sending shortcut
+    await page.waitForTimeout(KEYBOARD_SETTLE);
     await page.keyboard.press('Meta+k');
 
     // Popup should appear with URL input (text is already selected, so only URL is needed)
@@ -532,7 +540,8 @@ test.describe('Web Links - Cmd+K Shortcut', () => {
 
     // Press Cmd+K with no selection - ensure editor has focus first
     await editor.focus();
-    await page.waitForTimeout(100);
+    // Settle after focus before sending shortcut
+    await page.waitForTimeout(KEYBOARD_SETTLE);
     await page.keyboard.press('Meta+k');
 
     // Should show dialog with both text and URL inputs
@@ -582,13 +591,15 @@ test.describe('Web Links - Paste Detection', () => {
     for (let i = 0; i < 10; i++) {
       await page.keyboard.press('Shift+ArrowRight');
     }
-    await page.waitForTimeout(200);
+    // Brief settle for keyboard selection to complete
+    await page.waitForTimeout(CLIPBOARD_SETTLE);
 
     // Use navigator.clipboard to write URL, then paste with keyboard
     await page.evaluate(async () => {
       await navigator.clipboard.writeText('https://paste-link-test.com');
     });
-    await page.waitForTimeout(100);
+    // Settle after clipboard write
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Verify clipboard content
     const clipboardText = await page.evaluate(async () => {
@@ -738,8 +749,8 @@ test.describe('Web Links - Edge Cases', () => {
     const initialHref = await linkElement.getAttribute('href');
     expect(initialHref).toBe('https://undo-test.com');
 
-    // Allow auto-link to settle in undo stack
-    await page.waitForTimeout(500);
+    // Allow auto-link to settle in Yjs undo capture window
+    await page.waitForTimeout(YJS_UNDO_CAPTURE_TIMEOUT);
 
     // Type more text to create something to undo
     await page.keyboard.type('more text');
@@ -898,7 +909,8 @@ test.describe('Web Links - Bare URL Sync', () => {
     const urlInput = popover.locator('input[type="text"]');
     await expect(urlInput).toBeVisible();
     await urlInput.fill('https://updated.com');
-    await page.waitForTimeout(100);
+    // Settle after fill before clicking save
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Save the changes
     const saveButton = popover.locator('button[aria-label="Save link"]');
@@ -930,19 +942,20 @@ test.describe('Web Links - Bare URL Sync', () => {
     // Click once inside the link (not popover - just to position cursor)
     // We need to use keyboard navigation to get inside the link
     await editor.click();
-    await page.waitForTimeout(100);
+    // Settle after click before keyboard navigation
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Use keyboard to navigate to end of line (which includes the link)
     // Position at start of line, then move to end
     await page.keyboard.press('Meta+ArrowUp'); // Go to start of document
-    await page.waitForTimeout(50);
+    await page.waitForTimeout(KEYBOARD_SETTLE);
     await page.keyboard.press('ArrowDown'); // Go to line with link
-    await page.waitForTimeout(50);
+    await page.waitForTimeout(KEYBOARD_SETTLE);
     await page.keyboard.press('End'); // Go to end of line (after the space)
-    await page.waitForTimeout(50);
+    await page.waitForTimeout(KEYBOARD_SETTLE);
     await page.keyboard.press('ArrowLeft'); // Back one char (into the space after link)
     await page.keyboard.press('ArrowLeft'); // Back into the link (at end of 'com')
-    await page.waitForTimeout(50);
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Type character inside the link
     await page.keyboard.type('X');
@@ -973,7 +986,8 @@ test.describe('Web Links - Bare URL Sync', () => {
 
     // Triple-click to select the entire line (including the link)
     await editor.click({ clickCount: 3 });
-    await page.waitForTimeout(100);
+    // Settle after triple-click selection
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Type new content - this replaces everything
     await page.keyboard.type('New text https://newsite.com ');

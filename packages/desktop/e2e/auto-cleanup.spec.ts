@@ -23,7 +23,6 @@ async function createTestNote(window: Page, content: string) {
   const editor = window.locator('.ProseMirror');
   await editor.click();
   await window.keyboard.type(content);
-  await window.waitForTimeout(1000); // Wait for debounce auto-save period
 
   // Wait for note to appear in list
   const notesList = window.locator('[data-testid="notes-list"]');

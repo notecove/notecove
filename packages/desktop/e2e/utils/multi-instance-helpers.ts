@@ -304,6 +304,7 @@ export async function waitForTask(
       if (!deleted && !task.deleted) return true;
     }
 
+    // Polling interval inside retry loop — no condition to wait on between checks
     await window.waitForTimeout(500);
   }
 
@@ -327,6 +328,7 @@ export async function waitForTaskGone(
 
     if (!task) return true;
 
+    // Polling interval inside retry loop — no condition to wait on between checks
     await window.waitForTimeout(500);
   }
 

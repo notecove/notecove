@@ -17,6 +17,9 @@ import {
   waitForContextMenu,
   waitForDialog,
   waitForDialogClosed,
+  waitForNotesListLoaded,
+  DEBOUNCE_SAVE_PERIOD,
+  KEYBOARD_SETTLE,
 } from './utils/e2e-wait-helpers';
 
 // Run tests in this file serially to avoid Electron process conflicts
@@ -166,7 +169,8 @@ test.describe('Note Deletion', () => {
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Test note to delete');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    // No observable signal for debounce save completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Count notes before deletion
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -200,7 +204,8 @@ test.describe('Note Deletion', () => {
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note for deletion test');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    // No observable signal for debounce save completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the note title from the list
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -259,14 +264,12 @@ test.describe('Note Deletion', () => {
     // Switch to a different folder first (to ensure a clean refetch)
     const recentlyDeleted = page.locator('text=Recently Deleted').first();
     await recentlyDeleted.click();
-    await page.waitForTimeout(500);
+    await waitForNotesListLoaded(page);
 
     // Now switch back to "All Notes"
     const allNotes = page.locator('text=All Notes/Tasks').first();
     await allNotes.click();
-    await expect(page.locator('#middle-panel [data-testid="notes-list"]')).toBeVisible({
-      timeout: 5000,
-    });
+    await waitForNotesListLoaded(page);
 
     // Should be back to the initial count (deleted note should not show)
     const notesListAfter = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -283,20 +286,21 @@ test.describe('Note Deletion', () => {
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Unique search term XYZ123');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period + search indexing
+    // No observable signal for debounce save completion + search indexing
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify note appears in search
     const searchInput = page.locator('#middle-panel input[type="text"]').first();
     await searchInput.fill('XYZ123');
-    await page.waitForTimeout(1000);
 
+    // Retrying assertion handles search result timing
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
     await expect(notesList.locator('li')).toHaveCount(1);
 
-    // Clear search
+    // Clear search and wait for full note list to reload
     const clearButton = page.locator('#middle-panel button[aria-label*="clear" i]').first();
     await clearButton.click();
-    await page.waitForTimeout(500);
+    await waitForNotesListLoaded(page);
 
     // Delete the note
     const firstNote = notesList.locator('li').first();
@@ -309,14 +313,12 @@ test.describe('Note Deletion', () => {
     await confirmButton.click();
     await waitForDialogClosed(page);
 
-    // Search again
+    // Search again — retrying assertion handles search result timing
     await searchInput.fill('XYZ123');
-    await page.waitForTimeout(1000);
 
     // Should not find the deleted note
     const searchResults = page.locator('#middle-panel [data-testid="notes-list"]');
-    const count = await searchResults.locator('li').count();
-    expect(count).toBe(0);
+    await expect(searchResults.locator('li')).toHaveCount(0);
   });
 
   test('should restore note from Recently Deleted', async () => {
@@ -329,7 +331,8 @@ test.describe('Note Deletion', () => {
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note to restore');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    // No observable signal for debounce save completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Count notes before deletion
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -435,11 +438,10 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
   test('should show move dialog with folder selection', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     // Select "All Notes" first to ensure we create a root-level folder
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
+    await waitForNotesListLoaded(page);
 
     // Create a folder first
     const plusButton = page.locator('button[title="Create folder"]');
@@ -493,7 +495,6 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
   test('should move note to a folder', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     // Create a note FIRST (in "All Notes" by default)
     const createButton = page.locator('#middle-panel button[title="Create note"]');
@@ -502,7 +503,8 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note to move to folder');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    // No observable signal for debounce save completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get note title
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -515,7 +517,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
 
     // NOW create the folder - first select All Notes to ensure root-level folder
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
+    await waitForNotesListLoaded(page);
 
     const plusButton = page.locator('button[title="Create folder"]');
     await plusButton.click();
@@ -541,7 +543,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.waitForSelector('text=All Notes/Tasks', { timeout: 5000 });
     const allNotesItem = page.locator('text=All Notes/Tasks').first();
     await allNotesItem.click();
-    await page.waitForTimeout(1500);
+    await waitForNotesListLoaded(page);
 
     // Re-capture note list references after navigation (they may have become stale)
     const notesListAfterNav = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -558,7 +560,8 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
     const folderRadio = moveDialog.locator('[role="treeitem"]:has-text("Work Notes")');
     await folderRadio.click();
-    await page.waitForTimeout(500);
+    // Brief settle for radio selection UI update — no observable signal
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Click Move button
     const moveButton = moveDialog.locator('button:has-text("Move")');
@@ -567,15 +570,11 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Wait for move dialog to close
     await moveDialog.waitFor({ state: 'hidden', timeout: 5000 });
 
-    // Note should still be visible in All Notes (All Notes shows ALL notes regardless of folder)
-    // Wait for folder tree to update after move
-    await page.waitForTimeout(500);
-
     // Click on the folder to verify the note is there
     await page.waitForSelector('text=Work Notes', { timeout: 5000 });
     const workNotesFolder = page.locator('text=Work Notes').first();
     await workNotesFolder.click();
-    await page.waitForTimeout(1000);
+    await waitForNotesListLoaded(page);
 
     // Note should appear in the folder
     const folderNotesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -586,11 +585,10 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
   test('should move note from folder to "All Notes (No Folder)"', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     // Select "All Notes" first to ensure we create a root-level folder
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
+    await waitForNotesListLoaded(page);
 
     // Create a folder
     const plusButton = page.locator('button[title="Create folder"]');
@@ -614,7 +612,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Click on the folder
     const folderItem = page.locator('text=Temp Folder').first();
     await folderItem.click();
-    await page.waitForTimeout(1000);
+    await waitForNotesListLoaded(page, { expectedCount: 0 });
 
     // Create a note in the folder
     const createButton = page.locator('#middle-panel button[title="Create note"]');
@@ -623,7 +621,8 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note in folder');
-    await page.waitForTimeout(1500);
+    // No observable signal for debounce save completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get note title
     const folderNotesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -640,12 +639,13 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
     const noFolderRadio = moveDialog.locator('[role="treeitem"]:has-text("All Notes (No Folder)")');
     await noFolderRadio.click();
-    await page.waitForTimeout(500);
+    // Brief settle for radio selection UI update — no observable signal
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Click Move button
     const moveButton = moveDialog.locator('button:has-text("Move")');
     await moveButton.click();
-    await page.waitForTimeout(1000);
+    await waitForDialogClosed(page);
 
     // Folder should now be empty
     await expect(folderNotesList.locator('li')).toHaveCount(0);
@@ -665,11 +665,10 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
   test('should move note between folders', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     // Select "All Notes" first to ensure we create root-level folders
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
+    await waitForNotesListLoaded(page);
 
     // Create two folders
     const newFolderButton = page.locator('button[title="Create folder"]');
@@ -697,7 +696,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Click Folder A
     const folderA = page.locator('text=Folder A').first();
     await folderA.click();
-    await page.waitForTimeout(1000);
+    await waitForNotesListLoaded(page, { expectedCount: 0 });
 
     // Create note in Folder A
     const createButton = page.locator('#middle-panel button[title="Create note"]');
@@ -706,7 +705,8 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note moving between folders');
-    await page.waitForTimeout(1500);
+    // No observable signal for debounce save completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get note title
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -722,11 +722,12 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     const moveDialog = page.locator('[role="dialog"]:has-text("Move Note to Folder")');
     const folderBRadio = moveDialog.locator('[role="treeitem"]:has-text("Folder B")');
     await folderBRadio.click();
-    await page.waitForTimeout(500);
+    // Brief settle for radio selection UI update — no observable signal
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     const moveButton = moveDialog.locator('button:has-text("Move")');
     await moveButton.click();
-    await page.waitForTimeout(1000);
+    await waitForDialogClosed(page);
 
     // Folder A should be empty
     await expect(notesList.locator('li')).toHaveCount(0);
@@ -734,7 +735,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Click Folder B
     const folderB = page.locator('text=Folder B').first();
     await folderB.click();
-    await page.waitForTimeout(1000);
+    await waitForNotesListLoaded(page);
 
     // Note should be in Folder B
     const folderBNotesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -745,11 +746,10 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
   test('should disable Move button when selecting current folder', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     // Select "All Notes" first to ensure we create a root-level folder
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
+    await waitForNotesListLoaded(page);
 
     // Create a folder
     const plusButton = page.locator('button[title="Create folder"]');
@@ -773,7 +773,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     // Click folder
     const folderItem = page.locator('text=Current Folder').first();
     await folderItem.click();
-    await page.waitForTimeout(1000);
+    await waitForNotesListLoaded(page, { expectedCount: 0 });
 
     // Create note in folder
     const createButton = page.locator('#middle-panel button[title="Create note"]');
@@ -807,7 +807,6 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
   test('should cancel move operation', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-    await page.waitForTimeout(1000);
 
     // Create a note FIRST (in "All Notes" by default)
     const createButton = page.locator('#middle-panel button[title="Create note"]');
@@ -820,7 +819,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
 
     // NOW create the folder - first select All Notes to ensure root-level folder
     await page.locator('text=All Notes/Tasks').first().click();
-    await page.waitForTimeout(500);
+    await waitForNotesListLoaded(page);
 
     const plusButton = page.locator('button[title="Create folder"]');
     await plusButton.click();
@@ -844,7 +843,7 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await page.waitForSelector('text=All Notes/Tasks', { timeout: 5000 });
     const allNotesItem = page.locator('text=All Notes/Tasks').first();
     await allNotesItem.click();
-    await page.waitForTimeout(1500);
+    await waitForNotesListLoaded(page);
 
     // Open move dialog
     const firstNote = notesList.locator('li').first();
@@ -858,7 +857,8 @@ test.describe('Note Move to Folder (Phase 2.5.7.1)', () => {
     await moveDialog.waitFor({ state: 'visible', timeout: 5000 });
     const folderRadio = moveDialog.locator('[role="treeitem"]:has-text("Test Folder")');
     await folderRadio.click();
-    await page.waitForTimeout(500);
+    // Brief settle for radio selection UI update — no observable signal
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     const cancelButton = moveDialog.locator('button:has-text("Cancel")');
     await cancelButton.click();

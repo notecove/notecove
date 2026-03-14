@@ -18,7 +18,13 @@ import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
 import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import { getFirstSdId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
-import { waitForEditorReady, waitForContextMenu, waitForDialog } from './utils/e2e-wait-helpers';
+import {
+  waitForEditorReady,
+  waitForContextMenu,
+  waitForDialog,
+  DEBOUNCE_SAVE_PERIOD,
+  KEYBOARD_SETTLE,
+} from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - deletion and sloppy sync', () => {
   let instance1: ElectronApplication;
@@ -169,8 +175,8 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await window1.keyboard.type(noteTitle);
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify note was created in Instance 1
     const notesList1Items = window1.locator('[data-testid="notes-list"] li');
@@ -297,29 +303,35 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await window1.keyboard.press('Meta+a');
-    await window1.waitForTimeout(100); // Brief pause for selection to register
+    // Keyboard settle: browser key event processing has no completion signal
+    await window1.waitForTimeout(KEYBOARD_SETTLE);
     await window1.keyboard.press('Delete');
-    await window1.waitForTimeout(200); // Brief pause for deletion to process
+    // Keyboard settle: deletion processing has no completion signal
+    await window1.waitForTimeout(200);
 
     const finalTitle = `Final Title After Sloppy Sync ${Date.now()}`;
     await window1.keyboard.type(finalTitle);
-    await window1.waitForTimeout(500); // Pause between rapid changes to trigger multiple syncs
+    // Intentional pause between rapid changes to trigger multiple sync operations
+    await window1.waitForTimeout(500);
 
     // Change 2: Add more content on next line
     // Re-focus editor to ensure keystrokes are received
     await editor1.focus();
     await window1.keyboard.press('Enter');
-    await window1.waitForTimeout(100); // Brief pause for Enter to process
+    // Keyboard settle: browser key event processing has no completion signal
+    await window1.waitForTimeout(KEYBOARD_SETTLE);
     await window1.keyboard.type('Second line of content');
-    await window1.waitForTimeout(500); // Pause between rapid changes to trigger multiple syncs
+    // Intentional pause between rapid changes to trigger multiple sync operations
+    await window1.waitForTimeout(500);
 
     // Change 3: Add even more
     await editor1.focus();
     await window1.keyboard.press('Enter');
-    await window1.waitForTimeout(100); // Brief pause for Enter to process
+    // Keyboard settle: browser key event processing has no completion signal
+    await window1.waitForTimeout(KEYBOARD_SETTLE);
     await window1.keyboard.type('Third line should also sync');
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     console.log('[SloppySync] Ensuring all partial syncs complete...');
     // Complete any pending partial syncs to ensure files are in valid state

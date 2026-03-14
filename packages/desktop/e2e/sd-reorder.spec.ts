@@ -9,6 +9,7 @@ import { test, expect, _electron as electron, ElectronApplication, Page } from '
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
+import { KEYBOARD_SETTLE, waitForSdInSidebar } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let window: Page;
@@ -196,11 +197,14 @@ test.describe('SD Reordering - Drag and Drop', () => {
     // Perform drag
     await window.mouse.move(startX, startY);
     await window.mouse.down();
-    await window.waitForTimeout(100);
+    // Settle after mousedown before starting drag movement
+    await window.waitForTimeout(KEYBOARD_SETTLE);
     await window.mouse.move(endX, endY, { steps: 10 });
-    await window.waitForTimeout(100);
+    // Settle after drag movement before releasing
+    await window.waitForTimeout(KEYBOARD_SETTLE);
     await window.mouse.up();
-    await window.waitForTimeout(500);
+    // Wait for drop handler to process and persist reorder
+    await window.waitForTimeout(KEYBOARD_SETTLE);
 
     // Check if order changed
     const newSds = await window.evaluate(async () => {
@@ -224,8 +228,8 @@ test.describe('SD Reordering - Drag and Drop', () => {
     // Create second SD
     await createSecondSD('Second SD');
 
-    // Wait for tree to re-render with new SD
-    await window.waitForTimeout(500);
+    // Wait for the new SD to appear in the sidebar
+    await waitForSdInSidebar(window, 'Second SD');
 
     // Get initial SD list
     const initialSds = await window.evaluate(async () => {
@@ -263,16 +267,21 @@ test.describe('SD Reordering - Drag and Drop', () => {
 
     // Perform drag with more deliberate steps
     await window.mouse.move(startX, startY);
-    await window.waitForTimeout(100);
+    // Settle before initiating mousedown
+    await window.waitForTimeout(KEYBOARD_SETTLE);
     await window.mouse.down();
-    await window.waitForTimeout(200);
+    // Longer settle to ensure drag recognition starts
+    await window.waitForTimeout(KEYBOARD_SETTLE * 2);
     // Move in steps to trigger drag detection
     await window.mouse.move(startX, startY + 50, { steps: 5 });
-    await window.waitForTimeout(100);
+    // Settle between drag movements
+    await window.waitForTimeout(KEYBOARD_SETTLE);
     await window.mouse.move(endX, endY, { steps: 20 });
-    await window.waitForTimeout(300);
+    // Settle before releasing to allow drop target detection
+    await window.waitForTimeout(KEYBOARD_SETTLE * 3);
     await window.mouse.up();
-    await window.waitForTimeout(500);
+    // Wait for drop handler to process and persist reorder
+    await window.waitForTimeout(KEYBOARD_SETTLE);
 
     // Check the saved SD order in appState
     const savedOrder = await window.evaluate(async () => {

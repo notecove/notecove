@@ -19,7 +19,7 @@ import path from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { mkdir } from 'fs/promises';
-import { waitForAppReady } from './utils/e2e-wait-helpers';
+import { waitForAppReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 const E2E_LOG_PREFIX = '[E2E HTML Tags]';
 
@@ -109,9 +109,9 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
       );
     }, sdId);
 
-    // Wait for all notes to sync to disk
+    // Debounce auto-save: no observable signal for disk sync completion
     console.log(`${E2E_LOG_PREFIX} Waiting for notes to sync to disk...`);
-    await page.waitForTimeout(3000); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD + 500);
 
     console.log(`${E2E_LOG_PREFIX} Step 3: Close first instance`);
     await electronApp.close();
@@ -190,8 +190,8 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
     // Click Add button
     await addDialog.locator('button:has-text("Add")').click();
 
-    // Wait for SD to initialize (progress dialog may appear)
-    await page.waitForTimeout(5000); // Wait for SD initialization and CRDT loading
+    // SD initialization + CRDT loading from disk: no observable signal for completion
+    await page.waitForTimeout(5000);
 
     // Close settings
     await page.keyboard.press('Escape');

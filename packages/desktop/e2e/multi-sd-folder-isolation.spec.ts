@@ -19,7 +19,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { getFirstSdId } from './utils/sd-helpers';
 import { createDemoFolders } from './utils/folder-helpers';
-import { waitForAppReady } from './utils/e2e-wait-helpers';
+import { waitForAppReady, SD_INIT_SETTLE } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -93,8 +93,8 @@ test.describe('Multi-SD Folder Isolation', () => {
     console.log('[E2E] Second SD ID:', secondSdId);
     expect(secondSdId).not.toBe(firstSdId);
 
-    // Wait for the SD to be fully initialized on disk
-    await page.waitForTimeout(2000); // SD initialization and filesystem setup
+    // Wait for the SD to be fully initialized on disk — no observable signal for filesystem setup
+    await page.waitForTimeout(SD_INIT_SETTLE);
 
     // Step 3: Create demo folders in second SD (same structure, should get different IDs)
     const secondSdFolderIds = await createDemoFolders(page, secondSdId);

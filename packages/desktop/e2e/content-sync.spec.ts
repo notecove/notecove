@@ -16,7 +16,11 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
 import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import {
+  waitForEditorReady,
+  KEYBOARD_SETTLE,
+  DEBOUNCE_SAVE_PERIOD,
+} from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine content sync', () => {
   let instance1: ElectronApplication;
@@ -162,14 +166,14 @@ test.describe('cross-machine content sync', () => {
     } else {
       await window1.keyboard.press('Control+End');
     }
-    await window1.waitForTimeout(200); // Brief settle after cursor movement
+    await window1.waitForTimeout(KEYBOARD_SETTLE); // Settle after cursor movement
 
     // Press Enter to make a new line, then type unique content
     await window1.keyboard.press('Enter');
     const addedText = `SyncAddTest_${Date.now().toString().slice(-6)}`;
     console.log(`[AddSync] Typing: "${addedText}"`);
     await window1.keyboard.type(addedText);
-    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save
 
     // Wait for file sync
     console.log('[AddSync] Waiting for file sync barrier...');
@@ -203,13 +207,13 @@ test.describe('cross-machine content sync', () => {
     } else {
       await window1.keyboard.press('Control+End');
     }
-    await window1.waitForTimeout(200); // Brief settle after cursor movement
+    await window1.waitForTimeout(KEYBOARD_SETTLE); // Settle after cursor movement
 
     await window1.keyboard.press('Enter');
     const markerText = `DELETEME_${Date.now().toString().slice(-6)}`;
     console.log(`[DelSync] Typing marker text: "${markerText}"`);
     await window1.keyboard.type(markerText);
-    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save
 
     // Wait for file sync so Instance 2 has the text
     console.log('[DelSync] Waiting for marker text to sync...');
@@ -228,7 +232,7 @@ test.describe('cross-machine content sync', () => {
     } else {
       await window1.keyboard.press('Control+End');
     }
-    await window1.waitForTimeout(200); // Brief settle after cursor movement
+    await window1.waitForTimeout(KEYBOARD_SETTLE); // Settle after cursor movement
 
     // Select the line: Home then Shift+End
     if (isMac) {
@@ -238,16 +242,16 @@ test.describe('cross-machine content sync', () => {
       await window1.keyboard.press('Home');
       await window1.keyboard.press('Shift+End');
     }
-    await window1.waitForTimeout(200); // Brief settle after text selection
+    await window1.waitForTimeout(KEYBOARD_SETTLE); // Settle after text selection
 
     // Delete the selected text
     await window1.keyboard.press('Backspace');
     // Also delete the empty line
     await window1.keyboard.press('Backspace');
-    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     // Verify Instance 1 no longer has the marker text
     await expect(editor1).not.toContainText(markerText, { timeout: 5000 });
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save before sync
     console.log('[DelSync] Marker text deleted in Instance 1');
 
     // Step 3: Wait for file sync — this is the critical part
@@ -281,12 +285,12 @@ test.describe('cross-machine content sync', () => {
     } else {
       await window1.keyboard.press('Control+End');
     }
-    await window1.waitForTimeout(200); // Brief settle after cursor movement
+    await window1.waitForTimeout(KEYBOARD_SETTLE); // Settle after cursor movement
 
     await window1.keyboard.press('Enter');
     const text1 = `PHASE1_${Date.now().toString().slice(-6)}`;
     await window1.keyboard.type(text1);
-    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save
 
     await waitForFileSyncBarrier(simulator);
     await expect(editor2).toContainText(text1, { timeout: 60000 });
@@ -303,12 +307,12 @@ test.describe('cross-machine content sync', () => {
       await window1.keyboard.press('Home');
       await window1.keyboard.press('Shift+End');
     }
-    await window1.waitForTimeout(200); // Brief settle after text selection
+    await window1.waitForTimeout(KEYBOARD_SETTLE); // Settle after text selection
     await window1.keyboard.press('Backspace');
     await window1.keyboard.press('Backspace');
-    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
 
     await expect(editor1).not.toContainText(text1, { timeout: 5000 });
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save before sync
 
     await waitForFileSyncBarrier(simulator);
     await expect(editor2).not.toContainText(text1, { timeout: 60000 });
@@ -324,7 +328,7 @@ test.describe('cross-machine content sync', () => {
     await window1.keyboard.press('Enter');
     const text2 = `PHASE3_${Date.now().toString().slice(-6)}`;
     await window1.keyboard.type(text2);
-    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save
 
     await waitForFileSyncBarrier(simulator);
     await expect(editor2).toContainText(text2, { timeout: 60000 });

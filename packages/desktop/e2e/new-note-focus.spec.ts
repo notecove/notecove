@@ -10,7 +10,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { resolve, join } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -145,7 +145,7 @@ test.describe('New Note Focus', () => {
     // Wait for the H1 heading to be present and cursor to settle into it
     const h1 = page.locator('.ProseMirror h1');
     await expect(h1).toBeVisible({ timeout: 5000 });
-    await page.waitForTimeout(300); // Allow cursor positioning to complete
+    await page.waitForTimeout(KEYBOARD_SETTLE); // No observable signal for cursor positioning completion
 
     // Type a title - it should go into the H1 heading
     const testTitle = 'My Test Note Title';

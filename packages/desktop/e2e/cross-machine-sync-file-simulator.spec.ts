@@ -24,7 +24,7 @@ import {
   formatSDContents,
 } from './utils/sync-simulator';
 import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - file sync simulator', () => {
   let instance1: ElectronApplication;
@@ -102,7 +102,7 @@ test.describe('cross-machine sync - file sync simulator', () => {
     // Start the simulator
     await simulator.start();
 
-    // Wait for simulator to initialize
+    // Simulator init settle: file watcher needs time to start monitoring
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     // Launch instance 1 connected to SD1
@@ -141,8 +141,8 @@ test.describe('cross-machine sync - file sync simulator', () => {
     await editor1.click();
     await editor1.fill(testContent);
 
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     console.log('[File Sync Simulator] Checking SD1 for files...');
     const sd1Contents = await inspectSDContents(sd1);
@@ -191,6 +191,7 @@ test.describe('cross-machine sync - file sync simulator', () => {
 
     // Start the simulator
     await simulator.start();
+    // Simulator init settle: file watcher needs time to start monitoring
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     // Launch instance 1 connected to SD1
@@ -228,8 +229,8 @@ test.describe('cross-machine sync - file sync simulator', () => {
     await editor1.click();
     await editor1.fill(testContent);
 
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     console.log('[Partial Sync Test] Checking SD1 for files...');
     const sd1Contents = await inspectSDContents(sd1);

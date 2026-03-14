@@ -35,6 +35,11 @@ import {
   getFirstWindow,
   createSmartFolder,
 } from './cross-machine-sync-helpers';
+import {
+  waitForEditorReady,
+  DEBOUNCE_SAVE_PERIOD,
+  CRDT_SYNC_BARRIER,
+} from './utils/e2e-wait-helpers';
 
 test.setTimeout(120000);
 
@@ -69,7 +74,7 @@ test.beforeEach(async () => {
     console.log('[Renderer]:', msg.text());
   });
 
-  await window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+  await waitForEditorReady(window);
 
   console.log('[Test Setup] App ready');
 });
@@ -90,7 +95,8 @@ test.describe('iOS → Desktop Task State Change (Kanban DnD)', () => {
   test('task state change on iOS (drag-and-drop) syncs to desktop', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Kanban DnD Project', 'KBN');
-    await window.waitForTimeout(2000); // Wait for project to be ready
+    // No observable signal for project CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const taskId = 'ios-dnd-task-' + Date.now().toString(36);
 
@@ -144,7 +150,8 @@ test.describe('iOS → Desktop Task Field Sync', () => {
   test('task created on iOS with all fields syncs to desktop', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Field Test Project', 'FLD');
-    await window.waitForTimeout(2000); // Wait for project to be ready
+    // No observable signal for project CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const taskId = 'ios-full-task-' + Date.now().toString(36);
 
@@ -175,7 +182,8 @@ test.describe('iOS → Desktop Task Field Sync', () => {
   test('task field updates on iOS sync to desktop', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Update Project', 'UPD');
-    await window.waitForTimeout(2000); // Wait for project to be ready
+    // No observable signal for project CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const taskId = 'ios-update-task-' + Date.now().toString(36);
 
@@ -218,7 +226,8 @@ test.describe('iOS → Desktop Task Field Sync', () => {
   test('task soft-delete on iOS syncs to desktop', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Delete Project', 'DEL');
-    await window.waitForTimeout(2000); // Wait for project to be ready
+    // No observable signal for project CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const taskId = 'ios-del-task-' + Date.now().toString(36);
 
@@ -254,7 +263,8 @@ test.describe('Desktop → iOS Task Sync', () => {
   test('task created on desktop produces CRDT files for iOS', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Desktop Task Project', 'DTP');
-    await window.waitForTimeout(2000); // Wait for project to be ready
+    // No observable signal for project CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const task = await createTask(window, project.id, 'Desktop Task');
     console.log(`[Test] Created task: ${task.id}`);
@@ -299,7 +309,8 @@ test.describe('Desktop → iOS Task Sync', () => {
   test('task soft-deleted on desktop updates CRDT files', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Soft Del Project', 'SDP');
-    await window.waitForTimeout(2000); // Wait for project to be ready
+    // No observable signal for project CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const task = await createTask(window, project.id, 'Will Be Deleted');
 
@@ -319,8 +330,8 @@ test.describe('Desktop → iOS Task Sync', () => {
       await api.electronAPI.task.delete(taskId);
     }, task.id);
 
-    // Wait for CRDT update
-    await window.waitForTimeout(3000); // Wait for CRDT update to be written to disk
+    // No observable signal for CRDT flush to disk; wait for sync barrier
+    await window.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Verify iOS can read the deleted flag
     const doc = await loadExistingTaskDoc(sdPath, task.id);
@@ -335,7 +346,8 @@ test.describe('iOS → Desktop Task Priority Sync', () => {
   test('task priority changed on iOS syncs to desktop', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Priority iOS Project', 'PIO');
-    await window.waitForTimeout(2000); // Wait for project to be ready
+    // No observable signal for project CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const taskId = 'ios-priority-task-' + Date.now().toString(36);
 
@@ -379,7 +391,8 @@ test.describe('Desktop → iOS Task Field Updates CRDT', () => {
   test('desktop updates task fields → CRDT metadata updated', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Field CRDT Project', 'FCP');
-    await window.waitForTimeout(2000); // Wait for project to be ready
+    // No observable signal for project CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const task = await createTask(window, project.id, 'CRDT Field Task');
 
@@ -392,7 +405,8 @@ test.describe('Desktop → iOS Task Field Updates CRDT', () => {
     // Update multiple fields on desktop (use generic updateTask for CRDT sync;
     // task:updatePriority is a SQLite-only shortcut that doesn't write to CRDT)
     await updateTask(window, task.id, { title: 'Updated CRDT Title', priority: 3 });
-    await window.waitForTimeout(3000); // Wait for CRDT update to be written to disk
+    // No observable signal for CRDT flush to disk; wait for sync barrier
+    await window.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Verify CRDT has updated fields for iOS to read
     const doc = await loadExistingTaskDoc(sdPath, task.id);
@@ -413,7 +427,8 @@ test.describe('iOS → Desktop Task Hashtag Tag Indexing', () => {
   test('task created on iOS with hashtag in body should appear in smart folder with tag filter', async () => {
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Hashtag Tag Test', 'HGT');
-    await window.waitForTimeout(2000); // Wait for project to be ready
+    // No observable signal for project CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const taskId = 'ios-hashtag-task-' + Date.now().toString(36);
 

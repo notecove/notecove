@@ -15,6 +15,8 @@ import { mkdtemp, rm, readdir, readFile, writeFile, mkdir } from 'fs/promises';
 import { tmpdir } from 'os';
 import { FileSyncSimulator, SimulatorLogger, inspectSDContents } from './utils/sync-simulator';
 import {
+  DEBOUNCE_SAVE_PERIOD,
+  CRDT_SYNC_BARRIER,
   waitForEditorReady,
   waitForNoteCreated,
   waitForContextMenu,
@@ -67,7 +69,8 @@ async function createTestNote(window: Page, content: string) {
   await editor.waitFor({ state: 'visible', timeout: 5000 });
   await editor.click();
   await window.keyboard.type(content);
-  await window.waitForTimeout(2500); // Wait for debounce auto-save period
+  // No observable signal for debounce save completion
+  await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 }
 
 // Helper to get notes list
@@ -189,9 +192,9 @@ test.describe('permanent delete sync', () => {
     const notesList1 = getNotesList(window1);
     await expect(notesList1).toHaveCount(2, { timeout: 5000 }); // welcome note + new note
 
-    // Wait for sync to SD2
+    // Wait for sync to SD2 — file sync simulator needs time to copy files across SDs
     console.log('[Perm Delete Sync] Waiting for note to sync to SD2...');
-    await window1.waitForTimeout(5000); // Cross-instance sync propagation
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER + 2000);
 
     // Launch instance 2 on SD2
     console.log('[Perm Delete Sync] Launching instance 2 on SD2...');
@@ -216,7 +219,6 @@ test.describe('permanent delete sync', () => {
     });
 
     await waitForEditorReady(window2, { timeout: 15000 });
-    await window2.waitForTimeout(3000); // Cross-instance sync propagation
 
     // Verify instance 2 has notes (welcome note + synced note)
     console.log('[Perm Delete Sync] Verifying note exists in instance 2...');
@@ -348,7 +350,6 @@ test.describe('permanent delete sync', () => {
     // Wait for app to load — editor may not appear if no note is auto-selected after deletion
     await window2.waitForLoadState('domcontentloaded');
     await window2.waitForSelector('[data-testid="notes-list"]', { timeout: 30000 });
-    await window2.waitForTimeout(5000); // Deletion sync processing — needs time to read deletion logs and process
 
     // Verify note is gone from instance 2
     console.log('[Perm Delete Sync] Verifying note is deleted from instance 2...');
@@ -481,8 +482,8 @@ test.describe('permanent delete sync - truncated line handling', () => {
     window2 = await getFirstWindow(instance2);
     await waitForEditorReady(window2, { timeout: 15000 });
 
-    // Wait for deletion sync to run
-    await window2.waitForTimeout(5000); // Deletion sync processing delay
+    // Wait for deletion sync to run — no observable signal for deletion log processing
+    await window2.waitForTimeout(CRDT_SYNC_BARRIER + 2000);
 
     // Verify the fake note directory still exists (truncated line was ignored)
     console.log('[Truncated Line Test] Verifying truncated line was ignored...');
@@ -500,7 +501,8 @@ test.describe('permanent delete sync - truncated line handling', () => {
 
     // Give the file watcher time to detect the change and trigger deletion sync
     console.log('[Truncated Line Test] Waiting for file watcher to detect change...');
-    await window2.waitForTimeout(5000); // File watcher polling interval
+    // No observable signal for file watcher re-scan + deletion sync processing
+    await window2.waitForTimeout(CRDT_SYNC_BARRIER + 2000);
 
     // Note: The deletion sync runs but won't actually delete our fake note
     // because it's just a directory with a dummy file, not a real note in the database.
@@ -560,7 +562,8 @@ test.describe('permanent delete sync - truncated line handling', () => {
 
     window2 = await getFirstWindow(instance2);
     await waitForEditorReady(window2, { timeout: 15000 });
-    await window2.waitForTimeout(3000); // Deletion sync processing delay
+    // No observable signal for deletion sync processing completion
+    await window2.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Verify note still exists
     const noteStillExists = await readdir(join(getShardedNotePath(sd2, noteIdToDelete), 'logs'))

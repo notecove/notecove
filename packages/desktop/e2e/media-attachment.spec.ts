@@ -18,7 +18,7 @@ import { resolve, join } from 'path';
 import { mkdtemp, rm, readdir, readFile, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { getFirstSdId, createNote } from './cross-machine-sync-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers';
 
 test.describe.serial('media attachment - co-located system', () => {
   test.setTimeout(300000); // 5 minutes for media tests with Electron
@@ -221,7 +221,7 @@ test.describe.serial('media attachment - co-located system', () => {
     console.log('[Media Test] Media added:', addMediaResult);
 
     // Wait for files to be written to disk
-    await window1.waitForTimeout(2000); // OS filesystem flush delay
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER); // OS filesystem flush delay (no observable signal)
 
     // Verify co-located attachment directory structure
     // Attachments should be in: {SD}/notes/{a}/{b}/{noteId}/attachments/{attachmentId}.png
@@ -320,7 +320,7 @@ test.describe.serial('media attachment - co-located system', () => {
     }
 
     // Wait for files to be written to disk
-    await window1.waitForTimeout(2000); // OS filesystem flush delay
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER); // OS filesystem flush delay (no observable signal)
 
     // Verify all attachment IDs are unique 26-char base32 strings
     expect(new Set(attachmentIds).size).toBe(3);
@@ -433,7 +433,7 @@ test.describe.serial('media attachment - co-located system', () => {
     );
 
     // Wait for activity log to be written to disk
-    await window1.waitForTimeout(3000); // Activity log debounce + filesystem flush
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER); // Activity log debounce + filesystem flush (no observable signal)
 
     // Check for activity log directory and files
     const activityDir = join(sharedStorageDir, 'activity');

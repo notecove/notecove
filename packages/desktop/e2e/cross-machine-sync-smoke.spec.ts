@@ -19,7 +19,7 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { getFirstWindow } from './cross-machine-sync-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - smoke test', () => {
   let instance1: ElectronApplication;
@@ -146,8 +146,8 @@ test.describe('cross-machine sync - smoke test', () => {
     await editor1.click();
     await editor1.fill(testContent);
 
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the editor in instance 2
     const editor2 = window2.locator('.ProseMirror');

@@ -9,7 +9,12 @@ import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
 import { mkdtempSync, rmSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
-import { waitForEditorReady, waitForAppReady } from './utils/e2e-wait-helpers';
+import {
+  waitForEditorReady,
+  waitForAppReady,
+  KEYBOARD_SETTLE,
+  SD_INIT_SETTLE,
+} from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -206,8 +211,8 @@ test.describe('Project Window Lifecycle', () => {
     // Open the same project again
     await openProjectWindow(project.id);
 
-    // Verify no new window was created (give a moment for any potential new window)
-    await page.waitForTimeout(500); // Brief wait to ensure no spurious window opens
+    // Brief settle to ensure no spurious window opens — no observable signal
+    await page.waitForTimeout(KEYBOARD_SETTLE);
     const windowsAfterSecondClick = electronApp.windows();
     expect(windowsAfterSecondClick.length).toBe(initialWindowCount);
 
@@ -378,7 +383,8 @@ test.describe('Project Window Search', () => {
     // Search for "Apple"
     const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
     await searchInput.fill('Apple');
-    await projectWindow.waitForTimeout(500); // Wait for debounce
+    // Search debounce settle — no observable signal for debounce completion
+    await projectWindow.waitForTimeout(500);
 
     // Should show only Apple task
     const filteredTaskCount = await projectWindow.locator('[data-testid^="task-card-"]').count();
@@ -422,7 +428,6 @@ test.describe('Project Window Search', () => {
     // Search for "First"
     const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
     await searchInput.fill('First');
-    await projectWindow.waitForTimeout(500); // Wait for debounce
 
     // Should show only 1 task
     await expect(async () => {
@@ -471,7 +476,6 @@ test.describe('Project Window Search', () => {
     // Search for something that doesn't exist
     const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
     await searchInput.fill('nonexistent123');
-    await projectWindow.waitForTimeout(500); // Wait for debounce
 
     // Should show "No matching tasks" message
     await expect(projectWindow.locator('text=No matching tasks')).toBeVisible();
@@ -510,7 +514,8 @@ test.describe('Project Window Search', () => {
     // Search for "Target"
     const searchInput = projectWindow.locator('[placeholder="Search tasks..."]');
     await searchInput.fill('Target');
-    await projectWindow.waitForTimeout(500); // Wait for debounce
+    // Search debounce settle — no observable signal for debounce completion
+    await projectWindow.waitForTimeout(500);
 
     // Toggle to list view
     const viewToggle = projectWindow.locator('[aria-label="Toggle view mode"]');
@@ -554,7 +559,8 @@ test.describe('Project Window Persistence', () => {
         projectWin.setBounds(bounds as Electron.Rectangle);
       }
     }, newBounds);
-    await projectWindow.waitForTimeout(1000); // Wait for window state to be saved to disk
+    // Wait for window state to be saved to disk — no observable signal
+    await projectWindow.waitForTimeout(SD_INIT_SETTLE);
 
     // Close the app (this should save window state)
     await electronApp.close();
@@ -632,7 +638,8 @@ test.describe('Project Window Persistence', () => {
     const viewToggle = projectWindow.locator('[aria-label="Toggle view mode"]');
     await expect(viewToggle).toBeVisible({ timeout: 10000 });
     await viewToggle.click();
-    await projectWindow.waitForTimeout(1000); // Wait for view mode preference to be saved to disk
+    // Wait for view mode preference to be saved to disk — no observable signal
+    await projectWindow.waitForTimeout(SD_INIT_SETTLE);
 
     // Close the app (this should save view mode preference)
     await electronApp.close();

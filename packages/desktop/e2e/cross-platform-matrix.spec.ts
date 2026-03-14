@@ -45,6 +45,7 @@ import {
   writeActivityLogEntry,
   IOS_INSTANCE_ID,
 } from './utils/ios-simulator';
+import { CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers';
 
 // Increase test timeout for multi-instance sync operations
 test.setTimeout(180000);
@@ -322,7 +323,7 @@ test.describe('iOS -> Desktop Sync (file-based simulation)', () => {
     // Create project on desktop (iOS needs a project to create tasks in)
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'iOS Create Test', 'ICT');
-    await window.waitForTimeout(2000); // Wait for project CRDT files to flush to disk for iOS simulation
+    await window.waitForTimeout(CRDT_SYNC_BARRIER); // Wait for project CRDT files to flush to disk (no observable signal)
 
     // Simulate iOS creating a task
     const taskId = 'ios-created-task-' + Date.now().toString(36);

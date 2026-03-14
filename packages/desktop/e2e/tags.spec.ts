@@ -9,7 +9,12 @@ import { _electron as electron } from 'playwright';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
-import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
+import {
+  waitForAppReady,
+  waitForEditorReady,
+  DEBOUNCE_SAVE_PERIOD,
+  KEYBOARD_SETTLE,
+} from './utils/e2e-wait-helpers';
 
 // Tests share an Electron instance via beforeAll, so they must run serially
 test.describe.configure({ mode: 'serial' });
@@ -230,11 +235,9 @@ test.describe('Tags System - Basic Functionality', () => {
     // These should NOT be hashtags
     await page.keyboard.type('Price: #50 or # or #-test');
 
-    // Brief wait for decorations to settle, then assert no hashtags
-    await page.waitForTimeout(500); // Brief pause for decoration engine to process
+    // Retrying assertion — no waitForTimeout needed; toHaveCount retries automatically
     const hashtags = page.locator('.ProseMirror .hashtag');
-    const count = await hashtags.count();
-    expect(count).toBe(0);
+    await expect(hashtags).toHaveCount(0, { timeout: 5000 });
   });
 
   test('should NOT style URL fragments as hashtags', async () => {
@@ -321,7 +324,7 @@ test.describe('Tags System - Persistence', () => {
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Persistent tags: #test #restart');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Close and reopen app
     await electronApp.close();
@@ -365,7 +368,7 @@ test.describe('Tags System - Database Indexing', () => {
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Database test: #work #project #typescript');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Query the database via IPC to verify tags are indexed
     const allTags = await page.evaluate(async () => {
@@ -390,7 +393,7 @@ test.describe('Tags System - Database Indexing', () => {
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test content: #editoriginal');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Query all tags - should have editoriginal
     let allTags = await page.evaluate(async () => {
@@ -405,7 +408,7 @@ test.describe('Tags System - Database Indexing', () => {
     await editor.click();
     await page.keyboard.press('End');
     await page.keyboard.type(' #editupdated #editnew');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Query all tags again - should now have all three
     allTags = await page.evaluate(async () => {
@@ -428,9 +431,9 @@ test.describe('Tags System - Database Indexing', () => {
     // Type tags with trailing spaces to ensure they're properly terminated
     // Use unique tag names that won't conflict with autocomplete from previous tests
     await page.keyboard.type('Remove test: #xremoveme ', { delay: 50 });
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Allow decoration engine to process previous tag
     await page.keyboard.type('#xkeepme ', { delay: 50 });
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Verify initial tags are indexed
     let allTags = await page.evaluate(async () => {
@@ -445,7 +448,7 @@ test.describe('Tags System - Database Indexing', () => {
     await editor.click();
     await page.keyboard.press('Control+A'); // Select all
     await page.keyboard.type('Remove test: #xkeepme ', { delay: 50 }); // Only keep one tag
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Verify #xremoveme tag was removed from global index
     allTags = await page.evaluate(async () => {
@@ -468,7 +471,7 @@ test.describe('Tags System - Autocomplete', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test note with #autocomplete1 tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for the tag to be indexed in the database (more reliable than UI check)
     await expect(async () => {
@@ -485,7 +488,7 @@ test.describe('Tags System - Autocomplete', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Another note with #autocomplete2 tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for autocomplete2 to be indexed in the database
     await expect(async () => {
@@ -510,7 +513,7 @@ test.describe('Tags System - Autocomplete', () => {
     // Type # and query character by character to trigger suggestion
     for (const char of '#auto') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE); // Allow each keystroke to be processed before next
     }
     // Autocomplete popup should appear (assertion has generous timeout)
 
@@ -533,7 +536,7 @@ test.describe('Tags System - Autocomplete', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #programming tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for programming tag to be indexed in database
     await waitForTagIndexed('programming');
@@ -544,7 +547,7 @@ test.describe('Tags System - Autocomplete', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #project tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for project tag to be indexed in database
     await waitForTagIndexed('project');
@@ -561,7 +564,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.keyboard.type('Test ');
     for (const char of '#pro') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE); // Allow each keystroke to be processed before next
     }
     // Autocomplete popup should appear (assertion has generous timeout)
 
@@ -589,7 +592,7 @@ test.describe('Tags System - Autocomplete', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #insertme tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for insertme tag to be indexed in database
     await waitForTagIndexed('insertme');
@@ -606,7 +609,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.keyboard.type('Test ');
     for (const char of '#ins') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE); // Allow each keystroke to be processed before next
     }
     // Autocomplete popup should appear (assertion has generous timeout)
 
@@ -637,7 +640,7 @@ test.describe('Tags System - Autocomplete', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #alpha tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for alpha tag to be indexed in database
     await waitForTagIndexed('alpha');
@@ -648,7 +651,7 @@ test.describe('Tags System - Autocomplete', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #beta tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for beta tag to be indexed in database
     await waitForTagIndexed('beta');
@@ -665,7 +668,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.keyboard.type('Test ');
     for (const char of '#a') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE); // Allow each keystroke to be processed before next
     }
     // Autocomplete popup should appear (assertion has generous timeout)
 
@@ -692,7 +695,7 @@ test.describe('Tags System - Autocomplete', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Test with #escape tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for escape tag to be indexed in database
     await waitForTagIndexed('escape');
@@ -709,7 +712,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.keyboard.type('Test ');
     for (const char of '#esc') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE); // Allow each keystroke to be processed before next
     }
     // Autocomplete popup should appear (assertion has generous timeout)
 
@@ -735,7 +738,7 @@ test.describe('Tags System - Autocomplete', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('First note with #counted tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for counted tag to be indexed in database
     await waitForTagIndexed('counted');
@@ -746,7 +749,7 @@ test.describe('Tags System - Autocomplete', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Second note with #counted tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for the second note to be indexed (count should be 2)
     await expect(async () => {
@@ -770,7 +773,7 @@ test.describe('Tags System - Autocomplete', () => {
     await page.keyboard.type('Test ');
     for (const char of '#cou') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE); // Allow each keystroke to be processed before next
     }
     // Autocomplete popup should appear (assertion has generous timeout)
 
@@ -798,17 +801,19 @@ test.describe('Tags System - Autocomplete', () => {
     await page.keyboard.type('Test ');
     for (const char of `#${uniqueTag}`) {
       await page.keyboard.type(char);
-      await page.waitForTimeout(50);
+      await page.waitForTimeout(KEYBOARD_SETTLE); // Allow each keystroke to be processed before next
     }
-    await page.waitForTimeout(500); // Brief pause for decoration engine to process
+    // No observable signal for decoration engine completion; wait for decorations to settle
+    await page.waitForTimeout(KEYBOARD_SETTLE * 5);
 
     // Press Enter - should create the tag and move to a new line
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(500); // Brief pause between keyboard actions
+    // No observable signal for Enter key creating new paragraph; allow editor to settle
+    await page.waitForTimeout(KEYBOARD_SETTLE * 5);
 
     // Type some text on the new line
     await page.keyboard.type('Text on new line');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Verify the tag was created and text is on a new line
     const content = await editor.textContent();
@@ -839,7 +844,7 @@ test.describe('Tags System - Tag Panel', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Note with #panel1 tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
     await waitForTagIndexed('panel1');
 
     await page.click('button[title="Create note"]');
@@ -848,7 +853,7 @@ test.describe('Tags System - Tag Panel', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Note with #panel2 and #panel1 tags');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
     await waitForTagIndexed('panel2');
 
     // Wait for panel1 to have count 2 in database
@@ -884,7 +889,7 @@ test.describe('Tags System - Tag Panel', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Filter test with #filterme tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -892,7 +897,7 @@ test.describe('Tags System - Tag Panel', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Different note with #other tag');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Navigate to "All Notes" to see all notes
     await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
@@ -927,7 +932,7 @@ test.describe('Tags System - Tag Panel', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Note A: #multi1 #multi2');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for #multi1 tag to appear in the tag panel (mini-badge format)
     await expect(
@@ -940,7 +945,7 @@ test.describe('Tags System - Tag Panel', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Note B: #multi2 only');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for #multi2 count to update (mini-badge format: #multi22)
     await expect(
@@ -953,7 +958,7 @@ test.describe('Tags System - Tag Panel', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Note C: #multi3');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Wait for #multi3 tag to appear in the tag panel (mini-badge format)
     await expect(
@@ -1043,7 +1048,7 @@ test.describe('Tags System - Tag Panel', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Clear test with #cleartag1');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -1051,7 +1056,7 @@ test.describe('Tags System - Tag Panel', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Clear test with #cleartag2');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Navigate to "All Notes" again
     await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
@@ -1082,7 +1087,7 @@ test.describe('Tags System - Tag Panel', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Deselect test with #toggle1');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -1090,7 +1095,7 @@ test.describe('Tags System - Tag Panel', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Deselect test with #toggle2');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Navigate to "All Notes"
     await page.getByRole('button', { name: /All Notes\/Tasks/ }).click();
@@ -1128,7 +1133,7 @@ test.describe('Tags System - Tag Panel', () => {
     const editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Update count test #updatecount');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // Verify tag appears in tag panel with count (1) - mini-badge format: #updatecount1
     const tagChipInitial = page
@@ -1144,7 +1149,7 @@ test.describe('Tags System - Tag Panel', () => {
     const editor2 = page.locator('.ProseMirror');
     await editor2.click();
     await page.keyboard.type('Second note with #updatecount');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // No observable signal for debounce save completion
 
     // The count should update to 2 - mini-badge format: #updatecount2
     const tagChipUpdated = page

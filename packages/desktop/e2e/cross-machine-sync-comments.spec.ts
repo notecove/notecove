@@ -15,7 +15,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
 import { getFirstWindow, waitForFileSyncBarrier } from './cross-machine-sync-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - comments', () => {
   let instance1: ElectronApplication;
@@ -100,6 +100,7 @@ test.describe('cross-machine sync - comments', () => {
     });
 
     await simulator.start();
+    // Simulator init settle: file watcher needs time to start monitoring
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
@@ -205,7 +206,7 @@ test.describe('cross-machine sync - comments', () => {
     // Click the view comments button to open sidebar
     const viewCommentsButton = window.locator('[data-testid="view-comments-button"]');
     await viewCommentsButton.click({ force: true });
-    // Wait for sidebar panel animation to complete
+    // Sidebar panel animation: no observable completion signal
     await window.waitForTimeout(500);
 
     // Count comment threads in the sidebar
@@ -238,7 +239,7 @@ test.describe('cross-machine sync - comments', () => {
       // Open the comment sidebar
       const viewCommentsButton = window.locator('[data-testid="view-comments-button"]');
       await viewCommentsButton.click({ force: true });
-      // Wait for sidebar panel animation
+      // Sidebar panel animation: no observable completion signal
       await window.waitForTimeout(500);
     }
 
@@ -260,10 +261,8 @@ test.describe('cross-machine sync - comments', () => {
     const testText = 'This is test content for commenting';
     await editor1.click();
     await editor1.fill(testText);
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
 
-    // Verify content synced
+    // Verify content synced (retrying assertion handles debounce wait)
     const editor2 = window2.locator('.ProseMirror');
     await expect(editor2).toContainText(testText, { timeout: 10000 });
 
@@ -296,9 +295,8 @@ test.describe('cross-machine sync - comments', () => {
     const sharedText = 'Alpha Beta Gamma Delta';
     await editor1.click();
     await editor1.fill(sharedText);
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
 
+    // Retrying assertion handles debounce wait
     const editor2 = window2.locator('.ProseMirror');
     await expect(editor2).toContainText(sharedText, { timeout: 10000 });
 
@@ -377,10 +375,8 @@ test.describe('cross-machine sync - comments', () => {
     const testText = 'Text with a comment for sidebar test';
     await editor1.click();
     await editor1.fill(testText);
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
 
-    // Wait for content to sync to instance 2
+    // Wait for content to sync to instance 2 (retrying assertion handles debounce wait)
     const editor2 = window2.locator('.ProseMirror');
     await expect(editor2).toContainText(testText, { timeout: 10000 });
 
@@ -403,7 +399,7 @@ test.describe('cross-machine sync - comments', () => {
     // Open the comment sidebar
     const viewCommentsButton = window2.locator('[data-testid="view-comments-button"]');
     await viewCommentsButton.click({ force: true });
-    // Wait for sidebar panel animation
+    // Sidebar panel animation: no observable completion signal
     await window2.waitForTimeout(500);
 
     // Wait for the thread to appear in sidebar with retrying assertion
@@ -425,10 +421,8 @@ test.describe('cross-machine sync - comments', () => {
     const testText = 'Shared content for bidirectional sync test';
     await editor1.click();
     await editor1.fill(testText);
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
 
-    // Wait for sync
+    // Wait for sync (retrying assertion handles debounce wait)
     await expect(editor2).toContainText(testText, { timeout: 30000 });
 
     console.log('[Comments Sync] Content synced to both instances');
@@ -461,10 +455,8 @@ test.describe('cross-machine sync - comments', () => {
     const testText = 'Text for delete sync test';
     await editor1.click();
     await editor1.fill(testText);
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
 
-    // Wait for sync
+    // Wait for sync (retrying assertion handles debounce wait)
     const editor2 = window2.locator('.ProseMirror');
     await expect(editor2).toContainText(testText, { timeout: 30000 });
 
@@ -508,16 +500,16 @@ test.describe('cross-machine sync - comments', () => {
     const testText = 'Text for author name test';
     await editor1.click();
     await editor1.fill(testText);
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Instance 1: Add a comment
     await editor1.click({ clickCount: 3 });
     const addCommentButton = window1.locator('[data-testid="comment-button"]');
     await addCommentButton.click();
 
-    // Wait for CRDT write debounce to complete
-    await window1.waitForTimeout(2000);
+    // Debounce save: wait for CRDT write to flush to disk
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Check if comment sidebar is already open by looking for comment threads
     const commentThreads = window1.locator('[data-testid="comment-thread"], .comment-thread');
@@ -530,7 +522,7 @@ test.describe('cross-machine sync - comments', () => {
       // Open comment sidebar to see the comment
       const viewCommentsButton = window1.locator('[data-testid="view-comments-button"]');
       await viewCommentsButton.click({ force: true });
-      // Wait for sidebar panel animation
+      // Sidebar panel animation: no observable completion signal
       await window1.waitForTimeout(500);
     }
 

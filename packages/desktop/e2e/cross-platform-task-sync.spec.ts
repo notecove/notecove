@@ -35,6 +35,7 @@ import {
   listTasks,
   getFirstWindow,
 } from './cross-machine-sync-helpers';
+import { DEBOUNCE_SAVE_PERIOD, waitForEditorReady } from './utils/e2e-wait-helpers';
 
 // Increase test timeout for sync operations
 test.setTimeout(120000);
@@ -80,7 +81,7 @@ test.beforeEach(async () => {
   });
 
   // Wait for app to be ready (editor loaded)
-  await window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+  await waitForEditorReady(window);
 
   console.log('[Test Setup] App ready');
 });
@@ -111,7 +112,7 @@ test.describe('iOS -> Desktop Task Sync', () => {
     console.log(`[Test] Created project: ${project.id} (${project.slugPrefix})`);
 
     // Wait for project to be saved
-    await window.waitForTimeout(2000); // Wait for project CRDT files to flush to disk for iOS simulation
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for project CRDT files to flush to disk for iOS simulation
 
     // Step 3: Simulate iOS creating a task
     const taskId = 'ios-created-task-' + Date.now().toString(36);
@@ -233,7 +234,7 @@ test.describe('Desktop -> iOS Task Sync', () => {
     console.log(`[Test] Created project: ${project.id}`);
 
     // Wait for project to be saved
-    await window.waitForTimeout(2000); // Wait for project CRDT files to flush to disk for iOS simulation
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for project CRDT files to flush to disk for iOS simulation
 
     // Step 3: Create a task on desktop
     const task = await createTask(window, project.id, 'Task Created on Desktop');
@@ -368,7 +369,7 @@ test.describe('Round-trip Sync Verification', () => {
     // Step 1: Setup
     const sdId = await getFirstSdId(window);
     const project = await createProject(window, sdId, 'Round Trip Project', 'RTP');
-    await window.waitForTimeout(2000); // Wait for project CRDT files to flush to disk for iOS simulation
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for project CRDT files to flush to disk for iOS simulation
 
     // Step 2: Desktop creates task
     const task = await createTask(window, project.id, 'Round Trip Task');

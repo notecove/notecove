@@ -12,7 +12,7 @@ import { _electron as electron } from 'playwright';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
-import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForAppReady, waitForEditorReady, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -125,7 +125,7 @@ async function dropImageToEditor(page: Page, imagePath: string, imageData: Buffe
   );
 
   // Wait for the setTimeout inside evaluate to complete
-  await page.waitForTimeout(100); // Brief pause for in-browser setTimeout(50) to fire
+  await page.waitForTimeout(KEYBOARD_SETTLE); // Brief pause for in-browser setTimeout(50) to fire
 }
 
 test.beforeEach(async () => {

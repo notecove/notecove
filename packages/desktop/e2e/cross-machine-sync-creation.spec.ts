@@ -26,6 +26,7 @@ import {
   waitForContextMenu,
   waitForDialog,
   waitForDialogClosed,
+  DEBOUNCE_SAVE_PERIOD,
 } from './utils/e2e-wait-helpers';
 
 test.describe('cross-machine sync - new note creation', () => {
@@ -161,18 +162,14 @@ test.describe('cross-machine sync - new note creation', () => {
     await editor.click(); // Ensure focus
     await window1.keyboard.type(testTitle);
 
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
-
-    const editorContent = await editor.textContent();
-    console.log(`[NewNoteSync] After setting content, editor content: "${editorContent}"`);
-
-    // Verify the title appears in Instance 1 first
+    // Verify the title appears in Instance 1 first (retrying assertion handles debounce wait)
     const noteWithTitleInstance1 = window1.locator(
       `[data-testid="notes-list"] li:has-text("${testTitle}")`
     );
     // Use longer timeout since note list may need to refresh
     await expect(noteWithTitleInstance1).toHaveCount(1, { timeout: 30000 });
+    const editorContent = await editor.textContent();
+    console.log(`[NewNoteSync] After setting content, editor content: "${editorContent}"`);
     console.log(`[NewNoteSync] Instance 1 shows note with title "${testTitle}"`);
 
     // Verify note was created in Instance 1 via UI
@@ -348,8 +345,8 @@ test.describe('cross-machine sync - new note creation', () => {
     await editor.click(); // Ensure focus
     await window1.keyboard.type(testTitle);
 
-    // Wait for debounce auto-save period
-    await window1.waitForTimeout(2500);
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
     console.log(
       `[LiveNewNote] After setting content, editor content: "${await editor.textContent()}"`
     );

@@ -16,7 +16,14 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { resolve, join } from 'path';
 import { mkdtempSync, rmSync, readdirSync, readFileSync, existsSync, statSync } from 'fs';
 import { tmpdir } from 'os';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import {
+  waitForEditorReady,
+  DEBOUNCE_SAVE_PERIOD,
+  CRDT_SYNC_BARRIER,
+} from './utils/e2e-wait-helpers';
+
+/** No observable signal for export file I/O completion; must use a raw timeout. */
+const EXPORT_FILE_IO_SETTLE = 4000;
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -274,7 +281,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       { noteId, ordinal: mediaResult.ordinal, sdId: mediaResult.sdId }
     );
 
-    await page.waitForTimeout(3000); // Wait for CRDT sync to disk
+    await page.waitForTimeout(CRDT_SYNC_BARRIER); // No observable signal for CRDT sync to disk
 
     // Export the note
     const targetNote = notesList.locator(`li:has-text("${uniqueTitle}")`);
@@ -284,7 +291,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     await expect(exportOption).toBeVisible({ timeout: 5000 });
     await exportOption.click();
 
-    await page.waitForTimeout(3000); // Wait for export to complete and files to be written
+    await page.waitForTimeout(EXPORT_FILE_IO_SETTLE); // No observable signal for export file I/O
 
     // Verify markdown file was created
     const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));
@@ -445,7 +452,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       { noteId, mediaResults, images: images.map((img) => ({ alt: img.alt })) }
     );
 
-    await page.waitForTimeout(3000); // Wait for CRDT sync to disk
+    await page.waitForTimeout(CRDT_SYNC_BARRIER); // No observable signal for CRDT sync to disk
 
     // Export the note
     const targetNote = notesList.locator(`li:has-text("${uniqueTitle}")`);
@@ -455,7 +462,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     await expect(exportOption).toBeVisible({ timeout: 5000 });
     await exportOption.click();
 
-    await page.waitForTimeout(3000); // Wait for export to complete and files to be written
+    await page.waitForTimeout(EXPORT_FILE_IO_SETTLE); // No observable signal for export file I/O
 
     // Verify export
     const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));
@@ -553,8 +560,8 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
         }
       }, pngBase64);
 
-      // Wait for the image to be processed and inserted into the editor
-      await page.waitForTimeout(2000); // Image processing and CRDT save delay
+      // Wait for image processing and debounce auto-save to complete
+      await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
     }
 
     // Note 1
@@ -577,7 +584,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     await expect(imageNode1).toBeVisible({ timeout: 5000 });
     console.log('[E2E Media Export] Image inserted into note 1');
 
-    await page.waitForTimeout(2000); // Wait for auto-save and CRDT sync to disk
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for auto-save debounce to flush
 
     // Note 2 with same title
     await createButton.click();
@@ -599,7 +606,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     await expect(imageNode2).toBeVisible({ timeout: 5000 });
     console.log('[E2E Media Export] Image inserted into note 2');
 
-    await page.waitForTimeout(2000); // Wait for auto-save and CRDT sync to disk
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for auto-save debounce to flush
 
     // Multi-select both notes and export
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -616,7 +623,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
 
     await exportMenu.click();
 
-    await page.waitForTimeout(4000); // Wait for export to complete and files to be written
+    await page.waitForTimeout(EXPORT_FILE_IO_SETTLE); // No observable signal for export file I/O
 
     // Verify files
     const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));
@@ -659,7 +666,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       timeout: 10000,
     });
 
-    await page.waitForTimeout(3000); // Wait for auto-save and CRDT sync to disk
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for auto-save debounce to flush
 
     // Export
     const targetNote = notesList.locator(`li:has-text("${uniqueTitle}")`);
@@ -669,7 +676,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
     await expect(exportOption).toBeVisible({ timeout: 5000 });
     await exportOption.click();
 
-    await page.waitForTimeout(3000); // Wait for export to complete and files to be written
+    await page.waitForTimeout(EXPORT_FILE_IO_SETTLE); // No observable signal for export file I/O
 
     // Verify markdown file was created
     const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));

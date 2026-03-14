@@ -10,7 +10,12 @@ import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId, getAllNotesTestId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
-import { waitForAppReady } from './utils/e2e-wait-helpers';
+import {
+  waitForAppReady,
+  waitForNoteCreated,
+  waitForEditorReady,
+  SD_INIT_SETTLE,
+} from './utils/e2e-wait-helpers';
 
 test.describe('Note count badge debugging', () => {
   let electronApp: ElectronApplication;
@@ -109,6 +114,7 @@ test.describe('Note count badge debugging', () => {
     // Select Personal folder
     console.log('\n=== SELECTING PERSONAL FOLDER ===');
     await personalFolderNode.click();
+    // Wait for folder selection to settle before creating notes
     await window.waitForTimeout(500);
 
     // Create 3 notes in Personal folder
@@ -118,16 +124,17 @@ test.describe('Note count badge debugging', () => {
 
       const createButton = window.locator('button[title="Create note"]');
       await createButton.click();
-      await window.waitForTimeout(1000);
+      await waitForNoteCreated(window);
 
       // Wait for editor to load
       const editor = window.locator('.ProseMirror');
-      await editor.waitFor({ state: 'visible', timeout: 5000 });
+      await waitForEditorReady(window);
 
       // Type content
       await editor.click();
       await window.keyboard.type(`Note ${i} in Personal`);
-      await window.waitForTimeout(1000);
+      // Wait for note content to settle before querying API
+      await window.waitForTimeout(SD_INIT_SETTLE);
 
       // Check notes via API
       const notesAfterCreate = await window.evaluate(
@@ -150,7 +157,7 @@ test.describe('Note count badge debugging', () => {
       console.log('  All notes:', JSON.stringify(notesAfterCreate.allNotes, null, 2));
       console.log('  Personal notes:', JSON.stringify(notesAfterCreate.personalNotes, null, 2));
 
-      // Give time for badge to update
+      // Badge update propagation — no observable signal between loop iterations
       await window.waitForTimeout(1500);
     }
 

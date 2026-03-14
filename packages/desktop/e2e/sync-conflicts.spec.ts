@@ -267,8 +267,6 @@ test.describe.serial('note concurrent conflicts', () => {
     await moveNote(window1, note.id, folder.id);
     await deleteNote(window2, note.id);
 
-    await barrier(window1, window2, 8000);
-
     // Both should converge — either moved or deleted, but consistent
     // Use retrying assertion since convergence may need additional sync cycles
     await expect(async () => {
@@ -456,10 +454,6 @@ test.describe.serial('task concurrent conflicts', () => {
     // Both add different blockers simultaneously
     await addBlocker(window1, target.id, blockerX.id);
     await addBlocker(window2, target.id, blockerY.id);
-
-    // Simultaneous writes from both instances need extra settling time:
-    // each side must detect the other's file change, reload CRDT, merge, and persist.
-    await barrier(window1, window2, 8000);
 
     // Both blockers should be present (additive merge)
     // Use retry assertions because the file watcher needs time to pick up

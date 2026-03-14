@@ -20,6 +20,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { getFirstSdId, getAllNotesTestId, getFolderTestId } from './utils/sd-helpers';
 import { createDemoFolders, DemoFolderIds } from './utils/folder-helpers';
+import { KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -106,9 +107,6 @@ test.describe('Bug: Right-click rename renames wrong folder', () => {
   test('should rename the clicked nested folder, not its parent', async () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
-
-    // Wait for folder tree to fully render after demo folder creation
-    await page.waitForTimeout(2000);
 
     // Verify "Work" folder exists (top level)
     await expect(page.locator('text=Work')).toBeVisible();
@@ -674,9 +672,6 @@ test.describe('Bug: Expand/collapse all button does not work', () => {
     // Wait for folder panel to load
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
-    // Wait for folder tree to fully render after demo folder creation
-    await page.waitForTimeout(2000);
-
     // The tree starts fully expanded, so Work's children should be visible
     const workFolder = page.getByRole('button', { name: /^Work/ }).first();
     await workFolder.click(); // Ensure Work is expanded
@@ -765,7 +760,7 @@ test.describe('Bug: Drag shadow shows multiple items', () => {
     // Start dragging Ideas using Playwright's drag API
     await ideasItem.hover();
     await page.mouse.down();
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Move mouse to trigger drag preview
     const workItem = page.getByRole('button', { name: /^Work/ });
@@ -775,7 +770,7 @@ test.describe('Bug: Drag shadow shows multiple items', () => {
         steps: 10,
       });
     }
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Take screenshot during drag to see the drag preview
     await page.screenshot({ path: '/tmp/during-drag.png' });

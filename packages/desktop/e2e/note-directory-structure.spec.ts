@@ -10,7 +10,7 @@
 import { test, expect } from './fixtures';
 import { existsSync } from 'fs';
 import { join } from 'path';
-import { waitForAppReady } from './utils/e2e-wait-helpers';
+import { waitForAppReady, SD_INIT_SETTLE } from './utils/e2e-wait-helpers';
 
 /** Compute the sharded directory path for a note */
 function getShardedNoteDir(sdPath: string, noteId: string): string {
@@ -38,7 +38,8 @@ test.describe('Note Directory Structure', () => {
     }, sdInfo.id);
 
     // Wait for the note to be fully created and persisted to disk
-    await page.waitForTimeout(2000); // Filesystem persistence delay
+    // Filesystem persistence — no observable signal from test runner's Node.js context
+    await page.waitForTimeout(2000);
 
     // Check filesystem directly from test runner (Node.js context)
     const noteDir = getShardedNoteDir(sdInfo.path, noteId);
@@ -62,6 +63,7 @@ test.describe('Note Directory Structure', () => {
       return await window.electronAPI.note.create(sdId, '', '');
     }, sdInfo.id);
 
+    // Filesystem persistence — no observable signal from test runner's Node.js context
     await page.waitForTimeout(2000);
 
     // Verify directory exists
@@ -73,7 +75,8 @@ test.describe('Note Directory Structure', () => {
       await window.electronAPI.note.delete(nId);
     }, noteId);
 
-    await page.waitForTimeout(1000);
+    // Filesystem persistence — no observable signal from test runner's Node.js context
+    await page.waitForTimeout(SD_INIT_SETTLE);
 
     // Directory should still exist after soft delete
     expect(existsSync(noteDir)).toBe(true);
@@ -83,6 +86,7 @@ test.describe('Note Directory Structure', () => {
       await window.electronAPI.note.permanentDelete(nId);
     }, noteId);
 
+    // Filesystem persistence — no observable signal from test runner's Node.js context
     await page.waitForTimeout(2000);
 
     // Directory should be gone after permanent delete
@@ -102,13 +106,13 @@ test.describe('Note Directory Structure', () => {
       return await window.electronAPI.note.create(sdId, '', '');
     }, sdInfo.id);
 
+    // Filesystem persistence — no observable signal from test runner's Node.js context
     await page.waitForTimeout(2000);
 
     // Click on the note to select it in the editor
     await page.click(`[data-testid="note-list-item"][data-note-id="${noteId}"]`);
-    await page.waitForTimeout(1000);
 
-    // Verify editor is visible (TipTap editor container)
+    // Verify editor is visible (TipTap editor container) — retrying assertion replaces waitForTimeout
     await expect(page.locator('.tiptap')).toBeVisible();
 
     // Soft delete, then permanent delete
@@ -116,12 +120,14 @@ test.describe('Note Directory Structure', () => {
       await window.electronAPI.note.delete(nId);
     }, noteId);
 
-    await page.waitForTimeout(500);
+    // Filesystem persistence — no observable signal from test runner's Node.js context
+    await page.waitForTimeout(SD_INIT_SETTLE);
 
     await page.evaluate(async (nId: string) => {
       await window.electronAPI.note.permanentDelete(nId);
     }, noteId);
 
+    // Filesystem persistence — no observable signal from test runner's Node.js context
     await page.waitForTimeout(2000);
 
     // Editor should no longer show content for the deleted note

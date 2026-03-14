@@ -24,7 +24,12 @@ import {
 } from './cross-machine-sync-helpers';
 import { restartApp } from './utils/multi-instance-helpers';
 import { waitForNoteInList, waitForNoteGoneFromList } from './utils/ui-verification-helpers';
-import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
+import {
+  waitForAppReady,
+  waitForEditorReady,
+  DEBOUNCE_SAVE_PERIOD,
+  CRDT_SYNC_BARRIER,
+} from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -85,10 +90,7 @@ test.describe('Note Multi-Window Sync', () => {
     await editor.click();
     await editor.fill(testContent);
 
-    // Wait a bit for the note to be saved to database
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
-
-    // Verify the content appears in window 1
+    // Verify the content appears in window 1 (retrying assertion handles save delay)
     await expect(editor).toContainText(testContent);
 
     // Open a second window using the testing IPC method
@@ -130,10 +132,7 @@ test.describe('Note Multi-Instance Sync', () => {
     await editor.click();
     await editor.fill(testContent);
 
-    // Wait for activity log to be written (activity logger debounces)
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
-
-    // Verify the content was saved
+    // Verify the content was saved (retrying assertion handles debounce delay)
     await expect(editor).toContainText(testContent);
 
     // Verify the app is still responsive (basic smoke test that nothing crashed)
@@ -205,9 +204,9 @@ test.describe('Note Multi-Instance Sync', () => {
     const editor2 = page2.locator('[contenteditable="true"]').first();
     await editor2.waitFor({ state: 'visible', timeout: 10000 });
 
-    // Give both instances extra time to fully initialize file watchers and activity sync
-    await page1.waitForTimeout(3000); // File watcher initialization delay
-    await page2.waitForTimeout(3000); // File watcher initialization delay
+    // File watcher initialization has no observable signal; settle with CRDT_SYNC_BARRIER
+    await page1.waitForTimeout(CRDT_SYNC_BARRIER);
+    await page2.waitForTimeout(CRDT_SYNC_BARRIER);
 
     try {
       // First edit in instance 1
@@ -314,8 +313,9 @@ test.describe.serial('note cross-instance field sync', () => {
 
     await waitForEditorReady(window1, { timeout: 30000 });
     await waitForEditorReady(window2, { timeout: 30000 });
-    await window1.waitForTimeout(3000); // File watcher initialization delay
-    await window2.waitForTimeout(3000); // File watcher initialization delay
+    // File watcher initialization has no observable signal; settle with CRDT_SYNC_BARRIER
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
+    await window2.waitForTimeout(CRDT_SYNC_BARRIER);
   });
 
   test.afterEach(async () => {
@@ -352,10 +352,10 @@ test.describe.serial('note cross-instance field sync', () => {
     await moveNote(window1, note.id, folder.id);
 
     // Verify on B - note should still exist (folder membership verified via IPC)
-    await window1.waitForTimeout(5000); // Cross-instance sync propagation
-    await window2.waitForTimeout(5000); // Cross-instance sync propagation
-    const notes = await listNotes(window2, sdId);
-    expect(notes.find((n) => n.id === note.id)).toBeTruthy();
+    await expect(async () => {
+      const notes = await listNotes(window2, sdId);
+      expect(notes.find((n) => n.id === note.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     console.log('[Note Field] ✅ folderId sync verified');
   });
@@ -372,13 +372,11 @@ test.describe.serial('note cross-instance field sync', () => {
     // Pin on A
     await togglePinNote(window1, note.id);
 
-    // Wait for sync — verify on B via IPC or UI
-    await window1.waitForTimeout(5000); // Cross-instance sync propagation
-    await window2.waitForTimeout(5000); // Cross-instance sync propagation
-
-    // Note should still exist on B after pin
-    const notes = await listNotes(window2, sdId);
-    expect(notes.find((n) => n.id === note.id)).toBeTruthy();
+    // Verify on B — note should still exist after pin
+    await expect(async () => {
+      const notes = await listNotes(window2, sdId);
+      expect(notes.find((n) => n.id === note.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
 
     console.log('[Note Field] ✅ pinned sync verified');
   });
@@ -420,9 +418,13 @@ test.describe.serial('note cross-instance field sync', () => {
       expect(notes.find((n) => n.id === note.id)).toBeTruthy();
     }).toPass({ timeout: 30000 });
 
-    // Delete on A
+    // Delete on A and wait for sync propagation before restoring
     await deleteNote(window1, note.id);
-    await window1.waitForTimeout(5000); // Cross-instance sync propagation
+    await expect(async () => {
+      const notes = await listNotes(window2, sdId);
+      const found = notes.find((n) => n.id === note.id);
+      expect(!found || found.deleted).toBe(true);
+    }).toPass({ timeout: 30000 });
 
     // Restore on A
     await restoreNote(window1, note.id);
@@ -447,9 +449,9 @@ test.describe.serial('note cross-instance field sync', () => {
       expect(notes.find((n) => n.id === note.id)).toBeTruthy();
     }).toPass({ timeout: 30000 });
 
-    // Soft delete first, then permanent delete
+    // Soft delete first, wait for CRDT sync, then permanent delete
     await deleteNote(window1, note.id);
-    await window1.waitForTimeout(3000); // Cross-instance sync propagation
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER); // CRDT sync propagation before permanent delete
     await permanentDeleteNote(window1, note.id);
 
     // Verify completely gone from B
@@ -511,7 +513,7 @@ test.describe.serial('note restart persistence', () => {
   test('create note with content → restart → note in list with title', async () => {
     const sdId = await getFirstSdId(win);
     const note = await createNote(win, sdId, null, 'Persist Note Content');
-    await win.waitForTimeout(2000); // Filesystem persistence delay
+    await win.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce save before restart
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -527,7 +529,7 @@ test.describe.serial('note restart persistence', () => {
     const sdId = await getFirstSdId(win);
     const folder = await createFolder(win, sdId, 'Note Folder');
     const note = await createNote(win, sdId, folder.id, 'Folder Note');
-    await win.waitForTimeout(2000); // Filesystem persistence delay
+    await win.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce save before restart
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -542,9 +544,9 @@ test.describe.serial('note restart persistence', () => {
   test('delete note → restart → note not in list', async () => {
     const sdId = await getFirstSdId(win);
     const note = await createNote(win, sdId, null, 'Delete Me Note');
-    await win.waitForTimeout(1000); // Filesystem persistence delay
+    await win.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce save before delete
     await deleteNote(win, note.id);
-    await win.waitForTimeout(2000); // Filesystem persistence delay
+    await win.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce save before restart
 
     const restarted = await restartApp(app, userDataDir, launchEnv());
     app = restarted.app;
@@ -609,8 +611,9 @@ test.describe.serial('note UI live updates', () => {
 
     await waitForEditorReady(window1, { timeout: 30000 });
     await waitForEditorReady(window2, { timeout: 30000 });
-    await window1.waitForTimeout(3000); // File watcher initialization delay
-    await window2.waitForTimeout(3000); // File watcher initialization delay
+    // File watcher initialization has no observable signal; settle with CRDT_SYNC_BARRIER
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
+    await window2.waitForTimeout(CRDT_SYNC_BARRIER);
   });
 
   test.afterEach(async () => {

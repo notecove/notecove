@@ -8,7 +8,7 @@ import { _electron as electron } from 'playwright';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 const mainPath = path.join(__dirname, '../dist-electron/main/index.js');
 
@@ -88,12 +88,13 @@ test.describe('Simple sync test - fresh note', () => {
     await editor1.click();
     await window1.keyboard.press('Meta+a'); // Select all
     await window1.keyboard.press('Backspace'); // Delete
-    // Wait for clear update to complete full round-trip (renderer->main->back to renderer)
-    // before typing starts, so typing updates are generated against the cleared state
-    await window1.waitForTimeout(2000); // CRDT round-trip settle time
+    // CRDT round-trip settle: wait for clear update to complete full round-trip
+    // (renderer->main->back to renderer) before typing starts, so typing updates
+    // are generated against the cleared state. No observable signal exists.
+    await window1.waitForTimeout(2000);
 
     await editor1.type('Test content from instance 1');
-    await window1.waitForTimeout(2500); // Wait for debounce auto-save period
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save: no observable signal
 
     console.log('[Simple Test] Instance 1 typed content, copying files to SD2...');
 

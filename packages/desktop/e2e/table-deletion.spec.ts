@@ -70,11 +70,10 @@ async function insertTableViaSlashCommand(page: Page): Promise<boolean> {
   await editor.click();
 
   await page.keyboard.type('/table');
-  await page.waitForTimeout(500); // Wait for slash menu to appear
 
   // Select the Table option from the slash menu
   const tableOption = page.locator('[data-testid="slash-menu-item"]').filter({ hasText: 'Table' });
-  if (await tableOption.isVisible({ timeout: 2000 }).catch(() => false)) {
+  if (await tableOption.isVisible({ timeout: 3000 }).catch(() => false)) {
     await tableOption.click();
   } else {
     // Try pressing Enter to select first match

@@ -27,7 +27,7 @@ import {
   createTask,
   listTasks,
 } from './cross-machine-sync-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers';
 
 test.describe.serial('task cross-instance sync - full workflow', () => {
   test.setTimeout(300000); // 5 minutes for cross-instance tests
@@ -242,8 +242,8 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
     const task = await createTask(window1, project.id, 'Directory Test Task');
     console.log('[Task Full Sync Test] Task created:', task.id);
 
-    // Wait for CRDT files to be written to disk
-    await window1.waitForTimeout(3000);
+    // Wait for CRDT files to be written to disk (no UI signal available)
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Check that task directory exists in {SD}/tasks/ not {SD}/notes/
     const tasksPath = join(sharedStorageDir, 'tasks');
@@ -440,8 +440,8 @@ test.describe.serial('task cross-instance sync - full workflow', () => {
     const task = await createTask(window1, project.id, 'Activity Test Task');
     console.log('[Task Full Sync Test] Task created:', task.id);
 
-    // Wait for activity log to be written to disk
-    await window1.waitForTimeout(3000);
+    // Wait for activity log to be written to disk (no UI signal available)
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Check for activity log directory and files
     const activityDir = join(sharedStorageDir, 'activity');

@@ -27,7 +27,7 @@ import {
   waitForSmartFolderInSidebar,
   waitForSmartFolderGoneFromSidebar,
 } from './utils/ui-verification-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 // ==================== Cross-Instance Per-Field Sync ====================
 
@@ -285,8 +285,8 @@ test.describe.serial('smart folder cross-instance sync', () => {
     await editor1.click();
     await editor1.pressSequentially('#xprofiletag ', { delay: 50 });
 
-    // Wait for debounce auto-save period and tag indexing (watcher callback syncs note_tags)
-    await window1.waitForTimeout(2000);
+    // Wait for debounce auto-save and tag indexing — no observable signal
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the tag ID from profile A's DB
     const tagIdOnProfileA = await window1.evaluate(async () => {

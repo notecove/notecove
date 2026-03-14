@@ -12,6 +12,7 @@ import { test, _electron as electron, type Page, type ElectronApplication } from
 import { resolve, join } from 'path';
 import { mkdirSync, readdirSync } from 'fs';
 import { clearMacOSSavedState } from './fixtures';
+import { waitForDialog, waitForDialogClosed } from './utils/e2e-wait-helpers';
 
 const OUTPUT_DIR = resolve(
   __dirname,
@@ -80,7 +81,6 @@ test.describe.serial('Website Screenshots', () => {
 
     // Wait for content to load
     console.log('Waiting for app content to load...');
-    await page.waitForTimeout(5000); // Visual stabilization for screenshot capture
     try {
       await page.waitForSelector(
         '.ProseMirror, [data-testid="note-list-item"], [data-testid="left-sidebar-panel-group"]',
@@ -152,19 +152,18 @@ test.describe.serial('Website Screenshots', () => {
       (window as any).electronAPI.sd.openSettings?.() ??
         (window as any).electronAPI.window?.openSettings?.();
     });
-    await page.waitForTimeout(1500); // Visual stabilization for screenshot capture
 
     // If that didn't work, try Cmd+, via the menu
     try {
       const settingsDialog = page.locator('text=Settings').first();
-      if (!(await settingsDialog.isVisible({ timeout: 1000 }))) {
+      if (!(await settingsDialog.isVisible({ timeout: 1500 }))) {
         // Try triggering via keyboard — this goes through the renderer's own handler
         await page.keyboard.press('Meta+Comma');
-        await page.waitForTimeout(1500); // Visual stabilization for screenshot capture
       }
     } catch {
       /* continue */
     }
+    await waitForDialog(page);
 
     await capture(page, 'desktop-settings');
 
@@ -173,12 +172,13 @@ test.describe.serial('Website Screenshots', () => {
       const closeBtn = page.locator('[aria-label="close"]');
       if (await closeBtn.isVisible({ timeout: 2000 })) {
         await closeBtn.click();
-        await page.waitForTimeout(500); // Visual stabilization for screenshot capture
+      } else {
+        await page.keyboard.press('Escape');
       }
     } catch {
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(500); // Visual stabilization for screenshot capture
     }
+    await waitForDialogClosed(page);
   });
 
   // --- 06: Smart folder creation dialog ---
@@ -204,19 +204,18 @@ test.describe.serial('Website Screenshots', () => {
             ariaLabel?.toLowerCase().includes('create')
           ) {
             await btn.click();
-            await page.waitForTimeout(1500); // Visual stabilization for screenshot capture
             break;
           }
         }
       }
 
       // Check if dialog appeared
-      const dialog = page.locator('text=Create Smart Folder');
-      if (await dialog.isVisible({ timeout: 2000 })) {
+      try {
+        await waitForDialog(page, { timeout: 3000 });
         await capture(page, 'desktop-smart-folder');
         await page.keyboard.press('Escape');
-        await page.waitForTimeout(500); // Visual stabilization for screenshot capture
-      } else {
+        await waitForDialogClosed(page);
+      } catch {
         console.log('Smart folder dialog not found, skipping...');
       }
     } catch (e) {

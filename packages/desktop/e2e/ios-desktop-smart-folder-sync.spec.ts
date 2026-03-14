@@ -30,6 +30,7 @@ import {
   deleteSmartFolder as deleteSmartFolderIPC,
   getFirstWindow,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.setTimeout(120000);
 
@@ -64,7 +65,7 @@ test.beforeEach(async () => {
     console.log('[Renderer]:', msg.text());
   });
 
-  await window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+  await waitForEditorReady(window);
 
   console.log('[Test Setup] App ready');
 });
@@ -250,7 +251,8 @@ test.describe('Desktop → iOS Smart Folder Sync - CRDT Inspection', () => {
       icon: 'heart',
       filter: { tags: ['after'] },
     });
-    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
+    // No observable signal for CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify CRDT has updated fields
     const doc = await loadExistingSmartFolderDoc(sdPath);
@@ -284,7 +286,8 @@ test.describe('Desktop → iOS Smart Folder Sync - CRDT Inspection', () => {
 
     // Delete on desktop
     await deleteSmartFolderIPC(window, sf.id, sdId);
-    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
+    // No observable signal for CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify CRDT shows deleted=true
     const doc = await loadExistingSmartFolderDoc(sdPath);

@@ -123,8 +123,8 @@ test.describe('Settings - Storage Directory Management', () => {
     console.log('5. Select a folder');
     console.log('6. Verify the path appears in the "Path" text field');
 
-    // Keep app open for manual testing
-    await window.waitForTimeout(60000); // Wait 60 seconds for manual testing
+    // Keep app open for manual testing — no observable signal, intentional pause for human interaction
+    await window.waitForTimeout(60000);
   });
 
   test('should create new SD with manual path entry', async () => {

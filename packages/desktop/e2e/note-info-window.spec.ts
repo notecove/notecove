@@ -14,7 +14,12 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { waitForAppReady, waitForNoteCreated, waitForEditorReady } from './utils/e2e-wait-helpers';
+import {
+  waitForAppReady,
+  waitForNoteCreated,
+  waitForEditorReady,
+  DEBOUNCE_SAVE_PERIOD,
+} from './utils/e2e-wait-helpers';
 
 /**
  * Get the first window. Uses firstWindow() which handles windows
@@ -125,7 +130,7 @@ test.describe('Note Info Window', () => {
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Test note content for info');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save — no observable signal
 
     // Select the note
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -159,7 +164,7 @@ test.describe('Note Info Window', () => {
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Test note for keyboard shortcut');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save — no observable signal
 
     // Make sure the note is selected
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -186,7 +191,7 @@ test.describe('Note Info Window', () => {
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('Note info test content');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save — no observable signal
 
     // Select the note and open Note Info via API
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -298,14 +303,14 @@ test.describe('Note Info Window', () => {
     const editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
     await editor.type('First note');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save — no observable signal
 
     // Second note
     await createButton.click();
     await waitForNoteCreated(page);
     await editor.click();
     await editor.type('Second note');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save — no observable signal
 
     // Open Note Info for second note (most recently created, currently selected)
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');

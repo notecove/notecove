@@ -9,6 +9,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import {
+  DEBOUNCE_SAVE_PERIOD,
   waitForAppReady,
   waitForNoteCreated,
   waitForEditorReady,
@@ -30,7 +31,6 @@ async function createTestNote(window: Page, content: string) {
   // Type content
   await editor.click();
   await window.keyboard.type(content);
-  await window.waitForTimeout(2500); // Wait for debounce auto-save period
 
   // Wait for note to appear in list
   const notesList = window.locator('[data-testid="notes-list"]');
@@ -153,7 +153,7 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     await expect(noteItems).toHaveCount(3); // welcome + original + duplicate
 
     // Wait for title to update (title extraction happens with debounce)
-    await window.waitForTimeout(2500); // Wait for debounce auto-save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify the duplicate has "Copy of" prefix in its title
     // The duplicate should be first (most recently modified)
@@ -183,8 +183,8 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     await waitForContextMenu(window);
     await window.locator('[role="menu"]').locator('text="Duplicate"').click();
 
-    // Wait for title to update
-    await window.waitForTimeout(2500); // Wait for debounce auto-save period
+    // Wait for title to update (title extraction happens with debounce)
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Duplicate the copy (which should be first now)
     noteItems = getNotesList(window);
@@ -193,8 +193,8 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     await waitForContextMenu(window);
     await window.locator('[role="menu"]').locator('text="Duplicate"').click();
 
-    // Wait for title to update
-    await window.waitForTimeout(2500); // Wait for debounce auto-save period
+    // Wait for title to update (title extraction happens with debounce)
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify we have 4 notes total (welcome + original + copy + copy-of-copy)
     noteItems = getNotesList(window);

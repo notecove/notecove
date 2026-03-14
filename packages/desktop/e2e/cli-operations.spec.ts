@@ -49,8 +49,8 @@ test.beforeEach(async () => {
 
   // Wait for app to be fully ready including CLI server registration
   await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
-  // CLI server needs extra time to bind its socket after the UI loads
-  await page.waitForTimeout(3000); // Allow CLI server socket to become available
+  // CLI server needs extra time to bind its socket after the UI loads — no observable signal for socket readiness
+  await page.waitForTimeout(3000);
 }, 60000);
 
 test.afterEach(async () => {

@@ -10,7 +10,13 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId } from './utils/sd-helpers';
-import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
+import {
+  waitForAppReady,
+  waitForEditorReady,
+  DEBOUNCE_SAVE_PERIOD,
+  KEYBOARD_SETTLE,
+  CLIPBOARD_SETTLE,
+} from './utils/e2e-wait-helpers';
 
 // Tests share an Electron instance via beforeAll, so they must run serially
 test.describe.configure({ mode: 'serial' });
@@ -82,7 +88,7 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Target Note for Rendering Test');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save: no observable signal
 
     // Get the note ID
     const targetNoteId = await page.evaluate(async (id) => {
@@ -117,7 +123,7 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Target Note 1');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save: no observable signal
 
     const note1Id = await page.evaluate(async (id) => {
       const notes = await window.electronAPI.note.list(id);
@@ -131,7 +137,7 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Target Note 2');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save: no observable signal
 
     const note2Id = await page.evaluate(async (id) => {
       const notes = await window.electronAPI.note.list(id);
@@ -166,7 +172,7 @@ test.describe('Inter-Note Links - Autocomplete', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Autocomplete Target Note');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period and indexing
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save + indexing: no observable signal
 
     // Create a new note and test autocomplete
     await page.click('button[title="Create note"]');
@@ -176,15 +182,15 @@ test.describe('Inter-Note Links - Autocomplete', () => {
     // Click on paragraph to avoid heading interpretation
     const paragraph = editor.locator('p').first();
     await paragraph.click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(KEYBOARD_SETTLE); // settle after click focus
 
     // Type prefix to avoid heading, then [[Auto to trigger autocomplete
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // settle before autocomplete trigger
     // Type [[ and query character by character
     for (const char of '[[Auto') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE); // per-keystroke settle for autocomplete
     }
 
     // Verify that the target note appears in autocomplete suggestions
@@ -204,7 +210,7 @@ test.describe('Inter-Note Links - Autocomplete', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Programming Guide');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period and FTS5 indexing
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save + FTS5 indexing: no observable signal
 
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -212,7 +218,7 @@ test.describe('Inter-Note Links - Autocomplete', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Project Notes');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period and FTS5 indexing
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save + FTS5 indexing: no observable signal
 
     // Create new note and test filtering
     await page.click('button[title="Create note"]');
@@ -224,10 +230,10 @@ test.describe('Inter-Note Links - Autocomplete', () => {
 
     // Type prefix then [[ with query character by character
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // settle before autocomplete trigger
     for (const char of '[[Pro') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE); // per-keystroke settle for autocomplete
     }
 
     // Both 'Programming Guide' and 'Project Notes' should be suggested
@@ -253,7 +259,7 @@ test.describe('Inter-Note Links - Autocomplete', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Insert Me Note');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save: no observable signal
 
     // Get the note ID via the API
     const targetNoteId = await page.evaluate(async (id) => {
@@ -272,10 +278,10 @@ test.describe('Inter-Note Links - Autocomplete', () => {
 
     // Type prefix then [[ with query character by character
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // settle before autocomplete trigger
     for (const char of '[[Inser') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE); // per-keystroke settle for autocomplete
     }
 
     // Wait for autocomplete suggestion
@@ -306,7 +312,7 @@ test.describe('Inter-Note Links - Autocomplete', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Escape Test Note');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save: no observable signal
 
     // Create new note
     await page.click('button[title="Create note"]');
@@ -318,10 +324,10 @@ test.describe('Inter-Note Links - Autocomplete', () => {
 
     // Type prefix then [[ with query character by character
     await page.keyboard.type('Test ');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // settle before autocomplete trigger
     for (const char of '[[Escape') {
       await page.keyboard.type(char);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(KEYBOARD_SETTLE); // per-keystroke settle for autocomplete
     }
 
     // Wait for autocomplete suggestion to appear
@@ -348,7 +354,7 @@ test.describe('Inter-Note Links - Navigation', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Navigation Target Note');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save: no observable signal
 
     // Get the note ID via the API
     const targetNoteId = await page.evaluate(async (id) => {
@@ -385,7 +391,7 @@ test.describe('Inter-Note Links - Database Indexing', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Index Target 1');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save: no observable signal
 
     // Get the note ID via the API
     const target1Id = await page.evaluate(async (id) => {
@@ -400,7 +406,7 @@ test.describe('Inter-Note Links - Database Indexing', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Index Target 2');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save: no observable signal
 
     // Get the note ID via the API
     const target2Id = await page.evaluate(async (id) => {
@@ -418,7 +424,7 @@ test.describe('Inter-Note Links - Database Indexing', () => {
     await page.keyboard.type(
       `Links: [[${target1Id}|Index Target 1]] and [[${target2Id}|Index Target 2]]`
     );
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period and indexing
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save + indexing: no observable signal
 
     // Get the note ID via the API
     const sourceNoteId = await page.evaluate(async (id) => {
@@ -477,7 +483,7 @@ test.describe('Inter-Note Links - Persistence', () => {
     let editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type('Persistent Target');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save: no observable signal
 
     // Get the note ID via the API
     const targetNoteId = await page.evaluate(async (id) => {
@@ -493,7 +499,7 @@ test.describe('Inter-Note Links - Persistence', () => {
     editor = page.locator('.ProseMirror');
     await editor.click();
     await page.keyboard.type(`Persistent link: [[${targetNoteId}|Persistent Target]]`);
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // debounce auto-save: no observable signal
 
     // Close and reopen app
     await electronApp.close();

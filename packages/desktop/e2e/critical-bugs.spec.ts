@@ -13,6 +13,26 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
+import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
+
+/**
+ * FileSyncSimulator propagation time (ms). The simulator uses 1-2s delays per sync,
+ * and we need multiple round-trips for bidirectional sync. No observable signal exists
+ * because sync happens via file system outside the app's awareness.
+ */
+const FILE_SYNC_PROPAGATION = 15000;
+
+/**
+ * Initial bidirectional sync settle time (ms). After both instances launch,
+ * the FileSyncSimulator needs time to perform initial bidirectional sync.
+ */
+const INITIAL_SYNC_SETTLE = 8000;
+
+/**
+ * Brief settle time after OS process shutdown (ms).
+ * Allows OS to release file handles and resources before relaunching.
+ */
+const OS_RESOURCE_RELEASE = 1000;
 
 /**
  * Helper to get the first window with a longer timeout.
@@ -92,6 +112,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
 
     // Start the simulator
     await simulator.start();
+    // Brief settle for simulator to initialize file watchers — no observable signal
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
@@ -136,8 +157,9 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
 
     await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
 
-    // Wait for initial bidirectional sync to settle via FileSyncSimulator
-    await window2.waitForTimeout(8000);
+    // Wait for initial bidirectional sync to settle via FileSyncSimulator —
+    // no observable signal; sync happens via OS file system outside app awareness
+    await window2.waitForTimeout(INITIAL_SYNC_SETTLE);
 
     console.log('[Bug 1] Both instances ready');
 
@@ -155,25 +177,27 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     // Add initial content with a clear title
     const noteTitle = `Important Note Title ${Date.now()}`;
     await editor1.fill(`${noteTitle}\nThis is the first line of content.`);
-    await window1.waitForTimeout(1000); // Wait for debounce auto-save period
+    // Wait for debounce auto-save period — no observable signal for save completion
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Make several edits to create multiple CRDT update files
     for (let i = 1; i <= 5; i++) {
       await editor1.click();
       await window1.keyboard.press('End'); // Go to end
       await window1.keyboard.type(`\nEdit ${i}: Adding more content to make loading slower.`);
-      await window1.waitForTimeout(500); // Wait for debounce auto-save period
+      // Wait for debounce save between edits — no observable signal for CRDT file flush
+      await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
     }
 
-    // Wait for sync through FileSyncSimulator
-    // Increased from 8s to 15s to reduce flakiness under parallel CI load
+    // Wait for sync through FileSyncSimulator — no observable signal;
+    // sync happens via OS file watcher outside the app
     console.log('[Bug 1] Waiting for first note to sync to instance 2...');
-    await window1.waitForTimeout(15000);
+    await window1.waitForTimeout(FILE_SYNC_PROPAGATION);
 
     // Close and relaunch instance 2 to see synced content (workaround for live editor bug)
     await instance2.close();
-    // Wait for OS resource release after app shutdown
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    // Wait for OS to release file handles and resources before relaunching
+    await new Promise((resolve) => setTimeout(resolve, OS_RESOURCE_RELEASE));
 
     instance2 = await electron.launch({
       args: [mainPath, `--user-data-dir=${userData2}`],
@@ -205,17 +229,18 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     await editor1.click();
     const secondNoteTitle = `Second Note ${Date.now()}`;
     await editor1.fill(`${secondNoteTitle}\nJust a placeholder note`);
-    await window1.waitForTimeout(2000); // Wait for debounce auto-save period
+    // Wait for debounce auto-save period — no observable signal for save completion
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
-    // Wait for the second note to sync
-    // Increased from 8s to 15s to reduce flakiness under parallel CI load
+    // Wait for sync through FileSyncSimulator — no observable signal;
+    // sync happens via OS file watcher outside the app
     console.log('[Bug 1] Waiting for second note to sync to instance 2...');
-    await window1.waitForTimeout(15000);
+    await window1.waitForTimeout(FILE_SYNC_PROPAGATION);
 
     // Close and relaunch instance 2 again
     await instance2.close();
-    // Wait for OS resource release after app shutdown
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    // Wait for OS to release file handles and resources before relaunching
+    await new Promise((resolve) => setTimeout(resolve, OS_RESOURCE_RELEASE));
 
     instance2 = await electron.launch({
       args: [mainPath, `--user-data-dir=${userData2}`],
@@ -255,10 +280,8 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     // Now wait for both to complete
     await Promise.all([clickPromise, secondClickPromise]);
 
-    // Wait a bit for any pending saves to complete
-    await window2.waitForTimeout(2000);
-
     // Verify the first note's title is still correct (not "Untitled")
+    // No waitForTimeout needed — the assertions below are retrying (toBeVisible with timeout)
     console.log('[Bug 1] Checking title is preserved...');
     const firstNoteTitle = window2.locator(`text=${noteTitle}`).first();
     await expect(firstNoteTitle).toBeVisible({ timeout: 5000 });

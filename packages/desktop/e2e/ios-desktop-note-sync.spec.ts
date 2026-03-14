@@ -34,6 +34,11 @@ import {
   deleteNote as deleteNoteIPC,
   getFirstWindow,
 } from './cross-machine-sync-helpers';
+import {
+  waitForEditorReady,
+  DEBOUNCE_SAVE_PERIOD,
+  CRDT_SYNC_BARRIER,
+} from './utils/e2e-wait-helpers';
 
 test.setTimeout(120000);
 
@@ -68,7 +73,7 @@ test.beforeEach(async () => {
     console.log('[Renderer]:', msg.text());
   });
 
-  await window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+  await waitForEditorReady(window);
 
   console.log('[Test Setup] App ready');
 });
@@ -208,8 +213,8 @@ test.describe('Desktop → iOS Note Sync', () => {
     await window.keyboard.press('End');
     await window.keyboard.type(' - Edited on Desktop');
 
-    // Wait for CRDT update to be written
-    await window.waitForTimeout(3000); // Wait for CRDT update to be written to disk
+    // No observable signal for CRDT flush to disk; wait for sync barrier
+    await window.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Verify more log files or activity entries exist
     const afterFiles = await readdir(logsDir);
@@ -229,7 +234,8 @@ test.describe('Note Folder Sync', () => {
     // Create two folders on desktop
     const folder1 = await createFolder(window, sdId, 'Folder A');
     const folder2 = await createFolder(window, sdId, 'Folder B');
-    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
+    // No observable signal for CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     const noteId = 'ios-move-note-' + Date.now().toString(36);
 
@@ -315,7 +321,8 @@ test.describe('Desktop → iOS Note CRDT Inspection', () => {
 
     // Move note to folder via IPC
     await moveNote(window, note.id, folder.id);
-    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
+    // No observable signal for CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify CRDT metadata shows the new folderId
     const doc = await loadExistingNoteDoc(sdPath, note.id);
@@ -340,7 +347,8 @@ test.describe('Desktop → iOS Note CRDT Inspection', () => {
 
     // Delete the note
     await deleteNoteIPC(window, note.id);
-    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
+    // No observable signal for CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify CRDT shows deleted=true for iOS to read
     const doc = await loadExistingNoteDoc(sdPath, note.id);

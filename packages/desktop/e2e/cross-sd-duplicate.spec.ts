@@ -14,6 +14,7 @@ import { mkdtemp, rm, writeFile, mkdir, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { clearMacOSSavedState } from './fixtures';
 import { getFirstSdId, getAllSdIds } from './utils/sd-helpers';
+import { DEBOUNCE_SAVE_PERIOD, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -88,7 +89,7 @@ async function dropImageToEditor(imagePath: string, imageData: Buffer): Promise<
     { base64: base64Data, name: filename }
   );
 
-  await page.waitForTimeout(100); // Brief settle for drag event dispatch
+  await page.waitForTimeout(KEYBOARD_SETTLE); // Brief settle for drag event dispatch (no observable signal)
 }
 
 /** Wait for the settings dialog to open */
@@ -299,7 +300,7 @@ test.describe('Cross-SD Duplicate', () => {
     await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.type('Original note content');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save (no observable signal)
 
     // Get the initial SD ID
     const firstSdId = await getFirstSdId(page);
@@ -362,7 +363,7 @@ test.describe('Cross-SD Duplicate', () => {
     await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.type('My Important Note');
-    await page.waitForTimeout(2500); // Wait for debounce auto-save period
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save (no observable signal)
 
     // Add second SD
     const sdName = `Prefix Test SD`;

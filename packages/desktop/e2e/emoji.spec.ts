@@ -10,6 +10,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { resolve, join } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { CLIPBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -83,7 +84,7 @@ test.describe('Emoji', () => {
 
     // Type emoji shortcode (thumbs up is :+1:)
     await page.keyboard.type(':+1: ');
-    await page.waitForTimeout(500); // Wait for emoji decoration to render
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // Wait for emoji decoration to render
 
     // Get the editor content
     const editor = page.locator('.ProseMirror');
@@ -197,7 +198,7 @@ test.describe('Emoji', () => {
       if (Date.now() - blobLoadStart > blobLoadTimeout) {
         throw new Error('Blob emoji pack did not load within timeout');
       }
-      await page.waitForTimeout(100); // Poll interval for blob emoji load check
+      await page.waitForTimeout(100); // Poll interval — no observable signal for blob pack load
     }
     console.log('[Test] Blob emoji pack loaded');
 
@@ -210,7 +211,7 @@ test.describe('Emoji', () => {
     // Type blob emoji shortcode - blob emojis use Unicode shortcodes with "blob" prefix
     // The blob pack remaps e.g. "blob1f44d" → "blob+1" by matching to Unicode emoji "+1" (👍)
     await page.keyboard.type(':blob+1: ');
-    await page.waitForTimeout(500); // Wait for emoji decoration to render
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // Wait for emoji decoration to render
 
     // Get the editor content
     const editor = page.locator('.ProseMirror');
@@ -281,7 +282,7 @@ test.describe('Emoji', () => {
 
     // Press Enter to select the first autocomplete suggestion
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(200); // Brief settle for keyboard action
+    await page.waitForTimeout(CLIPBOARD_SETTLE); // Brief settle for autocomplete insertion
 
     // Verify the emoji was inserted and rendered
     const editor = page.locator('.ProseMirror');

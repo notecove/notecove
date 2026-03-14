@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { execSync } from 'child_process';
+import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -118,8 +119,8 @@ test.describe('CRDT Persistence Debug', () => {
 
     console.log('=== FINISHED TYPING TEST TEXT ===\n');
 
-    // Wait for debounce auto-save period
-    await page.waitForTimeout(2000);
+    // Debounce auto-save: no observable signal for save completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     console.log('=== AFTER WAITING FOR UPDATES ===\n');
 
@@ -178,8 +179,8 @@ test.describe('CRDT Persistence Debug', () => {
     const bodyText = 'persistence-test-body-text';
     await editor.type(bodyText, { delay: 50 });
 
-    // Wait for debounce auto-save period
-    await page.waitForTimeout(2000);
+    // Debounce auto-save: no observable signal for save completion
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify text appears
     await expect(editor).toContainText(titleText);
@@ -228,8 +229,8 @@ test.describe('CRDT Persistence Debug', () => {
       await editor.type(char, { delay: 100 });
     }
 
-    // Wait for debounce auto-save period and CRDT updates to be written to disk
-    await page.waitForTimeout(3000);
+    // Debounce auto-save + CRDT snapshot flush: no observable signal for disk writes
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD + 500);
 
     // Check the CRDT logs to see if parent references are correct
     // The notes are stored in testUserDataDir under a test SD

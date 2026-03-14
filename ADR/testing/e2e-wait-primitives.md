@@ -21,6 +21,20 @@ Location: `packages/desktop/e2e/utils/e2e-wait-helpers.ts`
 | `waitForFolderTreeUpdate(page, folderId)` | `waitForTimeout(300-2000)` after folder ops                  | Folder node visible                            |
 | `waitForDialog(page)`                     | `waitForTimeout(500)` after dialog trigger                   | `[role="dialog"]` visible                      |
 | `waitForDialogClosed(page)`               | `waitForTimeout(500-1000)` after dialog close                | Dialog gone                                    |
+| `waitForNotesListLoaded(page, opts?)`     | `waitForTimeout(1000-2000)` after folder/SD switch           | Note list items visible                        |
+| `waitForSdInSidebar(page, sdName)`        | `waitForTimeout(1000-2000)` after SD creation                | SD header visible in sidebar                   |
+| `waitForContextMenuClosed(page)`          | `waitForTimeout(300-500)` after menu item click              | `[role="menu"]` gone                           |
+
+Named constants (import from `e2e-wait-helpers.ts`):
+
+| Constant                   | Value | Use Case                                   |
+| -------------------------- | ----- | ------------------------------------------ |
+| `DEBOUNCE_SAVE_PERIOD`     | 2500  | Auto-save debounce window                  |
+| `YJS_UNDO_CAPTURE_TIMEOUT` | 600   | Yjs undo manager capture grouping          |
+| `KEYBOARD_SETTLE`          | 100   | Browser key event processing settle        |
+| `CLIPBOARD_SETTLE`         | 200   | Clipboard operation settle                 |
+| `CRDT_SYNC_BARRIER`        | 3000  | Cross-instance CRDT sync via file watchers |
+| `SD_INIT_SETTLE`           | 1000  | Storage directory initialization on disk   |
 
 Additional helpers in `utils/ui-verification-helpers.ts`:
 
@@ -52,6 +66,20 @@ Every remaining `waitForTimeout` **must** have an explanatory comment. Acceptabl
 | **Screenshot stabilization** | `waitForTimeout(1500) // Visual stabilization for screenshot capture` | Visual consistency requires animations/renders to settle        |
 | **Polling interval**         | `waitForTimeout(500)` inside a `while` loop                           | Sleep between poll attempts, not a wait-for-condition           |
 | **Keystroke timing**         | `waitForTimeout(100-200) // Brief settle for keyboard action`         | Browser key event processing has no completion signal           |
+
+When keeping a `waitForTimeout`, prefer using named constants over magic numbers:
+
+```typescript
+// GOOD: Named constant with clear intent
+await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+await page.waitForTimeout(KEYBOARD_SETTLE);
+
+// ACCEPTABLE: Magic number with explanatory comment
+await page.waitForTimeout(2500); // Wait for debounce auto-save period
+
+// BAD: Unexplained magic number
+await page.waitForTimeout(2500);
+```
 
 ## Anti-Patterns
 

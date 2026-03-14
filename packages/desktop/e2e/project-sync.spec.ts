@@ -36,7 +36,7 @@ import {
   createFolder,
 } from './cross-machine-sync-helpers';
 import { restartApp, triggerSync } from './utils/multi-instance-helpers';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers';
 
 // ==================== Cross-Instance Per-Field Sync ====================
 
@@ -89,8 +89,9 @@ test.describe.serial('project cross-instance field sync', () => {
 
     await waitForEditorReady(window1, { timeout: 30000 });
     await waitForEditorReady(window2, { timeout: 30000 });
-    await window1.waitForTimeout(3000); // File watcher initialization delay
-    await window2.waitForTimeout(3000); // File watcher initialization delay
+    // File watcher initialization — no observable signal
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
+    await window2.waitForTimeout(CRDT_SYNC_BARRIER);
   });
 
   test.afterEach(async () => {
@@ -158,11 +159,19 @@ test.describe.serial('project cross-instance field sync', () => {
 
     const folder = await createFolder(window1, sdId, 'Default Folder');
 
+    // Wait for folder activity log to flush before writing project update,
+    // otherwise the project CRDT write can race with folder watcher events on B
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- cross-instance file watcher poll; no observable signal
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
+
     await updateProject(window1, project.id, { defaultFolderId: folder.id });
 
-    await triggerSync(window2);
+    // Wait for project activity log to flush before checking B
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- cross-instance file watcher poll; no observable signal
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
 
     await expect(async () => {
+      await triggerSync(window2);
       const p = await getProject(window2, project.id);
       expect(p).toBeTruthy();
       expect(p!.defaultFolderId).toBe(folder.id);
@@ -318,8 +327,9 @@ test.describe.serial('project state cross-instance sync', () => {
 
     await waitForEditorReady(window1, { timeout: 30000 });
     await waitForEditorReady(window2, { timeout: 30000 });
-    await window1.waitForTimeout(3000); // File watcher initialization delay
-    await window2.waitForTimeout(3000); // File watcher initialization delay
+    // File watcher initialization — no observable signal
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
+    await window2.waitForTimeout(CRDT_SYNC_BARRIER);
   });
 
   test.afterEach(async () => {
@@ -480,8 +490,9 @@ test.describe.serial('project type cross-instance sync', () => {
 
     await waitForEditorReady(window1, { timeout: 30000 });
     await waitForEditorReady(window2, { timeout: 30000 });
-    await window1.waitForTimeout(3000); // File watcher initialization delay
-    await window2.waitForTimeout(3000); // File watcher initialization delay
+    // File watcher initialization — no observable signal
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
+    await window2.waitForTimeout(CRDT_SYNC_BARRIER);
   });
 
   test.afterEach(async () => {

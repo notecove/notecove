@@ -34,6 +34,7 @@ import {
   deleteFolder as deleteFolderIPC,
   getFirstWindow,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.setTimeout(120000);
 
@@ -68,7 +69,7 @@ test.beforeEach(async () => {
     console.log('[Renderer]:', msg.text());
   });
 
-  await window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+  await waitForEditorReady(window);
 
   console.log('[Test Setup] App ready');
 });
@@ -248,8 +249,8 @@ test.describe('Desktop → iOS Folder Sync', () => {
       { sdId, folderId: folder.id, newName: 'After Rename' }
     );
 
-    // Wait for CRDT update to be written to disk
-    await window.waitForTimeout(2000); // Wait for debounce auto-save period
+    // No observable signal for CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify iOS can read the renamed folder from CRDT logs
     const doc = await loadExistingFolderDoc(sdPath, sdId);
@@ -328,7 +329,8 @@ test.describe('Desktop → iOS Folder Delete CRDT', () => {
 
     // Delete the folder
     await deleteFolderIPC(window, sdId, folder.id);
-    await window.waitForTimeout(2000); // Wait for CRDT update to be written to disk
+    // No observable signal for CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify CRDT shows deleted=true for iOS to read
     const doc = await loadExistingFolderDoc(sdPath, sdId);

@@ -117,8 +117,8 @@ async function selectProject(projectName: string): Promise<Page> {
   await expect(projectItem).toBeVisible({ timeout: 5000 });
   await projectItem.click();
 
-  // Wait for project window to open
-  await page.waitForTimeout(1000); // OS window creation delay
+  // OS window creation: no observable signal for Electron BrowserWindow spawn
+  await page.waitForTimeout(1000);
   const windows = electronApp.windows();
   const projectWindow = windows[windows.length - 1];
   await projectWindow.waitForLoadState('domcontentloaded');

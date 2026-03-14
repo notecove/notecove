@@ -13,6 +13,7 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 test.describe('Cross-Instance Bugs', () => {
   let instance1: ElectronApplication;
@@ -195,7 +196,7 @@ test.describe('Cross-Instance Bugs', () => {
     await editor1.click();
     const testTitle = `Cross-Instance Test Note ${Date.now()}`;
     await editor1.fill(`${testTitle}\nTest content`);
-    await window1.waitForTimeout(600); // Wait for debounced title save (300ms + buffer)
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounced save (no observable signal)
 
     console.log('[Test] Created note with title:', testTitle);
 
@@ -284,7 +285,7 @@ test.describe('Cross-Instance Bugs', () => {
       await window1.keyboard.type(initialTitle);
       await window1.keyboard.press('Enter');
       await window1.keyboard.type(`Content ${i}`);
-      await window1.waitForTimeout(600); // Wait for debounced title update
+      await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounced save (no observable signal)
 
       // Verify initial title appears in notes list
       let noteInList = middlePanel.locator(`text=${initialTitle}`).first();
@@ -298,7 +299,7 @@ test.describe('Cross-Instance Bugs', () => {
       await window1.keyboard.type(updatedTitle);
       await window1.keyboard.press('Enter');
       await window1.keyboard.type(`Content ${i}`);
-      await window1.waitForTimeout(600); // Wait for debounced title update
+      await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounced save (no observable signal)
 
       // Verify updated title appears in notes list
       noteInList = middlePanel.locator(`text=${updatedTitle}`).first();

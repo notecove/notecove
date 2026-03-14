@@ -10,7 +10,10 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync, readdirSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForEditorReady, CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers';
+
+/** Time to wait for export file I/O to complete (ms). No observable signal exists. */
+const EXPORT_FILE_IO_SETTLE = 4000;
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -116,7 +119,8 @@ test.describe('Markdown Export - Context Menu', () => {
       timeout: 10000,
     });
 
-    await page.waitForTimeout(3000); // Wait for CRDT to fully sync to disk
+    // Wait for CRDT to fully sync to disk before export
+    await page.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Right-click the specific note and export
     const targetNote = notesList.locator(`li:has-text("${uniqueTitle}")`);
@@ -126,8 +130,8 @@ test.describe('Markdown Export - Context Menu', () => {
     await expect(exportOption).toBeVisible({ timeout: 5000 });
     await exportOption.click();
 
-    // Wait for export to complete and files to be written
-    await page.waitForTimeout(3000);
+    // Wait for export file I/O to complete — no observable signal exists
+    await page.waitForTimeout(EXPORT_FILE_IO_SETTLE);
 
     // Verify file was created
     const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));
@@ -215,7 +219,8 @@ test.describe('Markdown Export - Context Menu', () => {
     await expect(notesList.locator('li:has-text("First Export Note")')).toBeVisible({
       timeout: 10000,
     });
-    await page.waitForTimeout(3000); // Wait for CRDT to sync to disk
+    // Wait for CRDT to sync to disk before creating next note
+    await page.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Create second note
     await createButton.click();
@@ -229,7 +234,8 @@ test.describe('Markdown Export - Context Menu', () => {
     await expect(notesList.locator('li:has-text("Second Export Note")')).toBeVisible({
       timeout: 10000,
     });
-    await page.waitForTimeout(3000); // Wait for CRDT to sync to disk
+    // Wait for CRDT to sync to disk before export
+    await page.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Multi-select both notes
     const notes = notesList.locator('.MuiListItemButton-root');
@@ -245,8 +251,8 @@ test.describe('Markdown Export - Context Menu', () => {
     await expect(exportOption).toBeVisible({ timeout: 5000 });
     await exportOption.click();
 
-    // Wait for export to complete and files to be written
-    await page.waitForTimeout(4000);
+    // Wait for export file I/O to complete — no observable signal exists
+    await page.waitForTimeout(EXPORT_FILE_IO_SETTLE);
 
     // Verify files were created
     const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));
@@ -291,7 +297,8 @@ test.describe('Markdown Export - File Menu', () => {
     await editor.type('First Menu Export Note');
     await editor.press('Enter');
     await editor.type('Content of the first note.');
-    await page.waitForTimeout(3000); // Wait for CRDT to sync to disk
+    // Wait for CRDT to sync to disk before creating next note
+    await page.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Create second note with specific content
     await createButton.click();
@@ -302,7 +309,8 @@ test.describe('Markdown Export - File Menu', () => {
     await editor.type('Second Menu Export Note');
     await editor.press('Enter');
     await editor.type('Content of the second note.');
-    await page.waitForTimeout(3000); // Wait for CRDT to sync to disk
+    // Wait for CRDT to sync to disk before export
+    await page.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Click "Export All Notes to Markdown..." from File menu
     await electronApp.evaluate(({ Menu }) => {
@@ -319,8 +327,8 @@ test.describe('Markdown Export - File Menu', () => {
       }
     });
 
-    // Wait for export to complete and files to be written
-    await page.waitForTimeout(4000);
+    // Wait for export file I/O to complete — no observable signal exists
+    await page.waitForTimeout(EXPORT_FILE_IO_SETTLE);
 
     // Verify files were created
     const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));
@@ -374,7 +382,8 @@ test.describe('Markdown Export - File Menu', () => {
     await editor.type('Note in Folder');
     await editor.press('Enter');
     await editor.type('This note is inside the Test Export Folder.');
-    await page.waitForTimeout(3000); // Wait for CRDT to sync to disk
+    // Wait for CRDT to sync to disk before export
+    await page.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Click "Export All Notes to Markdown..." from File menu
     await electronApp.evaluate(({ Menu }) => {
@@ -391,8 +400,8 @@ test.describe('Markdown Export - File Menu', () => {
       }
     });
 
-    // Wait for export to complete and files to be written
-    await page.waitForTimeout(4000);
+    // Wait for export file I/O to complete — no observable signal exists
+    await page.waitForTimeout(EXPORT_FILE_IO_SETTLE);
 
     // Verify files were created (should include the note in folder)
     const rootFiles = readdirSync(exportDir).filter((f) => f.endsWith('.md'));

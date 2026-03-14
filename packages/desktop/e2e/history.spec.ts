@@ -14,7 +14,12 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
-import { waitForEditorReady, waitForAppReady } from './utils/e2e-wait-helpers';
+import {
+  waitForEditorReady,
+  waitForAppReady,
+  DEBOUNCE_SAVE_PERIOD,
+  CRDT_SYNC_BARRIER,
+} from './utils/e2e-wait-helpers';
 
 test.describe('Note History', () => {
   let electronApp: ElectronApplication;
@@ -31,7 +36,8 @@ test.describe('Note History', () => {
     const editor = window.locator('.ProseMirror');
     await editor.click();
     await window.keyboard.type(content);
-    await window.waitForTimeout(5000); // Wait for sync and updates to be persisted to disk
+    // Wait for debounce save + CRDT sync to persist to disk (no observable signal)
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
   }
 
   // Helper function to edit the current note
@@ -43,7 +49,8 @@ test.describe('Note History', () => {
     await window.keyboard.press('End');
     await window.keyboard.press('Enter');
     await window.keyboard.type(additionalContent);
-    await window.waitForTimeout(5000); // Wait longer for sync and updates to be persisted to disk
+    // Wait for debounce save + CRDT sync to persist to disk (no observable signal)
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
   }
 
   // Helper function to open history panel

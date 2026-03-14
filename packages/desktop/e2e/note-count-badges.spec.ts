@@ -9,7 +9,14 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId, getAllNotesTestId, getRecentlyDeletedTestId } from './utils/sd-helpers';
-import { waitForAppReady, waitForNoteCreated, waitForContextMenu } from './utils/e2e-wait-helpers';
+import {
+  waitForAppReady,
+  waitForNoteCreated,
+  waitForContextMenu,
+  waitForDialog,
+  waitForNotesListLoaded,
+  DEBOUNCE_SAVE_PERIOD,
+} from './utils/e2e-wait-helpers';
 
 /**
  * Get the first window. Uses firstWindow() which handles windows
@@ -33,7 +40,8 @@ async function createTestNote(window: Page, content: string) {
   // Type content
   await editor.click();
   await window.keyboard.type(content);
-  await window.waitForTimeout(2500); // Wait for debounce auto-save period
+  // No observable signal for debounce save — must wait for the window to close
+  await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
   // Wait for note to appear in list
   const notesList = window.locator('[data-testid="notes-list"]');
@@ -121,9 +129,8 @@ test.describe('Note count badges in folder tree', () => {
 
     // Create another note
     await createTestNote(window, 'Second test note');
-    await window.waitForTimeout(1500); // Wait for badge refresh (500ms delay + time for DB update)
 
-    // Badge should now show "2"
+    // Badge should now show "2" (retrying assertion handles badge refresh delay)
     const updatedBadge = allNotesNode.locator('.MuiChip-root').filter({ hasText: '2' });
     await expect(updatedBadge).toBeVisible({ timeout: 10000 });
   });
@@ -131,7 +138,7 @@ test.describe('Note count badges in folder tree', () => {
   test('should show note count badge on user folders', async () => {
     // Click "All Notes" first to set active SD context (required for folder creation)
     await window.locator('text=All Notes/Tasks').first().click();
-    await window.waitForTimeout(500);
+    await waitForNotesListLoaded(window);
 
     // Create a folder
     const newFolderButton = window.locator('button[title="Create folder"]');
@@ -158,27 +165,24 @@ test.describe('Note count badges in folder tree', () => {
 
     // Create a note in the folder
     await testFolderNode.click();
-    await window.waitForTimeout(500);
+    await waitForNotesListLoaded(window, { expectedCount: 0 });
     await createTestNote(window, 'Note in test folder');
-    await window.waitForTimeout(1500); // Give time for badge to update
 
-    // Badge should now show "1"
+    // Badge should now show "1" (retrying assertion handles badge refresh delay)
     const badge = testFolderNode.locator('.MuiChip-root').filter({ hasText: '1' });
     await expect(badge).toBeVisible({ timeout: 10000 });
 
     // Create another note in the folder
     await createTestNote(window, 'Second note in test folder');
-    await window.waitForTimeout(1500);
 
-    // Badge should now show "2"
+    // Badge should now show "2" (retrying assertion handles badge refresh delay)
     const updatedBadge = testFolderNode.locator('.MuiChip-root').filter({ hasText: '2' });
-    await expect(updatedBadge).toBeVisible();
+    await expect(updatedBadge).toBeVisible({ timeout: 10000 });
   });
 
   test('should show note count badge on "Recently Deleted" folder', async () => {
     // Create a note
     await createTestNote(window, 'Note to be deleted');
-    await window.waitForTimeout(1000);
 
     // Initially "Recently Deleted" should have no badge (0 notes)
     const recentlyDeletedNode = window.locator(`[data-testid="${getRecentlyDeletedTestId(sdId)}"]`);
@@ -195,40 +199,37 @@ test.describe('Note count badges in folder tree', () => {
     await waitForContextMenu(window);
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Delete').click();
-    await window.waitForTimeout(300);
+    await waitForDialog(window);
     await window.locator('button:has-text("Delete")').click();
-    await window.waitForTimeout(1000);
 
-    // "Recently Deleted" should now show badge with "1"
+    // "Recently Deleted" should now show badge with "1" (retrying assertion handles delay)
     badge = recentlyDeletedNode.locator('.MuiChip-root').filter({ hasText: '1' });
-    await expect(badge).toBeVisible();
+    await expect(badge).toBeVisible({ timeout: 10000 });
 
     // Delete another note
     const allNotesNode = window.locator(`[data-testid="${getAllNotesTestId(sdId)}"]`);
     await allNotesNode.click();
-    await window.waitForTimeout(500);
+    await waitForNotesListLoaded(window);
 
     await createTestNote(window, 'Another note to delete');
-    await window.waitForTimeout(1000);
 
     const noteItems2 = notesList.locator('li');
     await noteItems2.first().click({ button: 'right' });
-    await window.waitForTimeout(300);
+    await waitForContextMenu(window);
     const menu2 = window.locator('[role="menu"]');
     await menu2.locator('text=Delete').click();
-    await window.waitForTimeout(300);
+    await waitForDialog(window);
     await window.locator('button:has-text("Delete")').click();
-    await window.waitForTimeout(1000);
 
-    // Badge should now show "2"
+    // Badge should now show "2" (retrying assertion handles delay)
     const updatedBadge = recentlyDeletedNode.locator('.MuiChip-root').filter({ hasText: '2' });
-    await expect(updatedBadge).toBeVisible();
+    await expect(updatedBadge).toBeVisible({ timeout: 10000 });
   });
 
   test('should update badge count when note is moved between folders', async () => {
     // Select "All Notes" first to ensure we create root-level folders
     await window.locator('text=All Notes/Tasks').first().click();
-    await window.waitForTimeout(500);
+    await waitForNotesListLoaded(window);
 
     // Create two folders
     const newFolderButton = window.locator('button[title="Create folder"]');
@@ -257,9 +258,8 @@ test.describe('Note count badges in folder tree', () => {
     const folderNodes = getFolderTreeNodes(window);
     const folderANode = folderNodes.filter({ hasText: 'Folder A' });
     await folderANode.click();
-    await window.waitForTimeout(500);
+    await waitForNotesListLoaded(window, { expectedCount: 0 });
     await createTestNote(window, 'Note in Folder A');
-    await window.waitForTimeout(1000);
 
     // Folder A should show badge "1", Folder B should have no badge
     let folderABadge = folderANode.locator('.MuiChip-root').filter({ hasText: '1' });
@@ -276,7 +276,6 @@ test.describe('Note count badges in folder tree', () => {
     await waitForContextMenu(window);
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Move to...').click();
-    await window.waitForTimeout(500);
 
     // Wait for move dialog to appear and select Folder B
     const moveDialog = window.locator('[role="dialog"]', { hasText: 'Move Note to Folder' });
@@ -285,9 +284,8 @@ test.describe('Note count badges in folder tree', () => {
 
     // Click the Move button to confirm
     await moveDialog.locator('button', { hasText: 'Move' }).click();
-    await window.waitForTimeout(1500); // Wait for badge update (500ms delay + time for DB update)
 
-    // Folder A should now have no badge (0 notes)
+    // Folder A should now have no badge (0 notes) — retrying assertion handles badge refresh
     folderABadge = folderANode.locator('.MuiChip-root');
     await expect(folderABadge).toHaveCount(0, { timeout: 10000 });
 
@@ -299,7 +297,6 @@ test.describe('Note count badges in folder tree', () => {
   test('should update badge count when note is restored from Recently Deleted', async () => {
     // Create and delete a note
     await createTestNote(window, 'Note to restore');
-    await window.waitForTimeout(1000);
 
     const notesList = window.locator('[data-testid="notes-list"]');
     const noteItems = notesList.locator('li');
@@ -307,14 +304,13 @@ test.describe('Note count badges in folder tree', () => {
     await waitForContextMenu(window);
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Delete').click();
-    await window.waitForTimeout(300);
+    await waitForDialog(window);
     await window.locator('button:has-text("Delete")').click();
-    await window.waitForTimeout(1000);
 
     // Go to Recently Deleted
     const recentlyDeletedNode = window.locator(`[data-testid="${getRecentlyDeletedTestId(sdId)}"]`);
     await recentlyDeletedNode.click();
-    await window.waitForTimeout(500);
+    await waitForNotesListLoaded(window);
 
     // Badge should show "1"
     let badge = recentlyDeletedNode.locator('.MuiChip-root').filter({ hasText: '1' });
@@ -326,9 +322,8 @@ test.describe('Note count badges in folder tree', () => {
     await waitForContextMenu(window);
     const restoreMenu = window.locator('[role="menu"]');
     await restoreMenu.locator('text=Restore').click();
-    await window.waitForTimeout(1000);
 
-    // Badge should now be gone (0 notes)
+    // Badge should now be gone (0 notes) — retrying assertion handles delay
     badge = recentlyDeletedNode.locator('.MuiChip-root');
     await expect(badge).toHaveCount(0);
 

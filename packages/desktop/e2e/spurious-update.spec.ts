@@ -17,6 +17,7 @@ import { resolve } from 'path';
 import { mkdtempSync, rmSync, readdirSync, statSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { DEBOUNCE_SAVE_PERIOD, waitForEditorReady } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -78,8 +79,9 @@ test.describe.serial('Spurious Update Prevention', () => {
     await editor.waitFor({ state: 'visible', timeout: 10000 });
 
     // Wait for the note to be fully loaded (editor becomes editable)
-    // Wait for debounce auto-save period
-    await page.waitForTimeout(2000);
+    await waitForEditorReady(page);
+    // Wait for debounce auto-save period to ensure initial save completes
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the current note's ID and modified timestamp
     const noteInfo1 = await page.evaluate(async () => {
@@ -116,8 +118,9 @@ test.describe.serial('Spurious Update Prevention', () => {
       await noteListItems.first().click();
     }
 
-    // Wait for note content to load (CRDT operations need time)
-    await page.waitForTimeout(2000);
+    // Wait for note content to load and debounce save to settle
+    await waitForEditorReady(page);
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the modified timestamp again
     const noteInfo2 = await page.evaluate(async (originalId) => {
@@ -137,10 +140,10 @@ test.describe.serial('Spurious Update Prevention', () => {
     await page.waitForSelector('text=Folders', { timeout: 15000 });
 
     // Wait for the welcome note editor
+    await waitForEditorReady(page);
     const editor = page.locator('[contenteditable="true"]').first();
-    await editor.waitFor({ state: 'visible', timeout: 10000 });
-    // Wait for debounce auto-save period
-    await page.waitForTimeout(2000);
+    // Wait for debounce auto-save period to ensure initial save completes
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the current note's ID and modified timestamp
     const noteInfo1 = await page.evaluate(async () => {
@@ -160,8 +163,8 @@ test.describe.serial('Spurious Update Prevention', () => {
     await editor.click();
     await page.keyboard.type('Test edit for timestamp verification');
 
-    // Wait for the update to be processed
-    await page.waitForTimeout(2000);
+    // Wait for debounce auto-save to process the edit
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the modified timestamp again
     const noteInfo2 = await page.evaluate(async (originalId) => {
@@ -180,9 +183,9 @@ test.describe.serial('Spurious Update Prevention', () => {
     await page.waitForSelector('text=Folders', { timeout: 15000 });
 
     // Wait for the welcome note to appear and be loaded
-    const editor = page.locator('[contenteditable="true"]').first();
-    await editor.waitFor({ state: 'visible', timeout: 10000 });
-    await page.waitForTimeout(2000);
+    await waitForEditorReady(page);
+    // Wait for debounce auto-save period to ensure initial save completes
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get the SD path and note ID
     const noteInfo = await page.evaluate(async () => {
@@ -250,8 +253,9 @@ test.describe.serial('Spurious Update Prevention', () => {
       await noteListItems.first().click();
     }
 
-    // Wait for the note to load
-    await page.waitForTimeout(2000);
+    // Wait for note content to load and debounce save to settle
+    await waitForEditorReady(page);
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Get log state after re-opening
     const logsAfter = getLogFilesInfo(notesDir, noteInfo!.noteId);

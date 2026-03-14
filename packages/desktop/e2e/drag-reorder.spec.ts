@@ -13,6 +13,7 @@
 
 import { test, expect, type Page } from './fixtures';
 import { getFirstSdId, getFolderTestId } from './utils/sd-helpers';
+import { KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -112,7 +113,7 @@ async function simulateDragCancel(page: Page, sourceLocator: string): Promise<vo
     }, 100);
   }, sourceLocator);
 
-  await page.waitForTimeout(300); // Brief settle for DragEvent dispatch
+  await page.waitForTimeout(KEYBOARD_SETTLE); // Brief settle for DragEvent dispatch + dragend timeout
 }
 
 /** Navigate to a folder by clicking its tree node */
@@ -200,7 +201,7 @@ test.describe('Drag Reorder - Regular Folder (Manual Sort)', () => {
     const firstNote = noteItems.first();
     const thirdNote = noteItems.nth(2);
     await firstNote.dragTo(thirdNote);
-    await page.waitForTimeout(300); // Brief settle for DragEvent dispatch
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Brief settle for DragEvent dispatch
 
     // Verify NO note items have reduced opacity
     await assertNoGreyedOutNotes(page);
@@ -232,7 +233,7 @@ test.describe('Drag Reorder - Regular Folder (Manual Sort)', () => {
     const firstNote = noteItems.first();
     const targetFolder = page.locator(`[data-testid="${getFolderTestId(targetFolderId)}"]`);
     await firstNote.dragTo(targetFolder);
-    await page.waitForTimeout(300); // Brief settle for DragEvent dispatch
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Brief settle for DragEvent dispatch
 
     // Navigate to target folder and verify note arrived
     await navigateToFolder(page, targetFolderId);
@@ -294,7 +295,7 @@ test.describe('Drag Reorder - Smart Folder (Manual Sort)', () => {
     const firstItem = items.first();
     const lastItem = items.last();
     await firstItem.dragTo(lastItem);
-    await page.waitForTimeout(300); // Brief settle for DragEvent dispatch
+    await page.waitForTimeout(KEYBOARD_SETTLE); // Brief settle for DragEvent dispatch
 
     // Verify NO items have reduced opacity
     await assertNoGreyedOutSmartFolderItems(page);

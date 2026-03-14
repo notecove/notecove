@@ -11,6 +11,7 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { clearMacOSSavedState } from './fixtures';
+import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
 // Run tests serially to avoid Electron process conflicts
 test.describe.configure({ mode: 'serial' });
@@ -196,13 +197,10 @@ test.describe('Task Pin - Context Menu', () => {
     const project = await createProject(sdId, 'Unpin Context Menu Project', 'ucm');
     const task = await createTask(project.id, 'Task To Unpin');
 
-    await page.waitForTimeout(1000);
-
     // Show all items
     const allButton = page.locator('button[value="all"]');
     if (await allButton.isVisible()) {
       await allButton.click();
-      await page.waitForTimeout(500);
     }
 
     // Pin the task via electronAPI
@@ -223,7 +221,6 @@ test.describe('Task Pin - Context Menu', () => {
 
     // Right-click the task card
     await taskCard.click({ button: 'right' });
-    await page.waitForTimeout(500);
 
     // Context menu should show "Unpin"
     const unpinOption = page.locator('[role="menuitem"]:has-text("Unpin")');
@@ -294,8 +291,6 @@ test.describe('Task Pin - Detail Panel', () => {
     const sdId = await getSdId();
     const project = await createProject(sdId, 'Pin Detail Project', 'pdet');
     const task = await createTask(project.id, 'Task Detail Pin');
-
-    await page.waitForTimeout(1000);
 
     // Show all items and click on task
     const allButton = page.locator('button[value="all"]');
@@ -378,14 +373,14 @@ test.describe('Note Pin - Editor Breadcrumb', () => {
     await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await editor.type('First Note Content');
-    await page.waitForTimeout(1500); // Wait for auto-save debounce
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for auto-save debounce
 
     // Create second note via UI
     await createButton.click();
     await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await editor.type('Second Note Content');
-    await page.waitForTimeout(1500); // Wait for auto-save debounce
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for auto-save debounce
 
     // Filter to notes only
     const notesButton = page.locator('button[value="notes"]');
