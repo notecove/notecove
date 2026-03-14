@@ -294,7 +294,9 @@ export class TaskRepository {
       ]
     );
 
-    // Update FTS with transformations for hashtags and slash commands
+    // Update FTS with transformations for hashtags and slash commands.
+    // Delete first to prevent duplicate FTS entries.
+    await this.adapter.exec('DELETE FROM tasks_fts WHERE note_id = ?', [noteId]);
     await this.adapter.exec('INSERT INTO tasks_fts(note_id, title, content) VALUES (?, ?, ?)', [
       noteId,
       transformForFts(input.title),
@@ -713,7 +715,10 @@ export class TaskRepository {
         ]
       );
 
-      // Insert FTS record with transformations for hashtags and slash commands
+      // Insert FTS record with transformations for hashtags and slash commands.
+      // Delete first to prevent duplicate FTS entries if the task was previously
+      // partially synced (e.g., FTS entry survived a failed sync cycle).
+      await this.adapter.exec('DELETE FROM tasks_fts WHERE note_id = ?', [input.id]);
       await this.adapter.exec('INSERT INTO tasks_fts(note_id, title, content) VALUES (?, ?, ?)', [
         input.id,
         transformForFts(input.title),
@@ -1160,7 +1165,8 @@ export class TaskRepository {
       INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id
       LEFT JOIN project_types pt ON t.type_id = pt.id AND t.project_id = pt.project_id
       ${whereClause}
-      ORDER BY tasks_fts.rank
+      GROUP BY t.note_id
+      ORDER BY MIN(tasks_fts.rank)
       LIMIT ?
     `;
 
@@ -1262,7 +1268,15 @@ export class TaskRepository {
       sd_id: string;
     }>(sql, [fts5Query, ...tagSQL.params, limit]);
 
-    const searchResults: UnifiedSearchResult[] = rows.map(
+    // Deduplicate by note_id (FTS5 tables can have duplicate entries)
+    const seen = new Set<string>();
+    const uniqueRows = rows.filter((row) => {
+      if (seen.has(row.note_id)) return false;
+      seen.add(row.note_id);
+      return true;
+    });
+
+    const searchResults: UnifiedSearchResult[] = uniqueRows.map(
       (row): UnifiedSearchResult => ({
         type: 'task',
         taskId: row.note_id,

@@ -490,6 +490,7 @@ export function useSearchTasks(query: string, filter?: Partial<TaskFilter>) {
     }
 
     let isActive = true;
+    let refreshTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
     const searchTasks = async () => {
       setLoading(true);
@@ -511,14 +512,43 @@ export function useSearchTasks(query: string, filter?: Partial<TaskFilter>) {
       }
     };
 
-    // Debounce search
+    // Debounce initial search
     const timeoutId = setTimeout(() => {
       void searchTasks();
     }, 300);
 
+    // Re-execute search when tasks change so results stay fresh.
+    // Debounced to avoid a storm of re-searches during bulk sync.
+    const debouncedRefresh = () => {
+      if (!isActive) return;
+      if (refreshTimeoutId !== null) {
+        clearTimeout(refreshTimeoutId);
+      }
+      refreshTimeoutId = setTimeout(() => {
+        refreshTimeoutId = null;
+        if (isActive) {
+          void searchTasks();
+        }
+      }, 500);
+    };
+
+    const cleanupCreated = window.electronAPI.task.onCreated(debouncedRefresh);
+    const cleanupUpdated = window.electronAPI.task.onUpdated(debouncedRefresh);
+    const cleanupDeleted = window.electronAPI.task.onDeleted(debouncedRefresh);
+    const cleanupPermanentDeleted = window.electronAPI.task.onPermanentDeleted(debouncedRefresh);
+    const cleanupPinned = window.electronAPI.task.onPinned(debouncedRefresh);
+
     return () => {
       isActive = false;
       clearTimeout(timeoutId);
+      if (refreshTimeoutId !== null) {
+        clearTimeout(refreshTimeoutId);
+      }
+      cleanupCreated();
+      cleanupUpdated();
+      cleanupDeleted();
+      cleanupPermanentDeleted();
+      cleanupPinned();
     };
     // Intentionally listing specific filter properties to avoid unnecessary re-fetches
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -5,37 +5,58 @@
  */
 
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useFolderTasks } from '../useTasks';
+import { useFolderTasks, useSearchTasks } from '../useTasks';
 import type { TaskCache } from '../../types/electron';
 
 // Capture event callbacks for simulating IPC events
-let onUpdatedCallback: ((data: { task: TaskCache }) => void) | null = null;
+let onUpdatedCallbacks: Array<(data: { task: TaskCache }) => void> = [];
+let onCreatedCallbacks: Array<(data: { projectId: string; task: TaskCache }) => void> = [];
+let onDeletedCallbacks: Array<(data: { taskId: string }) => void> = [];
+let onPinnedCallbacks: Array<(data: { taskId: string; pinned: boolean }) => void> = [];
+let onPermanentDeletedCallbacks: Array<(taskId: string) => void> = [];
 
 const mockTaskList = jest.fn();
-const mockOnCreated = jest.fn().mockImplementation(() => {
-  return () => {};
-});
-const mockOnUpdated = jest.fn().mockImplementation((cb) => {
-  onUpdatedCallback = cb;
+const mockTaskSearch = jest.fn();
+const mockOnCreated = jest.fn().mockImplementation((cb) => {
+  onCreatedCallbacks.push(cb);
   return () => {
-    onUpdatedCallback = null;
+    onCreatedCallbacks = onCreatedCallbacks.filter((c) => c !== cb);
   };
 });
-const mockOnDeleted = jest.fn().mockImplementation(() => {
-  return () => {};
+const mockOnUpdated = jest.fn().mockImplementation((cb) => {
+  onUpdatedCallbacks.push(cb);
+  return () => {
+    onUpdatedCallbacks = onUpdatedCallbacks.filter((c) => c !== cb);
+  };
 });
-const mockOnPinned = jest.fn().mockImplementation(() => {
-  return () => {};
+const mockOnDeleted = jest.fn().mockImplementation((cb) => {
+  onDeletedCallbacks.push(cb);
+  return () => {
+    onDeletedCallbacks = onDeletedCallbacks.filter((c) => c !== cb);
+  };
 });
-const mockOnPermanentDeleted = jest.fn().mockImplementation(() => {
-  return () => {};
+const mockOnPinned = jest.fn().mockImplementation((cb) => {
+  onPinnedCallbacks.push(cb);
+  return () => {
+    onPinnedCallbacks = onPinnedCallbacks.filter((c) => c !== cb);
+  };
 });
+const mockOnPermanentDeleted = jest.fn().mockImplementation((cb) => {
+  onPermanentDeletedCallbacks.push(cb);
+  return () => {
+    onPermanentDeletedCallbacks = onPermanentDeletedCallbacks.filter((c) => c !== cb);
+  };
+});
+
+// Legacy single-callback accessor for useFolderTasks tests
+const getOnUpdatedCallback = () => onUpdatedCallbacks[0] ?? null;
 
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
   value: {
     task: {
       list: mockTaskList,
+      search: mockTaskSearch,
       onCreated: mockOnCreated,
       onUpdated: mockOnUpdated,
       onDeleted: mockOnDeleted,
@@ -80,7 +101,11 @@ function createMockTask(overrides: Partial<TaskCache> = {}): TaskCache {
 describe('useFolderTasks', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    onUpdatedCallback = null;
+    onUpdatedCallbacks = [];
+    onCreatedCallbacks = [];
+    onDeletedCallbacks = [];
+    onPinnedCallbacks = [];
+    onPermanentDeletedCallbacks = [];
     mockTaskList.mockResolvedValue([]);
   });
 
@@ -123,7 +148,7 @@ describe('useFolderTasks', () => {
     });
 
     act(() => {
-      onUpdatedCallback!({ task: updatedTask });
+      getOnUpdatedCallback()!({ task: updatedTask });
     });
 
     // The task in the list should have the updated projectSlugPrefix
@@ -152,7 +177,7 @@ describe('useFolderTasks', () => {
     });
 
     act(() => {
-      onUpdatedCallback!({ task: updatedTask });
+      getOnUpdatedCallback()!({ task: updatedTask });
     });
 
     expect(result.current.tasks).toHaveLength(0);
@@ -173,7 +198,7 @@ describe('useFolderTasks', () => {
     });
 
     act(() => {
-      onUpdatedCallback!({ task: newTask });
+      getOnUpdatedCallback()!({ task: newTask });
     });
 
     expect(result.current.tasks).toHaveLength(1);
@@ -213,5 +238,193 @@ describe('useFolderTasks', () => {
 
     // Verify list was called again
     expect(mockTaskList).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('useSearchTasks', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+    onUpdatedCallbacks = [];
+    onCreatedCallbacks = [];
+    onDeletedCallbacks = [];
+    onPinnedCallbacks = [];
+    onPermanentDeletedCallbacks = [];
+    mockTaskSearch.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('should load search results', async () => {
+    const tasks = [createMockTask({ id: 'task-1', title: 'matching task' })];
+    mockTaskSearch.mockResolvedValue(tasks);
+
+    const { result } = renderHook(() => useSearchTasks('matching'));
+
+    // Advance past debounce
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks).toEqual(tasks);
+      expect(result.current.loading).toBe(false);
+    });
+  });
+
+  it('should re-execute search when task:updated event fires', async () => {
+    const initialTasks = [
+      createMockTask({ id: 'task-1', title: 'matching task', stateId: 'todo' }),
+    ];
+    mockTaskSearch.mockResolvedValue(initialTasks);
+
+    const { result } = renderHook(() => useSearchTasks('matching', { projectId: 'project-1' }));
+
+    // Advance past initial debounce (300ms)
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks).toHaveLength(1);
+    });
+
+    // Now simulate a task update — the search should re-execute with fresh results
+    const updatedTasks = [
+      createMockTask({ id: 'task-1', title: 'matching task', stateId: 'done' }),
+    ];
+    mockTaskSearch.mockResolvedValue(updatedTasks);
+
+    act(() => {
+      // Fire the onUpdated event (useSearchTasks should be subscribed)
+      for (const cb of onUpdatedCallbacks) {
+        cb({ task: createMockTask({ id: 'task-1', stateId: 'done' }) });
+      }
+      // Advance past refresh debounce (500ms)
+      jest.advanceTimersByTime(500);
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.stateId).toBe('done');
+    });
+
+    // search should have been called twice: initial + after event
+    expect(mockTaskSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it('should re-execute search when task:created event fires', async () => {
+    mockTaskSearch.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useSearchTasks('matching', { projectId: 'project-1' }));
+
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks).toHaveLength(0);
+    });
+
+    // New task created that matches search
+    const newTasks = [createMockTask({ id: 'task-new', title: 'matching new task' })];
+    mockTaskSearch.mockResolvedValue(newTasks);
+
+    act(() => {
+      for (const cb of onCreatedCallbacks) {
+        cb({ projectId: 'project-1', task: createMockTask({ id: 'task-new' }) });
+      }
+      jest.advanceTimersByTime(500);
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks).toHaveLength(1);
+    });
+
+    expect(mockTaskSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it('should re-execute search when task:deleted event fires', async () => {
+    const initialTasks = [createMockTask({ id: 'task-1', title: 'matching task' })];
+    mockTaskSearch.mockResolvedValue(initialTasks);
+
+    const { result } = renderHook(() => useSearchTasks('matching'));
+
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks).toHaveLength(1);
+    });
+
+    // Task deleted — search should return empty
+    mockTaskSearch.mockResolvedValue([]);
+
+    act(() => {
+      for (const cb of onDeletedCallbacks) {
+        cb({ taskId: 'task-1' });
+      }
+      jest.advanceTimersByTime(500);
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks).toHaveLength(0);
+    });
+
+    expect(mockTaskSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it('should debounce multiple rapid events into a single re-search', async () => {
+    const tasks = [createMockTask({ id: 'task-1', title: 'matching task' })];
+    mockTaskSearch.mockResolvedValue(tasks);
+
+    renderHook(() => useSearchTasks('matching'));
+
+    // Advance past initial debounce
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
+
+    await waitFor(() => {
+      expect(mockTaskSearch).toHaveBeenCalledTimes(1);
+    });
+
+    // Fire multiple events rapidly — should coalesce into a single re-search
+    act(() => {
+      for (const cb of onUpdatedCallbacks) {
+        cb({ task: createMockTask({ id: 'task-1' }) });
+      }
+    });
+    act(() => {
+      for (const cb of onUpdatedCallbacks) {
+        cb({ task: createMockTask({ id: 'task-2' }) });
+      }
+    });
+    act(() => {
+      for (const cb of onUpdatedCallbacks) {
+        cb({ task: createMockTask({ id: 'task-3' }) });
+      }
+    });
+
+    // Advance past refresh debounce
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+
+    await waitFor(() => {
+      // Only 2 calls total: initial + one debounced refresh (not 4)
+      expect(mockTaskSearch).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('should not subscribe to events when query is too short', () => {
+    renderHook(() => useSearchTasks('a'));
+
+    // With query < 2 chars, no subscriptions should be set up
+    expect(mockOnUpdated).not.toHaveBeenCalled();
+    expect(mockOnCreated).not.toHaveBeenCalled();
+    expect(mockOnDeleted).not.toHaveBeenCalled();
   });
 });
