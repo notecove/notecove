@@ -35,6 +35,17 @@ export interface MockNoteDoc {
   getMetadata: jest.Mock;
   getText: jest.Mock;
   getCommentThreads?: jest.Mock;
+  getCommentThread?: jest.Mock;
+  addCommentThread?: jest.Mock;
+  updateCommentThread?: jest.Mock;
+  deleteCommentThread?: jest.Mock;
+  addReply?: jest.Mock;
+  updateReply?: jest.Mock;
+  deleteReply?: jest.Mock;
+  getReplies?: jest.Mock;
+  getReactions?: jest.Mock;
+  addReaction?: jest.Mock;
+  removeReaction?: jest.Mock;
   setMetadata?: jest.Mock;
   initializeNote?: jest.Mock;
   markDeleted?: jest.Mock;
@@ -117,6 +128,12 @@ export interface MockDatabase {
   upsertCommentThread?: jest.Mock;
   deleteCommentThread?: jest.Mock;
   getCommentThreadsForNote?: jest.Mock;
+  upsertCommentReply?: jest.Mock;
+  deleteCommentReply?: jest.Mock;
+  deleteRepliesForThread?: jest.Mock;
+  upsertCommentReaction?: jest.Mock;
+  deleteCommentReaction?: jest.Mock;
+  deleteReactionsForTarget?: jest.Mock;
   getProfilePresenceCache?: jest.Mock;
   deleteNoteSyncState: jest.Mock;
   getTaskSyncStateRepository: jest.Mock;
@@ -152,6 +169,7 @@ export interface MockAppendLogManager {
   writeNoteSnapshot: jest.Mock;
   loadNote: jest.Mock;
   loadTask: jest.Mock;
+  getSDPath: jest.Mock;
 }
 
 export interface MockDiagnosticsManager {
@@ -217,6 +235,17 @@ export function createMockNoteDoc(overrides?: Partial<MockNoteDoc>): MockNoteDoc
     getMetadata: jest.fn().mockReturnValue(null),
     getText: jest.fn().mockReturnValue({ toJSON: () => 'Content' }),
     getCommentThreads: jest.fn().mockReturnValue([]),
+    getCommentThread: jest.fn().mockReturnValue(null),
+    addCommentThread: jest.fn().mockReturnValue('mock-thread-id'),
+    updateCommentThread: jest.fn(),
+    deleteCommentThread: jest.fn(),
+    addReply: jest.fn().mockReturnValue('mock-reply-id'),
+    updateReply: jest.fn(),
+    deleteReply: jest.fn(),
+    getReplies: jest.fn().mockReturnValue([]),
+    getReactions: jest.fn().mockReturnValue([]),
+    addReaction: jest.fn().mockReturnValue('mock-reaction-id'),
+    removeReaction: jest.fn(),
     setMetadata: jest.fn(),
     markDeleted: jest.fn(),
     markRestored: jest.fn(),
@@ -380,6 +409,12 @@ export function createMockDatabase(): MockDatabase {
     upsertCommentThread: jest.fn().mockResolvedValue(undefined),
     deleteCommentThread: jest.fn().mockResolvedValue(undefined),
     getCommentThreadsForNote: jest.fn().mockResolvedValue([]),
+    upsertCommentReply: jest.fn().mockResolvedValue(undefined),
+    deleteCommentReply: jest.fn().mockResolvedValue(undefined),
+    deleteRepliesForThread: jest.fn().mockResolvedValue(undefined),
+    upsertCommentReaction: jest.fn().mockResolvedValue(undefined),
+    deleteCommentReaction: jest.fn().mockResolvedValue(undefined),
+    deleteReactionsForTarget: jest.fn().mockResolvedValue(undefined),
     getProfilePresenceCache: jest.fn().mockResolvedValue([]),
     deleteNoteSyncState: jest.fn().mockResolvedValue(undefined),
     getTaskSyncStateRepository: jest.fn().mockReturnValue({
@@ -445,6 +480,7 @@ export function createMockAppendLogManager(): MockAppendLogManager {
     writeNoteSnapshot: jest.fn(),
     loadNote: jest.fn(),
     loadTask: jest.fn(),
+    getSDPath: jest.fn().mockReturnValue('/mock/sd/path'),
   };
 }
 
