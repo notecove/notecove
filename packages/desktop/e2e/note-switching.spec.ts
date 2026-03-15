@@ -10,9 +10,8 @@
  * so they use manual beforeAll/afterAll shared-instance setup instead of per-test fixtures.
  */
 
-import { expect, electron, MAIN_PATH, clearMacOSSavedState } from './fixtures';
-import { test } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
+import { test, expect, electron, MAIN_PATH, clearMacOSSavedState } from './fixtures';
+import type { ElectronApplication, Page } from './fixtures';
 import { join } from 'path';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';

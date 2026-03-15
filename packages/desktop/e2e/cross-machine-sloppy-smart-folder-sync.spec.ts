@@ -13,8 +13,8 @@
  * instance 2 with instance 1's sdId since that's what the CRDT contains.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
+import { test, expect, electron } from './fixtures';
+import type { ElectronApplication, Page } from './fixtures';
 import { resolve } from 'path';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';

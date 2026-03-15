@@ -9,8 +9,8 @@
  * operations converge correctly even with partial file writes and delayed sync.
  */
 
-import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronApplication, Page } from 'playwright';
+import { test, expect, electron } from './fixtures';
+import type { ElectronApplication, Page } from './fixtures';
 import { resolve } from 'path';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
