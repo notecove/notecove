@@ -270,4 +270,50 @@ export const diagnosticsApi = {
     ipcRenderer.invoke('diagnostics:deleteMissingCRDTEntry', noteId, sdId) as Promise<void>,
   deleteDuplicateNote: (noteId: string, sdId: number): Promise<void> =>
     ipcRenderer.invoke('diagnostics:deleteDuplicateNote', noteId, sdId) as Promise<void>,
+  checkFolderTreeHealth: (): Promise<{
+    reports: {
+      sdId: string;
+      healthy: boolean;
+      crdtCount: number;
+      sqlCount: number;
+      missingFromSql: { id: string; name: string }[];
+      missingFromCrdt: { id: string; name: string }[];
+      nameMismatches: { folderId: string; crdtName: string; sqlName: string }[];
+      parentMismatches: {
+        folderId: string;
+        crdtParentId: string | null;
+        sqlParentId: string | null;
+      }[];
+      deletedMismatches: { folderId: string; crdtDeleted: boolean; sqlDeleted: boolean }[];
+    }[];
+    totalIssues: number;
+  }> =>
+    ipcRenderer.invoke('diagnostics:checkFolderTreeHealth') as Promise<{
+      reports: {
+        sdId: string;
+        healthy: boolean;
+        crdtCount: number;
+        sqlCount: number;
+        missingFromSql: { id: string; name: string }[];
+        missingFromCrdt: { id: string; name: string }[];
+        nameMismatches: { folderId: string; crdtName: string; sqlName: string }[];
+        parentMismatches: {
+          folderId: string;
+          crdtParentId: string | null;
+          sqlParentId: string | null;
+        }[];
+        deletedMismatches: { folderId: string; crdtDeleted: boolean; sqlDeleted: boolean }[];
+      }[];
+      totalIssues: number;
+    }>,
+  repairFolderTree: (): Promise<{
+    success: boolean;
+    actionsApplied: number;
+    error?: string;
+  }> =>
+    ipcRenderer.invoke('diagnostics:repairFolderTree') as Promise<{
+      success: boolean;
+      actionsApplied: number;
+      error?: string;
+    }>,
 };

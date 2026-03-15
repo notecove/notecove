@@ -330,6 +330,15 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:reindexNotes', listener);
     };
   },
+  onRepairFolderTree: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:repairFolderTree', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:repairFolderTree', listener);
+    };
+  },
   onStorageInspector: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();

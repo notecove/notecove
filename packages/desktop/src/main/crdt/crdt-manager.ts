@@ -21,7 +21,9 @@ import { FolderTreeManager } from './folder-operations';
 import { ProjectsManager } from './project-operations';
 import { SmartFolderManager } from './smart-folder-manager';
 import { SnapshotManager } from './snapshot-manager';
+import { FolderTreeTelemetry } from '../telemetry/folder-tree-telemetry';
 import { appendFileSync } from 'fs';
+import { join } from 'path';
 import { dialog } from 'electron';
 
 // Debug logging to file for E2E testing
@@ -66,7 +68,8 @@ export class CRDTManagerImpl implements CRDTManager {
 
   constructor(
     private storageManager: AppendLogManager,
-    private database?: SqliteDatabase
+    private database?: SqliteDatabase,
+    telemetryDir?: string
   ) {
     // Integrity violation handler — shows a native dialog to alert the user
     const onIntegrityViolation = (sdId: string, details: string) => {
@@ -88,11 +91,17 @@ export class CRDTManagerImpl implements CRDTManager {
         });
     };
 
+    // Initialize folder tree telemetry if a directory is provided
+    const folderTelemetry = telemetryDir
+      ? new FolderTreeTelemetry(join(telemetryDir, 'folder-tree.jsonl'))
+      : undefined;
+
     // Create delegated managers
     this.folderTreeManager = new FolderTreeManager(
       storageManager,
       (sdId) => this.activityLoggers.get(sdId),
-      onIntegrityViolation
+      onIntegrityViolation,
+      folderTelemetry
     );
     this.projectsManager = new ProjectsManager(
       storageManager,

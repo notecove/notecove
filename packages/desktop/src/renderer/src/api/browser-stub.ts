@@ -172,6 +172,8 @@ export const browserApiStub: typeof window.electronAPI = {
     importOrphanedCRDT: notImplemented('diagnostics.importOrphanedCRDT'),
     deleteMissingCRDTEntry: notImplemented('diagnostics.deleteMissingCRDTEntry'),
     deleteDuplicateNote: notImplemented('diagnostics.deleteDuplicateNote'),
+    checkFolderTreeHealth: notImplemented('diagnostics.checkFolderTreeHealth'),
+    repairFolderTree: notImplemented('diagnostics.repairFolderTree'),
   },
 
   backup: {
@@ -205,6 +207,7 @@ export const browserApiStub: typeof window.electronAPI = {
     onImportMarkdown: stubEventSubscription,
     onReloadFromCRDTLogs: stubEventSubscription,
     onReindexNotes: stubEventSubscription,
+    onRepairFolderTree: stubEventSubscription,
     onStorageInspector: stubEventSubscription,
     onFeatureFlags: stubEventSubscription,
     onPrint: stubEventSubscription,

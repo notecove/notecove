@@ -472,7 +472,7 @@ describe('CRDT Storage Engine', () => {
   });
 
   describe('applyLogRecords truncation handling', () => {
-    it('should rethrow truncation errors', async () => {
+    it('should continue on truncated log file without throwing', async () => {
       const fs = createMockFs();
       fs.directories.add(logsDir);
       fs.directories.add(snapshotsDir);
@@ -495,7 +495,7 @@ describe('CRDT Storage Engine', () => {
       const truncated = fullData.slice(0, Math.floor(fullData.length * 0.6));
       await fs.writeFile(logPath, truncated);
 
-      // Should throw on truncation
+      // Should NOT throw — per Storage Tenets, truncation is expected
       const newDoc = new Y.Doc();
       const vectorClock: VectorClock = {};
 
@@ -507,7 +507,109 @@ describe('CRDT Storage Engine', () => {
           fs,
           logTag: 'Test',
         })
-      ).rejects.toThrow();
+      ).resolves.not.toThrow();
+    });
+
+    it('should apply records before truncation point and update vector clock', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+      fs.directories.add(snapshotsDir);
+
+      // Write multiple records
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+
+      const doc = new Y.Doc();
+      const text = doc.getText('content');
+
+      // Write 3 records
+      for (let i = 0; i < 3; i++) {
+        const sv = Y.encodeStateVector(doc);
+        text.insert(text.length, `line${i} `);
+        const update = Y.encodeStateAsUpdate(doc, sv);
+        await saveUpdateDirect({ seqKey: 'sd1', writer, update, sequences });
+      }
+      await writer.finalize();
+
+      // Get the full file and truncate to keep roughly the first 2 records
+      const logFiles = await fs.listFiles(logsDir);
+      const logPath = fs.joinPath(logsDir, logFiles[0]!);
+      const fullData = await fs.readFile(logPath);
+      // Truncate at ~75% to cut off the third record but keep first two
+      const truncated = fullData.slice(0, Math.floor(fullData.length * 0.75));
+      await fs.writeFile(logPath, truncated);
+
+      // Load — should get the records before the truncation
+      const newDoc = new Y.Doc();
+      const vectorClock: VectorClock = {};
+
+      await applyLogRecords({
+        doc: newDoc,
+        vectorClock,
+        logsDir,
+        fs,
+        logTag: 'Test',
+      });
+
+      // Should have applied at least the first record (content is not empty)
+      const content = newDoc.getText('content').toString();
+      expect(content.length).toBeGreaterThan(0);
+      expect(content).toContain('line0');
+
+      // Vector clock should be updated for the records that were applied
+      const entry = vectorClock[instanceId];
+      expect(entry).toBeDefined();
+      expect(entry!.sequence).toBeGreaterThan(0);
+    });
+
+    it('should continue to next file after truncated file', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+      fs.directories.add(snapshotsDir);
+
+      // Write records from two different instances
+      const writer1 = new LogWriter(logsDir, profileId, 'instance-1', fs);
+      const writer2 = new LogWriter(logsDir, profileId, 'instance-2', fs);
+      const seq1 = new Map<string, number>();
+      const seq2 = new Map<string, number>();
+
+      // Instance 1 writes
+      const doc1 = new Y.Doc();
+      doc1.getText('content').insert(0, 'from-instance-1');
+      const update1 = Y.encodeStateAsUpdate(doc1);
+      await saveUpdateDirect({ seqKey: 'sd1', writer: writer1, update: update1, sequences: seq1 });
+      await writer1.finalize();
+
+      // Instance 2 writes
+      const doc2 = new Y.Doc();
+      doc2.getText('other').insert(0, 'from-instance-2');
+      const update2 = Y.encodeStateAsUpdate(doc2);
+      await saveUpdateDirect({ seqKey: 'sd1', writer: writer2, update: update2, sequences: seq2 });
+      await writer2.finalize();
+
+      // Truncate instance-1's log file
+      const logFiles = await fs.listFiles(logsDir);
+      const instance1File = logFiles.find((f) => f.includes('instance-1'));
+      expect(instance1File).toBeDefined();
+      const logPath = fs.joinPath(logsDir, instance1File!);
+      const fullData = await fs.readFile(logPath);
+      await fs.writeFile(logPath, fullData.slice(0, 10)); // severely truncate
+
+      // Load — should still get instance-2's data
+      const newDoc = new Y.Doc();
+      const vectorClock: VectorClock = {};
+
+      await applyLogRecords({
+        doc: newDoc,
+        vectorClock,
+        logsDir,
+        fs,
+        logTag: 'Test',
+      });
+
+      // Instance-2's content should be loaded
+      expect(newDoc.getText('other').toString()).toBe('from-instance-2');
+      expect(vectorClock['instance-2']).toBeDefined();
     });
   });
 

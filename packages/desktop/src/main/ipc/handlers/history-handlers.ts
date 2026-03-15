@@ -132,7 +132,7 @@ function handleReconstructAt(ctx: HandlerContext) {
     noteId: string,
     point: ReconstructionPoint
   ): Promise<Uint8Array> => {
-    const { database, storageManager } = ctx;
+    const { database, storageManager, crdtManager } = ctx;
 
     const note = await database.getNote(noteId);
     if (!note) {
@@ -156,6 +156,17 @@ function handleReconstructAt(ctx: HandlerContext) {
           Y.applyUpdate(doc, update.data);
         }
       }
+    }
+
+    // Produce an incremental update relative to the current note's state.
+    // A full-state snapshot (Y.encodeStateAsUpdate with no stateVector) contains
+    // state from multiple Yjs clients and is rejected by the FullStateSnapshotError
+    // guard in the append log. By diffing against the current doc's state vector,
+    // we produce only the missing operations (if any), which passes the guard.
+    const currentDoc = crdtManager.getDocument(noteId);
+    if (currentDoc) {
+      const currentStateVector = Y.encodeStateVector(currentDoc);
+      return Y.encodeStateAsUpdate(doc, currentStateVector);
     }
 
     return Y.encodeStateAsUpdate(doc);

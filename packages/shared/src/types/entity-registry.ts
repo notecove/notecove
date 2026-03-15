@@ -59,27 +59,43 @@ export const SYNCABLE_ENTITY_TYPES: readonly SyncableEntityTypeEntry[] = [
     label: 'Task',
     singleton: false,
     storagePath: 'tasks',
-    expectedSyncTestFiles: ['task-sync.spec.ts', 'ios-desktop-task-sync.spec.ts'],
+    expectedSyncTestFiles: [
+      'task-sync.spec.ts',
+      'ios-desktop-task-sync.spec.ts',
+      'cross-machine-sloppy-task-sync.spec.ts',
+    ],
   },
   {
     type: 'folder',
     label: 'Folder',
     singleton: true,
     storagePath: 'folders',
-    expectedSyncTestFiles: ['folder-sync.spec.ts', 'ios-desktop-folder-sync.spec.ts'],
+    expectedSyncTestFiles: [
+      'folder-sync.spec.ts',
+      'ios-desktop-folder-sync.spec.ts',
+      'cross-machine-sloppy-folder-sync.spec.ts',
+    ],
   },
   {
     type: 'project',
     label: 'Project',
     singleton: true,
     storagePath: 'projects',
-    expectedSyncTestFiles: ['project-sync.spec.ts', 'ios-desktop-project-sync.spec.ts'],
+    expectedSyncTestFiles: [
+      'project-sync.spec.ts',
+      'ios-desktop-project-sync.spec.ts',
+      'cross-machine-sloppy-project-sync.spec.ts',
+    ],
   },
   {
     type: 'virtual-folder',
     label: 'Smart Folder',
     singleton: true,
     storagePath: 'virtual-folders',
-    expectedSyncTestFiles: ['smart-folder-sync.spec.ts', 'ios-desktop-smart-folder-sync.spec.ts'],
+    expectedSyncTestFiles: [
+      'smart-folder-sync.spec.ts',
+      'ios-desktop-smart-folder-sync.spec.ts',
+      'cross-machine-sloppy-smart-folder-sync.spec.ts',
+    ],
   },
 ] as const;

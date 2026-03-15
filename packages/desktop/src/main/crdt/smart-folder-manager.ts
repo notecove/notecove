@@ -223,8 +223,9 @@ export class SmartFolderManager {
       const repo = this.database.getSmartFolderRepository();
 
       for (const folder of folders) {
-        await repo.syncFromCRDT(sdId, {
+        await repo.syncFromCRDT({
           id: folder.id,
+          sdId: folder.sdId,
           name: folder.name,
           icon: folder.icon,
           filter: folder.filter as unknown as Record<string, unknown>,

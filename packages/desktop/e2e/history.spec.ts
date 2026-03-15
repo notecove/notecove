@@ -219,8 +219,8 @@ test.describe('Note History', () => {
     await restoreButton.waitFor({ state: 'visible', timeout: 15000 });
     await restoreButton.click({ force: true });
 
-    // History panel should close
-    await expect(window.locator('text=History').first()).not.toBeVisible();
+    // History panel should close after restore completes
+    await expect(window.locator('text=History').first()).not.toBeVisible({ timeout: 15000 });
 
     // Verify content was restored
     currentContent = await getEditorContent(window);

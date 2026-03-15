@@ -636,8 +636,9 @@ describe('ProjectsStorage', () => {
       fs.stat = jest.fn().mockResolvedValue({ size: 100 });
       fs.listFiles.mockResolvedValue(['test.crdtlog']);
 
-      // Should propagate truncated errors (cloud sync in progress)
-      await expect(storage.loadProjects(sdId, paths)).rejects.toThrow('Truncated record');
+      // Per Storage Tenets, truncation should be handled gracefully (not thrown)
+      const result = await storage.loadProjects(sdId, paths);
+      expect(result.doc).toBeInstanceOf(Y.Doc);
     });
 
     it('should handle non-truncated errors gracefully', async () => {

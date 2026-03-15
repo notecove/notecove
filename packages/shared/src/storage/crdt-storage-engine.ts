@@ -102,14 +102,16 @@ export async function applyLogRecords(params: ApplyLogRecordsParams): Promise<vo
     } catch (error) {
       const errorMessage = (error as Error).message || '';
       if (errorMessage.includes('Truncated record') || errorMessage.includes('Truncated header')) {
+        // Per Storage Tenets: "files may appear truncated" during iCloud sync.
+        // Apply what we got and continue to the next file — don't throw.
         log.warn(
-          `[${logTag}] Truncated log file ${logFile.filename} (cloud sync in progress), will retry: ${errorMessage}`
+          `[${logTag}] Truncated log file ${logFile.filename} (cloud sync in progress), applied ${maxSequence - startSequence} records before truncation: ${errorMessage}`
         );
-        throw error;
+      } else {
+        log.warn(`[${logTag}] Error reading log file ${logFile.filename}`, {
+          error: String(error),
+        });
       }
-      log.warn(`[${logTag}] Error reading log file ${logFile.filename}`, {
-        error: String(error),
-      });
     }
 
     if (maxSequence > startSequence) {

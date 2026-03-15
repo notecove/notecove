@@ -227,7 +227,10 @@ export function createActivitySyncCallbacks(
         } else {
           // Note is NOT open - temporarily load it to sync metadata
           // This is critical for syncing title/folder/pin changes on unopened notes
-          await crdtManager.loadNote(noteId, existingNote.sdId);
+          // Use sdIdFromSync (local SD) to resolve storage path — existingNote.sdId
+          // may be from the original creating instance which isn't registered locally
+          // under cross-machine sync with separate SDs.
+          await crdtManager.loadNote(noteId, sdIdFromSync);
         }
 
         // Extract updated title and metadata from the (now loaded) document
@@ -522,7 +525,10 @@ export function createActivitySyncCallbacks(
               // Sync incrementally from other instances
               await crdtManager.syncFromOtherInstances(itemId);
             } else {
-              await crdtManager.loadNote(itemId, existingTask.sdId, true); // Pass isTask=true
+              // Use sdIdFromSync (local SD) to resolve storage path — existingTask.sdId
+              // may be from the original creating instance which isn't registered locally
+              // under cross-machine sync with separate SDs.
+              await crdtManager.loadNote(itemId, sdIdFromSync, true); // Pass isTask=true
             }
 
             const noteDoc = crdtManager.getNoteDoc(itemId);
@@ -625,6 +631,18 @@ export function createActivitySyncCallbacks(
         try {
           // Reload folder tree from disk, merging with existing in-memory state
           await crdtManager.reloadFolderTree(sdIdFromSync);
+
+          // Rebuild SQL cache from CRDT to keep Tenet 8 (read from DB) in sync
+          // Use sdIdFromSync for the SQL sdId column — the CRDT's embedded sdId may be
+          // from the original creating instance, which doesn't match this machine's SD.
+          const folderTree = crdtManager.getFolderTree(sdIdFromSync);
+          if (folderTree) {
+            const crdtFolders = folderTree.getAllFolders();
+            for (const folder of crdtFolders) {
+              await database.upsertFolder({ ...folder, sdId: sdIdFromSync });
+            }
+          }
+
           // Broadcast folder tree updated event
           safeBroadcast('folder:updated', {
             sdId: sdIdFromSync,
@@ -701,7 +719,7 @@ export function createActivitySyncCallbacks(
     checkItemExists: (itemType: string, itemId: string) => {
       // Folders and projects are singletons stored under folders/logs and projects/logs
       // — they don't have sharded item directories, so always return true
-      if (itemType === 'folder' || itemType === 'project' || itemType === 'smart-folder') {
+      if (itemType === 'folder' || itemType === 'project' || itemType === 'virtual-folder') {
         return Promise.resolve(true);
       }
       // Check if the item directory exists on disk using sharded paths

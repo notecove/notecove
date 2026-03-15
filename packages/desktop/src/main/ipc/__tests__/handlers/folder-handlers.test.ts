@@ -851,10 +851,10 @@ describe('Folder Handlers', () => {
   });
 
   describe('folder:list', () => {
-    it('should list all visible folders for SD', async () => {
+    it('should list all visible folders for SD from CRDT', async () => {
       const mockEvent = {} as any;
       const sdId = 'test-sd';
-      const folders: FolderData[] = [
+      const visibleFolders: FolderData[] = [
         {
           id: 'f1',
           name: 'Folder 1',
@@ -873,13 +873,30 @@ describe('Folder Handlers', () => {
         },
       ];
 
-      mocks.folderTree.getVisibleFolders.mockReturnValue(folders);
+      mocks.folderTree.getVisibleFolders.mockReturnValue(visibleFolders);
 
       const result = await invokeHandler('folder:list', mockEvent, sdId);
 
       expect(mocks.crdtManager.loadFolderTree).toHaveBeenCalledWith(sdId);
       expect(mocks.folderTree.getVisibleFolders).toHaveBeenCalled();
-      expect(result).toEqual(folders);
+      expect(result).toEqual(visibleFolders);
+    });
+
+    it('should exclude deleted folders and their descendants via CRDT', async () => {
+      const mockEvent = {} as any;
+      const sdId = 'test-sd';
+      // getVisibleFolders already filters deleted folders and descendants
+      const visibleFolders: FolderData[] = [
+        { id: 'f1', name: 'Active', parentId: null, sdId, order: 0, deleted: false },
+      ];
+
+      mocks.folderTree.getVisibleFolders.mockReturnValue(visibleFolders);
+
+      const result = await invokeHandler<FolderData[]>('folder:list', mockEvent, sdId);
+
+      expect(mocks.crdtManager.loadFolderTree).toHaveBeenCalledWith(sdId);
+      expect(result).toHaveLength(1);
+      expect(result[0]!.id).toBe('f1');
     });
   });
 
@@ -1169,7 +1186,7 @@ describe('Folder Handlers', () => {
   });
 
   describe('folder:listAll', () => {
-    it('should list all folders from all storage directories', async () => {
+    it('should list all folders from all storage directories via CRDT', async () => {
       const mockEvent = {} as any;
       const sd1 = { id: 'sd-1', name: 'SD One', path: '/sd1', uuid: 'uuid-1' };
       const sd2 = { id: 'sd-2', name: 'SD Two', path: '/sd2', uuid: 'uuid-2' };
@@ -1195,9 +1212,12 @@ describe('Folder Handlers', () => {
       ];
 
       mocks.database.getAllStorageDirs.mockResolvedValue([sd1, sd2]);
-      mocks.folderTree.getVisibleFolders
-        .mockReturnValueOnce(folders1)
-        .mockReturnValueOnce(folders2);
+      // loadFolderTree returns our mock folderTree; configure getVisibleFolders per call
+      let callCount = 0;
+      mocks.folderTree.getVisibleFolders.mockImplementation(() => {
+        callCount++;
+        return callCount === 1 ? folders1 : folders2;
+      });
 
       const result = await invokeHandler('folder:listAll', mockEvent);
 

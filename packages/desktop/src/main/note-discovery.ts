@@ -412,7 +412,9 @@ export async function discoverNewItems(
         const folders = folderTree.getActiveFolders();
 
         for (const folder of folders) {
-          await database.upsertFolder(folder);
+          // Override sdId — CRDT may contain the creating instance's sdId
+          // which differs from this machine's SD id under cross-machine sync
+          await database.upsertFolder({ ...folder, sdId });
         }
 
         safeBroadcast('folder:updated', { sdId });

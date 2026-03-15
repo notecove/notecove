@@ -68,6 +68,7 @@ These files have hardcoded `if/else` branches per entity type — they cannot be
 ### 7. E2E Sync Tests (required by CI)
 
 - [ ] `packages/desktop/e2e/{entity}-sync.spec.ts` — Cross-instance CRUD for all fields
+- [ ] `packages/desktop/e2e/cross-machine-sloppy-{entity}-sync.spec.ts` — Cross-machine sync under unreliable cloud conditions (partial file writes, delayed sync) using `FileSyncSimulator` with `partialSyncProbability > 0`. Tests that CRDT operations converge correctly even with sloppy sync.
 - [ ] `packages/desktop/e2e/ios-desktop-{entity}-sync.spec.ts` — iOS↔Desktop sync
 
 ### 8. Test Helpers

@@ -8,17 +8,24 @@
 import * as Y from 'yjs';
 import { FolderTreeDoc, type UpdateOrigin } from '@shared/crdt';
 import type { AppendLogManager, ActivityLogger } from '@shared/storage';
+import type { FolderTreeTelemetry } from '../telemetry/folder-tree-telemetry';
+
+// Retry schedule: 1s, 2s, 4s (3 attempts with exponential backoff)
+const RETRY_DELAYS_MS = [1000, 2000, 4000];
 
 export class FolderTreeManager {
   private folderTrees = new Map<string, FolderTreeDoc>();
   // Operation queues for serializing folder tree reloads per SD
   // Prevents concurrent reloads from interfering with each other
   private folderReloadQueues = new Map<string, Promise<void>>();
+  // Pending retry timers (for cleanup on destroy)
+  private retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(
     private storageManager: AppendLogManager,
     private getActivityLogger: (sdId: string) => ActivityLogger | undefined,
-    private onIntegrityViolation?: (sdId: string, details: string) => void
+    private onIntegrityViolation?: (sdId: string, details: string) => void,
+    private telemetry?: FolderTreeTelemetry
   ) {}
 
   /**
@@ -74,6 +81,7 @@ export class FolderTreeManager {
 
     // Create a promise for this reload operation
     const reloadPromise = (async () => {
+      const startTime = Date.now();
       try {
         // Ensure folder tree exists in memory
         const folderTree = await this.loadFolderTree(sdId);
@@ -97,10 +105,18 @@ export class FolderTreeManager {
         loadResult.doc.destroy();
 
         const foldersAfterReload = folderTree.getAllFolders().length;
+        const durationMs = Date.now() - startTime;
         console.log(
           `[FolderTreeManager] Folder tree has ${foldersAfterReload} folders after reload`
         );
         console.log(`[FolderTreeManager] Successfully reloaded folder tree for ${sdId}`);
+        await this.telemetry?.logReload(
+          sdId,
+          foldersBeforeReload,
+          foldersAfterReload,
+          durationMs,
+          'activity_sync'
+        );
       } catch (error) {
         console.error(`[FolderTreeManager] Failed to reload folder tree for ${sdId}:`, error);
         throw error;
@@ -120,7 +136,12 @@ export class FolderTreeManager {
   /**
    * Load folder tree updates from disk
    */
-  private async loadFolderTreeUpdates(sdId: string, folderTree: FolderTreeDoc): Promise<void> {
+  private async loadFolderTreeUpdates(
+    sdId: string,
+    folderTree: FolderTreeDoc,
+    retryAttempt = 0
+  ): Promise<void> {
+    const startTime = Date.now();
     try {
       // Load from storage (handles snapshots, logs, DB cache automatically)
       const loadResult = await this.storageManager.loadFolderTree(sdId);
@@ -128,10 +149,50 @@ export class FolderTreeManager {
       // Apply loaded state with 'load' origin to prevent triggering persistence
       Y.applyUpdate(folderTree.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
       loadResult.doc.destroy();
+
+      const entryCount = folderTree.getAllFolders().length;
+      const durationMs = Date.now() - startTime;
+      await this.telemetry?.logLoad(sdId, entryCount, durationMs, 'disk');
     } catch (error) {
       console.error(`Failed to load folder tree updates for ${sdId}:`, error);
-      // On error, folder tree will be empty - user can create folders as needed
+      await this.telemetry?.logLoadError(sdId, error as Error);
+      // Per Storage Tenets: never permanently give up. Schedule retries.
+      this.scheduleRetry(sdId, folderTree, retryAttempt);
     }
+  }
+
+  /**
+   * Schedule a retry of folder tree loading with exponential backoff.
+   * Per Storage Tenet 10: never permanently give up.
+   */
+  private scheduleRetry(sdId: string, folderTree: FolderTreeDoc, attempt: number): void {
+    if (attempt >= RETRY_DELAYS_MS.length) {
+      console.error(
+        `[FolderTreeManager] All ${RETRY_DELAYS_MS.length} retry attempts exhausted for ${sdId}. ` +
+          `Folder tree will remain empty until next app restart or manual reload.`
+      );
+      return;
+    }
+
+    const delayMs = RETRY_DELAYS_MS[attempt]!;
+    console.log(
+      `[FolderTreeManager] Scheduling retry ${attempt + 1}/${RETRY_DELAYS_MS.length} for ${sdId} in ${delayMs}ms`
+    );
+
+    const timer = setTimeout(() => {
+      this.retryTimers.delete(sdId);
+      // Only retry if the folder tree is still empty (no folders loaded by other means)
+      if (folderTree.getAllFolders().length === 0) {
+        this.loadFolderTreeUpdates(sdId, folderTree, attempt + 1).catch(() => {
+          // loadFolderTreeUpdates handles its own errors and will schedule the next retry
+        });
+      }
+    }, delayMs);
+
+    // Clear any existing timer for this SD
+    const existing = this.retryTimers.get(sdId);
+    if (existing) clearTimeout(existing);
+    this.retryTimers.set(sdId, timer);
   }
 
   /**
@@ -150,16 +211,22 @@ export class FolderTreeManager {
     // Write-ahead validation: refuse to persist if entry count has dropped
     const folderTree = this.folderTrees.get(sdId);
     if (folderTree?.hasEntryCountViolation()) {
+      const currentCount = folderTree.getEntryCount();
+      const highWaterMark = folderTree.getEntryCountHighWaterMark();
       const details =
-        `Folder entry count ${folderTree.getEntryCount()} is below high-water mark ` +
-        `${folderTree.getEntryCountHighWaterMark()}. Refusing to persist to prevent data loss.`;
+        `Folder entry count ${currentCount} is below high-water mark ` +
+        `${highWaterMark}. Refusing to persist to prevent data loss.`;
       console.error(`[CRDT-INTEGRITY] FolderTreeManager (SD: ${sdId}): ${details}`);
       this.onIntegrityViolation?.(sdId, details);
+      await this.telemetry?.logIntegrityViolation(sdId, currentCount, highWaterMark, details);
       return;
     }
 
     // Write update to disk
     const sequence = await this.storageManager.writeFolderUpdate(sdId, update);
+
+    const entryCount = folderTree?.getEntryCount() ?? 0;
+    await this.telemetry?.logUpdate(sdId, 'write', entryCount);
 
     // Record activity for cross-instance sync (Phase 4: activity log format)
     // Folders use '0' as itemId since there's only one folder tree per SD
@@ -198,6 +265,11 @@ export class FolderTreeManager {
       folderTree.destroy();
       this.folderTrees.delete(sdId);
       this.folderReloadQueues.delete(sdId);
+      const timer = this.retryTimers.get(sdId);
+      if (timer) {
+        clearTimeout(timer);
+        this.retryTimers.delete(sdId);
+      }
       console.log(`[FolderTreeManager] Removed folder tree for SD: ${sdId}`);
     }
   }
@@ -206,6 +278,10 @@ export class FolderTreeManager {
    * Destroy all folder trees and clean up resources
    */
   destroy(): void {
+    for (const timer of this.retryTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.retryTimers.clear();
     for (const folderTree of this.folderTrees.values()) {
       folderTree.destroy();
     }

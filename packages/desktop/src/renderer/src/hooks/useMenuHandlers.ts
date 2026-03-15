@@ -257,6 +257,33 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       void window.electronAPI.tools.reindexNotes();
     });
 
+    // Repair Folder Tree
+    const cleanupRepairFolderTree = window.electronAPI.menu.onRepairFolderTree(() => {
+      console.log('[Menu] Checking folder tree health');
+      void (async () => {
+        try {
+          const result = await window.electronAPI.diagnostics.checkFolderTreeHealth();
+          if (result.totalIssues === 0) {
+            console.log('[Menu] Folder tree health check: all healthy');
+            return;
+          }
+          console.log(
+            `[Menu] Folder tree health check: ${result.totalIssues} issue(s) found, repairing`
+          );
+          const repairResult = await window.electronAPI.diagnostics.repairFolderTree();
+          if (repairResult.success) {
+            console.log(
+              `[Menu] Folder tree repair complete: ${repairResult.actionsApplied} action(s) applied`
+            );
+          } else {
+            console.error('[Menu] Folder tree repair failed:', repairResult.error);
+          }
+        } catch (error) {
+          console.error('[Menu] Folder tree repair error:', error);
+        }
+      })();
+    });
+
     // Feature Flags
     const cleanupFeatureFlags = window.electronAPI.menu.onFeatureFlags(() => {
       setFeatureFlagsOpen(true);
@@ -314,6 +341,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupImportMarkdown();
       cleanupReloadFromCRDTLogs();
       cleanupReindexNotes();
+      cleanupRepairFolderTree();
       cleanupFeatureFlags();
       cleanupCliInstall();
       cleanupCliUninstall();

@@ -135,6 +135,7 @@ let mainWindow: BrowserWindow | null = null;
 let webServerManager: WebServerManager | null = null;
 let database: SqliteDatabase | null = null;
 let configManager: ConfigManager | null = null;
+let databasePath: string | null = null;
 let selectedProfileId: string | null = null;
 let selectedProfileName: string | null = null;
 let instanceRegistry: InstanceRegistry | null = null;
@@ -409,6 +410,7 @@ async function initializeDatabase(profileId?: string): Promise<SqliteDatabase> {
     console.log(`[TEST MODE] Initializing database at: ${dbPath}`);
   }
 
+  databasePath = dbPath;
   const adapter = new BetterSqliteAdapter(dbPath);
   const db = new SqliteDatabase(adapter);
   await db.initialize();
@@ -825,11 +827,46 @@ void app.whenReady().then(async () => {
 
     // Initialize CRDT manager with database reference
     // Type assertion needed due to TypeScript module resolution quirk between dist and src
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
-    crdtManager = new CRDTManagerImpl(storageManager as any, database);
+    const telemetryDir = databasePath ? nodePath.dirname(databasePath) : undefined;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    crdtManager = new CRDTManagerImpl(storageManager as any, database, telemetryDir);
 
-    // Eagerly load folder tree for primary SD on startup
-    await crdtManager.loadFolderTree(primarySD.id);
+    // Eagerly load folder trees for all SDs and auto-repair CRDT↔SQL divergence
+    for (const sd of allStorageDirs) {
+      try {
+        const folderTree = await crdtManager.loadFolderTree(sd.id);
+        const sqlFolders = await database.getFoldersBySd(sd.id);
+
+        const { FolderTreeHealthChecker } = await import('./crdt/folder-tree-health');
+        const checker = new FolderTreeHealthChecker();
+        const report = checker.checkHealth(folderTree, sqlFolders, sd.id);
+
+        if (!report.healthy) {
+          console.warn(
+            `[Init] Folder tree CRDT↔SQL divergence detected for SD ${sd.id}: ` +
+              `${report.missingFromSql.length} missing from SQL, ` +
+              `${report.missingFromCrdt.length} missing from CRDT, ` +
+              `${report.nameMismatches.length} name mismatches, ` +
+              `${report.parentMismatches.length} parent mismatches`
+          );
+          const actions = checker.generateRepairActions(report, folderTree);
+          for (const action of actions) {
+            if (action.type === 'upsert_sql') {
+              // Override sdId — CRDT may contain the creating instance's sdId
+              // which differs from this machine's SD id under cross-machine sync
+              await database.upsertFolder({ ...action.folder, sdId: sd.id });
+            } else if (action.type === 'delete_sql') {
+              await database.deleteFolder(action.folderId);
+            }
+          }
+          console.log(
+            `[Init] Auto-repaired folder tree for SD ${sd.id}: ${actions.length} action(s) applied`
+          );
+        }
+      } catch (error) {
+        console.error(`[Init] Failed to load/repair folder tree for SD ${sd.id}:`, error);
+      }
+    }
 
     // Load projects for all SDs on startup (Phase 4-bis)
     // This enables cross-instance project discovery without needing to access projects UI first

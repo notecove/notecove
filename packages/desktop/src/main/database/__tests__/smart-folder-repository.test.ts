@@ -235,7 +235,7 @@ describe('SmartFolderRepository', () => {
         deleted: false,
         order: 0,
       };
-      await repo.syncFromCRDT('sd-1', smartFolder);
+      await repo.syncFromCRDT(smartFolder);
       expect(adapter.exec).toHaveBeenCalledWith(
         expect.stringContaining('INSERT OR REPLACE INTO smart_folders'),
         expect.arrayContaining(['sf-1', 'sd-1', 'From CRDT'])

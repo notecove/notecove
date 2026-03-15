@@ -186,8 +186,7 @@ describe('SmartFolderManager', () => {
       await manager.loadSmartFolderDoc('sd-1');
 
       expect(smartFolderRepo.syncFromCRDT).toHaveBeenCalledWith(
-        'sd-1',
-        expect.objectContaining({ id: 'sf-1', name: 'Test' })
+        expect.objectContaining({ id: 'sf-1', name: 'Test', sdId: expect.any(String) })
       );
     });
   });
@@ -344,8 +343,7 @@ describe('SmartFolderManager', () => {
       await manager.syncSmartFoldersToCache('sd-1');
 
       expect(smartFolderRepo.syncFromCRDT).toHaveBeenCalledWith(
-        'sd-1',
-        expect.objectContaining({ id: 'sf-1' })
+        expect.objectContaining({ id: 'sf-1', sdId: expect.any(String) })
       );
     });
   });

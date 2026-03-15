@@ -16,6 +16,7 @@ import type {
   OrphanedActivityLog,
 } from '../../diagnostics-manager';
 import type { BackupInfo } from '../../backup-manager';
+import { FolderTreeHealthChecker, type FolderHealthReport } from '../../crdt/folder-tree-health';
 
 /**
  * Register all diagnostics-related IPC handlers
@@ -36,6 +37,10 @@ export function registerDiagnosticsHandlers(ctx: HandlerContext): void {
   ipcMain.handle('diagnostics:importOrphanedCRDT', handleImportOrphanedCRDT(ctx));
   ipcMain.handle('diagnostics:deleteMissingCRDTEntry', handleDeleteMissingCRDTEntry(ctx));
   ipcMain.handle('diagnostics:deleteDuplicateNote', handleDeleteDuplicateNote(ctx));
+
+  // Folder tree health
+  ipcMain.handle('diagnostics:checkFolderTreeHealth', handleCheckFolderTreeHealth(ctx));
+  ipcMain.handle('diagnostics:repairFolderTree', handleRepairFolderTree(ctx));
 
   // Backup operations
   ipcMain.handle('backup:createPreOperationSnapshot', handleCreatePreOperationSnapshot(ctx));
@@ -66,6 +71,8 @@ export function unregisterDiagnosticsHandlers(): void {
   ipcMain.removeHandler('diagnostics:importOrphanedCRDT');
   ipcMain.removeHandler('diagnostics:deleteMissingCRDTEntry');
   ipcMain.removeHandler('diagnostics:deleteDuplicateNote');
+  ipcMain.removeHandler('diagnostics:checkFolderTreeHealth');
+  ipcMain.removeHandler('diagnostics:repairFolderTree');
 
   ipcMain.removeHandler('backup:createPreOperationSnapshot');
   ipcMain.removeHandler('backup:createManualBackup');
@@ -155,6 +162,89 @@ function handleDeleteMissingCRDTEntry(ctx: HandlerContext) {
 function handleDeleteDuplicateNote(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string, sdId: number): Promise<void> => {
     await ctx.diagnosticsManager.deleteDuplicateNote(noteId, sdId);
+  };
+}
+
+// =============================================================================
+// Folder Tree Health Handler Factories
+// =============================================================================
+
+interface FolderTreeHealthResult {
+  reports: FolderHealthReport[];
+  totalIssues: number;
+}
+
+function handleCheckFolderTreeHealth(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent): Promise<FolderTreeHealthResult> => {
+    const { database, crdtManager } = ctx;
+    const checker = new FolderTreeHealthChecker();
+    const sds = await database.getAllStorageDirs();
+    const reports: FolderHealthReport[] = [];
+
+    for (const sd of sds) {
+      const folderTree = await crdtManager.loadFolderTree(sd.id);
+      const sqlFolders = await database.getFoldersBySd(sd.id);
+      const report = checker.checkHealth(folderTree, sqlFolders, sd.id);
+      reports.push(report);
+    }
+
+    const totalIssues = reports.reduce(
+      (sum, r) =>
+        sum +
+        r.missingFromSql.length +
+        r.missingFromCrdt.length +
+        r.nameMismatches.length +
+        r.parentMismatches.length +
+        r.deletedMismatches.length,
+      0
+    );
+
+    return { reports, totalIssues };
+  };
+}
+
+interface FolderTreeRepairResult {
+  success: boolean;
+  actionsApplied: number;
+  error?: string;
+}
+
+function handleRepairFolderTree(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent): Promise<FolderTreeRepairResult> => {
+    const { database, crdtManager, broadcastToAll } = ctx;
+    const checker = new FolderTreeHealthChecker();
+    const sds = await database.getAllStorageDirs();
+    let totalActions = 0;
+
+    try {
+      for (const sd of sds) {
+        const folderTree = await crdtManager.loadFolderTree(sd.id);
+        const sqlFolders = await database.getFoldersBySd(sd.id);
+        const report = checker.checkHealth(folderTree, sqlFolders, sd.id);
+
+        if (report.healthy) continue;
+
+        const actions = checker.generateRepairActions(report, folderTree);
+        for (const action of actions) {
+          if (action.type === 'upsert_sql') {
+            // Override sdId — CRDT may contain the creating instance's sdId
+            await database.upsertFolder({ ...action.folder, sdId: sd.id });
+          } else if (action.type === 'delete_sql') {
+            await database.deleteFolder(action.folderId);
+          }
+        }
+        totalActions += actions.length;
+
+        if (actions.length > 0) {
+          broadcastToAll('folder:updated', { sdId: sd.id, operation: 'repair' });
+        }
+      }
+
+      return { success: true, actionsApplied: totalActions };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      return { success: false, actionsApplied: totalActions, error: message };
+    }
   };
 }
 

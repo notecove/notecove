@@ -406,6 +406,7 @@ export class WebServerManager {
   private createServiceHandlers(): ServiceHandlers {
     const db = this.database;
     const crdt = this.crdtManager;
+    const broadcast = this.ipcHandlers.broadcastToAll.bind(this.ipcHandlers);
 
     return {
       // Note operations
@@ -548,56 +549,82 @@ export class WebServerManager {
       },
 
       folderCreate: async (sdId: string, parentId: string | null, name: string) => {
+        const folderTree = await crdt.loadFolderTree(sdId);
         const folderId = generateBase32Id();
-        // Get max order for sibling folders
-        const siblings = parentId
-          ? await db.getChildFolders(parentId)
-          : await db.getRootFolders(sdId);
+
+        // Get siblings from CRDT (source of truth)
+        const siblings =
+          parentId === null ? folderTree.getRootFolders() : folderTree.getChildFolders(parentId);
         const maxOrder = siblings.reduce((max, f) => Math.max(max, f.order), -1);
 
-        await db.upsertFolder({
+        const folderData = {
           id: folderId,
           name,
           parentId,
           sdId,
           order: maxOrder + 1,
           deleted: false,
-        });
+        };
+
+        // Write to CRDT (source of truth) — persisted to disk via update handler
+        folderTree.createFolder(folderData);
+        // Update SQL cache
+        await db.upsertFolder(folderData);
+        // Notify renderer windows so the UI updates
+        broadcast('folder:updated', { sdId, operation: 'create', folderId });
+
         return folderId;
       },
 
-      folderRename: async (_sdId: string, folderId: string, newName: string) => {
-        const folder = await db.getFolder(folderId);
-        if (folder) {
-          await db.upsertFolder({
-            ...folder,
-            name: newName,
-          });
-        }
+      folderRename: async (sdId: string, folderId: string, newName: string) => {
+        const folderTree = await crdt.loadFolderTree(sdId);
+        const folder = folderTree.getFolder(folderId);
+        if (!folder) return;
+
+        // Write to CRDT
+        folderTree.updateFolder(folderId, { name: newName });
+        // Update SQL cache
+        await db.upsertFolder({ ...folder, name: newName });
+        broadcast('folder:updated', { sdId, operation: 'rename', folderId });
       },
 
-      folderDelete: async (_sdId: string, folderId: string) => {
-        await db.deleteFolder(folderId);
+      folderDelete: async (sdId: string, folderId: string) => {
+        const folderTree = await crdt.loadFolderTree(sdId);
+        const folder = folderTree.getFolder(folderId);
+        if (!folder) return;
+
+        // Soft-delete in CRDT
+        folderTree.deleteFolder(folderId);
+        // Update SQL cache
+        await db.upsertFolder({ ...folder, deleted: true });
+        broadcast('folder:updated', { sdId, operation: 'delete', folderId });
       },
 
-      folderMove: async (_sdId: string, folderId: string, newParentId: string | null) => {
-        const folder = await db.getFolder(folderId);
-        if (folder) {
-          await db.upsertFolder({
-            ...folder,
-            parentId: newParentId,
-          });
-        }
+      folderMove: async (sdId: string, folderId: string, newParentId: string | null) => {
+        const folderTree = await crdt.loadFolderTree(sdId);
+        const folder = folderTree.getFolder(folderId);
+        if (!folder) return;
+
+        // Write to CRDT
+        folderTree.updateFolder(folderId, { parentId: newParentId });
+        // Update SQL cache
+        await db.upsertFolder({ ...folder, parentId: newParentId });
+        broadcast('folder:updated', { sdId, operation: 'move', folderId });
       },
 
-      folderReorder: async (_sdId: string, folderId: string, newOrder: number) => {
-        const folder = await db.getFolder(folderId);
-        if (folder) {
-          await db.upsertFolder({
-            ...folder,
-            order: newOrder,
-          });
+      folderReorder: async (sdId: string, folderId: string, newOrder: number) => {
+        const folderTree = await crdt.loadFolderTree(sdId);
+        const folder = folderTree.getFolder(folderId);
+        if (!folder) return;
+
+        // Write to CRDT
+        folderTree.reorderFolder(folderId, newOrder);
+        // Update SQL cache for all siblings (reorder affects neighbors)
+        const siblings = folderTree.getSiblings(folderId);
+        for (const sibling of siblings) {
+          await db.upsertFolder(sibling);
         }
+        broadcast('folder:updated', { sdId, operation: 'reorder', folderId });
       },
 
       // Tag operations

@@ -794,6 +794,8 @@ export const webClient: typeof window.electronAPI = {
     importOrphanedCRDT: browserNotAvailable('diagnostics.importOrphanedCRDT'),
     deleteMissingCRDTEntry: browserNotAvailable('diagnostics.deleteMissingCRDTEntry'),
     deleteDuplicateNote: browserNotAvailable('diagnostics.deleteDuplicateNote'),
+    checkFolderTreeHealth: browserNotAvailable('diagnostics.checkFolderTreeHealth'),
+    repairFolderTree: browserNotAvailable('diagnostics.repairFolderTree'),
   },
 
   backup: {
@@ -828,6 +830,7 @@ export const webClient: typeof window.electronAPI = {
     onImportMarkdown: noopSubscription,
     onReloadFromCRDTLogs: noopSubscription,
     onReindexNotes: noopSubscription,
+    onRepairFolderTree: noopSubscription,
     onStorageInspector: noopSubscription,
     onFeatureFlags: noopSubscription,
     onPrint: noopSubscription,

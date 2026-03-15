@@ -35,6 +35,7 @@ export interface ItemPositionCache {
 /** Data from SmartFolderDoc CRDT for syncing to cache */
 export interface SmartFolderCRDTData {
   id: string;
+  sdId: string;
   name: string;
   icon: string;
   filter: Record<string, unknown>;
@@ -184,10 +185,10 @@ export class SmartFolderRepository {
     }
   }
 
-  async syncFromCRDT(sdId: string, sf: SmartFolderCRDTData): Promise<void> {
+  async syncFromCRDT(sf: SmartFolderCRDTData): Promise<void> {
     await this.upsertSmartFolder({
       id: sf.id,
-      sdId,
+      sdId: sf.sdId,
       name: sf.name,
       icon: sf.icon,
       filterJson: JSON.stringify(sf.filter),

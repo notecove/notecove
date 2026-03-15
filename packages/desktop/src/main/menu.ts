@@ -616,6 +616,14 @@ export function createMenu(deps: MenuDependencies): void {
                 }
               },
             },
+            {
+              label: 'Repair Folder Tree',
+              click: () => {
+                if (mainWindow) {
+                  mainWindow.webContents.send('menu:repairFolderTree');
+                }
+              },
+            },
             // Web Server - only shown when webServer feature flag is enabled
             ...(featureFlags?.webServer
               ? [

@@ -452,8 +452,8 @@ describe('FolderStorageManager', () => {
     });
   });
 
-  describe('BUG-2: truncation errors are rethrown', () => {
-    it('should rethrow truncation errors for ActivitySync retry', async () => {
+  describe('BUG-2: truncation errors are handled gracefully', () => {
+    it('should not throw on truncated log file (per Storage Tenets)', async () => {
       const fs = createMockFs();
       const db = createMockDb();
       const paths = createFolderPaths(sdPath);
@@ -479,9 +479,11 @@ describe('FolderStorageManager', () => {
       const truncated = fullData.slice(0, Math.floor(fullData.length * 0.6));
       await fs.writeFile(logPath, truncated);
 
-      // Loading should throw (not silently continue)
+      // Loading should NOT throw — per Storage Tenets, truncation is expected
+      // during iCloud sync. Apply what we can and continue.
       const manager2 = new FolderStorageManager(fs, db, profileId, instanceId);
-      await expect(manager2.loadFolderTree(sdId, paths)).rejects.toThrow();
+      const result = await manager2.loadFolderTree(sdId, paths);
+      expect(result.doc).toBeInstanceOf(Y.Doc);
     });
   });
 
