@@ -13,7 +13,11 @@ import { join, basename } from 'path';
 import { mkdtemp, rm, writeFile, mkdir, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { getFirstSdId, getAllSdIds } from './utils/sd-helpers';
-import { DEBOUNCE_SAVE_PERIOD, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
+import {
+  DEBOUNCE_SAVE_PERIOD,
+  KEYBOARD_SETTLE,
+  captureNoteIdForNewNoteWait,
+} from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
 let page: Page;
@@ -354,10 +358,11 @@ test.describe('Cross-SD Duplicate', () => {
 
   test('should add "Copy of" prefix to duplicate title', async () => {
     // Create a note
+    const waitForNew = await captureNoteIdForNewNoteWait(page);
     await page.click('button[title="Create note"]');
+    await waitForNew();
 
     const editor = page.locator('.ProseMirror[contenteditable="true"]');
-    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.type('My Important Note');
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save (no observable signal)

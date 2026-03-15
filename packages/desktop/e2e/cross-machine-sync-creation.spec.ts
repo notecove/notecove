@@ -21,6 +21,7 @@ import {
 import { waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import {
   waitForEditorReady,
+  captureNoteIdForNewNoteWait,
   waitForContextMenu,
   waitForDialog,
   waitForDialogClosed,
@@ -114,15 +115,14 @@ test.describe('cross-machine sync - new note creation', () => {
     // === Create a new note in Instance 1 ===
     console.log('[NewNoteSync] Creating new note in Instance 1...');
     const createButton = window1.getByTitle('Create note');
-    await createButton.click();
 
-    // Type some content to give the note a title
     // Use a unique title with timestamp
     const testTitle = `Note${Date.now().toString().slice(-4)}`;
     console.log(`[NewNoteSync] Will type title: "${testTitle}"`);
 
-    // Wait for editor to stabilize after note creation
-    await waitForEditorReady(window1);
+    const waitForNew = await captureNoteIdForNewNoteWait(window1);
+    await createButton.click();
+    await waitForNew();
 
     // Type the title using keyboard (now safe thanks to the applyUpdate queue fix)
     const editor = window1.locator('.ProseMirror');

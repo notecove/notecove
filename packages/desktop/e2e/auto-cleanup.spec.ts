@@ -9,15 +9,14 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId } from './utils/sd-helpers';
-import { waitForEditorReady, waitForContextMenu } from './utils/e2e-wait-helpers';
+import { waitForContextMenu, captureNoteIdForNewNoteWait } from './utils/e2e-wait-helpers';
 
 // Helper function to create a test note
 async function createTestNote(window: Page, content: string) {
   const createButton = window.locator('button[title="Create note"]');
+  const waitForNew = await captureNoteIdForNewNoteWait(window);
   await createButton.click();
-
-  // Wait for editor to be ready
-  await waitForEditorReady(window);
+  await waitForNew();
 
   // Type content
   const editor = window.locator('.ProseMirror');

@@ -206,6 +206,42 @@ export async function waitForSdInSidebar(
 }
 
 /**
+ * Wait for a new note to be selected and its editor to be ready for input.
+ *
+ * Call this INSTEAD OF waitForEditorReady after clicking "Create note".
+ * Captures the current selected note ID before clicking, then waits for
+ * a new note to become selected and the editor to be ready.
+ *
+ * Usage:
+ *   const waitForNew = await captureNoteIdForNewNoteWait(page);
+ *   await createButton.click();
+ *   await waitForNew();
+ */
+export async function captureNoteIdForNewNoteWait(page: Page): Promise<() => Promise<void>> {
+  const selectedNote = page.locator('[data-testid="note-list-item"].Mui-selected');
+  const previousNoteId = await selectedNote.getAttribute('data-note-id');
+
+  return async (options: WaitOptions = {}) => {
+    const { timeout = 15000 } = options;
+    // Wait for the selected note to have a different ID (new note selected)
+    if (previousNoteId) {
+      await expect(page.locator('[data-testid="note-list-item"].Mui-selected')).not.toHaveAttribute(
+        'data-note-id',
+        previousNoteId,
+        { timeout }
+      );
+    } else {
+      // No previous note — just wait for any selected note
+      await expect(page.locator('[data-testid="note-list-item"].Mui-selected')).toBeVisible({
+        timeout,
+      });
+    }
+    // Editor should now be ready for the new note
+    await waitForEditorReady(page, { timeout: 5000 });
+  };
+}
+
+/**
  * Wait for a context menu to close/disappear.
  *
  * Replaces the common pattern:

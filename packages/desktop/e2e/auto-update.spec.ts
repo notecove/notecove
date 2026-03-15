@@ -11,7 +11,10 @@ import { test, expect } from './fixtures';
 test.describe.configure({ mode: 'serial' });
 
 test.describe('Auto-Update', () => {
-  test('Application menu contains "Check for Updates..." item', async ({ electronApp }) => {
+  test('Application menu contains "Check for Updates..." item', async ({
+    page: _page,
+    electronApp,
+  }) => {
     // Access the application menu via Electron's Menu API
     // On macOS it's in the app menu (first item), on other platforms it's in Help
     const menuItemInfo = await electronApp.evaluate(({ Menu }) => {

@@ -10,7 +10,7 @@ import { resolve } from 'path';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { execSync } from 'child_process';
-import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
+import { DEBOUNCE_SAVE_PERIOD, captureNoteIdForNewNoteWait } from './utils/e2e-wait-helpers';
 
 // Capture all console logs for debugging
 const consoleLogs: Array<{ type: string; text: string; timestamp: number }> = [];
@@ -102,14 +102,12 @@ test.describe('CRDT Persistence Debug', () => {
     await page.waitForSelector('text=Folders', { timeout: 10000 });
 
     // Create a new note to test with
+    const waitForNew = await captureNoteIdForNewNoteWait(page);
     await page.click('button[title="Create note"]');
-    await expect(page.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
-      timeout: 10000,
-    });
+    await waitForNew();
 
-    // Wait for the editor to appear
-    const editor = page.locator('[contenteditable="true"]').first();
-    await editor.waitFor({ state: 'visible', timeout: 10000 });
+    // Editor is ready for the new note
+    const editor = page.locator('.ProseMirror[contenteditable="true"]').first();
 
     // Type test text in title (H1)
     const titleText = 'Test Note Title';

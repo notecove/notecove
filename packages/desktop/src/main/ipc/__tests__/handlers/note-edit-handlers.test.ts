@@ -445,6 +445,58 @@ describe('Note Edit Handlers', () => {
         })
       );
     });
+
+    it('should insert "Copy of " prefix into CRDT heading content', async () => {
+      const Y = await import('yjs');
+      const originalNoteId = 'note-crdt-prefix';
+      const mockNote = {
+        id: originalNoteId,
+        title: 'My Note Title',
+        sdId: 'test-sd',
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: 'My Note Title',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      // Build source doc with a heading structure as TipTap's Collaboration extension creates:
+      // XmlFragment('content') -> XmlElement('heading') -> XmlText('My Note Title')
+      const sourceDoc = new Y.Doc();
+      sourceDoc.transact(() => {
+        const content = sourceDoc.getXmlFragment('content');
+        const heading = new Y.XmlElement('heading');
+        heading.setAttribute('level', '1');
+        const text = new Y.XmlText();
+        text.insert(0, 'My Note Title');
+        heading.insert(0, [text]);
+        content.insert(0, [heading]);
+      });
+
+      const newDoc = new Y.Doc();
+      const newNoteDoc = createMockNoteDoc({ initializeNote: jest.fn() });
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.crdtManager.getDocument.mockReturnValueOnce(sourceDoc).mockReturnValueOnce(newDoc);
+      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(newNoteDoc);
+
+      await invokeHandler('note:duplicate', {} as any, originalNoteId);
+
+      // The new doc's content should have the "Copy of " prefix in the heading text
+      const content = newDoc.getXmlFragment('content');
+      expect(content.length).toBeGreaterThan(0);
+      const firstEl = content.get(0);
+      expect(firstEl).toBeInstanceOf(Y.XmlElement);
+      if (firstEl instanceof Y.XmlElement) {
+        const firstText = firstEl.get(0);
+        expect(firstText).toBeInstanceOf(Y.XmlText);
+        if (firstText instanceof Y.XmlText) {
+          expect(firstText.toString()).toBe('Copy of My Note Title');
+        }
+      }
+    });
   });
 
   describe('note:duplicate - attachments', () => {

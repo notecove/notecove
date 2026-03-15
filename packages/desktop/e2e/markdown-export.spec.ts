@@ -8,7 +8,11 @@ import { test, expect } from './fixtures';
 import { mkdtempSync, rmSync, readdirSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { waitForEditorReady, CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers';
+import {
+  waitForEditorReady,
+  captureNoteIdForNewNoteWait,
+  CRDT_SYNC_BARRIER,
+} from './utils/e2e-wait-helpers';
 
 /** Time to wait for export file I/O to complete (ms). No observable signal exists. */
 const EXPORT_FILE_IO_SETTLE = 4000;
@@ -71,8 +75,9 @@ test.describe('Markdown Export - Context Menu', () => {
   test('should export single note to markdown file via context menu', async ({ page }) => {
     // Create a note with specific content
     const createButton = page.locator('#middle-panel button[title="Create note"]');
+    const waitForNew = await captureNoteIdForNewNoteWait(page);
     await createButton.click();
-    await waitForEditorReady(page);
+    await waitForNew();
 
     // Add content to the note - use unique identifier to avoid conflicts
     const uniqueTitle = `Test Export Note ${Date.now()}`;
@@ -122,8 +127,9 @@ test.describe('Markdown Export - Context Menu', () => {
   test('should show multi-note export option when multiple notes selected', async ({ page }) => {
     // Create first note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
+    let waitForNew = await captureNoteIdForNewNoteWait(page);
     await createButton.click();
-    await waitForEditorReady(page);
+    await waitForNew();
 
     let editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
@@ -136,8 +142,9 @@ test.describe('Markdown Export - Context Menu', () => {
     });
 
     // Create second note
+    waitForNew = await captureNoteIdForNewNoteWait(page);
     await createButton.click();
-    await waitForEditorReady(page);
+    await waitForNew();
 
     editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
@@ -176,8 +183,9 @@ test.describe('Markdown Export - Context Menu', () => {
   test('should export multiple selected notes', async ({ page }) => {
     // Create first note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
+    let waitForNew = await captureNoteIdForNewNoteWait(page);
     await createButton.click();
-    await waitForEditorReady(page);
+    await waitForNew();
 
     let editor = page.locator('.tiptap.ProseMirror');
     await editor.click();
@@ -192,8 +200,9 @@ test.describe('Markdown Export - Context Menu', () => {
     await page.waitForTimeout(CRDT_SYNC_BARRIER);
 
     // Create second note
+    waitForNew = await captureNoteIdForNewNoteWait(page);
     await createButton.click();
-    await waitForEditorReady(page);
+    await waitForNew();
 
     editor = page.locator('.tiptap.ProseMirror');
     await editor.click();

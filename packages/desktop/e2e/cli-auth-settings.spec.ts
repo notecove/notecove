@@ -15,6 +15,7 @@
  */
 
 import { test, expect, type Page } from './fixtures';
+import { waitForAppReady } from './utils/e2e-wait-helpers';
 
 /** Sample CLI authorization entries for testing */
 const testAuthorizations = [
@@ -53,6 +54,7 @@ async function seedAuthEntries(page: Page, entries: typeof testAuthorizations): 
 }
 
 async function openSettingsAndNavigateToCLIKeys(page: Page): Promise<void> {
+  await waitForAppReady(page);
   const isMac = process.platform === 'darwin';
   const modifier = isMac ? 'Meta' : 'Control';
   await page.keyboard.press(`${modifier}+Comma`);
@@ -68,6 +70,7 @@ async function openSettingsAndNavigateToCLIKeys(page: Page): Promise<void> {
 
 test.describe('CLI Auth Settings Tab', () => {
   test('CLI Keys tab is visible in Settings dialog', async ({ page }) => {
+    await waitForAppReady(page);
     const isMac = process.platform === 'darwin';
     const modifier = isMac ? 'Meta' : 'Control';
     await page.keyboard.press(`${modifier}+Comma`);

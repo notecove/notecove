@@ -18,6 +18,7 @@ import { mkdtempSync, rmSync, readdirSync, readFileSync, existsSync, statSync } 
 import { tmpdir } from 'os';
 import {
   waitForEditorReady,
+  captureNoteIdForNewNoteWait,
   DEBOUNCE_SAVE_PERIOD,
   CRDT_SYNC_BARRIER,
 } from './utils/e2e-wait-helpers';
@@ -553,8 +554,9 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       }
 
       // Note 1
+      let waitForNew = await captureNoteIdForNewNoteWait(page);
       await createButton.click();
-      await waitForEditorReady(page);
+      await waitForNew();
 
       let editor = page.locator('.tiptap.ProseMirror');
       await editor.click();
@@ -574,8 +576,9 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for auto-save debounce to flush
 
       // Note 2 with same title
+      waitForNew = await captureNoteIdForNewNoteWait(page);
       await createButton.click();
-      await waitForEditorReady(page);
+      await waitForNew();
 
       editor = page.locator('.tiptap.ProseMirror');
       await editor.click();

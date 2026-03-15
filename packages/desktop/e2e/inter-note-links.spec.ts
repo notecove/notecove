@@ -10,6 +10,7 @@ import { getFirstSdId } from './utils/sd-helpers';
 import {
   waitForAppReady,
   waitForEditorReady,
+  captureNoteIdForNewNoteWait,
   DEBOUNCE_SAVE_PERIOD,
   KEYBOARD_SETTLE,
   CLIPBOARD_SETTLE,
@@ -38,8 +39,9 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
     const sdId = await getFirstSdId(page);
 
     // Create a target note first
+    let waitForNew = await captureNoteIdForNewNoteWait(page);
     await page.click('button[title="Create note"]');
-    await waitForEditorReady(page);
+    await waitForNew();
 
     let editor = page.locator('.ProseMirror');
     await editor.click();
@@ -54,8 +56,9 @@ test.describe('Inter-Note Links - Basic Rendering', () => {
     }, sdId);
 
     // Create a note with a link to the target note
+    waitForNew = await captureNoteIdForNewNoteWait(page);
     await page.click('button[title="Create note"]');
-    await waitForEditorReady(page);
+    await waitForNew();
 
     editor = page.locator('.ProseMirror');
     await editor.click();

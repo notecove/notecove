@@ -55,7 +55,7 @@ test.describe('NoteCove Desktop App', () => {
     expect(title).toBeTruthy();
   });
 
-  test('window should have correct dimensions', async ({ electronApp }) => {
+  test('window should have correct dimensions', async ({ page: _page, electronApp }) => {
     // For Electron apps, we need to check the window bounds instead of viewport
     const bounds = await electronApp.evaluate(async ({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0];

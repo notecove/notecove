@@ -15,6 +15,23 @@ import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
 import { waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 
+/** Select all text in ProseMirror editor and type new content, replacing existing content. */
+async function fillEditor(page: Page, text: string): Promise<void> {
+  const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+  const editor = page.locator('.ProseMirror');
+  await editor.click();
+  await page.keyboard.press(`${modifier}+A`);
+  await page.keyboard.type(text);
+}
+
+/** Select all text in ProseMirror editor using keyboard (enables comment button). */
+async function selectAllInEditor(page: Page): Promise<void> {
+  const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+  const editor = page.locator('.ProseMirror');
+  await editor.click();
+  await page.keyboard.press(`${modifier}+A`);
+}
+
 test.describe('cross-machine sync - comments', () => {
   let instance1: ElectronApplication;
   let instance2: ElectronApplication;
@@ -222,10 +239,8 @@ test.describe('cross-machine sync - comments', () => {
     await launchBothInstances(launchInstance);
 
     // Instance 1: Type some content
-    const editor1 = window1.locator('.ProseMirror');
     const testText = 'This is test content for commenting';
-    await editor1.click();
-    await editor1.fill(testText);
+    await fillEditor(window1, testText);
 
     // Verify content synced (retrying assertion handles debounce wait)
     const editor2 = window2.locator('.ProseMirror');
@@ -233,8 +248,8 @@ test.describe('cross-machine sync - comments', () => {
 
     console.log('[Comments Sync] Content synced, now adding comment...');
 
-    // Instance 1: Select text and add a comment
-    await editor1.click({ clickCount: 3 }); // Select all
+    // Instance 1: Select all text and add a comment
+    await selectAllInEditor(window1);
 
     // Click the add comment button in the toolbar
     const addCommentButton1 = window1.locator('[data-testid="comment-button"]');
@@ -258,10 +273,8 @@ test.describe('cross-machine sync - comments', () => {
     await launchBothInstances(launchInstance);
 
     // First, establish shared content with multiple words
-    const editor1 = window1.locator('.ProseMirror');
     const sharedText = 'Alpha Beta Gamma Delta';
-    await editor1.click();
-    await editor1.fill(sharedText);
+    await fillEditor(window1, sharedText);
 
     // Retrying assertion handles debounce wait
     const editor2 = window2.locator('.ProseMirror');
@@ -275,6 +288,7 @@ test.describe('cross-machine sync - comments', () => {
 
     // Instance 1: Select first word "Alpha" using keyboard
     // Go to start of line, then select word with Shift+Alt+Right (macOS word selection)
+    const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
     await window1.keyboard.press('Meta+ArrowLeft'); // Go to start of line
     await window1.keyboard.press('Shift+Alt+ArrowRight'); // Select first word
@@ -338,17 +352,15 @@ test.describe('cross-machine sync - comments', () => {
     await launchBothInstances(launchInstance);
 
     // Instance 1: Create content and add a comment
-    const editor1 = window1.locator('.ProseMirror');
     const testText = 'Text with a comment for sidebar test';
-    await editor1.click();
-    await editor1.fill(testText);
+    await fillEditor(window1, testText);
 
     // Wait for content to sync to instance 2 (retrying assertion handles debounce wait)
     const editor2 = window2.locator('.ProseMirror');
     await expect(editor2).toContainText(testText, { timeout: 10000 });
 
-    // Instance 1: Add a comment
-    await editor1.click({ clickCount: 3 }); // Select all
+    // Instance 1: Select all and add a comment
+    await selectAllInEditor(window1);
     const addCommentButton = window1.locator('[data-testid="comment-button"]');
     await addCommentButton.click();
 
@@ -383,19 +395,17 @@ test.describe('cross-machine sync - comments', () => {
     await launchBothInstances(launchInstance);
 
     // Create shared content
-    const editor1 = window1.locator('.ProseMirror');
-    const editor2 = window2.locator('.ProseMirror');
     const testText = 'Shared content for bidirectional sync test';
-    await editor1.click();
-    await editor1.fill(testText);
+    await fillEditor(window1, testText);
 
     // Wait for sync (retrying assertion handles debounce wait)
+    const editor2 = window2.locator('.ProseMirror');
     await expect(editor2).toContainText(testText, { timeout: 30000 });
 
     console.log('[Comments Sync] Content synced to both instances');
 
-    // Instance 2: Add a comment
-    await editor2.click({ clickCount: 3 }); // Select all
+    // Instance 2: Select all and add a comment
+    await selectAllInEditor(window2);
     const addCommentButton2 = window2.locator('[data-testid="comment-button"]');
     await addCommentButton2.click();
 
@@ -418,17 +428,15 @@ test.describe('cross-machine sync - comments', () => {
     await launchBothInstances(launchInstance);
 
     // Create content and add a comment on instance 1
-    const editor1 = window1.locator('.ProseMirror');
     const testText = 'Text for delete sync test';
-    await editor1.click();
-    await editor1.fill(testText);
+    await fillEditor(window1, testText);
 
     // Wait for sync (retrying assertion handles debounce wait)
     const editor2 = window2.locator('.ProseMirror');
     await expect(editor2).toContainText(testText, { timeout: 30000 });
 
-    // Instance 1: Add a comment
-    await editor1.click({ clickCount: 3 });
+    // Instance 1: Select all and add a comment
+    await selectAllInEditor(window1);
     const addCommentButton = window1.locator('[data-testid="comment-button"]');
     await addCommentButton.click();
 
@@ -463,15 +471,13 @@ test.describe('cross-machine sync - comments', () => {
     await launchBothInstances(launchInstance);
 
     // Create content
-    const editor1 = window1.locator('.ProseMirror');
     const testText = 'Text for author name test';
-    await editor1.click();
-    await editor1.fill(testText);
+    await fillEditor(window1, testText);
     // Debounce save: no observable signal exists for auto-save flush
     await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
-    // Instance 1: Add a comment
-    await editor1.click({ clickCount: 3 });
+    // Instance 1: Select all and add a comment
+    await selectAllInEditor(window1);
     const addCommentButton = window1.locator('[data-testid="comment-button"]');
     await addCommentButton.click();
 

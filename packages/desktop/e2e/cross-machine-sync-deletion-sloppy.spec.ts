@@ -18,6 +18,7 @@ import { getFirstSdId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
 import {
   waitForEditorReady,
+  captureNoteIdForNewNoteWait,
   waitForContextMenu,
   waitForDialog,
   DEBOUNCE_SAVE_PERIOD,
@@ -128,8 +129,9 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     // Create a new note in Instance 1 using button click (like passing test)
     console.log('[DeletionSync] Creating new note in Instance 1...');
     const createButton = window1.getByTitle('Create note');
+    const waitForNew = await captureNoteIdForNewNoteWait(window1);
     await createButton.click();
-    await waitForEditorReady(window1);
+    await waitForNew();
 
     // Type content to give it a unique title
     const noteTitle = `Delete Me ${Date.now()}`;

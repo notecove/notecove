@@ -11,7 +11,7 @@ import { test, expect, type Page } from './fixtures';
 import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
+import { DEBOUNCE_SAVE_PERIOD, captureNoteIdForNewNoteWait } from './utils/e2e-wait-helpers';
 
 test.describe('Cross-Instance Bugs', () => {
   test('should not duplicate welcome note content when opening two instances with same storage', async ({
@@ -136,13 +136,16 @@ test.describe('Cross-Instance Bugs', () => {
     // Create a note in instance 1
     console.log('[Test] Creating note in instance 1...');
     const createButton1 = window1.getByTitle('Create note');
+    const waitForNew = await captureNoteIdForNewNoteWait(window1);
     await createButton1.click();
+    await waitForNew();
 
     const editor1 = window1.locator('.ProseMirror[contenteditable="true"]');
-    await expect(editor1).toBeVisible({ timeout: 5000 });
     await editor1.click();
     const testTitle = `Cross-Instance Test Note ${Date.now()}`;
-    await editor1.fill(`${testTitle}\nTest content`);
+    await window1.keyboard.type(testTitle);
+    await window1.keyboard.press('Enter');
+    await window1.keyboard.type('Test content');
     await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounced save (no observable signal)
 
     console.log('[Test] Created note with title:', testTitle);
@@ -197,10 +200,11 @@ test.describe('Cross-Instance Bugs', () => {
 
       // Create a note
       const createButton = window1.getByTitle('Create note');
+      const waitForNew = await captureNoteIdForNewNoteWait(window1);
       await createButton.click();
+      await waitForNew();
 
       const editor = window1.locator('.ProseMirror[contenteditable="true"]');
-      await expect(editor).toBeVisible({ timeout: 5000 });
       await editor.click();
 
       // Type initial title using keyboard (fill() with \n doesn't work in ProseMirror)
