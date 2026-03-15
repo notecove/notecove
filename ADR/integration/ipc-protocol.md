@@ -95,6 +95,7 @@ Apply a Yjs update to a note's CRDT document.
 
 - `noteId: string` - Note ID
 - `update: Uint8Array` - Yjs update bytes
+- `skipTimestampUpdate?: boolean` - If `true`, skips updating the note's modified timestamp after applying the update. Used during editor initialization (while loading) to avoid marking a note as modified when the editor is simply restoring its initial state from the CRDT.
 
 **Returns:** `Promise<void>`
 
@@ -103,6 +104,9 @@ Apply a Yjs update to a note's CRDT document.
 ```typescript
 const update = Y.encodeStateAsUpdate(doc);
 await window.electronAPI.note.applyUpdate('note-123', update);
+
+// During initialization — suppress timestamp update
+await window.electronAPI.note.applyUpdate('note-123', update, true);
 ```
 
 #### `note:create`
