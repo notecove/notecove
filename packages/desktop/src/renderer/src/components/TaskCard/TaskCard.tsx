@@ -215,37 +215,41 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       </Box>
 
       {/* Title */}
-      <Typography
-        variant="body2"
-        sx={{
-          fontWeight: 500,
-          mb: 0.75,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          display: '-webkit-box',
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: 'vertical',
-          lineHeight: 1.4,
-          // Strikethrough for completed tasks
-          textDecoration: task.isTerminal ? 'line-through' : 'none',
-          color: task.isTerminal ? 'text.secondary' : 'inherit',
-        }}
-      >
-        <EmojiText text={task.title || 'Untitled Task'} />
+      <Box sx={{ display: 'flex', alignItems: 'flex-start', mb: 0.75 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            fontWeight: 500,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            lineHeight: 1.4,
+            // Strikethrough for completed tasks
+            textDecoration: task.isTerminal ? 'line-through' : 'none',
+            color: task.isTerminal ? 'text.secondary' : 'inherit',
+          }}
+        >
+          <EmojiText text={task.title || 'Untitled Task'} />
+        </Typography>
         {task.hasDescription && (
           <Typography
             component="span"
+            variant="body2"
             aria-label="Has description"
             sx={{
               color: 'text.secondary',
-              ml: 0.5,
               fontWeight: 400,
+              lineHeight: 1.4,
+              flexShrink: 0,
+              ml: 0.5,
             }}
           >
             *
           </Typography>
         )}
-      </Typography>
+      </Box>
 
       {/* Tags */}
       {task.tags && task.tags.length > 0 && (

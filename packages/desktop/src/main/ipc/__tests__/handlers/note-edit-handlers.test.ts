@@ -61,6 +61,11 @@ jest.mock('fs/promises', () => ({
   access: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
 }));
 
+// Mock safe-broadcast to capture broadcast calls
+jest.mock('../../../safe-broadcast', () => ({
+  safeBroadcast: jest.fn(),
+}));
+
 // Mock node-fs-adapter
 jest.mock('../../../storage/node-fs-adapter', () => {
   const path = jest.requireActual('path');
@@ -126,6 +131,9 @@ jest.mock('../../../storage/node-fs-adapter', () => {
 
 import * as path from 'path';
 import { IPCHandlers } from '../../handlers';
+import { safeBroadcast } from '../../../safe-broadcast';
+
+const mockSafeBroadcast = safeBroadcast as jest.MockedFunction<typeof safeBroadcast>;
 
 describe('Note Edit Handlers', () => {
   let handlers: IPCHandlers;
@@ -140,6 +148,9 @@ describe('Note Edit Handlers', () => {
     if (typeof nodeFsWithClear.__clearFileStore === 'function') {
       nodeFsWithClear.__clearFileStore();
     }
+
+    // Reset broadcast mock
+    mockSafeBroadcast.mockClear();
 
     // Create all mocks
     mocks = createAllMocks();
@@ -348,6 +359,42 @@ describe('Note Edit Handlers', () => {
         expect.objectContaining({
           title: newTitle,
           contentText,
+          contentPreview: 'This is the body content',
+        })
+      );
+    });
+
+    it('should include contentPreview in note:title-updated broadcast when content changes', async () => {
+      const mockEvent = {} as any;
+      const noteId = 'note-123';
+      const newTitle = 'Updated Title';
+      const contentText = 'Updated Title\nThis is the body content';
+      const mockNote = {
+        id: noteId,
+        title: 'Old Title',
+        sdId: 'test-sd',
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+
+      await invokeHandler('note:updateTitle', mockEvent, noteId, newTitle, contentText);
+
+      // Find the note:title-updated broadcast call
+      const titleUpdatedCall = mockSafeBroadcast.mock.calls.find(
+        (call) => call[0] === 'note:title-updated'
+      );
+      expect(titleUpdatedCall).toBeDefined();
+      expect(titleUpdatedCall![1]).toEqual(
+        expect.objectContaining({
+          noteId,
+          title: newTitle,
           contentPreview: 'This is the body content',
         })
       );

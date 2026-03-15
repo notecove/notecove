@@ -16,6 +16,7 @@ import {
   generateBase32Id,
   SyncDirectoryStructure,
 } from '@notecove/shared';
+import type { SqliteDatabase } from '../../database';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import { parseMediaRef, createMediaRef } from './media-handlers';
@@ -730,6 +731,20 @@ function handleUpdateTitle(ctx: HandlerContext) {
       noteId,
       title: resolvedTitle,
       modified: updates.modified,
+      ...(updates.contentPreview !== undefined && { contentPreview: updates.contentPreview }),
     });
+
+    // If this note is a task, also broadcast task:updated so kanban/project views update
+    if (contentChanged) {
+      try {
+        const taskRepo = (database as SqliteDatabase).getTaskRepository();
+        const task = await taskRepo.getTask(noteId);
+        if (task) {
+          broadcastToAll('task:updated', { task });
+        }
+      } catch {
+        // Not a task or task repo unavailable — that's fine
+      }
+    }
   };
 }

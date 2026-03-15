@@ -17,7 +17,13 @@ import * as fs from 'fs/promises';
 import { appendFileSync } from 'fs';
 import * as path from 'path';
 import type { HandlerContext } from './types';
-import { generateBase32Id, SyncDirectoryStructure, getShardedPath } from '@notecove/shared';
+import {
+  generateBase32Id,
+  SyncDirectoryStructure,
+  getShardedPath,
+  extractSnippet,
+} from '@notecove/shared';
+import type { SqliteDatabase } from '../../database';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
 import { NoteDeletionService } from '../../services/note-deletion-service.js';
@@ -274,6 +280,34 @@ function handleApplyUpdate(ctx: HandlerContext) {
 
           // Sync tags, links, and task links to DB
           await syncNoteIndexes(database, noteId, contentText);
+
+          // Update contentPreview in DB cache so list views stay current
+          // Check if this is a task — tasks don't have a title line in their
+          // content (title is stored in metadata), so skipTitle must be false
+          const taskRepo = (database as SqliteDatabase).getTaskRepository();
+          let taskCache = null;
+          try {
+            taskCache = await taskRepo.getTask(noteId);
+          } catch {
+            // Task repo unavailable — treat as note
+          }
+          const skipTitle = taskCache === null;
+          const contentPreview = extractSnippet(contentText, 200, skipTitle);
+          if (note.contentPreview !== contentPreview) {
+            await database.upsertNote({
+              ...note,
+              contentPreview,
+            });
+
+            // If this is a task, broadcast task:updated so kanban/project views refresh
+            if (taskCache) {
+              // Re-fetch to get updated contentPreview in the TaskCache
+              const updatedTask = await taskRepo.getTask(noteId);
+              if (updatedTask) {
+                broadcastToAll('task:updated', { task: updatedTask });
+              }
+            }
+          }
         }
       }
     } catch (err) {

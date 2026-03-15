@@ -312,5 +312,17 @@ describe('TaskCard', () => {
 
       expect(screen.queryByLabelText('Has description')).not.toBeInTheDocument();
     });
+
+    it('renders asterisk outside the truncated title element so it is not clipped', () => {
+      const task = createMockTask({ hasDescription: true });
+      render(<TaskCard task={task} />);
+
+      const asterisk = screen.getByLabelText('Has description');
+      const titleElement = screen.getByText('Fix the login flow bug');
+
+      // The asterisk should NOT be a descendant of the title's Typography element
+      // (the one with line-clamp). They should be siblings within a flex container.
+      expect(titleElement.closest('[class*="MuiTypography"]')).not.toContainElement(asterisk);
+    });
   });
 });
