@@ -376,33 +376,67 @@ node tools/check-recent-crdt-updates.js <storage-dir>
 
 ### 7.1 Spurious Timestamp Updates When Opening Notes
 
-**Problem**: When opening an existing note (without editing), the modified timestamp would update and CRDT updates would be written to the log.
+**Problem**: When opening an existing note (without editing), the modified timestamp would update.
 
-**Root Cause**: TipTap's Collaboration extension generates initialization updates when binding to a Y.Doc, even when content hasn't changed. These "structural" updates flow through the update handler to main process, triggering timestamp updates.
+**Root Cause**: TipTap's Collaboration extension (`y-prosemirror`) generates initialization updates when binding to a Y.Doc. These use the renderer's `clientID` to establish internal data structures.
 
-**Fix** (implemented in commit 2d543438):
+**Why we cannot simply filter loading-phase updates**: If initialization updates are dropped, main never receives the structures they create. When the user subsequently edits, their updates reference those structures as Y.js dependencies — main is missing them, so the updates enter Y.js's pending queue and are never integrated (silent data loss).
+
+**Current approach** (origin-based filtering + `skipTimestampUpdate`):
 
 ```typescript
 // In useNoteSync.ts update handler
-if (isLoadingRef.current) {
-  // Ignore updates during loading - these are spurious initialization updates
+
+// 1. Drop updates that originated from loading or remote sync — these are
+//    already reflected in main's state and don't need to be sent back.
+if (origin === 'load' || origin === 'remote') {
   return;
 }
+
+// 2. TipTap initialization updates during the loading phase MUST be forwarded
+//    to main so main has the dependency structures. We pass skipTimestampUpdate=true
+//    so they don't cause a timestamp change.
+window.electronAPI.note.applyUpdate(noteId, update, isLoadingRef.current);
 ```
 
-**Special case for new notes**: When creating a new note, `setContent('')` and `setHeading({ level: 1 })` generate 86-byte structural updates that MUST be sent to main. For new notes, loading is cleared BEFORE these calls:
+Main writes the update to CRDT storage but skips the timestamp update when `skipTimestampUpdate` is true. Y.js idempotency means re-applying an update that's already present is harmless.
+
+**Known limitation**: Opening a note to read it still writes to CRDT storage (the TipTap initialization structures). Ideally read-only opens would not write anything. See section 7.3 for the proposed fix.
+
+**Special case for new notes**: When creating a new note, `setContent('')` and `setHeading({ level: 1 })` generate structural updates that MUST reach main with `skipTimestampUpdate=false` (they represent real initial content). The loading flag is cleared before these calls:
 
 ```typescript
 if (isNewlyCreated) {
   editor.setEditable(!readOnly);
-  setLoadingState(false); // Clear BEFORE structural updates
+  setLoadingState(false); // Clear BEFORE structural updates — they must update the timestamp
   editor.commands.setContent('');
   editor.commands.setHeading({ level: 1 });
 } else {
   editor.setEditable(!readOnly);
-  setLoadingState(false); // Clear AFTER (spurious updates already filtered)
+  setLoadingState(false); // Clear AFTER — initialization updates already forwarded
 }
 ```
+
+### 7.3 Read-Only Opens Still Write to CRDT Storage (Known Limitation)
+
+**Problem**: Opening a note without editing writes TipTap initialization updates to the CRDT log, even though no user-visible content changed. This is undesirable — a read should not mutate storage.
+
+**Root Cause**: In `crdt-manager.ts`, the disk write occurs before the no-op detection:
+
+```typescript
+// Write happens unconditionally:
+const saveResult = await this.storageManager.writeNoteUpdate(sdId, noteId, update);
+// ...apply to snapshot...
+
+// No-op check happens AFTER the write:
+if (skipTimestampUpdate) { return false; }
+const stateChanged = /* snapshot comparison */;
+if (!stateChanged) { return false; }
+```
+
+**Proposed fix**: Move the no-op detection before the disk write. When `skipTimestampUpdate` is set and the update produces no snapshot change, skip the write entirely. This requires snapshotting before the write (already done) and short-circuiting before `writeNoteUpdate` when the update is a proven no-op.
+
+This is safe because Y.js is idempotent — if a loading-phase update genuinely changes the document (e.g., for new notes), `skipTimestampUpdate` would not be set and the write would proceed normally.
 
 ### 7.2 Duplicate Note Loads
 
@@ -416,7 +450,7 @@ if (isNewlyCreated) {
 
 1. **New clientID per session is correct** - Don't share clientIDs between main and renderer
 2. **Applying the same update twice is safe** - Yjs deduplicates automatically
-3. **Opening a note should NOT generate updates** - Filter spurious TipTap initialization updates
+3. **Opening a note should NOT update timestamps** - TipTap initialization updates are forwarded to main with `skipTimestampUpdate=true`; they do write to CRDT storage but this is a known limitation (see 7.3)
 4. **Only real user edits should update timestamps** - Loading and sync should not
 5. **instanceId ≠ clientID** - These serve different purposes
 
