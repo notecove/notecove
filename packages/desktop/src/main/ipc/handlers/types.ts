@@ -141,6 +141,8 @@ export interface HandlerDependencies {
   getPollingGroupStatus?: GetPollingGroupStatusFn;
   recordRecentEdit?: RecordRecentEditFn;
   getActiveSyncs?: GetActiveSyncsFn;
+  /** Called after theme preset is saved and broadcast, so main process can update cached window background color */
+  onThemeChanged?: (presetId: string) => void;
 }
 
 /**

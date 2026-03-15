@@ -9,6 +9,7 @@ jest.mock('electron', () => ({
   BrowserWindow: jest.fn().mockImplementation(() => ({
     isDestroyed: jest.fn().mockReturnValue(false),
     close: jest.fn(),
+    setBackgroundColor: jest.fn(),
     webContents: {
       send: jest.fn(),
     },
@@ -30,6 +31,7 @@ const { BrowserWindow } = jest.requireMock('electron') as unknown as {
 interface PoolWindow {
   isDestroyed: jest.Mock;
   close: jest.Mock;
+  setBackgroundColor: jest.Mock;
   webContents: { send: jest.Mock };
   on: jest.Mock;
   once: jest.Mock;
@@ -94,5 +96,30 @@ describe('WindowPool', () => {
     pool.destroy();
     expect(mockResults[0]!.close).not.toHaveBeenCalled();
     expect(mockResults[1]!.close).toHaveBeenCalled();
+  });
+
+  describe('updateBackgroundColor', () => {
+    it('should call setBackgroundColor on all idle pool windows', () => {
+      pool.fill();
+      const mockResults = BrowserWindow.mock.results.map((r) => r.value as PoolWindow);
+      pool.updateBackgroundColor('#1E1E1E');
+      for (const instance of mockResults) {
+        expect(instance.setBackgroundColor).toHaveBeenCalledWith('#1E1E1E');
+      }
+    });
+
+    it('should skip destroyed windows when updating background color', () => {
+      pool.fill();
+      const mockResults = BrowserWindow.mock.results.map((r) => r.value as PoolWindow);
+      mockResults[0]!.isDestroyed.mockReturnValue(true);
+      pool.updateBackgroundColor('#1E1E1E');
+      expect(mockResults[0]!.setBackgroundColor).not.toHaveBeenCalled();
+      expect(mockResults[1]!.setBackgroundColor).toHaveBeenCalledWith('#1E1E1E');
+    });
+
+    it('should do nothing when pool is empty', () => {
+      // No fill — pool is empty
+      expect(() => pool.updateBackgroundColor('#1E1E1E')).not.toThrow();
+    });
   });
 });

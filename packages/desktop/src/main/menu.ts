@@ -15,6 +15,7 @@ import type { ProjectWindowManager } from './project-window-manager';
 import type { AutoUpdateService } from './auto-update-service';
 import { showProfilePicker } from './profile-picker';
 import { getLegalUrls } from './legal-config';
+import { safeBroadcast } from './safe-broadcast';
 
 /**
  * Dependencies required by the menu system
@@ -62,6 +63,8 @@ export interface MenuDependencies {
     isMaximized?: boolean;
     isFullScreen?: boolean;
   }) => BrowserWindow;
+  /** Called after theme preset is saved and broadcast, so main process can update cached window background color */
+  onThemeChanged?: (presetId: string) => void;
 }
 
 /**
@@ -170,6 +173,7 @@ export function createMenu(deps: MenuDependencies): void {
     createWindow,
     featureFlags,
     autoUpdateService,
+    onThemeChanged,
   } = deps;
 
   const template: Electron.MenuItemConstructorOptions[] = [
@@ -410,12 +414,11 @@ export function createMenu(deps: MenuDependencies): void {
               // Save new preset to database
               await database.setState(AppStateKey.ThemePreset, newPreset);
 
-              // Broadcast to ALL windows
-              for (const win of allWindows) {
-                if (!win.isDestroyed()) {
-                  win.webContents.send('theme:changed', newPreset);
-                }
-              }
+              // Broadcast to ALL windows including hidden pool windows
+              safeBroadcast('theme:changed', newPreset);
+
+              // Notify main process so it can update cachedWindowBackgroundColor and pool windows
+              onThemeChanged?.(newPreset);
             })();
           },
         },

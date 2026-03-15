@@ -236,4 +236,46 @@ describe('Misc Handlers', () => {
       expect(mocks.database.getBacklinks).toHaveBeenCalledWith(noteId);
     });
   });
+
+  describe('theme:set', () => {
+    it('should save preset to database and broadcast', async () => {
+      const mockEvent = {} as any;
+      mocks.database.setState.mockResolvedValue(undefined);
+
+      await invokeHandler('theme:set', mockEvent, 'vs-code-dark');
+
+      expect(mocks.database.setState).toHaveBeenCalledWith('themePreset', 'vs-code-dark');
+    });
+
+    it('should call onThemeChanged callback with the new preset id', async () => {
+      const onThemeChanged = jest.fn();
+      const realMocks = castMocksToReal(mocks);
+      handlers.destroy();
+      clearHandlerRegistry();
+      handlers = new IPCHandlers(buildHandlerDeps(realMocks, { onThemeChanged }));
+
+      const mockEvent = {} as any;
+      mocks.database.setState.mockResolvedValue(undefined);
+
+      await invokeHandler('theme:set', mockEvent, 'light');
+
+      expect(onThemeChanged).toHaveBeenCalledWith('light');
+    });
+
+    it('should not call onThemeChanged when not provided', async () => {
+      const mockEvent = {} as any;
+      mocks.database.setState.mockResolvedValue(undefined);
+
+      // handlers was built without onThemeChanged — should not throw
+      await expect(invokeHandler('theme:set', mockEvent, 'github-dark')).resolves.not.toThrow();
+    });
+
+    it('should throw for an invalid preset id', async () => {
+      const mockEvent = {} as any;
+
+      await expect(invokeHandler('theme:set', mockEvent, 'invalid-preset')).rejects.toThrow(
+        'Invalid theme preset'
+      );
+    });
+  });
 });

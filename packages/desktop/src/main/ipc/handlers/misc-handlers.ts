@@ -555,7 +555,7 @@ const VALID_PRESET_IDS: readonly ThemePresetId[] = [
  */
 function handleSetTheme(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, presetId: ThemePresetId): Promise<void> => {
-    const { database, broadcastToAll } = ctx;
+    const { database, broadcastToAll, onThemeChanged } = ctx;
 
     if (!VALID_PRESET_IDS.includes(presetId)) {
       throw new Error(`Invalid theme preset: ${String(presetId)}`);
@@ -564,8 +564,11 @@ function handleSetTheme(ctx: HandlerContext) {
     // Save to database
     await database.setState(AppStateKey.ThemePreset, presetId);
 
-    // Broadcast to all windows
+    // Broadcast to all windows (including hidden pool windows via BrowserWindow.getAllWindows())
     broadcastToAll('theme:changed', presetId);
+
+    // Notify main process so it can update cachedWindowBackgroundColor and pool windows
+    onThemeChanged?.(presetId);
   };
 }
 

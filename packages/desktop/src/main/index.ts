@@ -68,6 +68,7 @@ import { ensureDefaultNote } from './note-init';
 import { discoverNewNotes, discoverAllSDs } from './note-discovery';
 import { migrateSmartFolderTagNames } from './crdt/smart-folder-tag-migration';
 import { getWindowBackgroundColor } from './window-background-color';
+import { THEME_PRESETS } from '../renderer/src/themePresets';
 import { getSelectedProfileMode, setSelectedProfileMode } from './profile-state';
 import {
   registerProtocolHandlers,
@@ -172,6 +173,18 @@ let cachedWindowBackgroundColor: string | undefined;
 
 /** Pre-warmed window pool — filled after initial windows are created */
 let windowPool: WindowPool | null = null;
+
+/**
+ * Called whenever the theme preset changes (via Settings IPC or menu).
+ * Updates the cached background color and applies it to all idle pool windows
+ * so pre-warmed windows don't flash the old color when claimed and shown.
+ */
+function handleThemeChanged(presetId: string): void {
+  const preset = THEME_PRESETS.find((p) => p.id === presetId);
+  if (!preset) return;
+  cachedWindowBackgroundColor = preset.colors.backgroundDefault;
+  windowPool?.updateBackgroundColor(preset.colors.backgroundDefault);
+}
 
 /**
  * Try to claim a pre-warmed pool window and configure it via IPC.
@@ -443,6 +456,7 @@ function createMenu(): void {
     selectedProfileId,
     createWindow,
     autoUpdateService,
+    onThemeChanged: handleThemeChanged,
     ...(cachedFeatureFlags ? { featureFlags: cachedFeatureFlags } : {}),
   };
   createMenuImpl(deps);
@@ -1165,6 +1179,7 @@ void app.whenReady().then(async () => {
         return sdWatcherManager?.getActiveSyncs() ?? [];
       },
       projectWindowManager,
+      onThemeChanged: handleThemeChanged,
     });
 
     // Set CLI server context now that ipcHandlers is initialized

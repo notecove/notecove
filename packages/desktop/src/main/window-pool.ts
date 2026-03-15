@@ -65,6 +65,19 @@ export class WindowPool {
     return win;
   }
 
+  /**
+   * Update the native background color on all idle pool windows.
+   * Call this when the theme changes so pre-warmed windows don't flash
+   * the old color when they are claimed and shown.
+   */
+  updateBackgroundColor(color: string): void {
+    for (const win of this.pool) {
+      if (!win.isDestroyed()) {
+        win.setBackgroundColor(color);
+      }
+    }
+  }
+
   /** Close all pool windows (call on app quit) */
   destroy(): void {
     for (const win of this.pool) {
