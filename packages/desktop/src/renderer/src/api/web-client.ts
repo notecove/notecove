@@ -823,6 +823,8 @@ export const webClient: typeof window.electronAPI = {
     onItemInfo: noopSubscription,
     onExportSelectedNotes: noopSubscription,
     onExportAllNotes: noopSubscription,
+    onExportNoteDocx: noopSubscription,
+    onExportSelectedNotesDocx: noopSubscription,
     onImportMarkdown: noopSubscription,
     onReloadFromCRDTLogs: noopSubscription,
     onReindexNotes: noopSubscription,
@@ -858,6 +860,8 @@ export const webClient: typeof window.electronAPI = {
     showCompletionMessage: browserNotAvailable('export.showCompletionMessage'),
     copyImageFile: browserNotAvailable('export.copyImageFile'),
     getFolderPath: browserNotAvailable('export.getFolderPath'),
+    noteToDocx: browserNotAvailable('export.noteToDocx'),
+    notesToDocx: browserNotAvailable('export.notesToDocx'),
   },
 
   import: {

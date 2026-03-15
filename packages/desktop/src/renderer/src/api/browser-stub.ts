@@ -200,6 +200,8 @@ export const browserApiStub: typeof window.electronAPI = {
     onItemInfo: stubEventSubscription,
     onExportSelectedNotes: stubEventSubscription,
     onExportAllNotes: stubEventSubscription,
+    onExportNoteDocx: stubEventSubscription,
+    onExportSelectedNotesDocx: stubEventSubscription,
     onImportMarkdown: stubEventSubscription,
     onReloadFromCRDTLogs: stubEventSubscription,
     onReindexNotes: stubEventSubscription,
@@ -235,6 +237,8 @@ export const browserApiStub: typeof window.electronAPI = {
     showCompletionMessage: notImplemented('export.showCompletionMessage'),
     copyImageFile: notImplemented('export.copyImageFile'),
     getFolderPath: notImplemented('export.getFolderPath'),
+    noteToDocx: notImplemented('export.noteToDocx'),
+    notesToDocx: notImplemented('export.notesToDocx'),
   },
 
   import: {

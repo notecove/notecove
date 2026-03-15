@@ -120,6 +120,8 @@ const mockElectronAPI = {
     onViewHistory: jest.fn(() => () => {}),
     onExportSelectedNotes: jest.fn(() => () => {}),
     onExportAllNotes: jest.fn(() => () => {}),
+    onExportNoteDocx: jest.fn(() => () => {}),
+    onExportSelectedNotesDocx: jest.fn(() => () => {}),
     onReloadFromCRDTLogs: jest.fn(() => () => {}),
     onReindexNotes: jest.fn(() => () => {}),
     onStorageInspector: jest.fn(() => () => {}),
@@ -157,6 +159,8 @@ const mockElectronAPI = {
     createDirectory: jest.fn(() => Promise.resolve({ success: true })),
     getNotesForExport: jest.fn(() => Promise.resolve([])),
     showCompletionMessage: jest.fn(() => Promise.resolve()),
+    noteToDocx: jest.fn(() => Promise.resolve(null)),
+    notesToDocx: jest.fn(() => Promise.resolve(null)),
   },
   shutdown: {
     onProgress: jest.fn(() => () => {}),

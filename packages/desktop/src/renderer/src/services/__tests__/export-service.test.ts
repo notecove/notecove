@@ -20,6 +20,8 @@ const mockElectronAPI = {
     createDirectory: jest.fn(),
     showCompletionMessage: jest.fn(),
     getFolderPath: jest.fn(),
+    noteToDocx: jest.fn(),
+    notesToDocx: jest.fn(),
   },
 };
 

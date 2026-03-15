@@ -285,6 +285,24 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:export-all-notes', listener);
     };
   },
+  onExportNoteDocx: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:export-note-docx', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:export-note-docx', listener);
+    };
+  },
+  onExportSelectedNotesDocx: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:export-selected-notes-docx', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:export-selected-notes-docx', listener);
+    };
+  },
   onImportMarkdown: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();

@@ -265,6 +265,23 @@ export function createMenu(deps: MenuDependencies): void {
         },
         { type: 'separator' },
         {
+          label: 'Export Current Note to DOCX...',
+          click: () => {
+            if (mainWindow) {
+              mainWindow.webContents.send('menu:export-note-docx');
+            }
+          },
+        },
+        {
+          label: 'Export Selected Notes to DOCX...',
+          click: () => {
+            if (mainWindow) {
+              mainWindow.webContents.send('menu:export-selected-notes-docx');
+            }
+          },
+        },
+        { type: 'separator' },
+        {
           label: 'Import Markdown...',
           accelerator: 'CmdOrCtrl+Shift+I',
           click: () => {

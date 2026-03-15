@@ -10,6 +10,7 @@ import { useEffect, type Dispatch, type SetStateAction } from 'react';
 
 export interface MenuHandlerDeps {
   selectedNoteId: string | null;
+  selectedNoteSdId: string | null | undefined;
   selectedTaskId: string | null;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   setFeatureFlagsOpen: Dispatch<SetStateAction<boolean>>;
@@ -19,7 +20,7 @@ export interface MenuHandlerDeps {
   setSearchPanelOpen: Dispatch<SetStateAction<boolean>>;
   setShowLeftSidebar: Dispatch<SetStateAction<boolean>>;
   setShowNotesListPanel: Dispatch<SetStateAction<boolean>>;
-  setExportTrigger: Dispatch<SetStateAction<'selected' | 'all' | null>>;
+  setExportTrigger: Dispatch<SetStateAction<'selected' | 'all' | 'selected-docx' | null>>;
   setImportDialogOpen: Dispatch<SetStateAction<boolean>>;
   setSelectedNoteId: Dispatch<SetStateAction<string | null>>;
 }
@@ -27,6 +28,7 @@ export interface MenuHandlerDeps {
 export function useMenuHandlers(deps: MenuHandlerDeps): void {
   const {
     selectedNoteId,
+    selectedNoteSdId,
     selectedTaskId,
     setSettingsOpen,
     setFeatureFlagsOpen,
@@ -196,6 +198,26 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       setExportTrigger('all');
     });
 
+    // Export Current Note to DOCX
+    const cleanupExportNoteDocx = window.electronAPI.menu.onExportNoteDocx(() => {
+      if (selectedNoteId && selectedNoteSdId) {
+        void window.electronAPI.export
+          .noteToDocx(selectedNoteId, selectedNoteSdId)
+          .then((result) => {
+            if (result && !result.success) {
+              console.error('[Menu] Failed to export note to DOCX:', result.error);
+            }
+          });
+      } else {
+        console.log('[Menu] No note selected for DOCX export');
+      }
+    });
+
+    // Export Selected Notes to DOCX
+    const cleanupExportSelectedDocx = window.electronAPI.menu.onExportSelectedNotesDocx(() => {
+      setExportTrigger('selected-docx');
+    });
+
     // Import Markdown
     const cleanupImportMarkdown = window.electronAPI.menu.onImportMarkdown(() => {
       setImportDialogOpen(true);
@@ -287,6 +309,8 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupViewHistory();
       cleanupExportSelected();
       cleanupExportAll();
+      cleanupExportNoteDocx();
+      cleanupExportSelectedDocx();
       cleanupImportMarkdown();
       cleanupReloadFromCRDTLogs();
       cleanupReindexNotes();
@@ -299,6 +323,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     };
   }, [
     selectedNoteId,
+    selectedNoteSdId,
     selectedTaskId,
     setSearchPanelOpen,
     setShowLeftSidebar,

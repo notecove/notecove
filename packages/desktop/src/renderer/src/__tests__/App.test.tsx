@@ -153,6 +153,12 @@ const mockElectronAPI = {
     onExportAllNotes: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onExportNoteDocx: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onExportSelectedNotesDocx: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
     onReloadFromCRDTLogs: jest.fn(() => () => {
       /* unsubscribe */
     }),
@@ -210,6 +216,8 @@ const mockElectronAPI = {
     createDirectory: jest.fn(() => Promise.resolve({ success: true })),
     getNotesForExport: jest.fn(() => Promise.resolve([])),
     showCompletionMessage: jest.fn(() => Promise.resolve()),
+    noteToDocx: jest.fn(() => Promise.resolve(null)),
+    notesToDocx: jest.fn(() => Promise.resolve(null)),
   },
   shutdown: {
     onProgress: jest.fn(() => () => {

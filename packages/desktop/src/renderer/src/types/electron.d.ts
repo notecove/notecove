@@ -464,6 +464,8 @@ declare global {
         onItemInfo: (callback: () => void) => () => void;
         onExportSelectedNotes: (callback: () => void) => () => void;
         onExportAllNotes: (callback: () => void) => () => void;
+        onExportNoteDocx: (callback: () => void) => () => void;
+        onExportSelectedNotesDocx: (callback: () => void) => () => void;
         onImportMarkdown: (callback: () => void) => () => void;
         onReloadFromCRDTLogs: (callback: () => void) => () => void;
         onReindexNotes: (callback: () => void) => () => void;
@@ -553,6 +555,15 @@ declare global {
           destPath: string
         ) => Promise<{ success: boolean; error?: string; extension?: string }>;
         getFolderPath: (folderId: string | null) => Promise<string | null>;
+        noteToDocx: (
+          noteId: string,
+          sdId: string
+        ) => Promise<{ success: boolean; error?: string } | null>;
+        notesToDocx: (noteIds: string[]) => Promise<{
+          success: boolean;
+          exportedCount: number;
+          errors: string[];
+        } | null>;
       };
 
       import: {

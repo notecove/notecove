@@ -120,6 +120,8 @@ const mockElectronAPI = {
     onViewHistory: jest.fn().mockReturnValue(noop),
     onExportSelectedNotes: jest.fn().mockReturnValue(noop),
     onExportAllNotes: jest.fn().mockReturnValue(noop),
+    onExportNoteDocx: jest.fn().mockReturnValue(noop),
+    onExportSelectedNotesDocx: jest.fn().mockReturnValue(noop),
     onReloadFromCRDTLogs: jest.fn().mockReturnValue(noop),
     onReindexNotes: jest.fn().mockReturnValue(noop),
     onStorageInspector: jest.fn().mockReturnValue(noop),
@@ -180,6 +182,8 @@ const mockElectronAPI = {
     createDirectory: jest.fn(),
     getNotesForExport: jest.fn().mockResolvedValue([]),
     showCompletionMessage: jest.fn(),
+    noteToDocx: jest.fn().mockResolvedValue(null),
+    notesToDocx: jest.fn().mockResolvedValue(null),
   },
   shutdown: {
     onProgress: jest.fn().mockReturnValue(noop),

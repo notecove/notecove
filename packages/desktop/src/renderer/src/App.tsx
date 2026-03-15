@@ -170,6 +170,7 @@ function App(): React.ReactElement {
   // Menu command and keyboard shortcut handlers
   useMenuHandlers({
     selectedNoteId,
+    selectedNoteSdId,
     selectedTaskId,
     setSettingsOpen,
     setFeatureFlagsOpen,

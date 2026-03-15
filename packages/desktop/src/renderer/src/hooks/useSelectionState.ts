@@ -32,8 +32,10 @@ export interface SelectionStateResult {
   setHistoryPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
   commentPanelOpen: boolean;
   setCommentPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  exportTrigger: 'selected' | 'all' | null;
-  setExportTrigger: React.Dispatch<React.SetStateAction<'selected' | 'all' | null>>;
+  exportTrigger: 'selected' | 'all' | 'selected-docx' | null;
+  setExportTrigger: React.Dispatch<
+    React.SetStateAction<'selected' | 'all' | 'selected-docx' | null>
+  >;
   importDialogOpen: boolean;
   setImportDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
   handleNoteSelect: (noteId: string | null) => void;
@@ -69,7 +71,9 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   const [searchPanelOpen, setSearchPanelOpen] = useState(false);
   const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
   const [commentPanelOpen, setCommentPanelOpen] = useState(false);
-  const [exportTrigger, setExportTrigger] = useState<'selected' | 'all' | null>(null);
+  const [exportTrigger, setExportTrigger] = useState<'selected' | 'all' | 'selected-docx' | null>(
+    null
+  );
   const [importDialogOpen, setImportDialogOpen] = useState(false);
 
   // Expose setSearchPanelOpen for E2E tests

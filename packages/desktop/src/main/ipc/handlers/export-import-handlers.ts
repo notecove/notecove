@@ -14,6 +14,9 @@ import type { HandlerContext } from './types';
 import { ImportService } from '../../import/import-service';
 import { scanPath } from '../../import/file-scanner';
 import type { ImportProgress, ImportOptions, ScanResult } from '../../import/types';
+import { convertToDocx } from '../../services/docx-export';
+import { Packer } from 'docx';
+import type { JSONContent } from '@tiptap/core';
 
 // Module-level state for current import
 let currentImport: ImportService | undefined;
@@ -30,6 +33,10 @@ export function registerExportImportHandlers(ctx: HandlerContext): void {
   ipcMain.handle('export:getFolderPath', handleGetFolderPath(ctx));
   ipcMain.handle('export:showCompletionMessage', handleShowExportCompletion(ctx));
   ipcMain.handle('export:copyImageFile', handleCopyImageForExport(ctx));
+
+  // DOCX export operations
+  ipcMain.handle('export:noteToDocx', handleExportNoteToDocx(ctx));
+  ipcMain.handle('export:notesToDocx', handleExportNotesToDocx(ctx));
 
   // Import operations
   ipcMain.handle('import:selectSource', handleSelectImportSource(ctx));
@@ -49,6 +56,8 @@ export function unregisterExportImportHandlers(): void {
   ipcMain.removeHandler('export:getFolderPath');
   ipcMain.removeHandler('export:showCompletionMessage');
   ipcMain.removeHandler('export:copyImageFile');
+  ipcMain.removeHandler('export:noteToDocx');
+  ipcMain.removeHandler('export:notesToDocx');
 
   ipcMain.removeHandler('import:selectSource');
   ipcMain.removeHandler('import:scanSource');
@@ -575,6 +584,205 @@ function handleCancelImport(_ctx: HandlerContext) {
       return { success: true };
     }
     return { success: false };
+  };
+}
+
+// =============================================================================
+// DOCX Export Handler Factories
+// =============================================================================
+
+/**
+ * Sanitize a string for use as a filename.
+ */
+function sanitizeForFilename(name: string, maxLength = 40): string {
+  if (!name || name.trim() === '') return 'Untitled';
+  let sanitized = name
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .replace(/_+/g, '_')
+    .trim()
+    .replace(/^_+|_+$/g, '');
+  if (sanitized === '') return 'Untitled';
+  if (sanitized.length > maxLength) {
+    const truncated = sanitized.slice(0, maxLength);
+    const lastSpace = truncated.lastIndexOf(' ');
+    sanitized =
+      lastSpace > maxLength * 0.5 ? truncated.slice(0, lastSpace).trim() : truncated.trim();
+  }
+  return sanitized;
+}
+
+/**
+ * Export a single note to DOCX with a save dialog.
+ */
+function handleExportNoteToDocx(ctx: HandlerContext) {
+  return async (
+    event: IpcMainInvokeEvent,
+    noteId: string,
+    sdId: string
+  ): Promise<{ success: boolean; error?: string } | null> => {
+    const { database, crdtManager } = ctx;
+
+    try {
+      // Get note from database
+      const note = await database.getNote(noteId);
+      if (!note) {
+        return { success: false, error: `Note ${noteId} not found` };
+      }
+
+      // Show save dialog
+      const window = BrowserWindow.fromWebContents(event.sender);
+      const targetWindow = window ?? BrowserWindow.getFocusedWindow();
+      const defaultFilename = sanitizeForFilename(note.title || 'Untitled') + '.docx';
+
+      const dialogOptions = {
+        title: 'Export Note to DOCX',
+        defaultPath: defaultFilename,
+        filters: [
+          { name: 'Word Document', extensions: ['docx'] },
+          { name: 'All Files', extensions: ['*'] },
+        ],
+      };
+
+      const result = targetWindow
+        ? await dialog.showSaveDialog(targetWindow, dialogOptions)
+        : await dialog.showSaveDialog(dialogOptions);
+
+      if (result.canceled || !result.filePath) {
+        return null;
+      }
+
+      // Load CRDT and extract content
+      await crdtManager.loadNote(noteId, sdId);
+      const doc = crdtManager.getDocument(noteId);
+      if (!doc) {
+        return { success: false, error: `Could not load CRDT for note ${noteId}` };
+      }
+
+      const content = doc.getXmlFragment('content');
+      const jsonContent = xmlFragmentToJson(content);
+
+      // Convert to DOCX
+      const docxDoc = await convertToDocx(jsonContent as JSONContent, {
+        title: note.title || 'Untitled',
+      });
+
+      const buffer = Buffer.from(await Packer.toBuffer(docxDoc));
+
+      // Write file
+      await fs.writeFile(result.filePath, buffer);
+
+      return { success: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      ctx.logger.error(
+        `[Export] Failed to export note ${noteId} to DOCX`,
+        error instanceof Error ? error : undefined
+      );
+      return { success: false, error: message };
+    }
+  };
+}
+
+/**
+ * Export multiple notes to DOCX files in a directory.
+ */
+function handleExportNotesToDocx(ctx: HandlerContext) {
+  return async (
+    event: IpcMainInvokeEvent,
+    noteIds: string[]
+  ): Promise<{ success: boolean; exportedCount: number; errors: string[] } | null> => {
+    const { database, crdtManager } = ctx;
+
+    try {
+      // Show directory picker
+      const window = BrowserWindow.fromWebContents(event.sender);
+      const targetWindow = window ?? BrowserWindow.getFocusedWindow();
+
+      const dialogOptions = {
+        properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[],
+        title: 'Select Export Destination',
+        buttonLabel: 'Export Here',
+      };
+
+      const result = targetWindow
+        ? await dialog.showOpenDialog(targetWindow, dialogOptions)
+        : await dialog.showOpenDialog(dialogOptions);
+
+      if (result.canceled || result.filePaths.length === 0) {
+        return null;
+      }
+
+      const destinationPath = result.filePaths[0]!;
+
+      // Batch fetch notes
+      const notes = await database.getNotes(noteIds);
+      const noteMap = new Map(notes.map((n: { id: string }) => [n.id, n]));
+
+      const existingFilenames = new Set<string>();
+      const errors: string[] = [];
+      let exportedCount = 0;
+
+      for (const noteId of noteIds) {
+        try {
+          const note = noteMap.get(noteId) as
+            | {
+                id: string;
+                title: string;
+                sdId: string;
+              }
+            | undefined;
+          if (!note) continue;
+
+          // Load CRDT
+          await crdtManager.loadNote(noteId, note.sdId);
+          const doc = crdtManager.getDocument(noteId);
+          if (!doc) continue;
+
+          const content = doc.getXmlFragment('content');
+
+          // Check if empty
+          if (content.length === 0) continue;
+
+          const jsonContent = xmlFragmentToJson(content);
+
+          // Convert to DOCX
+          const docxDoc = await convertToDocx(jsonContent as JSONContent, {
+            title: note.title || 'Untitled',
+          });
+
+          const buffer = Buffer.from(await Packer.toBuffer(docxDoc));
+
+          // Generate unique filename
+          let baseFilename = sanitizeForFilename(note.title || 'Untitled');
+          const lowerBase = baseFilename.toLowerCase();
+          if (existingFilenames.has(lowerBase)) {
+            let counter = 2;
+            while (existingFilenames.has(`${baseFilename} (${counter})`.toLowerCase())) {
+              counter++;
+            }
+            baseFilename = `${baseFilename} (${counter})`;
+          }
+          existingFilenames.add(baseFilename.toLowerCase());
+
+          const filePath = path.join(destinationPath, `${baseFilename}.docx`);
+          await fs.writeFile(filePath, buffer);
+          exportedCount++;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          errors.push(`Error exporting note ${noteId}: ${message}`);
+        }
+      }
+
+      return { success: true, exportedCount, errors };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      ctx.logger.error(
+        `[Export] Failed to export notes to DOCX`,
+        error instanceof Error ? error : undefined
+      );
+      return { success: false, exportedCount: 0, errors: [message] };
+    }
   };
 }
 

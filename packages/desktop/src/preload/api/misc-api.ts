@@ -105,6 +105,22 @@ export const exportApi = {
     }>,
   getFolderPath: (folderId: string | null): Promise<string | null> =>
     ipcRenderer.invoke('export:getFolderPath', folderId) as Promise<string | null>,
+  noteToDocx: (
+    noteId: string,
+    sdId: string
+  ): Promise<{ success: boolean; error?: string } | null> =>
+    ipcRenderer.invoke('export:noteToDocx', noteId, sdId) as Promise<{
+      success: boolean;
+      error?: string;
+    } | null>,
+  notesToDocx: (
+    noteIds: string[]
+  ): Promise<{ success: boolean; exportedCount: number; errors: string[] } | null> =>
+    ipcRenderer.invoke('export:notesToDocx', noteIds) as Promise<{
+      success: boolean;
+      exportedCount: number;
+      errors: string[];
+    } | null>,
 };
 
 export const importApi = {

@@ -63,7 +63,7 @@ interface NotesListPanelProps {
   /** Selected folder ID (controlled by parent for window isolation) */
   selectedFolderId: string | null;
   tagFilters?: Record<string, 'include' | 'exclude'>;
-  exportTrigger?: 'selected' | 'all' | null;
+  exportTrigger?: 'selected' | 'all' | 'selected-docx' | null;
   onExportComplete?: () => void;
   /** Selected task ID */
   selectedTaskId?: string | null;
@@ -807,6 +807,34 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // Handle export trigger from app menu
   useEffect(() => {
     if (!exportTrigger) return;
+
+    // DOCX export: handled by main process IPC (no progress dialog needed)
+    if (exportTrigger === 'selected-docx') {
+      const noteIdsToExport =
+        selectedNoteIds.size > 0
+          ? Array.from(selectedNoteIds)
+          : selectedNoteId
+            ? [selectedNoteId]
+            : [];
+
+      if (noteIdsToExport.length === 0) {
+        console.log('[Export] No notes selected for DOCX export');
+        onExportComplete?.();
+        return;
+      }
+
+      void window.electronAPI.export
+        .notesToDocx(noteIdsToExport)
+        .then((result) => {
+          if (result && !result.success) {
+            console.error('[Export] DOCX export errors:', result.errors);
+          }
+        })
+        .finally(() => {
+          onExportComplete?.();
+        });
+      return;
+    }
 
     const runExport = async (): Promise<void> => {
       setIsExporting(true);
