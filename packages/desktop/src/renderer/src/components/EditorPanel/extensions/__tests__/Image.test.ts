@@ -8,7 +8,11 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { NotecoveImage, type ImageNodeAttrs } from '../Image';
-import { flushPromises, waitForCondition } from '../../../../__tests__/test-utils';
+import {
+  flushPromises,
+  waitForCondition,
+  setWindowElectronAPI,
+} from '../../../../__tests__/test-utils';
 
 // Mock window.electronAPI
 const mockGetDataUrl = jest.fn();
@@ -16,7 +20,7 @@ const mockThumbnailGetDataUrl = jest.fn();
 const mockGetMetadata = jest.fn();
 const mockMediaGetByRef = jest.fn();
 beforeAll(() => {
-  (window as unknown as { electronAPI: unknown }).electronAPI = {
+  setWindowElectronAPI({
     image: {
       getDataUrl: mockGetDataUrl,
       getMetadata: mockGetMetadata,
@@ -28,7 +32,7 @@ beforeAll(() => {
     media: {
       getByRef: mockMediaGetByRef,
     },
-  };
+  });
 });
 
 // Mock IntersectionObserver

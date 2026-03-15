@@ -10,6 +10,8 @@ import {
   buildHandlerDeps,
   resetUuidCounter,
   clearHandlerRegistry,
+  clearMockNodeFs,
+  getMockNodeFsStore,
   invokeHandler,
   createMockNoteDoc,
   type AllMocks,
@@ -143,11 +145,7 @@ describe('Note Edit Handlers', () => {
     resetUuidCounter();
 
     // Clear the mock filesystem
-    const nodeFs = await import('../../../storage/node-fs-adapter');
-    const nodeFsWithClear = nodeFs as unknown as { __clearFileStore?: () => void };
-    if (typeof nodeFsWithClear.__clearFileStore === 'function') {
-      nodeFsWithClear.__clearFileStore();
-    }
+    await clearMockNodeFs();
 
     // Reset broadcast mock
     mockSafeBroadcast.mockClear();
@@ -464,10 +462,7 @@ describe('Note Edit Handlers', () => {
     });
 
     async function getFileStore(): Promise<Map<string, Uint8Array>> {
-      const nodeFs = await import('../../../storage/node-fs-adapter');
-      return (
-        nodeFs as unknown as { __getFileStore: () => Map<string, Uint8Array> }
-      ).__getFileStore();
+      return getMockNodeFsStore();
     }
 
     async function setupSourceAttachments(): Promise<void> {
@@ -659,10 +654,7 @@ describe('Note Edit Handlers', () => {
     });
 
     async function getFileStore(): Promise<Map<string, Uint8Array>> {
-      const nodeFs = await import('../../../storage/node-fs-adapter');
-      return (
-        nodeFs as unknown as { __getFileStore: () => Map<string, Uint8Array> }
-      ).__getFileStore();
+      return getMockNodeFsStore();
     }
 
     async function setupSourceAttachments(): Promise<void> {

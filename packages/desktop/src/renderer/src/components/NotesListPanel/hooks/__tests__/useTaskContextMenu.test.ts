@@ -7,6 +7,7 @@
 import { renderHook, act } from '@testing-library/react';
 import { useTaskContextMenu } from '../useTaskContextMenu';
 import type { TaskCache } from '../../../../types/electron';
+import { setWindowElectronAPI } from '../../../../__tests__/test-utils';
 
 // Mock electronAPI
 const mockDelete = jest.fn().mockResolvedValue(undefined);
@@ -16,7 +17,7 @@ const mockSdList = jest.fn().mockResolvedValue([]);
 const mockFolderList = jest.fn().mockResolvedValue([]);
 
 beforeAll(() => {
-  (window as unknown as Record<string, unknown>)['electronAPI'] = {
+  setWindowElectronAPI({
     task: {
       delete: mockDelete,
       move: mockMove,
@@ -24,7 +25,7 @@ beforeAll(() => {
     },
     sd: { list: mockSdList },
     folder: { list: mockFolderList },
-  };
+  });
 });
 
 afterEach(() => {

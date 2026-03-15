@@ -1,10 +1,10 @@
 import { createCreateCommand } from '../create';
 import * as utils from '../../../utils/index';
-import type { APIClient } from '../../../client/api-client';
 import type { Command } from 'commander';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { createMockAPIClient } from '../../../__tests__/test-utils';
 
 // Mock dependencies
 jest.mock('../../../utils/index', () => ({
@@ -29,9 +29,9 @@ describe('note create command', () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'note-create-test-'));
 
     // Mock client
-    mockClient = {
-      createNote: jest.fn() as unknown as jest.MockedFunction<APIClient['createNote']>,
-    };
+    mockClient = createMockAPIClient({
+      createNote: jest.fn(),
+    });
 
     // Mock utils
     (utils.getConfigOrFail as jest.Mock).mockReturnValue({

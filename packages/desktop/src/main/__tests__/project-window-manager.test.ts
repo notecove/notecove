@@ -8,6 +8,7 @@ import { BrowserWindow } from 'electron';
 import { ProjectWindowManager } from '../project-window-manager';
 import type { Database } from '@notecove/shared';
 import { AppStateKey } from '@notecove/shared';
+import { createMockDatabaseAsReal } from './test-utils';
 
 // Mock Electron BrowserWindow
 jest.mock('electron', () => ({
@@ -24,19 +25,18 @@ jest.mock('electron', () => ({
   },
 }));
 
-// Mock database
-function createMockDatabase(): Database {
+// Mock database with stateful storage
+function createStatefulMockDatabase(): Database {
   const stateStorage = new Map<string, string>();
 
-  return {
+  return createMockDatabaseAsReal({
     getState: jest.fn(async (key: AppStateKey) => {
       return stateStorage.get(key) ?? null;
     }),
     setState: jest.fn(async (key: AppStateKey, value: string) => {
       stateStorage.set(key, value);
     }),
-    // Add other required methods as no-ops
-  } as unknown as Database;
+  });
 }
 
 describe('ProjectWindowManager', () => {
@@ -199,7 +199,7 @@ describe('ProjectWindowManager', () => {
     let mockDb: Database;
 
     beforeEach(() => {
-      mockDb = createMockDatabase();
+      mockDb = createStatefulMockDatabase();
       manager.setDatabase(mockDb);
     });
 

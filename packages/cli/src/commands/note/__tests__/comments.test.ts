@@ -1,7 +1,7 @@
 import { noteCommentsCommand } from '../comments';
 import * as utils from '../../../utils/index';
-import type { APIClient } from '../../../client/api-client';
 import { Command } from 'commander';
+import { createMockAPIClient } from '../../../__tests__/test-utils';
 
 // Mock dependencies
 jest.mock('../../../utils/index', () => ({
@@ -25,15 +25,11 @@ describe('note comments command', () => {
   }
 
   beforeEach(() => {
-    mockClient = {
-      getNoteComments: jest.fn() as unknown as jest.MockedFunction<APIClient['getNoteComments']>,
-      createNoteComment: jest.fn() as unknown as jest.MockedFunction<
-        APIClient['createNoteComment']
-      >,
-      replyToNoteComment: jest.fn() as unknown as jest.MockedFunction<
-        APIClient['replyToNoteComment']
-      >,
-    };
+    mockClient = createMockAPIClient({
+      getNoteComments: jest.fn(),
+      createNoteComment: jest.fn(),
+      replyToNoteComment: jest.fn(),
+    });
 
     (utils.getConfigOrFail as jest.Mock).mockReturnValue({
       config: {

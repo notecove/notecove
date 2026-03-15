@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { NoteDoc, type Database } from '@notecove/shared';
+import { createMockDatabaseAsReal } from './test-utils';
 import * as Y from 'yjs';
 import {
   ImageCleanupManager,
@@ -35,9 +36,9 @@ describe('ImageCleanupManager', () => {
       exec: jest.fn(),
     };
 
-    mockDb = {
-      getAdapter: () => mockAdapter,
-    } as unknown as Database;
+    mockDb = createMockDatabaseAsReal({
+      getAdapter: (() => mockAdapter) as jest.Mock,
+    });
 
     manager = new ImageCleanupManager(mockDb);
   });

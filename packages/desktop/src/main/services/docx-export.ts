@@ -436,8 +436,7 @@ async function convertTable(
 
       cells.push(
         new TableCell({
-          children:
-            cellChildren.length > 0 ? cellChildren : [new Paragraph({})],
+          children: cellChildren.length > 0 ? cellChildren : [new Paragraph({})],
           ...(isHeader
             ? { shading: { type: ShadingType.SOLID, color: 'E8E8E8', fill: 'E8E8E8' } }
             : {}),

@@ -3,17 +3,22 @@
  */
 
 import { browserApiStub, initBrowserApiStub } from '../browser-stub';
+import {
+  setWindowElectronAPI,
+  clearWindowElectronAPI,
+  getWindowProperty,
+} from '../../__tests__/test-utils';
 
 describe('Browser API Stub', () => {
   // Store original window.electronAPI
-  const originalElectronAPI = (window as unknown as Record<string, unknown>)['electronAPI'];
+  const originalElectronAPI = getWindowProperty('electronAPI');
 
   afterEach(() => {
     // Restore original state
     if (originalElectronAPI !== undefined) {
-      (window as unknown as Record<string, unknown>)['electronAPI'] = originalElectronAPI;
+      setWindowElectronAPI(originalElectronAPI);
     } else {
-      delete (window as unknown as Record<string, unknown>)['electronAPI'];
+      clearWindowElectronAPI();
     }
   });
 
@@ -204,7 +209,7 @@ describe('Browser API Stub', () => {
 
   describe('initBrowserApiStub', () => {
     it('should install stub when electronAPI is undefined', () => {
-      delete (window as unknown as Record<string, unknown>)['electronAPI'];
+      clearWindowElectronAPI();
       const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
 
       initBrowserApiStub();
@@ -219,7 +224,7 @@ describe('Browser API Stub', () => {
 
     it('should not overwrite existing electronAPI', () => {
       const existingApi = { platform: 'electron' };
-      (window as unknown as Record<string, unknown>)['electronAPI'] = existingApi;
+      setWindowElectronAPI(existingApi);
 
       initBrowserApiStub();
 

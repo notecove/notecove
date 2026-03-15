@@ -8,6 +8,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { StepStorageConfig } from '../StepStorageConfig';
 import type { StepProps } from '../types';
+import {
+  setWindowProfilePickerAPI,
+  clearWindowProfilePickerAPI,
+} from '../../../src/__tests__/test-utils';
 
 describe('StepStorageConfig', () => {
   const defaultStoragePath = '/Users/test/Documents/NoteCove';
@@ -45,14 +49,14 @@ describe('StepStorageConfig', () => {
 
   beforeEach(() => {
     // Mock window.profilePickerAPI
-    (window as unknown as Record<string, unknown>)['profilePickerAPI'] = {
+    setWindowProfilePickerAPI({
       selectStoragePath: jest.fn().mockResolvedValue('/custom/path'),
       checkExistingSd: jest.fn().mockResolvedValue(false),
-    };
+    });
   });
 
   afterEach(() => {
-    delete (window as unknown as Record<string, unknown>)['profilePickerAPI'];
+    clearWindowProfilePickerAPI();
   });
 
   describe('Local mode', () => {
@@ -212,10 +216,10 @@ describe('StepStorageConfig', () => {
       const onStateChange = jest.fn();
       const mockSelectPath = jest.fn().mockResolvedValue('/custom/selected/path');
       const mockCheckExistingSd = jest.fn().mockResolvedValue(false);
-      (window as unknown as Record<string, unknown>)['profilePickerAPI'] = {
+      setWindowProfilePickerAPI({
         selectStoragePath: mockSelectPath,
         checkExistingSd: mockCheckExistingSd,
-      };
+      });
 
       const props = createProps({ state: createState('custom'), onStateChange });
       render(<StepStorageConfig {...props} />);
@@ -239,10 +243,10 @@ describe('StepStorageConfig', () => {
     it('should not call onStateChange if path selection is cancelled', async () => {
       const onStateChange = jest.fn();
       const mockSelectPath = jest.fn().mockResolvedValue(null);
-      (window as unknown as Record<string, unknown>)['profilePickerAPI'] = {
+      setWindowProfilePickerAPI({
         selectStoragePath: mockSelectPath,
         checkExistingSd: jest.fn().mockResolvedValue(false),
-      };
+      });
 
       const props = createProps({ state: createState('custom'), onStateChange });
       render(<StepStorageConfig {...props} />);

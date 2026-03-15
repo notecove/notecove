@@ -5,6 +5,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskBreadcrumb } from '../TaskBreadcrumb';
+import { setWindowElectronAPI } from '../../../__tests__/test-utils';
 
 // Mock electronAPI
 const mockSdList = jest.fn();
@@ -12,10 +13,10 @@ const mockFolderList = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
-  (window as unknown as { electronAPI: unknown }).electronAPI = {
+  setWindowElectronAPI({
     sd: { list: mockSdList },
     folder: { list: mockFolderList },
-  };
+  });
 });
 
 describe('TaskBreadcrumb', () => {

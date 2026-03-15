@@ -9,6 +9,7 @@ import {
   type FolderInfo,
 } from '../export-service';
 import type { JSONContent } from '@tiptap/core';
+import { setWindowElectronAPI, clearWindowElectronAPI } from '../../__tests__/test-utils';
 
 // Mock window.electronAPI
 const mockElectronAPI = {
@@ -27,14 +28,14 @@ const mockElectronAPI = {
 
 // Set up global mock - set on existing window object, don't replace it
 beforeEach(() => {
-  (window as unknown as Record<string, unknown>)['electronAPI'] = mockElectronAPI;
+  setWindowElectronAPI(mockElectronAPI);
   // Default mock for getFolderPath - returns null (root level)
   mockElectronAPI.export.getFolderPath.mockResolvedValue(null);
 });
 
 afterEach(() => {
   jest.clearAllMocks();
-  delete (window as unknown as Record<string, unknown>)['electronAPI'];
+  clearWindowElectronAPI();
 });
 
 // Extract buildFolderPaths for testing by reimplementing

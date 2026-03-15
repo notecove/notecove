@@ -7,6 +7,7 @@ import '@testing-library/jest-dom';
 import { TaskDetailHeader } from '../TaskDetailHeader';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH, getEmojiRegistry } from '@notecove/shared';
 import type { TaskCache, ProjectCache } from '../../../types/electron';
+import { setWindowElectronAPI } from '../../../__tests__/test-utils';
 
 beforeAll(() => {
   const registry = getEmojiRegistry();
@@ -26,11 +27,11 @@ const mockWriteText = jest.fn().mockResolvedValue(undefined);
 
 beforeEach(() => {
   jest.clearAllMocks();
-  (window as unknown as { electronAPI: unknown }).electronAPI = {
+  setWindowElectronAPI({
     clipboard: {
       writeText: mockWriteText,
     },
-  };
+  });
 });
 
 const mockTask: TaskCache = {

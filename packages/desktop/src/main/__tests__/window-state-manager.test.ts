@@ -7,8 +7,9 @@
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 
 import { WindowStateManager } from '../window-state-manager';
-import type { WindowState, Database } from '@notecove/shared';
+import type { WindowState } from '@notecove/shared';
 import type { BrowserWindow, Rectangle } from 'electron';
+import { createMockDatabaseAsReal } from './test-utils';
 
 // Mock BrowserWindow
 function createMockWindow(overrides: {
@@ -43,27 +44,27 @@ function createMockWindow(overrides: {
 }
 
 // Mock database with stateful storage
-function createMockDatabase() {
+function createStatefulMockDatabase() {
   const stateStore = new Map<string, string>();
-  return {
-    getState: jest.fn(async (key: string) => {
-      return stateStore.get(key) ?? null;
-    }),
-    setState: jest.fn(async (key: string, value: string) => {
-      stateStore.set(key, value);
-    }),
-    getStorageDir: jest.fn(() => Promise.resolve(null)),
-  };
+  const getState = jest.fn(async (key: string) => {
+    return stateStore.get(key) ?? null;
+  });
+  const setState = jest.fn(async (key: string, value: string) => {
+    stateStore.set(key, value);
+  });
+  const getStorageDir = jest.fn(() => Promise.resolve(null));
+  const db = createMockDatabaseAsReal({ getState, setState, getStorageDir });
+  return { db, getState, setState, getStorageDir };
 }
 
 describe('WindowStateManager', () => {
   let manager: WindowStateManager;
-  let mockDatabase: ReturnType<typeof createMockDatabase>;
+  let mockDatabase: ReturnType<typeof createStatefulMockDatabase>;
 
   beforeEach(() => {
     jest.useFakeTimers();
-    mockDatabase = createMockDatabase();
-    manager = new WindowStateManager(mockDatabase as any);
+    mockDatabase = createStatefulMockDatabase();
+    manager = new WindowStateManager(mockDatabase.db);
   });
 
   afterEach(() => {
@@ -510,8 +511,7 @@ describe('WindowStateManager', () => {
 
   describe('validateNoteForRestore', () => {
     const createMockFullDatabase = (notes: { id: string; deleted: boolean; sdId: string }[]) =>
-      ({
-        ...createMockDatabase(),
+      createMockDatabaseAsReal({
         getNote: jest.fn((noteId: string) => {
           const note = notes.find((n) => n.id === noteId);
           return Promise.resolve(note ?? null);
@@ -523,7 +523,7 @@ describe('WindowStateManager', () => {
         getStorageDir: jest.fn((sdId: string) => {
           return Promise.resolve({ id: sdId, path: '/test/path', name: 'Test SD' });
         }),
-      }) as unknown as Database;
+      });
 
     it('should return the original noteId if note exists and is not deleted', async () => {
       const mockDb = createMockFullDatabase([{ id: 'note-1', deleted: false, sdId: 'sd-1' }]);
@@ -577,14 +577,13 @@ describe('WindowStateManager', () => {
 
   describe('validateSDForRestore', () => {
     it('should return true if SD exists in database and path is accessible', async () => {
-      const mockDb = {
-        ...createMockDatabase(),
+      const mockDb = createMockDatabaseAsReal({
         getStorageDir: jest.fn().mockResolvedValue({
           id: 'sd-1',
           path: '/accessible/path',
           name: 'Test SD',
         }),
-      } as unknown as Database;
+      });
       const mockFsAccess = jest.fn().mockResolvedValue(undefined);
       const testManager = new WindowStateManager(mockDb);
 
@@ -595,10 +594,9 @@ describe('WindowStateManager', () => {
     });
 
     it('should return false if SD does not exist in database', async () => {
-      const mockDb = {
-        ...createMockDatabase(),
+      const mockDb = createMockDatabaseAsReal({
         getStorageDir: jest.fn().mockResolvedValue(null),
-      } as unknown as Database;
+      });
       const mockFsAccess = jest.fn();
       const testManager = new WindowStateManager(mockDb);
 
@@ -609,14 +607,13 @@ describe('WindowStateManager', () => {
     });
 
     it('should return false if SD path is not accessible', async () => {
-      const mockDb = {
-        ...createMockDatabase(),
+      const mockDb = createMockDatabaseAsReal({
         getStorageDir: jest.fn().mockResolvedValue({
           id: 'sd-1',
           path: '/inaccessible/path',
           name: 'Test SD',
         }),
-      } as unknown as Database;
+      });
       const mockFsAccess = jest.fn().mockRejectedValue(new Error('ENOENT'));
       const testManager = new WindowStateManager(mockDb);
 
@@ -626,9 +623,9 @@ describe('WindowStateManager', () => {
     });
 
     it('should return true if sdId is undefined (syncStatus window)', async () => {
-      const mockDb = createMockDatabase();
+      const mockDb = createMockDatabaseAsReal();
       const mockFsAccess = jest.fn();
-      const testManager = new WindowStateManager(mockDb as unknown as Database);
+      const testManager = new WindowStateManager(mockDb);
 
       const result = await testManager.validateSDForRestore(undefined, mockDb, mockFsAccess);
 
@@ -1085,7 +1082,7 @@ describe('WindowStateManager', () => {
       await manager.saveState();
 
       // Create new manager to test loading
-      const newManager = new WindowStateManager(mockDatabase as any);
+      const newManager = new WindowStateManager(mockDatabase.db);
       const loaded = await newManager.loadState();
 
       expect(loaded).toHaveLength(1);
@@ -1120,7 +1117,7 @@ describe('WindowStateManager', () => {
 
       await manager.saveState();
 
-      const newManager = new WindowStateManager(mockDatabase as any);
+      const newManager = new WindowStateManager(mockDatabase.db);
       const loaded = await newManager.loadState();
 
       expect(loaded).toHaveLength(3);
@@ -1150,7 +1147,7 @@ describe('WindowStateManager', () => {
 
       await manager.saveState();
 
-      const newManager = new WindowStateManager(mockDatabase as any);
+      const newManager = new WindowStateManager(mockDatabase.db);
       const loaded = await newManager.loadState();
 
       expect(loaded[0]!.id).toBe(windowId);

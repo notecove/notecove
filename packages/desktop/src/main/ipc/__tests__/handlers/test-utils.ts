@@ -124,6 +124,10 @@ export interface MockDatabase {
   getImage?: jest.Mock;
   deleteImage?: jest.Mock;
   getImagesByNote?: jest.Mock;
+  imageExists?: jest.Mock;
+  getImagesBySd?: jest.Mock;
+  getImageStorageSize?: jest.Mock;
+  getImageCount?: jest.Mock;
   getCommentThread?: jest.Mock;
   upsertCommentThread?: jest.Mock;
   deleteCommentThread?: jest.Mock;
@@ -135,6 +139,12 @@ export interface MockDatabase {
   deleteCommentReaction?: jest.Mock;
   deleteReactionsForTarget?: jest.Mock;
   getProfilePresenceCache?: jest.Mock;
+  upsertAttachment?: jest.Mock;
+  getAttachment?: jest.Mock;
+  getDeletedAttachments?: jest.Mock;
+  deleteAttachment?: jest.Mock;
+  markAttachmentDeleted?: jest.Mock;
+  unmarkAttachmentDeleted?: jest.Mock;
   deleteNoteSyncState: jest.Mock;
   getTaskSyncStateRepository: jest.Mock;
   getProjectsUsingFolderAsDefault: jest.Mock;
@@ -405,6 +415,10 @@ export function createMockDatabase(): MockDatabase {
     getImage: jest.fn(),
     deleteImage: jest.fn().mockResolvedValue(undefined),
     getImagesByNote: jest.fn().mockResolvedValue([]),
+    imageExists: jest.fn().mockResolvedValue(false),
+    getImagesBySd: jest.fn().mockResolvedValue([]),
+    getImageStorageSize: jest.fn().mockResolvedValue(0),
+    getImageCount: jest.fn().mockResolvedValue(0),
     getCommentThread: jest.fn(),
     upsertCommentThread: jest.fn().mockResolvedValue(undefined),
     deleteCommentThread: jest.fn().mockResolvedValue(undefined),
@@ -416,6 +430,12 @@ export function createMockDatabase(): MockDatabase {
     deleteCommentReaction: jest.fn().mockResolvedValue(undefined),
     deleteReactionsForTarget: jest.fn().mockResolvedValue(undefined),
     getProfilePresenceCache: jest.fn().mockResolvedValue([]),
+    upsertAttachment: jest.fn().mockResolvedValue(undefined),
+    getAttachment: jest.fn().mockResolvedValue(null),
+    getDeletedAttachments: jest.fn().mockResolvedValue([]),
+    deleteAttachment: jest.fn().mockResolvedValue(undefined),
+    markAttachmentDeleted: jest.fn().mockResolvedValue(undefined),
+    unmarkAttachmentDeleted: jest.fn().mockResolvedValue(undefined),
     deleteNoteSyncState: jest.fn().mockResolvedValue(undefined),
     getTaskSyncStateRepository: jest.fn().mockReturnValue({
       deleteTaskSyncState: jest.fn().mockResolvedValue(undefined),
@@ -617,6 +637,42 @@ export function buildHandlerDeps(
     profileId: 'test-profile-id',
     ...overrides,
   } as import('../../handlers/types').HandlerDependencies;
+}
+
+// =============================================================================
+// Node FS Mock Helpers
+// =============================================================================
+
+/**
+ * Interface for the in-memory node-fs-adapter mock's test-only methods.
+ * Avoids `as unknown as { __clearFileStore?: () => void }` casts in test files.
+ */
+export interface MockNodeFs {
+  __clearFileStore?: () => void;
+  __getFileStore?: () => Map<string, Uint8Array>;
+}
+
+/**
+ * Clear the in-memory file store of the mocked node-fs-adapter.
+ * Call this in beforeEach/afterEach to reset filesystem state.
+ */
+export async function clearMockNodeFs(): Promise<void> {
+  const nodeFs = (await import('../../../storage/node-fs-adapter')) as unknown as MockNodeFs;
+  if (typeof nodeFs.__clearFileStore === 'function') {
+    nodeFs.__clearFileStore();
+  }
+}
+
+/**
+ * Get the in-memory file store from the mocked node-fs-adapter.
+ * Useful for asserting file contents written during tests.
+ */
+export async function getMockNodeFsStore(): Promise<Map<string, Uint8Array>> {
+  const nodeFs = (await import('../../../storage/node-fs-adapter')) as unknown as MockNodeFs;
+  if (typeof nodeFs.__getFileStore === 'function') {
+    return nodeFs.__getFileStore();
+  }
+  return new Map();
 }
 
 // =============================================================================

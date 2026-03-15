@@ -6,7 +6,8 @@
  */
 
 import { ProfilePresenceManager } from '../profile-presence-manager';
-import type { ProfilePresence, Database, FileSystemAdapter } from '@notecove/shared';
+import type { ProfilePresence, FileSystemAdapter } from '@notecove/shared';
+import { createMockDatabaseAsReal } from './test-utils';
 
 // Required subset of FileSystemAdapter for ProfilePresenceManager
 type MockFileSystem = Pick<FileSystemAdapter, 'writeFile' | 'mkdir' | 'exists' | 'joinPath'> & {
@@ -38,9 +39,9 @@ const mockFs: MockFileSystem = {
 };
 
 // Mock database
-const mockDb = {
+const mockDb = createMockDatabaseAsReal({
   getState: jest.fn(),
-} as unknown as Database;
+});
 
 describe('ProfilePresenceManager', () => {
   let manager: ProfilePresenceManager;

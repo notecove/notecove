@@ -12,6 +12,7 @@ import {
   buildHandlerDeps,
   resetUuidCounter,
   clearHandlerRegistry,
+  clearMockNodeFs,
   invokeHandler,
   createMockEvent,
   type AllMocks,
@@ -131,11 +132,7 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
     resetUuidCounter();
 
     // Clear the mock filesystem
-    const nodeFs = await import('../../../storage/node-fs-adapter');
-    const nodeFsWithClear = nodeFs as unknown as { __clearFileStore?: () => void };
-    if (typeof nodeFsWithClear.__clearFileStore === 'function') {
-      nodeFsWithClear.__clearFileStore();
-    }
+    await clearMockNodeFs();
 
     mocks = createAllMocks();
 

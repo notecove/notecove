@@ -3,15 +3,16 @@
  */
 
 import { AttachmentGarbageCollector, DEFAULT_GC_CONFIG } from '../attachment-gc';
-import type { Database, AttachmentCache } from '@notecove/shared';
+import type { AttachmentCache } from '@notecove/shared';
+import { createMockDatabaseAsReal } from '../../__tests__/test-utils';
 
 // Mock database
-const mockDatabase = {
+const mockDatabase = createMockDatabaseAsReal({
   getDeletedAttachments: jest.fn(),
   deleteAttachment: jest.fn(),
   markAttachmentDeleted: jest.fn(),
   unmarkAttachmentDeleted: jest.fn(),
-} as unknown as Database;
+});
 
 describe('AttachmentGarbageCollector', () => {
   let gc: AttachmentGarbageCollector;

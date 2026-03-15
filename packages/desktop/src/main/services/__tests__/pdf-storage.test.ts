@@ -7,6 +7,7 @@
 
 import { PDFStorageService } from '../pdf-storage';
 import type { Database, ActivityLogger } from '@notecove/shared';
+import { createMockDatabaseAsReal, createMockActivityLogger } from '../../__tests__/test-utils';
 
 describe('PDFStorageService', () => {
   let service: PDFStorageService;
@@ -16,17 +17,17 @@ describe('PDFStorageService', () => {
 
   beforeEach(() => {
     // Create mock database
-    mockDatabase = {
+    mockDatabase = createMockDatabaseAsReal({
       getStorageDir: jest.fn(),
       upsertAttachment: jest.fn(),
       markAttachmentDeleted: jest.fn(),
       deleteAttachment: jest.fn(),
-    } as unknown as jest.Mocked<Database>;
+    }) as jest.Mocked<Database>;
 
     // Create mock activity logger
-    mockActivityLogger = {
+    mockActivityLogger = createMockActivityLogger({
       recordActivity: jest.fn(),
-    } as unknown as jest.Mocked<ActivityLogger>;
+    });
 
     getActivityLogger = jest.fn<ActivityLogger | undefined, [string]>(() => mockActivityLogger);
 

@@ -5,6 +5,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { CreateTaskDialog } from '../CreateTaskDialog';
+import { setWindowElectronAPI } from '../../../__tests__/test-utils';
 
 const noop = () => {};
 
@@ -37,7 +38,7 @@ const mockElectronAPI = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  (window as unknown as { electronAPI: unknown }).electronAPI = mockElectronAPI;
+  setWindowElectronAPI(mockElectronAPI);
 });
 
 afterEach(() => {

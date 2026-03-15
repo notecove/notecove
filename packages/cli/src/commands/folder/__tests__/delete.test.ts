@@ -2,6 +2,7 @@ import { createDeleteCommand } from '../delete';
 import * as utils from '../../../utils/index';
 import type { Command } from 'commander';
 import readline from 'readline';
+import { createMockAPIClient, createMockReadlineInterface } from '../../../__tests__/test-utils';
 
 // Mock dependencies
 jest.mock('../../../utils/index', () => ({
@@ -23,15 +24,12 @@ describe('folder delete command', () => {
   beforeEach(() => {
     deleteCommand = createDeleteCommand();
 
-    mockClient = {
+    mockClient = createMockAPIClient({
       getFolder: jest.fn(),
       deleteFolder: jest.fn(),
-    };
+    });
 
-    mockRlInterface = {
-      question: jest.fn() as unknown as readline.Interface['question'],
-      close: jest.fn(),
-    } as unknown as jest.Mocked<readline.Interface>;
+    mockRlInterface = createMockReadlineInterface();
 
     (readline.createInterface as jest.Mock).mockReturnValue(mockRlInterface);
 

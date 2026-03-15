@@ -6,6 +6,8 @@
 
 import { SmartFolderRepository, type SmartFolderCache } from '../smart-folder-repository';
 import type { DatabaseAdapter } from '@notecove/shared';
+import { createMockDatabaseAdapter } from '../../__tests__/test-utils';
+
 function createFilterJson(): string {
   return JSON.stringify({
     version: 1,
@@ -26,14 +28,8 @@ function createSortJson(): string {
   return JSON.stringify({ field: 'modified', direction: 'desc' });
 }
 
-function createMockAdapter(): jest.Mocked<DatabaseAdapter> {
-  return {
-    exec: jest.fn(),
-    get: jest.fn().mockResolvedValue(null),
-    all: jest.fn().mockResolvedValue([]),
-    run: jest.fn(),
-    close: jest.fn(),
-  } as unknown as jest.Mocked<DatabaseAdapter>;
+function createMockAdapter() {
+  return createMockDatabaseAdapter();
 }
 
 function makeSf(overrides: Partial<SmartFolderCache> = {}): SmartFolderCache {

@@ -8,6 +8,7 @@
 
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { setWindowElectronAPI } from '../../../__tests__/test-utils';
 import { MoveToProjectDialog } from '../MoveToProjectDialog';
 import type { TaskCache, ProjectCache, StateConfig, TypeConfig } from '../../../types/electron';
 
@@ -100,7 +101,7 @@ const mockMoveToProject = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
-  (window as unknown as { electronAPI: unknown }).electronAPI = {
+  setWindowElectronAPI({
     project: {
       listBySd: mockListBySd,
       getStates: mockGetStates,
@@ -109,7 +110,7 @@ beforeEach(() => {
     task: {
       moveToProject: mockMoveToProject,
     },
-  };
+  });
 
   // Defaults: target project available, states with no match, no types
   mockListBySd.mockResolvedValue([mockTargetProject]);

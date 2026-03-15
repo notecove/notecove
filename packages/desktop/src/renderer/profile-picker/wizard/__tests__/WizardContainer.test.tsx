@@ -7,6 +7,10 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { WizardContainer } from '../WizardContainer';
+import {
+  setWindowProfilePickerAPI,
+  clearWindowProfilePickerAPI,
+} from '../../../src/__tests__/test-utils';
 
 describe('WizardContainer', () => {
   const defaultCloudPaths = {
@@ -39,11 +43,11 @@ describe('WizardContainer', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockProfilePickerAPI = createMockAPI();
-    (window as unknown as Record<string, unknown>)['profilePickerAPI'] = mockProfilePickerAPI;
+    setWindowProfilePickerAPI(mockProfilePickerAPI);
   });
 
   afterEach(() => {
-    delete (window as unknown as Record<string, unknown>)['profilePickerAPI'];
+    clearWindowProfilePickerAPI();
   });
 
   describe('Initial load', () => {
@@ -72,7 +76,7 @@ describe('WizardContainer', () => {
     });
 
     it('should show error if profilePickerAPI is not available', async () => {
-      delete (window as unknown as Record<string, unknown>)['profilePickerAPI'];
+      clearWindowProfilePickerAPI();
       render(<WizardContainer onComplete={jest.fn()} onCancel={jest.fn()} />);
 
       await waitFor(() => {

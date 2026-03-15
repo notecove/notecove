@@ -10,6 +10,7 @@ import {
   buildHandlerDeps,
   resetUuidCounter,
   clearHandlerRegistry,
+  clearMockNodeFs,
   invokeHandler,
   createMockNoteDoc,
   type AllMocks,
@@ -113,11 +114,7 @@ describe('Note Core Handlers', () => {
     resetUuidCounter();
 
     // Clear the mock filesystem
-    const nodeFs = await import('../../../storage/node-fs-adapter');
-    const nodeFsWithClear = nodeFs as unknown as { __clearFileStore?: () => void };
-    if (typeof nodeFsWithClear.__clearFileStore === 'function') {
-      nodeFsWithClear.__clearFileStore();
-    }
+    await clearMockNodeFs();
 
     // Create all mocks
     mocks = createAllMocks();

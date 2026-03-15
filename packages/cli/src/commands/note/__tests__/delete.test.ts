@@ -1,8 +1,8 @@
 import { createDeleteCommand } from '../delete';
 import * as utils from '../../../utils/index';
-import type { APIClient } from '../../../client/api-client';
 import type { Command } from 'commander';
 import readline from 'readline';
+import { createMockAPIClient, createMockReadlineInterface } from '../../../__tests__/test-utils';
 
 // Mock dependencies
 jest.mock('../../../utils/index', () => ({
@@ -26,16 +26,13 @@ describe('note delete command', () => {
     deleteCommand = createDeleteCommand();
 
     // Mock client
-    mockClient = {
-      getNote: jest.fn() as unknown as jest.MockedFunction<APIClient['getNote']>,
-      deleteNote: jest.fn() as unknown as jest.MockedFunction<APIClient['deleteNote']>,
-    };
+    mockClient = createMockAPIClient({
+      getNote: jest.fn(),
+      deleteNote: jest.fn(),
+    });
 
     // Mock readline interface
-    mockRlInterface = {
-      question: jest.fn() as unknown as readline.Interface['question'],
-      close: jest.fn(),
-    } as unknown as jest.Mocked<readline.Interface>;
+    mockRlInterface = createMockReadlineInterface();
 
     (readline.createInterface as jest.Mock).mockReturnValue(mockRlInterface);
 

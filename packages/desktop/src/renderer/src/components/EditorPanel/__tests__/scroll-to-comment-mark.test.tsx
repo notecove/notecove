@@ -11,6 +11,11 @@ import { useRef, useEffect, useState } from 'react';
 import { render, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { useScrollToCommentMark } from '../useScrollToCommentMark';
+import {
+  setWindowProperty,
+  clearWindowProperty,
+  getWindowProperty,
+} from '../../../__tests__/test-utils';
 
 /**
  * Test harness component that renders comment mark spans and uses the hook
@@ -59,9 +64,9 @@ function ControlledTestComponent() {
 
   // Expose setter for tests
   useEffect(() => {
-    (window as unknown as Record<string, unknown>)['__setThreadId'] = setThreadId;
+    setWindowProperty('__setThreadId', setThreadId);
     return () => {
-      delete (window as unknown as Record<string, unknown>)['__setThreadId'];
+      clearWindowProperty('__setThreadId');
     };
   }, []);
 
@@ -126,9 +131,7 @@ describe('scroll-to-comment-mark', () => {
 
   it('should remove highlight when selection changes to a different thread', () => {
     render(<ControlledTestComponent />);
-    const setThreadId = (window as unknown as Record<string, unknown>)['__setThreadId'] as (
-      id: string | null
-    ) => void;
+    const setThreadId = getWindowProperty<(id: string | null) => void>('__setThreadId')!;
 
     // Select thread-1
     act(() => {
@@ -156,9 +159,7 @@ describe('scroll-to-comment-mark', () => {
 
   it('should remove highlight when selection is cleared (null)', () => {
     render(<ControlledTestComponent />);
-    const setThreadId = (window as unknown as Record<string, unknown>)['__setThreadId'] as (
-      id: string | null
-    ) => void;
+    const setThreadId = getWindowProperty<(id: string | null) => void>('__setThreadId')!;
 
     // Select thread-1
     act(() => {

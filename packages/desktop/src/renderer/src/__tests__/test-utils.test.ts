@@ -1,4 +1,14 @@
-import { flushPromises, waitForCondition } from './test-utils';
+import {
+  flushPromises,
+  waitForCondition,
+  setWindowProperty,
+  clearWindowProperty,
+  getWindowProperty,
+  setWindowElectronAPI,
+  clearWindowElectronAPI,
+  setWindowProfilePickerAPI,
+  clearWindowProfilePickerAPI,
+} from './test-utils';
 
 describe('flushPromises', () => {
   it('resolves after microtasks are flushed', async () => {
@@ -56,5 +66,52 @@ describe('waitForCondition', () => {
     const elapsed = Date.now() - start;
     // Should resolve quickly, not wait the full 5s timeout
     expect(elapsed).toBeLessThan(200);
+  });
+});
+
+describe('window property helpers', () => {
+  afterEach(() => {
+    clearWindowProperty('__test_prop');
+    clearWindowElectronAPI();
+    clearWindowProfilePickerAPI();
+  });
+
+  describe('setWindowProperty / getWindowProperty / clearWindowProperty', () => {
+    it('sets and gets a property on window', () => {
+      setWindowProperty('__test_prop', { foo: 'bar' });
+      expect(getWindowProperty<{ foo: string }>('__test_prop')).toEqual({ foo: 'bar' });
+    });
+
+    it('clears a property from window', () => {
+      setWindowProperty('__test_prop', 'value');
+      clearWindowProperty('__test_prop');
+      expect(getWindowProperty('__test_prop')).toBeUndefined();
+    });
+
+    it('returns undefined for missing property', () => {
+      expect(getWindowProperty('__nonexistent')).toBeUndefined();
+    });
+  });
+
+  describe('setWindowElectronAPI / clearWindowElectronAPI', () => {
+    it('sets and clears window.electronAPI', () => {
+      const mockAPI = { sd: { list: jest.fn() } };
+      setWindowElectronAPI(mockAPI);
+      expect(getWindowProperty('electronAPI')).toBe(mockAPI);
+
+      clearWindowElectronAPI();
+      expect(getWindowProperty('electronAPI')).toBeUndefined();
+    });
+  });
+
+  describe('setWindowProfilePickerAPI / clearWindowProfilePickerAPI', () => {
+    it('sets and clears window.profilePickerAPI', () => {
+      const mockAPI = { listProfiles: jest.fn() };
+      setWindowProfilePickerAPI(mockAPI);
+      expect(getWindowProperty('profilePickerAPI')).toBe(mockAPI);
+
+      clearWindowProfilePickerAPI();
+      expect(getWindowProperty('profilePickerAPI')).toBeUndefined();
+    });
   });
 });

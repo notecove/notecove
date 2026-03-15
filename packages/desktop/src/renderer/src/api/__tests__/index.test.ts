@@ -5,6 +5,11 @@
 import { isElectron, isBrowser, initApi, activateWebClient } from '../index';
 import { initWebClient, isAuthenticated } from '../web-client';
 import { initBrowserApiStub } from '../browser-stub';
+import {
+  setWindowElectronAPI,
+  clearWindowElectronAPI,
+  getWindowProperty,
+} from '../../__tests__/test-utils';
 
 // Mock dependencies
 jest.mock('../web-client', () => ({
@@ -21,27 +26,27 @@ jest.mock('../browser-stub', () => ({
 
 describe('Platform Adapter', () => {
   // Store original window.electronAPI
-  const originalElectronAPI = (window as unknown as Record<string, unknown>)['electronAPI'];
+  const originalElectronAPI = getWindowProperty('electronAPI');
 
   afterEach(() => {
     // Restore original state
     if (originalElectronAPI !== undefined) {
-      (window as unknown as Record<string, unknown>)['electronAPI'] = originalElectronAPI;
+      setWindowElectronAPI(originalElectronAPI);
     } else {
-      delete (window as unknown as Record<string, unknown>)['electronAPI'];
+      clearWindowElectronAPI();
     }
     jest.clearAllMocks();
   });
 
   describe('isElectron', () => {
     it('should return true when electronAPI is present', () => {
-      (window as unknown as Record<string, unknown>)['electronAPI'] = {};
+      setWindowElectronAPI({});
 
       expect(isElectron()).toBe(true);
     });
 
     it('should return false when electronAPI is not present', () => {
-      delete (window as unknown as Record<string, unknown>)['electronAPI'];
+      clearWindowElectronAPI();
 
       expect(isElectron()).toBe(false);
     });
@@ -49,13 +54,13 @@ describe('Platform Adapter', () => {
 
   describe('isBrowser', () => {
     it('should return false when electronAPI is present', () => {
-      (window as unknown as Record<string, unknown>)['electronAPI'] = {};
+      setWindowElectronAPI({});
 
       expect(isBrowser()).toBe(false);
     });
 
     it('should return true when electronAPI is not present', () => {
-      delete (window as unknown as Record<string, unknown>)['electronAPI'];
+      clearWindowElectronAPI();
 
       expect(isBrowser()).toBe(true);
     });
@@ -63,7 +68,7 @@ describe('Platform Adapter', () => {
 
   describe('initApi', () => {
     it('should not initialize anything in Electron environment', () => {
-      (window as unknown as Record<string, unknown>)['electronAPI'] = {};
+      setWindowElectronAPI({});
       const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
 
       initApi();
@@ -76,7 +81,7 @@ describe('Platform Adapter', () => {
     });
 
     it('should initialize web client when authenticated in browser', () => {
-      delete (window as unknown as Record<string, unknown>)['electronAPI'];
+      clearWindowElectronAPI();
       (isAuthenticated as jest.Mock).mockReturnValue(true);
       const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
 
@@ -92,7 +97,7 @@ describe('Platform Adapter', () => {
     });
 
     it('should initialize browser stub when not authenticated in browser', () => {
-      delete (window as unknown as Record<string, unknown>)['electronAPI'];
+      clearWindowElectronAPI();
       (isAuthenticated as jest.Mock).mockReturnValue(false);
       const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
 

@@ -4,14 +4,10 @@
  */
 
 import { AttachmentRepository } from '../attachment-repository';
-import type { DatabaseAdapter } from '@notecove/shared';
+import { createMockDatabaseAdapter } from '../../__tests__/test-utils';
 
 // Mock database adapter
-const mockAdapter = {
-  exec: jest.fn(),
-  get: jest.fn(),
-  all: jest.fn(),
-} as unknown as DatabaseAdapter;
+const mockAdapter = createMockDatabaseAdapter();
 
 describe('AttachmentRepository', () => {
   let repo: AttachmentRepository;

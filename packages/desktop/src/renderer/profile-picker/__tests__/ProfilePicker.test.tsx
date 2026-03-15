@@ -8,6 +8,10 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ProfilePicker } from '../ProfilePicker';
+import {
+  setWindowProfilePickerAPI,
+  clearWindowProfilePickerAPI,
+} from '../../src/__tests__/test-utils';
 
 // Mock profile data
 const devProfile1 = {
@@ -66,14 +70,14 @@ describe('ProfilePicker', () => {
 
   afterEach(() => {
     // Clean up
-    delete (window as unknown as Record<string, unknown>)['profilePickerAPI'];
+    clearWindowProfilePickerAPI();
   });
 
   describe('pre-selection in dev builds', () => {
     it('should NOT pre-select a production profile even if it was most recently used', async () => {
       // Arrange: prod profile has lastUsed=5000 (most recent), dev profiles are older
       const mockAPI = createMockAPI();
-      (window as unknown as Record<string, unknown>)['profilePickerAPI'] = mockAPI;
+      setWindowProfilePickerAPI(mockAPI);
 
       // Act
       render(<ProfilePicker />);
@@ -97,7 +101,7 @@ describe('ProfilePicker', () => {
       const mockAPI = createMockAPI({
         defaultProfileId: 'prod-1', // points to production profile
       });
-      (window as unknown as Record<string, unknown>)['profilePickerAPI'] = mockAPI;
+      setWindowProfilePickerAPI(mockAPI);
 
       // Act
       render(<ProfilePicker />);
@@ -118,7 +122,7 @@ describe('ProfilePicker', () => {
       const mockAPI = createMockAPI({
         defaultProfileId: 'dev-1', // points to dev profile (not the most recent one)
       });
-      (window as unknown as Record<string, unknown>)['profilePickerAPI'] = mockAPI;
+      setWindowProfilePickerAPI(mockAPI);
 
       // Act
       render(<ProfilePicker />);
@@ -135,7 +139,7 @@ describe('ProfilePicker', () => {
       const mockAPI = createMockAPI({
         profiles: [prodProfile],
       });
-      (window as unknown as Record<string, unknown>)['profilePickerAPI'] = mockAPI;
+      setWindowProfilePickerAPI(mockAPI);
 
       // Act
       render(<ProfilePicker />);
@@ -157,7 +161,7 @@ describe('ProfilePicker', () => {
         isDevBuild: false,
         profiles: [devProfile1, prodProfile], // prod has lastUsed=5000
       });
-      (window as unknown as Record<string, unknown>)['profilePickerAPI'] = mockAPI;
+      setWindowProfilePickerAPI(mockAPI);
 
       // Act
       render(<ProfilePicker />);
@@ -178,7 +182,7 @@ describe('ProfilePicker', () => {
         profiles: [prodProfile, prodProfile2],
         defaultProfileId: 'prod-2',
       });
-      (window as unknown as Record<string, unknown>)['profilePickerAPI'] = mockAPI;
+      setWindowProfilePickerAPI(mockAPI);
 
       // Act
       render(<ProfilePicker />);

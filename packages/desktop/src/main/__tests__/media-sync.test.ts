@@ -4,8 +4,9 @@
  * Tests for media directory scanning and image registration.
  */
 
-import { scanAndRegisterMedia } from '../media-sync';
 import type { Database } from '@notecove/shared';
+import { scanAndRegisterMedia } from '../media-sync';
+import { createMockDatabaseAsReal } from './test-utils';
 
 // Mock fs/promises
 jest.mock('fs/promises', () => ({
@@ -20,58 +21,47 @@ const createDirStat = () => ({ isDirectory: () => true });
 const createFileStat = (size: number) => ({ isDirectory: () => false, size });
 
 describe('scanAndRegisterMedia', () => {
-  let mockDatabase: {
-    imageExists: jest.Mock;
-    upsertImage: jest.Mock;
-  };
+  let mockDatabase: Database;
+  let imageExists: jest.Mock;
+  let upsertImage: jest.Mock;
 
   beforeEach(() => {
     jest.resetAllMocks(); // Use resetAllMocks to also clear implementations
-    mockDatabase = {
-      imageExists: jest.fn(),
-      upsertImage: jest.fn(),
-    };
+    imageExists = jest.fn();
+    upsertImage = jest.fn();
+    mockDatabase = createMockDatabaseAsReal({
+      imageExists,
+      upsertImage,
+    });
   });
 
   it('should return 0 for non-existent media directory', async () => {
     (fs.stat as jest.Mock).mockRejectedValue(new Error('ENOENT'));
 
-    const count = await scanAndRegisterMedia(
-      'sd-1',
-      '/test/sd',
-      mockDatabase as unknown as Database
-    );
+    const count = await scanAndRegisterMedia('sd-1', '/test/sd', mockDatabase);
 
     expect(count).toBe(0);
-    expect(mockDatabase.upsertImage).not.toHaveBeenCalled();
+    expect(upsertImage).not.toHaveBeenCalled();
   });
 
   it('should return 0 for empty media directory', async () => {
     (fs.stat as jest.Mock).mockResolvedValue(createDirStat());
     (fs.readdir as jest.Mock).mockResolvedValue([]);
 
-    const count = await scanAndRegisterMedia(
-      'sd-1',
-      '/test/sd',
-      mockDatabase as unknown as Database
-    );
+    const count = await scanAndRegisterMedia('sd-1', '/test/sd', mockDatabase);
 
     expect(count).toBe(0);
-    expect(mockDatabase.upsertImage).not.toHaveBeenCalled();
+    expect(upsertImage).not.toHaveBeenCalled();
   });
 
   it('should skip non-image files', async () => {
     (fs.stat as jest.Mock).mockResolvedValue(createDirStat());
     (fs.readdir as jest.Mock).mockResolvedValue(['readme.txt', 'data.json', '.DS_Store']);
 
-    const count = await scanAndRegisterMedia(
-      'sd-1',
-      '/test/sd',
-      mockDatabase as unknown as Database
-    );
+    const count = await scanAndRegisterMedia('sd-1', '/test/sd', mockDatabase);
 
     expect(count).toBe(0);
-    expect(mockDatabase.upsertImage).not.toHaveBeenCalled();
+    expect(upsertImage).not.toHaveBeenCalled();
   });
 
   it('should skip images already registered in database', async () => {
@@ -79,17 +69,13 @@ describe('scanAndRegisterMedia', () => {
     const id2 = 'b2c3d4e5-f678-9012-bcde-f12345678901';
     (fs.stat as jest.Mock).mockResolvedValue(createDirStat());
     (fs.readdir as jest.Mock).mockResolvedValue([`${id1}.png`, `${id2}.jpg`]);
-    mockDatabase.imageExists.mockResolvedValue(true); // Already registered
+    imageExists.mockResolvedValue(true); // Already registered
 
-    const count = await scanAndRegisterMedia(
-      'sd-1',
-      '/test/sd',
-      mockDatabase as unknown as Database
-    );
+    const count = await scanAndRegisterMedia('sd-1', '/test/sd', mockDatabase);
 
     expect(count).toBe(0);
-    expect(mockDatabase.imageExists).toHaveBeenCalledTimes(2);
-    expect(mockDatabase.upsertImage).not.toHaveBeenCalled();
+    expect(imageExists).toHaveBeenCalledTimes(2);
+    expect(upsertImage).not.toHaveBeenCalled();
   });
 
   it('should register unregistered images', async () => {
@@ -98,16 +84,12 @@ describe('scanAndRegisterMedia', () => {
       .mockResolvedValueOnce(createDirStat()) // First call: directory check
       .mockResolvedValueOnce(createFileStat(1024)); // Second call: file stat
     (fs.readdir as jest.Mock).mockResolvedValue([`${imageId}.png`]);
-    mockDatabase.imageExists.mockResolvedValue(false); // Not registered
+    imageExists.mockResolvedValue(false); // Not registered
 
-    const count = await scanAndRegisterMedia(
-      'sd-1',
-      '/test/sd',
-      mockDatabase as unknown as Database
-    );
+    const count = await scanAndRegisterMedia('sd-1', '/test/sd', mockDatabase);
 
     expect(count).toBe(1);
-    expect(mockDatabase.upsertImage).toHaveBeenCalledWith(
+    expect(upsertImage).toHaveBeenCalledWith(
       expect.objectContaining({
         id: imageId,
         sdId: 'sd-1',
@@ -127,19 +109,15 @@ describe('scanAndRegisterMedia', () => {
       .mockResolvedValueOnce(createFileStat(2048)) // Second call: file stat for unregistered
       .mockResolvedValueOnce(createFileStat(2048)); // Third call: file stat (unused, registered skipped)
     (fs.readdir as jest.Mock).mockResolvedValue([`${registeredId}.png`, `${unregisteredId}.jpg`]);
-    mockDatabase.imageExists
+    imageExists
       .mockResolvedValueOnce(true) // First image registered
       .mockResolvedValueOnce(false); // Second image not registered
 
-    const count = await scanAndRegisterMedia(
-      'sd-1',
-      '/test/sd',
-      mockDatabase as unknown as Database
-    );
+    const count = await scanAndRegisterMedia('sd-1', '/test/sd', mockDatabase);
 
     expect(count).toBe(1);
-    expect(mockDatabase.upsertImage).toHaveBeenCalledTimes(1);
-    expect(mockDatabase.upsertImage).toHaveBeenCalledWith(
+    expect(upsertImage).toHaveBeenCalledTimes(1);
+    expect(upsertImage).toHaveBeenCalledWith(
       expect.objectContaining({
         id: unregisteredId,
         filename: `${unregisteredId}.jpg`,
@@ -171,16 +149,12 @@ describe('scanAndRegisterMedia', () => {
       `${imageId}.heic`,
       `${imageId}.heif`,
     ]);
-    mockDatabase.imageExists.mockResolvedValue(false);
+    imageExists.mockResolvedValue(false);
 
-    const count = await scanAndRegisterMedia(
-      'sd-1',
-      '/test/sd',
-      mockDatabase as unknown as Database
-    );
+    const count = await scanAndRegisterMedia('sd-1', '/test/sd', mockDatabase);
 
     expect(count).toBe(8);
-    expect(mockDatabase.upsertImage).toHaveBeenCalledTimes(8);
+    expect(upsertImage).toHaveBeenCalledTimes(8);
   });
 
   it('should continue on single file stat error', async () => {
@@ -203,17 +177,13 @@ describe('scanAndRegisterMedia', () => {
       }
     });
     (fs.readdir as jest.Mock).mockResolvedValue([`${badId}.png`, `${goodId}.jpg`]);
-    mockDatabase.imageExists.mockResolvedValue(false);
+    imageExists.mockResolvedValue(false);
 
-    const count = await scanAndRegisterMedia(
-      'sd-1',
-      '/test/sd',
-      mockDatabase as unknown as Database
-    );
+    const count = await scanAndRegisterMedia('sd-1', '/test/sd', mockDatabase);
 
     expect(count).toBe(1);
-    expect(mockDatabase.upsertImage).toHaveBeenCalledTimes(1);
-    expect(mockDatabase.upsertImage).toHaveBeenCalledWith(
+    expect(upsertImage).toHaveBeenCalledTimes(1);
+    expect(upsertImage).toHaveBeenCalledWith(
       expect.objectContaining({
         id: goodId,
       })
@@ -228,15 +198,11 @@ describe('scanAndRegisterMedia', () => {
       '.hidden.png', // Hidden file
     ]);
 
-    const count = await scanAndRegisterMedia(
-      'sd-1',
-      '/test/sd',
-      mockDatabase as unknown as Database
-    );
+    const count = await scanAndRegisterMedia('sd-1', '/test/sd', mockDatabase);
 
     expect(count).toBe(0);
-    expect(mockDatabase.imageExists).not.toHaveBeenCalled();
-    expect(mockDatabase.upsertImage).not.toHaveBeenCalled();
+    expect(imageExists).not.toHaveBeenCalled();
+    expect(upsertImage).not.toHaveBeenCalled();
   });
 
   it('should handle hex format imageIds (32 chars, no dashes)', async () => {
@@ -245,16 +211,12 @@ describe('scanAndRegisterMedia', () => {
       .mockResolvedValueOnce(createDirStat()) // First call: directory check
       .mockResolvedValueOnce(createFileStat(4096)); // Second call: file stat
     (fs.readdir as jest.Mock).mockResolvedValue([`${hexId}.png`]);
-    mockDatabase.imageExists.mockResolvedValue(false);
+    imageExists.mockResolvedValue(false);
 
-    const count = await scanAndRegisterMedia(
-      'sd-1',
-      '/test/sd',
-      mockDatabase as unknown as Database
-    );
+    const count = await scanAndRegisterMedia('sd-1', '/test/sd', mockDatabase);
 
     expect(count).toBe(1);
-    expect(mockDatabase.upsertImage).toHaveBeenCalledWith(
+    expect(upsertImage).toHaveBeenCalledWith(
       expect.objectContaining({
         id: hexId,
         filename: `${hexId}.png`,
@@ -268,13 +230,9 @@ describe('scanAndRegisterMedia', () => {
       isDirectory: () => false,
     });
 
-    const count = await scanAndRegisterMedia(
-      'sd-1',
-      '/test/sd',
-      mockDatabase as unknown as Database
-    );
+    const count = await scanAndRegisterMedia('sd-1', '/test/sd', mockDatabase);
 
     expect(count).toBe(0);
-    expect(mockDatabase.upsertImage).not.toHaveBeenCalled();
+    expect(upsertImage).not.toHaveBeenCalled();
   });
 });

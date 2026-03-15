@@ -3,6 +3,9 @@
  *
  * - flushPromises(): Flushes the microtask queue (replaces setTimeout(resolve, 0))
  * - waitForCondition(): Polls a predicate until it returns true (replaces setTimeout(resolve, N))
+ * - setWindowElectronAPI / clearWindowElectronAPI: Typed window.electronAPI injection
+ * - setWindowProfilePickerAPI / clearWindowProfilePickerAPI: Typed window.profilePickerAPI injection
+ * - setWindowProperty / clearWindowProperty: Generic typed window property injection
  */
 
 /**
@@ -51,4 +54,64 @@ export function waitForCondition(
       }
     }, interval);
   });
+}
+
+// =============================================================================
+// Window Property Injection Helpers
+// =============================================================================
+
+// Typed accessor for window properties that aren't part of the standard Window type.
+// Centralizes the `as unknown as Record<string, unknown>` cast in one place.
+const windowRecord = window as unknown as Record<string, unknown>;
+
+/**
+ * Set a property on `window` in a type-safe way for tests.
+ * Replaces `(window as unknown as Record<string, unknown>)['propName'] = value`.
+ */
+export function setWindowProperty<T>(key: string, value: T): void {
+  windowRecord[key] = value;
+}
+
+/**
+ * Delete a property from `window` for test cleanup.
+ * Replaces `delete (window as unknown as Record<string, unknown>)['propName']`.
+ */
+export function clearWindowProperty(key: string): void {
+  delete windowRecord[key];
+}
+
+/**
+ * Get a property from `window`.
+ * Replaces `(window as unknown as Record<string, unknown>)['propName']`.
+ */
+export function getWindowProperty<T>(key: string): T | undefined {
+  return windowRecord[key] as T | undefined;
+}
+
+/**
+ * Set `window.electronAPI` for renderer tests.
+ */
+export function setWindowElectronAPI<T>(api: T): void {
+  setWindowProperty('electronAPI', api);
+}
+
+/**
+ * Clear `window.electronAPI` after tests.
+ */
+export function clearWindowElectronAPI(): void {
+  clearWindowProperty('electronAPI');
+}
+
+/**
+ * Set `window.profilePickerAPI` for profile picker tests.
+ */
+export function setWindowProfilePickerAPI<T>(api: T): void {
+  setWindowProperty('profilePickerAPI', api);
+}
+
+/**
+ * Clear `window.profilePickerAPI` after tests.
+ */
+export function clearWindowProfilePickerAPI(): void {
+  clearWindowProperty('profilePickerAPI');
 }

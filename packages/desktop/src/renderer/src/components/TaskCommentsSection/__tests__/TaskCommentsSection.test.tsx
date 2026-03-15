@@ -5,6 +5,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskCommentsSection } from '../TaskCommentsSection';
+import { setWindowElectronAPI } from '../../../__tests__/test-utils';
 
 // Mock the comment-related components
 jest.mock('../../CommentPanel/CommentContent', () => ({
@@ -60,7 +61,7 @@ beforeEach(() => {
   mockAddThread.mockResolvedValue({ success: true, threadId: 'thread-1' });
   mockAddReply.mockResolvedValue({ success: true, replyId: 'reply-1' });
 
-  (window as unknown as { electronAPI: unknown }).electronAPI = {
+  setWindowElectronAPI({
     comment: {
       getThreads: mockGetThreads,
       getReplies: mockGetReplies,
@@ -82,7 +83,7 @@ beforeEach(() => {
       getCurrentProfile: mockGetCurrentProfile,
       onProfileChanged: mockOnProfileChanged,
     },
-  };
+  });
 });
 
 describe('TaskCommentsSection', () => {
