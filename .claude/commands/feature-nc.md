@@ -129,9 +129,9 @@ Before planning, check if this feature relates to documented architecture:
 
 **Verification Plan:**
 
-Determine the appropriate verification strategy for this feature. Consult `ADR/testing/README.md` for the full catalog of testing strategies.
+Propose a verification strategy in the Questions note for the user to review and approve before planning begins. Consult `ADR/testing/README.md` for the full catalog of testing strategies.
 
-Ask the user about feature characteristics to suggest strategies:
+Based on your analysis of the feature, answer the following questions and include your answers in the Questions note under a "Verification Strategy" section — the user will review and correct your proposal:
 
 1. **Does this feature involve sync/CRDT operations?**
    - Yes → Suggest: multi-instance testing, sloppy-sync, crdt-inspection
@@ -153,7 +153,7 @@ Ask the user about feature characteristics to suggest strategies:
    - Yes → Suggest: ios-testing (XCTest)
    - No → Continue
 
-After determining applicable strategies, document them in the Questions note under a "Verification Strategy" section. The goal is to **maximize automation** and **minimize manual user verification**.
+Document your proposed strategies in the Questions note under a "Verification Strategy" section. The goal is to **maximize automation** and **minimize manual user verification**. The user must review and approve this strategy before planning begins.
 
 For each suggested strategy, reference the relevant doc in `ADR/testing/` for implementation patterns.
 
@@ -170,8 +170,9 @@ For each suggested strategy, reference the relevant doc in `ADR/testing/` for im
 
 **Checkpoint behavior:**
 
-- **If you have no questions at all**: Skip this checkpoint entirely and proceed directly to Phase 2. Tell the user "No questions — proceeding to Phase 2."
-- **If you have questions**: Create the Questions note (questions go in the note only, not in chat). Tell the user you have questions and wait for answers.
+- **Always create the Questions note** — this step is NEVER skipped. Even if the feature description is perfectly clear and you have zero ambiguities, you MUST still create the note with at minimum the Verification Strategy section. If you have no questions, state that explicitly and explain why in the note.
+- **Questions and verification strategy go in the note only** — do NOT repeat them in chat. Tell the user the Questions note is ready and wait for their response.
+- **MUST wait for user response** — do NOT proceed to Phase 2 until the user has explicitly responded (inline edits, comments, or a chat message). Auto-proceeding without user input is not allowed, even if all questions seem answerable from context.
 - **After reading answers**: If all questions are resolved, proceed to Phase 2 automatically. Only pause if questions remain unanswered.
 
 ---
