@@ -9,6 +9,7 @@ import { HTML5Backend } from 'react-dnd-html5-backend';
 
 import './hmr-cleanup';
 import { createAppTheme } from './theme';
+import { getPresetById } from './themePresets';
 import './i18n';
 import { ThreePanelLayout } from './components/Layout/ThreePanelLayout';
 import { BottomStatusbar } from './components/Layout/BottomStatusbar';
@@ -314,9 +315,12 @@ function App(): React.ReactElement {
   }
 
   // Render print preview window (standalone window for print preview)
+  // Always use light theme so printed output is black text on white paper,
+  // regardless of the user's current theme setting.
   if (printPreviewMode && printPreviewNoteId) {
+    const lightTheme = createAppTheme(getPresetById('light'));
     return (
-      <ThemeProvider theme={theme}>
+      <ThemeProvider theme={lightTheme}>
         <CssBaseline />
         <PrintPreviewWindow noteId={printPreviewNoteId} />
       </ThemeProvider>

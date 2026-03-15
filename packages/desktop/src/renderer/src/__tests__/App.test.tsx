@@ -10,6 +10,26 @@ jest.mock('../components/EditorPanel/TipTapEditor', () => ({
   TipTapEditor: () => <div data-testid="tiptap-editor">TipTap Editor</div>,
 }));
 
+// Track the theme mode received by PrintPreviewWindow
+let lastPrintPreviewThemeMode: string | undefined;
+jest.mock('../components/PrintPreview', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require('react');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { useTheme } = require('@mui/material/styles');
+
+  function PrintPreviewWindowMock({ noteId }: { noteId: string }): React.ReactElement {
+    const theme = useTheme();
+    lastPrintPreviewThemeMode = theme.palette.mode;
+    return React.createElement('div', {
+      'data-testid': 'print-preview-window',
+      'data-note-id': noteId,
+    });
+  }
+
+  return { PrintPreviewWindow: PrintPreviewWindowMock };
+});
+
 // Mock ProjectWindow component to avoid deep dependency chain in project window tests
 jest.mock('../components/ProjectWindow', () => ({
   ProjectWindow: ({ projectId }: { projectId: string }) => (
@@ -1590,6 +1610,59 @@ describe('App', () => {
       });
 
       // Restore location
+      Object.defineProperty(window, 'location', {
+        value: originalLocation,
+        writable: true,
+      });
+    });
+  });
+
+  describe('Print Preview Mode', () => {
+    beforeEach(() => {
+      lastPrintPreviewThemeMode = undefined;
+    });
+
+    it('uses light theme for PrintPreviewWindow even when app is in dark mode', async () => {
+      const originalLocation = window.location;
+      Object.defineProperty(window, 'location', {
+        value: {
+          href: originalLocation.href,
+          origin: originalLocation.origin,
+          protocol: originalLocation.protocol,
+          host: originalLocation.host,
+          hostname: originalLocation.hostname,
+          port: originalLocation.port,
+          pathname: originalLocation.pathname,
+          search: '?printPreview=true&noteId=test-print-note-id',
+          hash: '',
+        },
+        writable: true,
+      });
+
+      // Simulate dark mode active
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'themePreset') return Promise.resolve('vs-code-dark');
+        return Promise.resolve(null);
+      });
+
+      render(<App />);
+
+      // Wait for the print preview window mock to render
+      await waitFor(() => {
+        expect(screen.getByTestId('print-preview-window')).toBeInTheDocument();
+      });
+
+      // Wait for dark theme to load from appState
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.get).toHaveBeenCalledWith('themePreset');
+      });
+
+      // After dark theme loads and triggers re-render, the print preview
+      // should still render with a light theme (not the user's dark theme)
+      await waitFor(() => {
+        expect(lastPrintPreviewThemeMode).toBe('light');
+      });
+
       Object.defineProperty(window, 'location', {
         value: originalLocation,
         writable: true,

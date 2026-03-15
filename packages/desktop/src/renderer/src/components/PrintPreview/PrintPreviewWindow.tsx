@@ -26,6 +26,11 @@ export interface PrintPreviewWindowProps {
 
 /** Print stylesheet for 11pt base text with light mode colors */
 const printStyles = `
+  /* Force light color scheme so OS dark mode doesn't invert colors when printing */
+  :root {
+    color-scheme: light;
+  }
+
   .print-content {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     font-size: 11pt;
@@ -412,6 +417,11 @@ const printStyles = `
 
   /* Print-specific page break rules */
   @media print {
+    body {
+      background-color: white !important;
+      color: black !important;
+      color-scheme: light;
+    }
     .print-content h1, .print-content h2, .print-content h3,
     .print-content h4, .print-content h5, .print-content h6 {
       page-break-after: avoid;
