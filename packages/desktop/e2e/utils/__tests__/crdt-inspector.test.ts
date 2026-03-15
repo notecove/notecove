@@ -8,7 +8,9 @@
 import { mkdir, writeFile, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import * as Y from 'yjs';
 import { CRDTInspector } from '../crdt-inspector';
+import { buildCRDTLogFile } from '../crdt-log-parser';
 
 describe('CRDTInspector', () => {
   let testDir: string;
@@ -241,6 +243,138 @@ describe('CRDTInspector', () => {
       const result = inspector.getItemPath(taskId, 'task');
 
       expect(result).toBe(expected);
+    });
+  });
+
+  describe('loadDocument', () => {
+    it('should return a Y.Doc with merged state from all CRDT logs', async () => {
+      const noteId = '5Xload1';
+      const logsPath = join(testDir, 'notes', '5', 'X', noteId, 'logs');
+      await mkdir(logsPath, { recursive: true });
+
+      // Create a Y.Doc, set metadata, get the update
+      const sourceDoc = new Y.Doc();
+      const metadata = sourceDoc.getMap('metadata');
+      metadata.set('id', noteId);
+      metadata.set('title', 'Test Note');
+      const update = Y.encodeStateAsUpdate(sourceDoc);
+
+      // Write as a valid CRDT log file
+      const logBuffer = buildCRDTLogFile(update, Date.now(), 1);
+      await writeFile(join(logsPath, 'profile1.instance1.1000.crdtlog'), logBuffer);
+
+      const doc = await inspector.loadDocument(noteId, 'note');
+
+      expect(doc).toBeInstanceOf(Y.Doc);
+      expect(doc.getMap('metadata').get('title')).toBe('Test Note');
+      expect(doc.getMap('metadata').get('id')).toBe(noteId);
+    });
+
+    it('should merge multiple log files into one document', async () => {
+      const noteId = '5Xmerge';
+      const logsPath = join(testDir, 'notes', '5', 'X', noteId, 'logs');
+      await mkdir(logsPath, { recursive: true });
+
+      // First log: set title
+      const doc1 = new Y.Doc();
+      doc1.getMap('metadata').set('title', 'Original');
+      const update1 = Y.encodeStateAsUpdate(doc1);
+      await writeFile(
+        join(logsPath, 'profile1.instance1.1000.crdtlog'),
+        buildCRDTLogFile(update1, 1000, 1)
+      );
+
+      // Second log: update title (applies on top of first)
+      const doc2 = new Y.Doc();
+      Y.applyUpdate(doc2, update1);
+      doc2.getMap('metadata').set('title', 'Updated');
+      const update2 = Y.encodeStateAsUpdate(doc2);
+      await writeFile(
+        join(logsPath, 'profile1.instance1.2000.crdtlog'),
+        buildCRDTLogFile(update2, 2000, 2)
+      );
+
+      const result = await inspector.loadDocument(noteId, 'note');
+
+      expect(result.getMap('metadata').get('title')).toBe('Updated');
+    });
+
+    it('should return null for non-existent item', async () => {
+      const result = await inspector.loadDocument('nonexistent', 'note');
+
+      expect(result).toBeNull();
+    });
+
+    it('should return a Y.Doc for item with empty logs directory', async () => {
+      const noteId = '5Xempty';
+      const logsPath = join(testDir, 'notes', '5', 'X', noteId, 'logs');
+      await mkdir(logsPath, { recursive: true });
+
+      const result = await inspector.loadDocument(noteId, 'note');
+
+      expect(result).toBeInstanceOf(Y.Doc);
+    });
+
+    it('should work for tasks', async () => {
+      const taskId = 'Abtask1';
+      const logsPath = join(testDir, 'tasks', 'A', 'b', taskId, 'logs');
+      await mkdir(logsPath, { recursive: true });
+
+      const sourceDoc = new Y.Doc();
+      sourceDoc.getMap('metadata').set('title', 'Test Task');
+      sourceDoc.getMap('metadata').set('isTask', true);
+      const update = Y.encodeStateAsUpdate(sourceDoc);
+      await writeFile(
+        join(logsPath, 'profile1.instance1.1000.crdtlog'),
+        buildCRDTLogFile(update, 1000, 1)
+      );
+
+      const doc = await inspector.loadDocument(taskId, 'task');
+
+      expect(doc).toBeInstanceOf(Y.Doc);
+      expect(doc!.getMap('metadata').get('title')).toBe('Test Task');
+      expect(doc!.getMap('metadata').get('isTask')).toBe(true);
+    });
+  });
+
+  describe('getDocumentState', () => {
+    it('should return JSON representation of all shared types', async () => {
+      const noteId = '5Xstate';
+      const logsPath = join(testDir, 'notes', '5', 'X', noteId, 'logs');
+      await mkdir(logsPath, { recursive: true });
+
+      const sourceDoc = new Y.Doc();
+      const metadata = sourceDoc.getMap('metadata');
+      metadata.set('id', noteId);
+      metadata.set('title', 'State Test');
+      metadata.set('deleted', false);
+
+      const content = sourceDoc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      para.insert(0, [new Y.XmlText('Hello World')]);
+      content.insert(0, [para]);
+
+      const update = Y.encodeStateAsUpdate(sourceDoc);
+      await writeFile(
+        join(logsPath, 'profile1.instance1.1000.crdtlog'),
+        buildCRDTLogFile(update, 1000, 1)
+      );
+
+      const state = await inspector.getDocumentState(noteId, 'note');
+
+      expect(state).not.toBeNull();
+      expect(state!.metadata).toBeDefined();
+      expect((state!.metadata as Record<string, unknown>).title).toBe('State Test');
+      expect((state!.metadata as Record<string, unknown>).id).toBe(noteId);
+      expect(state!.content).toBeDefined();
+      expect(typeof state!.content).toBe('string');
+      expect(state!.content as string).toContain('Hello World');
+    });
+
+    it('should return null for non-existent item', async () => {
+      const result = await inspector.getDocumentState('nonexistent', 'note');
+
+      expect(result).toBeNull();
     });
   });
 });

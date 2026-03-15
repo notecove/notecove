@@ -90,7 +90,7 @@ jest.mock('yjs', () => ({
   Doc: jest.fn().mockImplementation(() => mockYDoc),
   applyUpdate: jest.fn(),
   encodeStateAsUpdate: jest.fn().mockReturnValue(new Uint8Array([1, 2, 3])),
-  encodeStateVector: jest.fn().mockReturnValue(new Uint8Array([0])),
+  encodeStateVector: jest.fn().mockReturnValue(new Uint8Array([4, 5, 6])),
   XmlText: class MockXmlText {},
   XmlElement: class MockXmlElement {},
 }));

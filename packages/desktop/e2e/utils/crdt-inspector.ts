@@ -6,8 +6,10 @@
  * and provides validation utilities.
  */
 
-import { readdir, stat } from 'fs/promises';
+import { readdir, readFile, stat } from 'fs/promises';
 import { join } from 'path';
+import * as Y from 'yjs';
+import { applyLogFileToDoc } from './crdt-log-parser';
 import { parseCRDTLogSequences, validateSequenceOrder } from './sync-simulator';
 
 export type ItemType = 'note' | 'task';
@@ -233,5 +235,64 @@ export class CRDTInspector {
       totalSize,
       sequenceErrors: allSequenceErrors,
     };
+  }
+
+  /**
+   * Load and merge all CRDT log files for an item into a Y.Doc.
+   * Returns null if the item doesn't exist.
+   */
+  async loadDocument(itemId: string, type: ItemType): Promise<Y.Doc | null> {
+    const itemPath = await this.findItem(itemId, type);
+    if (!itemPath) return null;
+
+    const doc = new Y.Doc();
+    const logsPath = join(itemPath, 'logs');
+
+    try {
+      const files = await readdir(logsPath);
+      for (const file of files) {
+        if (file.endsWith('.crdtlog')) {
+          const data = await readFile(join(logsPath, file));
+          applyLogFileToDoc(doc, data);
+        }
+      }
+    } catch {
+      // Logs directory may not exist — return empty doc
+    }
+
+    return doc;
+  }
+
+  /**
+   * Get the document state as a plain JSON object.
+   * Serializes all Y.Doc shared types: Y.Map becomes a plain object,
+   * Y.XmlFragment becomes its XML string representation.
+   * Returns null if the item doesn't exist.
+   */
+  async getDocumentState(itemId: string, type: ItemType): Promise<Record<string, unknown> | null> {
+    const doc = await this.loadDocument(itemId, type);
+    if (!doc) return null;
+
+    const state: Record<string, unknown> = {};
+
+    // After applyUpdate, doc.share contains AbstractType instances that
+    // need to be accessed via typed getters (getMap/getXmlFragment) to
+    // materialize properly. We detect the type by checking if _start
+    // is set (list-like types like XmlFragment) vs only _map (Map types).
+    doc.share.forEach((sharedType, key) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const hasListContent = (sharedType as any)._start != null;
+      if (hasListContent) {
+        // List-like type — in NoteCove, these are XmlFragment (content)
+        const typed = doc.getXmlFragment(key);
+        state[key] = typed.toString();
+      } else {
+        // Map type — metadata, comments, etc.
+        const typed = doc.getMap(key);
+        state[key] = typed.toJSON();
+      }
+    });
+
+    return state;
   }
 }

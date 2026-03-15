@@ -90,13 +90,14 @@ const taskIds = await inspector.listTasks();
 const logFiles = await inspector.getLogFiles(noteId, 'note');
 // ['profile1.instance1.1707235200000.crdtlog', ...]
 
-// Read and decode Yjs document
+// Read and decode Yjs document (returns null if item not found)
 const doc = await inspector.loadDocument(noteId, 'note');
-// Y.Doc with merged state from all logs
+// Y.Doc | null — merged state from all logs
 
-// Get document state as JSON
+// Get document state as JSON (returns null if item not found)
 const state = await inspector.getDocumentState(noteId, 'note');
-// { title: 'My Note', content: [...], metadata: {...} }
+// { metadata: { id, title, deleted, ... }, content: '<paragraph>...</paragraph>', ... } | null
+// Map types are serialized as plain objects, XmlFragment types as XML strings
 
 // Validate item integrity
 const validation = await inspector.validateItem(noteId, 'note');
@@ -107,11 +108,11 @@ const validation = await inspector.validateItem(noteId, 'note');
 
 1. **Sharded Directory Navigation**: Notes and tasks use two-level sharding (`first/second/id`). The inspector handles this transparently.
 
-2. **Yjs Integration**: Uses `yjs` library to decode CRDT updates and reconstruct document state.
+2. **Yjs Integration**: Uses `yjs` library to decode CRDT updates and reconstruct document state. CRDT log parsing is provided by the shared `crdt-log-parser.ts` module (also used by `ios-simulator.ts`).
 
 3. **Multiple Log Merge**: When multiple log files exist, merges them chronologically to get final state.
 
-4. **Error Handling**: Gracefully handles missing files, corrupted data, partial syncs.
+4. **Error Handling**: Gracefully handles missing files, corrupted data, partial syncs. Methods return `null` when the requested item doesn't exist.
 
 ## Common Patterns
 
@@ -128,7 +129,8 @@ test('note content syncs correctly', async () => {
   const inspector = new CRDTInspector(sd2);
   const state = await inspector.getDocumentState(note.id, 'note');
 
-  expect(state.content).toContain('Hello World');
+  expect(state).not.toBeNull();
+  expect(state!.content).toContain('Hello World');
 });
 ```
 
@@ -143,7 +145,8 @@ test('task priority stored in CRDT', async () => {
   const inspector = new CRDTInspector(sharedStorageDir);
   const state = await inspector.getDocumentState(task.id, 'task');
 
-  expect(state.priority).toBe(5);
+  expect(state).not.toBeNull();
+  expect((state!.metadata as Record<string, unknown>).priority).toBe(5);
 });
 ```
 
@@ -171,6 +174,7 @@ test('CRDT maintains integrity after concurrent edits', async () => {
   // Both should have same final state (CRDT convergence)
   const state1 = await inspector1.getDocumentState(noteId, 'note');
   const state2 = await inspector2.getDocumentState(noteId, 'note');
+  expect(state1).not.toBeNull();
   expect(state1).toEqual(state2);
 });
 ```
