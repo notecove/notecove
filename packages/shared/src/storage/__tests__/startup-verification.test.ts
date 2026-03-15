@@ -103,6 +103,47 @@ describe('verifyActivityLogsOnStartup', () => {
     expect(result).toEqual([]);
   });
 
+  it('should NOT skip files with same profileId but different instanceId', async () => {
+    // Same profile on a different machine — must be processed, not skipped
+    const provider = createMockProvider({
+      files: {
+        [`${ownProfileId}.other-instance-1.1700000000000.log`]: 'note|note-1|5\n',
+      },
+      vectorClocks: new Map(), // empty = unmet if processed
+    });
+
+    const result = await verifyActivityLogsOnStartup(provider, ownProfileId, ownInstanceId);
+    expect(result.length).toBe(1);
+    expect(result[0]!.itemId).toBe('note-1');
+  });
+
+  it('should NOT skip files with same instanceId but different profileId', async () => {
+    // Two profiles on same app instance sharing an SD — must process each other's files
+    const provider = createMockProvider({
+      files: {
+        [`other-profile-1.${ownInstanceId}.1700000000000.log`]: 'note|note-1|5\n',
+      },
+      vectorClocks: new Map(), // empty = unmet if processed
+    });
+
+    const result = await verifyActivityLogsOnStartup(provider, ownProfileId, ownInstanceId);
+    expect(result.length).toBe(1);
+    expect(result[0]!.itemId).toBe('note-1');
+  });
+
+  it('should skip old-format files (null profileId) with same instanceId', async () => {
+    // Old format: {instanceId}.log — profileId is null, instanceId matches → skip
+    const provider = createMockProvider({
+      files: {
+        [`${ownInstanceId}.log`]: 'note|note-1|5\n',
+      },
+      vectorClocks: new Map(), // empty = would be unmet if processed
+    });
+
+    const result = await verifyActivityLogsOnStartup(provider, ownProfileId, ownInstanceId);
+    expect(result).toEqual([]);
+  });
+
   it('should filter out deleted items', async () => {
     const provider = createMockProvider({
       files: {

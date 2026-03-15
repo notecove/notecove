@@ -1179,8 +1179,15 @@ export async function verifyActivityLogsOnStartup(
     const parsed = parseActivityFilename(filename);
     if (!parsed) continue;
 
-    // Skip own files
-    if (parsed.profileId === ownProfileId || parsed.instanceId === ownInstanceId) continue;
+    // Skip own files — require BOTH instanceId AND profileId to match.
+    // Using AND (not OR) is critical because:
+    //  - Same instance, different profile → different profileId → must process
+    //  - Same profile, different instance → different instanceId → must process
+    // For old-format files without profileId, fall back to instanceId-only check.
+    const isOwnFile =
+      parsed.instanceId === ownInstanceId &&
+      (parsed.profileId === null || parsed.profileId === ownProfileId);
+    if (isOwnFile) continue;
 
     const sourceInstanceId = parsed.instanceId;
 
