@@ -2,7 +2,8 @@
  * Storage Directory Initialization Progress Dialog
  *
  * Shows progress when a new Storage Directory is being initialized.
- * Displays current step, progress bar, and status message.
+ * Displays current step, progress bar, status message, and optional
+ * per-item progress for long-running steps (e.g., loading notes).
  */
 
 import React from 'react';
@@ -22,6 +23,8 @@ export interface SDInitProgressDialogProps {
   total: number;
   message: string;
   error?: string;
+  itemCurrent?: number;
+  itemTotal?: number;
 }
 
 export const SDInitProgressDialog: React.FC<SDInitProgressDialogProps> = ({
@@ -30,8 +33,12 @@ export const SDInitProgressDialog: React.FC<SDInitProgressDialogProps> = ({
   total,
   message,
   error,
+  itemCurrent,
+  itemTotal,
 }) => {
   const progress = total > 0 ? (step / total) * 100 : 0;
+  const hasItemProgress = itemTotal != null && itemTotal > 0;
+  const itemProgress = hasItemProgress && itemTotal ? ((itemCurrent ?? 0) / itemTotal) * 100 : 0;
 
   return (
     <Dialog open={open} maxWidth="sm" fullWidth disableEscapeKeyDown>
@@ -53,6 +60,20 @@ export const SDInitProgressDialog: React.FC<SDInitProgressDialogProps> = ({
                 </Typography>
               </Box>
               <LinearProgress variant="determinate" value={progress} />
+              {hasItemProgress && (
+                <Box sx={{ mt: 1.5 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 0.5 }}>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ fontVariantNumeric: 'tabular-nums' }}
+                    >
+                      {itemCurrent} / {itemTotal} items
+                    </Typography>
+                  </Box>
+                  <LinearProgress variant="determinate" value={itemProgress} />
+                </Box>
+              )}
             </>
           )}
         </Box>

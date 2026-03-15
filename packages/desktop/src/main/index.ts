@@ -83,6 +83,8 @@ import {
 import { createSDInitHandler } from './sd-init-handler';
 import { AutoUpdateService } from './auto-update-service';
 import { registerUpdateHandlers, unregisterUpdateHandlers } from './ipc/handlers/update-handlers';
+import { StartupStageTracker } from './startup-stage-tracker';
+import { SplashWindow } from './splash-window';
 
 // Set the app name early, before any Electron APIs that depend on it are called.
 // This ensures menus show "NoteCove" instead of the package.json name "@notecove/desktop".
@@ -561,8 +563,48 @@ void app.whenReady().then(async () => {
       initialHandle = profileResult.initialHandle;
     }
 
+    // Initialize startup progress tracker and splash window (after profile selection)
+    const isTestOrE2E =
+      process.env['NODE_ENV'] === 'test' ||
+      process.env['E2E_HEADLESS'] === '1' ||
+      !!process.env['TEST_STORAGE_DIR'];
+
+    const startupTracker = new StartupStageTracker(
+      [
+        { id: 'profile', label: 'Loading profile', status: 'pending' },
+        { id: 'storage', label: 'Preparing storage', status: 'pending' },
+        { id: 'scanning', label: 'Scanning for items', status: 'pending' },
+        { id: 'loading', label: 'Loading items', status: 'pending' },
+      ],
+      {
+        onChange: (state) => {
+          splashWindow.updateStages(state);
+        },
+      }
+    );
+
+    const splashHtmlPath = join(
+      app.getAppPath(),
+      app.getAppPath().endsWith('dist-electron/main')
+        ? '../renderer/splash/index.html'
+        : 'dist-electron/renderer/splash/index.html'
+    );
+    const splashPreloadPath = join(
+      app.getAppPath(),
+      app.getAppPath().endsWith('dist-electron/main')
+        ? '../preload/splash.js'
+        : 'dist-electron/preload/splash.js'
+    );
+    const splashWindow = new SplashWindow(splashHtmlPath, {
+      testMode: isTestOrE2E,
+      preloadPath: splashPreloadPath,
+    });
+    splashWindow.create();
+
     // Initialize database (with profile ID if selected)
     database = await initializeDatabase(selectedProfileId ?? undefined);
+
+    startupTracker.advance('profile');
 
     // Initialize window state manager for session restoration
     windowStateManager = new WindowStateManager(database);
@@ -902,6 +944,8 @@ void app.whenReady().then(async () => {
       }
     }
     console.log('[Init] Smart folders loading complete');
+
+    startupTracker.advance('storage');
 
     // Note/task discovery is deferred to the background Promise after window creation.
     // On warm start the DB cache is trusted for display immediately (per ADR startup-sync-strategy).
@@ -1472,19 +1516,32 @@ void app.whenReady().then(async () => {
     // Run initial syncs and item discovery in background (non-blocking).
     // Windows appear immediately from the DB cache while this runs.
     // Item discovery handles the case where a new profile points to an existing SD with notes/tasks.
+    startupTracker.advance('scanning');
+
     console.log(`[Init] Starting background sync for ${initialSyncFunctions.length} SD(s)...`);
-    const backgroundTasks = [
-      ...initialSyncFunctions,
-      async () => {
-        console.log('[Init] Background: discovering items in all SDs...');
-        const count = await discoverAllSDs(allStorageDirs, database!, crdtManager!);
-        if (count > 0) {
-          console.log(`[Init] Background: discovered ${count} new item(s) across all SDs`);
-        }
-        console.log('[Init] Background: item discovery complete');
-      },
-    ];
-    void Promise.all(backgroundTasks.map((fn) => fn())).then(async () => {
+
+    // Run item discovery first (for splash progress), then close splash.
+    // Initial syncs (activity sync, retries, polling) run in parallel but
+    // the splash doesn't wait for them — they're invisible to the user.
+    const discoveryPromise = (async () => {
+      console.log('[Init] Background: discovering items in all SDs...');
+      startupTracker.advance('loading');
+      const count = await discoverAllSDs(allStorageDirs, database, crdtManager);
+      if (count > 0) {
+        console.log(`[Init] Background: discovered ${count} new item(s) across all SDs`);
+        startupTracker.updateDetail('loading', `${count} found`);
+      }
+      console.log('[Init] Background: item discovery complete');
+
+      // Close splash — user-visible startup is done
+      startupTracker.complete();
+      splashWindow.close();
+    })();
+
+    // Initial syncs run in parallel (don't block splash)
+    const syncsPromise = Promise.all(initialSyncFunctions.map((fn) => fn()));
+
+    void Promise.all([discoveryPromise, syncsPromise]).then(async () => {
       console.log('[Init] All initial syncs complete');
 
       // Run cleanup and recovery AFTER syncs complete

@@ -62,15 +62,21 @@ export function createSDInitHandler(
     } = deps;
 
     // Helper to broadcast progress to all windows
-    const sendProgress = (step: number, total: number, message: string) => {
-      safeBroadcast('sd:init-progress', { sdId, step, total, message });
+    const sendProgress = (
+      step: number,
+      total: number,
+      message: string,
+      itemCurrent?: number,
+      itemTotal?: number
+    ) => {
+      safeBroadcast('sd:init-progress', { sdId, step, total, message, itemCurrent, itemTotal });
     };
 
     try {
       console.log(`[Init] ===== Initializing new SD: ${sdId} at ${sdPath} =====`);
 
       // 1. Create SD config and initialize structure
-      sendProgress(1, 6, 'Creating storage directory structure...');
+      sendProgress(1, 8, 'Creating storage directory structure...');
       console.log(`[Init] Step 1: Creating SD structure`);
       const sdConfig = { id: sdId, path: sdPath, label: '' };
       const newSdStructure = new SyncDirectoryStructure(fsAdapter, sdConfig);
@@ -84,20 +90,20 @@ export function createSDInitHandler(
       }
 
       // 2. Ensure activity directory exists (required for watchers)
-      sendProgress(2, 6, 'Setting up activity tracking...');
+      sendProgress(2, 8, 'Setting up activity tracking...');
       const activityDir = join(sdPath, 'activity');
       console.log(`[Init] Step 2: Creating activity directory at ${activityDir}`);
       await fsAdapter.mkdir(activityDir);
       console.log(`[Init] Step 2: Activity directory created successfully`);
 
       // 3. Register with StorageManager
-      sendProgress(3, 6, 'Registering storage directory...');
+      sendProgress(3, 8, 'Registering storage directory...');
       console.log(`[Init] Step 3: Registering with StorageManager`);
       storageManager.registerSD(sdId, sdPath);
       console.log(`[Init] Step 3: Registered with StorageManager`);
 
       // 4. Load folder tree for this SD
-      sendProgress(4, 6, 'Loading folder structure...');
+      sendProgress(4, 8, 'Loading folder structure...');
       console.log(`[Init] Step 4: Loading folder tree`);
       await crdtManager.loadFolderTree(sdId);
       console.log(`[Init] Step 4: Folder tree loaded`);
@@ -123,7 +129,7 @@ export function createSDInitHandler(
       }
 
       // 5. Set up watchers for this SD
-      sendProgress(5, 6, 'Setting up file watchers...');
+      sendProgress(5, 8, 'Setting up file watchers...');
       console.log(`[Init] Step 5: Setting up watchers`);
       const sdWatcherResult = await sdWatcherManager.setupSDWatchers(
         sdId,
@@ -149,10 +155,13 @@ export function createSDInitHandler(
       }
 
       // 6. Scan for existing notes on disk and load them into database
+      // Sub-phases: scanning → loading (with per-item progress) → indexing
       console.log(`[Init] Step 6: Scanning for existing notes`);
       try {
-        // Use SyncDirectoryStructure.listNotes() which properly traverses the
-        // sharded directory structure (notes/{shard1}/{shard2}/{noteId}/)
+        // 6a. Scan: discover all notes on disk
+        // listNotes() traverses the sharded directory structure — can take a moment on large SDs
+        sendProgress(6, 8, 'Scanning storage for notes...');
+
         const noteDirectories = await newSdStructure.listNotes();
         let loadedCount = 0;
 
@@ -171,15 +180,21 @@ export function createSDInitHandler(
           );
         };
 
-        const totalNotes = noteDirectories.filter(isValidNoteId).length;
+        const validNoteIds = noteDirectories.filter(isValidNoteId);
+        const totalNotes = validNoteIds.length;
 
-        sendProgress(6, 6, `Loading ${totalNotes} notes and indexing tags...`);
+        console.log(`[Init] Step 6a: Found ${totalNotes} notes on disk`);
+        sendProgress(6, 8, `Found ${totalNotes} notes`);
 
-        for (const noteId of noteDirectories) {
-          // Skip system files
-          if (!isValidNoteId(noteId)) {
-            console.log(`[Init] Skipping invalid/system file: ${noteId}`);
-            continue;
+        // 6b. Load: import each note into database with per-item progress
+        sendProgress(7, 8, 'Loading notes...', 0, totalNotes);
+
+        for (let i = 0; i < validNoteIds.length; i++) {
+          const noteId = validNoteIds[i] as string;
+
+          // Emit per-item progress frequently for responsive UI
+          if (i % 5 === 0 || i === validNoteIds.length - 1) {
+            sendProgress(7, 8, 'Loading notes...', i + 1, totalNotes);
           }
 
           // Check if note is already in database
@@ -241,6 +256,8 @@ export function createSDInitHandler(
           }
         }
 
+        // 6c. Done
+        sendProgress(8, 8, `Loaded ${loadedCount} notes`);
         console.log(`[Init] Step 6: Loaded ${loadedCount} existing notes from disk`);
       } catch (error) {
         console.error(`[Init] Failed to scan for existing notes:`, error);

@@ -571,6 +571,12 @@ function App(): React.ReactElement {
                         total={sdInitProgress.total}
                         message={sdInitProgress.message}
                         {...(sdInitProgress.error ? { error: sdInitProgress.error } : {})}
+                        {...(sdInitProgress.itemCurrent != null
+                          ? { itemCurrent: sdInitProgress.itemCurrent }
+                          : {})}
+                        {...(sdInitProgress.itemTotal != null
+                          ? { itemTotal: sdInitProgress.itemTotal }
+                          : {})}
                       />
                       <ShutdownProgressDialog
                         open={shutdownProgress.open}

@@ -201,6 +201,14 @@ import type {
   SortConfig,
 } from './electron';
 
+/** Startup stage for progress tracking (splash window) */
+export interface StartupStage {
+  id: string;
+  label: string;
+  status: 'pending' | 'active' | 'done';
+  detail?: string;
+}
+
 declare global {
   interface Window {
     electronAPI: {
@@ -348,7 +356,14 @@ declare global {
         onOpenSettings: (callback: () => void) => () => void;
         onUpdated: (callback: (data: { operation: string; sdId: string }) => void) => () => void;
         onInitProgress: (
-          callback: (data: { sdId: string; step: number; total: number; message: string }) => void
+          callback: (data: {
+            sdId: string;
+            step: number;
+            total: number;
+            message: string;
+            itemCurrent?: number;
+            itemTotal?: number;
+          }) => void
         ) => () => void;
         onInitComplete: (callback: (data: { sdId: string }) => void) => () => void;
         onInitError: (callback: (data: { sdId: string; error: string }) => void) => () => void;

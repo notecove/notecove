@@ -66,11 +66,25 @@ export const sdApi = {
     };
   },
   onInitProgress: (
-    callback: (data: { sdId: string; step: number; total: number; message: string }) => void
+    callback: (data: {
+      sdId: string;
+      step: number;
+      total: number;
+      message: string;
+      itemCurrent?: number;
+      itemTotal?: number;
+    }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { sdId: string; step: number; total: number; message: string }
+      data: {
+        sdId: string;
+        step: number;
+        total: number;
+        message: string;
+        itemCurrent?: number;
+        itemTotal?: number;
+      }
     ): void => {
       callback(data);
     };

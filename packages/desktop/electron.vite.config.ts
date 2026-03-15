@@ -33,6 +33,8 @@ export default defineConfig({
           'profile-picker': resolve(__dirname, 'src/preload/profile-picker.ts'),
           // Legal dialog preload
           'legal-dialog': resolve(__dirname, 'src/preload/legal-dialog.ts'),
+          // Splash window preload
+          splash: resolve(__dirname, 'src/preload/splash.ts'),
         },
       },
     },
@@ -49,6 +51,8 @@ export default defineConfig({
           'profile-picker': resolve(__dirname, 'src/renderer/profile-picker/index.html'),
           // Legal dialog window (separate entry point)
           'legal-dialog': resolve(__dirname, 'src/renderer/legal-dialog/index.html'),
+          // Splash window (separate entry point)
+          splash: resolve(__dirname, 'src/renderer/splash/index.html'),
         },
       },
     },

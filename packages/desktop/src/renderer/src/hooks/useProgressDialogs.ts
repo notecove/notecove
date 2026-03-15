@@ -13,6 +13,8 @@ export interface SDInitProgress {
   total: number;
   message: string;
   error?: string;
+  itemCurrent?: number;
+  itemTotal?: number;
 }
 
 export interface ShutdownProgress {
@@ -38,7 +40,7 @@ export function useProgressDialogs(): ProgressDialogs {
   const [sdInitProgress, setSDInitProgress] = useState<SDInitProgress>({
     open: false,
     step: 0,
-    total: 6,
+    total: 8,
     message: '',
   });
 
@@ -62,11 +64,13 @@ export function useProgressDialogs(): ProgressDialogs {
         step: data.step,
         total: data.total,
         message: data.message,
+        ...(data.itemCurrent != null ? { itemCurrent: data.itemCurrent } : {}),
+        ...(data.itemTotal != null ? { itemTotal: data.itemTotal } : {}),
       });
     });
 
     const unsubscribeComplete = window.electronAPI.sd.onInitComplete(() => {
-      setSDInitProgress({ open: false, step: 0, total: 6, message: '' });
+      setSDInitProgress({ open: false, step: 0, total: 8, message: '' });
     });
 
     const unsubscribeError = window.electronAPI.sd.onInitError((data) => {
@@ -75,7 +79,7 @@ export function useProgressDialogs(): ProgressDialogs {
         error: data.error,
       }));
       setTimeout(() => {
-        setSDInitProgress({ open: false, step: 0, total: 6, message: '' });
+        setSDInitProgress({ open: false, step: 0, total: 8, message: '' });
       }, 3000);
     });
 
