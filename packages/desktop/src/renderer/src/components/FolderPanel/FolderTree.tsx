@@ -5,8 +5,8 @@
  * Phase 2.4.4: Drag-and-drop reordering using battle-tested react-dnd library.
  */
 
-import { type FC, useEffect, useMemo, useState, useRef } from 'react';
-import { Box, Typography, IconButton, Tooltip } from '@mui/material';
+import { type FC, useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { Box, Typography, IconButton, Tooltip, InputBase } from '@mui/material';
 import {
   EmptyTrashDialog,
   RenameFolderDialog,
@@ -22,10 +22,13 @@ import {
   sortSDsByOrder,
   buildTreeNodes,
   buildMultiSDTreeNodes,
+  filterTreeNodes,
 } from './FolderTreeUtils';
 import { FolderTreeNode, FolderDragPreview, DropPlaceholder } from './FolderTreeNode';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
+import SearchIcon from '@mui/icons-material/Search';
+import ClearIcon from '@mui/icons-material/Clear';
 import { useFolderDragDrop } from './hooks/useFolderDragDrop';
 import { useFolderContextMenu } from './hooks/useFolderContextMenu';
 import { useTrashContextMenu } from './hooks/useTrashContextMenu';
@@ -89,6 +92,22 @@ export const FolderTree: FC<FolderTreeProps> = ({
       return node;
     });
   }, [rawTreeData, activeSdId, isMultiSDMode]);
+
+  // Folder search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Compute filtered tree data when search is active
+  const { filteredTreeData, searchExpandedIds } = useMemo(() => {
+    if (!searchQuery.trim()) {
+      return { filteredTreeData: treeData, searchExpandedIds: null };
+    }
+    const result = filterTreeNodes(treeData, searchQuery);
+    return { filteredTreeData: result.filtered, searchExpandedIds: result.expandedIds };
+  }, [treeData, searchQuery]);
+
+  // The tree data to actually render
+  const effectiveTreeData = filteredTreeData;
 
   // Note count badges state
   const [noteCounts, setNoteCounts] = useState<Map<string, number>>(new Map());
@@ -392,6 +411,30 @@ export const FolderTree: FC<FolderTreeProps> = ({
     void loadNoteCounts();
   }, [folders, foldersBySd, sds, sdId, isMultiSDMode, refreshTrigger, noteCountRefreshTrigger]);
 
+  // Search handlers (must be before early returns to satisfy Rules of Hooks)
+  const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(e.target.value);
+    setRemountCounter((prev) => prev + 1);
+  }, []);
+
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery('');
+    setRemountCounter((prev) => prev + 1);
+  }, []);
+
+  const handleSearchKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleClearSearch();
+        searchInputRef.current?.blur();
+      }
+    },
+    [handleClearSearch]
+  );
+
+  const isSearchActive = searchQuery.trim().length > 0;
+  const noSearchResults = isSearchActive && effectiveTreeData.length === 0;
+
   if (loading) {
     return (
       <Box sx={{ padding: 2 }}>
@@ -504,14 +547,20 @@ export const FolderTree: FC<FolderTreeProps> = ({
         flexDirection: 'column',
       }}
     >
-      {/* Expand/Collapse All Button */}
-      <Box sx={{ p: 1, borderBottom: 1, borderColor: 'divider' }}>
+      {/* Toolbar: Expand/Collapse + Search */}
+      <Box
+        sx={{
+          px: 1,
+          py: 0.5,
+          borderBottom: 1,
+          borderColor: 'divider',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 0.5,
+        }}
+      >
         <Tooltip title={allExpanded ? 'Collapse All' : 'Expand All'}>
-          <IconButton
-            size="small"
-            onClick={allExpanded ? handleCollapseAll : handleExpandAll}
-            sx={{ ml: 1 }}
-          >
+          <IconButton size="small" onClick={allExpanded ? handleCollapseAll : handleExpandAll}>
             {allExpanded ? (
               <UnfoldLessIcon fontSize="small" />
             ) : (
@@ -519,7 +568,47 @@ export const FolderTree: FC<FolderTreeProps> = ({
             )}
           </IconButton>
         </Tooltip>
+        <Box
+          sx={{
+            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            bgcolor: 'action.hover',
+            borderRadius: 1,
+            px: 0.75,
+            py: 0.25,
+          }}
+        >
+          <SearchIcon sx={{ fontSize: 16, color: 'text.secondary', mr: 0.5 }} />
+          <InputBase
+            inputRef={searchInputRef}
+            placeholder="Filter folders..."
+            value={searchQuery}
+            onChange={handleSearchChange}
+            onKeyDown={handleSearchKeyDown}
+            inputProps={{ 'aria-label': 'Filter folders' }}
+            sx={{
+              flex: 1,
+              fontSize: '0.8125rem',
+              '& input': { p: 0 },
+            }}
+          />
+          {isSearchActive && (
+            <IconButton size="small" onClick={handleClearSearch} sx={{ p: 0.25 }}>
+              <ClearIcon sx={{ fontSize: 14 }} />
+            </IconButton>
+          )}
+        </Box>
       </Box>
+
+      {/* No results message */}
+      {noSearchResults && (
+        <Box sx={{ p: 2, textAlign: 'center' }}>
+          <Typography variant="body2" color="text.secondary">
+            No matching folders
+          </Typography>
+        </Box>
+      )}
 
       {/* Tree Container */}
       <Box
@@ -527,6 +616,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
         sx={{
           flex: 1,
           overflow: 'auto',
+          display: noSearchResults ? 'none' : 'block',
           '& ul': {
             listStyleType: 'none',
             paddingLeft: 0,
@@ -539,22 +629,24 @@ export const FolderTree: FC<FolderTreeProps> = ({
       >
         <Tree
           key={`tree-${remountCounter}`} // Force remount when expand/collapse all is clicked
-          tree={treeData}
+          tree={effectiveTreeData}
           rootId={0}
           sort={false} // Disable library sorting - we pre-sort in buildTreeNodes/buildMultiSDTreeNodes
           insertDroppableFirst={false} // Don't auto-reorder droppable nodes
           dropTargetOffset={8} // Pixels from edge to trigger reorder vs nest (must be < height/2 to allow nesting)
           onDrop={(tree, options) => void handleDrop(tree, options)}
-          canDrag={canDrag}
-          canDrop={canDrop}
+          canDrag={isSearchActive ? () => false : canDrag}
+          canDrop={isSearchActive ? () => false : canDrop}
           initialOpen={
-            isCollapsedAllRef.current
-              ? []
-              : expandedFolderIds.length > 0
-                ? expandedFolderIds
-                : allFolderIds.length > 0
-                  ? allFolderIds
-                  : []
+            searchExpandedIds
+              ? searchExpandedIds
+              : isCollapsedAllRef.current
+                ? []
+                : expandedFolderIds.length > 0
+                  ? expandedFolderIds
+                  : allFolderIds.length > 0
+                    ? allFolderIds
+                    : []
           }
           onChangeOpen={(newOpenIds) => {
             // Skip callback if this is a programmatic change (expand/collapse all)

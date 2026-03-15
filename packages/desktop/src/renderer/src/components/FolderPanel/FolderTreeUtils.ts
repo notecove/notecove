@@ -306,3 +306,130 @@ export function buildMultiSDTreeNodes(
   // Pre-sort nodes for use with sort={false}
   return sortTreeNodesByParent(nodes);
 }
+
+// ============================================================================
+// Filtering Functions
+// ============================================================================
+
+export interface FilterResult {
+  filtered: NodeModel[];
+  expandedIds: string[];
+}
+
+/**
+ * Filter tree nodes by search query.
+ * Returns matching user folders + their ancestors (to maintain hierarchy),
+ * plus all descendants of matching folders (so the user sees the full subtree).
+ * Special nodes (All Notes, Recently Deleted, spacers) are excluded.
+ * SD headers are kept only if they contain matching folders.
+ */
+export function filterTreeNodes(nodes: NodeModel[], query: string): FilterResult {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return { filtered: nodes, expandedIds: [] };
+  }
+
+  const lowerQuery = trimmed.toLowerCase();
+
+  // Build lookup maps
+  const nodeById = new Map<string | number, NodeModel>();
+  for (const node of nodes) {
+    nodeById.set(node.id, node);
+  }
+
+  const isSpecialNode = (id: string | number): boolean => {
+    const sid = String(id);
+    return (
+      sid === 'all-notes' ||
+      sid.startsWith('all-notes:') ||
+      sid === 'recently-deleted' ||
+      sid.startsWith('recently-deleted:') ||
+      sid === 'sd-spacer-top' ||
+      sid === 'sd-spacer-bottom'
+    );
+  };
+
+  const isSDNode = (id: string | number): boolean => String(id).startsWith('sd:');
+
+  // Find user folders that match the query
+  const matchingIds = new Set<string | number>();
+  for (const node of nodes) {
+    if (isSpecialNode(node.id) || isSDNode(node.id)) continue;
+    if (node.text.toLowerCase().includes(lowerQuery)) {
+      matchingIds.add(node.id);
+    }
+  }
+
+  if (matchingIds.size === 0) {
+    return { filtered: [], expandedIds: [] };
+  }
+
+  // Collect ancestors of matching nodes (walk up to root)
+  const ancestorIds = new Set<string | number>();
+  for (const id of matchingIds) {
+    let current = nodeById.get(id);
+    while (current && current.parent !== 0) {
+      const parent = nodeById.get(current.parent);
+      if (parent) {
+        ancestorIds.add(parent.id);
+      }
+      current = parent;
+    }
+  }
+
+  // Build children-by-parent index for descendant collection
+  const childrenByParent = new Map<string | number, NodeModel[]>();
+  for (const node of nodes) {
+    const siblings = childrenByParent.get(node.parent);
+    if (siblings) {
+      siblings.push(node);
+    } else {
+      childrenByParent.set(node.parent, [node]);
+    }
+  }
+
+  // Collect all descendants of matching nodes (show full subtree)
+  const descendantIds = new Set<string | number>();
+  function collectDescendants(parentId: string | number): void {
+    const children = childrenByParent.get(parentId) ?? [];
+    for (const child of children) {
+      if (!isSpecialNode(child.id)) {
+        descendantIds.add(child.id);
+        collectDescendants(child.id);
+      }
+    }
+  }
+  for (const id of matchingIds) {
+    collectDescendants(id);
+  }
+
+  // Combined set: matching + ancestors + descendants
+  const includeIds = new Set<string | number>([...matchingIds, ...ancestorIds, ...descendantIds]);
+
+  // For SD nodes: include only if they contain included folders
+  const sdIdsToInclude = new Set<string | number>();
+  for (const node of nodes) {
+    if (isSDNode(node.id)) {
+      const sdChildren = childrenByParent.get(node.id) ?? [];
+      if (sdChildren.some((child) => includeIds.has(child.id))) {
+        sdIdsToInclude.add(node.id);
+      }
+    }
+  }
+
+  // Build filtered list preserving original order
+  const filtered = nodes.filter((node) => includeIds.has(node.id) || sdIdsToInclude.has(node.id));
+
+  // expandedIds: ancestors + SD nodes that need to be open to reveal matches
+  const expandedIds: string[] = [];
+  for (const id of ancestorIds) {
+    if (!isSpecialNode(id)) {
+      expandedIds.push(String(id));
+    }
+  }
+  for (const id of sdIdsToInclude) {
+    expandedIds.push(String(id));
+  }
+
+  return { filtered, expandedIds };
+}

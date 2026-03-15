@@ -1,0 +1,181 @@
+/**
+ * FolderTreeUtils Tests
+ *
+ * Tests for filterTreeNodes utility function.
+ */
+
+import { type NodeModel } from '@minoru/react-dnd-treeview';
+import { filterTreeNodes, buildTreeNodes, buildMultiSDTreeNodes } from '../FolderTreeUtils';
+import type { FolderData, StorageDirectory } from '../FolderTreeUtils';
+
+// Helper to build a simple folder
+function folder(id: string, name: string, parentId: string | null = null): FolderData {
+  return { id, name, parentId, sdId: 'sd1', order: 0, deleted: false };
+}
+
+describe('filterTreeNodes', () => {
+  // Build a sample tree for most tests:
+  // Root (0)
+  //   ├── All Notes (special)
+  //   ├── Work (folder)
+  //   │   ├── Projects (folder)
+  //   │   └── Meetings (folder)
+  //   ├── Personal (folder)
+  //   │   └── Journal (folder)
+  //   └── Recently Deleted (special)
+  const sampleFolders: FolderData[] = [
+    folder('work', 'Work'),
+    folder('projects', 'Projects', 'work'),
+    folder('meetings', 'Meetings', 'work'),
+    folder('personal', 'Personal'),
+    folder('journal', 'Journal', 'personal'),
+  ];
+  let sampleTree: NodeModel[];
+
+  beforeAll(() => {
+    sampleTree = buildTreeNodes(sampleFolders);
+  });
+
+  it('should return all nodes unchanged when query is empty', () => {
+    const result = filterTreeNodes(sampleTree, '');
+    expect(result.filtered).toEqual(sampleTree);
+    expect(result.expandedIds).toEqual([]);
+  });
+
+  it('should return all nodes unchanged when query is whitespace-only', () => {
+    const result = filterTreeNodes(sampleTree, '   ');
+    expect(result.filtered).toEqual(sampleTree);
+    expect(result.expandedIds).toEqual([]);
+  });
+
+  it('should filter to matching folders plus their ancestors', () => {
+    // "Projects" is under "Work" — both should appear
+    const result = filterTreeNodes(sampleTree, 'projects');
+    const ids = result.filtered.map((n) => n.id);
+    expect(ids).toContain('projects');
+    expect(ids).toContain('work'); // ancestor
+    expect(ids).not.toContain('meetings');
+    expect(ids).not.toContain('personal');
+    expect(ids).not.toContain('journal');
+  });
+
+  it('should match case-insensitively', () => {
+    const result = filterTreeNodes(sampleTree, 'WORK');
+    const ids = result.filtered.map((n) => n.id);
+    expect(ids).toContain('work');
+  });
+
+  it('should match as substring', () => {
+    const result = filterTreeNodes(sampleTree, 'ject');
+    const ids = result.filtered.map((n) => n.id);
+    expect(ids).toContain('projects'); // "Pro*ject*s"
+    expect(ids).toContain('work'); // ancestor of projects
+  });
+
+  it('should exclude special nodes (All Notes, Recently Deleted)', () => {
+    const result = filterTreeNodes(sampleTree, 'all');
+    const ids = result.filtered.map((n) => n.id);
+    expect(ids).not.toContain('all-notes');
+    expect(ids).not.toContain('recently-deleted');
+  });
+
+  it('should return empty array when no folders match', () => {
+    const result = filterTreeNodes(sampleTree, 'zzzznonexistent');
+    expect(result.filtered).toEqual([]);
+    expect(result.expandedIds).toEqual([]);
+  });
+
+  it('should return expandedIds containing ancestor IDs for auto-expansion', () => {
+    // "Journal" is under "Personal" — Personal should be in expandedIds
+    const result = filterTreeNodes(sampleTree, 'journal');
+    expect(result.expandedIds).toContain('personal');
+    // Journal itself doesn't need expanding (it's a leaf)
+  });
+
+  it('should include matching parent and all its matching children', () => {
+    // "Work" matches, so its children should also appear
+    const result = filterTreeNodes(sampleTree, 'work');
+    const ids = result.filtered.map((n) => n.id);
+    expect(ids).toContain('work');
+    // Children of a matching parent should be shown
+    expect(ids).toContain('projects');
+    expect(ids).toContain('meetings');
+  });
+
+  it('should handle root-level folder matching without needing ancestors', () => {
+    const result = filterTreeNodes(sampleTree, 'personal');
+    const ids = result.filtered.map((n) => n.id);
+    expect(ids).toContain('personal');
+    // Children of matching folder should appear
+    expect(ids).toContain('journal');
+    // No ancestor expansion needed for root-level match
+  });
+
+  describe('multi-SD mode', () => {
+    // Build multi-SD tree:
+    // Root (0)
+    //   ├── sd-spacer-top
+    //   ├── SD:sd1 ("Work SD")
+    //   │   ├── All Notes (special)
+    //   │   ├── Alpha (folder)
+    //   │   └── Recently Deleted (special)
+    //   ├── SD:sd2 ("Home SD")
+    //   │   ├── All Notes (special)
+    //   │   ├── Beta (folder)
+    //   │   │   └── Gamma (folder)
+    //   │   └── Recently Deleted (special)
+    //   └── sd-spacer-bottom
+    const sds: StorageDirectory[] = [
+      { id: 'sd1', name: 'Work SD', path: '/work', created: 1, isActive: true },
+      { id: 'sd2', name: 'Home SD', path: '/home', created: 2, isActive: false },
+    ];
+    const foldersBySd = new Map<string, FolderData[]>([
+      [
+        'sd1',
+        [{ id: 'alpha', name: 'Alpha', parentId: null, sdId: 'sd1', order: 0, deleted: false }],
+      ],
+      [
+        'sd2',
+        [
+          { id: 'beta', name: 'Beta', parentId: null, sdId: 'sd2', order: 0, deleted: false },
+          { id: 'gamma', name: 'Gamma', parentId: 'beta', sdId: 'sd2', order: 0, deleted: false },
+        ],
+      ],
+    ]);
+    let multiTree: NodeModel[];
+
+    beforeAll(() => {
+      multiTree = buildMultiSDTreeNodes(sds, foldersBySd, 'sd1');
+    });
+
+    it('should keep SD headers that contain matching folders', () => {
+      const result = filterTreeNodes(multiTree, 'alpha');
+      const ids = result.filtered.map((n) => n.id);
+      expect(ids).toContain('sd:sd1'); // SD containing Alpha
+      expect(ids).toContain('alpha');
+      expect(ids).not.toContain('sd:sd2'); // SD without match
+    });
+
+    it('should remove SD headers with no matching folders', () => {
+      const result = filterTreeNodes(multiTree, 'gamma');
+      const ids = result.filtered.map((n) => n.id);
+      expect(ids).toContain('sd:sd2');
+      expect(ids).toContain('beta'); // ancestor
+      expect(ids).toContain('gamma');
+      expect(ids).not.toContain('sd:sd1'); // no match in this SD
+    });
+
+    it('should exclude SD spacers from filtered results', () => {
+      const result = filterTreeNodes(multiTree, 'alpha');
+      const ids = result.filtered.map((n) => n.id);
+      expect(ids).not.toContain('sd-spacer-top');
+      expect(ids).not.toContain('sd-spacer-bottom');
+    });
+
+    it('should include SD IDs in expandedIds', () => {
+      const result = filterTreeNodes(multiTree, 'gamma');
+      expect(result.expandedIds).toContain('sd:sd2');
+      expect(result.expandedIds).toContain('beta');
+    });
+  });
+});
