@@ -35,8 +35,10 @@ allowed-tools:
    - If `Claude` folder does not exist, create it: `notecove folder create Claude --json` — parse the JSON output to get the folder ID
    - Create the feature subfolder: `notecove folder create "{slug}" --parent {claudeFolderId} --json` — save the returned folder ID as `{slugFolderId}` for all subsequent note creation
 4. **Save the original prompt** as a note:
-   - Run `mktemp /tmp/nc-prompt-XXXXXX.md` via Bash and capture the **returned path from stdout** — this is `{tempFile}`. Do NOT use the literal pattern `/tmp/nc-prompt-XXXXXX.md` as the file path.
-   - Use the Write tool to write the $ARGUMENTS text (or the resolved task body if from step 0) to `{tempFile}`
+   - Run `mktemp /tmp/nc-prompt-XXXXXX` via Bash and capture the **returned path from stdout** — this is `{tempFile}`. Do NOT use the literal pattern `/tmp/nc-prompt-XXXXXX` as the file path.
+   - Use the Write tool to write the prompt content to `{tempFile}`, starting with `# Prompt`:
+     - If the prompt came from a Notecove task (step 0): include a task link on the next line — `Source task: [[T:{taskId}|{taskTitle}]]` — where `{taskId}` is the raw `id` field from the task JSON, then the resolved task body below
+     - If the prompt was plain text: write the $ARGUMENTS text directly
    - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
    - The note title will be derived from the first line of content, so start the content with `# Prompt`
    - Run `notecove open {noteId}` to open the note for the user
@@ -48,7 +50,7 @@ allowed-tools:
 
 **Temp file handling:**
 
-- Always use `mktemp /tmp/nc-{purpose}-XXXXXX.md` (via Bash) to generate a unique temp file path (multiple /feature-nc sessions may run concurrently). The **returned path from stdout** is the actual file path — do NOT use the literal pattern string as a file path.
+- Always use `mktemp /tmp/nc-{purpose}-XXXXXX` (via Bash) to generate a unique temp file path (multiple /feature-nc sessions may run concurrently). The **returned path from stdout** is the actual file path — do NOT use the literal pattern string as a file path.
 - **Use the Write tool** to write content to the temp file — do NOT use heredocs, `cat <<EOF`, or `echo` redirection via Bash
 - **Use the Read tool** to read temp files when needed — do NOT use `cat` via Bash
 - `/tmp` and `/private/tmp` are both pre-authorized for Read and Write (no user prompt needed)
