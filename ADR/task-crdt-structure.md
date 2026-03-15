@@ -29,6 +29,8 @@ Y.Doc {
     "typeId": string | null   // Type ID from project config (optional)
     "parentTaskId": string | null  // Parent task UUID for subtasks
     "boardPositions": Record<string, {columnId: string, position: number}> | null
+    "listPosition": string | null          // Fractional index for manual ordering in task list view
+    "folderListPosition": string | null    // Fractional index for unified manual sort in folder list view
   }
 
   "content": Y.XmlFragment {
@@ -98,7 +100,8 @@ Y.Doc {
 - **typeId**: Task type from project's type configuration, or null if not set
 - **parentTaskId**: UUID of parent task for subtask hierarchy, or null if top-level
 - **boardPositions**: Map of board IDs to {columnId, position} for Kanban boards
-- **listPosition**: Fractional index string for manual ordering in folder/smart folder list views, or null for default ordering. Used by both tasks and regular notes.
+- **listPosition**: Fractional index string for manual ordering in task list view, or null for default ordering. Used by both tasks and regular notes.
+- **folderListPosition**: Fractional index string for unified manual sort in folder list view (notes and tasks intermixed), or null for default ordering. Used by both tasks and regular notes.
 
 ### Content Structure
 
