@@ -48,23 +48,17 @@ export function unregisterCommentHandlers(): void {
 
 function handleGetCommentThreads(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string): Promise<CommentThread[]> => {
-    const { crdtManager, database } = ctx;
+    const { database } = ctx;
 
-    const noteDoc = crdtManager.getNoteDoc(noteId);
-    if (!noteDoc) {
-      // Note not loaded yet, try to load it
-      const note = await database.getNote(noteId);
-      if (!note) {
-        return [];
-      }
-      await crdtManager.loadNote(noteId, note.sdId);
-      const loadedNoteDoc = crdtManager.getNoteDoc(noteId);
-      if (!loadedNoteDoc) {
-        return [];
-      }
-      return loadedNoteDoc.getCommentThreads();
-    }
-    return noteDoc.getCommentThreads();
+    const cached = await database.getCommentThreadsForNote(noteId);
+    return cached.map((t): CommentThread => {
+      const { resolvedBy, resolvedAt, ...rest } = t;
+      return {
+        ...rest,
+        ...(resolvedBy !== null && { resolvedBy }),
+        ...(resolvedAt !== null && { resolvedAt }),
+      };
+    });
   };
 }
 
@@ -356,52 +350,24 @@ function handleDeleteCommentReply(ctx: HandlerContext) {
 function handleGetCommentReplies(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    noteId: string,
+    _noteId: string,
     threadId: string
   ): Promise<CommentReply[]> => {
-    const { crdtManager, database } = ctx;
+    const { database } = ctx;
 
-    const noteDoc = crdtManager.getNoteDoc(noteId);
-    if (!noteDoc) {
-      // Note not loaded yet, try to load it
-      const note = await database.getNote(noteId);
-      if (!note) {
-        return [];
-      }
-      await crdtManager.loadNote(noteId, note.sdId);
-      const loadedNoteDoc = crdtManager.getNoteDoc(noteId);
-      if (!loadedNoteDoc) {
-        return [];
-      }
-      return loadedNoteDoc.getReplies(threadId);
-    }
-    return noteDoc.getReplies(threadId);
+    return database.getRepliesForThread(threadId);
   };
 }
 
 function handleGetCommentReactions(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    noteId: string,
+    _noteId: string,
     threadId: string
   ): Promise<CommentReaction[]> => {
-    const { crdtManager, database } = ctx;
+    const { database } = ctx;
 
-    const noteDoc = crdtManager.getNoteDoc(noteId);
-    if (!noteDoc) {
-      // Note not loaded yet, try to load it
-      const note = await database.getNote(noteId);
-      if (!note) {
-        return [];
-      }
-      await crdtManager.loadNote(noteId, note.sdId);
-      const loadedNoteDoc = crdtManager.getNoteDoc(noteId);
-      if (!loadedNoteDoc) {
-        return [];
-      }
-      return loadedNoteDoc.getReactions(threadId);
-    }
-    return noteDoc.getReactions(threadId);
+    return database.getReactionsForTarget('thread', threadId);
   };
 }
 

@@ -278,4 +278,32 @@ describe('Misc Handlers', () => {
       );
     });
   });
+
+  describe('link:getHeadingsForNote', () => {
+    it('reads headings from database, not CRDT', async () => {
+      const mockEvent = {} as any;
+      const headings = [
+        { id: 'h_12345678', text: 'Introduction', level: 1 },
+        { id: 'h_87654321', text: 'Details', level: 2 },
+      ];
+      mocks.database.getHeadingsForNote!.mockResolvedValue(headings);
+
+      const result = await invokeHandler('link:getHeadingsForNote', mockEvent, 'note-123');
+
+      expect(mocks.database.getHeadingsForNote).toHaveBeenCalledWith('note-123');
+      // Should NOT load CRDT for heading reads
+      expect(mocks.crdtManager.getNoteDoc).not.toHaveBeenCalled();
+      expect(mocks.crdtManager.loadNote).not.toHaveBeenCalled();
+      expect(result).toEqual(headings);
+    });
+
+    it('returns empty array when note has no headings', async () => {
+      const mockEvent = {} as any;
+      mocks.database.getHeadingsForNote!.mockResolvedValue([]);
+
+      const result = await invokeHandler('link:getHeadingsForNote', mockEvent, 'note-123');
+
+      expect(result).toEqual([]);
+    });
+  });
 });

@@ -23,6 +23,7 @@ export interface NoteCache {
   contentText: string; // Full plain text for FTS5 search
   listPosition?: string | null; // Fractional index for manual ordering
   folderListPosition?: string | null; // Fractional index for unified folder manual sort
+  headingsJson?: string | null; // JSON-serialized HeadingInfo[] for heading autocomplete
 }
 
 /**
@@ -602,7 +603,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 32;
+export const SCHEMA_VERSION = 33;
 
 /**
  * SQL schema definitions
@@ -624,7 +625,8 @@ export const SCHEMA_SQL = {
       content_preview TEXT NOT NULL,
       content_text TEXT NOT NULL,
       list_position TEXT,
-      folder_list_position TEXT
+      folder_list_position TEXT,
+      headings_json TEXT
     );
 
     CREATE INDEX IF NOT EXISTS idx_notes_sd_id ON notes(sd_id);

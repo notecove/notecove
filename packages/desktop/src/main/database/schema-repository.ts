@@ -299,8 +299,10 @@ export class SchemaRepository {
       await this.migrateToVersion32();
     }
 
-    // Add future migrations here following the pattern:
-    // if (fromVersion < N) { await this.migrateToVersionN(); }
+    // Migration v32 -> v33: Add headings_json column to notes table
+    if (fromVersion < 33) {
+      await this.migrateToVersion33();
+    }
   }
 
   /**
@@ -1061,6 +1063,23 @@ export class SchemaRepository {
       'Added sort_order column to projects and smart_folders for user-defined ordering'
     );
     console.log('[Database] Migration to v32 complete');
+  }
+
+  /**
+   * Migration to version 33:
+   * - Add headings_json column to notes table for heading autocomplete from DB
+   *   (data-flow ADR compliance: UI reads from DB, not CRDT)
+   */
+  private async migrateToVersion33(): Promise<void> {
+    console.log('[Database] Migrating to v33: Adding headings_json column to notes');
+
+    await this.addColumnIfNotExists('notes', 'headings_json', 'TEXT');
+
+    await this.recordVersion(
+      33,
+      'Added headings_json column to notes for data-flow ADR compliance'
+    );
+    console.log('[Database] Migration to v33 complete');
   }
 
   // ===========================================================================

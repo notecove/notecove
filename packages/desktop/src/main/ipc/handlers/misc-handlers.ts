@@ -257,22 +257,9 @@ function handleSearchNotesForAutocomplete(ctx: HandlerContext) {
 
 function handleGetHeadingsForNote(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string): Promise<HeadingInfo[]> => {
-    const { crdtManager } = ctx;
+    const { database } = ctx;
 
-    // Get the note's CRDT document
-    const noteDoc = crdtManager.getNoteDoc(noteId);
-    if (!noteDoc) {
-      // Note not loaded - try to load it first
-      await crdtManager.loadNote(noteId);
-      const loadedDoc = crdtManager.getNoteDoc(noteId);
-      if (!loadedDoc) {
-        ctx.logger.warn(`[IPC] Note ${noteId} not found for heading extraction`);
-        return [];
-      }
-      return loadedDoc.getHeadings();
-    }
-
-    return noteDoc.getHeadings();
+    return database.getHeadingsForNote(noteId);
   };
 }
 

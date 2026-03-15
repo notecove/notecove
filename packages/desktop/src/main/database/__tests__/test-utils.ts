@@ -66,6 +66,7 @@ export function createTestNote(overrides: Partial<NoteCache> = {}): NoteCache {
     contentText: 'This is a test note with full content',
     listPosition: null,
     folderListPosition: null,
+    headingsJson: null,
     ...overrides,
   };
 }

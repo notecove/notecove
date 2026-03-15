@@ -22,6 +22,7 @@ import {
   SyncDirectoryStructure,
   getShardedPath,
   extractSnippet,
+  extractHeadingsFromFragment,
 } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
@@ -293,10 +294,16 @@ function handleApplyUpdate(ctx: HandlerContext) {
           }
           const skipTitle = taskCache === null;
           const contentPreview = extractSnippet(contentText, 200, skipTitle);
-          if (note.contentPreview !== contentPreview) {
+
+          // Extract headings from CRDT for DB cache (data-flow ADR compliance)
+          const headings = extractHeadingsFromFragment(content);
+          const headingsJson = headings.length > 0 ? JSON.stringify(headings) : null;
+
+          if (note.contentPreview !== contentPreview || note.headingsJson !== headingsJson) {
             await database.upsertNote({
               ...note,
               contentPreview,
+              headingsJson,
             });
 
             // If this is a task, broadcast task:updated so kanban/project views refresh

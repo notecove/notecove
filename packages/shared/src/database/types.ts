@@ -26,6 +26,7 @@ import type {
   CommentReactionCache,
 } from './schema.js';
 import type { UUID } from '../types.js';
+import type { HeadingInfo } from '../utils/heading-extractor.js';
 
 /**
  * Tag filter parameters for database queries.
@@ -140,6 +141,11 @@ export interface NoteCacheOperations {
    * Get a note from the cache
    */
   getNote(noteId: UUID): Promise<NoteCache | null>;
+
+  /**
+   * Get cached headings for a note (parsed from headings_json column)
+   */
+  getHeadingsForNote(noteId: UUID): Promise<HeadingInfo[]>;
 
   /**
    * Batch fetch multiple notes by ID in a single query.

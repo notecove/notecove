@@ -320,6 +320,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
         pinned: false,
         contentPreview: duplicateContentPreview,
         contentText: duplicateContentText,
+        headingsJson: sourceNote.headingsJson ?? null,
       });
 
       broadcastToAll('note:created', {

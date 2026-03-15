@@ -141,6 +141,10 @@ export class SqliteDatabase implements Database {
     return this.noteRepo.getNote(noteId);
   }
 
+  async getHeadingsForNote(noteId: UUID): Promise<import('@notecove/shared').HeadingInfo[]> {
+    return this.noteRepo.getHeadingsForNote(noteId);
+  }
+
   async getNotes(noteIds: UUID[]): Promise<NoteCache[]> {
     return this.noteRepo.getNotes(noteIds);
   }

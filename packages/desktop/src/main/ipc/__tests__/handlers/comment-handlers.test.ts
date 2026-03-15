@@ -117,50 +117,102 @@ describe('Comment Handlers', () => {
   // =========================================================================
 
   describe('comment:getThreads', () => {
-    it('returns threads from loaded noteDoc', async () => {
-      const threads = [
-        { id: 'thread-1', noteId: 'note-1', content: 'Hello' },
-        { id: 'thread-2', noteId: 'note-1', content: 'World' },
+    it('reads threads from database, not CRDT', async () => {
+      const dbThreads = [
+        {
+          id: 'thread-1',
+          noteId: 'note-1',
+          anchorStart: new Uint8Array([1]),
+          anchorEnd: new Uint8Array([2]),
+          originalText: 'hello',
+          authorId: 'user-1',
+          authorName: 'User',
+          authorHandle: '@user',
+          content: 'Hello',
+          created: 1000,
+          modified: 1000,
+          resolved: false,
+          resolvedBy: null,
+          resolvedAt: null,
+        },
+        {
+          id: 'thread-2',
+          noteId: 'note-1',
+          anchorStart: new Uint8Array([3]),
+          anchorEnd: new Uint8Array([4]),
+          originalText: 'world',
+          authorId: 'user-1',
+          authorName: 'User',
+          authorHandle: '@user',
+          content: 'World',
+          created: 2000,
+          modified: 2000,
+          resolved: false,
+          resolvedBy: null,
+          resolvedAt: null,
+        },
       ];
-      mockNoteDoc.getCommentThreads!.mockReturnValue(threads);
-
-      const result = await invokeHandler('comment:getThreads', mockEvent, 'note-1');
-
-      expect(result).toEqual(threads);
-      expect(mocks.crdtManager.getNoteDoc).toHaveBeenCalledWith('note-1');
-    });
-
-    it('lazy-loads note when noteDoc is not loaded', async () => {
-      // First call returns null (not loaded), then returns the doc after loading
-      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(null).mockReturnValueOnce(mockNoteDoc);
-
-      mocks.database.getNote.mockResolvedValue({ id: 'note-1', sdId: 'sd-1' });
-      mockNoteDoc.getCommentThreads!.mockReturnValue([{ id: 'thread-1' }]);
+      mocks.database.getCommentThreadsForNote!.mockResolvedValue(dbThreads);
 
       const result = await invokeHandler<any[]>('comment:getThreads', mockEvent, 'note-1');
 
-      expect(mocks.database.getNote).toHaveBeenCalledWith('note-1');
-      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith('note-1', 'sd-1');
-      expect(result).toHaveLength(1);
+      expect(mocks.database.getCommentThreadsForNote).toHaveBeenCalledWith('note-1');
+      // Should NOT touch CRDT for reads
+      expect(mocks.crdtManager.getNoteDoc).not.toHaveBeenCalled();
+      expect(mocks.crdtManager.loadNote).not.toHaveBeenCalled();
+      expect(result).toHaveLength(2);
     });
 
-    it('returns empty array when note does not exist in database', async () => {
-      mocks.crdtManager.getNoteDoc.mockReturnValue(null);
-      mocks.database.getNote.mockResolvedValue(null);
+    it('maps null resolvedBy/resolvedAt to undefined', async () => {
+      mocks.database.getCommentThreadsForNote!.mockResolvedValue([
+        {
+          id: 'thread-1',
+          noteId: 'note-1',
+          anchorStart: new Uint8Array([1]),
+          anchorEnd: new Uint8Array([2]),
+          originalText: 'hello',
+          authorId: 'user-1',
+          authorName: 'User',
+          authorHandle: '@user',
+          content: 'Hello',
+          created: 1000,
+          modified: 1000,
+          resolved: false,
+          resolvedBy: null,
+          resolvedAt: null,
+        },
+      ]);
 
-      const result = await invokeHandler('comment:getThreads', mockEvent, 'nonexistent');
+      const result = await invokeHandler<any[]>('comment:getThreads', mockEvent, 'note-1');
 
-      expect(result).toEqual([]);
+      expect(result[0].resolvedBy).toBeUndefined();
+      expect(result[0].resolvedAt).toBeUndefined();
     });
 
-    it('returns empty array when note fails to load', async () => {
-      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(null).mockReturnValueOnce(null); // Still null after load attempt
+    it('preserves non-null resolvedBy/resolvedAt', async () => {
+      mocks.database.getCommentThreadsForNote!.mockResolvedValue([
+        {
+          id: 'thread-1',
+          noteId: 'note-1',
+          anchorStart: new Uint8Array([1]),
+          anchorEnd: new Uint8Array([2]),
+          originalText: 'hello',
+          authorId: 'user-1',
+          authorName: 'User',
+          authorHandle: '@user',
+          content: 'Hello',
+          created: 1000,
+          modified: 2000,
+          resolved: true,
+          resolvedBy: 'user-1',
+          resolvedAt: 2000,
+        },
+      ]);
 
-      mocks.database.getNote.mockResolvedValue({ id: 'note-1', sdId: 'sd-1' });
+      const result = await invokeHandler<any[]>('comment:getThreads', mockEvent, 'note-1');
 
-      const result = await invokeHandler('comment:getThreads', mockEvent, 'note-1');
-
-      expect(result).toEqual([]);
+      expect(result[0].resolvedBy).toBe('user-1');
+      expect(result[0].resolvedAt).toBe(2000);
     });
   });
 
@@ -397,24 +449,33 @@ describe('Comment Handlers', () => {
   });
 
   describe('comment:getReplies', () => {
-    it('returns replies from loaded noteDoc', async () => {
-      const replies = [{ id: 'reply-1', content: 'Hello' }];
-      mockNoteDoc.getReplies!.mockReturnValue(replies);
+    it('reads replies from database, not CRDT', async () => {
+      const dbReplies = [
+        {
+          id: 'reply-1',
+          threadId: 'thread-1',
+          authorId: 'user-1',
+          authorName: 'User',
+          authorHandle: '@user',
+          content: 'Hello',
+          created: 1000,
+          modified: 1000,
+        },
+      ];
+      mocks.database.getRepliesForThread!.mockResolvedValue(dbReplies);
 
-      const result = await invokeHandler('comment:getReplies', mockEvent, 'note-1', 'thread-1');
+      const result = await invokeHandler<any[]>(
+        'comment:getReplies',
+        mockEvent,
+        'note-1',
+        'thread-1'
+      );
 
-      expect(result).toEqual(replies);
-      expect(mockNoteDoc.getReplies).toHaveBeenCalledWith('thread-1');
-    });
-
-    it('lazy-loads note when noteDoc is not loaded', async () => {
-      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(null).mockReturnValueOnce(mockNoteDoc);
-      mocks.database.getNote.mockResolvedValue({ id: 'note-1', sdId: 'sd-1' });
-      mockNoteDoc.getReplies!.mockReturnValue([]);
-
-      await invokeHandler('comment:getReplies', mockEvent, 'note-1', 'thread-1');
-
-      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith('note-1', 'sd-1');
+      expect(mocks.database.getRepliesForThread).toHaveBeenCalledWith('thread-1');
+      // Should NOT touch CRDT for reads
+      expect(mocks.crdtManager.getNoteDoc).not.toHaveBeenCalled();
+      expect(mocks.crdtManager.loadNote).not.toHaveBeenCalled();
+      expect(result).toEqual(dbReplies);
     });
   });
 
@@ -423,23 +484,32 @@ describe('Comment Handlers', () => {
   // =========================================================================
 
   describe('comment:getReactions', () => {
-    it('returns reactions from loaded noteDoc', async () => {
-      const reactions = [{ id: 'reaction-1', emoji: '👍' }];
-      mockNoteDoc.getReactions!.mockReturnValue(reactions);
+    it('reads reactions from database, not CRDT', async () => {
+      const dbReactions = [
+        {
+          id: 'reaction-1',
+          targetType: 'thread' as const,
+          targetId: 'thread-1',
+          emoji: '👍',
+          authorId: 'user-1',
+          authorName: 'User',
+          created: 1000,
+        },
+      ];
+      mocks.database.getReactionsForTarget!.mockResolvedValue(dbReactions);
 
-      const result = await invokeHandler('comment:getReactions', mockEvent, 'note-1', 'thread-1');
+      const result = await invokeHandler<any[]>(
+        'comment:getReactions',
+        mockEvent,
+        'note-1',
+        'thread-1'
+      );
 
-      expect(result).toEqual(reactions);
-    });
-
-    it('lazy-loads note when noteDoc is not loaded', async () => {
-      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(null).mockReturnValueOnce(mockNoteDoc);
-      mocks.database.getNote.mockResolvedValue({ id: 'note-1', sdId: 'sd-1' });
-      mockNoteDoc.getReactions!.mockReturnValue([]);
-
-      await invokeHandler('comment:getReactions', mockEvent, 'note-1', 'thread-1');
-
-      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith('note-1', 'sd-1');
+      expect(mocks.database.getReactionsForTarget).toHaveBeenCalledWith('thread', 'thread-1');
+      // Should NOT touch CRDT for reads
+      expect(mocks.crdtManager.getNoteDoc).not.toHaveBeenCalled();
+      expect(mocks.crdtManager.loadNote).not.toHaveBeenCalled();
+      expect(result).toEqual(dbReactions);
     });
   });
 

@@ -4,6 +4,7 @@
  */
 
 import type { DatabaseAdapter, NoteCache, SearchResult, UUID, TagFilter } from '@notecove/shared';
+import type { HeadingInfo } from '@notecove/shared';
 import {
   isNoteSlugPattern,
   parseNoteSlug,
@@ -20,8 +21,8 @@ export class NoteRepository {
   async upsertNote(note: NoteCache): Promise<void> {
     // Insert/update the notes table
     await this.adapter.exec(
-      `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text, list_position, folder_list_position)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text, list_position, folder_list_position, headings_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          title = excluded.title,
          sd_id = excluded.sd_id,
@@ -33,7 +34,8 @@ export class NoteRepository {
          content_preview = excluded.content_preview,
          content_text = excluded.content_text,
          list_position = excluded.list_position,
-         folder_list_position = excluded.folder_list_position`,
+         folder_list_position = excluded.folder_list_position,
+         headings_json = excluded.headings_json`,
       [
         note.id,
         note.title,
@@ -47,6 +49,7 @@ export class NoteRepository {
         note.contentText,
         note.listPosition ?? null,
         note.folderListPosition ?? null,
+        note.headingsJson ?? null,
       ]
     );
 
@@ -693,6 +696,19 @@ export class NoteRepository {
     return results;
   }
 
+  async getHeadingsForNote(noteId: UUID): Promise<HeadingInfo[]> {
+    const row = await this.adapter.get<{ headings_json: string | null }>(
+      'SELECT headings_json FROM notes WHERE id = ?',
+      [noteId]
+    );
+    if (!row?.headings_json) return [];
+    try {
+      return JSON.parse(row.headings_json);
+    } catch {
+      return [];
+    }
+  }
+
   private mapNoteRow(row: {
     id: string;
     title: string;
@@ -706,6 +722,7 @@ export class NoteRepository {
     content_text: string;
     list_position?: string | null;
     folder_list_position?: string | null;
+    headings_json?: string | null;
   }): NoteCache {
     return {
       id: row.id,
@@ -720,6 +737,7 @@ export class NoteRepository {
       contentText: row.content_text,
       listPosition: row.list_position ?? null,
       folderListPosition: row.folder_list_position ?? null,
+      headingsJson: row.headings_json ?? null,
     };
   }
 }

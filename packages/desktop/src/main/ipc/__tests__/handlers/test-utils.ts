@@ -140,6 +140,9 @@ export interface MockDatabase {
   upsertCommentReaction?: jest.Mock;
   deleteCommentReaction?: jest.Mock;
   deleteReactionsForTarget?: jest.Mock;
+  getRepliesForThread?: jest.Mock;
+  getReactionsForTarget?: jest.Mock;
+  getHeadingsForNote?: jest.Mock;
   getProfilePresenceCache?: jest.Mock;
   upsertAttachment?: jest.Mock;
   getAttachment?: jest.Mock;
@@ -433,6 +436,9 @@ export function createMockDatabase(): MockDatabase {
     upsertCommentReaction: jest.fn().mockResolvedValue(undefined),
     deleteCommentReaction: jest.fn().mockResolvedValue(undefined),
     deleteReactionsForTarget: jest.fn().mockResolvedValue(undefined),
+    getRepliesForThread: jest.fn().mockResolvedValue([]),
+    getReactionsForTarget: jest.fn().mockResolvedValue([]),
+    getHeadingsForNote: jest.fn().mockResolvedValue([]),
     getProfilePresenceCache: jest.fn().mockResolvedValue([]),
     upsertAttachment: jest.fn().mockResolvedValue(undefined),
     getAttachment: jest.fn().mockResolvedValue(null),

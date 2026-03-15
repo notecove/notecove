@@ -19,6 +19,7 @@ import {
   extractSnippet,
   resolveLinks,
   getShardedPath,
+  extractHeadingsFromFragment,
   type ActivitySyncCallbacks,
   type ActivityItemType,
   type DeletionSyncCallbacks,
@@ -176,6 +177,9 @@ export function createActivitySyncCallbacks(
         const resolvedTitle = await resolveLinks(newNoteTitle, linkResolver);
         const resolvedPreview = await resolveLinks(contentPreview, linkResolver);
 
+        // Extract headings from CRDT for DB cache (data-flow ADR compliance)
+        const headings = extractHeadingsFromFragment(content);
+
         await database.upsertNote({
           id: noteId,
           title: resolvedTitle,
@@ -187,6 +191,7 @@ export function createActivitySyncCallbacks(
           pinned: crdtMetadata?.pinned ?? false,
           contentPreview: resolvedPreview,
           contentText,
+          headingsJson: headings.length > 0 ? JSON.stringify(headings) : null,
         });
 
         // Sync tags, links, and task links to DB (also fixes missing tag extraction)
@@ -292,6 +297,9 @@ export function createActivitySyncCallbacks(
           // it should stay deleted unless explicitly restored.
           const deletedState = existingNote.deleted ? true : (crdtMetadata?.deleted ?? false);
 
+          // Extract headings from CRDT for DB cache (data-flow ADR compliance)
+          const headings = extractHeadingsFromFragment(content);
+
           await database.upsertNote({
             id: noteId,
             title: resolvedTitle,
@@ -303,6 +311,7 @@ export function createActivitySyncCallbacks(
             pinned: crdtMetadata?.pinned ?? existingNote.pinned,
             contentPreview: resolvedPreview,
             contentText,
+            headingsJson: headings.length > 0 ? JSON.stringify(headings) : null,
           });
 
           // If title changed, re-index all backlinks to update cached link titles
