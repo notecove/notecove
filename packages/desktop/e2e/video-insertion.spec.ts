@@ -8,7 +8,8 @@
  */
 
 import { test, expect } from './fixtures';
-import { createNoteViaAPI, openNoteInEditor, waitForEditorToSettle } from './test-helpers';
+import { getFirstSdId, createNote } from './cross-machine-sync-helpers';
+import { waitForAppReady } from './utils/e2e-wait-helpers';
 import { writeFileSync, mkdtempSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -37,18 +38,9 @@ function createTestVideoBuffer(): Buffer {
 
 test.describe('Video Insertion', () => {
   test('should insert video attachment into note via IPC', async ({ page }) => {
-    // Create a note
-    const { noteId } = await createNoteViaAPI({ page } as any, {
-      title: 'Note with video',
-      content: '',
-    });
-
-    await openNoteInEditor(page, noteId);
-    await waitForEditorToSettle(page);
-
-    // Get active SD
-    const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    expect(sdId).toBeTruthy();
+    await waitForAppReady(page);
+    const sdId = await getFirstSdId(page);
+    const { id: noteId } = await createNote(page, sdId);
 
     // Create test video and get its path
     const videoPath = createTempVideo();
@@ -103,15 +95,9 @@ test.describe('Video Insertion', () => {
   });
 
   test('should export video via IPC', async ({ page }) => {
-    const { noteId } = await createNoteViaAPI({ page } as any, {
-      title: 'Note with exportable video',
-      content: '',
-    });
-
-    await openNoteInEditor(page, noteId);
-    await waitForEditorToSettle(page);
-
-    const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
+    await waitForAppReady(page);
+    const sdId = await getFirstSdId(page);
+    const { id: noteId } = await createNote(page, sdId);
     const videoPath = createTempVideo();
 
     const result = await page.evaluate(
@@ -137,15 +123,9 @@ test.describe('Video Insertion', () => {
   });
 
   test('should delete video attachment via IPC', async ({ page }) => {
-    const { noteId } = await createNoteViaAPI({ page } as any, {
-      title: 'Note with deletable video',
-      content: '',
-    });
-
-    await openNoteInEditor(page, noteId);
-    await waitForEditorToSettle(page);
-
-    const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
+    await waitForAppReady(page);
+    const sdId = await getFirstSdId(page);
+    const { id: noteId } = await createNote(page, sdId);
     const videoPath = createTempVideo();
 
     const result = await page.evaluate(

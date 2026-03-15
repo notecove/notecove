@@ -8,7 +8,8 @@
  */
 
 import { test, expect } from './fixtures';
-import { createNoteViaAPI, openNoteInEditor, waitForEditorToSettle } from './test-helpers';
+import { getFirstSdId, createNote } from './cross-machine-sync-helpers';
+import { waitForAppReady } from './utils/e2e-wait-helpers';
 import { writeFileSync, mkdtempSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -67,16 +68,9 @@ function createTempPDF(): string {
 
 test.describe('Attachment Restore Flow', () => {
   test('should restore PDF attachment when note is restored from trash', async ({ page }) => {
-    // Create a note
-    const { noteId } = await createNoteViaAPI({ page } as any, {
-      title: 'Note with PDF to delete',
-      content: 'This note has an attachment',
-    });
-
-    await openNoteInEditor(page, noteId);
-    await waitForEditorToSettle(page);
-
-    const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
+    await waitForAppReady(page);
+    const sdId = await getFirstSdId(page);
+    const { id: noteId } = await createNote(page, sdId);
     const pdfPath = createTempPDF();
 
     // Add PDF attachment
@@ -142,16 +136,9 @@ test.describe('Attachment Restore Flow', () => {
   });
 
   test('should restore video attachment when note is restored from trash', async ({ page }) => {
-    // Create a note
-    const { noteId } = await createNoteViaAPI({ page } as any, {
-      title: 'Note with video to delete',
-      content: 'This note has a video',
-    });
-
-    await openNoteInEditor(page, noteId);
-    await waitForEditorToSettle(page);
-
-    const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
+    await waitForAppReady(page);
+    const sdId = await getFirstSdId(page);
+    const { id: noteId } = await createNote(page, sdId);
 
     // Create minimal test video
     const base64MP4 =
@@ -224,15 +211,9 @@ test.describe('Attachment Restore Flow', () => {
   });
 
   test('should restore multiple attachments when note is restored', async ({ page }) => {
-    const { noteId } = await createNoteViaAPI({ page } as any, {
-      title: 'Note with multiple attachments',
-      content: 'This note has PDF and video',
-    });
-
-    await openNoteInEditor(page, noteId);
-    await waitForEditorToSettle(page);
-
-    const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
+    await waitForAppReady(page);
+    const sdId = await getFirstSdId(page);
+    const { id: noteId } = await createNote(page, sdId);
 
     // Add PDF
     const pdfPath = createTempPDF();

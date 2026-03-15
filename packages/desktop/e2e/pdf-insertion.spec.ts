@@ -8,7 +8,8 @@
  */
 
 import { test, expect } from './fixtures';
-import { createNoteViaAPI, openNoteInEditor, waitForEditorToSettle } from './test-helpers';
+import { getFirstSdId, createNote } from './cross-machine-sync-helpers';
+import { waitForAppReady } from './utils/e2e-wait-helpers';
 import { writeFileSync, mkdtempSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -71,18 +72,9 @@ startxref
 
 test.describe('PDF Insertion', () => {
   test('should insert PDF attachment into note via IPC', async ({ page }) => {
-    // Create a note
-    const { noteId } = await createNoteViaAPI({ page } as any, {
-      title: 'Note with PDF',
-      content: '',
-    });
-
-    await openNoteInEditor(page, noteId);
-    await waitForEditorToSettle(page);
-
-    // Get active SD
-    const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
-    expect(sdId).toBeTruthy();
+    await waitForAppReady(page);
+    const sdId = await getFirstSdId(page);
+    const { id: noteId } = await createNote(page, sdId);
 
     // Create test PDF and get its path
     const pdfPath = createTempPDF();
@@ -137,15 +129,9 @@ test.describe('PDF Insertion', () => {
   });
 
   test('should get PDF path via IPC', async ({ page }) => {
-    const { noteId } = await createNoteViaAPI({ page } as any, {
-      title: 'Note with PDF path',
-      content: '',
-    });
-
-    await openNoteInEditor(page, noteId);
-    await waitForEditorToSettle(page);
-
-    const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
+    await waitForAppReady(page);
+    const sdId = await getFirstSdId(page);
+    const { id: noteId } = await createNote(page, sdId);
     const pdfPath = createTempPDF();
 
     const result = await page.evaluate(
@@ -171,15 +157,9 @@ test.describe('PDF Insertion', () => {
   });
 
   test('should delete PDF attachment via IPC', async ({ page }) => {
-    const { noteId } = await createNoteViaAPI({ page } as any, {
-      title: 'Note with deletable PDF',
-      content: '',
-    });
-
-    await openNoteInEditor(page, noteId);
-    await waitForEditorToSettle(page);
-
-    const sdId = await page.evaluate(() => window.electronAPI.sd.getActive());
+    await waitForAppReady(page);
+    const sdId = await getFirstSdId(page);
+    const { id: noteId } = await createNote(page, sdId);
     const pdfPath = createTempPDF();
 
     const result = await page.evaluate(

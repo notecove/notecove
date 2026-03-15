@@ -29,7 +29,6 @@ End-to-end tests using Playwright to test the full Electron application. These t
 ```
 packages/desktop/e2e/
 ├── fixtures.ts              # Shared test fixtures (ALWAYS import from here)
-├── test-helpers.ts          # Legacy helpers (deprecated — use fixtures)
 ├── cross-machine-sync-helpers.ts  # IPC helpers for sync tests
 ├── *.spec.ts                # Test files
 └── utils/
