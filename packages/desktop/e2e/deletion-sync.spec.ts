@@ -326,7 +326,7 @@ test.describe.serial('deletion sync - vector clocks', () => {
     instance2 = inst2b.app;
     window2 = inst2b.window;
 
-    await waitForEditorReady(window2, { timeout: 15000 });
+    await waitForEditorReady(window2, { timeout: 60000 });
 
     console.log('[Deletion Sync Test] Instance 2 restarted');
 

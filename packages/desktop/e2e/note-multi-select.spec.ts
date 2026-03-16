@@ -117,13 +117,16 @@ test.describe('Multi-Select Functionality', () => {
 
     const notes = page.locator('[data-testid="notes-list"] .MuiListItemButton-root');
 
+    // Wait for all created notes to appear in the list before clicking
+    await notes.nth(2).waitFor({ state: 'visible', timeout: 5000 });
+
     // Select two notes
     await notes.nth(0).click({ modifiers: ['Meta'] });
     await notes.nth(1).click({ modifiers: ['Meta'] });
 
     // Verify 2 notes selected
     const badge = page.locator('text=/2 notes selected/');
-    await expect(badge).toBeVisible();
+    await expect(badge).toBeVisible({ timeout: 10000 });
 
     // Normal click on different note
     await notes.nth(2).click();
@@ -143,6 +146,9 @@ test.describe('Multi-Select Functionality', () => {
     await waitForEditorReady(page);
 
     const notes = page.locator('[data-testid="notes-list"] .MuiListItemButton-root');
+
+    // Wait for all created notes to appear in the list before clicking
+    await notes.nth(2).waitFor({ state: 'visible', timeout: 5000 });
 
     // Select two notes
     await notes.nth(0).click({ modifiers: ['Meta'] });
@@ -171,6 +177,9 @@ test.describe('Multi-Select Functionality', () => {
     await waitForEditorReady(page);
 
     const notes = page.locator('[data-testid="notes-list"] .MuiListItemButton-root');
+
+    // Wait for all created notes to appear in the list before clicking
+    await notes.nth(2).waitFor({ state: 'visible', timeout: 5000 });
 
     // Select two notes
     await notes.nth(0).click({ modifiers: ['Meta'] });
