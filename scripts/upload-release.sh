@@ -75,8 +75,8 @@ if [[ -f "$RELEASE_DIR/latest-mac.yml" ]]; then
   FILES_TO_UPLOAD+=("$RELEASE_DIR/latest-mac.yml")
 fi
 
-# Linux AppImage
-for f in "$RELEASE_DIR"/*.AppImage; do
+# Linux packages
+for f in "$RELEASE_DIR"/*.AppImage "$RELEASE_DIR"/*.rpm "$RELEASE_DIR"/*.deb; do
   [[ -f "$f" ]] && FILES_TO_UPLOAD+=("$f")
 done
 
@@ -144,8 +144,11 @@ if [[ -f "$DMG_UNIVERSAL" ]]; then
   FIRST_ENTRY=false
 fi
 
-# Linux x64 AppImage
-APPIMAGE="$RELEASE_DIR/NoteCove-${VERSION}.AppImage"
+# Linux x64 AppImage (electron-builder uses -x86_64 suffix on Linux)
+APPIMAGE="$RELEASE_DIR/NoteCove-${VERSION}-x86_64.AppImage"
+if [[ ! -f "$APPIMAGE" ]]; then
+  APPIMAGE="$RELEASE_DIR/NoteCove-${VERSION}.AppImage"
+fi
 if [[ -f "$APPIMAGE" ]]; then
   $FIRST_ENTRY || DOWNLOADS_JSON+=","
   DOWNLOADS_JSON+="\"linux-x64\":{\"url\":\"$(basename "$APPIMAGE")\",\"size\":$(file_size "$APPIMAGE")}"
