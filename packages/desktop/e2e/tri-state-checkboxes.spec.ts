@@ -11,7 +11,11 @@
  */
 
 import { test, expect, type Page } from './fixtures';
-import { KEYBOARD_SETTLE, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
+import {
+  KEYBOARD_SETTLE,
+  DEBOUNCE_SAVE_PERIOD,
+  captureNoteIdForNewNoteWait,
+} from './utils/e2e-wait-helpers';
 
 test.beforeEach(async ({ page }) => {
   // Wait for app to be ready
@@ -23,14 +27,16 @@ test.beforeEach(async ({ page }) => {
  */
 async function createNoteAndClear(page: Page) {
   const createButton = page.getByTitle('Create note');
+  const waitForNew = await captureNoteIdForNewNoteWait(page);
   await createButton.click();
+  await waitForNew();
 
   const editor = page.locator('.ProseMirror');
-  await expect(editor).toBeVisible({ timeout: 5000 });
   await editor.click();
 
-  // Clear default H1
-  await page.keyboard.press('Control+A');
+  // Clear default H1 (Meta+A on macOS for select-all; Control+A moves cursor to line start)
+  const selectAll = process.platform === 'darwin' ? 'Meta+A' : 'Control+A';
+  await page.keyboard.press(selectAll);
   await page.keyboard.press('Delete');
   // Brief pause after bulk delete for editor to settle
   await page.waitForTimeout(KEYBOARD_SETTLE);
@@ -651,10 +657,11 @@ test.describe('Task List - Persistence', () => {
 
     // Create a second note
     const createButton = page.getByTitle('Create note');
+    const waitForNew = await captureNoteIdForNewNoteWait(page);
     await createButton.click();
+    await waitForNew();
 
     const editor = page.locator('.ProseMirror');
-    await expect(editor).toBeVisible({ timeout: 5000 });
     await editor.click();
     await page.keyboard.press('Control+A');
     await page.keyboard.press('Delete');

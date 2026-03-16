@@ -9,7 +9,11 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 import { getFirstSdId } from './utils/sd-helpers';
-import { waitForContextMenu, captureNoteIdForNewNoteWait } from './utils/e2e-wait-helpers';
+import {
+  waitForContextMenu,
+  captureNoteIdForNewNoteWait,
+  DEBOUNCE_SAVE_PERIOD,
+} from './utils/e2e-wait-helpers';
 
 // Helper function to create a test note
 async function createTestNote(window: Page, content: string) {
@@ -22,6 +26,11 @@ async function createTestNote(window: Page, content: string) {
   const editor = window.locator('.ProseMirror');
   await editor.click();
   await window.keyboard.type(content);
+
+  // Wait for debounce auto-save to flush so the CRDT activity log is written
+  // before we manipulate timestamps. Without this, the debounced save fires
+  // after setNoteTimestamp and reverts the modified field back to today.
+  await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
   // Wait for note to appear in list
   const notesList = window.locator('[data-testid="notes-list"]');
@@ -104,7 +113,22 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
       { noteId, timestamp: thirtyOneDaysAgo }
     );
 
-    // The test helper now properly awaits the CRDT write to disk, no need for additional wait
+    // Verify the timestamp was applied. Under parallel load the SD watcher may
+    // re-process activity logs and overwrite the value, so we retry both the
+    // setter and the check until the value sticks.
+    await expect(async () => {
+      await window.evaluate(
+        async ({ noteId, timestamp }) => {
+          await window.electronAPI.testing.setNoteTimestamp(noteId, 'modified', timestamp);
+        },
+        { noteId, timestamp: thirtyOneDaysAgo }
+      );
+      const currentModified = await window.evaluate(async (id) => {
+        const notes = await window.electronAPI.note.list(id, `recently-deleted:${id}`);
+        return notes[0]?.modified;
+      }, sdId);
+      expect(currentModified).toBeLessThan(thirtyOneDaysAgo + 1000);
+    }).toPass({ timeout: 15000 });
 
     // Restart the app to trigger auto-cleanup
     await electronApp.close();

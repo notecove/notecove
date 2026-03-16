@@ -18,6 +18,7 @@ import {
   waitForDialog,
   waitForDialogClosed,
   waitForNotesListLoaded,
+  captureNoteIdForNewNoteWait,
   DEBOUNCE_SAVE_PERIOD,
   CRDT_SYNC_BARRIER,
   SD_INIT_SETTLE,
@@ -400,12 +401,13 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
       // In instance 1, create a note in the default SD
       const createNoteButton1 = inst1.window.locator('[title="Create note"]');
+      const waitForNew4 = await captureNoteIdForNewNoteWait(inst1.window);
       await createNoteButton1.click();
-      await waitForEditorReady(inst1.window);
+      await waitForNew4();
 
-      // Type a title
+      // Type a title - click h1 specifically to ensure typing goes into the title field
       const editor1 = inst1.window.locator('.ProseMirror');
-      await editor1.click();
+      await editor1.locator('h1').click();
       await editor1.type('My Test Note Title');
       await inst1.window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
@@ -421,7 +423,8 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // Verify the title appears in the list (should be "My Test Note Title", not "Untitled")
       const noteWithTitle = inst2.window
         .locator('[data-testid="notes-list"]')
-        .getByText(/My Test Note Title/);
+        .getByText(/My Test Note Title/)
+        .first();
       await expect(noteWithTitle).toBeVisible({ timeout: 5000 });
 
       console.log('[Test] Note title synced correctly in default SD!');
@@ -586,12 +589,13 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // Create a note in the new SD
       console.log('[Test] Creating note in new SD...');
       const createNoteButton1 = inst1.window.locator('[title="Create note"]');
+      const waitForNew6 = await captureNoteIdForNewNoteWait(inst1.window);
       await createNoteButton1.click();
-      await waitForEditorReady(inst1.window);
+      await waitForNew6();
 
-      // Type the title
+      // Type the title - click h1 specifically to ensure typing goes into the title field
       const editor1 = inst1.window.locator('.ProseMirror');
-      await editor1.click();
+      await editor1.locator('h1').click();
       await editor1.type('New SD Note Title');
       await inst1.window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
@@ -599,7 +603,8 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       console.log('[Test] Checking if title appears in notes list...');
       const noteWithTitle = inst1.window
         .locator('[data-testid="notes-list"]')
-        .getByText(/New SD Note Title/);
+        .getByText(/New SD Note Title/)
+        .first();
       await expect(noteWithTitle).toBeVisible({ timeout: 5000 });
 
       console.log('[Test] Note title updated correctly in new SD!');
@@ -654,11 +659,12 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await waitForNotesListLoaded(inst1.window);
 
       const createNoteButton1 = inst1.window.locator('[title="Create note"]');
+      const waitForNew7 = await captureNoteIdForNewNoteWait(inst1.window);
       await createNoteButton1.click();
-      await waitForEditorReady(inst1.window);
+      await waitForNew7();
 
       const editor1 = inst1.window.locator('.ProseMirror');
-      await editor1.click();
+      await editor1.locator('h1').click();
       await editor1.type('Note in Switch SD');
       await inst1.window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
@@ -690,7 +696,8 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // Verify the note with the title is still visible
       const noteWithTitle = inst1.window
         .locator('[data-testid="notes-list"]')
-        .getByText(/Note in Switch SD/);
+        .getByText(/Note in Switch SD/)
+        .first();
       await expect(noteWithTitle).toBeVisible({ timeout: 2000 });
 
       console.log('[Test] Notes list remained stable during SD switches!');
@@ -745,11 +752,12 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await waitForNotesListLoaded(inst1.window);
 
       const createNoteButton1 = inst1.window.locator('[title="Create note"]');
+      const waitForNew8 = await captureNoteIdForNewNoteWait(inst1.window);
       await createNoteButton1.click();
-      await waitForEditorReady(inst1.window);
+      await waitForNew8();
 
       const editor1 = inst1.window.locator('.ProseMirror');
-      await editor1.click();
+      await editor1.locator('h1').click();
       await editor1.type('Shared Note Title');
       await inst1.window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
@@ -818,7 +826,8 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // Verify the note with the title is still visible
       const noteWithTitle = inst2.window
         .locator('[data-testid="notes-list"]')
-        .getByText(/Shared Note Title/);
+        .getByText(/Shared Note Title/)
+        .first();
       await expect(noteWithTitle).toBeVisible({ timeout: 2000 });
 
       console.log('[Test] Notes list remained stable in second instance!');
@@ -859,12 +868,13 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // Create a new note
       console.log('[Test] Creating a new note...');
       const createNoteButton1 = inst1.window.locator('[title="Create note"]');
+      const waitForNew9 = await captureNoteIdForNewNoteWait(inst1.window);
       await createNoteButton1.click();
-      await waitForEditorReady(inst1.window);
+      await waitForNew9();
 
-      // Type a title for the note
+      // Type a title for the note - click h1 specifically to ensure typing goes into the title field
       const editor1 = inst1.window.locator('.ProseMirror');
-      await editor1.click();
+      await editor1.locator('h1').click();
       await editor1.type('Test Note For Bug 9');
       await inst1.window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
@@ -872,7 +882,8 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       console.log('[Test] Verifying note appears in All Notes...');
       const newNote = inst1.window
         .locator('[data-testid="notes-list"]')
-        .getByText(/Test Note For Bug 9/);
+        .getByText(/Test Note For Bug 9/)
+        .first();
       await expect(newNote).toBeVisible({ timeout: 3000 });
       const noteCountAfterCreate = await notesList1.count();
       console.log('[Test] Note count after creating note:', noteCountAfterCreate);
@@ -896,7 +907,8 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // Check that the new note is still visible
       const noteAfterSwitch = inst1.window
         .locator('[data-testid="notes-list"]')
-        .getByText(/Test Note For Bug 9/);
+        .getByText(/Test Note For Bug 9/)
+        .first();
       await expect(noteAfterSwitch).toBeVisible({ timeout: 3000 });
 
       // Verify the count matches what we had after creation
@@ -926,18 +938,22 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // In instance 1, create note "A"
       console.log('[Test] Creating note A in instance 1...');
       const createNoteButton1 = inst1.window.locator('[title="Create note"]');
+      const waitForNewA = await captureNoteIdForNewNoteWait(inst1.window);
       await createNoteButton1.click();
-      await waitForEditorReady(inst1.window);
+      await waitForNewA();
 
-      // Type title for note "A"
+      // Type title for note "A" - click h1 specifically to ensure typing goes into the title field
       const editor1 = inst1.window.locator('.ProseMirror');
-      await editor1.click();
+      await editor1.locator('h1').click();
       await editor1.type('Note A Title');
       await inst1.window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
       // Verify note A appears in instance 1's notes list
       console.log('[Test] Verifying note A appears in instance 1...');
-      const noteA1 = inst1.window.locator('[data-testid="notes-list"]').getByText(/Note A Title/);
+      const noteA1 = inst1.window
+        .locator('[data-testid="notes-list"]')
+        .getByText(/Note A Title/)
+        .first();
       await expect(noteA1).toBeVisible({ timeout: 3000 });
 
       const notesList1 = inst1.window.locator('[data-testid="notes-list"] .MuiListItemButton-root');
@@ -969,7 +985,8 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // Check if note A is visible
       const noteA2Before = inst2.window
         .locator('[data-testid="notes-list"]')
-        .getByText(/Note A Title/);
+        .getByText(/Note A Title/)
+        .first();
       const isNoteAVisibleBefore = await noteA2Before.isVisible().catch(() => false);
       console.log('[Test] Note A visible in instance 2 before edit:', isNoteAVisibleBefore);
 
@@ -980,8 +997,9 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // Create note "B" in instance 2
       console.log('[Test] Creating note B in instance 2...');
       const createNoteButton2 = inst2.window.locator('[title="Create note"]');
+      const waitForNewB = await captureNoteIdForNewNoteWait(inst2.window);
       await createNoteButton2.click();
-      await waitForEditorReady(inst2.window);
+      await waitForNewB();
 
       // Type one character into note "B"
       const editor2 = inst2.window.locator('.ProseMirror');
@@ -1000,7 +1018,8 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // Verify note A is now visible
       const noteA2After = inst2.window
         .locator('[data-testid="notes-list"]')
-        .getByText(/Note A Title/);
+        .getByText(/Note A Title/)
+        .first();
       await expect(noteA2After).toBeVisible({ timeout: 3000 });
 
       // The count should be: Welcome note + Note A + Note B = 3
@@ -1041,11 +1060,12 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // In Instance 2, create a note and type content
       console.log('[Test] Creating note in instance 2...');
       const createNoteButton2 = inst2.window.locator('[title="Create note"]');
+      const waitForNew11 = await captureNoteIdForNewNoteWait(inst2.window);
       await createNoteButton2.click();
-      await waitForEditorReady(inst2.window);
+      await waitForNew11();
 
       const editor2 = inst2.window.locator('.ProseMirror');
-      await editor2.click();
+      await editor2.locator('h1').click();
       await editor2.type('Content from instance 2');
       await inst2.window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
@@ -1058,7 +1078,8 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       console.log('[Test] Selecting note in instance 1...');
       const noteFromI2 = inst1.window
         .locator('[data-testid="notes-list"]')
-        .getByText(/Content from instance 2/);
+        .getByText(/Content from instance 2/)
+        .first();
       await expect(noteFromI2).toBeVisible({ timeout: 10000 });
       await noteFromI2.click();
       await waitForEditorReady(inst1.window);
@@ -1096,7 +1117,10 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
 
         // Try workaround: switch notes and back
         console.log('[Test] Testing workaround...');
-        const welcomeNote = inst1.window.locator('[data-testid="notes-list"]').getByText(/Welcome/);
+        const welcomeNote = inst1.window
+          .locator('[data-testid="notes-list"]')
+          .getByText(/Welcome/)
+          .first();
         await welcomeNote.click();
         await waitForEditorReady(inst1.window);
         await noteFromI2.click();

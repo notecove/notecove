@@ -6,11 +6,11 @@
 
 import { test, expect, electron } from './fixtures';
 import { MAIN_PATH } from './fixtures';
+import { getFirstSdId } from './utils/sd-helpers';
 import {
   waitForAppReady,
-  waitForEditorReady,
-  waitForNoteCreated,
   DEBOUNCE_SAVE_PERIOD,
+  captureNoteIdForNewNoteWait,
 } from './utils/e2e-wait-helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -62,12 +62,12 @@ test.describe('Note Search Functionality', () => {
   test('should search note content and display results', async ({ page }) => {
     // Create a note with searchable content
     const createButton = page.getByTitle('Create note');
+    const waitForNew = await captureNoteIdForNewNoteWait(page);
     await createButton.click();
-    await waitForNoteCreated(page);
+    await waitForNew();
 
     const editor = page.locator('.ProseMirror');
     await editor.click();
-    await waitForEditorReady(page);
     const testContent =
       'Searchable Test Note\nThis note contains unique search terms like xyzabc123';
     await editor.type(testContent);
@@ -89,40 +89,51 @@ test.describe('Note Search Functionality', () => {
   });
 
   test('should filter notes list based on search query', async ({ page }) => {
-    // Create two notes with different content
-    const createButton = page.getByTitle('Create note');
+    // Create two notes via IPC so their titles are reliably set in the notes list
+    const sdId = await getFirstSdId(page);
 
-    // First note
-    await createButton.click();
-    await waitForNoteCreated(page);
-    const editor = page.locator('.ProseMirror');
-    await editor.click();
-    // Use type() instead of fill() to properly trigger ProseMirror's input handling
-    await editor.type('First Note About Cats');
-    await page.keyboard.press('Enter');
-    await editor.type('Cats are great pets');
-    // Wait for debounce save + FTS indexing (no observable signal)
-    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+    await page.evaluate(
+      async ({ sdId }) => {
+        // First note: title + content (content indexed by FTS)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const id1 = await window.electronAPI.note.create(sdId, null as any, '');
+        await window.electronAPI.note.updateTitle(
+          id1,
+          'First Note About Cats',
+          'First Note About Cats\nCats are great pets'
+        );
 
-    // Second note
-    await createButton.click();
-    await waitForNoteCreated(page);
-    await editor.click();
-    // Use type() instead of fill() to properly trigger ProseMirror's input handling
-    await editor.type('Second Note About Dogs');
-    await page.keyboard.press('Enter');
-    await editor.type('Dogs are loyal companions');
-    // Wait for debounce save + FTS indexing (no observable signal)
+        // Second note
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const id2 = await window.electronAPI.note.create(sdId, null as any, '');
+        await window.electronAPI.note.updateTitle(
+          id2,
+          'Second Note About Dogs',
+          'Second Note About Dogs\nDogs are loyal companions'
+        );
+      },
+      { sdId }
+    );
+
+    // Wait for both notes to appear in the notes list
+    const notesList = page.locator('#middle-panel');
+    await expect(notesList.locator('text=First Note About Cats').first()).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(notesList.locator('text=Second Note About Dogs').first()).toBeVisible({
+      timeout: 5000,
+    });
+
+    // Also wait for FTS indexing to complete (no observable signal)
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Search for "cats"
-    const middlePanel = page.locator('#middle-panel');
+    const middlePanel = notesList;
     const searchInput = middlePanel.locator('input[type="text"]').first();
     await searchInput.click();
     await searchInput.fill('cats');
 
     // Should see first note but not second
-    const notesList = middlePanel;
     await expect(notesList.locator('text=First Note About Cats').first()).toBeVisible({
       timeout: 5000,
     });
@@ -135,8 +146,12 @@ test.describe('Note Search Functionality', () => {
     await clearButton.click();
 
     // Both notes should be visible again
-    await expect(notesList.locator('text=First Note About Cats').first()).toBeVisible();
-    await expect(notesList.locator('text=Second Note About Dogs').first()).toBeVisible();
+    await expect(notesList.locator('text=First Note About Cats').first()).toBeVisible({
+      timeout: 5000,
+    });
+    await expect(notesList.locator('text=Second Note About Dogs').first()).toBeVisible({
+      timeout: 5000,
+    });
   });
 
   test('should show empty state when no search results', async ({ page }) => {

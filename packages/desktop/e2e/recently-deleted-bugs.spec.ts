@@ -7,10 +7,11 @@ import { getFirstSdId } from './utils/sd-helpers';
 import { createFolder } from './utils/folder-helpers';
 import {
   DEBOUNCE_SAVE_PERIOD,
-  waitForEditorReady,
   waitForContextMenu,
   waitForDialog,
   waitForDialogClosed,
+  waitForNotesListLoaded,
+  waitForEditorReady,
 } from './utils/e2e-wait-helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -23,23 +24,50 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('Recently Deleted Folder Bugs', () => {
-  async function createTestNote(page: Page, content: string) {
-    const createButton = page.locator('button[title="Create note"]');
-    await createButton.click();
+  /**
+   * Create a test note via IPC (reliable title in list) then type content
+   * into the editor via keyboard (reliable CRDT content).
+   *
+   * Returns the note's ID.
+   */
+  async function createTestNote(page: Page, content: string): Promise<string> {
+    // Create note via IPC to reliably set the title in the notes list
+    const sdId = await getFirstSdId(page);
+    const title = content.split('\n')[0]!;
+    const noteId = await page.evaluate(
+      async ({ sdId, title, content }) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const id = await window.electronAPI.note.create(sdId, null as any, '');
+        await window.electronAPI.note.updateTitle(id, title, content);
+        return id;
+      },
+      { sdId, title, content }
+    );
 
-    // Wait for editor to be ready
-    await waitForEditorReady(page);
+    // Wait for the note to appear in the list with the correct title
+    await waitForNotesListLoaded(page, { noteTitle: title });
 
-    // Wait for note to appear in list
+    // Click on the note in the list to load it in the editor
     const notesList = page.locator('[data-testid="notes-list"]');
-    const firstNote = notesList.locator('.MuiListItemButton-root').first();
-    await expect(firstNote).toBeVisible();
+    const noteItem = notesList
+      .locator('[data-testid="note-list-item"]')
+      .filter({ hasText: title })
+      .first();
+    await noteItem.click();
+    await waitForEditorReady(page, { timeout: 10000 });
 
+    // Type the content into the editor so the CRDT has the actual text
     const editor = page.locator('.ProseMirror');
     await editor.click();
-    await editor.pressSequentially(content);
-    // No observable signal for debounce save completion
+    // Use keyboard select-all + type to set content (replacing any default H1)
+    await page.keyboard.press('Meta+a');
+    await page.keyboard.type(content);
+    // Wait for the content to appear in the editor DOM
+    await expect(editor).toContainText(content.split('\n')[0]!, { timeout: 5000 });
+
+    // Wait for debounce save to complete
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+    return noteId;
   }
 
   async function deleteNote(page: Page) {
@@ -126,18 +154,29 @@ test.describe('Recently Deleted Folder Bugs', () => {
     page,
   }) => {
     console.log('[Bug 3] Creating test note...');
-    // Create a test note first
+    // Create a test note first (creates via IPC for reliable title, types content for CRDT)
     await createTestNote(page, 'Test Note for Title Check');
 
     // Get the original title before deletion
     const notesList = page.locator('[data-testid="notes-list"]');
-    const noteItem = notesList.locator('.MuiListItemButton-root').first();
-    const originalTitle = await noteItem.locator('.MuiListItemText-primary').textContent();
+    const noteItem = notesList
+      .locator('[data-testid="note-list-item"]')
+      .filter({ hasText: 'Test Note for Title Check' })
+      .first();
+    const originalTitle = await noteItem.locator('[data-testid="note-title"]').textContent();
     console.log('[Bug 3] Original title:', originalTitle);
 
     console.log('[Bug 3] Deleting the note...');
-    // Delete the note we created
-    await deleteNote(page);
+    // Right-click on the note and delete
+    await noteItem.click({ button: 'right' });
+    await waitForContextMenu(page);
+    const deleteMenuItem = page.locator('[role="menu"]').locator('text=Delete').first();
+    await deleteMenuItem.click();
+    await waitForDialog(page);
+    const deleteDialog = page.locator('[role="dialog"]').last();
+    const confirmDeleteButton = deleteDialog.locator('button:has-text("Delete")');
+    await confirmDeleteButton.click();
+    await waitForDialogClosed(page);
 
     console.log('[Bug 3] Navigating to Recently Deleted...');
     // Navigate to Recently Deleted
@@ -156,7 +195,7 @@ test.describe('Recently Deleted Folder Bugs', () => {
     });
 
     // Verify the title in the list hasn't changed
-    const currentTitle = await deletedNote.locator('.MuiListItemText-primary').textContent();
+    const currentTitle = await deletedNote.locator('[data-testid="note-title"]').textContent();
     console.log('[Bug 3] Current title after selection:', currentTitle);
     expect(currentTitle).toBe(originalTitle);
     expect(currentTitle).not.toBe('Untitled Note');
@@ -171,19 +210,18 @@ test.describe('Recently Deleted Folder Bugs', () => {
 
   test('Bug 4: Changing folders should not change editor pane content', async ({ page }) => {
     console.log('[Bug 4] Creating first test note...');
-    // Create first test note
+    // Create first test note via IPC (reliable title) + type content into editor
     await createTestNote(page, 'First Test Note');
 
     console.log('[Bug 4] Selecting the first test note...');
-    // Select the note we just created to load it in editor
+    // Find the note by title in the list and click it
     const notesList = page.locator('[data-testid="notes-list"]');
-    // Find the note that contains "First Test Note" (not the welcome note)
     const firstTestNote = notesList
-      .locator('.MuiListItemButton-root')
+      .locator('[data-testid="note-list-item"]')
       .filter({ hasText: 'First Test Note' })
       .first();
     await firstTestNote.click();
-    // Wait for editor to load the note
+    // Wait for editor to show the note content
     await expect(page.locator('.ProseMirror')).toContainText('First Test Note', { timeout: 5000 });
 
     // Verify we're showing the first note

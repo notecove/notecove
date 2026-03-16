@@ -323,6 +323,13 @@ export interface CRDTManager {
   flushSnapshots(onProgress?: (current: number, total: number) => void): Promise<void>;
 
   /**
+   * Mark a note as dirty so flushSnapshots() will persist its current in-memory state.
+   * Use this after directly calling noteDoc.updateMetadata() from the main process
+   * (outside the normal IPC edit path that increments editCount automatically).
+   */
+  markDirty(noteId: string): void;
+
+  /**
    * Clean up all documents and resources
    * Should be called after flush() during graceful shutdown
    */

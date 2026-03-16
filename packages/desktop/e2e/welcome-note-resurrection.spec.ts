@@ -20,7 +20,10 @@ test.describe('Welcome Note Resurrection Bug', () => {
     launchInstance,
   }) => {
     // Launch first instance (no storageDir needed — uses default)
-    const { app: electronApp, window: page } = await launchInstance();
+    const inst1 = await launchInstance();
+    const { app: electronApp, window: page } = inst1;
+    // Capture the userDataDir so we can reuse it for the restart simulation
+    const firstUserDataDir = inst1.userDataDir;
 
     await page.waitForLoadState('domcontentloaded');
     await page.waitForSelector('[data-testid="app-root"]', { timeout: 15000 });
@@ -112,10 +115,13 @@ test.describe('Welcome Note Resurrection Bug', () => {
 
     console.log(`${E2E_LOG_PREFIX} Step 7: Relaunch app with same userData`);
 
-    // Relaunch — launchInstance creates a new userDataDir, but we need the same one.
-    // Use launchInstance with a distinct name for the relaunch.
+    // Relaunch — reuse the SAME userDataDir so the app sees the same SQLite database
+    // (including the welcomeNoteDeclined flag set during permanent deletion).
+    // Without reusing the dir, launchInstance would create a fresh DB with no flag,
+    // causing ensureDefaultNote to recreate the welcome note (the resurrection bug).
     const instance2 = await launchInstance({
       name: 'welcome-res-relaunch01',
+      userDataDir: firstUserDataDir,
     });
 
     const page2 = instance2.window;

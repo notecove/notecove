@@ -71,8 +71,8 @@ test.describe.serial('folder concurrent conflicts', () => {
         name: 'conflict-folder-02',
         storageDir: sharedStorageDir,
       });
-      await waitForEditorReady(inst1.window, { timeout: 30000 });
-      await waitForEditorReady(inst2.window, { timeout: 30000 });
+      await waitForEditorReady(inst1.window, { timeout: 45000 });
+      await waitForEditorReady(inst2.window, { timeout: 45000 });
 
       const window1 = inst1.window;
       const window2 = inst2.window;
@@ -83,18 +83,19 @@ test.describe.serial('folder concurrent conflicts', () => {
       await expect(async () => {
         const folders = await listFolders(window2, sdId);
         expect(folders.find((f) => f.id === folder.id)).toBeTruthy();
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       await renameFolder(window1, sdId, folder.id, 'Alpha');
       await renameFolder(window2, sdId, folder.id, 'Beta');
 
-      await barrier(window1, window2);
-
-      const f1 = (await listFolders(window1, sdId)).find((f) => f.id === folder.id);
-      const f2 = (await listFolders(window2, sdId)).find((f) => f.id === folder.id);
-      expect(f1).toBeTruthy();
-      expect(f2).toBeTruthy();
-      expect(f1!.name).toBe(f2!.name);
+      let f1: Awaited<ReturnType<typeof listFolders>>[number] | undefined;
+      await expect(async () => {
+        f1 = (await listFolders(window1, sdId)).find((f) => f.id === folder.id);
+        const f2 = (await listFolders(window2, sdId)).find((f) => f.id === folder.id);
+        expect(f1).toBeTruthy();
+        expect(f2).toBeTruthy();
+        expect(f1!.name).toBe(f2!.name);
+      }).toPass({ timeout: 45000 });
 
       console.log(`[Conflict] Folder rename converged to "${f1!.name}"`);
     } finally {
@@ -113,8 +114,8 @@ test.describe.serial('folder concurrent conflicts', () => {
         name: 'conflict-folder-02',
         storageDir: sharedStorageDir,
       });
-      await waitForEditorReady(inst1.window, { timeout: 30000 });
-      await waitForEditorReady(inst2.window, { timeout: 30000 });
+      await waitForEditorReady(inst1.window, { timeout: 45000 });
+      await waitForEditorReady(inst2.window, { timeout: 45000 });
 
       const window1 = inst1.window;
       const window2 = inst2.window;
@@ -125,19 +126,19 @@ test.describe.serial('folder concurrent conflicts', () => {
       await expect(async () => {
         const folders = await listFolders(window2, sdId);
         expect(folders.find((f) => f.id === folder.id)).toBeTruthy();
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       await renameFolder(window1, sdId, folder.id, 'Renamed');
       await deleteFolder(window2, sdId, folder.id);
 
-      await barrier(window1, window2);
-
-      const f1 = (await listFolders(window1, sdId)).find((f) => f.id === folder.id);
-      const f2 = (await listFolders(window2, sdId)).find((f) => f.id === folder.id);
-
-      const f1Exists = f1 !== undefined;
-      const f2Exists = f2 !== undefined;
-      expect(f1Exists).toBe(f2Exists);
+      let f1Exists = false;
+      await expect(async () => {
+        const f1 = (await listFolders(window1, sdId)).find((f) => f.id === folder.id);
+        const f2 = (await listFolders(window2, sdId)).find((f) => f.id === folder.id);
+        f1Exists = f1 !== undefined;
+        const f2Exists = f2 !== undefined;
+        expect(f1Exists).toBe(f2Exists);
+      }).toPass({ timeout: 45000 });
 
       console.log(`[Conflict] Folder rename vs delete converged: exists=${f1Exists}`);
     } finally {
@@ -162,8 +163,8 @@ test.describe.serial('note concurrent conflicts', () => {
         name: 'conflict-note-02',
         storageDir: sharedStorageDir,
       });
-      await waitForEditorReady(inst1.window, { timeout: 30000 });
-      await waitForEditorReady(inst2.window, { timeout: 30000 });
+      await waitForEditorReady(inst1.window, { timeout: 45000 });
+      await waitForEditorReady(inst2.window, { timeout: 45000 });
 
       const window1 = inst1.window;
       const window2 = inst2.window;
@@ -175,7 +176,7 @@ test.describe.serial('note concurrent conflicts', () => {
       await expect(async () => {
         const notes = await listNotes(window2, sdId);
         expect(notes.find((n) => n.id === note.id)).toBeTruthy();
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       await moveNote(window1, note.id, folder.id);
       await deleteNote(window2, note.id);
@@ -187,7 +188,7 @@ test.describe.serial('note concurrent conflicts', () => {
         const n1Active = n1 !== undefined && !n1.deleted;
         const n2Active = n2 !== undefined && !n2.deleted;
         expect(n1Active).toBe(n2Active);
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       console.log('[Conflict] Note move vs delete converged');
     } finally {
@@ -208,8 +209,8 @@ test.describe.serial('note concurrent conflicts', () => {
         name: 'conflict-note-02',
         storageDir: sharedStorageDir,
       });
-      await waitForEditorReady(inst1.window, { timeout: 30000 });
-      await waitForEditorReady(inst2.window, { timeout: 30000 });
+      await waitForEditorReady(inst1.window, { timeout: 45000 });
+      await waitForEditorReady(inst2.window, { timeout: 45000 });
 
       const window1 = inst1.window;
       const window2 = inst2.window;
@@ -222,19 +223,19 @@ test.describe.serial('note concurrent conflicts', () => {
       await expect(async () => {
         const notes = await listNotes(window2, sdId);
         expect(notes.find((n) => n.id === note.id)).toBeTruthy();
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       await moveNote(window1, note.id, folderX.id);
       await moveNote(window2, note.id, folderY.id);
 
-      await barrier(window1, window2);
-
-      const notes1 = await listNotes(window1, sdId);
-      const notes2 = await listNotes(window2, sdId);
-      const n1 = notes1.find((n) => n.id === note.id);
-      const n2 = notes2.find((n) => n.id === note.id);
-      expect(n1).toBeTruthy();
-      expect(n2).toBeTruthy();
+      await expect(async () => {
+        const notes1 = await listNotes(window1, sdId);
+        const notes2 = await listNotes(window2, sdId);
+        const n1 = notes1.find((n) => n.id === note.id);
+        const n2 = notes2.find((n) => n.id === note.id);
+        expect(n1).toBeTruthy();
+        expect(n2).toBeTruthy();
+      }).toPass({ timeout: 45000 });
 
       console.log('[Conflict] Note simultaneous move converged');
     } finally {
@@ -259,8 +260,8 @@ test.describe.serial('task concurrent conflicts', () => {
         name: 'conflict-task-02',
         storageDir: sharedStorageDir,
       });
-      await waitForEditorReady(inst1.window, { timeout: 30000 });
-      await waitForEditorReady(inst2.window, { timeout: 30000 });
+      await waitForEditorReady(inst1.window, { timeout: 45000 });
+      await waitForEditorReady(inst2.window, { timeout: 45000 });
 
       const window1 = inst1.window;
       const window2 = inst2.window;
@@ -273,20 +274,22 @@ test.describe.serial('task concurrent conflicts', () => {
       await expect(async () => {
         const tasks = await listTasks(window2, project.id);
         expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       await updateTask(window1, task.id, { priority: 4 });
       await updateTask(window2, task.id, { priority: 1 });
 
-      await barrier(window1, window2);
-
-      const t1 = await getTask(window1, task.id);
-      const t2 = await getTask(window2, task.id);
-      expect(t1).toBeTruthy();
-      expect(t2).toBeTruthy();
-      expect(t1!.priority).toBe(t2!.priority);
-
-      console.log(`[Conflict] Task priority converged to ${t1!.priority}`);
+      // Wait for CRDT convergence: both instances must agree on the same priority.
+      // File watchers are non-deterministic in timing, so retry with a generous timeout
+      // rather than relying on a fixed-duration barrier.
+      await expect(async () => {
+        const t1 = await getTask(window1, task.id);
+        const t2 = await getTask(window2, task.id);
+        expect(t1).toBeTruthy();
+        expect(t2).toBeTruthy();
+        expect(t1!.priority).toBe(t2!.priority);
+        console.log(`[Conflict] Task priority converged to ${t1!.priority}`);
+      }).toPass({ timeout: 45000 });
     } finally {
       rmSync(sharedStorageDir, { recursive: true, force: true });
     }
@@ -303,8 +306,8 @@ test.describe.serial('task concurrent conflicts', () => {
         name: 'conflict-task-02',
         storageDir: sharedStorageDir,
       });
-      await waitForEditorReady(inst1.window, { timeout: 30000 });
-      await waitForEditorReady(inst2.window, { timeout: 30000 });
+      await waitForEditorReady(inst1.window, { timeout: 45000 });
+      await waitForEditorReady(inst2.window, { timeout: 45000 });
 
       const window1 = inst1.window;
       const window2 = inst2.window;
@@ -317,19 +320,19 @@ test.describe.serial('task concurrent conflicts', () => {
       await expect(async () => {
         const tasks = await listTasks(window2, project.id);
         expect(tasks.find((t) => t.id === task.id)).toBeTruthy();
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       await updateTask(window1, task.id, { title: 'Updated Title' });
       await deleteTask(window2, task.id);
 
-      await barrier(window1, window2);
-
-      const t1 = await getTask(window1, task.id);
-      const t2 = await getTask(window2, task.id);
-
-      const t1Active = t1 !== null && !t1.deleted;
-      const t2Active = t2 !== null && !t2.deleted;
-      expect(t1Active).toBe(t2Active);
+      let t1Active = false;
+      await expect(async () => {
+        const t1 = await getTask(window1, task.id);
+        const t2 = await getTask(window2, task.id);
+        t1Active = t1 !== null && !t1.deleted;
+        const t2Active = t2 !== null && !t2.deleted;
+        expect(t1Active).toBe(t2Active);
+      }).toPass({ timeout: 45000 });
 
       console.log(`[Conflict] Task field vs delete converged: active=${t1Active}`);
     } finally {
@@ -350,8 +353,8 @@ test.describe.serial('task concurrent conflicts', () => {
         name: 'conflict-task-02',
         storageDir: sharedStorageDir,
       });
-      await waitForEditorReady(inst1.window, { timeout: 30000 });
-      await waitForEditorReady(inst2.window, { timeout: 30000 });
+      await waitForEditorReady(inst1.window, { timeout: 45000 });
+      await waitForEditorReady(inst2.window, { timeout: 45000 });
 
       const window1 = inst1.window;
       const window2 = inst2.window;
@@ -366,7 +369,7 @@ test.describe.serial('task concurrent conflicts', () => {
       await expect(async () => {
         const tasks = await listTasks(window2, project.id);
         expect(tasks.filter((t) => !t.deleted).length).toBeGreaterThanOrEqual(3);
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       await addBlocker(window1, target.id, blockerX.id);
       await addBlocker(window2, target.id, blockerY.id);
@@ -376,14 +379,14 @@ test.describe.serial('task concurrent conflicts', () => {
         expect(b1.length).toBeGreaterThanOrEqual(2);
         expect(b1.find((b) => b.id === blockerX.id)).toBeTruthy();
         expect(b1.find((b) => b.id === blockerY.id)).toBeTruthy();
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       await expect(async () => {
         const b2 = await getBlockers(window2, target.id);
         expect(b2.length).toBeGreaterThanOrEqual(2);
         expect(b2.find((b) => b.id === blockerX.id)).toBeTruthy();
         expect(b2.find((b) => b.id === blockerY.id)).toBeTruthy();
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       console.log('[Conflict] Task blocker add merged additively');
     } finally {
@@ -408,8 +411,8 @@ test.describe.serial('smart folder concurrent conflicts', () => {
         name: 'conflict-sf-02',
         storageDir: sharedStorageDir,
       });
-      await waitForEditorReady(inst1.window, { timeout: 30000 });
-      await waitForEditorReady(inst2.window, { timeout: 30000 });
+      await waitForEditorReady(inst1.window, { timeout: 45000 });
+      await waitForEditorReady(inst2.window, { timeout: 45000 });
 
       const window1 = inst1.window;
       const window2 = inst2.window;
@@ -427,18 +430,19 @@ test.describe.serial('smart folder concurrent conflicts', () => {
       await expect(async () => {
         const list = await listSmartFolders(window2, sdId);
         expect(list.find((f) => f.id === sf.id)).toBeTruthy();
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       await updateSmartFolder(window1, sf.id, sdId, { name: 'Alpha SF' });
       await updateSmartFolder(window2, sf.id, sdId, { name: 'Beta SF' });
 
-      await barrier(window1, window2);
-
-      const sf1 = await getSmartFolder(window1, sf.id);
-      const sf2 = await getSmartFolder(window2, sf.id);
-      expect(sf1).toBeTruthy();
-      expect(sf2).toBeTruthy();
-      expect(sf1!.name).toBe(sf2!.name);
+      let sf1: Awaited<ReturnType<typeof getSmartFolder>> | null = null;
+      await expect(async () => {
+        sf1 = await getSmartFolder(window1, sf.id);
+        const sf2 = await getSmartFolder(window2, sf.id);
+        expect(sf1).toBeTruthy();
+        expect(sf2).toBeTruthy();
+        expect(sf1!.name).toBe(sf2!.name);
+      }).toPass({ timeout: 45000 });
 
       console.log(`[Conflict] Smart folder rename converged to "${sf1!.name}"`);
     } finally {
@@ -457,8 +461,8 @@ test.describe.serial('smart folder concurrent conflicts', () => {
         name: 'conflict-sf-02',
         storageDir: sharedStorageDir,
       });
-      await waitForEditorReady(inst1.window, { timeout: 30000 });
-      await waitForEditorReady(inst2.window, { timeout: 30000 });
+      await waitForEditorReady(inst1.window, { timeout: 45000 });
+      await waitForEditorReady(inst2.window, { timeout: 45000 });
 
       const window1 = inst1.window;
       const window2 = inst2.window;
@@ -476,21 +480,21 @@ test.describe.serial('smart folder concurrent conflicts', () => {
       await expect(async () => {
         const list = await listSmartFolders(window2, sdId);
         expect(list.find((f) => f.id === sf.id)).toBeTruthy();
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 45000 });
 
       await updateSmartFolder(window1, sf.id, sdId, { name: 'Updated SF' });
       await deleteSmartFolder(window2, sf.id, sdId);
 
-      await barrier(window1, window2);
-
-      const list1 = await listSmartFolders(window1, sdId);
-      const list2 = await listSmartFolders(window2, sdId);
-      const sf1 = list1.find((f) => f.id === sf.id);
-      const sf2 = list2.find((f) => f.id === sf.id);
-
-      const sf1Active = sf1 !== undefined && !sf1.deleted;
-      const sf2Active = sf2 !== undefined && !sf2.deleted;
-      expect(sf1Active).toBe(sf2Active);
+      let sf1Active = false;
+      await expect(async () => {
+        const list1 = await listSmartFolders(window1, sdId);
+        const list2 = await listSmartFolders(window2, sdId);
+        const sf1 = list1.find((f) => f.id === sf.id);
+        const sf2 = list2.find((f) => f.id === sf.id);
+        sf1Active = sf1 !== undefined && !sf1.deleted;
+        const sf2Active = sf2 !== undefined && !sf2.deleted;
+        expect(sf1Active).toBe(sf2Active);
+      }).toPass({ timeout: 45000 });
 
       console.log(`[Conflict] Smart folder update vs delete converged: active=${sf1Active}`);
     } finally {

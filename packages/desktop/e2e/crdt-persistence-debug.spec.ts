@@ -109,15 +109,15 @@ test.describe('CRDT Persistence Debug', () => {
     // Editor is ready for the new note
     const editor = page.locator('.ProseMirror[contenteditable="true"]').first();
 
-    // Type test text in title (H1)
+    // Type test text in title (H1) — click h1 explicitly to ensure focus goes there
     const titleText = 'Test Note Title';
-    await editor.click();
-    await editor.type(titleText, { delay: 50 });
+    await page.locator('.ProseMirror h1').click();
+    await page.keyboard.type(titleText, { delay: 50 });
     await page.keyboard.press('Enter'); // Move to body
 
     // Type body text
     const bodyText = 'persistence-test-body-text';
-    await editor.type(bodyText, { delay: 50 });
+    await page.keyboard.type(bodyText, { delay: 50 });
 
     // Debounce auto-save: no observable signal for save completion
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);

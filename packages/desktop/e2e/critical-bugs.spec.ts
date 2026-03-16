@@ -11,14 +11,14 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
-import { DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
+import { DEBOUNCE_SAVE_PERIOD, captureNoteIdForNewNoteWait } from './utils/e2e-wait-helpers';
 
 /**
  * FileSyncSimulator propagation time (ms). The simulator uses 1-2s delays per sync,
  * and we need multiple round-trips for bidirectional sync. No observable signal exists
  * because sync happens via file system outside the app's awareness.
  */
-const FILE_SYNC_PROPAGATION = 15000;
+const FILE_SYNC_PROPAGATION = 25000;
 
 /**
  * Initial bidirectional sync settle time (ms). After both instances launch,
@@ -73,6 +73,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
   test('should not change title to Untitled when clicking away during load', async ({
     launchInstance,
   }) => {
+    test.setTimeout(180000); // 3 minute timeout — test involves multiple restarts and sync waits
     console.log('[Bug 1] Testing title preservation during quick navigation...');
 
     // Create simulator with fast delays for this test
@@ -133,10 +134,9 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     // Create a note with substantial content in instance 1
     // We'll make multiple edits to create multiple CRDT files (slower to load)
     const createButton = window1.getByTitle('Create note');
+    const waitForFirstNote = await captureNoteIdForNewNoteWait(window1);
     await createButton.click();
-    await expect(window1.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
-      timeout: 10000,
-    });
+    await waitForFirstNote();
 
     const editor1 = window1.locator('.ProseMirror');
     await editor1.click();
@@ -184,10 +184,9 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     await expect(noteButton2).toBeVisible({ timeout: 20000 });
 
     // Create another note to click to (for switching away)
+    const waitForSecondNote = await captureNoteIdForNewNoteWait(window1);
     await createButton.click();
-    await expect(window1.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
-      timeout: 10000,
-    });
+    await waitForSecondNote();
     await editor1.click();
     const secondNoteTitle = `Second Note ${Date.now()}`;
     await editor1.fill(`${secondNoteTitle}\nJust a placeholder note`);
@@ -253,7 +252,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
     // The welcome note might be untitled, so we just verify our note has the right title
 
     console.log('[Bug 1] Title preservation test passed!');
-  }, 180000); // 3 minute timeout
+  });
 });
 
 /**

@@ -106,6 +106,12 @@ export interface LaunchInstanceOptions {
   name?: string;
   /** Storage directory path. If not provided, uses the test's storageDir fixture */
   storageDir?: string;
+  /**
+   * Reuse an existing user data directory instead of creating a new one.
+   * Use this when simulating an app restart with the same user data (e.g., welcome note resurrection tests).
+   * The directory will NOT be cleaned up by the fixture (caller is responsible).
+   */
+  userDataDir?: string;
   /** Additional environment variables */
   env?: Record<string, string>;
   /** Launch timeout in ms (default: 60000) */
@@ -177,13 +183,17 @@ export const test = base.extend<TestFixtures>({
 
   // eslint-disable-next-line no-empty-pattern
   launchInstance: async ({}, use) => {
-    const instances: ElectronInstance[] = [];
+    const instances: Array<ElectronInstance & { _skipCleanup: boolean }> = [];
     let instanceCounter = 0;
 
     const launcher = async (options: LaunchInstanceOptions = {}): Promise<ElectronInstance> => {
       instanceCounter++;
       const name = options.name ?? `instance-${instanceCounter}`;
-      const userDataDir = mkdtempSync(join(tmpdir(), `notecove-e2e-${name}-`));
+      // If userDataDir is provided, reuse it (e.g., for app-restart tests).
+      // Otherwise create a fresh temp dir. Reused dirs are NOT cleaned up by the fixture.
+      const isReusingDir = !!options.userDataDir;
+      const userDataDir =
+        options.userDataDir ?? mkdtempSync(join(tmpdir(), `notecove-e2e-${name}-`));
 
       clearMacOSSavedState();
 
@@ -207,7 +217,7 @@ export const test = base.extend<TestFixtures>({
 
       const window = await app.firstWindow();
       const instance: ElectronInstance = { app, window, userDataDir };
-      instances.push(instance);
+      instances.push({ ...instance, _skipCleanup: isReusingDir });
       return instance;
     };
 
@@ -216,7 +226,9 @@ export const test = base.extend<TestFixtures>({
     // Cleanup all launched instances
     for (const inst of instances) {
       await closeAppWithTimeout(inst.app);
-      cleanupDir(inst.userDataDir);
+      if (!inst._skipCleanup) {
+        cleanupDir(inst.userDataDir);
+      }
     }
     clearMacOSSavedState();
   },

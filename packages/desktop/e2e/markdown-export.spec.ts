@@ -81,11 +81,10 @@ test.describe('Markdown Export - Context Menu', () => {
 
     // Add content to the note - use unique identifier to avoid conflicts
     const uniqueTitle = `Test Export Note ${Date.now()}`;
-    const editor = page.locator('.tiptap.ProseMirror');
-    await editor.click();
-    await editor.type(uniqueTitle);
-    await editor.press('Enter');
-    await editor.type('This is the content of my test note.');
+    await page.locator('.ProseMirror h1').click();
+    await page.keyboard.type(uniqueTitle);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('This is the content of my test note.');
 
     // Wait for title to appear in notes list (confirms content was saved)
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -131,9 +130,8 @@ test.describe('Markdown Export - Context Menu', () => {
     await createButton.click();
     await waitForNew();
 
-    let editor = page.locator('.tiptap.ProseMirror');
-    await editor.click();
-    await editor.type('First Note Title');
+    await page.locator('.ProseMirror h1').click();
+    await page.keyboard.type('First Note Title');
 
     // Wait for note to appear in list
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -146,9 +144,8 @@ test.describe('Markdown Export - Context Menu', () => {
     await createButton.click();
     await waitForNew();
 
-    editor = page.locator('.tiptap.ProseMirror');
-    await editor.click();
-    await editor.type('Second Note Title');
+    await page.locator('.ProseMirror h1').click();
+    await page.keyboard.type('Second Note Title');
 
     await expect(notesList.locator('li:has-text("Second Note Title")')).toBeVisible({
       timeout: 10000,
@@ -187,9 +184,8 @@ test.describe('Markdown Export - Context Menu', () => {
     await createButton.click();
     await waitForNew();
 
-    let editor = page.locator('.tiptap.ProseMirror');
-    await editor.click();
-    await editor.type('First Export Note');
+    await page.locator('.ProseMirror h1').click();
+    await page.keyboard.type('First Export Note');
 
     // Wait for first note title to appear in list
     const notesList = page.locator('[data-testid="notes-list"]');
@@ -204,9 +200,8 @@ test.describe('Markdown Export - Context Menu', () => {
     await createButton.click();
     await waitForNew();
 
-    editor = page.locator('.tiptap.ProseMirror');
-    await editor.click();
-    await editor.type('Second Export Note');
+    await page.locator('.ProseMirror h1').click();
+    await page.keyboard.type('Second Export Note');
 
     // Wait for second note title to appear in list
     await expect(notesList.locator('li:has-text("Second Export Note")')).toBeVisible({

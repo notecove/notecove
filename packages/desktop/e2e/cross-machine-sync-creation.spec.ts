@@ -125,8 +125,10 @@ test.describe('cross-machine sync - new note creation', () => {
     await waitForNew();
 
     // Type the title using keyboard (now safe thanks to the applyUpdate queue fix)
+    // Click the h1 heading to ensure focus lands in the title (not the body)
     const editor = window1.locator('.ProseMirror');
-    await editor.click(); // Ensure focus
+    const editorH1 = window1.locator('.ProseMirror h1');
+    await editorH1.click(); // Click h1 to set cursor in title
     await window1.keyboard.type(testTitle);
 
     // Verify the title appears in Instance 1 first (retrying assertion handles debounce wait)
@@ -291,8 +293,9 @@ test.describe('cross-machine sync - new note creation', () => {
     await waitForEditorReady(window1);
 
     // Type the title using keyboard (now safe thanks to the applyUpdate queue fix)
+    // Click the h1 heading to ensure focus lands in the title (not the body)
     const editor = window1.locator('.ProseMirror');
-    await editor.click(); // Ensure focus
+    await window1.locator('.ProseMirror h1').click(); // Click h1 to set cursor in title
     await window1.keyboard.type(testTitle);
 
     // Debounce save: no observable signal exists for auto-save flush

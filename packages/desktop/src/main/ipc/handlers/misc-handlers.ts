@@ -600,7 +600,28 @@ function handleSetNoteTimestamp(ctx: HandlerContext) {
     if (field === 'created') {
       await database.upsertNote({ ...note, created: timestamp });
     } else if (field === 'modified') {
+      // Update database
       await database.upsertNote({ ...note, modified: timestamp });
+      // Also update CRDT metadata so it persists through app restarts
+      // (CRDT sync on startup would otherwise overwrite the DB entry with the CRDT-stored timestamp)
+      const noteDoc = crdtManager.getNoteDoc(noteId);
+      if (noteDoc) {
+        noteDoc.updateMetadata({ modified: timestamp });
+        // Mark dirty so flushSnapshots() actually persists this change.
+        // updateMetadata() bypasses the normal IPC edit path that increments editCount.
+        crdtManager.markDirty(noteId);
+        await crdtManager.flushSnapshots();
+      } else {
+        // Note not loaded in memory — load it, update, and flush
+        const sdId = note.sdId;
+        await crdtManager.loadNote(noteId, sdId);
+        const loadedDoc = crdtManager.getNoteDoc(noteId);
+        if (loadedDoc) {
+          loadedDoc.updateMetadata({ modified: timestamp });
+          crdtManager.markDirty(noteId);
+          await crdtManager.flushSnapshots();
+        }
+      }
     } else {
       // For deleted_at, we need to update the CRDT metadata
       const noteDoc = crdtManager.getNoteDoc(noteId);

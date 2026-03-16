@@ -8,6 +8,7 @@ import { test, expect } from './fixtures';
 import {
   waitForAppReady,
   waitForNoteCreated,
+  captureNoteIdForNewNoteWait,
   waitForContextMenu,
   waitForDialog,
   waitForDialogClosed,
@@ -277,15 +278,20 @@ test.describe('Note Deletion', () => {
 
     // Create a note
     const createButton = page.locator('#middle-panel button[title="Create note"]');
+    const waitForNew = await captureNoteIdForNewNoteWait(page);
     await createButton.click();
-    await waitForNoteCreated(page);
+    await waitForNew();
 
     // Add content to identify the note
-    const editor = page.locator('.tiptap.ProseMirror');
-    await editor.click();
-    await editor.type('Note to restore');
-    // No observable signal for debounce save completion
-    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+    // Click specifically into the h1 title heading to ensure content becomes the note title
+    const titleHeading = page.locator('.ProseMirror h1');
+    await titleHeading.click();
+    await page.keyboard.type('Note to restore');
+    // Wait for the title to appear in the note list before proceeding
+    const noteInList = page.locator('#middle-panel [data-testid="notes-list"] li', {
+      hasText: 'Note to restore',
+    });
+    await noteInList.waitFor({ state: 'visible', timeout: DEBOUNCE_SAVE_PERIOD + 2000 });
 
     // Count notes before deletion
     const notesList = page.locator('#middle-panel [data-testid="notes-list"]');

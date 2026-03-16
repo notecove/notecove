@@ -363,7 +363,7 @@ test.describe('Cross-SD Duplicate', () => {
     await waitForNew();
 
     const editor = page.locator('.ProseMirror[contenteditable="true"]');
-    await editor.click();
+    await page.locator('.ProseMirror h1').click();
     await page.keyboard.type('My Important Note');
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save (no observable signal)
 

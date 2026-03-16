@@ -38,7 +38,8 @@ test.describe('Settings - Medium Priority Features', () => {
     launchInstance,
     storageDir,
   }) => {
-    const { app, window } = await launchInstance({ storageDir });
+    const firstInstance = await launchInstance({ storageDir });
+    const { app, window } = firstInstance;
 
     await window.waitForLoadState('domcontentloaded');
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
@@ -78,8 +79,10 @@ test.describe('Settings - Medium Priority Features', () => {
     // Wait for app to fully shut down
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
-    // Relaunch with same storage dir
-    const instance2 = await launchInstance({ storageDir });
+    // Relaunch with the SAME userDataDir so the DB (and themePreset) persists.
+    // appState (including themePreset) is stored in the SQLite DB inside userDataDir,
+    // so using a fresh userDataDir would lose the saved value.
+    const instance2 = await launchInstance({ storageDir, userDataDir: firstInstance.userDataDir });
 
     await instance2.window.waitForLoadState('domcontentloaded');
     await instance2.window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });

@@ -7,7 +7,7 @@
  * 3. Title update inconsistency
  */
 
-import { test, expect, type Page } from './fixtures';
+import { test, expect } from './fixtures';
 import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -25,7 +25,7 @@ test.describe('Cross-Instance Bugs', () => {
 
     // Launch first instance
     const inst1 = await launchInstance({
-      name: 'instance1',
+      name: 'ci-bugs-inst-01',
       storageDir: testStorageDir,
     });
 
@@ -53,7 +53,7 @@ test.describe('Cross-Instance Bugs', () => {
     // Launch second instance with SAME storage directory but DIFFERENT userData
     console.log('[Test] Launching second instance with same storage...');
     const inst2 = await launchInstance({
-      name: 'instance2',
+      name: 'ci-bugs-inst-02',
       storageDir: testStorageDir,
     });
 
@@ -95,7 +95,7 @@ test.describe('Cross-Instance Bugs', () => {
 
     // Launch first instance with separate userData
     const inst1 = await launchInstance({
-      name: 'instance1',
+      name: 'ci-sync-inst-01',
       storageDir: testStorageDir,
     });
 
@@ -113,7 +113,7 @@ test.describe('Cross-Instance Bugs', () => {
     // Launch second instance with SAME storage directory but DIFFERENT userData
     console.log('[Test] Launching second instance...');
     const inst2 = await launchInstance({
-      name: 'instance2',
+      name: 'ci-sync-inst-02',
       storageDir: testStorageDir,
     });
 
@@ -140,7 +140,7 @@ test.describe('Cross-Instance Bugs', () => {
     await createButton1.click();
     await waitForNew();
 
-    const editor1 = window1.locator('.ProseMirror[contenteditable="true"]');
+    const editor1 = window1.locator('.ProseMirror h1');
     await editor1.click();
     const testTitle = `Cross-Instance Test Note ${Date.now()}`;
     await window1.keyboard.type(testTitle);
@@ -157,8 +157,9 @@ test.describe('Cross-Instance Bugs', () => {
     console.log('[Test] Note appears in instance 1 notes list');
 
     // Check if note synced to instance 2 notes list (activity sync polls every 2 seconds)
+    // Allow extra time since CRDT log sync uses exponential backoff (may take up to 30s under load)
     const noteInList2 = middlePanel2.locator(`text=${testTitle}`).first();
-    await expect(noteInList2).toBeVisible({ timeout: 10000 });
+    await expect(noteInList2).toBeVisible({ timeout: 30000 });
     console.log('[Test] Note synced to instance 2 notes list');
 
     // Verify note count increased in instance 2
@@ -177,7 +178,7 @@ test.describe('Cross-Instance Bugs', () => {
 
     // Launch instance
     const inst1 = await launchInstance({
-      name: 'instance1',
+      name: 'ci-title-inst-01',
       storageDir: testStorageDir,
     });
 
@@ -204,7 +205,7 @@ test.describe('Cross-Instance Bugs', () => {
       await createButton.click();
       await waitForNew();
 
-      const editor = window1.locator('.ProseMirror[contenteditable="true"]');
+      const editor = window1.locator('.ProseMirror h1');
       await editor.click();
 
       // Type initial title using keyboard (fill() with \n doesn't work in ProseMirror)
@@ -220,7 +221,7 @@ test.describe('Cross-Instance Bugs', () => {
       console.log(`[Test] Initial title "${initialTitle}" appears in notes list`);
 
       // Update the title - select all and replace using keyboard
-      await editor.click();
+      await editor.click(); // editor is already .ProseMirror h1
       await window1.keyboard.press('Meta+a'); // Select all on Mac
       const updatedTitle = `Updated Title ${i} - ${Date.now()}`;
       await window1.keyboard.type(updatedTitle);

@@ -558,12 +558,11 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       await createButton.click();
       await waitForNew();
 
-      let editor = page.locator('.tiptap.ProseMirror');
-      await editor.click();
-      await editor.type('Duplicate Title');
-      await editor.press('Enter');
-      await editor.type('First note content.');
-      await editor.press('Enter');
+      await page.locator('.ProseMirror h1').click();
+      await page.keyboard.type('Duplicate Title');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('First note content.');
+      await page.keyboard.press('Enter');
 
       // Insert image into note 1 via clipboard paste
       await writeTestImageToClipboard();
@@ -580,12 +579,11 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       await createButton.click();
       await waitForNew();
 
-      editor = page.locator('.tiptap.ProseMirror');
-      await editor.click();
-      await editor.type('Duplicate Title');
-      await editor.press('Enter');
-      await editor.type('Second note content.');
-      await editor.press('Enter');
+      await page.locator('.ProseMirror h1').click();
+      await page.keyboard.type('Duplicate Title');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Second note content.');
+      await page.keyboard.press('Enter');
 
       // Insert image into note 2 via clipboard paste
       await writeTestImageToClipboard();
@@ -650,9 +648,8 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       await waitForEditorReady(page);
 
       const uniqueTitle = `Empty Note ${Date.now()}`;
-      const editor = page.locator('.tiptap.ProseMirror');
-      await editor.click();
-      await editor.type(uniqueTitle);
+      await page.locator('.ProseMirror h1').click();
+      await page.keyboard.type(uniqueTitle);
 
       const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
       await expect(notesList.locator(`li:has-text("${uniqueTitle}")`)).toBeVisible({

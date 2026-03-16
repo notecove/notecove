@@ -719,6 +719,18 @@ export class CRDTManagerImpl implements CRDTManager {
     return this.documents.get(noteId)?.noteDoc;
   }
 
+  /**
+   * Mark a note as dirty so flushSnapshots() will persist its current in-memory state.
+   * Use this after calling noteDoc.updateMetadata() directly from the main process
+   * (i.e., outside the normal IPC edit path that increments editCount automatically).
+   */
+  markDirty(noteId: string): void {
+    const state = this.documents.get(noteId);
+    if (state) {
+      state.editCount++;
+    }
+  }
+
   getVectorClock(
     noteId: string
   ): Record<string, { sequence: number; offset: number; file: string }> | undefined {

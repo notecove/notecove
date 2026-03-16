@@ -9,6 +9,7 @@ import {
   waitForAppReady,
   waitForNoteCreated,
   waitForEditorReady,
+  captureNoteIdForNewNoteWait,
   waitForContextMenu,
   waitForDialog,
   waitForDialogClosed,
@@ -17,21 +18,27 @@ import {
 // Helper function to create a test note
 async function createTestNote(window: Page, content: string) {
   const createButton = window.locator('button[title="Create note"]');
+  const waitForNew = await captureNoteIdForNewNoteWait(window);
   await createButton.click();
-  await waitForNoteCreated(window);
+  await waitForNew();
 
   // Wait for editor to load
   const editor = window.locator('.ProseMirror');
   await editor.waitFor({ state: 'visible', timeout: 5000 });
 
-  // Type content
-  await editor.click();
+  // Click the H1 heading to place cursor there, then type content
+  const h1 = editor.locator('h1').first();
+  const hasH1 = await h1.count();
+  if (hasH1 > 0) {
+    await h1.click();
+  } else {
+    await editor.click();
+  }
   await window.keyboard.type(content);
 
-  // Wait for note to appear in list
-  const notesList = window.locator('[data-testid="notes-list"]');
-  const noteItems = notesList.locator('li');
-  await expect(noteItems.first()).toBeVisible();
+  // Wait for debounce save and title extraction to complete
+  // The note list title is extracted from CRDT content after a debounce period
+  await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 }
 
 // Helper to get notes list
@@ -109,10 +116,12 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     let noteItems = getNotesList(window);
     await expect(noteItems).toHaveCount(2); // welcome + new note
 
-    // Find the note by its title content
-    const noteToRightClick = window.locator('[role="button"]', {
-      hasText: 'Original Note Content',
-    });
+    // Find the note by its title content using the same selector as getNotesList()
+    const noteToRightClick = getNotesList(window)
+      .filter({
+        hasText: 'Original Note Content',
+      })
+      .first();
     await noteToRightClick.click({ button: 'right' });
     await waitForContextMenu(window);
     await window.locator('[role="menu"]').locator('text="Duplicate"').click();

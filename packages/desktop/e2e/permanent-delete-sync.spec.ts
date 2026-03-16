@@ -18,6 +18,7 @@ import {
   CRDT_SYNC_BARRIER,
   waitForEditorReady,
   waitForNoteCreated,
+  captureNoteIdForNewNoteWait,
   waitForContextMenu,
   waitForDialog,
   waitForDialogClosed,
@@ -54,15 +55,19 @@ async function waitFor(
 // Helper function to create a test note
 async function createTestNote(window: Page, content: string) {
   const createButton = window.locator('button[title="Create note"]');
+  const waitForNew = await captureNoteIdForNewNoteWait(window);
   await createButton.click();
-  await waitForNoteCreated(window);
+  await waitForNew();
 
   const editor = window.locator('.ProseMirror');
   await editor.waitFor({ state: 'visible', timeout: 5000 });
-  await editor.click();
+  // Click specifically into the h1 title heading to ensure content becomes the note title
+  const titleHeading = window.locator('.ProseMirror h1');
+  await titleHeading.click();
   await window.keyboard.type(content);
-  // No observable signal for debounce save completion
-  await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+  // Wait for the typed content to appear as the note title in the list
+  const noteInList = window.locator('[data-testid="notes-list"] li', { hasText: content });
+  await noteInList.waitFor({ state: 'visible', timeout: DEBOUNCE_SAVE_PERIOD + 2000 });
 }
 
 // Helper to get notes list

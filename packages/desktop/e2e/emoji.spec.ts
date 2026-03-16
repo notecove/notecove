@@ -6,7 +6,7 @@
  */
 
 import { test, expect } from './fixtures';
-import { CLIPBOARD_SETTLE } from './utils/e2e-wait-helpers';
+import { CLIPBOARD_SETTLE, captureNoteIdForNewNoteWait } from './utils/e2e-wait-helpers';
 
 let consoleMessages: string[];
 
@@ -20,10 +20,9 @@ test.describe('Emoji', () => {
       consoleMessages.push(text);
     });
 
-    await page.waitForSelector('body', { timeout: 10000 });
-
-    // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
+    // Wait for the main app window to be ready (skip splash screen if it appears first)
+    // The splash screen may close before this selector resolves, so wait for the main content
+    await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 20000 });
   });
 
   test('should render Unicode emoji when shortcode is typed', async ({ page }) => {
@@ -160,9 +159,12 @@ test.describe('Emoji', () => {
 
     // Create a new note
     const createButton = page.getByTitle('Create note');
+    const waitForNew = await captureNoteIdForNewNoteWait(page);
     await createButton.click();
+    await waitForNew();
+
     const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
-    await expect(editorEl).toBeVisible({ timeout: 5000 });
+    await page.locator('.ProseMirror h1').click();
 
     // Type blob emoji shortcode - blob emojis use Unicode shortcodes with "blob" prefix
     // The blob pack remaps e.g. "blob1f44d" → "blob+1" by matching to Unicode emoji "+1" (👍)

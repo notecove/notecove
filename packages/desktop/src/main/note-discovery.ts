@@ -175,7 +175,7 @@ async function importNote(
 
   safeBroadcast('note:created', { sdId, noteId, folderId });
   if (crdtMetadata.deleted) {
-    safeBroadcast('note:deleted', { noteId, folderId });
+    safeBroadcast('note:deleted', noteId);
   }
 
   console.log(`[discoverNewItems] Successfully imported note ${noteId}: "${resolvedTitle}"`);

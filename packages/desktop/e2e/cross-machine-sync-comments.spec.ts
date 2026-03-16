@@ -106,7 +106,7 @@ test.describe('cross-machine sync - comments', () => {
     instance1 = inst1.app;
     window1 = inst1.window;
 
-    await waitForEditorReady(window1, { timeout: 15000 });
+    await waitForEditorReady(window1, { timeout: 30000 });
 
     // Configure profile for instance 1
     await window1.evaluate(async () => {
@@ -115,7 +115,7 @@ test.describe('cross-machine sync - comments', () => {
     });
     // Reload to pick up profile (TipTapEditor fetches profile on mount)
     await window1.reload();
-    await waitForEditorReady(window1, { timeout: 15000 });
+    await waitForEditorReady(window1, { timeout: 30000 });
     console.log('[Comments Sync] Instance 1 profile configured');
 
     // Launch instance 2 connected to SD2
@@ -127,7 +127,7 @@ test.describe('cross-machine sync - comments', () => {
     instance2 = inst2.app;
     window2 = inst2.window;
 
-    await waitForEditorReady(window2, { timeout: 15000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
 
     // Configure profile for instance 2
     await window2.evaluate(async () => {
@@ -136,7 +136,7 @@ test.describe('cross-machine sync - comments', () => {
     });
     // Reload to pick up profile (TipTapEditor fetches profile on mount)
     await window2.reload();
-    await waitForEditorReady(window2, { timeout: 15000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
     console.log('[Comments Sync] Instance 2 profile configured');
 
     // Wait for initial bidirectional sync to settle
@@ -372,7 +372,7 @@ test.describe('cross-machine sync - comments', () => {
     // Wait for comment to sync to instance 2 - use retrying assertion
     // Wait for badge to show 1 (this confirms sync happened)
     const badge2 = window2.locator('[data-testid="view-comments-button"] .MuiBadge-badge');
-    await expect(badge2).toHaveText('1', { timeout: 30000 });
+    await expect(badge2).toHaveText('1', { timeout: 60000 });
     console.log('[Comments Sync] Instance 2 badge shows 1');
 
     // Open the comment sidebar

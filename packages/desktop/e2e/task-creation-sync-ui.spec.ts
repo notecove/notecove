@@ -130,11 +130,11 @@ test.describe('new task creation sync - UI visibility (regression)', () => {
     const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-sync-ui-'));
     try {
       const inst1 = await launchInstance({
-        name: 'sync-ui-A',
+        name: 'sync-ui-inst-A',
         storageDir: sharedStorageDir,
       });
       const inst2 = await launchInstance({
-        name: 'sync-ui-B',
+        name: 'sync-ui-inst-B',
         storageDir: sharedStorageDir,
       });
 
@@ -154,7 +154,9 @@ test.describe('new task creation sync - UI visibility (regression)', () => {
       const sentinelTitle = `Sentinel Task ${Date.now()}`;
       await createTask(window1, projectId, sentinelTitle);
 
-      // Wait for sentinel to sync to instance 2
+      // Wait for sentinel to sync to instance 2.
+      // Cross-instance sync includes startup grace period + post-grace scan,
+      // so give a generous timeout to cover slow startup scenarios.
       await expect(async () => {
         const tasks = await window2.evaluate(async (pid) => {
           return (
@@ -168,7 +170,7 @@ test.describe('new task creation sync - UI visibility (regression)', () => {
           ).electronAPI.task.listByProject(pid);
         }, projectId);
         expect(tasks.some((t) => t.title === sentinelTitle)).toBe(true);
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 60000 });
 
       // Open project window in instance 2 (kanban is the default view)
       const windowPromise = inst2.app.waitForEvent('window', { timeout: 15000 });
@@ -213,11 +215,11 @@ test.describe('new task creation sync - UI visibility (regression)', () => {
     const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-sync-ui-'));
     try {
       const inst1 = await launchInstance({
-        name: 'sync-ui-A',
+        name: 'sync-ui-inst-A',
         storageDir: sharedStorageDir,
       });
       const inst2 = await launchInstance({
-        name: 'sync-ui-B',
+        name: 'sync-ui-inst-B',
         storageDir: sharedStorageDir,
       });
 
@@ -234,6 +236,9 @@ test.describe('new task creation sync - UI visibility (regression)', () => {
       const sentinelTitle = `Sentinel Task ${Date.now()}`;
       await createTask(window1, projectId, sentinelTitle);
 
+      // Wait for sentinel to sync to instance 2.
+      // Cross-instance sync includes startup grace period + post-grace scan,
+      // so give a generous timeout to cover slow startup scenarios.
       await expect(async () => {
         const tasks = await window2.evaluate(async (pid) => {
           return (
@@ -247,7 +252,7 @@ test.describe('new task creation sync - UI visibility (regression)', () => {
           ).electronAPI.task.listByProject(pid);
         }, projectId);
         expect(tasks.some((t) => t.title === sentinelTitle)).toBe(true);
-      }).toPass({ timeout: 30000 });
+      }).toPass({ timeout: 60000 });
 
       // Open project window in instance 2
       const windowPromise = inst2.app.waitForEvent('window', { timeout: 15000 });

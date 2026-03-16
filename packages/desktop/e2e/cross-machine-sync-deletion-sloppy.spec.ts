@@ -134,9 +134,10 @@ test.describe('cross-machine sync - deletion and sloppy sync', () => {
     await waitForNew();
 
     // Type content to give it a unique title
+    // Click h1 to ensure focus lands in the title heading (not the body)
     const noteTitle = `Delete Me ${Date.now()}`;
     const editor1 = window1.locator('.ProseMirror');
-    await editor1.click();
+    await window1.locator('.ProseMirror h1').click();
     await window1.keyboard.type(noteTitle);
     // Debounce save: no observable signal exists for auto-save flush
     await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);

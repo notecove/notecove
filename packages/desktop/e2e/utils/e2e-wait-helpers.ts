@@ -219,7 +219,11 @@ export async function waitForSdInSidebar(
  */
 export async function captureNoteIdForNewNoteWait(page: Page): Promise<() => Promise<void>> {
   const selectedNote = page.locator('[data-testid="note-list-item"].Mui-selected');
-  const previousNoteId = await selectedNote.getAttribute('data-note-id');
+  // Use a short timeout so we don't hang when no note is currently selected
+  // (e.g. after all notes were deleted in beforeEach). Returns null if element absent.
+  const previousNoteId = await selectedNote
+    .getAttribute('data-note-id', { timeout: 1000 })
+    .catch(() => null);
 
   return async (options: WaitOptions = {}) => {
     const { timeout = 15000 } = options;
@@ -255,4 +259,62 @@ export async function waitForContextMenuClosed(
   const { timeout = 10000 } = options;
   const menu = page.locator('[role="menu"]');
   await expect(menu).toHaveCount(0, { timeout });
+}
+
+/**
+ * Wait for the SD startup grace period to end in a given page (renderer window).
+ *
+ * The SD watcher suppresses activity-log changes during initial sync (the "grace period").
+ * After the grace period ends, the renderer receives `test:grace-period-ended` via IPC
+ * and a post-grace sync runs to catch any changes missed during startup.
+ *
+ * You MUST call this before creating notes in another instance that you expect instance2
+ * to sync, otherwise the new notes may be ignored by instance2's watcher.
+ *
+ * This helper is race-safe: it uses a window-level flag (`__gracePeriodEndedSdIds`) that
+ * is set by an eagerly-registered listener in the renderer. If the grace period already
+ * ended before this call, the flag check resolves immediately.
+ *
+ * To use this helper correctly, call `installGracePeriodTracker(page)` as soon as the
+ * page is available (before waiting for any selectors). Then call `waitForGracePeriodEnded`
+ * when you need to block until the grace period is over.
+ *
+ * @param page    The Playwright Page for the instance whose grace period you are waiting on.
+ * @param sdId    Optional: only resolve when the grace period for this specific SD ends.
+ *                If omitted, resolves on the first SD grace-period-ended event.
+ * @param options Timeout options (default 60s — initial sync can be slow under load).
+ */
+export async function waitForGracePeriodEnded(
+  page: Page,
+  sdId?: string,
+  options: WaitOptions = {}
+): Promise<void> {
+  const { timeout = 60000 } = options;
+  await page.waitForFunction(
+    ({ targetSdId }: { targetSdId: string | undefined }) => {
+      const ended: string[] = (window as any).__gracePeriodEndedSdIds ?? [];
+      if (!targetSdId) return ended.length > 0;
+      return ended.includes(targetSdId);
+    },
+    { targetSdId: sdId },
+    { timeout }
+  );
+}
+
+/**
+ * Install a grace-period tracker on the page.
+ *
+ * Must be called as soon as the page (renderer window) object is available —
+ * before waiting for any selectors — to ensure we don't miss the event.
+ *
+ * Sets `window.__gracePeriodEndedSdIds` (string[]) which `waitForGracePeriodEnded`
+ * polls via `page.waitForFunction`.
+ */
+export async function installGracePeriodTracker(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window as any).__gracePeriodEndedSdIds = [];
+    window.electronAPI.test.onGracePeriodEnded((data: { sdId: string }) => {
+      (window as any).__gracePeriodEndedSdIds.push(data.sdId);
+    });
+  });
 }

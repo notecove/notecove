@@ -28,6 +28,63 @@ import { syncNoteIndexes } from './sync-note-indexes.js';
 import type { CRDTManager } from './crdt';
 import type { ProjectWindowManager } from './project-window-manager';
 import { getSyncMetrics } from './telemetry/sync-metrics';
+import type { NoteDoc } from '@shared/crdt';
+
+/**
+ * Sync comment threads from a CRDT NoteDoc to the SQLite comment_threads cache.
+ *
+ * Called during ActivitySync when a task (or note) is loaded from remote CRDT files.
+ * Without this, comments added on iOS never appear in the desktop because the
+ * comment:getThreads IPC reads from the DB cache, not the live CRDT doc.
+ *
+ * Handles the iOS anchor format mismatch: iOS writes anchorBlockId/Offset/Length
+ * while the desktop NoteDoc exposes anchorStart/anchorEnd (Uint8Array).
+ * When anchorStart/anchorEnd are missing/undefined (iOS format), empty buffers
+ * are used as a safe fallback so the upsert succeeds.
+ */
+async function syncCommentThreadsToDb(
+  noteDoc: NoteDoc,
+  noteId: string,
+  database: Database
+): Promise<void> {
+  try {
+    const threads = noteDoc.getCommentThreads();
+    if (threads.length === 0) return;
+
+    console.log(`[ActivitySync] Syncing ${threads.length} comment thread(s) to DB for ${noteId}`);
+    const emptyBuffer = new Uint8Array(0);
+
+    for (const thread of threads) {
+      // Use type assertion to safely handle iOS-originated comments that may lack
+      // anchorStart/anchorEnd (iOS uses anchorBlockId/Offset/Length format instead).
+      // At runtime these fields can be undefined despite the TypeScript type saying otherwise.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const rawThread = thread as any;
+      await database.upsertCommentThread({
+        id: thread.id,
+        noteId: thread.noteId || noteId,
+        anchorStart:
+          rawThread.anchorStart instanceof Uint8Array ? rawThread.anchorStart : emptyBuffer,
+        anchorEnd: rawThread.anchorEnd instanceof Uint8Array ? rawThread.anchorEnd : emptyBuffer,
+        originalText: thread.originalText || '',
+        authorId: thread.authorId || '',
+        authorName: thread.authorName || '',
+        authorHandle: thread.authorHandle || '',
+        content: thread.content || '',
+        created: thread.created || Date.now(),
+        modified: thread.modified || Date.now(),
+        resolved: thread.resolved ?? false,
+        resolvedBy: thread.resolvedBy ?? null,
+        resolvedAt: thread.resolvedAt ?? null,
+      });
+    }
+
+    console.log(`[ActivitySync] Synced ${threads.length} comment thread(s) for ${noteId}`);
+  } catch (err) {
+    console.error(`[ActivitySync] Failed to sync comment threads for ${noteId}:`, err);
+    // Non-fatal: don't throw, task sync should still succeed
+  }
+}
 
 export interface ActivityCallbackContext {
   sdId: string;
@@ -208,7 +265,7 @@ export function createActivitySyncCallbacks(
         // so the Recently Deleted view can show it
         if (isDeleted) {
           console.log(`[ActivitySync] New note ${noteId} synced as already deleted`);
-          safeBroadcast('note:deleted', { noteId, folderId });
+          safeBroadcast('note:deleted', noteId);
         }
 
         // Debug: broadcast successful import
@@ -236,6 +293,25 @@ export function createActivitySyncCallbacks(
           // may be from the original creating instance which isn't registered locally
           // under cross-machine sync with separate SDs.
           await crdtManager.loadNote(noteId, sdIdFromSync);
+
+          // After a cold load, the CRDTCommentObserver is registered on the NoteDoc,
+          // but the existing comment threads are already present in the loaded state —
+          // they won't fire as 'thread-add' events because the observer wasn't there
+          // when the state was applied. Explicitly sync threads to DB and broadcast
+          // thread-added events so the renderer badge/sidebar stays up to date.
+          const loadedNoteDoc = crdtManager.getNoteDoc(noteId);
+          if (loadedNoteDoc) {
+            await syncCommentThreadsToDb(loadedNoteDoc, noteId, database);
+            const threads = loadedNoteDoc.getCommentThreads();
+            if (threads.length > 0) {
+              console.log(
+                `[ActivitySync] Broadcasting ${threads.length} comment thread(s) for cold-loaded note ${noteId}`
+              );
+              for (const thread of threads) {
+                safeBroadcast('comment:threadAdded', noteId, thread.id);
+              }
+            }
+          }
         }
 
         // Extract updated title and metadata from the (now loaded) document
@@ -371,14 +447,19 @@ export function createActivitySyncCallbacks(
             console.error(`[ActivitySync] Failed to sync indexes for note ${noteId}:`, err);
           }
 
+          // Sync comment threads from CRDT to SQL cache so comment:getThreads reads
+          // fresh data when the renderer handles the upcoming comment:threadAdded broadcast.
+          // This must run before we broadcast to avoid a race where the renderer calls
+          // getThreads before the DB is updated.
+          if (noteDoc) {
+            await syncCommentThreadsToDb(noteDoc, noteId, database);
+          }
+
           // Broadcast appropriate event based on deleted state change
           if (!wasDeletedBefore && deletedState) {
             // Note was just soft-deleted by another instance
             console.log(`[ActivitySync] Note ${noteId} was soft-deleted by another instance`);
-            safeBroadcast('note:deleted', {
-              noteId,
-              folderId: existingNote.folderId,
-            });
+            safeBroadcast('note:deleted', noteId);
           } else {
             // Broadcast title update to all windows (include modified for list reordering)
             const syncedModified = crdtMetadata?.modified ?? Date.now();
@@ -501,6 +582,9 @@ export function createActivitySyncCallbacks(
             const { blockers, discoveredFrom } = noteDoc!.getRelationships();
             await taskRepo.syncRelationshipsFromCRDT(itemId, blockers, discoveredFrom);
 
+            // Sync comment threads from CRDT to SQL cache
+            await syncCommentThreadsToDb(noteDoc!, itemId, database);
+
             if (syncedTask) {
               // Broadcast task:created event (include full task so UI can add it reactively)
               safeBroadcast('task:created', {
@@ -606,6 +690,9 @@ export function createActivitySyncCallbacks(
               if (noteDoc) {
                 const { blockers, discoveredFrom } = noteDoc.getRelationships();
                 await taskRepo.syncRelationshipsFromCRDT(itemId, blockers, discoveredFrom);
+
+                // Sync comment threads from CRDT to SQL cache
+                await syncCommentThreadsToDb(noteDoc, itemId, database);
               }
 
               // Broadcast appropriate event based on deleted state change
