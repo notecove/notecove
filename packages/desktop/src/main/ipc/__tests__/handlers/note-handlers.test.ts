@@ -575,6 +575,46 @@ describe('Note Core Handlers', () => {
       // Verify it's NOT the old unsharded notes path
       expect(mockRm).not.toHaveBeenCalledWith('/test/sd/notes/task-abc', expect.anything());
     });
+    it('should broadcast task:permanentDeleted (not note:permanentDeleted) when deleting a task', async () => {
+      const mockEvent = {} as any;
+      const taskId = 'task-broadcast-test';
+      const sdId = 'test-sd';
+
+      const mockNote = {
+        id: taskId,
+        title: 'Test Task',
+        sdId,
+        folderId: null,
+        deleted: true,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+      const mockTask = { id: taskId, noteId: taskId, projectId: 'proj-1', sdId };
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(mockTask),
+      });
+      mocks.database.getStorageDir.mockResolvedValue({ id: sdId, path: '/test/sd', name: 'Test' });
+
+      // Capture broadcasts via the BrowserWindow mock
+      const mockSend = jest.fn();
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const electron = require('electron') as {
+        BrowserWindow: { getAllWindows: jest.Mock };
+      };
+      electron.BrowserWindow.getAllWindows.mockReturnValueOnce([
+        { isDestroyed: () => false, webContents: { send: mockSend } },
+      ]);
+
+      await invokeHandler('note:permanentDelete', mockEvent, taskId);
+
+      expect(mockSend).toHaveBeenCalledWith('task:permanentDeleted', taskId);
+      expect(mockSend).not.toHaveBeenCalledWith('note:permanentDeleted', taskId);
+    });
   });
 
   describe('note:emptyTrash', () => {
@@ -716,11 +756,24 @@ describe('Note Core Handlers', () => {
       mocks.database.getNote.mockResolvedValue(deletedTasks[0]);
       mocks.database.getStorageDir.mockResolvedValue({ id: sdId, path: '/test/sd', name: 'Test' });
 
+      // Capture broadcasts via the BrowserWindow mock
+      const mockSend = jest.fn();
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const electron = require('electron') as {
+        BrowserWindow: { getAllWindows: jest.Mock };
+      };
+      electron.BrowserWindow.getAllWindows.mockReturnValue([
+        { isDestroyed: () => false, webContents: { send: mockSend } },
+      ]);
+
       const result = await invokeHandler('note:emptyTrash', mockEvent, sdId);
 
       // Should include the deleted task in the count
       expect(result).toBeGreaterThanOrEqual(1);
       expect(mocks.database.deleteNote).toHaveBeenCalledWith('task-1');
+      // Task must broadcast task:permanentDeleted, not note:permanentDeleted
+      expect(mockSend).toHaveBeenCalledWith('task:permanentDeleted', 'task-1');
+      expect(mockSend).not.toHaveBeenCalledWith('note:permanentDeleted', 'task-1');
     });
   });
 

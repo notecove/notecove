@@ -612,8 +612,12 @@ export async function permanentlyDeleteNote(
       );
     }
 
-    broadcastToAll('note:permanentDeleted', noteId);
-    logMsg(`[permanentlyDeleteNote] Broadcast permanentDeleted event for note ${noteId}`);
+    if (itemType === 'task') {
+      broadcastToAll('task:permanentDeleted', noteId);
+    } else {
+      broadcastToAll('note:permanentDeleted', noteId);
+    }
+    logMsg(`[permanentlyDeleteNote] Broadcast ${itemType}:permanentDeleted event for ${noteId}`);
   } catch (err) {
     logMsg(`[permanentlyDeleteNote] ERROR permanently deleting note ${noteId}: ${String(err)}`);
     throw err;
