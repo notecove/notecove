@@ -72,6 +72,11 @@ class TestDataSetup {
         log("About to call createTestProjects with sdId: \(storageDir.id)")
         try await createTestProjects(sdId: storageDir.id)
         log("createTestProjects completed successfully")
+
+        // Create test folders for folder move UI tests
+        log("About to call createTestFolders with sdId: \(storageDir.id)")
+        try await createTestFolders(sdId: storageDir.id)
+        log("createTestFolders completed successfully")
     }
 
     /// Create test projects with tasks
@@ -170,6 +175,51 @@ class TestDataSetup {
         log("fullSync completed")
 
         log("✅ Test projects created")
+    }
+
+    /// Create test folders for folder move UI tests.
+    /// Creates a "Work" root folder and a "Reports" child folder under it.
+    private static func createTestFolders(sdId: String) async throws {
+        let logFile = URL(fileURLWithPath: "/tmp/notecove-test-data.log")
+        func log(_ message: String) {
+            let timestamped = "\(Date()): \(message)\n"
+            try? timestamped.appendToFile(at: logFile)
+            NSLog("[TestDataSetup] \(message)")
+        }
+
+        log("📂 Creating test folders...")
+
+        let folderBridge = FolderDataBridge.shared
+
+        // Open the folder tree (idempotent — creates tree in JS and loads any existing log files)
+        do {
+            _ = try folderBridge.loadFolderTreeState(sdId: sdId)
+            log("  ✅ Opened folder tree")
+        } catch {
+            log("  ❌ Failed to open folder tree: \(error)")
+            throw error
+        }
+
+        do {
+            // Create "Work" root folder
+            let workId = try folderBridge.createFolder(sdId: sdId, parentId: nil, name: "Work")
+            log("  ✅ Created folder 'Work' (\(workId))")
+
+            // Create "Reports" as child of "Work"
+            _ = try folderBridge.createFolder(sdId: sdId, parentId: workId, name: "Reports")
+            log("  ✅ Created folder 'Reports' under Work")
+        } catch {
+            log("  ❌ Failed to create folders: \(error)")
+            folderBridge.closeFolderTree(sdId: sdId)
+            throw error
+        }
+
+        folderBridge.closeFolderTree(sdId: sdId)
+
+        // Notify FolderTreeView to reload from the updated DB
+        NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+
+        log("✅ Test folders created")
     }
 
     /// Set up test storage on physical iOS device

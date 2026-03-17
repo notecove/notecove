@@ -64,7 +64,6 @@ struct FolderTreeView: View {
     @State private var showingNewFolderAlert = false
     @State private var showingRenameAlert = false
     @State private var showingDeleteConfirmation = false
-    @State private var showingMovePicker = false
     @State private var newFolderName = ""
     @State private var renameFolderName = ""
     @State private var folderToRename: Folder?
@@ -193,17 +192,16 @@ struct FolderTreeView: View {
                 Text("Remove \"\(sd.name)\" from NoteCove? Your notes will remain on disk.")
             }
         }
-        .sheet(isPresented: $showingMovePicker) {
-            if let folder = folderToMove {
-                MoveFolderPickerView(
-                    folderToMove: folder,
-                    sdId: folder.sdId,
-                    initialFolders: folders.filter { $0.sdId == folder.sdId },
-                    onMove: { newParentId in
-                        moveFolder(folder, to: newParentId)
-                    }
-                )
-            }
+        .sheet(item: $folderToMove) { folder in
+            let filtered = folders.filter { $0.sdId == folder.sdId }
+            MoveFolderPickerView(
+                folderToMove: folder,
+                sdId: folder.sdId,
+                initialFolders: filtered,
+                onMove: { newParentId in
+                    moveFolder(folder, to: newParentId)
+                }
+            )
         }
         .onChange(of: selection) { _, newValue in
             updateBindingsForSelection(newValue)
@@ -410,6 +408,7 @@ struct FolderTreeView: View {
                         .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("expand-folder-\(item.folder.name)")
             } else {
                 Spacer().frame(width: 20)
             }
@@ -439,7 +438,6 @@ struct FolderTreeView: View {
 
             Button {
                 folderToMove = item.folder
-                showingMovePicker = true
             } label: {
                 Label("Move to Folder", systemImage: "folder.badge.gear")
             }
@@ -946,8 +944,8 @@ struct MoveFolderPickerView: View {
     /// updated the DB via FolderDataBridge).
     @MainActor
     private func refreshFromDB() async {
-        guard let records = try? DatabaseManager.shared.fetchFolders(sdId: sdId),
-              !records.isEmpty else { return }
+        let result = try? DatabaseManager.shared.fetchFolders(sdId: sdId)
+        guard let records = result, !records.isEmpty else { return }
         allFolders = records.map { Folder(from: $0) }
     }
 

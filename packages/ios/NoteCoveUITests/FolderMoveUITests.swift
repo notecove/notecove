@@ -1,0 +1,122 @@
+import XCTest
+
+/// E2E tests for folder move picker (Bug fixes: empty picker on open, move-to-root has no effect).
+///
+/// Requires `--create-test-data` launch argument which creates:
+///   - "Work" folder at root level
+///   - "Reports" folder as a child of "Work"
+final class FolderMoveUITests: XCTestCase {
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    /// Tests that:
+    /// 1. The folder move picker shows folders (not empty) — fixes Bug 1 (blank picker on open)
+    /// 2. Moving a folder to root level actually works — fixes Bug 2 (move-to-root had no effect)
+    func testFolderMovePickerIsNotEmptyAndMoveToRootWorks() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--create-test-data"]
+        app.launch()
+
+        // Wait for test data to be created and sync to complete
+        sleep(15)
+
+        // Skip if onboarding appears (no storage directory configured)
+        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
+            throw XCTSkip("Test requires a configured storage directory (run on simulator with --create-test-data)")
+        }
+
+        // On iPhone, the app launches into the note list (detail) view.
+        // Navigate back to the folder sidebar if needed.
+        navigateToFolderSidebar(app: app)
+
+        // Wait for "Work" folder to appear in the sidebar
+        XCTAssertTrue(
+            app.staticTexts["Work"].waitForExistence(timeout: 10),
+            "Work folder should appear in sidebar"
+        )
+
+        // Expand "Work" to show the "Reports" child folder
+        let expandWorkButton = app.buttons["expand-folder-Work"]
+        XCTAssertTrue(
+            expandWorkButton.waitForExistence(timeout: 5),
+            "Work should have an expand button (it has children)"
+        )
+        expandWorkButton.tap()
+
+        // Wait for "Reports" to appear (it was hidden under Work)
+        XCTAssertTrue(
+            app.staticTexts["Reports"].waitForExistence(timeout: 5),
+            "Reports folder should appear after expanding Work"
+        )
+
+        // Long-press on "Reports" to trigger the context menu
+        app.staticTexts["Reports"].press(forDuration: 1.5)
+
+        // Tap "Move to Folder" in the context menu
+        let moveToFolderButton = app.buttons["Move to Folder"]
+        XCTAssertTrue(
+            moveToFolderButton.waitForExistence(timeout: 5),
+            "Move to Folder should appear in context menu"
+        )
+        moveToFolderButton.tap()
+
+        // Bug 1 check: Picker should NOT be empty — "Root Level" should be visible
+        let rootLevelButton = app.buttons["Root Level"]
+        XCTAssertTrue(
+            rootLevelButton.waitForExistence(timeout: 5),
+            "Picker must show Root Level option (not be empty — Bug 1 regression check)"
+        )
+
+        // Picker should also list "Work" as a destination (even if disabled, it should be visible)
+        XCTAssertTrue(
+            app.staticTexts["Work"].waitForExistence(timeout: 3),
+            "Picker should show Work folder as a destination"
+        )
+
+        // Tap "Root Level" to move Reports to root
+        rootLevelButton.tap()
+
+        // Bug 2 check: Reports should now appear at root level in the sidebar
+        // After the move, "Work" has no more children → its expand button disappears
+        XCTAssertTrue(
+            app.staticTexts["Reports"].waitForExistence(timeout: 5),
+            "Reports should still be visible in sidebar after move"
+        )
+        XCTAssertFalse(
+            app.buttons["expand-folder-Work"].waitForExistence(timeout: 3),
+            "Work should have no children after Reports was moved to root (Bug 2 regression check)"
+        )
+
+        // Both Work and Reports should be visible at root level
+        XCTAssertTrue(
+            app.staticTexts["Work"].exists,
+            "Work folder should still exist after move"
+        )
+    }
+
+    /// On iPhone, the app starts in the note list (detail) view.
+    /// Tap the "Folders" back button to navigate to the sidebar.
+    private func navigateToFolderSidebar(app: XCUIApplication) {
+        // If "All Notes" nav bar is showing, we're in the detail view — go back
+        let allNotesNavBar = app.navigationBars["All Notes"]
+        if allNotesNavBar.waitForExistence(timeout: 3) {
+            let backButton = allNotesNavBar.buttons.firstMatch
+            if backButton.exists {
+                backButton.tap()
+                // Wait for sidebar to appear (Folders nav bar or folder items)
+                _ = app.navigationBars["Folders"].waitForExistence(timeout: 5)
+                return
+            }
+        }
+
+        // Also check if sidebar is hidden behind a navigation title that isn't "Folders"
+        // Try tapping any back/navigation button that leads to the folder list
+        let foldersButton = app.buttons.matching(NSPredicate(format: "label == 'Folders'")).firstMatch
+        if foldersButton.waitForExistence(timeout: 2) {
+            foldersButton.tap()
+            _ = app.navigationBars["Folders"].waitForExistence(timeout: 5)
+        }
+    }
+}
