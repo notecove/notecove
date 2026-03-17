@@ -32,24 +32,72 @@ final class FolderDataBridge {
 
     @discardableResult
     func createFolder(sdId: String, parentId: String?, name: String) throws -> String {
-        try CRDTManager.shared.createFolder(sdId: sdId, parentId: parentId, name: name)
+        let folderId = try CRDTManager.shared.createFolder(sdId: sdId, parentId: parentId, name: name)
+        try syncOpenFolderTreeToDatabase(sdId: sdId)
+        return folderId
     }
 
     func renameFolder(sdId: String, folderId: String, newName: String) throws {
         try CRDTManager.shared.renameFolder(sdId: sdId, folderId: folderId, newName: newName)
+        try syncOpenFolderTreeToDatabase(sdId: sdId)
     }
 
     @discardableResult
     func deleteFolder(sdId: String, folderId: String) throws -> String? {
-        try CRDTManager.shared.deleteFolder(sdId: sdId, folderId: folderId)
+        // Capture folder info before deletion so we can mark it deleted in DB afterward.
+        // (extractFolders only returns visible/non-deleted folders, so we must read it first.)
+        let foldersBefore = (try? CRDTManager.shared.extractFolders(sdId: sdId)) ?? []
+        let deletedFolderInfo = foldersBefore.first { $0.id == folderId }
+
+        let parentId = try CRDTManager.shared.deleteFolder(sdId: sdId, folderId: folderId)
+
+        // Sync remaining visible folders
+        try syncOpenFolderTreeToDatabase(sdId: sdId)
+
+        // Explicitly mark the deleted folder in DB with deleted=true
+        if let folder = deletedFolderInfo {
+            try DatabaseManager.shared.upsertFolder(FolderRecord(
+                id: folder.id,
+                name: folder.name,
+                parentId: folder.parentId,
+                sdId: folder.sdId,
+                order: folder.order,
+                deleted: true
+            ))
+        }
+
+        return parentId
     }
 
     func moveFolder(sdId: String, folderId: String, newParentId: String?) throws {
         try CRDTManager.shared.moveFolder(sdId: sdId, folderId: folderId, newParentId: newParentId)
+        try syncOpenFolderTreeToDatabase(sdId: sdId)
     }
 
     func reorderFolder(sdId: String, folderId: String, newIndex: Int) throws {
         try CRDTManager.shared.reorderFolder(sdId: sdId, folderId: folderId, newIndex: newIndex)
+        try syncOpenFolderTreeToDatabase(sdId: sdId)
+    }
+
+    // MARK: - DB Sync (private)
+
+    /// Sync the currently open folder tree to the DB.
+    /// Called after every CRDT mutation while the tree is still open.
+    /// Note: extractFolders returns only visible (non-deleted) folders.
+    /// Deleted folders must be handled explicitly — see deleteFolder above.
+    private func syncOpenFolderTreeToDatabase(sdId: String) throws {
+        let folders = try CRDTManager.shared.extractFolders(sdId: sdId)
+        let db = DatabaseManager.shared
+        for folder in folders {
+            try db.upsertFolder(FolderRecord(
+                id: folder.id,
+                name: folder.name,
+                parentId: folder.parentId,
+                sdId: folder.sdId,
+                order: folder.order,
+                deleted: folder.deleted
+            ))
+        }
     }
 
     func closeFolderTree(sdId: String) {

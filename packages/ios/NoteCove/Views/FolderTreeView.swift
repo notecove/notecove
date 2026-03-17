@@ -197,7 +197,7 @@ struct FolderTreeView: View {
             if let folder = folderToMove {
                 MoveFolderPickerView(
                     folderToMove: folder,
-                    allFolders: folders.filter { $0.sdId == folder.sdId },
+                    sdId: folder.sdId,
                     onMove: { newParentId in
                         moveFolder(folder, to: newParentId)
                     }
@@ -877,41 +877,52 @@ private struct FolderListItem {
     let hasChildren: Bool
 }
 
-/// Picker view for selecting a destination folder when moving a folder
+/// Picker view for selecting a destination folder when moving a folder.
+/// Loads its own folder list from the DB on appear so the dialog is never blank,
+/// even if the parent view's state hasn't loaded yet.
 struct MoveFolderPickerView: View {
     let folderToMove: Folder
-    let allFolders: [Folder]
+    let sdId: String
     let onMove: (String?) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @State private var allFolders: [Folder] = []
+    @State private var isLoading = true
 
     var body: some View {
         NavigationStack {
-            List {
-                // Option to move to root level
-                Button {
-                    dismiss()
-                    onMove(nil)
-                } label: {
-                    Label("Root Level", systemImage: "tray.full")
-                }
-                .disabled(folderToMove.parentId == nil)
+            Group {
+                if isLoading {
+                    ProgressView("Loading folders...")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List {
+                        // Option to move to root level
+                        Button {
+                            dismiss()
+                            onMove(nil)
+                        } label: {
+                            Label("Root Level", systemImage: "tray.full")
+                        }
+                        .disabled(folderToMove.parentId == nil)
 
-                // Available destination folders
-                ForEach(availableDestinations, id: \.folder.id) { item in
-                    Button {
-                        dismiss()
-                        onMove(item.folder.id)
-                    } label: {
-                        HStack {
-                            if item.depth > 0 {
-                                Spacer()
-                                    .frame(width: CGFloat(item.depth) * 20)
+                        // Available destination folders
+                        ForEach(availableDestinations, id: \.folder.id) { item in
+                            Button {
+                                dismiss()
+                                onMove(item.folder.id)
+                            } label: {
+                                HStack {
+                                    if item.depth > 0 {
+                                        Spacer()
+                                            .frame(width: CGFloat(item.depth) * 20)
+                                    }
+                                    Label(item.folder.name, systemImage: "folder")
+                                }
                             }
-                            Label(item.folder.name, systemImage: "folder")
+                            .disabled(item.folder.id == folderToMove.parentId)
                         }
                     }
-                    .disabled(item.folder.id == folderToMove.parentId)
                 }
             }
             .navigationTitle("Move \"\(folderToMove.name)\"")
@@ -923,7 +934,21 @@ struct MoveFolderPickerView: View {
                     }
                 }
             }
+            .task {
+                await loadFolders()
+            }
         }
+    }
+
+    @MainActor
+    private func loadFolders() async {
+        do {
+            let records = try DatabaseManager.shared.fetchFolders(sdId: sdId)
+            allFolders = records.map { Folder(from: $0) }
+        } catch {
+            NSLog("[MoveFolderPickerView] Failed to load folders: %@", error.localizedDescription)
+        }
+        isLoading = false
     }
 
     /// Get valid destination folders (excluding the folder being moved and its descendants)

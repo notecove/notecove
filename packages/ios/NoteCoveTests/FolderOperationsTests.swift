@@ -12,6 +12,7 @@ final class FolderOperationsTests: XCTestCase {
     var crdtManager: CRDTManager!
     var tempDir: URL!
     var sdId: String!
+    var testDatabaseURL: URL!
 
     override func setUpWithError() throws {
         // Create a temporary directory for testing
@@ -40,6 +41,11 @@ final class FolderOperationsTests: XCTestCase {
         if !crdtManager.isInitialized {
             try crdtManager.initialize()
         }
+
+        // Initialize DatabaseManager with a per-test temp DB file
+        testDatabaseURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FolderOpsDB-\(UUID().uuidString).sqlite")
+        try DatabaseManager.shared.setupDatabase(at: testDatabaseURL)
     }
 
     override func tearDownWithError() throws {
@@ -52,6 +58,11 @@ final class FolderOperationsTests: XCTestCase {
         // Clean up temp directory
         if let tempDir = tempDir {
             try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        // Clean up temp database
+        if let dbURL = testDatabaseURL {
+            try? FileManager.default.removeItem(at: dbURL)
         }
 
         // Clear test directory from storage manager
@@ -393,5 +404,73 @@ final class FolderOperationsTests: XCTestCase {
         }
 
         crdtManager.closeFolderTree(sdId: sdId)
+    }
+
+    // MARK: - Immediate DB Sync Tests (via FolderDataBridge)
+    // These tests verify that folder mutations update the DB immediately (ADR data-flow compliance).
+    // They call FolderDataBridge (the middle layer) and then check DatabaseManager for the result.
+    // These tests FAIL until Step 2 adds DB sync inside FolderDataBridge.
+
+    func testCreateFolder_UpdatesDatabaseImmediately() throws {
+        try FolderDataBridge.shared.loadFolderTreeState(sdId: sdId)
+        defer { FolderDataBridge.shared.closeFolderTree(sdId: sdId) }
+
+        let folderId = try FolderDataBridge.shared.createFolder(sdId: sdId, parentId: nil, name: "New Folder")
+
+        // DB should be updated immediately — no sync/restart needed
+        let dbFolders = try DatabaseManager.shared.fetchFolders(sdId: sdId)
+        XCTAssertEqual(dbFolders.count, 1, "DB should have 1 folder immediately after createFolder")
+        XCTAssertEqual(dbFolders.first?.id, folderId)
+        XCTAssertEqual(dbFolders.first?.name, "New Folder")
+        XCTAssertNil(dbFolders.first?.parentId)
+    }
+
+    func testMoveFolder_ToRoot_UpdatesDatabaseImmediately() throws {
+        try FolderDataBridge.shared.loadFolderTreeState(sdId: sdId)
+        defer { FolderDataBridge.shared.closeFolderTree(sdId: sdId) }
+
+        let parentId = try FolderDataBridge.shared.createFolder(sdId: sdId, parentId: nil, name: "Parent")
+        let childId = try FolderDataBridge.shared.createFolder(sdId: sdId, parentId: parentId, name: "Child")
+
+        // Move child to root (nil parent)
+        try FolderDataBridge.shared.moveFolder(sdId: sdId, folderId: childId, newParentId: nil)
+
+        // DB should immediately reflect nil parentId
+        let dbFolder = try DatabaseManager.shared.fetchFolders(sdId: sdId).first { $0.id == childId }
+        XCTAssertNotNil(dbFolder, "Moved folder should exist in DB")
+        XCTAssertNil(dbFolder?.parentId, "parentId should be nil after move to root")
+    }
+
+    func testRenameFolder_UpdatesDatabaseImmediately() throws {
+        try FolderDataBridge.shared.loadFolderTreeState(sdId: sdId)
+        defer { FolderDataBridge.shared.closeFolderTree(sdId: sdId) }
+
+        let folderId = try FolderDataBridge.shared.createFolder(sdId: sdId, parentId: nil, name: "Original")
+        try FolderDataBridge.shared.renameFolder(sdId: sdId, folderId: folderId, newName: "Renamed")
+
+        // DB should immediately have the new name
+        let dbFolder = try DatabaseManager.shared.fetchFolder(id: folderId)
+        XCTAssertEqual(dbFolder?.name, "Renamed", "DB should have updated name immediately after renameFolder")
+    }
+
+    func testDeleteFolder_UpdatesDatabaseImmediately() throws {
+        try FolderDataBridge.shared.loadFolderTreeState(sdId: sdId)
+        defer { FolderDataBridge.shared.closeFolderTree(sdId: sdId) }
+
+        let folderId = try FolderDataBridge.shared.createFolder(sdId: sdId, parentId: nil, name: "To Delete")
+        _ = try FolderDataBridge.shared.deleteFolder(sdId: sdId, folderId: folderId)
+
+        // Deleted folder should not appear in non-deleted query
+        let nonDeletedFolders = try DatabaseManager.shared.fetchFolders(sdId: sdId, includeDeleted: false)
+        XCTAssertTrue(
+            nonDeletedFolders.allSatisfy { $0.id != folderId },
+            "Deleted folder should not appear in non-deleted DB query immediately after deleteFolder"
+        )
+
+        // But should appear with includeDeleted: true, marked deleted
+        let allFolders = try DatabaseManager.shared.fetchFolders(sdId: sdId, includeDeleted: true)
+        let deletedFolder = allFolders.first { $0.id == folderId }
+        XCTAssertNotNil(deletedFolder, "Deleted folder should be in DB with deleted=true")
+        XCTAssertTrue(deletedFolder?.deleted ?? false, "Folder should be marked as deleted in DB")
     }
 }
