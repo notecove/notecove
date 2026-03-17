@@ -59,6 +59,7 @@ export interface WindowModeState {
   initialNoteId: string | null;
   initialHeadingId: string | null;
   initialFolderId: string | null;
+  initialTaskId: string | null;
 }
 
 export function useWindowMode(): WindowModeState {
@@ -81,6 +82,7 @@ export function useWindowMode(): WindowModeState {
   const [initialNoteId, setInitialNoteId] = useState<string | null>(null);
   const [initialHeadingId, setInitialHeadingId] = useState<string | null>(null);
   const [initialFolderId, setInitialFolderId] = useState<string | null>(null);
+  const [initialTaskId, setInitialTaskId] = useState<string | null>(null);
 
   // Listen for window:configure IPC from main (sent when a pool window is claimed).
   // This overrides URL params for pool windows (which have no URL params).
@@ -94,6 +96,7 @@ export function useWindowMode(): WindowModeState {
         setInitialNoteId(config.noteId);
         if (config.headingId) setInitialHeadingId(config.headingId);
       }
+      if (config.taskId) setInitialTaskId(config.taskId);
       if (config.folderId) setInitialFolderId(config.folderId);
       if (config.minimal) setMinimalMode(true);
       if (config.syncStatus) setSyncStatusMode(true);
@@ -127,6 +130,7 @@ export function useWindowMode(): WindowModeState {
       const searchParams = new URLSearchParams(window.location.search);
       let noteIdParam = searchParams.get('noteId');
       let headingIdParam = searchParams.get('headingId');
+      let taskIdParam = searchParams.get('taskId');
       let folderIdParam = searchParams.get('folderId');
       let minimalParam = searchParams.get('minimal');
       let syncStatusParam = searchParams.get('syncStatus');
@@ -158,6 +162,7 @@ export function useWindowMode(): WindowModeState {
         const hashParams = new URLSearchParams(window.location.hash.substring(1));
         noteIdParam = hashParams.get('noteId');
         headingIdParam = hashParams.get('headingId');
+        taskIdParam = hashParams.get('taskId');
         folderIdParam = hashParams.get('folderId');
         minimalParam = hashParams.get('minimal');
         syncStatusParam = hashParams.get('syncStatus');
@@ -184,6 +189,11 @@ export function useWindowMode(): WindowModeState {
         if (headingIdParam) {
           setInitialHeadingId(headingIdParam);
         }
+      }
+
+      if (taskIdParam) {
+        console.log('[App] Opening task from URL parameter:', taskIdParam);
+        setInitialTaskId(taskIdParam);
       }
 
       if (folderIdParam) {
@@ -266,5 +276,6 @@ export function useWindowMode(): WindowModeState {
     initialNoteId,
     initialHeadingId,
     initialFolderId,
+    initialTaskId,
   };
 }

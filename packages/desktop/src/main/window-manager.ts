@@ -60,6 +60,7 @@ import * as fs from 'fs/promises';
 export interface CreateWindowOptions {
   noteId?: string;
   headingId?: string;
+  taskId?: string;
   folderId?: string;
   minimal?: boolean;
   syncStatus?: boolean;
@@ -290,6 +291,9 @@ export function createWindow(
   }
   if (options?.headingId) {
     params.set('headingId', options.headingId);
+  }
+  if (options?.taskId) {
+    params.set('taskId', options.taskId);
   }
   if (options?.folderId) {
     params.set('folderId', options.folderId);

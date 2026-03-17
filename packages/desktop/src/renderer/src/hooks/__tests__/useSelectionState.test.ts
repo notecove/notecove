@@ -379,3 +379,55 @@ describe('useSelectionState — initialNoteId not overwritten by saved note', ()
     expect(result.current.selectedNoteId).toBe('requested-note-123');
   });
 });
+
+describe('useSelectionState — initialTaskId opens task detail', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSdOnUpdated.mockReturnValue(() => {});
+    mockTaskOnDeleted.mockReturnValue(() => {});
+    mockNoteOnDeleted.mockReturnValue(() => {});
+    mockNoteOnPermanentDeleted.mockReturnValue(() => {});
+    mockAppStateGet.mockResolvedValue(null);
+    mockSdList.mockResolvedValue([]);
+    mockNoteGetMetadata.mockRejectedValue(new Error('not found'));
+  });
+
+  it('sets selectedTaskId from initialTaskId on mount', async () => {
+    const { result } = renderHook(() =>
+      useSelectionState({
+        ...defaultConfig,
+        initialTaskId: 'task-abc123',
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.selectedTaskId).toBe('task-abc123');
+    });
+  });
+
+  it('leaves selectedTaskId null when initialTaskId is null', async () => {
+    const { result } = renderHook(() =>
+      useSelectionState({
+        ...defaultConfig,
+        initialTaskId: null,
+      })
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(result.current.selectedTaskId).toBeNull();
+  });
+
+  it('does not set selectedNoteId when only initialTaskId is provided', async () => {
+    const { result } = renderHook(() =>
+      useSelectionState({
+        ...defaultConfig,
+        initialTaskId: 'task-abc123',
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.selectedTaskId).toBe('task-abc123');
+    });
+    expect(result.current.selectedNoteId).toBeNull();
+  });
+});

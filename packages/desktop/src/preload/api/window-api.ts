@@ -89,6 +89,7 @@ export interface WindowConfig {
   windowId?: string;
   noteId?: string;
   headingId?: string;
+  taskId?: string;
   folderId?: string;
   minimal?: boolean;
   syncStatus?: boolean;

@@ -2788,7 +2788,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     Body: {
       noteId?: string;
       headingId?: string;
+      taskId?: string;
       folderId?: string;
+      noteOnly?: boolean;
     };
   }>('/cli/open', async (request, reply) => {
     if (!handlerContext) {
@@ -2796,10 +2798,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const { noteId, headingId, folderId } = request.body;
+    const { noteId, headingId, taskId, folderId, noteOnly } = request.body;
 
-    if (!noteId && !folderId) {
-      reply.code(400).send({ error: 'noteId or folderId is required' });
+    if (!noteId && !folderId && !taskId) {
+      reply.code(400).send({ error: 'noteId, taskId, or folderId is required' });
       return;
     }
 
@@ -2822,7 +2824,24 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return { success: true };
       }
 
-      // Open note/task
+      if (taskId) {
+        // Explicit task open: verify the task exists and open in task detail view
+        const task = await db.getTaskRepository().getTask(taskId);
+        if (!task) {
+          reply.code(404).send({ error: 'Task not found' });
+          return;
+        }
+        if (!isTaskAuthorized(request, task)) {
+          reply.code(403).send({ error: 'Not authorized for this task' });
+          return;
+        }
+        if (createWindowFn) {
+          createWindowFn({ taskId });
+        }
+        return { success: true };
+      }
+
+      // Open note/task by noteId
       // Verify note/task exists
       const note = await database.getNote(noteId!);
       if (!note) {
@@ -2833,24 +2852,35 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Check authorization: if it's a task, check project auth; if a note, check note auth
       const task = await db.getTaskRepository().getTask(noteId!);
       if (task) {
+        // noteOnly: reject task IDs — caller wants only notes
+        if (noteOnly) {
+          reply.code(422).send({
+            error:
+              'ID refers to a task, not a note. Use `notecove task open <id>` to open a task, or `notecove open <id>` to open any item.',
+          });
+          return;
+        }
         if (!isTaskAuthorized(request, task)) {
           reply.code(403).send({ error: 'Not authorized for this task' });
           return;
+        }
+        // Smart-route: open task in task detail view
+        if (createWindowFn) {
+          createWindowFn({ taskId: noteId! });
         }
       } else {
         if (!isNoteAuthorized(request, note)) {
           reply.code(403).send({ error: 'Not authorized for this note' });
           return;
         }
-      }
-
-      // Open in desktop app (focus main window or create new window, navigate to note)
-      if (createWindowFn) {
-        createWindowFn({
-          noteId: noteId!,
-          ...(headingId && { headingId }),
-          minimal: true,
-        });
+        // Open note in note editor
+        if (createWindowFn) {
+          createWindowFn({
+            noteId: noteId!,
+            ...(headingId && { headingId }),
+            minimal: true,
+          });
+        }
       }
 
       return { success: true };

@@ -274,6 +274,7 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
     ...(windowId !== undefined && { windowId }),
     ...(options?.noteId !== undefined && { noteId: options.noteId }),
     ...(options?.headingId !== undefined && { headingId: options.headingId }),
+    ...(options?.taskId !== undefined && { taskId: options.taskId }),
     ...(options?.folderId !== undefined && { folderId: options.folderId }),
     ...(options?.minimal !== undefined && { minimal: options.minimal }),
     ...(options?.syncStatus !== undefined && { syncStatus: options.syncStatus }),

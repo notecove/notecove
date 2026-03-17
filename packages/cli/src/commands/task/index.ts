@@ -8,6 +8,7 @@ import { searchCommand } from './search.js';
 import { readyCommand } from './ready.js';
 import { commentsCommand } from './comments.js';
 import { treeCommand } from './tree.js';
+import { openCommand } from './open.js';
 
 export const taskCommand = new Command('task')
   .description('Task management commands')
@@ -19,4 +20,5 @@ export const taskCommand = new Command('task')
   .addCommand(searchCommand)
   .addCommand(readyCommand)
   .addCommand(commentsCommand)
-  .addCommand(treeCommand);
+  .addCommand(treeCommand)
+  .addCommand(openCommand);

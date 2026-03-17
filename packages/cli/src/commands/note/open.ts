@@ -20,7 +20,7 @@ export function createOpenCommand(): Command {
       const client = await getClient(config);
 
       try {
-        await client.openNote(noteId, options.heading);
+        await client.openNote(noteId, options.heading, true);
         console.log(chalk.green(`✓ Opened note in desktop app`));
         if (options.heading) {
           console.log(chalk.dim(`  Scrolled to heading: ${options.heading}`));

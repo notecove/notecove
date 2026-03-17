@@ -52,11 +52,18 @@ export interface SelectionStateConfig {
   initialNoteId: string | null;
   initialHeadingId: string | null;
   initialFolderId: string | null;
+  initialTaskId?: string | null;
 }
 
 export function useSelectionState(config: SelectionStateConfig): SelectionStateResult {
-  const { minimalMode, projectWindowMode, initialNoteId, initialHeadingId, initialFolderId } =
-    config;
+  const {
+    minimalMode,
+    projectWindowMode,
+    initialNoteId,
+    initialHeadingId,
+    initialFolderId,
+    initialTaskId,
+  } = config;
 
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -91,11 +98,14 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
         setPendingHeadingId(initialHeadingId);
       }
     }
+    if (initialTaskId) {
+      setSelectedTaskId(initialTaskId);
+    }
     if (initialFolderId) {
       folderFromUrlParam.current = true;
       setSelectedFolderId(initialFolderId);
     }
-  }, [initialNoteId, initialHeadingId, initialFolderId]);
+  }, [initialNoteId, initialHeadingId, initialFolderId, initialTaskId]);
 
   // Debug: Log when activeSdId changes
   useEffect(() => {

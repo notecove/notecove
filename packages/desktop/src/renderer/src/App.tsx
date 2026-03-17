@@ -83,6 +83,7 @@ function App(): React.ReactElement {
     initialNoteId,
     initialHeadingId,
     initialFolderId,
+    initialTaskId,
   } = useWindowMode();
 
   // Theme
@@ -138,6 +139,7 @@ function App(): React.ReactElement {
     initialNoteId,
     initialHeadingId,
     initialFolderId,
+    initialTaskId,
   });
 
   // Dialog state (settings, feature flags, CLI, auth)

@@ -390,11 +390,20 @@ export class APIClient {
   }
 
   // Open operations (Phase 9.2.3)
-  async openNote(noteId: string, headingId?: string): Promise<{ success: boolean }> {
+  async openNote(
+    noteId: string,
+    headingId?: string,
+    noteOnly = false
+  ): Promise<{ success: boolean }> {
     return this.request<{ success: boolean }>('POST', '/cli/open', {
       noteId,
       ...(headingId && { headingId }),
+      ...(noteOnly && { noteOnly: true }),
     });
+  }
+
+  async openTask(taskId: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('POST', '/cli/open', { taskId });
   }
 
   async openFolder(folderId: string): Promise<{ success: boolean }> {

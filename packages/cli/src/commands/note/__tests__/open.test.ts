@@ -1,4 +1,4 @@
-import { openCommand } from '../open';
+import { createOpenCommand } from '../open';
 import * as utils from '../../../utils/index';
 import type { APIClient } from '../../../client/api-client';
 
@@ -15,7 +15,12 @@ describe('note open command', () => {
   let consoleErrorSpy: jest.SpyInstance;
   let processExitSpy: jest.SpyInstance;
 
+  // Create a fresh command instance per test to avoid Commander.js state leakage
+  let openCommand: ReturnType<typeof createOpenCommand>;
+
   beforeEach(() => {
+    openCommand = createOpenCommand();
+
     // Mock client
     mockClient = {
       openNote: jest
@@ -57,7 +62,7 @@ describe('note open command', () => {
   it('should open note without heading', async () => {
     await openCommand.parseAsync(['node', 'test', 'note-123']);
 
-    expect(mockClient.openNote).toHaveBeenCalledWith('note-123', undefined);
+    expect(mockClient.openNote).toHaveBeenCalledWith('note-123', undefined, true);
     expect(consoleLogSpy).toHaveBeenCalledWith(
       expect.stringContaining('Opened note in desktop app')
     );
@@ -66,7 +71,7 @@ describe('note open command', () => {
   it('should open note with heading', async () => {
     await openCommand.parseAsync(['node', 'test', 'note-123', '--heading', 'heading-456']);
 
-    expect(mockClient.openNote).toHaveBeenCalledWith('note-123', 'heading-456');
+    expect(mockClient.openNote).toHaveBeenCalledWith('note-123', 'heading-456', true);
     expect(consoleLogSpy).toHaveBeenCalledWith(
       expect.stringContaining('Opened note in desktop app')
     );
@@ -95,5 +100,30 @@ describe('note open command', () => {
     );
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Desktop app not running');
+  });
+
+  it('should pass noteOnly=true to ensure task IDs are rejected', async () => {
+    await openCommand.parseAsync(['node', 'test', 'note-123']);
+
+    // The third argument must be true so the backend rejects task IDs
+    expect(mockClient.openNote).toHaveBeenCalledWith('note-123', undefined, true);
+  });
+
+  it('should show helpful error when given a task ID', async () => {
+    mockClient.openNote.mockRejectedValue(
+      new Error(
+        'ID refers to a task, not a note. Use `notecove task open <id>` to open a task, or `notecove open <id>` to open any item.'
+      )
+    );
+
+    await expect(openCommand.parseAsync(['node', 'test', 'task-abc123'])).rejects.toThrow(
+      'process.exit called'
+    );
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to open note'),
+      expect.stringContaining('notecove task open')
+    );
+    expect(processExitSpy).toHaveBeenCalledWith(1);
   });
 });
