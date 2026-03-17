@@ -2,10 +2,11 @@ import SwiftUI
 
 
 /// Selection type for folder tree
-/// Tracks both SD and folder selection
+/// Tracks both SD and folder selection, and a special projects-mode flag.
 struct FolderSelection: Hashable {
-    let sdId: String?  // nil = All Notes
+    let sdId: String?  // nil = All Notes (or all-SDs projects when isProjectsMode)
     let folderId: String?  // nil = SD root or All Notes
+    let isProjectsMode: Bool  // true = this selection enters Projects mode for sdId
 
     static let allNotes = FolderSelection(sdId: nil, folderId: nil)
 
@@ -18,18 +19,28 @@ struct FolderSelection: Hashable {
             self.sdId = nil
             self.folderId = nil
         }
+        self.isProjectsMode = false
     }
 
     /// Create selection for an SD (no folder selected)
     init(sdId: String) {
         self.sdId = sdId
         self.folderId = nil
+        self.isProjectsMode = false
     }
 
     /// Create selection for a specific folder in an SD
     init(sdId: String?, folderId: String?) {
         self.sdId = sdId
         self.folderId = folderId
+        self.isProjectsMode = false
+    }
+
+    /// Create selection for projects mode (optionally scoped to a single SD)
+    init(projectsSdId: String?) {
+        self.sdId = projectsSdId
+        self.folderId = nil
+        self.isProjectsMode = true
     }
 }
 
@@ -233,10 +244,20 @@ struct FolderTreeView: View {
     // MARK: - Selection Handling
 
     /// Update selectedFolder and selectedSdId bindings based on selection.
-    /// Also exits projects mode so the content column shows notes, not the project list.
+    /// Also manages projects mode: projects-mode selections enter projects mode;
+    /// all other selections exit it so the content column shows notes.
     private func updateBindingsForSelection(_ newValue: FolderSelection?) {
         guard let sel = newValue else {
             print("[FolderTreeView] Selection cleared")
+            return
+        }
+
+        // Projects-mode selection: enter projects mode and trigger navigation.
+        if sel.isProjectsMode {
+            isShowingProjects = true
+            selectedProjectSdId = sel.sdId
+            print("[FolderTreeView] Projects mode entered: sdId=\(sel.sdId ?? "all")")
+            onSelect?()
             return
         }
 
@@ -732,10 +753,9 @@ struct FolderTreeView: View {
     @ViewBuilder
     private var globalProjectsRow: some View {
         Button {
-            selection = nil
-            isShowingProjects = true
-            selectedProjectSdId = nil
-            onSelect?()
+            // Route through List(selection:) so iPhone's NavigationSplitView
+            // gets the same navigation push as regular folder rows.
+            selection = FolderSelection(projectsSdId: nil)
         } label: {
             Label("Projects", systemImage: "folder.badge.gearshape")
         }
@@ -752,12 +772,9 @@ struct FolderTreeView: View {
     @ViewBuilder
     private func projectsRow(for sd: StorageDirectoryInfo) -> some View {
         Button {
-            // Clear folder/SD selection so the sidebar highlight is consistent
-            selection = nil
-            // Enter projects mode for this SD — ContentView switches content column
-            isShowingProjects = true
-            selectedProjectSdId = sd.id
-            onSelect?()
+            // Route through List(selection:) so iPhone's NavigationSplitView
+            // gets the same navigation push as regular folder rows.
+            selection = FolderSelection(projectsSdId: sd.id)
         } label: {
             HStack(spacing: 4) {
                 // Indent (20 for being inside SD)

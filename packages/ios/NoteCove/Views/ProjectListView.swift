@@ -16,6 +16,10 @@ struct ProjectListView: View {
     @State private var purgeTaskCount: Int = 0
     @State private var showingPurgeConfirmation = false
     @State private var isPurging = false
+    // Local list selection drives compact-mode navigation (content → detail column on iPhone).
+    // Without this, tapping a project row on iPhone sets selectedProject but the
+    // NavigationSplitView never pushes to the detail column.
+    @State private var listSelection: String?
 
     @ObservedObject private var dbManager = DatabaseManager.shared
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -60,7 +64,7 @@ struct ProjectListView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(projects) { project in
+                List(projects, selection: $listSelection) { project in
                     if project.deleted {
                         // Archived project row — no navigation, just restore action
                         HStack {
@@ -102,6 +106,7 @@ struct ProjectListView: View {
                             ProjectRowView(project: project)
                         }
                         .buttonStyle(.plain)
+                        .tag(project.id)
                         .listRowBackground(
                             selectedProject?.id == project.id
                                 ? Color.accentColor.opacity(0.15)
@@ -176,6 +181,16 @@ struct ProjectListView: View {
         .onDisappear {
             NSLog("[ProjectListView] onDisappear")
             observationCancellable?.cancel()
+        }
+        // Sync list selection → selectedProject binding so compact-mode navigation push works.
+        .onChange(of: listSelection) { _, newId in
+            if let id = newId {
+                selectedProject = projects.first { $0.id == id }
+            }
+        }
+        // Sync selectedProject → list selection (e.g. when set externally or cleared).
+        .onChange(of: selectedProject?.id) { _, newId in
+            listSelection = newId
         }
     }
 
