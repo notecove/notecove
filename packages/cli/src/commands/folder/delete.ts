@@ -66,7 +66,7 @@ export function createDeleteCommand() {
         await client.deleteFolder(folderId, { recursive: options.recursive });
 
         if (options.json) {
-          console.log(JSON.stringify({ success: true, folderId, name: folder.name }, null, 2));
+          console.log(JSON.stringify(folder, null, 2));
           return;
         }
 

@@ -20,7 +20,8 @@ export function createListCommand() {
         const result = await client.listFolders();
 
         if (options.json) {
-          console.log(JSON.stringify(result.folders, null, 2));
+          const folders = result.folders.flatMap((sd) => sd.folders);
+          console.log(JSON.stringify(folders, null, 2));
           return;
         }
 

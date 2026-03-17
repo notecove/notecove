@@ -166,7 +166,7 @@ describe('folder delete command', () => {
     });
   });
 
-  it('should output JSON when --json flag is used', async () => {
+  it('should output JSON when --json flag is used (returns folder object)', async () => {
     mockClient.getFolder.mockResolvedValue({
       folder: {
         id: 'folder-json',
@@ -184,7 +184,12 @@ describe('folder delete command', () => {
 
     await deleteCommand.parseAsync(['node', 'test', 'folder-json', '--force', '--json']);
 
-    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"success": true'));
+    const output = consoleLogSpy.mock.calls[0][0] as string;
+    const parsed = JSON.parse(output);
+    expect(parsed.id).toBe('folder-json');
+    expect(parsed.name).toBe('JSON Delete');
+    // Must NOT just be a success flag — output the deleted object
+    expect(parsed).not.toHaveProperty('success');
   });
 
   it('should handle errors when getting folder', async () => {

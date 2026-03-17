@@ -190,7 +190,7 @@ describe('note delete command', () => {
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('deleted successfully'));
   });
 
-  it('should output JSON when --json flag is used', async () => {
+  it('should output JSON when --json flag is used (returns note object)', async () => {
     const mockNote = {
       id: 'note-json',
       title: 'JSON Delete',
@@ -205,7 +205,12 @@ describe('note delete command', () => {
 
     await deleteCommand.parseAsync(['node', 'test', 'note-json', '--force', '--json']);
 
-    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"success": true'));
+    const output = consoleLogSpy.mock.calls[0][0] as string;
+    const parsed = JSON.parse(output);
+    expect(parsed.id).toBe('note-json');
+    expect(parsed.title).toBe('JSON Delete');
+    // Must NOT just be a success flag — output the deleted object
+    expect(parsed).not.toHaveProperty('success');
   });
 
   it('should show Recently Deleted message on success', async () => {

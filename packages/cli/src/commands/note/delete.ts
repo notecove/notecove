@@ -49,10 +49,10 @@ export function createDeleteCommand() {
           }
         }
 
-        const result = await client.deleteNote(id);
+        await client.deleteNote(id);
 
         if (options.json) {
-          console.log(JSON.stringify(result, null, 2));
+          console.log(JSON.stringify(note, null, 2));
           return;
         }
 
