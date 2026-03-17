@@ -5,11 +5,12 @@
  * Used in the subtasks section to show nested hierarchy.
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { Box, IconButton, Collapse } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import type { TaskCache } from '../../types/electron';
+import { useChildTasks } from '../../hooks/useTasks';
 import { TaskLink } from './TaskLink';
 
 interface NestedTaskLinkProps {
@@ -31,11 +32,11 @@ export function NestedTaskLink({
   maxDepth = 2,
 }: NestedTaskLinkProps) {
   const [expanded, setExpanded] = useState(false);
-  const [children, setChildren] = useState<TaskCache[]>([]);
-  const [loaded, setLoaded] = useState(false);
 
   const hasChildren = task.childCount > 0;
   const canExpand = hasChildren && depth < maxDepth;
+
+  const { children, loading } = useChildTasks(expanded && canExpand ? task.id : null);
 
   // Filter out children that are already shown as siblings at the parent level
   const visibleChildren = siblingIds ? children.filter((c) => !siblingIds.has(c.id)) : children;
@@ -47,29 +48,6 @@ export function NestedTaskLink({
     [visibleChildren]
   );
 
-  // Load children on first expand
-  useEffect(() => {
-    if (!expanded || loaded || !hasChildren) return;
-
-    let active = true;
-    const loadChildren = async () => {
-      try {
-        const data = await window.electronAPI.task.getChildren(task.id);
-        if (active) {
-          setChildren(data);
-          setLoaded(true);
-        }
-      } catch (err) {
-        console.error(`[NestedTaskLink] Failed to load children for ${task.id}:`, err);
-      }
-    };
-
-    void loadChildren();
-    return () => {
-      active = false;
-    };
-  }, [expanded, loaded, hasChildren, task.id]);
-
   const handleToggle = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     setExpanded((prev) => !prev);
@@ -80,7 +58,8 @@ export function NestedTaskLink({
     return <TaskLink task={task} {...(onClick && { onClick })} />;
   }
 
-  const showExpandButton = !loaded || hasVisibleChildren;
+  // Show expand button when: not yet expanded (we know task has children), loading, or has visible children
+  const showExpandButton = !expanded || loading || hasVisibleChildren;
 
   return (
     <Box>

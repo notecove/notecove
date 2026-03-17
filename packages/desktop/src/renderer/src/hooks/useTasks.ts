@@ -617,6 +617,19 @@ export function useChildTasks(parentTaskId: string | null) {
       });
     });
 
+    const cleanupStateChanged = window.electronAPI.task.onStateChanged((data) => {
+      if (!isActive) return;
+      setChildren((prev) => {
+        const index = prev.findIndex((t) => t.id === data.task.id);
+        if (index >= 0 && data.task.parentTaskId === parentTaskId) {
+          const newChildren = [...prev];
+          newChildren[index] = data.task;
+          return newChildren;
+        }
+        return prev;
+      });
+    });
+
     const cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
       if (isActive) {
         setChildren((prev) => prev.filter((t) => t.id !== data.taskId));
@@ -626,6 +639,7 @@ export function useChildTasks(parentTaskId: string | null) {
     return () => {
       isActive = false;
       cleanupUpdated();
+      cleanupStateChanged();
       cleanupDeleted();
     };
   }, [parentTaskId]);
