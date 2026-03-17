@@ -198,6 +198,7 @@ struct FolderTreeView: View {
                 MoveFolderPickerView(
                     folderToMove: folder,
                     sdId: folder.sdId,
+                    initialFolders: folders.filter { $0.sdId == folder.sdId },
                     onMove: { newParentId in
                         moveFolder(folder, to: newParentId)
                     }
@@ -878,51 +879,51 @@ private struct FolderListItem {
 }
 
 /// Picker view for selecting a destination folder when moving a folder.
-/// Loads its own folder list from the DB on appear so the dialog is never blank,
-/// even if the parent view's state hasn't loaded yet.
+/// Uses parent-provided `initialFolders` for immediate display (no blank flash),
+/// then refreshes from the DB in the background to pick up any changes from
+/// other instances or from the current session's CRDT mutations.
 struct MoveFolderPickerView: View {
     let folderToMove: Folder
     let sdId: String
     let onMove: (String?) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var allFolders: [Folder] = []
-    @State private var isLoading = true
+    @State private var allFolders: [Folder]
+
+    init(folderToMove: Folder, sdId: String, initialFolders: [Folder], onMove: @escaping (String?) -> Void) {
+        self.folderToMove = folderToMove
+        self.sdId = sdId
+        self.onMove = onMove
+        _allFolders = State(initialValue: initialFolders)
+    }
 
     var body: some View {
         NavigationStack {
-            Group {
-                if isLoading {
-                    ProgressView("Loading folders...")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List {
-                        // Option to move to root level
-                        Button {
-                            dismiss()
-                            onMove(nil)
-                        } label: {
-                            Label("Root Level", systemImage: "tray.full")
-                        }
-                        .disabled(folderToMove.parentId == nil)
+            List {
+                // Option to move to root level
+                Button {
+                    dismiss()
+                    onMove(nil)
+                } label: {
+                    Label("Root Level", systemImage: "tray.full")
+                }
+                .disabled(folderToMove.parentId == nil)
 
-                        // Available destination folders
-                        ForEach(availableDestinations, id: \.folder.id) { item in
-                            Button {
-                                dismiss()
-                                onMove(item.folder.id)
-                            } label: {
-                                HStack {
-                                    if item.depth > 0 {
-                                        Spacer()
-                                            .frame(width: CGFloat(item.depth) * 20)
-                                    }
-                                    Label(item.folder.name, systemImage: "folder")
-                                }
+                // Available destination folders
+                ForEach(availableDestinations, id: \.folder.id) { item in
+                    Button {
+                        dismiss()
+                        onMove(item.folder.id)
+                    } label: {
+                        HStack {
+                            if item.depth > 0 {
+                                Spacer()
+                                    .frame(width: CGFloat(item.depth) * 20)
                             }
-                            .disabled(item.folder.id == folderToMove.parentId)
+                            Label(item.folder.name, systemImage: "folder")
                         }
                     }
+                    .disabled(item.folder.id == folderToMove.parentId)
                 }
             }
             .navigationTitle("Move \"\(folderToMove.name)\"")
@@ -935,20 +936,19 @@ struct MoveFolderPickerView: View {
                 }
             }
             .task {
-                await loadFolders()
+                await refreshFromDB()
             }
         }
     }
 
+    /// Refresh folder list from DB. Called after initial render so the picker
+    /// always shows up-to-date data (e.g. after a move in the current session
+    /// updated the DB via FolderDataBridge).
     @MainActor
-    private func loadFolders() async {
-        do {
-            let records = try DatabaseManager.shared.fetchFolders(sdId: sdId)
-            allFolders = records.map { Folder(from: $0) }
-        } catch {
-            NSLog("[MoveFolderPickerView] Failed to load folders: %@", error.localizedDescription)
-        }
-        isLoading = false
+    private func refreshFromDB() async {
+        guard let records = try? DatabaseManager.shared.fetchFolders(sdId: sdId),
+              !records.isEmpty else { return }
+        allFolders = records.map { Folder(from: $0) }
     }
 
     /// Get valid destination folders (excluding the folder being moved and its descendants)
