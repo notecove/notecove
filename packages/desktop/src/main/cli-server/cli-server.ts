@@ -35,6 +35,7 @@ import {
   validateSlugPrefix,
 } from '@notecove/shared';
 import { FolderTreeDoc } from '@shared/crdt';
+import { syncNoteIndexes } from '../sync-note-indexes.js';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {
@@ -473,6 +474,23 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
               break;
             }
           }
+          // Update SQL cache with content extracted from CRDT
+          const fullText = extractTextFromFragment(contentFragment);
+          const preview = fullText.substring(0, 200);
+          await (database as SqliteDatabase)
+            .getAdapter()
+            .exec('UPDATE notes SET content_text = ?, content_preview = ? WHERE id = ?', [
+              fullText,
+              preview,
+              task.id,
+            ]);
+
+          // Sync tags, links, and task-links. Non-fatal.
+          try {
+            await syncNoteIndexes(database, task.id, fullText);
+          } catch (err) {
+            console.error(`[CLI Server] Failed to sync note indexes for task ${task.id}:`, err);
+          }
         }
       }
 
@@ -821,11 +839,28 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
       }
 
+      const fullText = extractTextFromFragment(contentFragment);
+      const preview = fullText.substring(0, 200);
       await crdtManager.unloadNote(taskId);
 
-      // Update the modified timestamp directly on the notes table
+      // Update the SQL cache: content_text, content_preview, and modified
       const now = Date.now();
-      await db.getAdapter().exec('UPDATE notes SET modified = ? WHERE id = ?', [now, taskId]);
+      await db
+        .getAdapter()
+        .exec('UPDATE notes SET content_text = ?, content_preview = ?, modified = ? WHERE id = ?', [
+          fullText,
+          preview,
+          now,
+          taskId,
+        ]);
+
+      // Sync tags, links, and task-links. Non-fatal: a sync failure must not
+      // break the content update that the client is waiting on.
+      try {
+        await syncNoteIndexes(database, taskId, fullText);
+      } catch (err) {
+        console.error(`[CLI Server] Failed to sync note indexes for task ${taskId}:`, err);
+      }
 
       // Broadcast event (re-fetch updated task; skip broadcast if task not found)
       const updatedTask = await taskRepo.getTask(taskId);
@@ -2279,9 +2314,19 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           note.contentPreview = preview;
           note.modified = now;
           await noteRepo.upsertNote(note);
-        }
 
-        await crdtManager.unloadNote(noteId);
+          await crdtManager.unloadNote(noteId);
+
+          // Sync tags, links, and task-links. Non-fatal: a sync failure must not
+          // break the content update that the client is waiting on.
+          try {
+            await syncNoteIndexes(database, noteId, fullText);
+          } catch (err) {
+            console.error(`[CLI Server] Failed to sync note indexes for note ${noteId}:`, err);
+          }
+        } else {
+          await crdtManager.unloadNote(noteId);
+        }
       }
 
       // Broadcast specific events so the renderer UI updates in real-time
@@ -3355,6 +3400,40 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
     }
   );
+
+  // Reindex all note indexes (tags, links, task-links) from content_text
+  fastify.post('/cli/tools/reindex-indexes', async (_request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    try {
+      const { database } = handlerContext;
+      const db = database as SqliteDatabase;
+
+      const rows = await db.getAdapter().all<{ id: string; content_text: string }>(
+        `SELECT id, content_text FROM notes
+         WHERE deleted = 0 AND content_text IS NOT NULL AND content_text != ''`
+      );
+
+      let count = 0;
+      for (const row of rows) {
+        try {
+          await syncNoteIndexes(database, row.id, row.content_text);
+          count++;
+        } catch (err) {
+          console.error(`[CLI Server] reindex-indexes: failed for note ${row.id}:`, err);
+        }
+      }
+
+      return { success: true, count };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
 
   // Start server on Unix socket or named pipe
   // Ensure socket directory exists on Unix systems

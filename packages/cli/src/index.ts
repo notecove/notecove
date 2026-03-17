@@ -9,6 +9,7 @@ import { folderCommand } from './commands/folder/index.js';
 import { projectCommand } from './commands/project/index.js';
 import { searchCommand } from './commands/search.js';
 import { openCommand } from './commands/open.js';
+import { toolsCommand } from './commands/tools/index.js';
 import { setVerbose } from './utils/logger.js';
 
 const program = new Command();
@@ -29,6 +30,7 @@ program.addCommand(folderCommand);
 program.addCommand(projectCommand);
 program.addCommand(searchCommand);
 program.addCommand(openCommand);
+program.addCommand(toolsCommand);
 
 program.parse();
 

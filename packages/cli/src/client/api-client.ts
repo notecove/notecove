@@ -505,4 +505,8 @@ export class APIClient {
     const query = params.toString();
     return this.request('DELETE', query ? `/cli/folders/${id}?${query}` : `/cli/folders/${id}`);
   }
+
+  async reindexIndexes(): Promise<{ success: boolean; count: number }> {
+    return this.request('POST', '/cli/tools/reindex-indexes');
+  }
 }

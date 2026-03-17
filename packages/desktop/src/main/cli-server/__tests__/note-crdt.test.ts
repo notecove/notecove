@@ -15,6 +15,10 @@ jest.mock('electron', () => ({
   app: { getVersion: () => '0.3.0' },
 }));
 
+jest.mock('../../sync-note-indexes.js', () => ({
+  syncNoteIndexes: jest.fn().mockResolvedValue(undefined),
+}));
+
 import * as Y from 'yjs';
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import {
@@ -24,6 +28,7 @@ import {
   prosemirrorToMarkdown,
   xmlFragmentToJson,
 } from '@notecove/shared';
+import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 
@@ -288,5 +293,74 @@ describe('CLI note CRDT — diffContent', () => {
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.body) as { error: string };
     expect(body.error).toContain('mutually exclusive');
+  });
+});
+
+describe('PATCH /cli/notes/:noteId — tag index sync', () => {
+  let server: FastifyInstance;
+
+  beforeEach(async () => {
+    process.env['NODE_ENV'] = 'test';
+    const socketPath = `/tmp/test-note-tag-${Date.now()}.sock`;
+    server = await createCLIServer({ socketPath });
+    await server.ready();
+    (syncNoteIndexes as jest.Mock).mockClear();
+  });
+
+  afterEach(async () => {
+    await server.close();
+    jest.clearAllMocks();
+  });
+
+  it('calls syncNoteIndexes with extracted text when content contains a #tag', async () => {
+    const doc = new Y.Doc();
+    const { ctx } = buildMockContext(doc);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'PATCH',
+      url: `/cli/notes/${NOTE_ID}`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ content: 'Note with #project tag', contentFormat: 'text' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(syncNoteIndexes).toHaveBeenCalledWith(
+      expect.anything(),
+      NOTE_ID,
+      expect.stringContaining('#project')
+    );
+  });
+
+  it('calls syncNoteIndexes for appendContent containing a #tag', async () => {
+    const doc = new Y.Doc();
+    const { ctx } = buildMockContext(doc);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'PATCH',
+      url: `/cli/notes/${NOTE_ID}`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ appendContent: 'Appended with #urgent', contentFormat: 'text' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(syncNoteIndexes).toHaveBeenCalledWith(expect.anything(), NOTE_ID, expect.any(String));
+  });
+
+  it('still returns 200 when syncNoteIndexes throws', async () => {
+    const doc = new Y.Doc();
+    const { ctx } = buildMockContext(doc);
+    (syncNoteIndexes as jest.Mock).mockRejectedValueOnce(new Error('db failure'));
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'PATCH',
+      url: `/cli/notes/${NOTE_ID}`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ content: 'Note with #tag', contentFormat: 'text' }),
+    });
+
+    expect(res.statusCode).toBe(200);
   });
 });

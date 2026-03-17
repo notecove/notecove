@@ -16,7 +16,13 @@ jest.mock('electron', () => ({
   app: { getVersion: () => '0.3.0' },
 }));
 
+jest.mock('../../sync-note-indexes.js', () => ({
+  syncNoteIndexes: jest.fn().mockResolvedValue(undefined),
+}));
+
+import * as Y from 'yjs';
 import { createCLIServer, setCLIServerContext } from '../cli-server';
+import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 
@@ -71,6 +77,7 @@ function buildMockContext(): {
     crdtManager: {
       loadNote: jest.Mock;
       getNoteDoc: jest.Mock;
+      getDocument: jest.Mock;
       unloadNote: jest.Mock;
     };
     broadcastToAll: jest.Mock;
@@ -89,6 +96,7 @@ function buildMockContext(): {
   const crdtManager = {
     loadNote: jest.fn().mockResolvedValue(undefined),
     getNoteDoc: jest.fn().mockReturnValue(noteDoc),
+    getDocument: jest.fn().mockReturnValue(new Y.Doc()),
     unloadNote: jest.fn().mockResolvedValue(undefined),
   };
 
@@ -108,6 +116,7 @@ function buildMockContext(): {
       getStates: jest.fn().mockResolvedValue([]),
       getTypes: jest.fn().mockResolvedValue([]),
     }),
+    getAdapter: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(undefined) }),
   };
 
   const broadcastToAll = jest.fn();
@@ -120,7 +129,10 @@ function buildMockContext(): {
     profileId: 'profile-1',
   } as unknown as HandlerContext;
 
-  return { ctx, mocks: { taskRepo, noteDoc, crdtManager, broadcastToAll } };
+  return {
+    ctx,
+    mocks: { taskRepo, noteDoc, crdtManager, broadcastToAll },
+  };
 }
 
 describe('CLI task CRDT invariant', () => {
@@ -356,5 +368,263 @@ describe('CLI task CRDT invariant', () => {
         callOrder.indexOf('repo.addDiscoveredFrom')
       );
     });
+  });
+});
+
+describe('PUT /cli/tasks/:taskId/content — tag index sync', () => {
+  let server: FastifyInstance;
+
+  beforeEach(async () => {
+    process.env['NODE_ENV'] = 'test';
+    const socketPath = `/tmp/test-crdt-content-${Date.now()}.sock`;
+    server = await createCLIServer({ socketPath });
+    await server.ready();
+    (syncNoteIndexes as jest.Mock).mockClear();
+  });
+
+  afterEach(async () => {
+    await server.close();
+    jest.clearAllMocks();
+  });
+
+  it('calls syncNoteIndexes with extracted text when content contains a #tag', async () => {
+    const { ctx, mocks } = buildMockContext();
+    const doc = new Y.Doc();
+    mocks.crdtManager.getDocument.mockReturnValue(doc);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'PUT',
+      url: `/cli/tasks/${TASK_ID}/content`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ content: 'Task body with #work tag', format: 'text' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(syncNoteIndexes).toHaveBeenCalledWith(
+      expect.anything(),
+      TASK_ID,
+      expect.stringContaining('#work')
+    );
+  });
+
+  it('calls syncNoteIndexes even when content has no tags', async () => {
+    const { ctx, mocks } = buildMockContext();
+    const doc = new Y.Doc();
+    mocks.crdtManager.getDocument.mockReturnValue(doc);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'PUT',
+      url: `/cli/tasks/${TASK_ID}/content`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ content: 'Task body without any tags', format: 'text' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(syncNoteIndexes).toHaveBeenCalledWith(expect.anything(), TASK_ID, expect.any(String));
+  });
+
+  it('still returns 200 when syncNoteIndexes throws', async () => {
+    const { ctx, mocks } = buildMockContext();
+    const doc = new Y.Doc();
+    mocks.crdtManager.getDocument.mockReturnValue(doc);
+    (syncNoteIndexes as jest.Mock).mockRejectedValueOnce(new Error('db failure'));
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'PUT',
+      url: `/cli/tasks/${TASK_ID}/content`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ content: 'Task body with #tag', format: 'text' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Helpers for task-create and content-update SQL cache tests
+// ---------------------------------------------------------------------------
+
+const PROJECT_ID = '00000000-0000-4000-a000-000000000002';
+const TASK_ID_NEW = '00000000-0000-4000-a000-000000000003';
+
+function buildCreateMockContext() {
+  const execMock = jest.fn().mockResolvedValue(undefined);
+  const doc = new Y.Doc();
+
+  const noteDoc = {
+    hasMetadata: jest.fn().mockReturnValue(false),
+    initializeNote: jest.fn(),
+    updateMetadata: jest.fn(),
+    markDeleted: jest.fn(),
+    addBlocker: jest.fn(),
+    removeBlocker: jest.fn(),
+    addDiscoveredFrom: jest.fn(),
+  };
+
+  const crdtManager = {
+    loadNote: jest.fn().mockResolvedValue(undefined),
+    getNoteDoc: jest.fn().mockReturnValue(noteDoc),
+    getDocument: jest.fn().mockReturnValue(doc),
+    unloadNote: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const createdTask = makeTask({ id: TASK_ID_NEW, projectId: PROJECT_ID });
+  const taskRepo = {
+    getTask: jest.fn().mockResolvedValue(createdTask),
+    createTask: jest.fn().mockResolvedValue(createdTask),
+    updateTask: jest.fn().mockResolvedValue(createdTask),
+    deleteTask: jest.fn().mockResolvedValue(undefined),
+    addBlockingTask: jest.fn().mockResolvedValue(undefined),
+    removeBlockingTask: jest.fn().mockResolvedValue(undefined),
+    addDiscoveredFrom: jest.fn().mockResolvedValue(undefined),
+    listTasks: jest.fn().mockResolvedValue([]),
+  };
+
+  const projectRepo = {
+    listProjects: jest
+      .fn()
+      .mockResolvedValue([{ id: PROJECT_ID, slugPrefix: 'TEST', sdId: 'sd-1' }]),
+    getProject: jest.fn().mockResolvedValue({ id: PROJECT_ID, slugPrefix: 'TEST', sdId: 'sd-1' }),
+    getStates: jest.fn().mockResolvedValue([]),
+    getTypes: jest.fn().mockResolvedValue([]),
+  };
+
+  const database = {
+    getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+    getProjectRepository: jest.fn().mockReturnValue(projectRepo),
+    getAdapter: jest.fn().mockReturnValue({ exec: execMock, all: jest.fn().mockResolvedValue([]) }),
+  };
+
+  const ctx = {
+    database,
+    crdtManager,
+    broadcastToAll: jest.fn(),
+    logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
+    profileId: 'profile-1',
+  } as unknown as HandlerContext;
+
+  return { ctx, execMock, doc };
+}
+
+describe('POST /cli/tasks — SQL cache update', () => {
+  let server: FastifyInstance;
+
+  beforeEach(async () => {
+    process.env['NODE_ENV'] = 'test';
+    const socketPath = `/tmp/test-task-create-${Date.now()}.sock`;
+    server = await createCLIServer({ socketPath });
+    await server.ready();
+    (syncNoteIndexes as jest.Mock).mockClear();
+  });
+
+  afterEach(async () => {
+    await server.close();
+    jest.clearAllMocks();
+  });
+
+  it('updates content_text and content_preview in SQL when content is provided', async () => {
+    const { ctx, execMock } = buildCreateMockContext();
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/tasks',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        title: 'My Task',
+        projectSlugPrefix: 'TEST',
+        content: 'Task body with #work tag',
+        contentFormat: 'markdown',
+      }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    const sqlCalls = execMock.mock.calls.map((c: unknown[]) => c[0] as string);
+    const contentUpdate = sqlCalls.find((sql) => sql.includes('content_text'));
+    expect(contentUpdate).toBeDefined();
+  });
+
+  it('calls syncNoteIndexes when content is provided', async () => {
+    const { ctx } = buildCreateMockContext();
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/tasks',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        title: 'My Task',
+        projectSlugPrefix: 'TEST',
+        content: 'Task body with #work tag',
+        contentFormat: 'markdown',
+      }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(syncNoteIndexes).toHaveBeenCalledWith(
+      expect.anything(),
+      TASK_ID_NEW,
+      expect.stringContaining('#work')
+    );
+  });
+
+  it('does not update content_text when no content is provided', async () => {
+    const { ctx, execMock } = buildCreateMockContext();
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/tasks',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'My Task', projectSlugPrefix: 'TEST' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    const sqlCalls = execMock.mock.calls.map((c: unknown[]) => c[0] as string);
+    expect(sqlCalls.find((sql) => sql.includes('content_text'))).toBeUndefined();
+    expect(syncNoteIndexes).not.toHaveBeenCalled();
+  });
+});
+
+describe('PUT /cli/tasks/:taskId/content — SQL cache update', () => {
+  let server: FastifyInstance;
+
+  beforeEach(async () => {
+    process.env['NODE_ENV'] = 'test';
+    const socketPath = `/tmp/test-content-sql-${Date.now()}.sock`;
+    server = await createCLIServer({ socketPath });
+    await server.ready();
+    (syncNoteIndexes as jest.Mock).mockClear();
+  });
+
+  afterEach(async () => {
+    await server.close();
+    jest.clearAllMocks();
+  });
+
+  it('updates content_text and content_preview alongside modified in SQL', async () => {
+    const { ctx, mocks } = buildMockContext();
+    const doc = new Y.Doc();
+    mocks.crdtManager.getDocument.mockReturnValue(doc);
+    const execMock = jest.fn().mockResolvedValue(undefined);
+    (
+      ctx as unknown as { database: { getAdapter: () => { exec: jest.Mock } } }
+    ).database.getAdapter = jest.fn().mockReturnValue({ exec: execMock });
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'PUT',
+      url: `/cli/tasks/${TASK_ID}/content`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ content: 'Updated content', format: 'text' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    const sqlCalls = execMock.mock.calls.map((c: unknown[]) => c[0] as string);
+    const contentUpdate = sqlCalls.find((sql) => sql.includes('content_text'));
+    expect(contentUpdate).toBeDefined();
   });
 });
