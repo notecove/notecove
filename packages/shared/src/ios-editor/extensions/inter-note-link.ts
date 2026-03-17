@@ -20,7 +20,11 @@ import { Extension } from '@tiptap/core';
 import { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { LINK_WITH_HEADING_PATTERN } from '../../utils/link-extractor.js';
+import {
+  LINK_WITH_HEADING_PATTERN,
+  NOTE_LINK_PATTERN,
+  parseNoteLink,
+} from '../../utils/link-extractor.js';
 import { normalizeNoteId } from '../../utils/id-utils.js';
 import { postToSwift } from '../swift-bridge.js';
 
@@ -288,6 +292,59 @@ export function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
           pendingHeadingFetches.add(headingCacheKey);
           postToSwift('requestHeadingText', { noteId: resolvedNoteId, headingId });
         }
+      }
+    }
+
+    // Also find [[N:id|title]] note link alias format
+    const noteLinkRegex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+    let noteMatch;
+    while ((noteMatch = noteLinkRegex.exec(text)) !== null) {
+      const from = pos + noteMatch.index;
+      const to = from + noteMatch[0].length;
+
+      const parsed = parseNoteLink(noteMatch[0]);
+      if (!parsed) {
+        continue;
+      }
+
+      const noteId = parsed.noteId;
+
+      const capturedNoteId = noteId;
+
+      const widget = Decoration.widget(
+        to,
+        () => {
+          const span = document.createElement('span');
+          span.className = brokenLinkCache.has(capturedNoteId)
+            ? 'inter-note-link-broken'
+            : 'inter-note-link';
+          span.setAttribute('data-note-id', capturedNoteId);
+          span.setAttribute('role', brokenLinkCache.has(capturedNoteId) ? 'text' : 'link');
+          span.textContent = `[[${noteTitleCache.get(capturedNoteId) ?? parsed.title ?? 'Loading...'}]]`;
+
+          if (!brokenLinkCache.has(capturedNoteId)) {
+            span.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              postToSwift('noteLink', { noteId: capturedNoteId, headingId: null });
+            });
+          }
+
+          return span;
+        },
+        { side: -1 }
+      );
+
+      const hideDecoration = Decoration.inline(from, to, {
+        class: 'inter-note-link-hidden',
+      });
+
+      decorations.push(hideDecoration, widget);
+
+      // Request note title from Swift if not cached
+      if (!noteTitleCache.has(noteId)) {
+        noteTitleCache.set(noteId, 'Loading...');
+        postToSwift('requestNoteTitle', { noteId });
       }
     }
   });

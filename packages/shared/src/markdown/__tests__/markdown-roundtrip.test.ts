@@ -145,6 +145,32 @@ Content`;
       expect(text).toContain('[[T:short|X]]');
     });
 
+    it('should NOT convert [[N:id|title]] note link aliases to import markers', () => {
+      const markdown = 'See [[N:7zjn42r72k7cgzy589m7jy7f7f|My Note]] and [[My Note]] for details.';
+      const doc = markdownToProsemirror(markdown);
+
+      processWikilinks(doc);
+
+      const text = doc.content![0].content![0].text;
+      // [[N:id|title]] should be left unchanged (already a resolved link)
+      expect(text).toContain('[[N:7zjn42r72k7cgzy589m7jy7f7f|My Note]]');
+      // Regular wikilinks should still be converted
+      expect(text).toContain('[[__import_title__:My Note]]');
+      // [[N:...]] must NOT be converted to an import marker
+      expect(text).not.toContain('__import_title__:N:');
+    });
+
+    it('should NOT convert [[n:id|title]] note link aliases (lowercase prefix)', () => {
+      const markdown = 'Link: [[n:550e8400-e29b-41d4-a716-446655440000|Test Note]]';
+      const doc = markdownToProsemirror(markdown);
+
+      processWikilinks(doc);
+
+      const text = doc.content![0].content![0].text;
+      expect(text).toContain('[[n:550e8400-e29b-41d4-a716-446655440000|Test Note]]');
+      expect(text).not.toContain('__import_title__');
+    });
+
     it('should convert heading wikilinks to intermediate markers', () => {
       const markdown = 'See [[My Note#Introduction]] for details.';
       const doc = markdownToProsemirror(markdown);

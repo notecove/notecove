@@ -317,6 +317,25 @@ describe('extractSnippet', () => {
     expect(snippet).toBe('Task A and Note B');
   });
 
+  it('should replace [[N:id|title]] note links with title text', () => {
+    const text = 'Title\nCheck [[N:550e8400-e29b-41d4-a716-446655440000|My Note]] out';
+    const snippet = extractSnippet(text, 200);
+    expect(snippet).toBe('Check My Note out');
+  });
+
+  it('should replace [[n:id|title]] note links (lowercase prefix) with title text', () => {
+    const text = 'Title\nSee [[n:01jf2b3c4d5e6f7g8h9i0j1k2m|Another Note]] here';
+    const snippet = extractSnippet(text, 200);
+    expect(snippet).toBe('See Another Note here');
+  });
+
+  it('should replace [[N:id|title]] alongside other link types', () => {
+    const text =
+      'Title\n[[T:7zjn42r72k7cgzy589m7jy7f7f|Task A]] and [[N:550e8400-e29b-41d4-a716-446655440000|Note B]]';
+    const snippet = extractSnippet(text, 200);
+    expect(snippet).toBe('Task A and Note B');
+  });
+
   it('should not skip first line when skipTitle is false (task content)', () => {
     const text = '[[550e8400-e29b-41d4-a716-446655440000|Some Note]]';
     const snippet = extractSnippet(text, 200, false);

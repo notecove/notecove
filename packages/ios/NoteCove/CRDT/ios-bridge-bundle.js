@@ -11122,6 +11122,10 @@ ${err2.toString()}`);
     `\\[\\[(?:(${ID_PATTERN}))?(?:#(${HEADING_PATTERN}))?\\|(${TITLE_PATTERN})\\]\\]`,
     "gi"
   );
+  var NOTE_LINK_PATTERN = new RegExp(
+    `\\[\\[[Nn]:(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`,
+    "gi"
+  );
 
   // src/crdt/text-extractor.ts
   function extractPlainTextFromXmlText2(xmlText) {
@@ -11171,6 +11175,11 @@ ${err2.toString()}`);
     content = content.replace(taskLinkRegex, (_match, _id, title) => title);
     const noteLinkRegex = new RegExp(LINK_PATTERN.source, "gi");
     content = content.replace(noteLinkRegex, (_match, _id, title) => title);
+    const noteLinkAliasRegex = new RegExp(NOTE_LINK_PATTERN.source, "gi");
+    content = content.replace(
+      noteLinkAliasRegex,
+      (_match, _id, title) => title
+    );
     return content.substring(0, maxLength);
   }
 

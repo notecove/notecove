@@ -1055,9 +1055,9 @@ export function resolveImportImages(
  */
 export function processWikilinks(doc: ProseMirrorNode): void {
   // Pattern to match [[Note Title]] or [[Note Title#Heading Text]]
-  // Excludes task links like [[T:taskId|Title]] via negative lookahead
+  // Excludes task links [[T:...]] and note link aliases [[N:...]] via negative lookahead
   // Captures: note title, optional heading text
-  const wikilinkPattern = /\[\[(?!T:)([^\]#]+)(?:#([^\]]+))?\]\]/g;
+  const wikilinkPattern = /\[\[(?![Tt]:)(?![Nn]:)([^\]#]+)(?:#([^\]]+))?\]\]/g;
 
   function processNode(node: ProseMirrorNode): void {
     if (node.type === 'text' && node.text) {

@@ -278,6 +278,26 @@ describe('InterNoteLink - parseAutocompleteQuery', () => {
     });
   });
 
+  describe('N: prefix stripping (note link alias format)', () => {
+    it('should strip N: prefix and search by bare title', () => {
+      const result = parseAutocompleteQuery('N:Release Check');
+      expect(result.mode).toBe('note');
+      expect(result.headingQuery).toBe('Release Check');
+    });
+
+    it('should strip n: prefix (lowercase)', () => {
+      const result = parseAutocompleteQuery('n:My Note');
+      expect(result.mode).toBe('note');
+      expect(result.headingQuery).toBe('My Note');
+    });
+
+    it('should strip N: prefix when query is empty after prefix', () => {
+      const result = parseAutocompleteQuery('N:');
+      expect(result.mode).toBe('note');
+      expect(result.headingQuery).toBe('');
+    });
+  });
+
   describe('pending heading mode (note title with arrow)', () => {
     // Note: pendingHeading mode requires pendingNoteSelection to be set
     // These tests verify the parsing logic, but in practice the mode

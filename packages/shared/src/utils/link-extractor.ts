@@ -173,6 +173,15 @@ export function extractLinks(text: string): UUID[] {
     noteIds.add(normalizedId);
   }
 
+  // Also extract IDs from [[N:id|title]] format
+  const noteRegex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+  while ((match = noteRegex.exec(text)) !== null) {
+    const id = match[1];
+    if (!id) continue;
+    const normalizedId = isFullUuidFormat(id) ? id.toLowerCase() : id;
+    noteIds.add(normalizedId);
+  }
+
   return Array.from(noteIds);
 }
 
@@ -188,4 +197,68 @@ export function hasLinks(text: string): boolean {
 
   const regex = new RegExp(LINK_PATTERN.source, LINK_PATTERN.flags);
   return regex.test(text);
+}
+
+/**
+ * Regex pattern for matching [[N:id|title]] note link syntax.
+ * This is an alias for the standard [[id|title]] wikilink format,
+ * mirroring the [[T:id|title]] task link convention.
+ *
+ * Supports N: and n: prefixes (case-insensitive).
+ *
+ * Capture groups:
+ * - Group 1: Note ID
+ * - Group 2: Title text
+ */
+export const NOTE_LINK_PATTERN = new RegExp(
+  `\\[\\[[Nn]:(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`,
+  'gi'
+);
+
+/**
+ * Parsed note link result (for [[N:id|title]] format)
+ */
+export interface ParsedNoteLink {
+  noteId: string;
+  title: string;
+}
+
+/**
+ * Parse a [[N:id|title]] note link string into its components
+ * @param linkText The full link text including brackets, e.g., "[[N:note-id|title]]"
+ * @returns ParsedNoteLink with noteId and title, or null if invalid
+ */
+export function parseNoteLink(linkText: string): ParsedNoteLink | null {
+  if (!linkText || typeof linkText !== 'string') {
+    return null;
+  }
+
+  const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+  const match = regex.exec(linkText);
+
+  if (!match) {
+    return null;
+  }
+
+  const noteId = match[1];
+  const title = match[2];
+
+  if (!noteId || !title) {
+    return null;
+  }
+
+  // Normalize full UUIDs to lowercase; compact IDs keep case
+  const normalizedNoteId = isFullUuidFormat(noteId) ? noteId.toLowerCase() : noteId;
+
+  return { noteId: normalizedNoteId, title };
+}
+
+/**
+ * Format a note ID and title into the [[N:id|title]] syntax
+ * @param noteId The note ID
+ * @param title The display title
+ * @returns Formatted [[N:id|title]] string
+ */
+export function formatNoteLinkSyntax(noteId: string, title: string): string {
+  return `[[N:${noteId}|${title}]]`;
 }

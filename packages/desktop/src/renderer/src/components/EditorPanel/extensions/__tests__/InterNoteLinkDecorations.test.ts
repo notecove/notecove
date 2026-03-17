@@ -239,6 +239,40 @@ describe('InterNoteLink Decoration Management', () => {
       expect(countLinkWidgets()).toBe(2);
     });
 
+    it('should render [[N:id|title]] note link alias as a decoration', async () => {
+      editor = new Editor({
+        extensions: [
+          StarterKit,
+          InterNoteLink.configure({
+            suggestion: { items: async () => [] },
+          }),
+        ],
+        content: `<p>text [[N:${TEST_UUID}|Test Note]]</p>`,
+      });
+
+      // Wait for async title fetch
+      await waitForCondition(() => countLinkWidgets() === 1);
+
+      expect(countLinkWidgets()).toBe(1);
+    });
+
+    it('should render [[N:id|title]] and [[id|title]] links in the same document', async () => {
+      editor = new Editor({
+        extensions: [
+          StarterKit,
+          InterNoteLink.configure({
+            suggestion: { items: async () => [] },
+          }),
+        ],
+        content: `<p>[[${TEST_UUID}|Test Note]] and [[N:${TEST_UUID_2}|Another Note]]</p>`,
+      });
+
+      // Wait for async title fetch
+      await waitForCondition(() => countLinkWidgets() === 2);
+
+      expect(countLinkWidgets()).toBe(2);
+    });
+
     it('should handle typing between consecutive links', async () => {
       editor = new Editor({
         extensions: [

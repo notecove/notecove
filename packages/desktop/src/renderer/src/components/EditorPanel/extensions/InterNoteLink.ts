@@ -18,7 +18,9 @@ import type { EditorView } from '@tiptap/pm/view';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import {
   LINK_WITH_HEADING_PATTERN,
+  NOTE_LINK_PATTERN,
   parseLink,
+  parseNoteLink,
   isCompactUuid,
   isFullUuid,
   isValidBase32Id,
@@ -149,6 +151,11 @@ export function parseAutocompleteQuery(query: string): {
   noteTitle?: string;
   headingQuery: string;
 } {
+  // Strip [[N:...]] alias prefix — strip "N:" or "n:" so the rest is treated as a title search
+  if (/^[Nn]:/.test(query)) {
+    query = query.substring(2);
+  }
+
   // Check if we're in pending heading mode (user selected a note, now picking heading)
   // Format: "Note Title →query" where query is the heading search
   const markerIndex = query.lastIndexOf(HEADING_MODE_MARKER);
@@ -1096,6 +1103,60 @@ function findLinksInRange(
         );
 
         // Hide the original [[note-id]] or [[note-id#heading-id]] text
+        const hideDecoration = Decoration.inline(from, to, {
+          class: 'inter-note-link-hidden',
+        });
+
+        decorations.push(hideDecoration, widget);
+      }
+    }
+
+    // Also find [[N:id|title]] note link alias format
+    const noteLinkRegex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+    let noteMatch;
+    while ((noteMatch = noteLinkRegex.exec(text)) !== null) {
+      const from = pos + noteMatch.index;
+      const to = from + noteMatch[0].length;
+
+      if (from < rangeTo && to > rangeFrom) {
+        const parsed = parseNoteLink(noteMatch[0]);
+        if (!parsed) {
+          continue;
+        }
+
+        const noteId = parsed.noteId;
+
+        // Fetch title if not cached
+        if (!noteTitleCache.has(noteId)) {
+          noteTitleCache.set(noteId, 'Loading...');
+          void fetchNoteTitle(noteId, editorView);
+        }
+
+        const capturedNoteId = noteId;
+
+        const widget = Decoration.widget(
+          to,
+          () => {
+            const title = noteTitleCache.get(capturedNoteId) ?? 'Loading...';
+            const isNoteBroken = brokenLinkCache.has(capturedNoteId);
+
+            const span = document.createElement('span');
+            span.className = isNoteBroken ? 'inter-note-link-broken' : 'inter-note-link';
+            span.setAttribute('data-note-id', capturedNoteId);
+            span.setAttribute('role', isNoteBroken ? 'text' : 'link');
+            span.setAttribute(
+              'aria-label',
+              isNoteBroken ? `Broken link to ${title}` : `Link to ${title}`
+            );
+            if (!isNoteBroken) {
+              span.setAttribute('tabindex', '0');
+            }
+            span.textContent = `[[${title}]]`;
+            return span;
+          },
+          { side: -1 }
+        );
+
         const hideDecoration = Decoration.inline(from, to, {
           class: 'inter-note-link-hidden',
         });

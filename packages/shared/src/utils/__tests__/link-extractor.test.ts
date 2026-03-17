@@ -14,6 +14,9 @@ import {
   extractHeadingFromLink,
   isSameNoteLink,
   parseLink,
+  NOTE_LINK_PATTERN,
+  parseNoteLink,
+  formatNoteLinkSyntax,
 } from '../link-extractor.js';
 
 // Test IDs
@@ -258,6 +261,37 @@ describe('link-extractor', () => {
       expect(links).toHaveLength(1);
       expect(links[0]).toBe(BASE32_ID);
     });
+
+    it('should extract note IDs from [[N:id|title]] format', () => {
+      const text = `See [[N:${BASE32_ID}|My Note]] for details`;
+      const links = extractLinks(text);
+      expect(links).toHaveLength(1);
+      expect(links[0]).toBe(BASE32_ID);
+    });
+
+    it('should extract note IDs from both [[id|title]] and [[N:id|title]] in the same text', () => {
+      const text = `Old [[${FULL_UUID}|Note A]] and new [[N:${BASE32_ID}|Note B]]`;
+      const links = extractLinks(text);
+      expect(links).toHaveLength(2);
+      expect(links).toContain(FULL_UUID);
+      expect(links).toContain(BASE32_ID);
+    });
+
+    it('should deduplicate when same note ID appears in both formats', () => {
+      const text = `[[${BASE32_ID}|Note]] and [[N:${BASE32_ID}|Same Note]]`;
+      const links = extractLinks(text);
+      expect(links).toHaveLength(1);
+      expect(links[0]).toBe(BASE32_ID);
+    });
+
+    it('should extract [[N:id|title]] with all three ID formats', () => {
+      const text = `[[N:${FULL_UUID}|A]] [[N:${BASE32_ID}|B]] [[N:${COMPACT_UUID}|C]]`;
+      const links = extractLinks(text);
+      expect(links).toHaveLength(3);
+      expect(links).toContain(FULL_UUID);
+      expect(links).toContain(BASE32_ID);
+      expect(links).toContain(COMPACT_UUID);
+    });
   });
 
   describe('hasLinks', () => {
@@ -426,6 +460,113 @@ describe('link-extractor', () => {
       expect(isSameNoteLink('not a link')).toBe(false);
       expect(isSameNoteLink('[[invalid]]')).toBe(false);
       expect(isSameNoteLink('')).toBe(false);
+    });
+  });
+
+  describe('NOTE_LINK_PATTERN', () => {
+    it('should match [[N:id|title]] with Base32 ID', () => {
+      const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+      expect(regex.test(`[[N:${BASE32_ID}|My Note]]`)).toBe(true);
+    });
+
+    it('should match [[N:id|title]] with full UUID', () => {
+      const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+      expect(regex.test(`[[N:${FULL_UUID}|My Note]]`)).toBe(true);
+    });
+
+    it('should match [[N:id|title]] with compact UUID', () => {
+      const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+      expect(regex.test(`[[N:${COMPACT_UUID}|My Note]]`)).toBe(true);
+    });
+
+    it('should be case-insensitive for N: prefix', () => {
+      const regex1 = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+      expect(regex1.test(`[[N:${BASE32_ID}|My Note]]`)).toBe(true);
+      const regex2 = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+      expect(regex2.test(`[[n:${BASE32_ID}|My Note]]`)).toBe(true);
+    });
+
+    it('should NOT match bare [[id|title]] (no N: prefix)', () => {
+      const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+      expect(regex.test(`[[${BASE32_ID}|My Note]]`)).toBe(false);
+      expect(regex.test(`[[${FULL_UUID}|My Note]]`)).toBe(false);
+    });
+
+    it('should NOT match [[T:id|title]] task links', () => {
+      const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+      expect(regex.test(`[[T:${BASE32_ID}|My Task]]`)).toBe(false);
+    });
+
+    it('should NOT match links without title', () => {
+      const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+      expect(regex.test(`[[N:${BASE32_ID}]]`)).toBe(false);
+      expect(regex.test(`[[N:${BASE32_ID}|]]`)).toBe(false);
+    });
+
+    it('should match title with pipe character', () => {
+      const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+      expect(regex.test(`[[N:${BASE32_ID}|Fix A | B issue]]`)).toBe(true);
+    });
+  });
+
+  describe('parseNoteLink', () => {
+    it('should parse [[N:id|title]] with Base32 ID', () => {
+      const result = parseNoteLink(`[[N:${BASE32_ID}|My Note]]`);
+      expect(result).toEqual({ noteId: BASE32_ID, title: 'My Note' });
+    });
+
+    it('should parse [[N:id|title]] with full UUID', () => {
+      const result = parseNoteLink(`[[N:${FULL_UUID}|My Note]]`);
+      expect(result).toEqual({ noteId: FULL_UUID, title: 'My Note' });
+    });
+
+    it('should parse [[N:id|title]] with compact UUID', () => {
+      const result = parseNoteLink(`[[N:${COMPACT_UUID}|My Note]]`);
+      expect(result).toEqual({ noteId: COMPACT_UUID, title: 'My Note' });
+    });
+
+    it('should handle lowercase n: prefix', () => {
+      const result = parseNoteLink(`[[n:${BASE32_ID}|My Note]]`);
+      expect(result).toEqual({ noteId: BASE32_ID, title: 'My Note' });
+    });
+
+    it('should handle title with pipe', () => {
+      const result = parseNoteLink(`[[N:${BASE32_ID}|Fix A | B]]`);
+      expect(result).not.toBeNull();
+      expect(result!.title).toBe('Fix A | B');
+    });
+
+    it('should return null for bare [[id|title]]', () => {
+      expect(parseNoteLink(`[[${BASE32_ID}|My Note]]`)).toBeNull();
+    });
+
+    it('should return null for task links', () => {
+      expect(parseNoteLink(`[[T:${BASE32_ID}|My Task]]`)).toBeNull();
+    });
+
+    it('should return null for missing title', () => {
+      expect(parseNoteLink(`[[N:${BASE32_ID}]]`)).toBeNull();
+    });
+
+    it('should return null for empty/invalid input', () => {
+      expect(parseNoteLink('')).toBeNull();
+      expect(parseNoteLink('not a link')).toBeNull();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
+      expect(parseNoteLink(null as any)).toBeNull();
+    });
+  });
+
+  describe('formatNoteLinkSyntax', () => {
+    it('should format [[N:id|title]]', () => {
+      expect(formatNoteLinkSyntax(BASE32_ID, 'My Note')).toBe(`[[N:${BASE32_ID}|My Note]]`);
+    });
+
+    it('should work with full UUID', () => {
+      expect(formatNoteLinkSyntax(FULL_UUID, 'My Note')).toBe(`[[N:${FULL_UUID}|My Note]]`);
+    });
+
+    it('should preserve title with pipe characters', () => {
+      expect(formatNoteLinkSyntax(BASE32_ID, 'Fix A | B')).toBe(`[[N:${BASE32_ID}|Fix A | B]]`);
     });
   });
 
