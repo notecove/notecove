@@ -1,0 +1,97 @@
+import type { KnipConfig } from 'knip';
+
+const config: KnipConfig = {
+  workspaces: {
+    // --- root (tools / scripts) ---------------------------------------------
+    '.': {
+      entry: ['scripts/*.{js,cjs,mjs,ts,mts}'],
+      project: ['scripts/**/*.{js,cjs,mjs,ts,mts}'],
+    },
+
+    // --- @notecove/shared ---------------------------------------------------
+    'packages/shared': {
+      entry: [
+        // package.json exports are auto-detected; add what isn't in exports:
+        // iOS editor bundle — built separately for WebView, not in package.json exports
+        'src/ios-editor/editor.ts',
+        // Manual dev scripts — standalone, run directly, not imported by anything
+        'src/__manual__/**/*.ts',
+        // Dev / diagnostic tools
+        'tools/**/*.ts',
+        // Build scripts
+        'scripts/**/*.{js,mjs,ts}',
+        // Tests
+        'src/**/__tests__/**/*.{ts,js}',
+        'src/**/*.test.ts',
+      ],
+    },
+
+    // --- @notecove/desktop --------------------------------------------------
+    'packages/desktop': {
+      entry: [
+        // Electron main process
+        'src/main/bootstrap.ts',
+        // Preload scripts
+        'src/preload/index.ts',
+        'src/preload/profile-picker.ts',
+        'src/preload/legal-dialog.ts',
+        'src/preload/splash.ts',
+        // Renderer HTML entry points → TS entry files
+        'src/renderer/src/main.tsx',
+        'src/renderer/profile-picker/main.tsx',
+        // Electron-vite config (used by build toolchain, not imported)
+        'electron.vite.config.ts',
+        // Screenshot / Playwright config
+        'screenshot.config.ts',
+        // Debug / dev scripts dropped in the package root
+        'debug-*.js',
+        // Package-level scripts
+        'scripts/**/*.{js,ts}',
+        // Dev / diagnostic tools
+        'tools/**/*.ts',
+        // E2E + Jest tests
+        'e2e/**/*.spec.ts',
+        'src/**/__tests__/**/*.{ts,tsx}',
+        'src/**/*.test.{ts,tsx}',
+      ],
+      ignore: [
+        // Stale misplaced files — not real project files
+        'packages/**',
+        // Build artifacts
+        'dist-bundle/**',
+      ],
+    },
+
+    // --- @notecove/cli -------------------------------------------------------
+    'packages/cli': {
+      // src/index.ts is auto-detected from package.json "main"
+      entry: ['src/**/__tests__/**/*.ts', 'src/**/*.test.ts'],
+      ignore: ['dist-bundle/**'],
+    },
+
+    // --- @notecove/admin-cli ------------------------------------------------
+    'packages/admin-cli': {
+      // src/index.ts is auto-detected from package.json "main"
+      entry: ['src/**/__tests__/**/*.ts', 'src/**/*.test.ts'],
+    },
+
+    // --- eslint-rules (no package.json) -------------------------------------
+    'packages/eslint-rules': {
+      entry: ['*.cjs', '__tests__/**/*.{cjs,ts}'],
+      project: ['**/*.{cjs,ts}'],
+    },
+
+    // --- tools ---------------------------------------------------------------
+    'tools': {
+      entry: ['*.{js,cjs,mjs}'],
+      project: ['**/*.{js,cjs,mjs}'],
+    },
+
+    // --- website (VitePress — not analyzed) ---------------------------------
+    'website': {
+      ignore: ['**'],
+    },
+  },
+};
+
+export default config;
