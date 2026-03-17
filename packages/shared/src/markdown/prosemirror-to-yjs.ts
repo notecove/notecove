@@ -44,7 +44,7 @@ export interface ProseMirrorNode {
  * pattern, ensuring proper parent references in the CRDT structures.
  *
  * @param json The ProseMirror JSON document (type: 'doc')
- * @param fragment The Y.XmlFragment to populate
+ * @param fragment The Y.XmlFragment to populate (existing content is cleared)
  */
 export function prosemirrorJsonToYXmlFragment(
   json: ProseMirrorNode,
@@ -66,6 +66,40 @@ export function prosemirrorJsonToYXmlFragment(
       insertNodesIntoParent(fragment, json.content);
     }
   }, 'user');
+}
+
+/**
+ * Append ProseMirror JSON content to an existing Y.XmlFragment
+ *
+ * Like prosemirrorJsonToYXmlFragment, but does NOT clear the fragment first.
+ * Nodes from the ProseMirror doc are appended after any existing content.
+ *
+ * @param json The ProseMirror JSON document (type: 'doc')
+ * @param fragment The Y.XmlFragment to append to
+ */
+export function appendProsemirrorJsonToYXmlFragment(
+  json: ProseMirrorNode,
+  fragment: Y.XmlFragment
+): void {
+  const doc = fragment.doc;
+  if (!doc) {
+    throw new Error('Y.XmlFragment must be part of a Y.Doc');
+  }
+
+  doc.transact(() => {
+    if (json.content) {
+      insertNodesIntoParent(fragment, json.content);
+    }
+  }, 'user');
+}
+
+/**
+ * Build detached Y.js nodes from ProseMirror nodes without inserting them.
+ * The returned nodes are unattached and ready for insertion into a fragment/element.
+ * Used by applySurgicalDiff to create replacement nodes.
+ */
+export function buildDetachedYjsNodes(nodes: ProseMirrorNode[]): Array<Y.XmlElement | Y.XmlText> {
+  return createChildTypes(nodes);
 }
 
 /**

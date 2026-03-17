@@ -310,4 +310,113 @@ describe('note edit command', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Update failed');
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
+
+  describe('--diff-file', () => {
+    it('should read diff from file and pass as diffContent', async () => {
+      const mockNote = {
+        id: 'note-diff',
+        title: 'Note Title',
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      const diffContent =
+        ['--- a/note', '+++ b/note', '@@ -1,1 +1,1 @@', '-old line', '+new line'].join('\n') + '\n';
+
+      const testFile = path.join(tempDir, 'patch.diff');
+      fs.writeFileSync(testFile, diffContent, 'utf-8');
+
+      mockClient.updateNote!.mockResolvedValue(mockNote);
+
+      await editCommand.parseAsync(['node', 'test', 'note-diff', '--diff-file', testFile]);
+
+      expect(mockClient.updateNote).toHaveBeenCalledWith('note-diff', {
+        title: undefined,
+        content: undefined,
+        appendContent: undefined,
+        diffContent,
+        contentFormat: 'markdown',
+      });
+    });
+
+    it('should error when --diff-file is combined with --content', async () => {
+      const testFile = path.join(tempDir, 'patch.diff');
+      fs.writeFileSync(testFile, '--- a\n+++ b\n', 'utf-8');
+
+      await expect(
+        editCommand.parseAsync([
+          'node',
+          'test',
+          'note-err',
+          '--diff-file',
+          testFile,
+          '--content',
+          'text',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Can only specify one of')
+      );
+    });
+
+    it('should error when --diff-file is combined with --append', async () => {
+      const testFile = path.join(tempDir, 'patch.diff');
+      fs.writeFileSync(testFile, '--- a\n+++ b\n', 'utf-8');
+
+      await expect(
+        editCommand.parseAsync([
+          'node',
+          'test',
+          'note-err',
+          '--diff-file',
+          testFile,
+          '--append',
+          'text',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Can only specify one of')
+      );
+    });
+
+    it('should error when diff file does not exist', async () => {
+      await expect(
+        editCommand.parseAsync([
+          'node',
+          'test',
+          'note-err',
+          '--diff-file',
+          '/nonexistent/patch.diff',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to read file'),
+        expect.anything()
+      );
+      expect(processExitSpy).toHaveBeenCalledWith(1);
+    });
+
+    it('should show success message after applying diff', async () => {
+      const mockNote = {
+        id: 'note-diff-ok',
+        title: 'Note Title',
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      const testFile = path.join(tempDir, 'patch2.diff');
+      fs.writeFileSync(testFile, '--- a\n+++ b\n@@ -1 +1 @@\n-x\n+y\n', 'utf-8');
+
+      mockClient.updateNote!.mockResolvedValue(mockNote);
+
+      await editCommand.parseAsync(['node', 'test', 'note-diff-ok', '--diff-file', testFile]);
+
+      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('updated successfully'));
+    });
+  });
 });

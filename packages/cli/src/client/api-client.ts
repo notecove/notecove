@@ -337,6 +337,7 @@ export class APIClient {
       pinned?: boolean;
       content?: string;
       appendContent?: string;
+      diffContent?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
     }
   ): Promise<unknown> {

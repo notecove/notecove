@@ -57,6 +57,8 @@ export * from './logging/index.js';
 export * from './utils/index.js';
 export * from './profiles/index.js';
 export * from './markdown/index.js';
+export * from './diff/apply-unified-diff.js';
+export * from './diff/apply-surgical-diff.js';
 export * from './feature-flags/index.js';
 export * from './oembed/index.js';
 export * from './emojis/index.js';

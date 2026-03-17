@@ -13,6 +13,7 @@ interface EditNoteOptions {
   contentFile?: string;
   append?: string;
   appendFile?: string;
+  diffFile?: string;
   format?: string;
   json?: boolean;
 }
@@ -27,7 +28,15 @@ export function createEditCommand() {
     .option('--content-file <path>', 'Replace content from file')
     .option('--append <text>', 'Append content')
     .option('--append-file <path>', 'Append content from file')
-    .option('--format <format>', 'Content format: text, markdown, json', 'markdown')
+    .option(
+      '--diff-file <path>',
+      'Apply a unified diff patch to the note (diff must be generated against `notecove note show --format markdown` output)'
+    )
+    .option(
+      '--format <format>',
+      'Content format: text, markdown, json (ignored with --diff-file)',
+      'markdown'
+    )
     .option('--json', 'Output as JSON')
     .action(async (id: string, options: EditNoteOptions) => {
       const { config } = getConfigOrFail();
@@ -40,12 +49,13 @@ export function createEditCommand() {
           options.contentFile,
           options.append,
           options.appendFile,
+          options.diffFile,
         ].filter(Boolean).length;
 
         if (contentSources > 1) {
           console.error(
             chalk.red(
-              'Error: Can only specify one of --content, --content-file, --append, or --append-file'
+              'Error: Can only specify one of --content, --content-file, --append, --append-file, or --diff-file'
             )
           );
           process.exit(1);
@@ -53,6 +63,7 @@ export function createEditCommand() {
 
         let content: string | undefined;
         let appendContent: string | undefined;
+        let diffContent: string | undefined;
 
         // Read content from file if specified
         if (options.contentFile) {
@@ -80,6 +91,17 @@ export function createEditCommand() {
           appendContent = options.append;
         }
 
+        // Read diff content from file if specified
+        if (options.diffFile) {
+          try {
+            diffContent = fs.readFileSync(options.diffFile, 'utf-8');
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            console.error(chalk.red(`Failed to read file ${options.diffFile}:`), message);
+            process.exit(1);
+          }
+        }
+
         const contentFormat = (options.format || 'markdown') as ContentFormat;
 
         // Handle folder: empty string means null (root folder), undefined means don't change
@@ -93,6 +115,7 @@ export function createEditCommand() {
           folderId,
           content,
           appendContent,
+          diffContent,
           contentFormat,
         })) as NoteCache;
 

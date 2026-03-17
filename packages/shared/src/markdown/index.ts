@@ -20,6 +20,8 @@ export {
 } from './markdown-to-prosemirror.js';
 export {
   prosemirrorJsonToYXmlFragment,
+  appendProsemirrorJsonToYXmlFragment,
+  buildDetachedYjsNodes,
   type ProseMirrorNode,
   type ProseMirrorMark,
 } from './prosemirror-to-yjs.js';

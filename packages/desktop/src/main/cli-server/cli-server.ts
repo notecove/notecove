@@ -26,6 +26,9 @@ import {
   prosemirrorToMarkdown,
   markdownToProsemirror,
   prosemirrorJsonToYXmlFragment,
+  appendProsemirrorJsonToYXmlFragment,
+  DiffApplyError,
+  applySurgicalDiff,
   generateBase32Id,
   extractTitleFromFragment,
   type ProseMirrorNode,
@@ -2079,7 +2082,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
-  // Update note (supports both replace and append)
+  // Update note (supports replace, append, and diff)
   fastify.patch<{
     Params: { noteId: string };
     Body: {
@@ -2088,6 +2091,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       pinned?: boolean;
       content?: string;
       appendContent?: string;
+      diffContent?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
     };
   }>('/cli/notes/:noteId', async (request, reply) => {
@@ -2103,8 +2107,20 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       pinned,
       content,
       appendContent,
+      diffContent,
       contentFormat = 'markdown',
     } = request.body;
+
+    // Validate mutually exclusive content fields
+    const contentFieldCount = [content, appendContent, diffContent].filter(
+      (v) => v !== undefined
+    ).length;
+    if (contentFieldCount > 1) {
+      reply
+        .code(400)
+        .send({ error: 'content, appendContent, and diffContent are mutually exclusive' });
+      return;
+    }
 
     // Require notes access
     if (!hasNotesAccess(request)) {
@@ -2168,7 +2184,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       // Update content if provided
-      if (content !== undefined || appendContent !== undefined) {
+      if (content !== undefined || appendContent !== undefined || diffContent !== undefined) {
         await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
         const doc = crdtManager.getDocument(noteId);
 
@@ -2222,34 +2238,37 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             }, 'user');
           } else if (appendContent !== undefined) {
             // Append content
-            doc.transact(() => {
-              switch (contentFormat) {
-                case 'markdown': {
-                  const prosemirrorDoc = markdownToProsemirror(appendContent);
-                  // Get nodes from ProseMirror doc and append
-                  if (prosemirrorDoc.content && Array.isArray(prosemirrorDoc.content)) {
-                    // Simplified: append as new paragraph
-                    const paragraph = new Y.XmlElement('paragraph');
-                    const textNode = new Y.XmlText();
-                    textNode.insert(0, appendContent);
-                    paragraph.insert(0, [textNode]);
-                    contentFragment.push([paragraph]);
-                  }
-                  break;
-                }
+            switch (contentFormat) {
+              case 'markdown': {
+                const prosemirrorDoc = markdownToProsemirror(appendContent);
+                appendProsemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+                break;
+              }
 
-                case 'text':
-                default: {
+              case 'text':
+              default: {
+                doc.transact(() => {
                   // Append as new paragraph
                   const paragraph = new Y.XmlElement('paragraph');
                   const textNode = new Y.XmlText();
                   textNode.insert(0, appendContent);
                   paragraph.insert(0, [textNode]);
                   contentFragment.push([paragraph]);
-                  break;
-                }
+                }, 'user');
+                break;
               }
-            }, 'user');
+            }
+          } else if (diffContent !== undefined) {
+            // Apply unified diff surgically — only mutate changed nodes so
+            // Y.RelativePosition comment anchors on unchanged content survive
+            try {
+              applySurgicalDiff(contentFragment, diffContent);
+            } catch (err) {
+              await crdtManager.unloadNote(noteId);
+              const message = err instanceof DiffApplyError ? err.message : String(err);
+              reply.code(400).send({ error: `Failed to apply diff: ${message}` });
+              return;
+            }
           }
 
           // Update content_text and content_preview
@@ -2279,7 +2298,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (title !== undefined) {
         broadcastToAll('note:title-updated', { noteId, title });
       }
-      if (content !== undefined || appendContent !== undefined) {
+      if (content !== undefined || appendContent !== undefined || diffContent !== undefined) {
         broadcastToAll('note:updated', { noteId });
       }
 
