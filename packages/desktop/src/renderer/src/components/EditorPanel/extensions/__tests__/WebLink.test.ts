@@ -114,6 +114,23 @@ describe('WebLink Extension', () => {
       const linkExtension = editor.extensionManager.extensions.find((ext) => ext.name === 'link');
       expect(linkExtension?.options.linkOnPaste).toBe(true);
     });
+
+    it('shouldAutoLink should reject bare domains without scheme', () => {
+      const linkExtension = editor.extensionManager.extensions.find((ext) => ext.name === 'link');
+      const shouldAutoLink = linkExtension?.options.shouldAutoLink as (url: string) => boolean;
+      expect(shouldAutoLink).toBeDefined();
+      expect(shouldAutoLink('notecove.io')).toBe(false);
+      expect(shouldAutoLink('example.com')).toBe(false);
+      expect(shouldAutoLink('www.example.com')).toBe(false);
+    });
+
+    it('shouldAutoLink should accept URLs with http or https scheme', () => {
+      const linkExtension = editor.extensionManager.extensions.find((ext) => ext.name === 'link');
+      const shouldAutoLink = linkExtension?.options.shouldAutoLink as (url: string) => boolean;
+      expect(shouldAutoLink('https://notecove.io')).toBe(true);
+      expect(shouldAutoLink('http://example.com')).toBe(true);
+      expect(shouldAutoLink('https://www.example.com/path?q=1')).toBe(true);
+    });
   });
 
   describe('displayMode attribute', () => {

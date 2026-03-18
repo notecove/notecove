@@ -20,8 +20,9 @@ const md = new MarkdownIt({
   typographer: false,
 }).enable(['strikethrough', 'table']);
 
-// Prevent .md filenames (e.g. README.md, PLAN.md) from being auto-linked.
-// linkify-it treats .md as Moldova's country-code TLD, creating false positives.
+// Only auto-link URLs that have an explicit http:// or https:// scheme in the source text.
+// linkify-it normalizes bare domains (e.g. notecove.io → http://notecove.io), but we only
+// want to linkify text the user explicitly wrote with a scheme.
 md.core.ruler.after('linkify', 'filter-md-autolinks', (state) => {
   for (const blockToken of state.tokens) {
     if (blockToken.type !== 'inline' || !blockToken.children) continue;
@@ -32,12 +33,13 @@ md.core.ruler.after('linkify', 'filter-md-autolinks', (state) => {
       // Only filter linkify-generated links (not explicit markdown links)
       if (token.type !== 'link_open' || token.markup !== 'linkify') continue;
 
-      const href = token.attrGet('href') || '';
-      // Only filter bare-domain autolinks ending in .md (no path after TLD)
-      // e.g. http://README.md but not http://something.md/page
-      if (/^https?:\/\/[^/]+\.md\/?$/i.test(href)) {
-        // Remove link_open, link_close, and convert text content to plain
-        // Find the matching link_close
+      // The text token immediately after link_open holds the original source text.
+      // If it doesn't start with http:// or https://, the user wrote a bare domain
+      // (e.g. notecove.io) and we should not linkify it.
+      const textToken = children[i + 1];
+      const sourceText = textToken?.type === 'text' ? textToken.content : '';
+      if (!sourceText.startsWith('http://') && !sourceText.startsWith('https://')) {
+        // Remove link_open, link_close — leave text token as plain text
         let closeIdx = -1;
         for (let j = i + 1; j < children.length; j++) {
           if (children[j].type === 'link_close') {
@@ -46,9 +48,7 @@ md.core.ruler.after('linkify', 'filter-md-autolinks', (state) => {
           }
         }
         if (closeIdx !== -1) {
-          // Remove the link_close token
           children.splice(closeIdx, 1);
-          // Remove the link_open token
           children.splice(i, 1);
         }
       }

@@ -315,15 +315,9 @@ export const iOSWebLink = Link.extend({
       validate: () => true,
       isAllowedUri: () => true,
       shouldAutoLink: (url: string) => {
-        // Reject bare .md filenames (e.g. README.md → https://README.md)
-        // linkify-it treats .md as Moldova's country-code TLD
-        try {
-          const hostname = new URL(url).hostname;
-          if (hostname.endsWith('.md')) return false;
-        } catch {
-          // If URL parsing fails, allow it through
-        }
-        return true;
+        // Only auto-link URLs with an explicit scheme — bare domains (e.g. notecove.io)
+        // must not be linkified automatically.
+        return url.startsWith('http://') || url.startsWith('https://');
       },
       openOnClick: false,
       autolink: true, // Automatically convert URLs to links on typing

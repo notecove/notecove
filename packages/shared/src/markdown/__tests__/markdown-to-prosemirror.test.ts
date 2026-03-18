@@ -80,13 +80,23 @@ describe('markdownToProsemirror', () => {
       expect(linkMark!.attrs!['href']).toContain('https://example.com');
     });
 
-    it('should still autolink bare domains with common TLDs', () => {
+    it('should NOT autolink bare domains without scheme (e.g. example.com)', () => {
       const markdown = 'Visit example.com for more.';
       const result = markdownToProsemirror(markdown);
 
       const content = result.content![0].content!;
       const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
-      expect(linkNode).toBeDefined();
+      expect(linkNode).toBeUndefined();
+      expect(content.map((n) => n.text || '').join('')).toBe('Visit example.com for more.');
+    });
+
+    it('should NOT autolink notecove.io without scheme', () => {
+      const markdown = 'See notecove.io for more info.';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
+      expect(linkNode).toBeUndefined();
     });
   });
 
