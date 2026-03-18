@@ -59,15 +59,20 @@ const COMMON_CLI_LOCATIONS = [
  * Locate the local dist-bundle/cli.cjs file from the running process.
  *
  * Works in two modes:
- * - Production (dist-bundle/notecove entry point): cli.cjs is in the same dir
- * - Dev (dist/commands/... entry point via tsx): cli.cjs is two levels up in dist-bundle/
+ * - Production (dist-bundle/notecove entry point): cli.cjs is in the same dir as the entry point
+ * - Dev (dist/index.js entry point via tsx): dist-bundle is one level up from the entry dir
  *
- * @param searchDir Defaults to __dirname; override for testing
+ * Uses process.argv[1] (the entry point) to locate the bundle — avoids import.meta.url
+ * which is unavailable in Jest's CJS test environment.
+ *
+ * @param searchDir Override for testing; defaults to the directory of process.argv[1]
  */
-export function findLocalBundlePath(searchDir: string = __dirname): string {
+export function findLocalBundlePath(searchDir?: string): string {
+  const dir = searchDir ?? path.dirname(process.argv[1] ?? '');
   const candidates = [
-    path.resolve(searchDir, 'cli.cjs'),
-    path.resolve(searchDir, '../../dist-bundle', 'cli.cjs'),
+    path.resolve(dir, 'cli.cjs'),
+    path.resolve(dir, '../dist-bundle', 'cli.cjs'),
+    path.resolve(dir, '../../dist-bundle', 'cli.cjs'),
   ];
   for (const c of candidates) {
     if (existsSync(c)) return c;

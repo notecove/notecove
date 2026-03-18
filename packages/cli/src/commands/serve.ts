@@ -242,8 +242,14 @@ async function runSSHMode(
   try {
     const bundlePath = findLocalBundlePath();
     localBundleDir = bundlePath.replace(/[\\/]cli\.cjs$/, '');
-  } catch {
-    // Bundle not found — skip install check (e.g. running from source without build)
+  } catch (err) {
+    if (options.installCli) {
+      console.warn(
+        chalk.yellow(
+          `⚠ Cannot locate local CLI bundle for remote installation: ${err instanceof Error ? err.message : String(err)}`
+        )
+      );
+    }
     localBundleDir = '';
   }
   if (localBundleDir) {
