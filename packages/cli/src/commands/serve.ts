@@ -3,6 +3,8 @@ import { spawn } from 'child_process';
 import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 import { getConfigOrFail } from '../utils/index.js';
+import { checkOrInstallRemoteCli, findLocalBundlePath } from './serve-remote-cli.js';
+import { CLI_VERSION } from '../version.js';
 import chalk from 'chalk';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -218,7 +220,10 @@ async function runPrintOnly(): Promise<void> {
 
 // ─── SSH-automated mode ────────────────────────────────────────────────────
 
-async function runSSHMode(sshHost: string, options: { sshOpts?: string }): Promise<void> {
+async function runSSHMode(
+  sshHost: string,
+  options: { sshOpts?: string; installCli?: boolean }
+): Promise<void> {
   const { config } = getConfigOrFail();
   const instance = await findLocalInstance(config.profileId);
 
@@ -231,6 +236,32 @@ async function runSSHMode(sshHost: string, options: { sshOpts?: string }): Promi
   }
 
   const extraSSHOpts = parseSSHOpts(options.sshOpts);
+
+  // Check (and optionally install) the notecove CLI on the remote before setting up the tunnel
+  let localBundleDir: string;
+  try {
+    const bundlePath = findLocalBundlePath();
+    localBundleDir = bundlePath.replace(/[\\/]cli\.cjs$/, '');
+  } catch {
+    // Bundle not found — skip install check (e.g. running from source without build)
+    localBundleDir = '';
+  }
+  if (localBundleDir) {
+    try {
+      await checkOrInstallRemoteCli({
+        sshHost,
+        extraSSHOpts,
+        installCli: options.installCli ?? false,
+        localVersion: CLI_VERSION,
+        localBundleDir,
+      });
+    } catch (err) {
+      console.error(
+        chalk.red(`CLI check failed: ${err instanceof Error ? err.message : String(err)}`)
+      );
+      process.exit(1);
+    }
+  }
 
   console.log(chalk.dim('Detecting remote platform...'));
   let remoteInfo: RemoteInfo;
@@ -361,10 +392,17 @@ export const serveCommand = new Command('serve')
   )
   .option('--ssh <user@host>', 'Remote host to connect to (automated SSH mode)')
   .option('--ssh-opts <opts>', 'Extra SSH options (e.g. "-i ~/.ssh/mykey -p 2222")')
-  .action(async (options: { ssh?: string; sshOpts?: string }) => {
+  .option('--install-cli', 'Auto-install/upgrade the notecove CLI on the remote (no prompt)')
+  .action(async (options: { ssh?: string; sshOpts?: string; installCli?: boolean }) => {
     try {
+      if (options.installCli && !options.ssh) {
+        console.warn(chalk.yellow('note: --install-cli has no effect without --ssh'));
+      }
       if (options.ssh) {
-        await runSSHMode(options.ssh, { sshOpts: options.sshOpts });
+        await runSSHMode(options.ssh, {
+          sshOpts: options.sshOpts,
+          installCli: options.installCli,
+        });
       } else {
         await runPrintOnly();
       }

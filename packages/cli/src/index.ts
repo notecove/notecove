@@ -12,13 +12,16 @@ import { openCommand } from './commands/open.js';
 import { toolsCommand } from './commands/tools/index.js';
 import { serveCommand } from './commands/serve.js';
 import { setVerbose } from './utils/logger.js';
+import { CLI_VERSION } from './version.js';
+
+export { CLI_VERSION };
 
 const program = new Command();
 
 program
   .name('notecove')
   .description('Notecove CLI for task and note management')
-  .version('0.3.0')
+  .version(CLI_VERSION)
   .option('-v, --verbose', 'Enable verbose logging');
 
 // Add commands
