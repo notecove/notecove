@@ -1,0 +1,170 @@
+/**
+ * TaskDetailPanel Tests
+ *
+ * Covers layout and behavioral properties of the TaskDetailPanel,
+ * particularly the SearchPanel positioning fix.
+ */
+
+import React from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { TaskDetailPanel } from '../TaskDetailPanel';
+import type { TaskCache, ProjectCache, StateConfig, TypeConfig } from '../../../types/electron';
+import type { Editor } from '@tiptap/react';
+import { setWindowElectronAPI } from '../../../__tests__/test-utils';
+
+// ── Mocks ─────────────────────────────────────────────────────────────────────
+
+// Mock TipTapEditor: calls onEditorReady (new prop) with a minimal mock editor.
+// This simulates the post-implementation behavior where TipTapEditor exposes
+// the editor instance so the parent can render SearchPanel externally.
+const mockEditor = {
+  commands: {
+    setSearchTerm: jest.fn(),
+    setCaseSensitive: jest.fn(),
+    nextSearchResult: jest.fn(),
+    previousSearchResult: jest.fn(),
+    setReplaceTerm: jest.fn(),
+    replace: jest.fn(),
+    replaceAll: jest.fn(),
+  },
+  storage: {
+    searchAndReplace: { results: [], resultIndex: -1 },
+  },
+} as unknown as Editor;
+
+jest.mock('../../EditorPanel/TipTapEditor', () => ({
+  TipTapEditor: ({ onEditorReady }: { onEditorReady?: (editor: Editor | null) => void }) => {
+    React.useEffect(() => {
+      if (onEditorReady) {
+        onEditorReady(mockEditor);
+      }
+    }, [onEditorReady]);
+    return <div data-testid="tiptap-editor" />;
+  },
+}));
+
+jest.mock('../TaskBreadcrumb', () => ({
+  TaskBreadcrumb: () => <div data-testid="task-breadcrumb" />,
+}));
+
+jest.mock('../TaskDetailHeader', () => ({
+  TaskDetailHeader: () => <div data-testid="task-detail-header" />,
+}));
+
+jest.mock('../TaskDetailMetadata', () => ({
+  TaskDetailMetadata: () => <div data-testid="task-detail-metadata" />,
+}));
+
+jest.mock('../../TaskRelationshipsSection', () => ({
+  TaskRelationshipsSection: () => <div data-testid="task-relationships" />,
+}));
+
+jest.mock('../../TaskCommentsSection', () => ({
+  TaskCommentsSection: () => <div data-testid="task-comments" />,
+}));
+
+// ── Hook mocks ────────────────────────────────────────────────────────────────
+
+const MOCK_TASK_ID = 'test-task-id-12345';
+
+const mockTask: TaskCache = {
+  id: MOCK_TASK_ID,
+  title: 'Test Task',
+  sdId: 'sd-1',
+  folderId: 'folder-1',
+  created: 1704067200000,
+  modified: 1704153600000,
+  deleted: false,
+  pinned: false,
+  projectId: 'project-1',
+  stateId: 'state-1',
+  priority: 3,
+  typeId: null,
+  color: null,
+  parentTaskId: null,
+  contentPreview: 'Test content',
+  stateName: 'In Progress',
+  stateColor: '#3b82f6',
+  isTerminal: false,
+  typeName: null,
+  childCount: 0,
+  hasGrandchildren: false,
+  hasGreatGrandchildren: false,
+  hasUncompletedBlockers: false,
+  projectSlugPrefix: 'TEST',
+};
+
+const mockProject: ProjectCache = {
+  id: 'project-1',
+  name: 'Test Project',
+  sdId: 'sd-1',
+  folderId: null,
+  slugPrefix: 'TEST',
+  slugCounter: 1,
+  boardPositions: {},
+  color: null,
+  emoji: null,
+};
+
+const mockStates: StateConfig[] = [
+  { id: 'state-1', name: 'In Progress', color: '#3b82f6', order: 0, isTerminal: false },
+];
+
+const mockTypes: TypeConfig[] = [];
+
+jest.mock('../../../hooks/useTasks', () => ({
+  useTask: () => ({ task: mockTask, loading: false, error: null }),
+  useProject: () => ({ project: mockProject, loading: false }),
+  useProjectStates: () => ({ states: mockStates, loading: false }),
+  useProjectTypes: () => ({ types: mockTypes, loading: false }),
+}));
+
+// ── Setup ─────────────────────────────────────────────────────────────────────
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  setWindowElectronAPI({
+    task: {
+      update: jest.fn().mockResolvedValue(undefined),
+    },
+  });
+});
+
+// ── Tests ─────────────────────────────────────────────────────────────────────
+
+describe('TaskDetailPanel', () => {
+  describe('SearchPanel positioning', () => {
+    it('renders SearchPanel outside the scroll container when showSearchPanel is true', async () => {
+      const { container } = render(
+        <TaskDetailPanel
+          taskId={MOCK_TASK_ID}
+          showSearchPanel={true}
+          onSearchPanelClose={jest.fn()}
+        />
+      );
+
+      // SearchPanel must be visible (identified by its placeholder text)
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Find in note...')).toBeInTheDocument();
+      });
+
+      const scrollContainer = container.querySelector(
+        '[data-testid="task-detail-scroll-container"]'
+      );
+      expect(scrollContainer).toBeInTheDocument();
+
+      const searchInput = screen.getByPlaceholderText('Find in note...');
+
+      // SearchPanel must NOT be inside the scroll container — it must remain
+      // visible as the description scrolls, anchored to the panel viewport.
+      expect(scrollContainer).not.toContainElement(searchInput);
+    });
+
+    it('does not render SearchPanel when showSearchPanel is false', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      expect(screen.queryByPlaceholderText('Find in note...')).not.toBeInTheDocument();
+    });
+  });
+});

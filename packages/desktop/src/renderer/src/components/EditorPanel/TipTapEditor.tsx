@@ -7,6 +7,7 @@
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
+import type { Editor } from '@tiptap/core';
 import {
   Box,
   useTheme,
@@ -108,6 +109,8 @@ export interface TipTapEditorProps {
   pendingHeadingId?: string;
   /** Callback when a task link is clicked (to open the task) */
   onTaskClick?: ((taskId: string) => void) | undefined;
+  /** Called with the editor instance when the editor is ready (or null when destroyed) */
+  onEditorReady?: (editor: Editor | null) => void;
 }
 
 export const TipTapEditor: React.FC<TipTapEditorProps> = ({
@@ -127,6 +130,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   onViewComments,
   pendingHeadingId,
   onTaskClick,
+  onEditorReady,
 }) => {
   const theme = useTheme();
   const { strikethrough } = useCheckboxSettings();
@@ -1143,6 +1147,19 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteId]); // editor and onTitleChange intentionally excluded to avoid re-running on every editor update
+
+  // Notify parent when editor instance is ready or destroyed
+  useEffect(() => {
+    if (onEditorReady) {
+      onEditorReady(editor);
+    }
+    return () => {
+      if (onEditorReady) {
+        onEditorReady(null);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]); // onEditorReady intentionally excluded to avoid re-running on parent re-renders
 
   // Cleanup on unmount - save any pending changes before destroying editor
   useEffect(() => {

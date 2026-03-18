@@ -5,8 +5,9 @@
  * Displays task metadata, editor, relationships, and comments.
  */
 
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { Box, CircularProgress, Alert } from '@mui/material';
+import type { Editor } from '@tiptap/react';
 import { useTask, useProject, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
 import { TaskBreadcrumb } from './TaskBreadcrumb';
 import { TaskDetailHeader } from './TaskDetailHeader';
@@ -15,6 +16,7 @@ import { MoveToProjectDialog } from './MoveToProjectDialog';
 import { TaskCommentsSection } from '../TaskCommentsSection';
 import { TaskRelationshipsSection } from '../TaskRelationshipsSection';
 import { TipTapEditor } from '../EditorPanel/TipTapEditor';
+import { SearchPanel } from '../EditorPanel/SearchPanel';
 
 interface TaskDetailPanelProps {
   /** ID of the task to display */
@@ -42,6 +44,11 @@ export function TaskDetailPanel({
   // Search term state managed locally (matching EditorPanel's pattern)
   const [searchTerm, setSearchTerm] = useState('');
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
+  // Editor instance from TipTapEditor — used to render SearchPanel outside the scroll container
+  const [taskEditor, setTaskEditor] = useState<Editor | null>(null);
+  const handleEditorReady = useCallback((editor: Editor | null) => {
+    setTaskEditor(editor);
+  }, []);
   const { task, loading: taskLoading, error: taskError } = useTask(taskId);
   const { project, loading: projectLoading } = useProject(task?.projectId ?? null);
   const { states, loading: statesLoading } = useProjectStates(task?.projectId ?? null);
@@ -109,6 +116,7 @@ export function TaskDetailPanel({
         flexDirection: 'column',
         height: '100%',
         bgcolor: 'background.paper',
+        position: 'relative',
       }}
     >
       <TaskBreadcrumb sdId={task.sdId} folderId={task.folderId} />
@@ -139,6 +147,7 @@ export function TaskDetailPanel({
       )}
 
       <Box
+        data-testid="task-detail-scroll-container"
         sx={{
           flex: 1,
           overflow: 'auto',
@@ -163,10 +172,7 @@ export function TaskDetailPanel({
             noteId={task.id}
             onTaskClick={onTaskClick}
             {...(onNavigateToNote && { onNavigateToNote })}
-            showSearchPanel={showSearchPanel}
-            {...(onSearchPanelClose && { onSearchPanelClose })}
-            searchTerm={searchTerm}
-            onSearchTermChange={setSearchTerm}
+            onEditorReady={handleEditorReady}
           />
         </Box>
 
@@ -176,6 +182,17 @@ export function TaskDetailPanel({
         {/* Comments section */}
         <TaskCommentsSection taskId={taskId} />
       </Box>
+
+      {/* SearchPanel rendered outside the scroll container so it stays fixed
+          at the top-right of the panel while the description scrolls */}
+      {showSearchPanel && onSearchPanelClose && taskEditor && (
+        <SearchPanel
+          editor={taskEditor}
+          onClose={onSearchPanelClose}
+          searchTerm={searchTerm}
+          onSearchTermChange={setSearchTerm}
+        />
+      )}
     </Box>
   );
 }
