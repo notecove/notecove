@@ -13450,8 +13450,58 @@ ${err2.toString()}`);
 
   // src/utils/task-slug.ts
   var MIN_UNIQUE_PREFIX_LENGTH = 3;
+  var FULL_ENCODED_LENGTH = 26;
+  function calculateUniquePrefixLength(encodedIds) {
+    if (encodedIds.length <= 1) {
+      return MIN_UNIQUE_PREFIX_LENGTH;
+    }
+    const sorted = [...encodedIds].sort();
+    let maxNeeded = MIN_UNIQUE_PREFIX_LENGTH;
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const a = sorted[i];
+      const b = sorted[i + 1];
+      if (!a || !b) continue;
+      let commonLen = 0;
+      const minLen = Math.min(a.length, b.length);
+      while (commonLen < minLen && a[commonLen] === b[commonLen]) {
+        commonLen++;
+      }
+      const needed = commonLen + 1;
+      if (needed > maxNeeded) {
+        maxNeeded = needed;
+      }
+    }
+    return Math.min(maxNeeded, FULL_ENCODED_LENGTH);
+  }
 
   // src/ios-bridge/task-operations.ts
+  function initializeTask(noteId, opts) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.initializeNote({
+      id: opts.id,
+      sdId: opts.sdId,
+      isTask: true,
+      projectId: opts.projectId,
+      folderId: opts.folderId,
+      created: opts.created,
+      modified: opts.modified,
+      deleted: false,
+      pinned: false,
+      title: null,
+      stateId: null,
+      priority: 3,
+      typeId: null,
+      parentTaskId: null,
+      boardPositions: null,
+      listPosition: null,
+      folderListPosition: null
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    return { updateBase64: uint8ArrayToBase64(update) };
+  }
   function extractTaskInfo(noteId) {
     const noteDoc = openNotes.get(noteId);
     if (!noteDoc) {
@@ -13561,11 +13611,12 @@ ${err2.toString()}`);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    const sv = encodeStateVector(noteDoc.doc);
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("title", title);
       noteDoc.metadata.set("modified", Date.now());
     }, "user");
-    const update = encodeStateAsUpdate(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
   }
@@ -13574,11 +13625,12 @@ ${err2.toString()}`);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    const sv = encodeStateVector(noteDoc.doc);
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("stateId", stateId);
       noteDoc.metadata.set("modified", Date.now());
     }, "user");
-    const update = encodeStateAsUpdate(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
   }
@@ -13590,11 +13642,12 @@ ${err2.toString()}`);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    const sv = encodeStateVector(noteDoc.doc);
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("priority", priority);
       noteDoc.metadata.set("modified", Date.now());
     }, "user");
-    const update = encodeStateAsUpdate(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
   }
@@ -13603,11 +13656,12 @@ ${err2.toString()}`);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    const sv = encodeStateVector(noteDoc.doc);
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("typeId", typeId);
       noteDoc.metadata.set("modified", Date.now());
     }, "user");
-    const update = encodeStateAsUpdate(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
   }
@@ -13616,11 +13670,12 @@ ${err2.toString()}`);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    const sv = encodeStateVector(noteDoc.doc);
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("parentTaskId", parentTaskId);
       noteDoc.metadata.set("modified", Date.now());
     }, "user");
-    const update = encodeStateAsUpdate(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
   }
@@ -13629,6 +13684,7 @@ ${err2.toString()}`);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    const sv = encodeStateVector(noteDoc.doc);
     noteDoc.doc.transact(() => {
       const relationships = noteDoc.doc.getMap("relationships");
       let blockers = relationships.get("blockers");
@@ -13641,7 +13697,7 @@ ${err2.toString()}`);
       }
       noteDoc.metadata.set("modified", Date.now());
     }, "user");
-    const update = encodeStateAsUpdate(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
   }
@@ -13650,6 +13706,7 @@ ${err2.toString()}`);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    const sv = encodeStateVector(noteDoc.doc);
     noteDoc.doc.transact(() => {
       const relationships = noteDoc.doc.getMap("relationships");
       const blockers = relationships.get("blockers");
@@ -13662,7 +13719,7 @@ ${err2.toString()}`);
       }
       noteDoc.metadata.set("modified", Date.now());
     }, "user");
-    const update = encodeStateAsUpdate(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
   }
@@ -13671,6 +13728,7 @@ ${err2.toString()}`);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    const sv = encodeStateVector(noteDoc.doc);
     noteDoc.doc.transact(() => {
       const relationships = noteDoc.doc.getMap("relationships");
       let discoveredFrom = relationships.get("discoveredFrom");
@@ -13683,7 +13741,7 @@ ${err2.toString()}`);
       }
       noteDoc.metadata.set("modified", Date.now());
     }, "user");
-    const update = encodeStateAsUpdate(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
   }
@@ -13692,6 +13750,7 @@ ${err2.toString()}`);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    const sv = encodeStateVector(noteDoc.doc);
     noteDoc.doc.transact(() => {
       const relationships = noteDoc.doc.getMap("relationships");
       const discoveredFrom = relationships.get("discoveredFrom");
@@ -13704,7 +13763,7 @@ ${err2.toString()}`);
       }
       noteDoc.metadata.set("modified", Date.now());
     }, "user");
-    const update = encodeStateAsUpdate(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
   }
@@ -13726,8 +13785,9 @@ ${err2.toString()}`);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    const sv = encodeStateVector(noteDoc.doc);
     noteDoc.updateBoardPosition(boardId, { columnId, position });
-    const update = encodeStateAsUpdate(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
   }
@@ -13736,8 +13796,9 @@ ${err2.toString()}`);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
+    const sv = encodeStateVector(noteDoc.doc);
     noteDoc.updateBoardPosition(boardId, null);
-    const update = encodeStateAsUpdate(noteDoc.doc);
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
     return { updateBase64 };
   }
@@ -13748,6 +13809,17 @@ ${err2.toString()}`);
     }
     const meta = noteDoc.getMetadata();
     return meta.boardPositions ?? {};
+  }
+  function computeTaskSlug(taskId, slugPrefix, allProjectTaskIds = []) {
+    const encoded = normalizeUuid(taskId);
+    const encodedAll = allProjectTaskIds.length > 0 ? allProjectTaskIds.map((id2) => normalizeUuid(id2)) : [encoded];
+    const prefixLen = calculateUniquePrefixLength(encodedAll);
+    const uniquePrefix = encoded.substring(0, prefixLen);
+    const rest = encoded.substring(prefixLen);
+    return {
+      short: `${slugPrefix}-${uniquePrefix}`,
+      full: `${slugPrefix}-${uniquePrefix}:${rest}`
+    };
   }
   function moveTaskToProject(noteId, projectId, stateId, typeId, folderId) {
     const noteDoc = openNotes.get(noteId);
@@ -15481,7 +15553,9 @@ ${err2.toString()}`);
     removeBoardColumn,
     reorderBoardColumns,
     // ==================== Task Operations ====================
+    initializeTask,
     extractTaskInfo,
+    computeTaskSlug,
     updateTaskTitle,
     updateTaskState,
     updateTaskPriority,

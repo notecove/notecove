@@ -6,7 +6,9 @@ import * as Y from 'yjs';
 import { NoteDoc } from '../../crdt/note-doc.js';
 import type { NoteMetadata } from '../../types.js';
 import {
+  computeTaskSlug,
   extractTaskInfo,
+  initializeTask,
   updateTaskTitle,
   updateTaskState,
   updateTaskPriority,
@@ -692,6 +694,158 @@ describe('Task Bridge Operations', () => {
     it('should throw for non-open task', () => {
       openNotes.clear();
       expect(() => getTaskRelationships(TEST_TASK_ID)).toThrow(`Note ${TEST_TASK_ID} is not open`);
+    });
+  });
+
+  describe('initializeTask', () => {
+    const TASK_ID = '01hx2y4z6a8b0c2d4e6f8g0h3k';
+    const PROJECT_ID = 'proj-init-abc123';
+    const FOLDER_ID = 'folder-init-xyz';
+    const SD_ID = 'sd-init-123';
+    const now = Date.now();
+
+    beforeEach(() => {
+      openNotes.clear();
+      // Open a bare note (simulating what createNote() does on iOS)
+      const { createNote } = require('../note-operations.js');
+      createNote(TASK_ID);
+    });
+
+    it('should set isTask=true and all required fields', () => {
+      const result = initializeTask(TASK_ID, {
+        id: TASK_ID,
+        sdId: SD_ID,
+        projectId: PROJECT_ID,
+        folderId: FOLDER_ID,
+        created: now,
+        modified: now,
+      });
+
+      expect(result).toHaveProperty('updateBase64');
+      expect(typeof result.updateBase64).toBe('string');
+      expect(result.updateBase64.length).toBeGreaterThan(0);
+
+      const noteDoc = openNotes.get(TASK_ID)!;
+      expect(noteDoc.metadata.get('isTask')).toBe(true);
+      expect(noteDoc.metadata.get('projectId')).toBe(PROJECT_ID);
+      expect(noteDoc.metadata.get('sdId')).toBe(SD_ID);
+      expect(noteDoc.metadata.get('folderId')).toBe(FOLDER_ID);
+      expect(noteDoc.metadata.get('id')).toBe(TASK_ID);
+      expect(noteDoc.metadata.get('created')).toBe(now);
+      expect(noteDoc.metadata.get('modified')).toBe(now);
+      expect(noteDoc.metadata.get('deleted')).toBe(false);
+      expect(noteDoc.metadata.get('pinned')).toBe(false);
+      expect(noteDoc.metadata.get('priority')).toBe(3);
+      expect(noteDoc.metadata.get('listPosition')).toBeNull();
+      expect(noteDoc.metadata.get('folderListPosition')).toBeNull();
+    });
+
+    it('should initialize relationships arrays', () => {
+      initializeTask(TASK_ID, {
+        id: TASK_ID,
+        sdId: SD_ID,
+        projectId: PROJECT_ID,
+        folderId: null,
+        created: now,
+        modified: now,
+      });
+
+      const noteDoc = openNotes.get(TASK_ID)!;
+      const relationships = noteDoc.doc.getMap('relationships');
+      expect(relationships.has('blockers')).toBe(true);
+      expect(relationships.has('discoveredFrom')).toBe(true);
+    });
+
+    it('should allow extractTaskInfo to succeed after initialization', () => {
+      initializeTask(TASK_ID, {
+        id: TASK_ID,
+        sdId: SD_ID,
+        projectId: PROJECT_ID,
+        folderId: null,
+        created: now,
+        modified: now,
+      });
+
+      // Should not throw "Note is not a task"
+      expect(() => extractTaskInfo(TASK_ID)).not.toThrow();
+      const info = extractTaskInfo(TASK_ID);
+      expect(info.isTask).toBe(true);
+      expect(info.projectId).toBe(PROJECT_ID);
+    });
+
+    it('should throw if note is not open', () => {
+      openNotes.clear();
+      expect(() =>
+        initializeTask(TASK_ID, {
+          id: TASK_ID,
+          sdId: SD_ID,
+          projectId: PROJECT_ID,
+          folderId: null,
+          created: now,
+          modified: now,
+        })
+      ).toThrow(`Note ${TASK_ID} is not open`);
+    });
+  });
+
+  describe('computeTaskSlug', () => {
+    // Valid 26-char Crockford base32 IDs for testing
+    const TASK_A = '01hx2y4z6a8b0c2d4e6f8g0h2j'; // encoded: starts with '01'
+    const TASK_B = '01hx2y4z6a8b0c2d4e6f8g0h2k'; // same first 22 chars, differs at 23
+    const TASK_C = 'abcdef0123456789abcdef0123'; // distinct prefix 'ab' (26 chars)
+
+    it('should compute short and full slug from task ID and project slug prefix', () => {
+      const result = computeTaskSlug(TASK_A, 'myproj');
+      expect(result.short).toMatch(/^myproj-[0-9a-hj-km-np-tv-z]{3}$/);
+      expect(result.full).toMatch(/^myproj-[0-9a-hj-km-np-tv-z]{3}:[0-9a-hj-km-np-tv-z]+$/);
+    });
+
+    it('should produce a stable slug for the same inputs', () => {
+      const a = computeTaskSlug(TASK_A, 'TSK');
+      const b = computeTaskSlug(TASK_A, 'TSK');
+      expect(a.short).toBe(b.short);
+      expect(a.full).toBe(b.full);
+    });
+
+    it('should use the slug prefix in both short and full forms', () => {
+      const result = computeTaskSlug(TASK_A, 'ALPHA');
+      expect(result.short.startsWith('ALPHA-')).toBe(true);
+      expect(result.full.startsWith('ALPHA-')).toBe(true);
+    });
+
+    it('full slug should contain a colon separator', () => {
+      const result = computeTaskSlug(TASK_A, 'BETA');
+      expect(result.full).toContain(':');
+    });
+
+    it('should use N=3 (minimum) for a single task', () => {
+      const result = computeTaskSlug(TASK_A, 'TSK', [TASK_A]);
+      expect(result.short).toMatch(/^TSK-[0-9a-hj-km-np-tv-z]{3}$/);
+    });
+
+    it('should increase N when task IDs share a common prefix', () => {
+      // TASK_A and TASK_B share the same 22 chars, so N must be at least 23
+      const resultA = computeTaskSlug(TASK_A, 'TSK', [TASK_A, TASK_B]);
+      const resultB = computeTaskSlug(TASK_B, 'TSK', [TASK_A, TASK_B]);
+
+      // The unique prefix must be longer than 3 to distinguish them
+      const prefixLenA = resultA.short.split('-')[1]!.length;
+      expect(prefixLenA).toBeGreaterThan(3);
+
+      // The two slugs must still be distinct
+      expect(resultA.short).not.toBe(resultB.short);
+    });
+
+    it('should use N=3 when all task IDs have distinct 3-char prefixes', () => {
+      // TASK_A starts with '01', TASK_C starts with 'ab' — distinct at position 0
+      const result = computeTaskSlug(TASK_A, 'TSK', [TASK_A, TASK_C]);
+      expect(result.short).toMatch(/^TSK-[0-9a-hj-km-np-tv-z]{3}$/);
+    });
+
+    it('result short slug matches: {prefix}-{uniquePrefix from full}', () => {
+      const result = computeTaskSlug(TASK_A, 'PRJ', [TASK_A]);
+      const [, uniquePrefix] = result.full.split(':')[0]!.split('-');
+      expect(result.short).toBe(`PRJ-${uniquePrefix}`);
     });
   });
 });

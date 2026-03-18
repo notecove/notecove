@@ -11,7 +11,59 @@ import type { TaskBoardPosition } from '../types.js';
 import { uint8ArrayToBase64 } from './utils.js';
 import { openNotes, openProjectsDocs } from './state.js';
 import { normalizeUuid } from '../utils/index.js';
-import { MIN_UNIQUE_PREFIX_LENGTH } from '../utils/task-slug.js';
+import { MIN_UNIQUE_PREFIX_LENGTH, calculateUniquePrefixLength } from '../utils/task-slug.js';
+
+/**
+ * Initialize a newly-created task CRDT document with all required task metadata.
+ *
+ * Must be called immediately after createNote() when creating a new task on iOS.
+ * Sets isTask=true, projectId, sdId, and all other required fields so that the
+ * task is recognized correctly when synced to desktop.
+ *
+ * @param noteId - The task/note ID (must be open via createNote() first)
+ * @param opts - Task initialization options
+ * @returns Object with updateBase64 for persisting to filesystem
+ * @throws Error if note is not open
+ */
+export function initializeTask(
+  noteId: string,
+  opts: {
+    id: string;
+    sdId: string;
+    projectId: string;
+    folderId: string | null;
+    created: number;
+    modified: number;
+  }
+): { updateBase64: string } {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  noteDoc.initializeNote({
+    id: opts.id,
+    sdId: opts.sdId,
+    isTask: true,
+    projectId: opts.projectId,
+    folderId: opts.folderId,
+    created: opts.created,
+    modified: opts.modified,
+    deleted: false,
+    pinned: false,
+    title: null,
+    stateId: null,
+    priority: 3,
+    typeId: null,
+    parentTaskId: null,
+    boardPositions: null,
+    listPosition: null,
+    folderListPosition: null,
+  });
+
+  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  return { updateBase64: uint8ArrayToBase64(update) };
+}
 
 /**
  * Extract full task info from a note CRDT document.
@@ -161,14 +213,17 @@ export function updateTaskTitle(noteId: string, title: string): { updateBase64: 
     throw new Error(`Note ${noteId} is not open`);
   }
 
+  // Capture state vector before mutation to produce a minimal delta update
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
   // Perform update in a transaction
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('title', title);
     noteDoc.metadata.set('modified', Date.now());
   }, 'user');
 
-  // Encode the update
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  // Encode only the delta (state added since sv)
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
@@ -188,14 +243,15 @@ export function updateTaskState(noteId: string, stateId: string): { updateBase64
     throw new Error(`Note ${noteId} is not open`);
   }
 
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
   // Perform update in a transaction
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('stateId', stateId);
     noteDoc.metadata.set('modified', Date.now());
   }, 'user');
 
-  // Encode the update
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
@@ -219,12 +275,14 @@ export function updateTaskPriority(noteId: string, priority: number): { updateBa
     throw new Error(`Note ${noteId} is not open`);
   }
 
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('priority', priority);
     noteDoc.metadata.set('modified', Date.now());
   }, 'user');
 
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
@@ -244,12 +302,14 @@ export function updateTaskType(noteId: string, typeId: string | null): { updateB
     throw new Error(`Note ${noteId} is not open`);
   }
 
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('typeId', typeId);
     noteDoc.metadata.set('modified', Date.now());
   }, 'user');
 
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
@@ -272,12 +332,14 @@ export function setTaskParent(
     throw new Error(`Note ${noteId} is not open`);
   }
 
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('parentTaskId', parentTaskId);
     noteDoc.metadata.set('modified', Date.now());
   }, 'user');
 
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
@@ -297,6 +359,8 @@ export function addBlockingTask(noteId: string, blockerTaskId: string): { update
     throw new Error(`Note ${noteId} is not open`);
   }
 
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
   noteDoc.doc.transact(() => {
     const relationships = noteDoc.doc.getMap('relationships');
 
@@ -315,7 +379,7 @@ export function addBlockingTask(noteId: string, blockerTaskId: string): { update
     noteDoc.metadata.set('modified', Date.now());
   }, 'user');
 
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
@@ -338,6 +402,8 @@ export function removeBlockingTask(
     throw new Error(`Note ${noteId} is not open`);
   }
 
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
   noteDoc.doc.transact(() => {
     const relationships = noteDoc.doc.getMap('relationships');
     const blockers = relationships.get('blockers') as Y.Array<string> | undefined;
@@ -353,7 +419,7 @@ export function removeBlockingTask(
     noteDoc.metadata.set('modified', Date.now());
   }, 'user');
 
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
@@ -376,6 +442,8 @@ export function addDiscoveredFromTask(
     throw new Error(`Note ${noteId} is not open`);
   }
 
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
   noteDoc.doc.transact(() => {
     const relationships = noteDoc.doc.getMap('relationships');
 
@@ -394,7 +462,7 @@ export function addDiscoveredFromTask(
     noteDoc.metadata.set('modified', Date.now());
   }, 'user');
 
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
@@ -417,6 +485,8 @@ export function removeDiscoveredFromTask(
     throw new Error(`Note ${noteId} is not open`);
   }
 
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
   noteDoc.doc.transact(() => {
     const relationships = noteDoc.doc.getMap('relationships');
     const discoveredFrom = relationships.get('discoveredFrom') as Y.Array<string> | undefined;
@@ -432,7 +502,7 @@ export function removeDiscoveredFromTask(
     noteDoc.metadata.set('modified', Date.now());
   }, 'user');
 
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
@@ -516,9 +586,11 @@ export function updateTaskBoardPosition(
     throw new Error(`Note ${noteId} is not open`);
   }
 
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
   noteDoc.updateBoardPosition(boardId, { columnId, position });
 
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
@@ -538,9 +610,11 @@ export function removeTaskBoardPosition(noteId: string, boardId: string): { upda
     throw new Error(`Note ${noteId} is not open`);
   }
 
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
   noteDoc.updateBoardPosition(boardId, null);
 
-  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   const updateBase64 = uint8ArrayToBase64(update);
 
   return { updateBase64 };
@@ -561,6 +635,42 @@ export function extractTaskBoardPositions(noteId: string): Record<string, TaskBo
 
   const meta = noteDoc.getMetadata();
   return meta.boardPositions ?? {};
+}
+
+/**
+ * Compute a task's slug from its ID and the project's slug prefix.
+ *
+ * This is a stateless helper that does NOT require the task or projects doc to be open.
+ * Use this when you have the taskId and slugPrefix.
+ *
+ * Pass all task IDs in the project (including the task being slugged) so the minimum
+ * unique prefix length N can be computed correctly — matching the algorithm the desktop
+ * uses. If allProjectTaskIds is omitted or empty, falls back to MIN_UNIQUE_PREFIX_LENGTH.
+ *
+ * @param taskId - The task ID being slugged (ULID or UUID)
+ * @param slugPrefix - The project's slug prefix (e.g. "PROJ")
+ * @param allProjectTaskIds - All task IDs in the project (for unique prefix length calculation)
+ * @returns Object with short slug (e.g. "PROJ-abc") and full slug (e.g. "PROJ-abc:defghijk...")
+ */
+export function computeTaskSlug(
+  taskId: string,
+  slugPrefix: string,
+  allProjectTaskIds: string[] = []
+): { short: string; full: string } {
+  const encoded = normalizeUuid(taskId);
+
+  // Compute the minimum prefix length that makes this task's slug unique within the project.
+  // Uses the same algorithm as the desktop (calculateUniquePrefixLength) so both sides agree.
+  const encodedAll =
+    allProjectTaskIds.length > 0 ? allProjectTaskIds.map((id) => normalizeUuid(id)) : [encoded];
+  const prefixLen = calculateUniquePrefixLength(encodedAll);
+
+  const uniquePrefix = encoded.substring(0, prefixLen);
+  const rest = encoded.substring(prefixLen);
+  return {
+    short: `${slugPrefix}-${uniquePrefix}`,
+    full: `${slugPrefix}-${uniquePrefix}:${rest}`,
+  };
 }
 
 /**

@@ -436,9 +436,14 @@ final class BackgroundSyncService: ObservableObject {
 
             let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
             var projectSlugPrefixes: [String: String] = [:]
+            // Pre-load all task IDs per project (DB + batch) for correct unique-prefix-length computation
+            var projectTaskIds: [String: [String]] = [:]
             for project in projectRecords {
                 projectSlugPrefixes[project.id] = project.slugPrefix
+                let dbIds = (try? dbManager.getTasks(projectId: project.id))?.map { $0.id } ?? []
+                projectTaskIds[project.id] = dbIds
             }
+            // Note: batch task IDs not yet in DB are appended to allIds inside the loop below.
 
             for (taskId, entry) in taskEntriesById {
                 do {
@@ -446,10 +451,14 @@ final class BackgroundSyncService: ObservableObject {
                     var task = NCTask(from: result.taskInfo, sdId: sdId)
 
                     if let projectId = result.taskInfo.projectId,
-                       let slugPrefix = projectSlugPrefixes[projectId],
-                       let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix) {
-                        task.slugShort = slug.short
-                        task.slugFull = slug.full
+                       let slugPrefix = projectSlugPrefixes[projectId] {
+                        // Include this taskId if not already known for the project
+                        var allIds = projectTaskIds[projectId] ?? []
+                        if !allIds.contains(taskId) { allIds.append(taskId) }
+                        if let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds) {
+                            task.slugShort = slug.short
+                            task.slugFull = slug.full
+                        }
                     }
 
                     try dbManager.saveTask(task)
@@ -703,10 +712,14 @@ final class BackgroundSyncService: ObservableObject {
 
         if let projectId = result.taskInfo.projectId {
             let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
-            if let project = projectRecords.first(where: { $0.id == projectId }),
-               let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix) {
-                task.slugShort = slug.short
-                task.slugFull = slug.full
+            if let project = projectRecords.first(where: { $0.id == projectId }) {
+                // Include all sibling task IDs so the unique prefix length N is computed correctly
+                var existingIds = (try? dbManager.getTasks(projectId: projectId))?.map { $0.id } ?? []
+                if !existingIds.contains(taskId) { existingIds.append(taskId) }
+                if let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix, allProjectTaskIds: existingIds) {
+                    task.slugShort = slug.short
+                    task.slugFull = slug.full
+                }
             }
         }
 
@@ -1717,8 +1730,11 @@ final class BackgroundSyncService: ObservableObject {
         // First, load all projects to get their slug prefixes
         let projectRecords = try dbManager.getProjects(sdId: sdId)
         var projectSlugPrefixes: [String: String] = [:]
+        // Pre-build per-project task IDs from DB so unique-prefix-length N is computed correctly
+        var projectTaskIds: [String: [String]] = [:]
         for project in projectRecords {
             projectSlugPrefixes[project.id] = project.slugPrefix
+            projectTaskIds[project.id] = (try? dbManager.getTasks(projectId: project.id))?.map { $0.id } ?? []
         }
         NSLog("📦 [BackgroundSyncService] Loaded \(projectSlugPrefixes.count) projects for slug computation")
 
@@ -1755,11 +1771,18 @@ final class BackgroundSyncService: ObservableObject {
 
                 // Compute slug if we have a project slug prefix
                 if let projectId = result.taskInfo.projectId,
-                   let slugPrefix = projectSlugPrefixes[projectId],
-                   let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix) {
-                    task.slugShort = slug.short
-                    task.slugFull = slug.full
-                    NSLog("🏷️ [BackgroundSyncService] Computed slug for task \(taskId): \(slug.short)")
+                   let slugPrefix = projectSlugPrefixes[projectId] {
+                    // Accumulate this task's ID into the project map (handles tasks not yet in DB)
+                    if projectTaskIds[projectId] == nil { projectTaskIds[projectId] = [] }
+                    if !(projectTaskIds[projectId]!.contains(taskId)) {
+                        projectTaskIds[projectId]!.append(taskId)
+                    }
+                    let allIds = projectTaskIds[projectId]!
+                    if let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds) {
+                        task.slugShort = slug.short
+                        task.slugFull = slug.full
+                        NSLog("🏷️ [BackgroundSyncService] Computed slug for task \(taskId): \(slug.short)")
+                    }
                 } else {
                     NSLog("⚠️ [BackgroundSyncService] Could not compute slug for task \(taskId) - projectId: \(result.taskInfo.projectId ?? "nil")")
                 }
@@ -1878,8 +1901,10 @@ final class BackgroundSyncService: ObservableObject {
         if !missingTaskIds.isEmpty {
             let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
             var projectSlugPrefixes: [String: String] = [:]
+            var projectTaskIds: [String: [String]] = [:]
             for project in projectRecords {
                 projectSlugPrefixes[project.id] = project.slugPrefix
+                projectTaskIds[project.id] = (try? dbManager.getTasks(projectId: project.id))?.map { $0.id } ?? []
             }
 
             for (index, taskId) in missingTaskIds.enumerated() {
@@ -1888,10 +1913,16 @@ final class BackgroundSyncService: ObservableObject {
                     var task = NCTask(from: result.taskInfo, sdId: sdId)
 
                     if let projectId = result.taskInfo.projectId,
-                       let slugPrefix = projectSlugPrefixes[projectId],
-                       let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix) {
-                        task.slugShort = slug.short
-                        task.slugFull = slug.full
+                       let slugPrefix = projectSlugPrefixes[projectId] {
+                        if projectTaskIds[projectId] == nil { projectTaskIds[projectId] = [] }
+                        if !(projectTaskIds[projectId]!.contains(taskId)) {
+                            projectTaskIds[projectId]!.append(taskId)
+                        }
+                        let allIds = projectTaskIds[projectId]!
+                        if let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds) {
+                            task.slugShort = slug.short
+                            task.slugFull = slug.full
+                        }
                     }
 
                     try dbManager.saveTask(task)

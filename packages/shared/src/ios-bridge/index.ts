@@ -118,7 +118,9 @@ const bridge = {
   reorderBoardColumns: projectOperations.reorderBoardColumns,
 
   // ==================== Task Operations ====================
+  initializeTask: taskOperations.initializeTask,
   extractTaskInfo: taskOperations.extractTaskInfo,
+  computeTaskSlug: taskOperations.computeTaskSlug,
   updateTaskTitle: taskOperations.updateTaskTitle,
   updateTaskState: taskOperations.updateTaskState,
   updateTaskPriority: taskOperations.updateTaskPriority,

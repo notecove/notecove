@@ -228,12 +228,15 @@ struct CreateTaskView: View {
 
                 NSLog("[CreateTaskView] Task creation complete: \(taskId)")
 
+                // Immediately sync task into DB so it appears in kanban without waiting for fullSync
+                try await ProjectsSyncManager.shared.syncTask(taskId: taskId, sdId: activeSD.id)
+                NotificationCenter.default.post(name: .tasksDidChange, object: nil)
+
                 // Notify parent and dismiss
                 onTaskCreated(taskId)
                 dismiss()
 
-                // Trigger UI refresh and sync
-                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Background sync to propagate activity log to other instances
                 Task.detached { try? await BackgroundSyncService.shared.fullSync() }
 
             } catch {

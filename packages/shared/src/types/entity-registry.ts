@@ -52,7 +52,11 @@ export const SYNCABLE_ENTITY_TYPES: readonly SyncableEntityTypeEntry[] = [
     label: 'Note',
     singleton: false,
     storagePath: 'notes',
-    expectedSyncTestFiles: ['note-sync.spec.ts', 'ios-desktop-note-sync.spec.ts'],
+    expectedSyncTestFiles: [
+      'note-sync.spec.ts',
+      'ios-desktop-note-sync.spec.ts',
+      'ios-sloppy-note-sync.spec.ts',
+    ],
   },
   {
     type: 'task',
@@ -63,6 +67,7 @@ export const SYNCABLE_ENTITY_TYPES: readonly SyncableEntityTypeEntry[] = [
       'task-sync.spec.ts',
       'ios-desktop-task-sync.spec.ts',
       'cross-machine-sloppy-task-sync.spec.ts',
+      'ios-sloppy-task-sync.spec.ts',
     ],
   },
   {

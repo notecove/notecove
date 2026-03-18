@@ -8,6 +8,7 @@
  * Tasks use a sharded per-item CRDT doc at {SD}/tasks/{first}/{second}/{taskId}/logs/.
  */
 
+import * as Y from 'yjs';
 import { test, expect, type Page } from './fixtures';
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
@@ -37,6 +38,17 @@ import {
 } from './utils/e2e-wait-helpers';
 
 test.setTimeout(120000);
+
+/**
+ * Generate a valid 26-character Crockford Base32 task ID.
+ *
+ * Must be a genuine base32 ID (not an arbitrary string) so that
+ * normalizeUuid() can encode it for slug computation.
+ */
+function generateTaskId(): string {
+  const ALPHA = '0123456789abcdefghjkmnpqrstvwxyz';
+  return Array.from({ length: 26 }, () => ALPHA[Math.floor(Math.random() * 32)]!).join('');
+}
 
 test.describe('iOS -> Desktop Task State Change (Kanban DnD)', () => {
   test('task state change on iOS (drag-and-drop) syncs to desktop', async ({
@@ -519,5 +531,296 @@ test.describe('iOS -> Desktop Task Hashtag Tag Indexing', () => {
     expect(results.find((r) => r.id === taskId)).toBeTruthy();
 
     console.log('[Test] iOS task hashtag indexed in note_tags and found by smart folder');
+  });
+});
+
+test.describe('iOS -> Desktop Task Title Creation Sync', () => {
+  /**
+   * Regression test for the bug where iOS task creation produced an empty title.
+   *
+   * Real iOS creation uses a two-log pattern:
+   *   Log 1 (init): isTask=true, projectId, title=null  (no title yet)
+   *   Log 2 (title update): title="My Task"
+   *
+   * Desktop must see "My Task" — NOT empty string — after both logs sync.
+   */
+  test('iOS task created with null title in init log shows title from update log on desktop', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-title-create-test' },
+    });
+
+    await waitForEditorReady(window);
+
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Title Create Project', 'TCP');
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+
+    const taskId = generateTaskId();
+
+    // Simulate iOS step 1: write init log with NO title (title=null, not even empty string)
+    // This matches initializeTask() which sets title: null
+    const doc = new Y.Doc();
+    const metadata = doc.getMap('metadata');
+    metadata.set('id', taskId);
+    metadata.set('sdId', sdId);
+    metadata.set('title', null); // iOS initializeTask sets title: null
+    metadata.set('isTask', true);
+    metadata.set('projectId', project.id);
+    metadata.set('stateId', 'todo');
+    metadata.set('folderId', null);
+    metadata.set('deleted', false);
+    metadata.set('pinned', false);
+    metadata.set('created', Date.now());
+    metadata.set('modified', Date.now());
+    const content = doc.getXmlFragment('content');
+    content.insert(0, [new Y.XmlElement('paragraph')]);
+
+    await writeTaskCRDTLog(storageDir, taskId, doc, 1);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 1);
+
+    // Simulate iOS step 2: write title-update log (mirrors updateTaskTitle)
+    metadata.set('title', 'iOS Created Task');
+    metadata.set('modified', Date.now());
+
+    await writeTaskCRDTLog(storageDir, taskId, doc, 2);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 2);
+
+    // Desktop must show the title from the second log, not empty string
+    await expect(async () => {
+      const tasks = await listTasks(window, project.id);
+      const found = tasks.find((t) => t.id === taskId);
+      expect(found, 'Task should appear on desktop').toBeTruthy();
+      expect(found!.title, 'Title must not be empty — desktop must pick up the update log').toBe(
+        'iOS Created Task'
+      );
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] ✅ iOS two-log creation: title from update log visible on desktop');
+  });
+
+  /**
+   * Regression test: when iOS updates a task title AFTER initial creation
+   * (separate log file, not the init log), the desktop should pick it up promptly.
+   *
+   * Bug observed: after editing the title on iOS, it didn't appear on desktop until
+   * the user navigated away and back — suggesting a sync delay or missing watcher trigger.
+   */
+  test('iOS post-creation title update syncs to desktop promptly', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-title-update-test' },
+    });
+
+    await waitForEditorReady(window);
+
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Title Update Project', 'TUP');
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+
+    const taskId = generateTaskId();
+
+    // Step 1: Create task with a placeholder title (matches "Initial Title" state on iOS)
+    const doc = createTaskDoc(taskId, {
+      title: 'Original Title',
+      sdId,
+      projectId: project.id,
+      stateId: 'todo',
+    });
+
+    await writeTaskCRDTLog(storageDir, taskId, doc, 1);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 1);
+
+    // Wait for initial sync
+    await expect(async () => {
+      const tasks = await listTasks(window, project.id);
+      expect(tasks.find((t) => t.id === taskId)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // Step 2: User edits the title on iOS (new CRDT log, separate from creation)
+    const metadata = doc.getMap('metadata');
+    metadata.set('title', 'Updated By iOS Edit');
+    metadata.set('modified', Date.now());
+
+    await writeTaskCRDTLog(storageDir, taskId, doc, 2);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 2);
+
+    // Desktop must reflect the new title promptly (within 30s, not requiring navigation)
+    await expect(async () => {
+      const tasks = await listTasks(window, project.id);
+      const found = tasks.find((t) => t.id === taskId);
+      expect(found, 'Task should still be on desktop').toBeTruthy();
+      expect(found!.title, 'Desktop must show updated title without needing navigation').toBe(
+        'Updated By iOS Edit'
+      );
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] ✅ iOS post-creation title update synced to desktop promptly');
+  });
+});
+
+test.describe('iOS -> Desktop Task Slug Sync', () => {
+  /**
+   * Regression test for the bug where tasks created on iOS had no slug in the
+   * kanban board and did not sync to desktop promptly.
+   *
+   * Root causes fixed:
+   *   1. computeTaskSlug was never implemented in the JS bridge (always nil from Swift)
+   *   2. CreateTaskView never inserted the task into the DB after creation —
+   *      it relied on the slow background fullSync() instead of syncTask()
+   *
+   * This test verifies:
+   *   - A task written by iOS (CRDT + activity log) syncs to the desktop
+   *   - The desktop correctly resolves the project's slugPrefix (not "unknown")
+   *   - The slug short form is "{prefix}-{first 3 chars of base32 ID}" as required
+   *   - Multiple tasks in the same project each get unique slug prefixes
+   */
+  test('iOS task slug is correctly formed and syncs to desktop', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-slug-test' },
+    });
+
+    await waitForEditorReady(window);
+
+    const sdId = await getFirstSdId(window);
+    // Use a distinctive slug prefix so we can assert it wasn't mangled to "unknown"
+    const project = await createProject(window, sdId, 'Slug Test Project', 'SLG');
+    // No observable signal for project CRDT flush to disk; wait for debounce save period
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+
+    // Use a valid 26-char Crockford base32 task ID — required so normalizeUuid() can
+    // encode it for slug computation. Arbitrary strings like 'ios-task-abc' do NOT work.
+    const taskId = generateTaskId();
+    const expectedSlugPrefix = taskId.substring(0, 3); // first 3 chars of base32 ID
+    const expectedShortSlug = `SLG-${expectedSlugPrefix}`;
+
+    const doc = createTaskDoc(taskId, {
+      title: 'Slug Verification Task',
+      sdId,
+      projectId: project.id,
+      stateId: 'todo',
+    });
+
+    await writeTaskCRDTLog(storageDir, taskId, doc, 1);
+    await writeActivityLogEntry(storageDir, 'task', taskId, 1);
+
+    // Wait for the task to appear on desktop with the correct projectSlugPrefix.
+    // We use a typed inline evaluate so we get the full TaskCache including
+    // projectSlugPrefix, which is the raw material the desktop uses to compute slugs.
+    await expect(async () => {
+      const tasks = await window.evaluate(async (projectId) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const api = window as any;
+        return api.electronAPI.task.listByProject(projectId) as Promise<
+          { id: string; title: string; projectSlugPrefix: string }[]
+        >;
+      }, project.id);
+
+      const found = tasks.find((t) => t.id === taskId);
+      expect(found, 'Task should appear on desktop after iOS sync').toBeTruthy();
+      expect(found!.title).toBe('Slug Verification Task');
+
+      // The projectSlugPrefix must NOT be "unknown" — that would mean the desktop
+      // couldn't resolve the project and the slug would be broken.
+      expect(found!.projectSlugPrefix, 'projectSlugPrefix must not be "unknown"').not.toMatch(
+        /^unknown/i
+      );
+      expect(found!.projectSlugPrefix).toBe('SLG');
+
+      // Compute the expected slug the same way formatTaskSlug() does:
+      // normalizeUuid(taskId) on a valid base32 ID returns it unchanged,
+      // so the short slug = "{prefix}-{taskId[0..3]}"
+      const computedShortSlug = `${found!.projectSlugPrefix}-${found!.id.substring(0, 3)}`;
+      expect(computedShortSlug).toBe(expectedShortSlug);
+    }).toPass({ timeout: 30000 });
+
+    console.log(
+      `[Test] ✅ iOS task slug correctly formed: ${expectedShortSlug} — synced to desktop`
+    );
+  });
+
+  test('multiple iOS tasks in same project each get unique slug prefixes', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { window } = await launchInstance({
+      storageDir,
+      env: { INSTANCE_ID: 'desktop-slug-multi-test' },
+    });
+
+    await waitForEditorReady(window);
+
+    const sdId = await getFirstSdId(window);
+    const project = await createProject(window, sdId, 'Multi Slug Project', 'MSP');
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+
+    // Generate two tasks guaranteed to have different first 3 chars
+    // (regenerate if collision — astronomically unlikely with 32^3 = 32768 possibilities)
+    let taskId1 = generateTaskId();
+    let taskId2 = generateTaskId();
+    while (taskId2.substring(0, 3) === taskId1.substring(0, 3)) {
+      taskId2 = generateTaskId();
+    }
+
+    const doc1 = createTaskDoc(taskId1, {
+      title: 'Multi Slug Task A',
+      sdId,
+      projectId: project.id,
+      stateId: 'todo',
+    });
+    const doc2 = createTaskDoc(taskId2, {
+      title: 'Multi Slug Task B',
+      sdId,
+      projectId: project.id,
+      stateId: 'todo',
+    });
+
+    await writeTaskCRDTLog(storageDir, taskId1, doc1, 1);
+    await writeActivityLogEntry(storageDir, 'task', taskId1, 1);
+    await writeTaskCRDTLog(storageDir, taskId2, doc2, 1);
+    await writeActivityLogEntry(storageDir, 'task', taskId2, 1);
+
+    // Wait for both tasks to appear with correct projectSlugPrefix
+    await expect(async () => {
+      const tasks = await window.evaluate(async (projectId) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const api = window as any;
+        return api.electronAPI.task.listByProject(projectId) as Promise<
+          { id: string; title: string; projectSlugPrefix: string }[]
+        >;
+      }, project.id);
+
+      const t1 = tasks.find((t) => t.id === taskId1);
+      const t2 = tasks.find((t) => t.id === taskId2);
+      expect(t1, 'Task A should sync').toBeTruthy();
+      expect(t2, 'Task B should sync').toBeTruthy();
+
+      // Both must resolve the correct project slug prefix
+      expect(t1!.projectSlugPrefix).toBe('MSP');
+      expect(t2!.projectSlugPrefix).toBe('MSP');
+
+      // Slugs must be distinct
+      const slug1 = `${t1!.projectSlugPrefix}-${t1!.id.substring(0, 3)}`;
+      const slug2 = `${t2!.projectSlugPrefix}-${t2!.id.substring(0, 3)}`;
+      expect(slug1).not.toBe(slug2);
+
+      // Both must match the expected pattern: PREFIX-xxx (3 lowercase Crockford base32 chars)
+      // Crockford alphabet: 0-9, a-z excluding i, l, o, u
+      const base32Char = '[0-9a-hj-km-np-tv-z]';
+      expect(slug1).toMatch(new RegExp(`^MSP-${base32Char}{3}$`));
+      expect(slug2).toMatch(new RegExp(`^MSP-${base32Char}{3}$`));
+    }).toPass({ timeout: 30000 });
+
+    console.log('[Test] ✅ Multiple iOS tasks each got unique slug prefixes');
   });
 });

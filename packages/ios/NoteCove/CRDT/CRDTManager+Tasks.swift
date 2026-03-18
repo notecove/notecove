@@ -525,21 +525,26 @@ extension CRDTManager {
 
         // Ensure we close the note even if an error occurs during creation
         do {
-            // Set isTask metadata
-            // TODO: Once the bridge supports setting task metadata, add that here
-            // For now, this creates a basic note structure. The task metadata can be set
-            // via updateTaskMetadata() after creation.
-
-            // Get the initial state
-            guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [taskId]),
-                  let stateBase64 = stateResult.toString() else {
-                throw CRDTError.javaScriptError("Failed to get initial task state")
+            // Initialize task metadata (isTask=true, projectId, folderId, etc.)
+            let now = Int(Date().timeIntervalSince1970 * 1000)
+            let taskMeta: [String: Any] = [
+                "id": taskId,
+                "sdId": activeDir.id,
+                "projectId": projectId ?? "",
+                "folderId": folderId as Any,
+                "created": now,
+                "modified": now,
+            ]
+            guard let initResult = bridge.invokeMethod("initializeTask", withArguments: [taskId, taskMeta]),
+                  let initDict = initResult.toDictionary() as? [String: Any],
+                  let stateBase64 = initDict["updateBase64"] as? String else {
+                throw CRDTError.javaScriptError("Failed to initialize task metadata")
             }
 
             // Save the initial state as a log file
             let profileId = ProfileID.shared.id
             let instanceId = InstanceID.shared.id
-            let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+            let timestamp = now
 
             guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
                   let filename = filenameResult.toString() else {
@@ -640,12 +645,20 @@ extension CRDTManager {
     ///   - taskId: The task's UUID
     ///   - projectSlugPrefix: The project's slug prefix (e.g., "TSK")
     /// - Returns: ComputedSlug struct or nil if computation fails
-    func computeTaskSlug(taskId: String, projectSlugPrefix: String) -> ComputedSlug? {
+    /// Compute the slug for a task, using all sibling task IDs to determine the correct
+    /// minimum unique prefix length N (same algorithm as the desktop).
+    ///
+    /// - Parameters:
+    ///   - taskId: The task being slugged
+    ///   - projectSlugPrefix: The project's slug prefix (e.g. "TODO")
+    ///   - allProjectTaskIds: All task IDs in the project (including taskId itself).
+    ///                        Pass an empty array to fall back to N=3.
+    func computeTaskSlug(taskId: String, projectSlugPrefix: String, allProjectTaskIds: [String] = []) -> ComputedSlug? {
         guard isInitialized, let bridge = bridge else {
             return nil
         }
 
-        guard let result = bridge.invokeMethod("computeTaskSlug", withArguments: [taskId, projectSlugPrefix]),
+        guard let result = bridge.invokeMethod("computeTaskSlug", withArguments: [taskId, projectSlugPrefix, allProjectTaskIds]),
               let dict = result.toDictionary() as? [String: Any] else {
             return nil
         }

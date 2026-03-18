@@ -1,0 +1,194 @@
+import XCTest
+import JavaScriptCore
+@testable import NoteCove
+
+/// Tests that createNewTask() produces CRDT output with isTask=true and projectId set.
+///
+/// Regression guard for: createNewTask() was calling createNote() without initializing
+/// task metadata, so isTask was never set and projectId was ignored. Tasks synced to
+/// desktop were unrecognized (no slug, wrong display).
+@MainActor
+final class TaskCreationCRDTTests: XCTestCase {
+    var crdtManager: CRDTManager!
+    var tempDir: URL!
+    var sdId: String!
+
+    override func setUpWithError() throws {
+        // Create temporary directory for testing
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TaskCreationTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        // Create required subdirectories
+        let tasksDir = tempDir.appendingPathComponent("tasks")
+        try FileManager.default.createDirectory(at: tasksDir, withIntermediateDirectories: true)
+        let activityDir = tempDir.appendingPathComponent("activity")
+        try FileManager.default.createDirectory(at: activityDir, withIntermediateDirectories: true)
+
+        // Write SD_ID file
+        sdId = "test-sd-\(UUID().uuidString.prefix(8))"
+        try sdId.write(to: tempDir.appendingPathComponent("SD_ID"), atomically: true, encoding: .utf8)
+
+        // Register temp directory as active storage directory
+        StorageDirectoryManager.shared.setTestDirectory(url: tempDir, id: sdId)
+
+        // Initialize CRDT manager
+        crdtManager = CRDTManager.shared
+        if !crdtManager.isInitialized {
+            try crdtManager.initialize()
+        }
+    }
+
+    override func tearDownWithError() throws {
+        crdtManager?.clearCache()
+
+        if let tempDir = tempDir {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        StorageDirectoryManager.shared.clearTestDirectory()
+    }
+
+    // MARK: - Tests
+
+    func testCreateNewTaskSetsIsTaskTrue() throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+
+        let taskId = try crdtManager.createNewTask(projectId: projectId)
+
+        XCTAssertFalse(taskId.isEmpty, "Task ID should not be empty")
+
+        // Load the task CRDT and verify metadata
+        let stateBase64 = try crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+        XCTAssertFalse(stateBase64.isEmpty, "Task state should not be empty")
+
+        // Extract task info — this throws "Note is not a task" if isTask=false
+        let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
+        XCTAssertTrue(taskInfo.taskInfo.isTask, "isTask must be true after createNewTask")
+    }
+
+    func testCreateNewTaskSetsProjectId() throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+
+        let taskId = try crdtManager.createNewTask(projectId: projectId)
+
+        let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
+        XCTAssertEqual(
+            taskInfo.taskInfo.projectId,
+            projectId,
+            "projectId must match the value passed to createNewTask"
+        )
+    }
+
+    func testCreateNewTaskWritesCRDTLogFile() throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+
+        let taskId = try crdtManager.createNewTask(projectId: projectId)
+
+        let taskDir = crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: tempDir)
+        let logsDir = taskDir.appendingPathComponent("logs")
+
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: logsDir.path),
+            "Logs directory must exist after task creation"
+        )
+
+        let logFiles = try FileManager.default.contentsOfDirectory(
+            at: logsDir,
+            includingPropertiesForKeys: nil
+        ).filter { $0.lastPathComponent.hasSuffix(".crdtlog") }
+
+        XCTAssertGreaterThan(logFiles.count, 0, "At least one CRDT log file must be written")
+    }
+
+    /// Regression test: after iOS task creation flow (init with null title + updateTaskTitle),
+    /// loadTaskInfo must return the title set by updateTaskTitle — not empty string.
+    ///
+    /// Bug observed: task title appeared empty on iOS kanban after creation, even though
+    /// the user had typed a title into the CreateTaskView form.
+    func testCreateTaskTitlePersistedInCRDT() throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+        let expectedTitle = "My Created Task"
+
+        // Step 1: Create task (writes initial CRDT log with title=null)
+        let taskId = try crdtManager.createNewTask(projectId: projectId)
+
+        // Step 2: Open task for editing (mirrors CreateTaskView.createTask())
+        _ = try crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+
+        // Step 3: Set title (mirrors CreateTaskView calling updateTaskTitle)
+        try crdtManager.updateTaskTitle(taskId: taskId, title: expectedTitle)
+
+        // Step 4: Close task explicitly
+        crdtManager.closeTask(taskId: taskId)
+
+        // Step 5: Load task info fresh from disk (mirrors ProjectsSyncManager.syncTask)
+        let result = try crdtManager.loadTaskInfo(taskId: taskId)
+
+        XCTAssertEqual(
+            result.taskInfo.title,
+            expectedTitle,
+            "Title must be preserved in CRDT after creation flow. Got: '\(result.taskInfo.title)'"
+        )
+    }
+
+    /// Regression test: for a project with exactly one task, the slug unique-prefix
+    /// component must be exactly 3 characters (MIN_UNIQUE_PREFIX_LENGTH).
+    ///
+    /// Bug observed: slug showed one MORE character than necessary (e.g. 4 chars instead of 3).
+    func testSlugHasExactlyThreeCharsForSingleTaskProject() throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+
+        let taskId = try crdtManager.createNewTask(projectId: projectId)
+
+        // Compute slug with only this task (no siblings)
+        guard let slug = crdtManager.computeTaskSlug(
+            taskId: taskId,
+            projectSlugPrefix: "TST",
+            allProjectTaskIds: [taskId]
+        ) else {
+            XCTFail("computeTaskSlug must return a value for a valid task ID")
+            return
+        }
+
+        // Short slug format: "PREFIX-NNN" where NNN is uniquePrefix
+        let parts = slug.short.components(separatedBy: "-")
+        XCTAssertEqual(parts.count, 2, "Short slug must have exactly one dash, got: \(slug.short)")
+
+        let uniquePart = parts[1]
+        XCTAssertEqual(
+            uniquePart.count,
+            3,
+            "Unique prefix must be exactly 3 chars for a single-task project (MIN_UNIQUE_PREFIX_LENGTH). Got \(uniquePart.count) chars: '\(uniquePart)' in slug '\(slug.short)'"
+        )
+    }
+
+    /// Regression test: updateTaskTitle writes the title to disk so that loadTaskInfo
+    /// (which reads from disk into a fresh JS context) returns the updated title.
+    ///
+    /// This tests that the CRDT log append mechanism correctly persists title updates
+    /// and they survive a close/reopen cycle.
+    func testUpdateTaskTitleSurvivesCloseAndReopen() throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+
+        let taskId = try crdtManager.createNewTask(projectId: projectId)
+
+        // First open: set title
+        _ = try crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+        try crdtManager.updateTaskTitle(taskId: taskId, title: "First Title")
+        crdtManager.closeTask(taskId: taskId)
+
+        // Verify after first close
+        var result = try crdtManager.loadTaskInfo(taskId: taskId)
+        XCTAssertEqual(result.taskInfo.title, "First Title", "Title must persist after first close")
+
+        // Second open: update title again
+        _ = try crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+        try crdtManager.updateTaskTitle(taskId: taskId, title: "Second Title")
+        crdtManager.closeTask(taskId: taskId)
+
+        // Verify after second close
+        result = try crdtManager.loadTaskInfo(taskId: taskId)
+        XCTAssertEqual(result.taskInfo.title, "Second Title", "Updated title must persist after second close")
+    }
+}

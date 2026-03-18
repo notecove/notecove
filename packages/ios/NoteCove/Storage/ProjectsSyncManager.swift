@@ -137,15 +137,17 @@ final class ProjectsSyncManager: ObservableObject {
             let result = try crdtManager.loadTaskInfo(taskId: taskId)
             var task = NCTask(from: result.taskInfo, sdId: sdId)
 
-            // If slug prefix is "unknown", try to fix it from database
-            if task.slugShort.hasPrefix("unknown-") {
-                NSLog("[ProjectsSyncManager] Slug is 'unknown', attempting to fix from database")
-                if let projectId = result.taskInfo.projectId,
-                   let project = try? dbManager.getProject(id: projectId),
-                   let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix) {
+            // Always compute slug from DB project data + all sibling task IDs so N is correct.
+            // This takes precedence over whatever extractTaskInfo returned (which may be "unknown-"
+            // if openProjectsDocs wasn't populated yet).
+            if let projectId = result.taskInfo.projectId,
+               let project = try? dbManager.getProject(id: projectId) {
+                var existingIds = (try? dbManager.getTasks(projectId: projectId))?.map { $0.id } ?? []
+                if !existingIds.contains(taskId) { existingIds.append(taskId) }
+                if let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix, allProjectTaskIds: existingIds) {
                     task.slugShort = slug.short
                     task.slugFull = slug.full
-                    NSLog("[ProjectsSyncManager] Fixed slug to: \(task.slugShort)")
+                    NSLog("[ProjectsSyncManager] Computed slug: \(task.slugShort)")
                 }
             }
 
