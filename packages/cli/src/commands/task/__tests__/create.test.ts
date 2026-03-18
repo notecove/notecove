@@ -1,6 +1,9 @@
 import { createCreateCommand } from '../create';
 import * as utils from '../../../utils/index';
 import type { Command } from 'commander';
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
 
 jest.mock('../../../utils/index', () => ({
   getConfigOrFail: jest.fn(),
@@ -41,9 +44,12 @@ describe('task create command', () => {
   let consoleLogSpy: jest.SpyInstance;
   let consoleErrorSpy: jest.SpyInstance;
   let processExitSpy: jest.SpyInstance;
+  let tempDir: string;
 
   beforeEach(() => {
     createCommand = createCreateCommand();
+
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'task-create-test-'));
 
     mockClient = {
       createTask: jest.fn().mockResolvedValue(mockTask),
@@ -70,6 +76,12 @@ describe('task create command', () => {
     consoleLogSpy.mockRestore();
     consoleErrorSpy.mockRestore();
     processExitSpy.mockRestore();
+
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 
   it('should create a task with human-readable output by default', async () => {
@@ -115,6 +127,82 @@ describe('task create command', () => {
     );
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Server error');
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should create a task with content from file', async () => {
+    const testFile = path.join(tempDir, 'task-content.md');
+    fs.writeFileSync(testFile, '# Task Description\n\nContent from file', 'utf-8');
+
+    await createCommand.parseAsync(['node', 'test', 'File Task', '--content-file', testFile]);
+
+    expect(mockClient.createTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'File Task',
+        content: '# Task Description\n\nContent from file',
+      })
+    );
+  });
+
+  it('should respect --content-format when using --content-file', async () => {
+    const testFile = path.join(tempDir, 'task-content.md');
+    fs.writeFileSync(testFile, '# Markdown content', 'utf-8');
+
+    await createCommand.parseAsync([
+      'node',
+      'test',
+      'Formatted Task',
+      '--content-file',
+      testFile,
+      '--content-format',
+      'markdown',
+    ]);
+
+    expect(mockClient.createTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: '# Markdown content',
+        contentFormat: 'markdown',
+      })
+    );
+  });
+
+  it('should error when both --content and --content-file are specified', async () => {
+    const testFile = path.join(tempDir, 'test.md');
+    fs.writeFileSync(testFile, 'File content', 'utf-8');
+
+    await expect(
+      createCommand.parseAsync([
+        'node',
+        'test',
+        'My Task',
+        '--content',
+        'Inline content',
+        '--content-file',
+        testFile,
+      ])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Cannot specify both --content and --content-file')
+    );
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should error when --content-file points to a nonexistent file', async () => {
+    await expect(
+      createCommand.parseAsync([
+        'node',
+        'test',
+        'My Task',
+        '--content-file',
+        '/nonexistent/file.md',
+      ])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to read file'),
+      expect.anything()
+    );
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
 });

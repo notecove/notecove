@@ -42,6 +42,7 @@ export interface CreateTaskOptions {
   block?: string[];
   discoveredFrom?: string;
   content?: string;
+  contentFile?: string;
   contentFormat?: 'text' | 'markdown' | 'json';
   json?: boolean;
 }

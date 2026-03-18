@@ -1,4 +1,5 @@
 import { Command } from 'commander';
+import fs from 'fs';
 import {
   getConfigOrFail,
   getClient,
@@ -27,6 +28,7 @@ export function createCreateCommand() {
     .option('--project <slug>', 'Project slug prefix')
     .option('--discovered-from <slug>', 'Add discovered-from relationship')
     .option('--content <text>', 'Task content/description')
+    .option('--content-file <path>', 'Read content from file')
     .option(
       '--content-format <format>',
       'Content format: text (plain), markdown (with formatting), json (ProseMirror structure)',
@@ -39,6 +41,22 @@ export function createCreateCommand() {
       const client = await getClient(config);
 
       try {
+        // Resolve content from file if specified
+        let content = options.content;
+        if (options.contentFile) {
+          if (content) {
+            console.error(chalk.red('Error: Cannot specify both --content and --content-file'));
+            process.exit(1);
+          }
+          try {
+            content = fs.readFileSync(options.contentFile, 'utf-8');
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            console.error(chalk.red(`Failed to read file ${options.contentFile}:`), message);
+            process.exit(1);
+          }
+        }
+
         // Resolve parent slug if provided
         let parentTaskId: string | undefined;
         if (options.parent) {
@@ -62,7 +80,7 @@ export function createCreateCommand() {
           priority: options.priority,
           folderId: options.folder,
           parentTaskId,
-          content: options.content,
+          content,
           contentFormat: options.contentFormat,
         });
 
