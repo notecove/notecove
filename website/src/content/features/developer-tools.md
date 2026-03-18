@@ -1,6 +1,6 @@
 ---
 title: 'Developer & Debug Tools'
-order: 13
+order: 14
 ---
 
 NoteCove includes powerful diagnostic tools for debugging storage issues, inspecting CRDT files, and understanding sync behavior.

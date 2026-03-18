@@ -159,6 +159,7 @@ Power users and developers can access NoteCove from the terminal:
 - **Shell integration**: Works with bash, zsh, fish, and PowerShell
 - **AI/LLM friendly**: Perfect for Claude Code and other AI assistants
 - **Full access**: Create notes, manage tasks, search content
+- **Remote access**: Project your local profile to a remote machine via [`notecove serve`](/docs/features/remote-cli-access)
 - **Desktop only**: Bundled with the NoteCove desktop app
 
 [Learn more about the CLI →](/docs/features/cli)

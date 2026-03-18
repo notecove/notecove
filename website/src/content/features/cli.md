@@ -235,6 +235,16 @@ notecove folder create "New Folder"
 notecove folder create "Subfolder" --parent "Parent Folder"
 ```
 
+### Remote Access
+
+Project your local profile to a remote machine so the CLI works there as if NoteCove were running locally:
+
+```bash
+notecove serve --ssh user@remotehost
+```
+
+See [Remote CLI Access](/docs/features/remote-cli-access) for the full walkthrough.
+
 ### Projects
 
 **List projects**:
