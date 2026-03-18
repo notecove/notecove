@@ -7,6 +7,13 @@ export interface TaskSlug {
   full: string;
 }
 
+export interface TaskState {
+  id: string;
+  name: string;
+  color: string;
+  isTerminal: boolean;
+}
+
 export interface TaskResponse {
   id: string;
   title: string;
@@ -16,6 +23,7 @@ export interface TaskResponse {
   stateId: string;
   stateName?: string;
   stateColor?: string;
+  state?: TaskState;
   priority?: number;
   typeId?: string;
   typeName?: string;

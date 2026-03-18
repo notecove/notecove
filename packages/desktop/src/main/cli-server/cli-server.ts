@@ -60,11 +60,17 @@ export function setCLIServerContext(ctx: HandlerContext): void {
 /**
  * Transform TaskCache to include slug property for CLI responses
  */
-function formatTaskForCLI(task: TaskCache) {
+export function formatTaskForCLI(task: TaskCache) {
   const slug = formatTaskSlug(task.projectSlugPrefix, task.id, 3);
   return {
     ...task,
     slug,
+    state: {
+      id: task.stateId,
+      name: task.stateName,
+      color: task.stateColor,
+      isTerminal: task.isTerminal,
+    },
   };
 }
 

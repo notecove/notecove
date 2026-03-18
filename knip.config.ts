@@ -82,13 +82,13 @@ const config: KnipConfig = {
     },
 
     // --- tools ---------------------------------------------------------------
-    'tools': {
+    tools: {
       entry: ['*.{js,cjs,mjs}'],
       project: ['**/*.{js,cjs,mjs}'],
     },
 
     // --- website (VitePress — not analyzed) ---------------------------------
-    'website': {
+    website: {
       ignore: ['**'],
     },
   },
