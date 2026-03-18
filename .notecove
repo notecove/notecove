@@ -14,11 +14,12 @@
       "folderAccess": {
         "mode": "allowlist",
         "allowedFolderIds": [
-          "knchx798bdvbse19z24dj1dy0x"
+          "nnfatwdn9yaakvfrpztz0rtkz5",
+          "208ggds8sr14k2kjeh3sahygsr"
         ],
         "inheritSubfolders": true
       }
     }
   },
-  "sharedSecret": "f56a921afd399b27421f23b733d8cbd66b22f800fadc2f0bf998b0050c4a59ed"
+  "sharedSecret": "cd7a44f1e367781812d9c5db102ccd0f3e6938ffc433f9d4faa941372004c477"
 }
