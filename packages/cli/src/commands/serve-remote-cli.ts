@@ -188,7 +188,8 @@ export async function findRemoteCli(
   // Use a for loop with unquoted tilde so bash expands ~ on the remote.
   // Double-quoted ~ is NOT expanded by bash.
   const locList = COMMON_CLI_LOCATIONS.join(' ');
-  const probeCmd = `for p in ${locList}; do [ -x "$p" ] && echo "$p" && break; done`;
+  // The `; true` ensures the command exits 0 even when no location matches
+  const probeCmd = `for p in ${locList}; do [ -x "$p" ] && echo "$p" && break; done; true`;
   const probeOutput = await sshExec(sshHost, extraSSHOpts, probeCmd);
   const probePath = probeOutput.trim();
   if (probePath) {
