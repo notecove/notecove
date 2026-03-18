@@ -1,0 +1,153 @@
+---
+status: active
+date: 2026-03-18
+tags: [cli, ipc, unix-socket, instance-registry, remote-access]
+---
+
+# CLI ↔ Desktop IPC Architecture
+
+This document describes how the Notecove CLI communicates with the running desktop app, how instances are discovered, and how external tools (such as `notecove serve`) should interface with this system.
+
+## Overview
+
+The CLI communicates with the Notecove desktop app via **HTTP-over-Unix-socket**. Each running desktop instance registers itself in a file-based **instance registry**. The CLI finds the appropriate instance, connects to its socket, and makes standard HTTP requests authenticated with a Bearer token.
+
+```
+┌─────────────────┐    HTTP over Unix socket    ┌──────────────────────┐
+│                 │ ──────────────────────────> │                      │
+│  notecove CLI   │   Authorization: Bearer…    │  Notecove Desktop    │
+│                 │ <────────────────────────── │  (CLI HTTP server)   │
+└─────────────────┘                             └──────────────────────┘
+        │                                                  │
+        │ reads                                   writes on startup
+        ▼                                                  ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│                      Instance Registry                              │
+│  ~/Library/Application Support/Notecove/instances/{instanceId}.json │
+│  (~/.config/notecove/instances/{instanceId}.json on Linux)          │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+## Instance Registry
+
+### Location
+
+| Platform | Path                                                                        |
+| -------- | --------------------------------------------------------------------------- |
+| macOS    | `~/Library/Application Support/Notecove/instances/`                         |
+| Linux    | `~/.config/notecove/instances/` (or `$XDG_CONFIG_HOME/notecove/instances/`) |
+| Windows  | `%APPDATA%/Notecove/instances/`                                             |
+
+### Format
+
+Each file is `{instanceId}.json` containing a `RunningInstanceInfo` object:
+
+```typescript
+interface RunningInstanceInfo {
+  instanceId: string; // Unique ID for this running instance
+  profileId: string; // Which user profile this instance serves
+  profileName: string; // Human-readable profile name
+  pid: number; // OS process ID (used for liveness check)
+  socketPath: string; // Unix socket path (or named pipe on Windows)
+  startedAt: number; // Epoch ms when instance started
+  version: string; // App version string
+}
+```
+
+### Liveness
+
+`isInstanceAlive(info)` checks `process.kill(info.pid, 0)` — if the process exists, the entry is live. Stale entries (from crashes) are ignored by the CLI and cleaned up by `cleanupStaleInstances()`.
+
+## Unix Socket
+
+### Location
+
+| Platform | Path                                                                                        |
+| -------- | ------------------------------------------------------------------------------------------- |
+| macOS    | `~/Library/Application Support/Notecove/sockets/{instanceId}.sock`                          |
+| Linux    | `$XDG_RUNTIME_DIR/notecove/{instanceId}.sock` (falls back to `~/.config/notecove/sockets/`) |
+| Windows  | `\\.\pipe\notecove-{instanceId}` (named pipe)                                               |
+
+The socket path is stored in the registry entry, so the CLI never needs to compute it independently.
+
+### Protocol
+
+Standard HTTP/1.1 over the Unix socket. All requests include:
+
+```
+Authorization: Bearer {sharedSecret}
+Content-Type: application/json
+```
+
+The `sharedSecret` is a random token issued by the desktop app when `notecove init` is approved.
+
+## CLI Configuration (`.notecove`)
+
+The CLI reads a `.notecove` JSON file (v2 format), searching from the current directory up to `~`. This file stores:
+
+```typescript
+interface NotecoveConfigFile {
+  version: 2;
+  profileId: string; // Which profile/instance to connect to
+  scope: CLIAccessScope; // What operations are authorized
+  sharedSecret: string; // Bearer token
+  instanceId?: string; // Optional instance hint (unused currently)
+}
+```
+
+`getClient(config)` uses `profileId` to find the matching live instance in the registry, then creates an `APIClient` pointing at that instance's socket.
+
+## Authorization Flow (`notecove init`)
+
+```
+CLI                          Desktop App
+ │                                │
+ │── POST /cli/auth ─────────────>│  (with requested scope)
+ │                                │
+ │                         [approval dialog shown to user]
+ │                                │
+ │<── { sharedSecret } ──────────│  (on user approval)
+ │                                │
+ │  writes .notecove with         │
+ │  sharedSecret + scope          │
+```
+
+The `sharedSecret` grants ongoing access. Losing the `.notecove` file requires re-running `notecove init`.
+
+## Interfacing with External Tools
+
+### Tenets
+
+1. **The CLI must remain unaware of the connection mechanism.** `getClient()` returns an `APIClient` — callers don't know whether the underlying socket is local or forwarded.
+2. **The instance registry is the source of truth for discovery.** Any tool that wants to expose a Notecove-compatible endpoint should register an entry there.
+3. **`pid` must be a process that is alive for the duration of the session.** The liveness check is `process.kill(pid, 0)` on the machine where the registry lives.
+4. **The `sharedSecret` is profile-scoped, not instance-scoped.** A token authorized on one instance can be used with any socket that forwards to the same desktop app.
+
+### `notecove serve` Pattern
+
+`notecove serve` projects a local desktop instance to a remote machine by writing a fake registry entry on the remote. The remote CLI discovers and uses it identically to a native local instance.
+
+```
+Remote machine                          Local machine
+──────────────────────────────────      ──────────────────────────
+~/.config/notecove/instances/X.json     ~/Library/.../instances/X.json
+  { pid: <shell-pid>, socketPath: … }     { pid: <app-pid>, socketPath: … }
+          │                                         │
+          ▼                                         │
+~/.config/notecove/sockets/X.sock       ~/Library/.../sockets/X.sock
+          │                 (SSH -R tunnel)          │
+          └─────────────────────────────────────────┘
+
+notecove CLI on remote connects to X.sock → tunneled to local desktop app
+```
+
+Key implementation points:
+
+- The remote socket path is written into the registry entry's `socketPath`
+- The `pid` is the remote shell process's `$$` (written by the SSH command itself via `printf`)
+- When the SSH session ends, `pid` process exits → `isInstanceAlive()` returns false
+- Same `profileId` and `sharedSecret` as the local `.notecove` (obtained via `notecove init` through the forwarded socket after the tunnel is established)
+
+### Future Patterns
+
+This same approach can support other exotic connection methods (Tailscale, WireGuard, named pipes over SMB) by writing an appropriate registry entry pointing at whatever local socket represents the forwarded connection.

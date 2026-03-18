@@ -5,6 +5,17 @@ import { listInstances, isInstanceAlive } from '@notecove/shared/constants/insta
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 import { parseTaskSlug } from '@notecove/shared';
 import chalk from 'chalk';
+import os from 'os';
+
+/** Expand a leading ~/ to the user's home directory.
+ * Node.js does not expand ~ in socket paths — registry entries from `notecove serve`
+ * store ~/... paths that must be resolved before passing to net.connect. */
+export function expandSocketPath(socketPath: string): string {
+  if (socketPath.startsWith('~/')) {
+    return os.homedir() + socketPath.slice(1);
+  }
+  return socketPath;
+}
 
 export async function getClient(config: NotecoveConfig): Promise<APIClient> {
   // Find running instance for this profile
@@ -21,7 +32,7 @@ export async function getClient(config: NotecoveConfig): Promise<APIClient> {
     process.exit(1);
   }
 
-  return new APIClient(instance.socketPath, config);
+  return new APIClient(expandSocketPath(instance.socketPath), config);
 }
 
 export { getConfigOrFail, findNotecoveConfig };
