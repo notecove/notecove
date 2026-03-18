@@ -185,8 +185,10 @@ export async function findRemoteCli(
   }
 
   // Step 2: probe common locations
-  const probeCmd =
-    COMMON_CLI_LOCATIONS.map((p) => `ls "${p}" 2>/dev/null`).join('; ') + ' | head -1';
+  // Use a for loop with unquoted tilde so bash expands ~ on the remote.
+  // Double-quoted ~ is NOT expanded by bash.
+  const locList = COMMON_CLI_LOCATIONS.join(' ');
+  const probeCmd = `for p in ${locList}; do [ -x "$p" ] && echo "$p" && break; done`;
   const probeOutput = await sshExec(sshHost, extraSSHOpts, probeCmd);
   const probePath = probeOutput.trim();
   if (probePath) {
@@ -252,7 +254,8 @@ export async function installRemoteCli(opts: InstallRemoteCliOptions): Promise<v
   const scpOpts = translateSshOptsForScp(extraSSHOpts);
 
   // 1. Create remote lib directory
-  await sshExec(sshHost, extraSSHOpts, `mkdir -p "${REMOTE_LIB_DIR}"`);
+  // IMPORTANT: do NOT double-quote ~ in SSH remote commands — bash does not expand ~ inside "..."
+  await sshExec(sshHost, extraSSHOpts, `mkdir -p ${REMOTE_LIB_DIR}`);
 
   // 2. Copy cli.cjs
   await scpCopy(path.join(localBundleDir, 'cli.cjs'), `${sshHost}:${REMOTE_BUNDLE}`, scpOpts);
@@ -264,12 +267,12 @@ export async function installRemoteCli(opts: InstallRemoteCliOptions): Promise<v
   await sshExec(
     sshHost,
     extraSSHOpts,
-    `chmod +x "${REMOTE_WRAPPER}" && mkdir -p "${REMOTE_BIN_DIR}" && ln -sf "${REMOTE_WRAPPER}" "${REMOTE_BIN_DIR}/notecove"`
+    `chmod +x ${REMOTE_WRAPPER} && mkdir -p ${REMOTE_BIN_DIR} && ln -sf ${REMOTE_WRAPPER} ${REMOTE_BIN_DIR}/notecove`
   );
 
   // 5. Verify installation
   try {
-    await sshExec(sshHost, extraSSHOpts, `"${REMOTE_WRAPPER}" --version`);
+    await sshExec(sshHost, extraSSHOpts, `${REMOTE_WRAPPER} --version`);
   } catch {
     throw new Error(`notecove install failed: could not run ${REMOTE_WRAPPER} --version on remote`);
   }
