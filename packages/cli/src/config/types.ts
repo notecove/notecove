@@ -21,6 +21,8 @@ export interface CLIStorageAccess {
 export interface CLIAccessScope {
   projects: CLIProjectAccess;
   storage: CLIStorageAccess;
+  /** Whether the token can create/rename/delete storage directories */
+  sdAdmin?: boolean;
 }
 
 /**

@@ -194,7 +194,7 @@ async function runPrintOnly(): Promise<void> {
 
   const linuxTemplate = buildRegistryJson(instance, linuxPaths.socketPath);
 
-  const projectFlags = projects.map((p) => `--project ${p}`).join(' ');
+  const projectFlags = projects.map((p) => `--tasks-project ${p}`).join(' ');
 
   console.log(chalk.bold('\nNotecove local socket:'));
   console.log(`  ${socketPath}`);
@@ -319,7 +319,7 @@ async function runSSHMode(
     config.scope.projects.mode === 'allowlist'
       ? config.scope.projects.allowedSlugs
       : ['<project-slug>'];
-  const projectFlags = projects.map((p) => `--project ${p}`).join(' ');
+  const projectFlags = projects.map((p) => `--tasks-project ${p}`).join(' ');
 
   console.log(chalk.green(`\nConnecting to ${sshHost} (${platform})...`));
 

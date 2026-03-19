@@ -185,6 +185,14 @@ export function isSdAuthorized(
 }
 
 /**
+ * Check if the request has SD admin access (create/rename/delete storage directories).
+ */
+export function hasSdAdminAccess(request: { resolvedScope?: ResolvedAccessScope }): boolean {
+  if (!request.resolvedScope) return true; // No scope = unrestricted (test mode)
+  return request.resolvedScope.hasSdAdminAccess;
+}
+
+/**
  * Check if a note is authorized by the resolved scope.
  * Requires notes access, SD must be in scope, and folder must be in scope (if folder-scoped).
  */
@@ -229,10 +237,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     // Test mode: allow hardcoded test secret
     if (process.env['NODE_ENV'] === 'test' && secret === 'test-secret') {
-      // Create a mock authorization for test mode
+      // Create a mock authorization for test mode (fully permissive)
       const testScope: CLIAccessScope = {
         projects: { mode: 'all', allowedSlugs: [] },
         storage: { mode: 'all' },
+        sdAdmin: true,
       };
       request.cliAuth = {
         scope: testScope,
@@ -1747,6 +1756,197 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Storage directory operations — list
+  fastify.get('/cli/storage-dirs', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    try {
+      const { database } = handlerContext;
+      const db = database as SqliteDatabase;
+      const allSds = await db.getAllStorageDirs();
+
+      // Filter to only SDs the token has access to
+      const authorizedSds = allSds.filter((sd) => isSdAuthorized(request, sd.id));
+
+      return authorizedSds.map((sd) => ({ id: sd.id, name: sd.name, path: sd.path }));
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Storage directory — create
+  fastify.post<{
+    Body: {
+      name: string;
+      path: string;
+      /** Optional SD ID override (used in tests / when caller already knows the SD_ID) */
+      sdId?: string;
+    };
+  }>('/cli/storage-dirs', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasSdAdminAccess(request)) {
+      reply.code(403).send({
+        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
+      });
+      return;
+    }
+
+    const { name, path: sdPath, sdId: providedSdId } = request.body;
+
+    if (!name || !name.trim()) {
+      reply.code(400).send({ error: 'name is required' });
+      return;
+    }
+    if (!sdPath) {
+      reply.code(400).send({ error: 'path is required' });
+      return;
+    }
+
+    try {
+      const { database, broadcastToAll, onStorageDirCreated } = handlerContext;
+      const db = database as SqliteDatabase;
+
+      let id: string;
+      if (providedSdId) {
+        id = providedSdId;
+      } else {
+        const { migrateAndGetSdId } = await import('../sd-id-migration.js');
+        const result = await migrateAndGetSdId(sdPath);
+        id = result.id;
+      }
+
+      await db.createStorageDir(id, name.trim(), sdPath);
+
+      if (onStorageDirCreated) {
+        await onStorageDirCreated(id, sdPath);
+      }
+
+      broadcastToAll('sd:updated', { operation: 'create', sdId: id });
+
+      reply.code(201).send({ id, name: name.trim(), path: sdPath });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+    }
+  });
+
+  // Storage directory — rename
+  fastify.patch<{
+    Params: { sdId: string };
+    Body: { name: string };
+  }>('/cli/storage-dirs/:sdId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasSdAdminAccess(request)) {
+      reply.code(403).send({
+        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
+      });
+      return;
+    }
+
+    const { sdId } = request.params;
+    const { name } = request.body;
+
+    if (!name || !name.trim()) {
+      reply.code(400).send({ error: 'name is required' });
+      return;
+    }
+
+    try {
+      const { database, broadcastToAll } = handlerContext;
+      const db = database as SqliteDatabase;
+
+      const allSds = await db.getAllStorageDirs();
+      const sd = allSds.find((s) => s.id === sdId);
+      if (!sd) {
+        reply.code(404).send({ error: `Storage directory not found: ${sdId}` });
+        return;
+      }
+
+      await db.updateStorageDirName(sdId, name.trim());
+      broadcastToAll('sd:updated', { operation: 'rename', sdId });
+
+      reply.send({ id: sdId, name: name.trim(), path: sd.path });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+    }
+  });
+
+  // Storage directory — delete
+  fastify.delete<{
+    Params: { sdId: string };
+    Body: { force?: boolean };
+  }>('/cli/storage-dirs/:sdId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasSdAdminAccess(request)) {
+      reply.code(403).send({
+        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
+      });
+      return;
+    }
+
+    const { sdId } = request.params;
+    const { force } = request.body ?? {};
+
+    if (!force) {
+      reply.code(400).send({
+        error: 'Removing a storage directory is irreversible. Pass --force to confirm.',
+      });
+      return;
+    }
+
+    try {
+      const { database, broadcastToAll, onStorageDirDeleted } = handlerContext;
+      const db = database as SqliteDatabase;
+
+      const allSds = await db.getAllStorageDirs();
+      const sd = allSds.find((s) => s.id === sdId);
+      if (!sd) {
+        reply.code(404).send({ error: `Storage directory not found: ${sdId}` });
+        return;
+      }
+
+      const projects = await db.getProjectRepository().listProjects(sdId);
+      const smartFolders = await db.getSmartFolderRepository().getSmartFoldersBySd(sdId);
+
+      if (onStorageDirDeleted) {
+        await onStorageDirDeleted(sdId, projects);
+      }
+
+      await db.deleteStorageDir(sdId);
+
+      for (const project of projects) {
+        broadcastToAll('project:deleted', { projectId: project.id, sdId });
+      }
+      for (const sf of smartFolders) {
+        broadcastToAll('smart-folder:updated', { sdId, operation: 'delete', smartFolderId: sf.id });
+      }
+      broadcastToAll('sd:updated', { operation: 'delete', sdId });
+
+      reply.send({ success: true });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+    }
+  });
+
   // Project operations (Phase 6.6)
   fastify.get('/cli/projects', async (_request, reply) => {
     if (!handlerContext) {
@@ -1809,6 +2009,124 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         states,
         types,
       };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Change project states/types via CRDT
+  fastify.patch<{
+    Params: { slugPrefix: string };
+    Body: {
+      operation: string;
+      // addState / updateState / removeState
+      state?: { id: string; name: string; color: string; isTerminal: boolean; order?: number };
+      stateId?: string;
+      // addType / updateType / removeType
+      type?: { id: string; name: string; icon?: string; order?: number };
+      typeId?: string;
+      // updateState / updateType patch fields
+      updates?: Record<string, unknown>;
+    };
+  }>('/cli/projects/:slugPrefix', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { slugPrefix } = request.params;
+    const { operation } = request.body;
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+      const projects = await projectRepo.listProjects();
+      const project = projects.find((p: ProjectCache) => p.slugPrefix === slugPrefix);
+
+      if (!project) {
+        reply.code(404).send({ error: `Project not found: ${slugPrefix}` });
+        return;
+      }
+
+      if (!isProjectAuthorized(request, project.id)) {
+        reply.code(403).send({ error: `Not authorized for project: ${slugPrefix}` });
+        return;
+      }
+
+      const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+      switch (operation) {
+        case 'addState': {
+          const { state } = request.body;
+          if (!state) {
+            reply.code(400).send({ error: 'state is required for addState' });
+            return;
+          }
+          const existingStates = projectsDoc.extractStates(project.id);
+          const nextStateOrder =
+            existingStates.length > 0 ? Math.max(...existingStates.map((s) => s.order)) + 1 : 0;
+          projectsDoc.addState(project.id, { ...state, order: state.order ?? nextStateOrder });
+          break;
+        }
+        case 'updateState': {
+          const { stateId, updates } = request.body;
+          if (!stateId || !updates) {
+            reply.code(400).send({ error: 'stateId and updates are required for updateState' });
+            return;
+          }
+          projectsDoc.updateState(project.id, stateId, updates);
+          break;
+        }
+        case 'removeState': {
+          const { stateId } = request.body;
+          if (!stateId) {
+            reply.code(400).send({ error: 'stateId is required for removeState' });
+            return;
+          }
+          projectsDoc.removeState(project.id, stateId);
+          break;
+        }
+        case 'addType': {
+          const { type } = request.body;
+          if (!type) {
+            reply.code(400).send({ error: 'type is required for addType' });
+            return;
+          }
+          const existingTypes = projectsDoc.extractTypes(project.id);
+          const nextTypeOrder =
+            existingTypes.length > 0 ? Math.max(...existingTypes.map((t) => t.order)) + 1 : 0;
+          projectsDoc.addType(project.id, { ...type, order: type.order ?? nextTypeOrder });
+          break;
+        }
+        case 'updateType': {
+          const { typeId, updates } = request.body;
+          if (!typeId || !updates) {
+            reply.code(400).send({ error: 'typeId and updates are required for updateType' });
+            return;
+          }
+          projectsDoc.updateType(project.id, typeId, updates);
+          break;
+        }
+        case 'removeType': {
+          const { typeId } = request.body;
+          if (!typeId) {
+            reply.code(400).send({ error: 'typeId is required for removeType' });
+            return;
+          }
+          projectsDoc.removeType(project.id, typeId);
+          break;
+        }
+        default:
+          reply.code(400).send({ error: `Unknown operation: ${operation}` });
+          return;
+      }
+
+      await crdtManager.syncProjectsToCache(project.sdId);
+      broadcastToAll('project:updated', { projectId: project.id, sdId: project.sdId });
+
+      reply.send({ success: true });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -2075,6 +2393,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   fastify.post<{
     Body: {
       folderId?: string | null;
+      sdId?: string;
       content?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
     };
@@ -2084,7 +2403,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const { folderId = null, content, contentFormat = 'markdown' } = request.body;
+    const {
+      folderId = null,
+      sdId: requestedSdId,
+      content,
+      contentFormat = 'markdown',
+    } = request.body;
 
     // Require notes access
     if (!hasNotesAccess(request)) {
@@ -2097,15 +2421,42 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const db = database as SqliteDatabase;
       const noteRepo = db.getNoteRepository();
 
-      // Get active storage directory
-      const activeSd = await db.getActiveStorageDir();
-      if (!activeSd) {
-        reply.code(500).send({ error: 'No active storage directory' });
-        return;
+      // Infer which SD to use — never rely on the "active SD" setting.
+      let inferredSdId: string;
+
+      if (folderId) {
+        // Folder provided: look it up and use its SD.
+        const folder = await db.getFolder(folderId);
+        if (!folder) {
+          reply.code(404).send({ error: `Folder not found: ${folderId}` });
+          return;
+        }
+        inferredSdId = folder.sdId;
+      } else if (requestedSdId) {
+        // Explicit sdId provided (e.g. from --sd flag): use it directly.
+        inferredSdId = requestedSdId;
+      } else {
+        // No folder, no explicit SD: pick from authorized SDs.
+        // In test mode (test-secret) and for mode:'all' scopes, all SDs are authorized.
+        const allSds = await db.getAllStorageDirs();
+        const authorizedSds = allSds.filter((sd) => isSdAuthorized(request, sd.id));
+
+        if (authorizedSds.length === 0) {
+          reply.code(500).send({ error: 'No storage directory available' });
+          return;
+        }
+        if (authorizedSds.length > 1) {
+          reply.code(400).send({
+            error:
+              'Multiple storage directories available. Use --sd <id> to specify which one, or use --folder to target a specific folder.',
+          });
+          return;
+        }
+        inferredSdId = authorizedSds[0]!.id;
       }
 
-      // Verify active SD is in scope
-      if (!isNoteAuthorized(request, { sdId: activeSd.id, folderId })) {
+      // Verify the inferred SD (and folder) is authorized by the token scope.
+      if (!isNoteAuthorized(request, { sdId: inferredSdId, folderId })) {
         reply.code(403).send({ error: 'Not authorized for this storage directory or folder' });
         return;
       }
@@ -2118,7 +2469,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const note = {
         id: noteId,
         title: 'Untitled',
-        sdId: activeSd.id,
+        sdId: inferredSdId,
         folderId,
         created: now,
         modified: now,
@@ -2130,7 +2481,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       await noteRepo.upsertNote(note);
 
       // Initialize CRDT
-      await crdtManager.loadNote(noteId, activeSd.id, false); // false = note, not task
+      await crdtManager.loadNote(noteId, inferredSdId, false); // false = note, not task
       const noteDoc = crdtManager.getNoteDoc(noteId);
       const doc = crdtManager.getDocument(noteId);
 
@@ -2140,7 +2491,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           id: noteId,
           created: now,
           modified: now,
-          sdId: activeSd.id,
+          sdId: inferredSdId,
           folderId,
           deleted: false,
           pinned: false,
@@ -2236,7 +2587,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Broadcast event
       broadcastToAll('note:created', {
         noteId,
-        sdId: activeSd.id,
+        sdId: inferredSdId,
         folderId,
       });
 

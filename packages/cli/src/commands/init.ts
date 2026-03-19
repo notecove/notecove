@@ -9,10 +9,11 @@ import chalk from 'chalk';
 export const initCommand = new Command('init')
   .description('Initialize CLI access for this directory')
   .requiredOption('--profile <id>', 'Profile ID to connect to')
-  .option('--project <slug...>', 'Project slug prefix(es) to authorize (repeatable)')
-  .option('--all-projects', 'Authorize access to all projects')
+  .option('--tasks-project <slug...>', 'Project slug prefix(es) to authorize (repeatable)')
+  .option('--all-tasks', 'Authorize access to all projects')
   .option('--notes', 'Request access to notes (SD-scoped to authorized projects)')
   .option('--all-notes', 'Request access to all notes across all SDs')
+  .option('--sd-admin', 'Request permission to create, rename, and remove storage directories')
   .option(
     '--sd <id...>',
     'Restrict notes access to specific storage directory ID(s) (repeatable, requires --notes)'
@@ -25,25 +26,32 @@ export const initCommand = new Command('init')
   .action(
     async (options: {
       profile: string;
-      project?: string[];
-      allProjects?: boolean;
+      tasksProject?: string[];
+      allTasks?: boolean;
       notes?: boolean;
       allNotes?: boolean;
+      sdAdmin?: boolean;
       sd?: string[];
       folder?: string[];
     }) => {
       const { profile: profileId } = options;
 
-      if (options.project && options.allProjects) {
-        console.error(chalk.red('Error: cannot use --project and --all-projects together'));
+      if (options.tasksProject && options.allTasks) {
+        console.error(chalk.red('Error: cannot use --tasks-project and --all-tasks together'));
         process.exit(1);
       }
 
       // Must request access to something
-      if (!options.project && !options.allProjects && !options.notes && !options.allNotes) {
+      if (
+        !options.tasksProject &&
+        !options.allTasks &&
+        !options.notes &&
+        !options.allNotes &&
+        !options.sdAdmin
+      ) {
         console.error(
           chalk.red(
-            'Error: must specify at least one of --project, --all-projects, --notes, or --all-notes'
+            'Error: must specify at least one of --tasks-project, --all-tasks, --notes, --all-notes, or --sd-admin'
           )
         );
         process.exit(1);
@@ -73,10 +81,11 @@ export const initCommand = new Command('init')
 
       // Build scope
       const scope: CLIAccessScope = {
-        projects: options.allProjects
+        projects: options.allTasks
           ? { mode: 'all', allowedSlugs: [] }
-          : { mode: 'allowlist', allowedSlugs: options.project ?? [] },
+          : { mode: 'allowlist', allowedSlugs: options.tasksProject ?? [] },
         storage: buildStorageAccess(options),
+        sdAdmin: options.sdAdmin,
       };
 
       // Check for existing config — warn but proceed (re-init is allowed)
@@ -108,10 +117,10 @@ export const initCommand = new Command('init')
       console.log(chalk.dim(`  Socket: ${instance.socketPath}`));
 
       // Display what's being requested
-      const projectDesc = options.allProjects
+      const projectDesc = options.allTasks
         ? 'all projects'
-        : options.project
-          ? `project(s): ${options.project.join(', ')}`
+        : options.tasksProject
+          ? `project(s): ${options.tasksProject.join(', ')}`
           : 'no projects (notes only)';
       console.log(`\nRequesting access to ${projectDesc}...`);
       if (scope.storage.mode !== 'none') {
@@ -124,7 +133,7 @@ export const initCommand = new Command('init')
 
       try {
         result = await client.requestCLIAccess({
-          projectSlugPrefix: options.allProjects ? '__ALL__' : (options.project?.[0] ?? ''),
+          projectSlugPrefix: options.allTasks ? '__ALL__' : (options.tasksProject?.[0] ?? ''),
           cwd: process.cwd(),
           scope,
         });
@@ -179,7 +188,7 @@ export const initCommand = new Command('init')
         console.log(`  Notes: ${describeStorageAccess(scope)}`);
       }
       console.log(`\nYou can now use commands like:`);
-      if (options.project || options.allProjects) {
+      if (options.tasksProject || options.allTasks) {
         console.log(`  notecove task list`);
         console.log(`  notecove task create "My task"`);
       }

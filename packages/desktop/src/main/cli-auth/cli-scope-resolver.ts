@@ -13,6 +13,8 @@ export interface ResolvedAccessScope {
   sdIds: Set<string>;
   /** Concrete folder IDs for folder-scoped access (null = all folders in authorized SDs) */
   folderIds: Set<string> | null;
+  /** Whether the token can create/rename/delete storage directories */
+  hasSdAdminAccess: boolean;
 }
 
 /**
@@ -108,7 +110,7 @@ export async function resolveAccessScope(
     }
   }
 
-  return { projectIds, hasNotesAccess, sdIds, folderIds };
+  return { projectIds, hasNotesAccess, sdIds, folderIds, hasSdAdminAccess: scope.sdAdmin === true };
 }
 
 /**

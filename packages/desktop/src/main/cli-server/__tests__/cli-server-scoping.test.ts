@@ -30,6 +30,7 @@ describe('isProjectAuthorized', () => {
     hasNotesAccess: false,
     sdIds: new Set(),
     folderIds: null,
+    hasSdAdminAccess: false,
   };
 
   it('should return true for an authorized project', () => {
@@ -55,6 +56,7 @@ describe('isProjectAuthorized', () => {
       hasNotesAccess: false,
       sdIds: new Set(),
       folderIds: null,
+      hasSdAdminAccess: false,
     };
     const request = { resolvedScope: emptyScope };
     expect(isProjectAuthorized(request, 'proj-a')).toBe(false);
@@ -66,6 +68,7 @@ describe('isProjectAuthorized', () => {
       hasNotesAccess: false,
       sdIds: new Set(),
       folderIds: null,
+      hasSdAdminAccess: false,
     };
     const request = { resolvedScope: singleScope };
     expect(isProjectAuthorized(request, 'only-this')).toBe(true);
@@ -79,6 +82,7 @@ describe('isTaskAuthorized', () => {
     hasNotesAccess: false,
     sdIds: new Set(),
     folderIds: null,
+    hasSdAdminAccess: false,
   };
 
   it('should return true for a task in an authorized project', () => {
@@ -105,6 +109,7 @@ describe('isTaskAuthorized', () => {
       hasNotesAccess: true,
       sdIds: new Set(['sd-1']),
       folderIds: null,
+      hasSdAdminAccess: false,
     };
     const request = { resolvedScope: multiScope };
 
@@ -122,6 +127,7 @@ describe('hasNotesAccess', () => {
       hasNotesAccess: true,
       sdIds: new Set(['sd-1']),
       folderIds: null,
+      hasSdAdminAccess: false,
     };
     expect(hasNotesAccess({ resolvedScope: scope })).toBe(true);
   });
@@ -132,6 +138,7 @@ describe('hasNotesAccess', () => {
       hasNotesAccess: false,
       sdIds: new Set(),
       folderIds: null,
+      hasSdAdminAccess: false,
     };
     expect(hasNotesAccess({ resolvedScope: scope })).toBe(false);
   });
@@ -148,6 +155,7 @@ describe('isNoteAuthorized', () => {
       hasNotesAccess: false,
       sdIds: new Set(['sd-1']),
       folderIds: null,
+      hasSdAdminAccess: false,
     };
     expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1' })).toBe(false);
   });
@@ -158,6 +166,7 @@ describe('isNoteAuthorized', () => {
       hasNotesAccess: true,
       sdIds: new Set(['sd-1']),
       folderIds: null,
+      hasSdAdminAccess: false,
     };
     expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-other' })).toBe(false);
   });
@@ -168,6 +177,7 @@ describe('isNoteAuthorized', () => {
       hasNotesAccess: true,
       sdIds: new Set(['sd-1']),
       folderIds: null,
+      hasSdAdminAccess: false,
     };
     expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1' })).toBe(true);
     expect(
@@ -181,6 +191,7 @@ describe('isNoteAuthorized', () => {
       hasNotesAccess: true,
       sdIds: new Set(['sd-1']),
       folderIds: new Set(['folder-a', 'folder-b']),
+      hasSdAdminAccess: false,
     };
     expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1', folderId: 'folder-a' })).toBe(
       true
@@ -199,6 +210,7 @@ describe('isNoteAuthorized', () => {
       hasNotesAccess: true,
       sdIds: new Set(['sd-1']),
       folderIds: new Set(['folder-a']),
+      hasSdAdminAccess: false,
     };
     expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1', folderId: null })).toBe(
       false
@@ -220,6 +232,7 @@ describe('isSdAuthorized', () => {
       hasNotesAccess: true,
       sdIds: new Set(['sd-1', 'sd-2']),
       folderIds: null,
+      hasSdAdminAccess: false,
     };
     expect(isSdAuthorized({ resolvedScope: scope }, 'sd-1')).toBe(true);
     expect(isSdAuthorized({ resolvedScope: scope }, 'sd-2')).toBe(true);
@@ -231,6 +244,7 @@ describe('isSdAuthorized', () => {
       hasNotesAccess: true,
       sdIds: new Set(['sd-1']),
       folderIds: null,
+      hasSdAdminAccess: false,
     };
     expect(isSdAuthorized({ resolvedScope: scope }, 'sd-other')).toBe(false);
   });
@@ -241,6 +255,7 @@ describe('isSdAuthorized', () => {
       hasNotesAccess: false,
       sdIds: new Set(['sd-1']),
       folderIds: null,
+      hasSdAdminAccess: false,
     };
     expect(isSdAuthorized({ resolvedScope: scope }, 'sd-1')).toBe(false);
   });

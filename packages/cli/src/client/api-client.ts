@@ -294,6 +294,38 @@ export class APIClient {
     });
   }
 
+  // Storage directory operations
+  async listStorageDirs(): Promise<{ id: string; name: string; path: string }[]> {
+    return this.request<{ id: string; name: string; path: string }[]>('GET', '/cli/storage-dirs');
+  }
+
+  async createStorageDir(params: {
+    name: string;
+    path: string;
+    sdId?: string;
+  }): Promise<{ id: string; name: string; path: string }> {
+    return this.request<{ id: string; name: string; path: string }>(
+      'POST',
+      '/cli/storage-dirs',
+      params
+    );
+  }
+
+  async renameStorageDir(
+    sdId: string,
+    name: string
+  ): Promise<{ id: string; name: string; path: string }> {
+    return this.request<{ id: string; name: string; path: string }>(
+      'PATCH',
+      `/cli/storage-dirs/${sdId}`,
+      { name }
+    );
+  }
+
+  async deleteStorageDir(sdId: string, force: boolean): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('DELETE', `/cli/storage-dirs/${sdId}`, { force });
+  }
+
   // Project operations (Phase 6.6)
   async listProjects(): Promise<ProjectResponse[]> {
     return this.request<ProjectResponse[]>('GET', '/cli/projects');
@@ -310,6 +342,13 @@ export class APIClient {
     description?: string;
   }): Promise<unknown> {
     return this.request<unknown>('POST', '/cli/projects', params);
+  }
+
+  async changeProject(
+    slugPrefix: string,
+    body: Record<string, unknown>
+  ): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('PATCH', `/cli/projects/${slugPrefix}`, body);
   }
 
   // Note operations (Phase 9.1)
@@ -336,6 +375,7 @@ export class APIClient {
 
   async createNote(params: {
     folderId?: string | null;
+    sdId?: string;
     content?: string;
     contentFormat?: 'text' | 'markdown' | 'json';
   }): Promise<unknown> {

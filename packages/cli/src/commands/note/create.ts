@@ -8,6 +8,7 @@ type ContentFormat = 'text' | 'markdown' | 'json';
 
 interface CreateNoteOptions {
   folder?: string;
+  sd?: string;
   content?: string;
   contentFile?: string;
   format?: string;
@@ -18,6 +19,10 @@ export function createCreateCommand() {
   return new Command('create')
     .description('Create a new note (title is derived from first line of content)')
     .option('--folder <id>', 'Folder ID')
+    .option(
+      '--sd <id>',
+      'Storage directory ID (required when multiple SDs exist and no --folder is given)'
+    )
     .option('--content <text>', 'Note content')
     .option('--content-file <path>', 'Read content from file')
     .option('--format <format>', 'Content format: text, markdown, json', 'markdown')
@@ -48,6 +53,7 @@ export function createCreateCommand() {
 
         const note = (await client.createNote({
           folderId: options.folder || null,
+          sdId: options.sd,
           content,
           contentFormat,
         })) as NoteCache;

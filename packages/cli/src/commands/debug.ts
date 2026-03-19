@@ -17,7 +17,7 @@ export const debugCommand = new Command('debug')
 
     if (!configResult) {
       console.log(chalk.red('  ✗ No .notecove config file found'));
-      console.log(chalk.dim('    Run: notecove init --profile <id> --project <slug>'));
+      console.log(chalk.dim('    Run: notecove init --profile <id> --tasks-project <slug>'));
       console.log();
       console.log(chalk.bold('Available Profiles'));
       await showAvailableProfiles();
@@ -121,7 +121,7 @@ export const debugCommand = new Command('debug')
 
       if (errMsg.includes('401') || errMsg.includes('Unauthorized')) {
         console.log(chalk.dim('    Auth token is invalid or expired'));
-        console.log(chalk.dim('    Run: notecove init --profile <id> --project <slug>'));
+        console.log(chalk.dim('    Run: notecove init --profile <id> --tasks-project <slug>'));
       } else if (errMsg.includes('ENOENT') || errMsg.includes('ECONNREFUSED')) {
         console.log(chalk.dim('    Socket not found or connection refused'));
         console.log(chalk.dim('    Instance may have restarted - run init again'));

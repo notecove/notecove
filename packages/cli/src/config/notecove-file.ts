@@ -40,7 +40,7 @@ function validateConfig(parsed: unknown, configPath: string): NotecoveConfigFile
     throw new Error(
       `Outdated ${CONFIG_FILENAME} at ${configPath}: ` +
         `config version ${typeof obj['version'] === 'number' ? obj['version'] : 1} is no longer supported. ` +
-        `Delete the file and re-run: notecove init --profile <profile-id> --project <project-slug>`
+        `Delete the file and re-run: notecove init --profile <profile-id> --tasks-project <project-slug>`
     );
   }
 
@@ -127,7 +127,7 @@ No .notecove file found in current directory or parent directories.
 
 To set up the CLI:
   1. Make sure Notecove is running
-  2. Run: notecove init --profile <profile-id> --project <project-slug>
+  2. Run: notecove init --profile <profile-id> --tasks-project <project-slug>
 
 To see available profiles:
   notecove profiles

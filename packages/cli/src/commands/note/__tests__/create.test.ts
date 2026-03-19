@@ -86,6 +86,7 @@ describe('note create command', () => {
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
       folderId: null,
+      sdId: undefined,
       content: undefined,
       contentFormat: 'markdown',
     });
@@ -107,6 +108,7 @@ describe('note create command', () => {
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
       folderId: null,
+      sdId: undefined,
       content: 'This is the content',
       contentFormat: 'markdown',
     });
@@ -131,6 +133,7 @@ describe('note create command', () => {
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
       folderId: null,
+      sdId: undefined,
       content: '# Test\n\nContent from file',
       contentFormat: 'markdown',
     });
@@ -151,6 +154,7 @@ describe('note create command', () => {
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
       folderId: 'folder-123',
+      sdId: undefined,
       content: undefined,
       contentFormat: 'markdown',
     });
@@ -171,6 +175,7 @@ describe('note create command', () => {
 
     expect(mockClient.createNote).toHaveBeenCalledWith({
       folderId: null,
+      sdId: undefined,
       content: 'Plain text',
       contentFormat: 'text',
     });
@@ -190,6 +195,27 @@ describe('note create command', () => {
     await createCommand.parseAsync(['node', 'test', '--json']);
 
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"id": "new-note-json"'));
+  });
+
+  it('should pass sdId when --sd flag is used', async () => {
+    const mockNote = {
+      id: 'new-note-sd',
+      title: 'Untitled',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    mockClient.createNote!.mockResolvedValue(mockNote);
+
+    await createCommand.parseAsync(['node', 'test', '--sd', 'sd-123']);
+
+    expect(mockClient.createNote).toHaveBeenCalledWith({
+      folderId: null,
+      sdId: 'sd-123',
+      content: undefined,
+      contentFormat: 'markdown',
+    });
   });
 
   it('should error when both --content and --content-file are specified', async () => {
