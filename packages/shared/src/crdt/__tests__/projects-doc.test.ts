@@ -1299,4 +1299,117 @@ describe('ProjectsDoc', () => {
       expect(violations).toEqual([]);
     });
   });
+
+  describe('field visibility', () => {
+    it('should return all fields as true by default for a new project', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Test',
+        slugPrefix: 'TEST',
+        sdId: testSdId,
+      });
+
+      const visibility = projectsDoc.extractFieldVisibility(project.id);
+      expect(visibility.slug).toBe(true);
+      expect(visibility.typeBadge).toBe(true);
+      expect(visibility.tags).toBe(true);
+      expect(visibility.folderPath).toBe(true);
+      expect(visibility.priority).toBe(true);
+      expect(visibility.modifiedTime).toBe(true);
+      expect(visibility.relationships).toBe(true);
+      expect(visibility.discussion).toBe(true);
+    });
+
+    it('should set a field to false and extract it back', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Test',
+        slugPrefix: 'TEST',
+        sdId: testSdId,
+      });
+
+      projectsDoc.setFieldVisibility(project.id, 'priority', false);
+
+      const visibility = projectsDoc.extractFieldVisibility(project.id);
+      expect(visibility.priority).toBe(false);
+      expect(visibility.slug).toBe(true);
+    });
+
+    it('should set multiple fields independently', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Test',
+        slugPrefix: 'TEST',
+        sdId: testSdId,
+      });
+
+      projectsDoc.setFieldVisibility(project.id, 'tags', false);
+      projectsDoc.setFieldVisibility(project.id, 'discussion', false);
+      projectsDoc.setFieldVisibility(project.id, 'relationships', false);
+
+      const visibility = projectsDoc.extractFieldVisibility(project.id);
+      expect(visibility.tags).toBe(false);
+      expect(visibility.discussion).toBe(false);
+      expect(visibility.relationships).toBe(false);
+      expect(visibility.slug).toBe(true);
+      expect(visibility.priority).toBe(true);
+    });
+
+    it('should re-enable a field after disabling', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Test',
+        slugPrefix: 'TEST',
+        sdId: testSdId,
+      });
+
+      projectsDoc.setFieldVisibility(project.id, 'slug', false);
+      projectsDoc.setFieldVisibility(project.id, 'slug', true);
+
+      const visibility = projectsDoc.extractFieldVisibility(project.id);
+      expect(visibility.slug).toBe(true);
+    });
+
+    it('should merge fieldVisibility across two CRDT instances', () => {
+      const doc1 = new ProjectsDoc(testSdId);
+      const project = doc1.createProject({
+        name: 'Test',
+        slugPrefix: 'TEST',
+        sdId: testSdId,
+      });
+
+      const update1 = Y.encodeStateAsUpdate(doc1.doc);
+      const doc2 = new ProjectsDoc(testSdId);
+      doc2.applyUpdate(update1);
+
+      doc1.setFieldVisibility(project.id, 'priority', false);
+      doc2.setFieldVisibility(project.id, 'tags', false);
+
+      const update2 = Y.encodeStateAsUpdate(doc1.doc);
+      doc2.applyUpdate(update2);
+      const update3 = Y.encodeStateAsUpdate(doc2.doc);
+      doc1.applyUpdate(update3);
+
+      const vis1 = doc1.extractFieldVisibility(project.id);
+      const vis2 = doc2.extractFieldVisibility(project.id);
+      expect(vis1.priority).toBe(false);
+      expect(vis1.tags).toBe(false);
+      expect(vis2.priority).toBe(false);
+      expect(vis2.tags).toBe(false);
+    });
+
+    it('should throw when setting field visibility on non-existent project', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      expect(() => {
+        projectsDoc.setFieldVisibility('non-existent', 'priority', false);
+      }).toThrow('Project not found');
+    });
+
+    it('should return defaults for non-existent project', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const visibility = projectsDoc.extractFieldVisibility('non-existent');
+      expect(visibility.slug).toBe(true);
+      expect(visibility.priority).toBe(true);
+    });
+  });
 });

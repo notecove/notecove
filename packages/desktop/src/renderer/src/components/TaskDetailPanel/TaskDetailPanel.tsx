@@ -8,7 +8,13 @@
 import { useState, useCallback } from 'react';
 import { Box, CircularProgress, Alert } from '@mui/material';
 import type { Editor } from '@tiptap/react';
-import { useTask, useProject, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
+import {
+  useTask,
+  useProject,
+  useProjectStates,
+  useProjectTypes,
+  useProjectFieldVisibility,
+} from '../../hooks/useTasks';
 import { TaskBreadcrumb } from './TaskBreadcrumb';
 import { TaskDetailHeader } from './TaskDetailHeader';
 import { TaskDetailMetadata } from './TaskDetailMetadata';
@@ -54,6 +60,7 @@ export function TaskDetailPanel({
   const { project, loading: projectLoading } = useProject(task?.projectId ?? null);
   const { states, loading: statesLoading } = useProjectStates(task?.projectId ?? null);
   const { types, loading: typesLoading } = useProjectTypes(task?.projectId ?? null);
+  const { fieldVisibility } = useProjectFieldVisibility(task?.projectId ?? null);
 
   const loading = taskLoading || projectLoading || statesLoading || typesLoading;
 
@@ -156,7 +163,13 @@ export function TaskDetailPanel({
           p: 2,
         }}
       >
-        <TaskDetailMetadata task={task} states={states} types={types} onUpdate={handleUpdate} />
+        <TaskDetailMetadata
+          task={task}
+          states={states}
+          types={types}
+          onUpdate={handleUpdate}
+          fieldVisibility={fieldVisibility}
+        />
 
         {/* Task description editor - uses the same TipTap editor as notes */}
         <Box
@@ -180,10 +193,14 @@ export function TaskDetailPanel({
         </Box>
 
         {/* Relationships section */}
-        <TaskRelationshipsSection taskId={taskId} {...(onTaskClick && { onTaskClick })} />
+        {fieldVisibility.relationships && (
+          <TaskRelationshipsSection taskId={taskId} {...(onTaskClick && { onTaskClick })} />
+        )}
 
         {/* Comments section */}
-        <TaskCommentsSection taskId={taskId} onCommentCountChange={setCommentCount} />
+        {fieldVisibility.discussion && (
+          <TaskCommentsSection taskId={taskId} onCommentCountChange={setCommentCount} />
+        )}
       </Box>
 
       {/* SearchPanel rendered outside the scroll container so it stays fixed

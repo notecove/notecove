@@ -41,6 +41,7 @@ const mockTask: TaskCache = {
   hasUncompletedBlockers: false,
   blockerCount: 0,
   discoveredFromCount: 0,
+  commentCount: 0,
   projectSlugPrefix: 'TEST',
 };
 

@@ -22,13 +22,16 @@ import {
   Alert,
   Divider,
   IconButton,
+  Switch,
+  FormControlLabel,
   type SelectChangeEvent,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import { useProject, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
+import { useProject, useProjectStates, useProjectTypes, useProjectFieldVisibility } from '../../hooks/useTasks';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { StateConfigList } from './StateConfigList';
 import { TypeConfigList } from './TypeConfigList';
+import type { TaskFieldVisibilityConfig } from '../../types/electron';
 
 interface Folder {
   id: string;
@@ -64,6 +67,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
     removeType,
     reorderTypes,
   } = useProjectTypes(projectId);
+  const { fieldVisibility, setField } = useProjectFieldVisibility(projectId);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -312,7 +316,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
       <Divider sx={{ my: 3 }} />
 
       {/* Types Configuration */}
-      <Box>
+      <Box mb={3}>
         <Typography variant="subtitle1" fontWeight="bold" mb={2}>
           Task Types
         </Typography>
@@ -327,6 +331,46 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
           onRemove={removeType}
           onReorder={reorderTypes}
         />
+      </Box>
+
+      <Divider sx={{ my: 3 }} />
+
+      {/* Task Fields Configuration */}
+      <Box>
+        <Typography variant="subtitle1" fontWeight="bold" mb={2}>
+          Task Fields
+        </Typography>
+        <Typography variant="body2" color="text.secondary" mb={2}>
+          Choose which fields are visible in task lists and cards for this project.
+        </Typography>
+        <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+          {(
+            [
+              ['slug', 'Task ID (slug)'],
+              ['typeBadge', 'Type badge'],
+              ['tags', 'Tags'],
+              ['folderPath', 'Folder path'],
+              ['priority', 'Priority'],
+              ['modifiedTime', 'Last modified time'],
+              ['relationships', 'Relationships (blockers / discovered-from)'],
+              ['discussion', 'Discussion (comment count)'],
+            ] as Array<[keyof TaskFieldVisibilityConfig, string]>
+          ).map(([field, label]) => (
+            <FormControlLabel
+              key={field as string}
+              control={
+                <Switch
+                  checked={fieldVisibility[field]}
+                  onChange={(e) => {
+                    void setField(field, e.target.checked);
+                  }}
+                  size="small"
+                />
+              }
+              label={label}
+            />
+          ))}
+        </Box>
       </Box>
     </Box>
   );

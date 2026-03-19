@@ -11,6 +11,7 @@ import { useDrag, useDrop } from 'react-dnd';
 import { getEmptyImage } from 'react-dnd-html5-backend';
 import { Box } from '@mui/material';
 import { TaskCard, type TaskCardData } from '../TaskCard';
+import type { TaskFieldVisibilityConfig } from '../../types/electron';
 
 /** Drag types for react-dnd */
 export const ItemTypes = {
@@ -44,6 +45,8 @@ interface DraggableTaskCardProps {
   onContextMenu?: (event: React.MouseEvent) => void;
   /** Callback for reordering within column */
   onReorder?: (dragTaskId: string, hoverIndex: number) => void;
+  /** Which fields to show */
+  fieldVisibility?: Required<TaskFieldVisibilityConfig>;
 }
 
 export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
@@ -55,6 +58,7 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
   onDoubleClick,
   onContextMenu,
   onReorder,
+  fieldVisibility,
 }) => {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -140,6 +144,7 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
         selected={selected || isMultiSelected || false}
         {...(onClick && { onClick })}
         {...(onDoubleClick && { onDoubleClick })}
+        {...(fieldVisibility && { fieldVisibility })}
       />
     </Box>
   );

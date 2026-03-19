@@ -44,6 +44,20 @@ jest.mock('../../../hooks/useTasks', () => ({
     loading: false,
   }),
   useProjectTypes: () => ({ types: [], loading: false }),
+  useProjectFieldVisibility: () => ({
+    fieldVisibility: {
+      slug: true,
+      typeBadge: true,
+      tags: true,
+      folderPath: true,
+      priority: true,
+      modifiedTime: true,
+      relationships: true,
+      discussion: true,
+    },
+    loading: false,
+    setField: jest.fn(),
+  }),
   useProjectBoards: () => ({
     boards: [
       {

@@ -303,6 +303,11 @@ export class SchemaRepository {
     if (fromVersion < 33) {
       await this.migrateToVersion33();
     }
+
+    // Migration v33 -> v34: Add field_visibility column to projects table
+    if (fromVersion < 34) {
+      await this.migrateToVersion34();
+    }
   }
 
   /**
@@ -1080,6 +1085,20 @@ export class SchemaRepository {
       'Added headings_json column to notes for data-flow ADR compliance'
     );
     console.log('[Database] Migration to v33 complete');
+  }
+
+  /**
+   * Migration to version 34:
+   * - Add field_visibility JSON column to projects table
+   *   Stores per-project task field visibility config synced from CRDT.
+   */
+  private async migrateToVersion34(): Promise<void> {
+    console.log('[Database] Migrating to v34: Adding field_visibility column to projects');
+
+    await this.addColumnIfNotExists('projects', 'field_visibility', 'TEXT');
+
+    await this.recordVersion(34, 'Added field_visibility column to projects for configurable task fields');
+    console.log('[Database] Migration to v34 complete');
   }
 
   // ===========================================================================

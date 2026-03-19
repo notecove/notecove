@@ -26,6 +26,7 @@ import {
   useProjectStates,
   useProjectTypes,
   useSearchTasks,
+  useProjectFieldVisibility,
 } from '../../hooks/useTasks';
 import { useNoteTags } from '../../hooks/useNoteTags';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
@@ -68,6 +69,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
 
   const { states, loading: statesLoading } = useProjectStates(projectId);
   const { types } = useProjectTypes(projectId);
+  const { fieldVisibility } = useProjectFieldVisibility(projectId);
   const [sortMode, setSortMode] = useState<SortMode>('manual');
   const [isMaterializing, setIsMaterializing] = useState(false);
 
@@ -537,6 +539,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                 canMoveDown={index < sortedTasks.length - 1 && !isMaterializing}
                 {...(tagsMap[task.id] && { tags: tagsMap[task.id] })}
                 folderPath={getTaskFolderPath(task.folderId ?? null, task.sdId)}
+                fieldVisibility={fieldVisibility}
               />
             );
           })}

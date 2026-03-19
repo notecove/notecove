@@ -1388,6 +1388,9 @@ export const webClient: typeof window.electronAPI = {
     addBoard: browserNotAvailable('project.addBoard'),
     updateBoard: browserNotAvailable('project.updateBoard'),
     deleteBoard: browserNotAvailable('project.deleteBoard'),
+    // Field visibility stubs
+    getFieldVisibility: browserNotAvailable('project.getFieldVisibility'),
+    setFieldVisibility: browserNotAvailable('project.setFieldVisibility'),
     openWindow: browserNotAvailable('project.openWindow'),
     openWindowWithTask: browserNotAvailable('project.openWindowWithTask'),
     closeWindow: browserNotAvailable('project.closeWindow'),
@@ -1396,6 +1399,7 @@ export const webClient: typeof window.electronAPI = {
     onBoardAdded: noopSubscription,
     onBoardUpdated: noopSubscription,
     onBoardDeleted: noopSubscription,
+    onFieldVisibilityChanged: noopSubscription,
     onWindowOpened: noopSubscription,
     onWindowClosed: noopSubscription,
     onViewModeChanged: noopSubscription,

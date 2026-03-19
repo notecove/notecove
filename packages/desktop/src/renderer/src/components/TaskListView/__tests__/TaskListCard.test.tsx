@@ -7,7 +7,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskListCard } from '../TaskListCard';
-import type { TaskCache, StateConfig } from '../../../types/electron';
+import type { TaskCache, StateConfig, TaskFieldVisibilityConfig } from '../../../types/electron';
 import { getEmojiRegistry } from '@notecove/shared';
 
 beforeAll(() => {
@@ -58,6 +58,9 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   position: 'a0',
   listPosition: null,
   folderListPosition: null,
+  blockerCount: 0,
+  discoveredFromCount: 0,
+  commentCount: 0,
   ...overrides,
 });
 
@@ -299,6 +302,241 @@ describe('TaskListCard', () => {
     it('does not render folder path when undefined', () => {
       render(<TaskListCard {...defaultProps} />);
       expect(screen.queryByTestId('FolderIcon')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('fieldVisibility', () => {
+    const allOff: Required<TaskFieldVisibilityConfig> = {
+      slug: false,
+      typeBadge: false,
+      tags: false,
+      folderPath: false,
+      priority: false,
+      modifiedTime: false,
+      relationships: false,
+      discussion: false,
+    };
+
+    it('hides slug when fieldVisibility.slug is false', () => {
+      render(<TaskListCard {...defaultProps} fieldVisibility={{ ...allOff, slug: false }} />);
+      expect(screen.queryByText(/PROJ-/)).not.toBeInTheDocument();
+    });
+
+    it('shows slug when fieldVisibility.slug is true', () => {
+      render(<TaskListCard {...defaultProps} fieldVisibility={{ ...allOff, slug: true }} />);
+      expect(screen.getByText(/PROJ-/)).toBeInTheDocument();
+    });
+
+    it('hides type badge when fieldVisibility.typeBadge is false', () => {
+      const task = createMockTask({ typeName: 'Bug' });
+      render(
+        <TaskListCard {...defaultProps} task={task} fieldVisibility={{ ...allOff, typeBadge: false }} />
+      );
+      expect(screen.queryByText('Bug')).not.toBeInTheDocument();
+    });
+
+    it('shows type badge when fieldVisibility.typeBadge is true', () => {
+      const task = createMockTask({ typeName: 'Bug' });
+      render(
+        <TaskListCard {...defaultProps} task={task} fieldVisibility={{ ...allOff, typeBadge: true }} />
+      );
+      expect(screen.getByText('Bug')).toBeInTheDocument();
+    });
+
+    it('hides tags when fieldVisibility.tags is false', () => {
+      const tags = [{ id: 'tag-1', name: 'work' }];
+      render(
+        <TaskListCard
+          {...defaultProps}
+          tags={tags}
+          fieldVisibility={{ ...allOff, tags: false }}
+        />
+      );
+      expect(screen.queryByText('#work')).not.toBeInTheDocument();
+    });
+
+    it('shows tags when fieldVisibility.tags is true', () => {
+      const tags = [{ id: 'tag-1', name: 'work' }];
+      render(
+        <TaskListCard
+          {...defaultProps}
+          tags={tags}
+          fieldVisibility={{ ...allOff, tags: true }}
+        />
+      );
+      expect(screen.getByText('#work')).toBeInTheDocument();
+    });
+
+    it('hides folder path when fieldVisibility.folderPath is false', () => {
+      render(
+        <TaskListCard
+          {...defaultProps}
+          folderPath="Projects / Work"
+          fieldVisibility={{ ...allOff, folderPath: false }}
+        />
+      );
+      expect(screen.queryByTestId('FolderIcon')).not.toBeInTheDocument();
+    });
+
+    it('shows folder path when fieldVisibility.folderPath is true', () => {
+      render(
+        <TaskListCard
+          {...defaultProps}
+          folderPath="Projects / Work"
+          fieldVisibility={{ ...allOff, folderPath: true }}
+        />
+      );
+      expect(screen.getByTestId('FolderIcon')).toBeInTheDocument();
+    });
+
+    it('hides priority when fieldVisibility.priority is false', () => {
+      const task = createMockTask({ priority: 4 });
+      render(
+        <TaskListCard {...defaultProps} task={task} fieldVisibility={{ ...allOff, priority: false }} />
+      );
+      expect(screen.queryByRole('img', { name: /Priority/ })).not.toBeInTheDocument();
+    });
+
+    it('shows priority when fieldVisibility.priority is true', () => {
+      const task = createMockTask({ priority: 4 });
+      render(
+        <TaskListCard {...defaultProps} task={task} fieldVisibility={{ ...allOff, priority: true }} />
+      );
+      expect(screen.getByRole('img', { name: 'Priority 4 of 5' })).toBeInTheDocument();
+    });
+
+    it('hides modified time when fieldVisibility.modifiedTime is false', () => {
+      const task = createMockTask({ modified: Date.now() - 3600000 });
+      render(
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, modifiedTime: false }}
+        />
+      );
+      expect(screen.queryByText('1h ago')).not.toBeInTheDocument();
+    });
+
+    it('shows modified time when fieldVisibility.modifiedTime is true', () => {
+      const task = createMockTask({ modified: Date.now() - 3600000 });
+      render(
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, modifiedTime: true }}
+        />
+      );
+      expect(screen.getByText('1h ago')).toBeInTheDocument();
+    });
+
+    it('hides blocker indicator when fieldVisibility.relationships is false', () => {
+      const task = createMockTask({ hasUncompletedBlockers: true });
+      render(
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, relationships: false }}
+        />
+      );
+      expect(screen.queryByLabelText('Has uncompleted blockers')).not.toBeInTheDocument();
+    });
+
+    it('shows blocker indicator when fieldVisibility.relationships is true', () => {
+      const task = createMockTask({ hasUncompletedBlockers: true });
+      render(
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, relationships: true }}
+        />
+      );
+      expect(screen.getByLabelText('Has uncompleted blockers')).toBeInTheDocument();
+    });
+
+    it('hides child count badge when fieldVisibility.relationships is false', () => {
+      const task = createMockTask({ childCount: 5 });
+      render(
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, relationships: false }}
+        />
+      );
+      expect(screen.queryByLabelText('5 subtasks')).not.toBeInTheDocument();
+    });
+
+    it('shows child count badge when fieldVisibility.relationships is true', () => {
+      const task = createMockTask({ childCount: 5 });
+      render(
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, relationships: true }}
+        />
+      );
+      expect(screen.getByLabelText('5 subtasks')).toBeInTheDocument();
+    });
+
+    it('shows comment count when fieldVisibility.discussion is true and commentCount > 0', () => {
+      const task = createMockTask({ commentCount: 3 });
+      render(
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, discussion: true }}
+        />
+      );
+      expect(screen.getByLabelText('3 comments')).toBeInTheDocument();
+    });
+
+    it('hides comment count when fieldVisibility.discussion is false', () => {
+      const task = createMockTask({ commentCount: 3 });
+      render(
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, discussion: false }}
+        />
+      );
+      expect(screen.queryByLabelText('3 comments')).not.toBeInTheDocument();
+    });
+
+    it('does not show comment count badge when commentCount is 0 even if discussion is true', () => {
+      const task = createMockTask({ commentCount: 0 });
+      render(
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, discussion: true }}
+        />
+      );
+      expect(screen.queryByLabelText('0 comments')).not.toBeInTheDocument();
+    });
+
+    it('renders all fields when no fieldVisibility prop is passed (defaults to all visible)', () => {
+      const task = createMockTask({
+        typeName: 'Bug',
+        hasUncompletedBlockers: true,
+        childCount: 2,
+        modified: Date.now() - 3600000,
+        priority: 4,
+      });
+      render(
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          tags={[{ id: 'tag-1', name: 'work' }]}
+          folderPath="Projects / Work"
+        />
+      );
+      expect(screen.getByText(/PROJ-/)).toBeInTheDocument();
+      expect(screen.getByText('Bug')).toBeInTheDocument();
+      expect(screen.getByText('#work')).toBeInTheDocument();
+      expect(screen.getByTestId('FolderIcon')).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: 'Priority 4 of 5' })).toBeInTheDocument();
+      expect(screen.getByText('1h ago')).toBeInTheDocument();
+      expect(screen.getByLabelText('Has uncompleted blockers')).toBeInTheDocument();
+      expect(screen.getByLabelText('2 subtasks')).toBeInTheDocument();
     });
   });
 });

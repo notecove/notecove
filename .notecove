@@ -3,23 +3,12 @@
   "profileId": "cqgvdjjwtfh3k1fpr14yjm70ja",
   "scope": {
     "projects": {
-      "mode": "allowlist",
-      "allowedSlugs": [
-        "CLAU",
-        "NOTE"
-      ]
+      "mode": "all",
+      "allowedSlugs": []
     },
     "storage": {
-      "mode": "folder-scoped",
-      "folderAccess": {
-        "mode": "allowlist",
-        "allowedFolderIds": [
-          "nnfatwdn9yaakvfrpztz0rtkz5",
-          "208ggds8sr14k2kjeh3sahygsr"
-        ],
-        "inheritSubfolders": true
-      }
+      "mode": "all"
     }
   },
-  "sharedSecret": "cd7a44f1e367781812d9c5db102ccd0f3e6938ffc433f9d4faa941372004c477"
+  "sharedSecret": "9431ae3a0fc80d67b01ea925fe630f878726525e31f032efb54f648878128aea"
 }

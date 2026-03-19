@@ -24,6 +24,7 @@ export type {
   KanbanBoardConfig,
   KanbanColumnConfig,
   ProjectAPI,
+  TaskFieldVisibilityConfig,
 } from './project-types';
 
 // Note types

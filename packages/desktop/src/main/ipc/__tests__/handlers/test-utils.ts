@@ -337,6 +337,17 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
       updateBoard: jest.fn(),
       removeBoard: jest.fn(),
       extractBoards: jest.fn().mockReturnValue([]),
+      setFieldVisibility: jest.fn(),
+      extractFieldVisibility: jest.fn().mockReturnValue({
+        slug: true,
+        typeBadge: true,
+        tags: true,
+        folderPath: true,
+        priority: true,
+        modifiedTime: true,
+        relationships: true,
+        discussion: true,
+      }),
     }),
     syncProjectsToCache: jest.fn().mockResolvedValue(undefined),
     loadSmartFolderDoc: jest.fn().mockResolvedValue({

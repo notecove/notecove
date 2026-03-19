@@ -40,6 +40,20 @@ jest.mock('../../../hooks/useTasks', () => ({
   useProjectTypes: () => ({ types: [], loading: false }),
   useProjectBoards: () => ({ boards: [], loading: false }),
   useSearchTasks: () => ({ tasks: [], loading: false }),
+  useProjectFieldVisibility: () => ({
+    fieldVisibility: {
+      slug: true,
+      typeBadge: true,
+      tags: true,
+      folderPath: true,
+      priority: true,
+      modifiedTime: true,
+      relationships: true,
+      discussion: true,
+    },
+    loading: false,
+    setField: jest.fn(),
+  }),
 }));
 
 // Mock CreateTaskDialog to avoid complex nested dependencies

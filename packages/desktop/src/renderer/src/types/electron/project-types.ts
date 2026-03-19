@@ -2,6 +2,18 @@
  * Project-related Electron API Types
  */
 
+/** Per-project configurable field visibility */
+export interface TaskFieldVisibilityConfig {
+  slug?: boolean;
+  typeBadge?: boolean;
+  tags?: boolean;
+  folderPath?: boolean;
+  priority?: boolean;
+  modifiedTime?: boolean;
+  relationships?: boolean;
+  discussion?: boolean;
+}
+
 /** Project cache data from repository */
 export interface ProjectCache {
   id: string;
@@ -16,6 +28,7 @@ export interface ProjectCache {
   order: number;
   taskCount: number;
   openTaskCount: number;
+  fieldVisibility: Required<TaskFieldVisibilityConfig>;
 }
 
 /** Project state configuration */
@@ -112,6 +125,19 @@ export interface ProjectAPI {
     updates: Partial<Omit<KanbanBoardConfig, 'id'>>
   ) => Promise<KanbanBoardConfig>;
   deleteBoard: (projectId: string, boardId: string) => Promise<void>;
+  // Field visibility configuration
+  getFieldVisibility: (projectId: string) => Promise<Required<TaskFieldVisibilityConfig>>;
+  setFieldVisibility: (
+    projectId: string,
+    field: keyof TaskFieldVisibilityConfig,
+    visible: boolean
+  ) => Promise<Required<TaskFieldVisibilityConfig>>;
+  onFieldVisibilityChanged: (
+    callback: (data: {
+      projectId: string;
+      fieldVisibility: Required<TaskFieldVisibilityConfig>;
+    }) => void
+  ) => () => void;
   onCreated: (callback: (data: { project: ProjectCache; sdId: string }) => void) => () => void;
   onUpdated: (
     callback: (data: {

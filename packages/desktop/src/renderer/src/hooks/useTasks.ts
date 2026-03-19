@@ -1531,3 +1531,86 @@ export function useDeletedTasks(
 
   return { tasks, loading, error };
 }
+
+// =============================================================================
+// Field Visibility Hook
+// =============================================================================
+
+import type { TaskFieldVisibilityConfig } from '../types/electron';
+import { DEFAULT_TASK_FIELD_VISIBILITY } from '@notecove/shared';
+
+/**
+ * Hook for reading and writing per-project field visibility config.
+ * Reacts to both local IPC changes and remote CRDT reloads (project:updated).
+ */
+export function useProjectFieldVisibility(projectId: string | null) {
+  const [fieldVisibility, setFieldVisibility] = useState<Required<TaskFieldVisibilityConfig>>(
+    { ...DEFAULT_TASK_FIELD_VISIBILITY }
+  );
+  const [loading, setLoading] = useState(false);
+
+  const loadVisibility = useCallback(async () => {
+    if (!projectId) return;
+    setLoading(true);
+    try {
+      const data = await window.electronAPI.project.getFieldVisibility(projectId);
+      setFieldVisibility(data);
+    } catch (err) {
+      console.error(`[useProjectFieldVisibility] Failed to load for ${projectId}:`, err);
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!projectId) {
+      setFieldVisibility({ ...DEFAULT_TASK_FIELD_VISIBILITY });
+      setLoading(false);
+      return;
+    }
+
+    let isActive = true;
+
+    void loadVisibility();
+
+    // Local changes (this instance changed a field)
+    const cleanupLocal = window.electronAPI.project.onFieldVisibilityChanged((data) => {
+      if (data.projectId === projectId && isActive) {
+        setFieldVisibility(data.fieldVisibility);
+      }
+    });
+
+    // Remote CRDT reload (another instance changed a field)
+    const cleanupRemote = window.electronAPI.project.onUpdated((data) => {
+      if (data.project.id === projectId && isActive) {
+        void loadVisibility();
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupLocal();
+      cleanupRemote();
+    };
+  }, [projectId, loadVisibility]);
+
+  const setField = useCallback(
+    async (field: keyof TaskFieldVisibilityConfig, visible: boolean) => {
+      if (!projectId) return;
+      try {
+        const updated = await window.electronAPI.project.setFieldVisibility(
+          projectId,
+          field,
+          visible
+        );
+        setFieldVisibility(updated);
+      } catch (err) {
+        console.error(`[useProjectFieldVisibility] Failed to set ${String(field)}:`, err);
+        throw err;
+      }
+    },
+    [projectId]
+  );
+
+  return { fieldVisibility, loading, setField };
+}

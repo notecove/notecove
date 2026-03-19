@@ -264,14 +264,19 @@ export class ProjectsManager {
         throw err;
       }
 
-      // Sync states, types, and boards from CRDT
+      // Sync states, types, boards, and field visibility from CRDT
       const states = projectsDoc.extractStates(project.id);
       const types = projectsDoc.extractTypes(project.id);
       const boards = projectsDoc.extractBoards(project.id);
+      const fieldVisibility = projectsDoc.extractFieldVisibility(project.id);
 
       await projectRepo.syncStatesFromCrdt(project.id, states);
       await projectRepo.syncTypesFromCrdt(project.id, types);
       await boardRepo.syncBoardsFromCrdt(project.id, boards);
+      await db.exec(
+        'UPDATE projects SET field_visibility = ? WHERE id = ?',
+        [JSON.stringify(fieldVisibility), project.id]
+      );
     }
   }
 

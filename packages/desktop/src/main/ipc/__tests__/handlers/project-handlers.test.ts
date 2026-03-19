@@ -116,6 +116,8 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
     updateBoard: jest.Mock;
     removeBoard: jest.Mock;
     extractBoards: jest.Mock;
+    setFieldVisibility: jest.Mock;
+    extractFieldVisibility: jest.Mock;
   };
   let mockProjectRepo: {
     getProject: jest.Mock;
@@ -404,6 +406,111 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
 
     test('deleteBoard calls syncProjectsToCache before broadcasting', async () => {
       await invokeHandler('project:deleteBoard', mockEvent, 'test-project-id', 'board-1');
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+    });
+  });
+
+  // =========================================================================
+  // Field visibility handlers
+  // =========================================================================
+
+  describe('Field visibility handlers', () => {
+    const defaultVisibility = {
+      slug: true,
+      typeBadge: true,
+      tags: true,
+      folderPath: true,
+      priority: true,
+      modifiedTime: true,
+      relationships: true,
+      discussion: true,
+    };
+
+    test('getFieldVisibility returns fieldVisibility from project cache', async () => {
+      mockProjectRepo.getProject.mockResolvedValue({
+        id: 'test-project-id',
+        sdId: 'test-sd-id',
+        name: 'Test Project',
+        fieldVisibility: defaultVisibility,
+      });
+
+      const result = await invokeHandler(
+        'project:getFieldVisibility',
+        mockEvent,
+        'test-project-id'
+      );
+
+      expect(result).toEqual(defaultVisibility);
+    });
+
+    test('getFieldVisibility throws when project not found', async () => {
+      mockProjectRepo.getProject.mockResolvedValue(null);
+
+      await expect(
+        invokeHandler('project:getFieldVisibility', mockEvent, 'test-project-id')
+      ).rejects.toThrow(/not found/i);
+    });
+
+    test('setFieldVisibility writes to CRDT and syncs to cache before broadcasting', async () => {
+      const updatedVisibility = { ...defaultVisibility, tags: false };
+
+      // Track call order using only mockImplementation (mockResolvedValueOnce would
+      // take priority over mockImplementation, preventing callOrder tracking)
+      const callOrder: string[] = [];
+      mocks.crdtManager.syncProjectsToCache.mockImplementation(async () => {
+        callOrder.push('syncProjectsToCache');
+      });
+      mockProjectRepo.getProject.mockImplementation(async () => {
+        callOrder.push('getProject');
+        return {
+          id: 'test-project-id',
+          sdId: 'test-sd-id',
+          name: 'Test Project',
+          fieldVisibility: updatedVisibility,
+        };
+      });
+
+      const result = await invokeHandler(
+        'project:setFieldVisibility',
+        mockEvent,
+        'test-project-id',
+        'tags',
+        false
+      );
+
+      expect(mockProjectsDoc.setFieldVisibility).toHaveBeenCalledWith(
+        'test-project-id',
+        'tags',
+        false
+      );
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+      // sync must happen before reading updated project
+      const syncIdx = callOrder.indexOf('syncProjectsToCache');
+      const firstGetIdx = callOrder.indexOf('getProject');
+      const lastGetIdx = callOrder.lastIndexOf('getProject');
+      // Two getProject calls: one before sync (for SD lookup), one after sync (for updated data)
+      expect(firstGetIdx).toBeLessThan(syncIdx);
+      expect(syncIdx).toBeLessThan(lastGetIdx);
+      expect(result).toEqual(updatedVisibility);
+    });
+
+    test('setFieldVisibility syncs to cache before returning', async () => {
+      const updatedVisibility = { ...defaultVisibility, discussion: false };
+      mockProjectRepo.getProject.mockResolvedValue({
+        id: 'test-project-id',
+        sdId: 'test-sd-id',
+        name: 'Test Project',
+        fieldVisibility: updatedVisibility,
+      });
+
+      await invokeHandler(
+        'project:setFieldVisibility',
+        mockEvent,
+        'test-project-id',
+        'discussion',
+        false
+      );
 
       expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
     });

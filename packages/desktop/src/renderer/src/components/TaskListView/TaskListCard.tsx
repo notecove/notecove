@@ -16,11 +16,12 @@ import {
   Folder as FolderIcon,
   PushPin as PushPinIcon,
 } from '@mui/icons-material';
+import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import { EmojiText } from '../EmojiText/EmojiText';
 import { CardTagChips } from '../CardTagChips';
 import { PriorityIndicator } from '../TaskCard/PriorityIndicator';
-import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
-import type { TaskCache, StateConfig } from '../../types/electron';
+import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH, DEFAULT_TASK_FIELD_VISIBILITY } from '@notecove/shared';
+import type { TaskCache, StateConfig, TaskFieldVisibilityConfig } from '../../types/electron';
 
 interface TaskListCardProps {
   task: TaskCache;
@@ -37,6 +38,8 @@ interface TaskListCardProps {
   tags?: { id: string; name: string }[];
   /** Folder path for display */
   folderPath?: string | null;
+  /** Which fields to show. Defaults to all visible. */
+  fieldVisibility?: Required<TaskFieldVisibilityConfig>;
 }
 
 /**
@@ -72,6 +75,7 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
   canMoveDown = false,
   tags,
   folderPath,
+  fieldVisibility = DEFAULT_TASK_FIELD_VISIBILITY,
 }) => {
   const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
   const title = task.title || 'Untitled Task';
@@ -134,20 +138,22 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
           </Tooltip>
 
           {/* Slug badge */}
-          <Typography
-            variant="caption"
-            sx={{
-              color: 'text.secondary',
-              fontFamily: 'monospace',
-              fontSize: '0.7rem',
-              letterSpacing: '0.02em',
-            }}
-          >
-            {slug.short}
-          </Typography>
+          {fieldVisibility.slug && (
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+                fontFamily: 'monospace',
+                fontSize: '0.7rem',
+                letterSpacing: '0.02em',
+              }}
+            >
+              {slug.short}
+            </Typography>
+          )}
 
           {/* Type badge */}
-          {task.typeName && (
+          {fieldVisibility.typeBadge && task.typeName && (
             <Chip
               label={task.typeName}
               size="small"
@@ -175,7 +181,7 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
           <Box sx={{ flex: 1 }} />
 
           {/* Blocked indicator */}
-          {task.hasUncompletedBlockers && (
+          {fieldVisibility.relationships && task.hasUncompletedBlockers && (
             <Tooltip title="Has uncompleted blockers">
               <BlockedIcon
                 aria-label="Has uncompleted blockers"
@@ -188,7 +194,7 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
           )}
 
           {/* Child count badge */}
-          {task.childCount > 0 && (
+          {fieldVisibility.relationships && task.childCount > 0 && (
             <Tooltip title={`${task.childCount} subtask${task.childCount !== 1 ? 's' : ''}`}>
               <Box
                 aria-label={`${task.childCount} subtask${task.childCount !== 1 ? 's' : ''}`}
@@ -202,6 +208,26 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
                 <ChildIcon sx={{ fontSize: '0.875rem' }} />
                 <Typography variant="caption" sx={{ fontSize: '0.7rem' }}>
                   {task.childCount}
+                </Typography>
+              </Box>
+            </Tooltip>
+          )}
+
+          {/* Comment count badge */}
+          {fieldVisibility.discussion && task.commentCount > 0 && (
+            <Tooltip title={`${task.commentCount} comment${task.commentCount !== 1 ? 's' : ''}`}>
+              <Box
+                aria-label={`${task.commentCount} comment${task.commentCount !== 1 ? 's' : ''}`}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 0.25,
+                  color: 'text.secondary',
+                }}
+              >
+                <ChatBubbleOutlineIcon sx={{ fontSize: '0.875rem' }} />
+                <Typography variant="caption" sx={{ fontSize: '0.7rem' }}>
+                  {task.commentCount}
                 </Typography>
               </Box>
             </Tooltip>
@@ -245,14 +271,14 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
         </Box>
 
         {/* Tags */}
-        {tags && tags.length > 0 && (
+        {fieldVisibility.tags && tags && tags.length > 0 && (
           <Box sx={{ mb: 0.5 }}>
             <CardTagChips tags={tags} />
           </Box>
         )}
 
         {/* Folder path */}
-        {folderPath && (
+        {fieldVisibility.folderPath && folderPath && (
           <Box
             sx={{
               display: 'flex',
@@ -282,25 +308,33 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
         )}
 
         {/* Footer: Priority and modified time */}
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <PriorityIndicator priority={task.priority} />
-
-          <Typography
-            variant="caption"
+        {(fieldVisibility.priority || fieldVisibility.modifiedTime) && (
+          <Box
             sx={{
-              color: 'text.secondary',
-              fontSize: '0.7rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
             }}
           >
-            {formatRelativeTime(task.modified)}
-          </Typography>
-        </Box>
+            {fieldVisibility.priority ? (
+              <PriorityIndicator priority={task.priority} />
+            ) : (
+              <Box />
+            )}
+
+            {fieldVisibility.modifiedTime && (
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                  fontSize: '0.7rem',
+                }}
+              >
+                {formatRelativeTime(task.modified)}
+              </Typography>
+            )}
+          </Box>
+        )}
       </Box>
 
       {/* Reorder controls — to the right of the card */}

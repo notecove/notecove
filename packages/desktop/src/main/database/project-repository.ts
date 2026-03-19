@@ -14,10 +14,12 @@ import type {
   TypeConfig,
   CreateProjectInput,
   UpdateProjectInput,
+  TaskFieldVisibilityConfig,
 } from '@notecove/shared';
 import {
   DEFAULT_STATES,
   DEFAULT_TYPES,
+  DEFAULT_TASK_FIELD_VISIBILITY,
   validateSlugPrefix,
   generateBase32Id,
 } from '@notecove/shared';
@@ -34,6 +36,8 @@ export interface ProjectCache extends Project {
   taskCount: number;
   /** Active task count */
   activeTaskCount: number;
+  /** Task field visibility config (defaults applied for any missing field) */
+  fieldVisibility: Required<TaskFieldVisibilityConfig>;
 }
 
 /**
@@ -51,6 +55,7 @@ interface ProjectRow {
   created: number;
   modified: number;
   sort_order: number;
+  field_visibility: string | null;
   state_count: number;
   type_count: number;
   task_count: number;
@@ -685,6 +690,7 @@ export class ProjectRepository {
         p.created,
         p.modified,
         p.sort_order,
+        p.field_visibility,
         (SELECT COUNT(*) FROM project_states ps WHERE ps.project_id = p.id) as state_count,
         (SELECT COUNT(*) FROM project_types pt WHERE pt.project_id = p.id) as type_count,
         (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) as task_count,
@@ -698,6 +704,15 @@ export class ProjectRepository {
    * Map database row to ProjectCache
    */
   private mapProjectRow(row: ProjectRow): ProjectCache {
+    let fieldVisibility: Required<TaskFieldVisibilityConfig> = { ...DEFAULT_TASK_FIELD_VISIBILITY };
+    if (row.field_visibility) {
+      try {
+        const stored = JSON.parse(row.field_visibility) as TaskFieldVisibilityConfig;
+        fieldVisibility = { ...DEFAULT_TASK_FIELD_VISIBILITY, ...stored };
+      } catch {
+        // Malformed JSON — fall back to defaults
+      }
+    }
     return {
       id: row.id,
       name: row.name,
@@ -710,6 +725,7 @@ export class ProjectRepository {
       created: row.created,
       modified: row.modified,
       order: row.sort_order,
+      fieldVisibility,
       stateCount: row.state_count,
       typeCount: row.type_count,
       taskCount: row.task_count,

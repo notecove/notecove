@@ -63,6 +63,8 @@ export interface TaskCache extends Task {
   discoveredFromCount: number;
   /** Project slug prefix for slug generation */
   projectSlugPrefix: string;
+  /** Number of comment threads on this task */
+  commentCount: number;
 }
 
 /**
@@ -143,6 +145,7 @@ interface TaskRow {
   blocker_count: number;
   discovered_from_count: number;
   project_slug_prefix: string;
+  comment_count: number;
 }
 
 /**
@@ -1065,6 +1068,8 @@ export class TaskRepository {
         (SELECT COUNT(*) FROM task_relationships tr
          WHERE tr.task_id = t.note_id
          AND tr.relationship_type = 'discovered_from') as discovered_from_count,
+        (SELECT COUNT(*) FROM comment_threads ct
+         WHERE ct.note_id = t.note_id) as comment_count,
         p.slug_prefix as project_slug_prefix
       FROM tasks t
       INNER JOIN notes n ON t.note_id = n.id
@@ -1887,6 +1892,8 @@ export class TaskRepository {
         (SELECT COUNT(*) FROM task_relationships tr
          WHERE tr.task_id = t.note_id
          AND tr.relationship_type = 'discovered_from') as discovered_from_count,
+        (SELECT COUNT(*) FROM comment_threads ct
+         WHERE ct.note_id = t.note_id) as comment_count,
         p.slug_prefix as project_slug_prefix
       FROM tasks t
       INNER JOIN notes n ON t.note_id = n.id
@@ -2009,6 +2016,7 @@ export class TaskRepository {
       hasUncompletedBlockers: row.uncompleted_blocker_count > 0,
       blockerCount: row.blocker_count,
       discoveredFromCount: row.discovered_from_count,
+      commentCount: row.comment_count,
       projectSlugPrefix: row.project_slug_prefix,
     };
   }

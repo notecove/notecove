@@ -10,7 +10,8 @@
  */
 
 import { Box, FormControl, InputLabel, Select, MenuItem, Typography } from '@mui/material';
-import type { TaskCache, StateConfig, TypeConfig } from '../../types/electron';
+import type { TaskCache, StateConfig, TypeConfig, TaskFieldVisibilityConfig } from '../../types/electron';
+import { DEFAULT_TASK_FIELD_VISIBILITY } from '@notecove/shared';
 import { PriorityIndicator } from '../TaskCard/PriorityIndicator';
 import { getIconForType } from '../Settings/TypeConfigList';
 
@@ -28,6 +29,7 @@ interface TaskDetailMetadataProps {
     projectId?: string;
     parentTaskId?: string | null;
   }) => Promise<void>;
+  fieldVisibility?: Required<TaskFieldVisibilityConfig>;
 }
 
 const PRIORITY_LABELS: Record<1 | 2 | 3 | 4 | 5, string> = {
@@ -38,7 +40,13 @@ const PRIORITY_LABELS: Record<1 | 2 | 3 | 4 | 5, string> = {
   5: 'Lowest',
 };
 
-export function TaskDetailMetadata({ task, states, types, onUpdate }: TaskDetailMetadataProps) {
+export function TaskDetailMetadata({
+  task,
+  states,
+  types,
+  onUpdate,
+  fieldVisibility = DEFAULT_TASK_FIELD_VISIBILITY,
+}: TaskDetailMetadataProps) {
   const handleStateChange = (stateId: string) => {
     void onUpdate({ stateId });
   };
@@ -97,68 +105,72 @@ export function TaskDetailMetadata({ task, states, types, onUpdate }: TaskDetail
         </FormControl>
 
         {/* Type */}
-        <FormControl size="small" fullWidth>
-          <InputLabel id="task-type-label">Type</InputLabel>
-          <Select
-            labelId="task-type-label"
-            id="task-type"
-            value={task.typeId ?? ''}
-            label="Type"
-            onChange={(e) => {
-              handleTypeChange(e.target.value || null);
-            }}
-          >
-            <MenuItem value="">
-              <Typography color="text.secondary">None</Typography>
-            </MenuItem>
-            {types.map((type) => (
-              <MenuItem key={type.id} value={type.id}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Box sx={{ display: 'flex', fontSize: '1rem' }}>{getIconForType(type.icon)}</Box>
-                  {type.name}
-                </Box>
+        {fieldVisibility.typeBadge && (
+          <FormControl size="small" fullWidth>
+            <InputLabel id="task-type-label">Type</InputLabel>
+            <Select
+              labelId="task-type-label"
+              id="task-type"
+              value={task.typeId ?? ''}
+              label="Type"
+              onChange={(e) => {
+                handleTypeChange(e.target.value || null);
+              }}
+            >
+              <MenuItem value="">
+                <Typography color="text.secondary">None</Typography>
               </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+              {types.map((type) => (
+                <MenuItem key={type.id} value={type.id}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ display: 'flex', fontSize: '1rem' }}>{getIconForType(type.icon)}</Box>
+                    {type.name}
+                  </Box>
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        )}
 
         {/* Priority */}
-        <Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-            Priority
-          </Typography>
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            {([1, 2, 3, 4, 5] as const).map((p) => (
-              <Box
-                key={p}
-                onClick={() => {
-                  handlePriorityChange(p);
-                }}
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 0.5,
-                  px: 1,
-                  py: 0.5,
-                  borderRadius: 1,
-                  cursor: 'pointer',
-                  bgcolor: task.priority === p ? 'action.selected' : 'transparent',
-                  '&:hover': {
-                    bgcolor: task.priority === p ? 'action.selected' : 'action.hover',
-                  },
-                }}
-                role="button"
-                aria-label={`Set priority to ${PRIORITY_LABELS[p]}`}
-                aria-pressed={task.priority === p}
-              >
-                <PriorityIndicator priority={p} size="small" />
-                <Typography variant="caption" color="text.secondary">
-                  {PRIORITY_LABELS[p]}
-                </Typography>
-              </Box>
-            ))}
+        {fieldVisibility.priority && (
+          <Box>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+              Priority
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+              {([1, 2, 3, 4, 5] as const).map((p) => (
+                <Box
+                  key={p}
+                  onClick={() => {
+                    handlePriorityChange(p);
+                  }}
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 0.5,
+                    px: 1,
+                    py: 0.5,
+                    borderRadius: 1,
+                    cursor: 'pointer',
+                    bgcolor: task.priority === p ? 'action.selected' : 'transparent',
+                    '&:hover': {
+                      bgcolor: task.priority === p ? 'action.selected' : 'action.hover',
+                    },
+                  }}
+                  role="button"
+                  aria-label={`Set priority to ${PRIORITY_LABELS[p]}`}
+                  aria-pressed={task.priority === p}
+                >
+                  <PriorityIndicator priority={p} size="small" />
+                  <Typography variant="caption" color="text.secondary">
+                    {PRIORITY_LABELS[p]}
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
           </Box>
-        </Box>
+        )}
       </Box>
 
       {/* Current state badge (visual indicator) */}

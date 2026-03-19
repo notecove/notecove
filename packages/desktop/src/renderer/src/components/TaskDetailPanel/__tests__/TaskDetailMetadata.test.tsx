@@ -5,7 +5,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskDetailMetadata } from '../TaskDetailMetadata';
-import type { TaskCache, StateConfig, TypeConfig } from '../../../types/electron';
+import type { TaskCache, StateConfig, TypeConfig, TaskFieldVisibilityConfig } from '../../../types/electron';
 
 const mockTask: TaskCache = {
   id: '12345678-1234-1234-1234-123456789012',
@@ -30,6 +30,9 @@ const mockTask: TaskCache = {
   hasGrandchildren: false,
   hasGreatGrandchildren: false,
   hasUncompletedBlockers: false,
+  blockerCount: 0,
+  discoveredFromCount: 0,
+  commentCount: 0,
   projectSlugPrefix: 'TEST',
 };
 
@@ -168,5 +171,70 @@ describe('TaskDetailMetadata', () => {
     );
 
     expect(screen.getByText(/completed/i)).toBeInTheDocument();
+  });
+
+  describe('fieldVisibility', () => {
+    const allOn: Required<TaskFieldVisibilityConfig> = {
+      slug: true,
+      typeBadge: true,
+      tags: true,
+      folderPath: true,
+      priority: true,
+      modifiedTime: true,
+      relationships: true,
+      discussion: true,
+    };
+
+    it('shows type selector when typeBadge=true', () => {
+      render(
+        <TaskDetailMetadata
+          task={mockTask}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={jest.fn()}
+          fieldVisibility={allOn}
+        />
+      );
+      expect(screen.getByText('Bug')).toBeInTheDocument();
+    });
+
+    it('hides type selector when typeBadge=false', () => {
+      render(
+        <TaskDetailMetadata
+          task={mockTask}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={jest.fn()}
+          fieldVisibility={{ ...allOn, typeBadge: false }}
+        />
+      );
+      expect(screen.queryByText('Bug')).not.toBeInTheDocument();
+    });
+
+    it('shows priority selector when priority=true', () => {
+      render(
+        <TaskDetailMetadata
+          task={mockTask}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={jest.fn()}
+          fieldVisibility={allOn}
+        />
+      );
+      expect(screen.getByText('Medium')).toBeInTheDocument();
+    });
+
+    it('hides priority selector when priority=false', () => {
+      render(
+        <TaskDetailMetadata
+          task={mockTask}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={jest.fn()}
+          fieldVisibility={{ ...allOn, priority: false }}
+        />
+      );
+      expect(screen.queryByText('Medium')).not.toBeInTheDocument();
+    });
   });
 });

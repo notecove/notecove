@@ -1068,4 +1068,49 @@ describe('TaskRepository', () => {
       expect(updated.modified).toBe(originalModified);
     });
   });
+
+  describe('commentCount', () => {
+    it('should return 0 when task has no comment threads', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const retrieved = await repository.getTask(task.id);
+
+      expect(retrieved).toBeDefined();
+      expect(retrieved!.commentCount).toBe(0);
+    });
+
+    it('should count comment threads on a task', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+
+      // Insert two comment threads for this task
+      const adapter = (repository as unknown as { adapter: import('../adapter').BetterSqliteAdapter }).adapter;
+      await adapter.exec(
+        `INSERT INTO comment_threads (id, note_id, anchor_start, anchor_end, original_text, author_id, author_name, author_handle, content, created, modified, resolved)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+        ['thread-1', task.id, Buffer.from(''), Buffer.from(''), '', 'user-1', 'User One', '@user1', 'First comment', Date.now(), Date.now()]
+      );
+      await adapter.exec(
+        `INSERT INTO comment_threads (id, note_id, anchor_start, anchor_end, original_text, author_id, author_name, author_handle, content, created, modified, resolved)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+        ['thread-2', task.id, Buffer.from(''), Buffer.from(''), '', 'user-1', 'User One', '@user1', 'Second comment', Date.now(), Date.now()]
+      );
+
+      const retrieved = await repository.getTask(task.id);
+      expect(retrieved!.commentCount).toBe(2);
+    });
+
+    it('should not count comment threads from other tasks', async () => {
+      const task1 = await repository.createTask(createTestTaskInput({ title: 'Task 1' }));
+      const task2 = await repository.createTask(createTestTaskInput({ title: 'Task 2' }));
+
+      const adapter = (repository as unknown as { adapter: import('../adapter').BetterSqliteAdapter }).adapter;
+      await adapter.exec(
+        `INSERT INTO comment_threads (id, note_id, anchor_start, anchor_end, original_text, author_id, author_name, author_handle, content, created, modified, resolved)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+        ['thread-other', task2.id, Buffer.from(''), Buffer.from(''), '', 'user-1', 'User One', '@user1', 'Comment on task2', Date.now(), Date.now()]
+      );
+
+      const retrieved = await repository.getTask(task1.id);
+      expect(retrieved!.commentCount).toBe(0);
+    });
+  });
 });

@@ -16,7 +16,9 @@ import type {
   KanbanColumnConfig,
   CreateProjectInput,
   UpdateProjectInput,
+  TaskFieldVisibilityConfig,
 } from '../types/project-types.js';
+import { DEFAULT_TASK_FIELD_VISIBILITY } from '../types/project-types.js';
 
 export interface InvariantViolation {
   type: 'count-decreased' | 'id-missing' | 'modified-regressed';
@@ -145,6 +147,10 @@ export class ProjectsDoc {
       const boardsArray = new Y.Array<Y.Map<unknown>>();
       projectMap.set('boards', boardsArray);
 
+      // Initialize field visibility (empty map — defaults applied at read time)
+      const fieldVisibilityMap = new Y.Map<boolean>();
+      projectMap.set('fieldVisibility', fieldVisibilityMap);
+
       // Add project to projects map
       this.projects.set(projectId, projectMap);
     }, 'user');
@@ -214,6 +220,10 @@ export class ProjectsDoc {
         boardsArray.push([boardMap]);
       }
       projectMap.set('boards', boardsArray);
+
+      // Initialize field visibility (empty map — defaults applied at read time)
+      const fieldVisibilityMap = new Y.Map<boolean>();
+      projectMap.set('fieldVisibility', fieldVisibilityMap);
 
       // Add project to projects map
       this.projects.set(data.id, projectMap);
@@ -892,6 +902,60 @@ export class ProjectsDoc {
           break;
         }
       }
+
+      const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
+      metadataMap.set('modified', Date.now());
+    }, 'user');
+  }
+
+  // ============================================================================
+  // FIELD VISIBILITY
+  // ============================================================================
+
+  /**
+   * Extract the field visibility config for a project.
+   * Returns defaults for any field not explicitly set, and full defaults
+   * if the project does not exist or has no fieldVisibility map.
+   */
+  extractFieldVisibility(projectId: UUID): Required<TaskFieldVisibilityConfig> {
+    const projectMap = this.projects.get(projectId);
+    const defaults = { ...DEFAULT_TASK_FIELD_VISIBILITY };
+    if (!projectMap) {
+      return defaults;
+    }
+
+    const fvMap = projectMap.get('fieldVisibility') as Y.Map<boolean> | undefined;
+    if (!fvMap) {
+      return defaults;
+    }
+
+    const result = { ...defaults };
+    for (const key of Object.keys(defaults) as Array<keyof TaskFieldVisibilityConfig>) {
+      const stored = fvMap.get(key);
+      if (stored !== undefined) {
+        result[key] = stored;
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Set a single field's visibility for a project.
+   * Throws if the project does not exist.
+   */
+  setFieldVisibility(projectId: UUID, field: keyof TaskFieldVisibilityConfig, visible: boolean): void {
+    const projectMap = this.projects.get(projectId);
+    if (!projectMap) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    this.doc.transact(() => {
+      let fvMap = projectMap.get('fieldVisibility') as Y.Map<boolean> | undefined;
+      if (!fvMap) {
+        fvMap = new Y.Map<boolean>();
+        projectMap.set('fieldVisibility', fvMap);
+      }
+      fvMap.set(field, visible);
 
       const metadataMap = projectMap.get('metadata') as Y.Map<unknown>;
       metadataMap.set('modified', Date.now());

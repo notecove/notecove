@@ -92,6 +92,9 @@ const mockTask: TaskCache = {
   hasGrandchildren: false,
   hasGreatGrandchildren: false,
   hasUncompletedBlockers: false,
+  blockerCount: 0,
+  discoveredFromCount: 0,
+  commentCount: 0,
   projectSlugPrefix: 'TEST',
 };
 
@@ -113,17 +116,40 @@ const mockStates: StateConfig[] = [
 
 const mockTypes: TypeConfig[] = [];
 
+const allOn = {
+  slug: true,
+  typeBadge: true,
+  tags: true,
+  folderPath: true,
+  priority: true,
+  modifiedTime: true,
+  relationships: true,
+  discussion: true,
+};
+
+const mockUseProjectFieldVisibility = jest.fn((_projectId: string | null) => ({
+  fieldVisibility: allOn,
+  loading: false,
+  setField: jest.fn(),
+}));
+
 jest.mock('../../../hooks/useTasks', () => ({
   useTask: () => ({ task: mockTask, loading: false, error: null }),
   useProject: () => ({ project: mockProject, loading: false }),
   useProjectStates: () => ({ states: mockStates, loading: false }),
   useProjectTypes: () => ({ types: mockTypes, loading: false }),
+  useProjectFieldVisibility: (projectId: string | null) => mockUseProjectFieldVisibility(projectId),
 }));
 
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockUseProjectFieldVisibility.mockReturnValue({
+    fieldVisibility: allOn,
+    loading: false,
+    setField: jest.fn(),
+  });
   setWindowElectronAPI({
     task: {
       update: jest.fn().mockResolvedValue(undefined),
@@ -165,6 +191,40 @@ describe('TaskDetailPanel', () => {
       render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
 
       expect(screen.queryByPlaceholderText('Find in note...')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('fieldVisibility', () => {
+    it('shows relationships section when relationships=true', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      expect(screen.getByTestId('task-relationships')).toBeInTheDocument();
+    });
+
+    it('hides relationships section when relationships=false', () => {
+      mockUseProjectFieldVisibility.mockReturnValue({
+        fieldVisibility: { ...allOn, relationships: false },
+        loading: false,
+        setField: jest.fn(),
+      });
+
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      expect(screen.queryByTestId('task-relationships')).not.toBeInTheDocument();
+    });
+
+    it('shows comments section when discussion=true', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      expect(screen.getByTestId('task-comments')).toBeInTheDocument();
+    });
+
+    it('hides comments section when discussion=false', () => {
+      mockUseProjectFieldVisibility.mockReturnValue({
+        fieldVisibility: { ...allOn, discussion: false },
+        loading: false,
+        setField: jest.fn(),
+      });
+
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      expect(screen.queryByTestId('task-comments')).not.toBeInTheDocument();
     });
   });
 });

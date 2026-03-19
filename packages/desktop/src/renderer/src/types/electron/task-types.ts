@@ -29,6 +29,9 @@ export interface TaskCache {
   hasGrandchildren: boolean;
   hasGreatGrandchildren: boolean;
   hasUncompletedBlockers: boolean;
+  blockerCount: number;
+  discoveredFromCount: number;
+  commentCount: number;
   projectSlugPrefix: string;
 }
 

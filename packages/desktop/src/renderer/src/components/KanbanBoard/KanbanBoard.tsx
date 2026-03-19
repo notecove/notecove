@@ -12,7 +12,7 @@ import type { FolderInfo } from '@notecove/shared';
 import { KanbanColumn, type KanbanColumnConfig, type KanbanTask } from './KanbanColumn';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { useNoteTags } from '../../hooks/useNoteTags';
-import type { TaskCache } from '../../types/electron';
+import type { TaskCache, TaskFieldVisibilityConfig } from '../../types/electron';
 
 /** Board position entry from the database */
 interface BoardPositionEntry {
@@ -59,6 +59,8 @@ interface KanbanBoardProps {
   onTaskPositionChange?: (taskId: string, columnId: string, position: number) => Promise<void>;
   /** Set of multi-selected task IDs for visual feedback */
   selectedTaskIds?: Set<string>;
+  /** Which fields to show on task cards */
+  fieldVisibility?: Required<TaskFieldVisibilityConfig>;
 }
 
 /** Map a TaskCache to a KanbanTask with display data */
@@ -96,6 +98,7 @@ function mapTaskToKanbanTask(
     hasDescription: (task.contentPreview || '').trim() !== '',
     folderPath,
     ...(tagsMap?.[task.id] && { tags: tagsMap[task.id] }),
+    commentCount: task.commentCount ?? 0,
     // Additional fields for drag
     taskId: task.id,
     projectId,
@@ -123,6 +126,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onTaskStateChange,
   onTaskPositionChange,
   selectedTaskIds,
+  fieldVisibility,
 }) => {
   console.log(
     `[KanbanBoard] Rendered with ${tasks.length} tasks, board: ${board.name}, selected: ${selectedTaskId?.substring(0, 8) ?? 'none'}`
@@ -424,6 +428,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             {...(onTaskDoubleClick && { onTaskDoubleClick })}
             {...(onTaskContextMenu && { onTaskContextMenu })}
             {...(selectedTaskIds && { selectedTaskIds })}
+            {...(fieldVisibility && { fieldVisibility })}
             {...(onTaskPositionChange && {
               onTaskReorder: (taskId, columnId, targetIndex) =>
                 void handleTaskReorder(taskId, columnId, targetIndex),

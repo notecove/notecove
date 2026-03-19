@@ -42,6 +42,7 @@ import {
   useProjectTypes,
   useProjectBoards,
   useSearchTasks,
+  useProjectFieldVisibility,
 } from '../../hooks/useTasks';
 import { useWindowState } from '../../hooks/useWindowState';
 
@@ -97,6 +98,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
 
   const { states, loading: statesLoading } = useProjectStates(projectId);
   const { types } = useProjectTypes(projectId);
+  const { fieldVisibility } = useProjectFieldVisibility(projectId);
   const {
     boards,
     loading: boardsLoading,
@@ -614,6 +616,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
               {...(onTaskDoubleClick && { onTaskDoubleClick })}
               onTaskContextMenu={handleTaskContextMenu}
               selectedTaskIds={selectedTaskIds}
+              fieldVisibility={fieldVisibility}
             />
           </>
         ) : (

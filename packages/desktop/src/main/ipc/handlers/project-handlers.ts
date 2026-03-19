@@ -14,6 +14,7 @@ import type {
   StateConfig,
   TypeConfig,
   KanbanBoardConfig,
+  TaskFieldVisibilityConfig,
 } from '@notecove/shared';
 import { generateBase32Id } from '@notecove/shared';
 import type { ProjectCache } from '../../database/project-repository';
@@ -69,6 +70,10 @@ export function registerProjectHandlers(ctx: HandlerContext): void {
   ipcMain.handle('project:updateBoard', handleUpdateBoard(ctx));
   ipcMain.handle('project:deleteBoard', handleDeleteBoard(ctx));
 
+  // Field visibility configuration
+  ipcMain.handle('project:getFieldVisibility', handleGetFieldVisibility(ctx));
+  ipcMain.handle('project:setFieldVisibility', handleSetFieldVisibility(ctx));
+
   // Project window management
   ipcMain.handle('project:openWindow', handleOpenProjectWindow(ctx));
   ipcMain.handle('project:openWindowWithTask', handleOpenProjectWindowWithTask(ctx));
@@ -106,6 +111,8 @@ export function unregisterProjectHandlers(): void {
   ipcMain.removeHandler('project:addBoard');
   ipcMain.removeHandler('project:updateBoard');
   ipcMain.removeHandler('project:deleteBoard');
+  ipcMain.removeHandler('project:getFieldVisibility');
+  ipcMain.removeHandler('project:setFieldVisibility');
   ipcMain.removeHandler('project:openWindow');
   ipcMain.removeHandler('project:openWindowWithTask');
   ipcMain.removeHandler('project:closeWindow');
@@ -896,6 +903,64 @@ function handleDeleteBoard(ctx: HandlerContext) {
       projectId,
       boardId,
     });
+  };
+}
+
+// =============================================================================
+// Field Visibility Configuration Handlers
+// =============================================================================
+
+function handleGetFieldVisibility(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: UUID
+  ): Promise<Required<TaskFieldVisibilityConfig>> => {
+    const projectRepo = getProjectRepo(ctx);
+
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    return project.fieldVisibility;
+  };
+}
+
+function handleSetFieldVisibility(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: UUID,
+    field: keyof TaskFieldVisibilityConfig,
+    visible: boolean
+  ): Promise<Required<TaskFieldVisibilityConfig>> => {
+    const { broadcastToAll, crdtManager } = ctx;
+    const projectRepo = getProjectRepo(ctx);
+
+    // Get project to find its SD
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Load ProjectsDoc for the SD
+    const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+
+    // Update field visibility in CRDT and sync to SQLite cache
+    projectsDoc.setFieldVisibility(projectId, field, visible);
+    await crdtManager.syncProjectsToCache(project.sdId);
+
+    // Read updated config from cache
+    const updatedProject = await projectRepo.getProject(projectId);
+    if (!updatedProject) {
+      throw new Error(`Failed to read project after field visibility update: ${projectId}`);
+    }
+
+    broadcastToAll('project:fieldVisibilityChanged', {
+      projectId,
+      fieldVisibility: updatedProject.fieldVisibility,
+    });
+
+    return updatedProject.fieldVisibility;
   };
 }
 

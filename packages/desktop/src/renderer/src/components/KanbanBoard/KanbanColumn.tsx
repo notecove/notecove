@@ -10,6 +10,7 @@ import { useDrop } from 'react-dnd';
 import { Box, Typography, Paper } from '@mui/material';
 import { DraggableTaskCard, ItemTypes, type TaskDragItem } from './DraggableTaskCard';
 import type { TaskCardData } from '../TaskCard';
+import type { TaskFieldVisibilityConfig } from '../../types/electron';
 
 /** Column configuration */
 export interface KanbanColumnConfig {
@@ -44,6 +45,8 @@ interface KanbanColumnProps {
   onTaskReorder?: (taskId: string, columnId: string, targetIndex: number) => void;
   /** Set of multi-selected task IDs for visual feedback */
   selectedTaskIds?: Set<string>;
+  /** Which fields to show on each task card */
+  fieldVisibility?: Required<TaskFieldVisibilityConfig>;
 }
 
 export const KanbanColumn: React.FC<KanbanColumnProps> = ({
@@ -58,6 +61,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   onTaskDrop,
   onTaskReorder,
   selectedTaskIds,
+  fieldVisibility,
 }) => {
   // Set up drop zone
   const [{ isOver, canDrop, isDragging }, drop] = useDrop(
@@ -202,6 +206,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
                 onReorder: (dragTaskId: string, hoverIndex: number) =>
                   onTaskReorder(dragTaskId, column.id, hoverIndex),
               })}
+              {...(fieldVisibility && { fieldVisibility })}
             />
           ))
         )}

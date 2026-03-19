@@ -10,7 +10,7 @@ import { useDrag, useDrop } from 'react-dnd';
 import { getEmptyImage } from 'react-dnd-html5-backend';
 import { Box } from '@mui/material';
 import { TaskListCard } from './TaskListCard';
-import type { TaskCache, StateConfig } from '../../types/electron';
+import type { TaskCache, StateConfig, TaskFieldVisibilityConfig } from '../../types/electron';
 
 /** Drag types for react-dnd */
 export const ItemTypes = {
@@ -44,6 +44,8 @@ interface DraggableTaskListCardProps {
   tags?: { id: string; name: string }[];
   /** Folder path for display */
   folderPath?: string | null;
+  /** Which fields to show */
+  fieldVisibility?: Required<TaskFieldVisibilityConfig>;
 }
 
 export const DraggableTaskListCard: React.FC<DraggableTaskListCardProps> = ({
@@ -62,6 +64,7 @@ export const DraggableTaskListCard: React.FC<DraggableTaskListCardProps> = ({
   canMoveDown,
   tags,
   folderPath,
+  fieldVisibility,
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [dropPosition, setDropPosition] = React.useState<'before' | 'after' | null>(null);
@@ -200,6 +203,7 @@ export const DraggableTaskListCard: React.FC<DraggableTaskListCardProps> = ({
         {...(canMoveDown !== undefined && { canMoveDown })}
         {...(tags && { tags })}
         {...(folderPath && { folderPath })}
+        {...(fieldVisibility && { fieldVisibility })}
       />
     </Box>
   );

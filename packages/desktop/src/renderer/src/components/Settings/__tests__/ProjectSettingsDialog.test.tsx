@@ -48,6 +48,18 @@ const mockElectronAPI = {
     onTypeRemoved: jest.fn().mockReturnValue(noop),
     onTypesReordered: jest.fn().mockReturnValue(noop),
     onPurged: jest.fn().mockReturnValue(noop),
+    getFieldVisibility: jest.fn().mockResolvedValue({
+      slug: true,
+      typeBadge: true,
+      tags: true,
+      folderPath: true,
+      priority: true,
+      modifiedTime: true,
+      relationships: true,
+      discussion: true,
+    }),
+    setFieldVisibility: jest.fn().mockResolvedValue(undefined),
+    onFieldVisibilityChanged: jest.fn().mockReturnValue(noop),
   },
 };
 

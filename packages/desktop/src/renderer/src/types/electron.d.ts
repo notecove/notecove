@@ -21,6 +21,7 @@ export type {
   StateConfig,
   TypeConfig,
   KanbanBoardConfig,
+  TaskFieldVisibilityConfig,
   NoteListItem,
   NoteInfo,
   NoteSearchResult,
@@ -123,6 +124,7 @@ import type {
   StateConfig,
   TypeConfig,
   KanbanBoardConfig,
+  TaskFieldVisibilityConfig,
   NoteListItem,
   NoteInfo,
   NoteSearchResult,
@@ -1271,6 +1273,12 @@ declare global {
           updates: Partial<Omit<KanbanBoardConfig, 'id'>>
         ) => Promise<KanbanBoardConfig>;
         deleteBoard: (projectId: string, boardId: string) => Promise<void>;
+        getFieldVisibility: (projectId: string) => Promise<Required<TaskFieldVisibilityConfig>>;
+        setFieldVisibility: (
+          projectId: string,
+          field: keyof TaskFieldVisibilityConfig,
+          visible: boolean
+        ) => Promise<Required<TaskFieldVisibilityConfig>>;
         openWindow: (projectId: string) => Promise<void>;
         openWindowWithTask: (projectId: string, taskId: string) => Promise<void>;
         closeWindow: (projectId: string) => Promise<void>;
@@ -1344,6 +1352,12 @@ declare global {
         ) => () => void;
         onBoardDeleted: (
           callback: (data: { projectId: string; boardId: string }) => void
+        ) => () => void;
+        onFieldVisibilityChanged: (
+          callback: (data: {
+            projectId: string;
+            fieldVisibility: Required<TaskFieldVisibilityConfig>;
+          }) => void
         ) => () => void;
         onWindowOpened: (callback: (data: { projectId: string }) => void) => () => void;
         onWindowClosed: (callback: (data: { projectId: string }) => void) => () => void;

@@ -10,6 +10,7 @@ import type {
   StateConfig,
   TypeConfig,
   KanbanBoardConfig,
+  TaskFieldVisibilityConfig,
 } from '@notecove/shared';
 
 // Re-export types for convenience
@@ -26,6 +27,7 @@ export interface ProjectCache {
   order: number;
   taskCount: number;
   openTaskCount: number;
+  fieldVisibility: Required<TaskFieldVisibilityConfig>;
 }
 
 export const projectApi = {
@@ -125,6 +127,25 @@ export const projectApi = {
 
   deleteBoard: (projectId: UUID, boardId: string): Promise<void> =>
     ipcRenderer.invoke('project:deleteBoard', projectId, boardId) as Promise<void>,
+
+  // Field visibility configuration
+  getFieldVisibility: (projectId: UUID): Promise<Required<TaskFieldVisibilityConfig>> =>
+    ipcRenderer.invoke(
+      'project:getFieldVisibility',
+      projectId
+    ) as Promise<Required<TaskFieldVisibilityConfig>>,
+
+  setFieldVisibility: (
+    projectId: UUID,
+    field: keyof TaskFieldVisibilityConfig,
+    visible: boolean
+  ): Promise<Required<TaskFieldVisibilityConfig>> =>
+    ipcRenderer.invoke(
+      'project:setFieldVisibility',
+      projectId,
+      field,
+      visible
+    ) as Promise<Required<TaskFieldVisibilityConfig>>,
 
   // Window management
   openWindow: (projectId: UUID): Promise<void> =>
@@ -407,6 +428,24 @@ export const projectApi = {
     ipcRenderer.on('project:boardDeleted', listener);
     return () => {
       ipcRenderer.removeListener('project:boardDeleted', listener);
+    };
+  },
+
+  onFieldVisibilityChanged: (
+    callback: (data: {
+      projectId: UUID;
+      fieldVisibility: Required<TaskFieldVisibilityConfig>;
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { projectId: UUID; fieldVisibility: Required<TaskFieldVisibilityConfig> }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('project:fieldVisibilityChanged', listener);
+    return () => {
+      ipcRenderer.removeListener('project:fieldVisibilityChanged', listener);
     };
   },
 

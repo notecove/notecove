@@ -538,6 +538,9 @@ export const browserApiStub: typeof window.electronAPI = {
     addBoard: notImplemented('project.addBoard'),
     updateBoard: notImplemented('project.updateBoard'),
     deleteBoard: notImplemented('project.deleteBoard'),
+    // Field visibility stubs
+    getFieldVisibility: notImplemented('project.getFieldVisibility'),
+    setFieldVisibility: notImplemented('project.setFieldVisibility'),
     openWindow: notImplemented('project.openWindow'),
     openWindowWithTask: notImplemented('project.openWindowWithTask'),
     closeWindow: notImplemented('project.closeWindow'),
@@ -546,6 +549,7 @@ export const browserApiStub: typeof window.electronAPI = {
     onBoardAdded: stubEventSubscription,
     onBoardUpdated: stubEventSubscription,
     onBoardDeleted: stubEventSubscription,
+    onFieldVisibilityChanged: stubEventSubscription,
     onWindowOpened: stubEventSubscription,
     onWindowClosed: stubEventSubscription,
     onViewModeChanged: stubEventSubscription,

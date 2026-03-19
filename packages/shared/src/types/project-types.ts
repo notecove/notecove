@@ -91,6 +91,44 @@ export interface TypeConfig {
 }
 
 /**
+ * Task field visibility configuration
+ *
+ * Per-project settings controlling which fields appear in task cards (list view,
+ * kanban) and TaskDetail. Stored in the project CRDT as a Y.Map<string, boolean>.
+ * All fields default to true (visible) when not explicitly set.
+ */
+export interface TaskFieldVisibilityConfig {
+  /** Short task ID chip (e.g. NOTE-abc) */
+  slug?: boolean;
+  /** Task type badge */
+  typeBadge?: boolean;
+  /** Tags chips */
+  tags?: boolean;
+  /** Folder path indicator */
+  folderPath?: boolean;
+  /** Priority indicator */
+  priority?: boolean;
+  /** Relative modified-time stamp */
+  modifiedTime?: boolean;
+  /** Relationship indicators: parent task, child tasks, blocked-by, discovered-from */
+  relationships?: boolean;
+  /** Discussion: comment count badge in cards; comments section in TaskDetail */
+  discussion?: boolean;
+}
+
+/** All fields visible — used as defaults when no config is stored */
+export const DEFAULT_TASK_FIELD_VISIBILITY: Required<TaskFieldVisibilityConfig> = {
+  slug: true,
+  typeBadge: true,
+  tags: true,
+  folderPath: true,
+  priority: true,
+  modifiedTime: true,
+  relationships: true,
+  discussion: true,
+};
+
+/**
  * Kanban board configuration
  *
  * Boards can be state-based (one column per state) or custom (filtered columns).
