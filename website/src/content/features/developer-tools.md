@@ -510,4 +510,3 @@ These tools are for debugging and understanding, not for making changes.
 ## Related Documentation
 
 - [Offline Sync](/docs/features/offline-sync) - How sync and storage works
-- [Backup & Recovery](/docs/guide/backup-recovery) - Protecting your data

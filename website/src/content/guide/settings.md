@@ -95,20 +95,6 @@ Configure the built-in web server for browser access to your notes:
 
 See [Web Server feature](/docs/features/developer-tools) for more details.
 
-## Recovery
-
-<!-- screenshot: settings-recovery.png -->
-
-Data backup and recovery tools:
-
-- **Create Backup**: Make a manual backup of any storage directory
-- **Restore Backup**: Restore from an existing backup
-- **Restore from Custom Location**: Restore from a backup at an arbitrary path
-- **Backup List**: View all available backups with metadata (size, note count, date)
-- **Delete Backup**: Remove old backups you no longer need
-
-See [Backup & Recovery](/docs/guide/backup-recovery) for a complete guide.
-
 ## Advanced
 
 <!-- screenshot: settings-advanced.png -->

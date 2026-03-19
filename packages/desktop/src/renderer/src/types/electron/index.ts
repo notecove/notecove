@@ -67,15 +67,13 @@ export type {
   UserProfile,
 } from './comment-types';
 
-// Diagnostics and backup types
+// Diagnostics types
 export type {
   DuplicateNoteEntry,
   OrphanedCRDTFile,
   MissingCRDTFile,
   StaleMigrationLock,
   OrphanedActivityLog,
-  BackupInfo,
-  RestoreResult,
 } from './diagnostics-types';
 
 // Web server types

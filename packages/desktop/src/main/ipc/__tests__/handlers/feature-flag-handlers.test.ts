@@ -57,7 +57,6 @@ describe('Feature Flag Handlers', () => {
       database: {} as any,
       storageManager: {} as any,
       diagnosticsManager: {} as any,
-      backupManager: {} as any,
       logger: {
         debug: jest.fn(),
         info: jest.fn(),

@@ -11,7 +11,6 @@ import type { CRDTManager } from '../../../crdt';
 import type { Database, AppendLogManager } from '@notecove/shared';
 import type { ConfigManager } from '../../../config/manager';
 import type { DiagnosticsManager } from '../../../diagnostics-manager';
-import type { BackupManager } from '../../../backup-manager';
 
 // =============================================================================
 // Mock Interface Types
@@ -198,18 +197,6 @@ export interface MockDiagnosticsManager {
   importOrphanedCRDT: jest.Mock;
   deleteMissingCRDTEntry: jest.Mock;
   deleteDuplicateNote: jest.Mock;
-}
-
-export interface MockBackupManager {
-  createPreOperationSnapshot: jest.Mock;
-  createManualBackup: jest.Mock;
-  listBackups: jest.Mock;
-  restoreFromBackup: jest.Mock;
-  restoreFromCustomPath: jest.Mock;
-  deleteBackup: jest.Mock;
-  cleanupOldSnapshots: jest.Mock;
-  setBackupDirectory: jest.Mock;
-  getBackupDirectory: jest.Mock;
 }
 
 // =============================================================================
@@ -543,23 +530,6 @@ export function createMockDiagnosticsManager(): MockDiagnosticsManager {
   };
 }
 
-/**
- * Create a mock BackupManager
- */
-export function createMockBackupManager(): MockBackupManager {
-  return {
-    createPreOperationSnapshot: jest.fn().mockResolvedValue({ success: true }),
-    createManualBackup: jest.fn().mockResolvedValue({ success: true }),
-    listBackups: jest.fn().mockResolvedValue([]),
-    restoreFromBackup: jest.fn().mockResolvedValue({ success: true }),
-    restoreFromCustomPath: jest.fn().mockResolvedValue({ success: true }),
-    deleteBackup: jest.fn().mockResolvedValue({ success: true }),
-    cleanupOldSnapshots: jest.fn().mockResolvedValue({ removed: 0 }),
-    setBackupDirectory: jest.fn().mockResolvedValue(undefined),
-    getBackupDirectory: jest.fn().mockResolvedValue('/test/backups'),
-  };
-}
-
 // =============================================================================
 // All Mocks Factory
 // =============================================================================
@@ -571,7 +541,6 @@ export interface AllMocks {
   configManager: MockConfigManager;
   appendLogManager: MockAppendLogManager;
   diagnosticsManager: MockDiagnosticsManager;
-  backupManager: MockBackupManager;
   getDeletionLogger: jest.Mock;
 }
 
@@ -585,7 +554,6 @@ export function createAllMocks(): AllMocks {
   const configManager = createMockConfigManager();
   const appendLogManager = createMockAppendLogManager();
   const diagnosticsManager = createMockDiagnosticsManager();
-  const backupManager = createMockBackupManager();
 
   // Create mock deletion logger that's returned for any SD
   const mockDeletionLogger = {
@@ -602,7 +570,6 @@ export function createAllMocks(): AllMocks {
     configManager,
     appendLogManager,
     diagnosticsManager,
-    backupManager,
     getDeletionLogger,
   };
 }
@@ -620,7 +587,6 @@ export function castMocksToReal(mocks: AllMocks): {
   configManager: ConfigManager;
   appendLogManager: AppendLogManager;
   diagnosticsManager: DiagnosticsManager;
-  backupManager: BackupManager;
 } {
   return {
     crdtManager: mocks.crdtManager as unknown as CRDTManager,
@@ -628,7 +594,6 @@ export function castMocksToReal(mocks: AllMocks): {
     configManager: mocks.configManager as unknown as ConfigManager,
     appendLogManager: mocks.appendLogManager as unknown as AppendLogManager,
     diagnosticsManager: mocks.diagnosticsManager as unknown as DiagnosticsManager,
-    backupManager: mocks.backupManager as unknown as BackupManager,
   };
 }
 
@@ -646,7 +611,6 @@ export function buildHandlerDeps(
     configManager: realMocks.configManager,
     storageManager: realMocks.appendLogManager,
     diagnosticsManager: realMocks.diagnosticsManager,
-    backupManager: realMocks.backupManager,
     logger: {
       debug: jest.fn(),
       info: jest.fn(),

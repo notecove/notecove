@@ -1,7 +1,7 @@
 /**
  * Diagnostics Handlers
  *
- * IPC handlers for diagnostics and backup operations.
+ * IPC handlers for diagnostics operations.
  */
 
 /* eslint-disable @typescript-eslint/require-await */
@@ -15,7 +15,6 @@ import type {
   StaleMigrationLock,
   OrphanedActivityLog,
 } from '../../diagnostics-manager';
-import type { BackupInfo } from '../../backup-manager';
 import { FolderTreeHealthChecker, type FolderHealthReport } from '../../crdt/folder-tree-health';
 
 /**
@@ -41,17 +40,6 @@ export function registerDiagnosticsHandlers(ctx: HandlerContext): void {
   // Folder tree health
   ipcMain.handle('diagnostics:checkFolderTreeHealth', handleCheckFolderTreeHealth(ctx));
   ipcMain.handle('diagnostics:repairFolderTree', handleRepairFolderTree(ctx));
-
-  // Backup operations
-  ipcMain.handle('backup:createPreOperationSnapshot', handleCreatePreOperationSnapshot(ctx));
-  ipcMain.handle('backup:createManualBackup', handleCreateManualBackup(ctx));
-  ipcMain.handle('backup:listBackups', handleListBackups(ctx));
-  ipcMain.handle('backup:restoreFromBackup', handleRestoreFromBackup(ctx));
-  ipcMain.handle('backup:restoreFromCustomPath', handleRestoreFromCustomPath(ctx));
-  ipcMain.handle('backup:deleteBackup', handleDeleteBackup(ctx));
-  ipcMain.handle('backup:cleanupOldSnapshots', handleCleanupOldSnapshots(ctx));
-  ipcMain.handle('backup:setBackupDirectory', handleSetBackupDirectory(ctx));
-  ipcMain.handle('backup:getBackupDirectory', handleGetBackupDirectory(ctx));
 }
 
 /**
@@ -73,16 +61,6 @@ export function unregisterDiagnosticsHandlers(): void {
   ipcMain.removeHandler('diagnostics:deleteDuplicateNote');
   ipcMain.removeHandler('diagnostics:checkFolderTreeHealth');
   ipcMain.removeHandler('diagnostics:repairFolderTree');
-
-  ipcMain.removeHandler('backup:createPreOperationSnapshot');
-  ipcMain.removeHandler('backup:createManualBackup');
-  ipcMain.removeHandler('backup:listBackups');
-  ipcMain.removeHandler('backup:restoreFromBackup');
-  ipcMain.removeHandler('backup:restoreFromCustomPath');
-  ipcMain.removeHandler('backup:deleteBackup');
-  ipcMain.removeHandler('backup:cleanupOldSnapshots');
-  ipcMain.removeHandler('backup:setBackupDirectory');
-  ipcMain.removeHandler('backup:getBackupDirectory');
 }
 
 // =============================================================================
@@ -245,89 +223,5 @@ function handleRepairFolderTree(ctx: HandlerContext) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       return { success: false, actionsApplied: totalActions, error: message };
     }
-  };
-}
-
-// =============================================================================
-// Backup Handler Factories
-// =============================================================================
-
-function handleCreatePreOperationSnapshot(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    sdId: string,
-    noteIds: string[],
-    description: string
-  ): Promise<BackupInfo> => {
-    return await ctx.backupManager.createPreOperationSnapshot(sdId, noteIds, description);
-  };
-}
-
-function handleCreateManualBackup(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    sdId: string,
-    packAndSnapshot: boolean,
-    description?: string,
-    customBackupPath?: string
-  ): Promise<BackupInfo> => {
-    return await ctx.backupManager.createManualBackup(
-      sdId,
-      packAndSnapshot,
-      description,
-      customBackupPath
-    );
-  };
-}
-
-function handleListBackups(ctx: HandlerContext) {
-  return (_event: IpcMainInvokeEvent): BackupInfo[] => {
-    return ctx.backupManager.listBackups();
-  };
-}
-
-function handleRestoreFromBackup(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    backupId: string,
-    targetPath: string,
-    registerAsNew: boolean
-  ): Promise<{ sdId: string; sdPath: string }> => {
-    return await ctx.backupManager.restoreFromBackup(backupId, targetPath, registerAsNew);
-  };
-}
-
-function handleRestoreFromCustomPath(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    backupPath: string,
-    targetPath: string,
-    registerAsNew: boolean
-  ): Promise<{ sdId: string; sdPath: string }> => {
-    return await ctx.backupManager.restoreFromCustomPath(backupPath, targetPath, registerAsNew);
-  };
-}
-
-function handleDeleteBackup(ctx: HandlerContext) {
-  return (_event: IpcMainInvokeEvent, backupId: string): void => {
-    ctx.backupManager.deleteBackup(backupId);
-  };
-}
-
-function handleCleanupOldSnapshots(ctx: HandlerContext) {
-  return (_event: IpcMainInvokeEvent): number => {
-    return ctx.backupManager.cleanupOldSnapshots();
-  };
-}
-
-function handleSetBackupDirectory(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, customPath: string): Promise<void> => {
-    ctx.backupManager.setBackupDirectory(customPath);
-  };
-}
-
-function handleGetBackupDirectory(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent): Promise<string> => {
-    return ctx.backupManager.getBackupDirectory();
   };
 }

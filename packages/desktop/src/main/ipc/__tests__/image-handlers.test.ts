@@ -275,24 +275,12 @@ interface MockDiagnosticsManager {
   deleteDuplicateNote: jest.Mock;
 }
 
-interface MockBackupManager {
-  createPreOperationSnapshot: jest.Mock;
-  createManualBackup: jest.Mock;
-  listBackups: jest.Mock;
-  restoreFromBackup: jest.Mock;
-  deleteBackup: jest.Mock;
-  cleanupOldSnapshots: jest.Mock;
-  setBackupDirectory: jest.Mock;
-  getBackupDirectory: jest.Mock;
-}
-
 describe('IPCHandlers - Image Operations', () => {
   let mockDatabase: MockDatabase;
   let mockCRDTManager: MockCRDTManager;
   let mockConfigManager: MockConfigManager;
   let mockAppendLogManager: MockAppendLogManager;
   let mockDiagnosticsManager: MockDiagnosticsManager;
-  let mockBackupManager: MockBackupManager;
   let registeredHandlers: Map<string, (...args: unknown[]) => unknown>;
 
   beforeEach(() => {
@@ -386,17 +374,6 @@ describe('IPCHandlers - Image Operations', () => {
       deleteDuplicateNote: jest.fn(),
     };
 
-    mockBackupManager = {
-      createPreOperationSnapshot: jest.fn(),
-      createManualBackup: jest.fn(),
-      listBackups: jest.fn(),
-      restoreFromBackup: jest.fn(),
-      deleteBackup: jest.fn(),
-      cleanupOldSnapshots: jest.fn(),
-      setBackupDirectory: jest.fn(),
-      getBackupDirectory: jest.fn(),
-    };
-
     // Set up default SD mock
     mockDatabase.getStorageDir.mockResolvedValue({
       id: 'sd-1',
@@ -414,7 +391,6 @@ describe('IPCHandlers - Image Operations', () => {
       configManager: mockConfigManager as never,
       storageManager: mockAppendLogManager as never,
       diagnosticsManager: mockDiagnosticsManager as never,
-      backupManager: mockBackupManager as never,
       logger: {
         debug: jest.fn(),
         info: jest.fn(),

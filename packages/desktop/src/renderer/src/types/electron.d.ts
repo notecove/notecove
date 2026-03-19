@@ -56,8 +56,6 @@ export type {
   MissingCRDTFile,
   StaleMigrationLock,
   OrphanedActivityLog,
-  BackupInfo,
-  RestoreResult,
   WebServerStatus,
   WebServerSettings,
   ConnectedClient,
@@ -158,7 +156,6 @@ import type {
   MissingCRDTFile,
   StaleMigrationLock,
   OrphanedActivityLog,
-  BackupInfo,
   WebServerStatus,
   WebServerSettings,
   ConnectedClient,
@@ -463,35 +460,6 @@ declare global {
           actionsApplied: number;
           error?: string;
         }>;
-      };
-
-      backup: {
-        createPreOperationSnapshot: (
-          sdId: number,
-          noteIds: string[],
-          description: string
-        ) => Promise<BackupInfo>;
-        createManualBackup: (
-          sdId: string,
-          packAndSnapshot: boolean,
-          description?: string,
-          customBackupPath?: string
-        ) => Promise<BackupInfo>;
-        listBackups: () => Promise<BackupInfo[]>;
-        restoreFromBackup: (
-          backupId: string,
-          targetPath: string,
-          registerAsNew: boolean
-        ) => Promise<{ sdId: number; sdPath: string }>;
-        restoreFromCustomPath: (
-          backupPath: string,
-          targetPath: string,
-          registerAsNew: boolean
-        ) => Promise<{ sdId: string; sdPath: string }>;
-        deleteBackup: (backupId: string) => Promise<void>;
-        cleanupOldSnapshots: () => Promise<number>;
-        setBackupDirectory: (customPath: string) => Promise<void>;
-        getBackupDirectory: () => Promise<string>;
       };
 
       menu: {

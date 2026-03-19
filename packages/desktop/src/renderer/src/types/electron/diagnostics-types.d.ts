@@ -1,5 +1,5 @@
 /**
- * Diagnostics and Backup Data Types
+ * Diagnostics Data Types
  *
  * Extracted from electron.d.ts for reuse across APIs.
  */
@@ -74,29 +74,4 @@ export interface OrphanedActivityLog {
   lastSeen: string;
   daysSinceLastSeen: number;
   sizeBytes: number;
-}
-
-/**
- * Backup info
- */
-export interface BackupInfo {
-  backupId: string;
-  sdUuid: string;
-  sdName: string;
-  timestamp: number;
-  noteCount: number;
-  folderCount: number;
-  sizeBytes: number;
-  type: 'manual' | 'pre-operation';
-  isPacked: boolean;
-  description?: string;
-  backupPath: string;
-}
-
-/**
- * Restore result
- */
-export interface RestoreResult {
-  sdId: number | string;
-  sdPath: string;
 }

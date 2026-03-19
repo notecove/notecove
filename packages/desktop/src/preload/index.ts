@@ -21,7 +21,7 @@ import {
   profileApi,
   appApi,
 } from './api/app-api';
-import { backupApi, diagnosticsApi } from './api/backup-api';
+import { diagnosticsApi } from './api/diagnostics-api';
 import { windowStateApi, windowApi, menuApi, shutdownApi } from './api/window-api';
 import { imageApi, thumbnailApi } from './api/image-api';
 import { attachmentApi } from './api/attachment-api';
@@ -91,9 +91,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Diagnostics operations
   diagnostics: diagnosticsApi,
-
-  // Backup and restore operations
-  backup: backupApi,
 
   // Menu event listeners
   menu: menuApi,

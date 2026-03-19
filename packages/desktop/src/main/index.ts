@@ -33,7 +33,6 @@ import { ConfigManager } from './config/manager';
 import { compress as zstdCompress, decompress as zstdDecompress } from './utils/compression';
 import { initializeTelemetry } from './telemetry/config';
 import { DiagnosticsManager } from './diagnostics-manager';
-import { BackupManager } from './backup-manager';
 import { getProfileStorage } from './profile-picker';
 import { parseCliArgs } from './cli/cli-parser';
 import { WebServerManager } from './web-server/manager';
@@ -148,7 +147,6 @@ let ipcHandlers: IPCHandlers | null = null;
 let storageManager: AppendLogManager | null = null;
 let crdtManager: CRDTManager | null = null;
 let diagnosticsManager: DiagnosticsManager | null = null;
-let backupManager: BackupManager | null = null;
 let projectWindowManager: ProjectWindowManager | null = null;
 let sdMarker: SDMarker | null = null;
 let profileLock: ProfileLock | null = null;
@@ -1044,21 +1042,6 @@ void app.whenReady().then(async () => {
     diagnosticsManager = new DiagnosticsManager(database);
     console.log('[Init] DiagnosticsManager initialized');
 
-    // Initialize BackupManager for backup and restore operations
-    const userDataPath = app.getPath('userData');
-    const testBackupDir = process.env['TEST_BACKUP_DIR'];
-    // In test mode, pass the explicit database path (TEST_DB_PATH)
-    // since the database is not in the default userData location
-    const testDbPathForBackup = process.env['TEST_DB_PATH'];
-    backupManager = new BackupManager(
-      database,
-      userDataPath,
-      testBackupDir,
-      handleNewStorageDir,
-      testDbPathForBackup
-    );
-    console.log('[Init] BackupManager initialized');
-
     // Initialize ProjectWindowManager for managing project windows
     projectWindowManager = new ProjectWindowManager();
     projectWindowManager.setDatabase(database);
@@ -1073,7 +1056,6 @@ void app.whenReady().then(async () => {
       configManager,
       storageManager,
       diagnosticsManager,
-      backupManager,
       logger: mainLogger,
       profileId: selectedProfileId ?? instanceId, // profileId for @-mentions
       createWindowFn: createWindow,

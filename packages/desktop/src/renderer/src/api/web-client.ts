@@ -798,18 +798,6 @@ export const webClient: typeof window.electronAPI = {
     repairFolderTree: browserNotAvailable('diagnostics.repairFolderTree'),
   },
 
-  backup: {
-    createPreOperationSnapshot: browserNotAvailable('backup.createPreOperationSnapshot'),
-    createManualBackup: browserNotAvailable('backup.createManualBackup'),
-    listBackups: browserNotAvailable('backup.listBackups'),
-    restoreFromBackup: browserNotAvailable('backup.restoreFromBackup'),
-    restoreFromCustomPath: browserNotAvailable('backup.restoreFromCustomPath'),
-    deleteBackup: browserNotAvailable('backup.deleteBackup'),
-    cleanupOldSnapshots: browserNotAvailable('backup.cleanupOldSnapshots'),
-    setBackupDirectory: browserNotAvailable('backup.setBackupDirectory'),
-    getBackupDirectory: browserNotAvailable('backup.getBackupDirectory'),
-  },
-
   menu: {
     // Menu events don't apply in browser - no native menu
     onNewNote: noopSubscription,

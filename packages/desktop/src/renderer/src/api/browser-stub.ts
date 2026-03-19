@@ -176,18 +176,6 @@ export const browserApiStub: typeof window.electronAPI = {
     repairFolderTree: notImplemented('diagnostics.repairFolderTree'),
   },
 
-  backup: {
-    createPreOperationSnapshot: notImplemented('backup.createPreOperationSnapshot'),
-    createManualBackup: notImplemented('backup.createManualBackup'),
-    listBackups: notImplemented('backup.listBackups'),
-    restoreFromBackup: notImplemented('backup.restoreFromBackup'),
-    restoreFromCustomPath: notImplemented('backup.restoreFromCustomPath'),
-    deleteBackup: notImplemented('backup.deleteBackup'),
-    cleanupOldSnapshots: notImplemented('backup.cleanupOldSnapshots'),
-    setBackupDirectory: notImplemented('backup.setBackupDirectory'),
-    getBackupDirectory: notImplemented('backup.getBackupDirectory'),
-  },
-
   menu: {
     onNewNote: stubEventSubscription,
     onNewFolder: stubEventSubscription,

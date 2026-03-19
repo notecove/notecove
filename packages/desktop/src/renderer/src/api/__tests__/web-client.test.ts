@@ -225,12 +225,6 @@ describe('Web Client', () => {
         expect(() => webClient.sd.create('name', 'path')).toThrow('not available in browser mode');
       });
 
-      it('should throw for backup.createManualBackup', () => {
-        expect(() => webClient.backup.createManualBackup('sd-1', false)).toThrow(
-          'not available in browser mode'
-        );
-      });
-
       it('should throw for config.getDatabasePath', () => {
         expect(() => webClient.config.getDatabasePath()).toThrow('not available in browser mode');
       });
@@ -283,18 +277,6 @@ describe('Web Client', () => {
 
       it('should throw for sd.selectPath', () => {
         expect(() => webClient.sd.selectPath()).toThrow('not available in browser mode');
-      });
-
-      it('should throw for backup.restoreFromBackup', () => {
-        expect(() => webClient.backup.restoreFromBackup('backup-id', '/path', true)).toThrow(
-          'not available in browser mode'
-        );
-      });
-
-      it('should throw for backup.deleteBackup', () => {
-        expect(() => webClient.backup.deleteBackup('backup-id')).toThrow(
-          'not available in browser mode'
-        );
       });
 
       it('should throw for config.setDatabasePath', () => {

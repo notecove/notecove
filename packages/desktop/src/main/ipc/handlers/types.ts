@@ -15,7 +15,6 @@ import type {
 } from '@notecove/shared';
 import type { ConfigManager } from '../../config/manager';
 import type { DiagnosticsManager } from '../../diagnostics-manager';
-import type { BackupManager } from '../../backup-manager';
 import type { SyncStatus } from '../types';
 import type { OEmbedService } from '../../oembed';
 import type { ProjectWindowManager } from '../../project-window-manager';
@@ -127,7 +126,6 @@ export interface HandlerDependencies {
   configManager: ConfigManager;
   storageManager: AppendLogManager;
   diagnosticsManager: DiagnosticsManager;
-  backupManager: BackupManager;
   logger: Logger;
   profileId: string;
   createWindowFn?: CreateWindowFn;

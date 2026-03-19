@@ -26,7 +26,6 @@ import { StorageDirectorySettings } from './StorageDirectorySettings';
 import { UserSettings } from './UserSettings';
 import { AppearanceSettings } from './AppearanceSettings';
 import { TelemetrySettings } from './TelemetrySettings';
-import { RecoverySettings } from './RecoverySettings';
 import { WebServerSettings } from './WebServerSettings';
 import { OEmbedSettings } from './OEmbedSettings';
 import { AdvancedSettings } from './AdvancedSettings';
@@ -130,11 +129,6 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, t
         label: 'CLI Keys',
         electronOnly: true,
         component: <CLIAuthSettings />,
-      },
-      {
-        label: 'Recovery',
-        electronOnly: true,
-        component: <RecoverySettings />,
       },
       {
         label: 'Advanced',

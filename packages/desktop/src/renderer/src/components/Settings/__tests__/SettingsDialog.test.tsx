@@ -163,7 +163,6 @@ describe('SettingsDialog', () => {
     expect(screen.getByRole('tab', { name: 'Appearance' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Web Server' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'CLI Keys' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Recovery' })).toBeInTheDocument();
   });
 
   it('should call onClose when close button is clicked', () => {

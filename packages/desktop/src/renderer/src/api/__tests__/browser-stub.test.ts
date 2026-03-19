@@ -132,12 +132,6 @@ describe('Browser API Stub', () => {
       });
     });
 
-    describe('backup methods', () => {
-      it('should throw not implemented error for backup.listBackups', () => {
-        expect(() => browserApiStub.backup.listBackups()).toThrow('not yet implemented');
-      });
-    });
-
     describe('menu event subscriptions', () => {
       it('should return no-op function for menu event subscriptions', () => {
         const unsubscribe = browserApiStub.menu.onNewNote(() => {
