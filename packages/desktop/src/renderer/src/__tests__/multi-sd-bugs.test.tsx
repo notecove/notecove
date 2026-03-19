@@ -57,6 +57,7 @@ const mockElectronAPI = {
   },
   folder: {
     list: jest.fn().mockResolvedValue([]),
+    listAll: jest.fn().mockResolvedValue([]),
     get: jest.fn().mockResolvedValue(null),
     create: jest.fn(),
     delete: jest.fn(),
@@ -238,6 +239,7 @@ const mockElectronAPI = {
       username: 'Test User',
       handle: '@testuser',
     }),
+    getProfileMode: jest.fn().mockResolvedValue('local'),
     onProfileChanged: jest.fn(() => () => {
       /* unsubscribe */
     }),
@@ -273,6 +275,9 @@ const mockElectronAPI = {
   tags: {
     list: jest.fn().mockResolvedValue([]),
     onUpdated: jest.fn(() => () => {}),
+  },
+  tag: {
+    getAll: jest.fn().mockResolvedValue([]),
   },
   profileMode: {
     get: jest.fn().mockResolvedValue('local'),

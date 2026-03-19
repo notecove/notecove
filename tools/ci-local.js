@@ -5,14 +5,16 @@
  * Run this before merging to main to ensure everything passes
  *
  * Usage:
- *   pnpm ci-local        # Full CI with coverage (for pre-commit)
- *   pnpm ci-local --fast # Skip coverage (for rapid iteration)
+ *   pnpm ci-local             # Full CI with coverage (for pre-commit)
+ *   pnpm ci-local --fast      # Skip coverage (for rapid iteration)
+ *   pnpm ci-local --skip-ios  # Skip iOS build and data flow lint (e.g. during release)
  */
 
 import { execSync } from 'child_process';
 import { exit } from 'process';
 
 const fastMode = process.argv.includes('--fast');
+const skipIos = process.argv.includes('--skip-ios');
 
 const checks = [
   {
@@ -33,14 +35,18 @@ const checks = [
     cmd: 'cd packages/desktop && pnpm rebuild better-sqlite3',
   },
   { name: 'Unit Tests', cmd: 'pnpm test' },
-  {
-    name: 'iOS Build',
-    cmd: "cd packages/ios && xcodebuild build -project NoteCove.xcodeproj -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet",
-  },
-  {
-    name: 'iOS Data Flow Lint',
-    cmd: 'bash tools/lint-ios-data-flow.sh',
-  },
+  ...(skipIos
+    ? []
+    : [
+        {
+          name: 'iOS Build',
+          cmd: "cd packages/ios && xcodebuild build -project NoteCove.xcodeproj -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet",
+        },
+        {
+          name: 'iOS Data Flow Lint',
+          cmd: 'bash tools/lint-ios-data-flow.sh',
+        },
+      ]),
   ...(fastMode ? [] : [{ name: 'Coverage', cmd: 'pnpm test:coverage' }]),
   {
     name: 'Rebuild for Electron',
@@ -49,11 +55,12 @@ const checks = [
   { name: 'E2E Tests', cmd: 'CI=true pnpm test:e2e' },
 ];
 
-console.log(
-  fastMode
-    ? '⚡ Running local CI checks (FAST MODE - skipping coverage)...\n'
-    : '🚀 Running local CI checks (FULL MODE - with coverage)...\n'
-);
+const modeLabel = fastMode
+  ? 'FAST MODE - skipping coverage'
+  : skipIos
+    ? 'RELEASE MODE - skipping iOS'
+    : 'FULL MODE - with coverage';
+console.log(`🚀 Running local CI checks (${modeLabel})...\n`);
 
 let failed = false;
 

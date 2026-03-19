@@ -1,0 +1,383 @@
+---
+allowed-tools:
+  - Bash(nc_canary=1 git *)
+  - Bash(nc_canary=1 pnpm *)
+  - Bash(nc_canary=1 ./scripts/release.sh *)
+  - Bash(nc_canary=1 ./scripts/upload-release.sh *)
+  - Bash(nc_canary=1 notecove task *)
+  - Bash(nc_canary=1 curl *)
+  - Bash(nc_canary=1 ls *)
+  - Bash(nc_canary=1 node -p *)
+  - Bash(nc_canary=1 node -e *)
+---
+
+# NoteCove Release Skill
+
+Automates the NoteCove release process. Detects the current release state and offers the appropriate next action.
+
+**Usage:** `/release [patch|minor|major|x.y.z]`
+
+- If an argument is given, it is treated as the version bump type for a new release.
+- If no argument is given, the skill checks for an in-progress release first.
+
+---
+
+## Step 1: Detect release state
+
+Run the following to understand current state:
+
+```bash
+# Get all release/* branches
+nc_canary=1 git branch --list 'release/*' --sort=-creatordate
+
+# Get last git tag
+nc_canary=1 git describe --tags --abbrev=0 2>/dev/null || echo "(no tags)"
+
+# Check for existing release artifacts
+nc_canary=1 ls packages/desktop/release/ 2>/dev/null || echo "(no release dir)"
+```
+
+Based on the output, classify state as one of:
+
+| State                           | Condition                                                                    |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| **A: No release in progress**   | No `release/*` branch                                                        |
+| **B: Branch cut, no artifacts** | `release/vX.Y.Z` branch exists, no artifacts dir for that version            |
+| **C: Built, not deployed**      | `release/vX.Y.Z` branch + artifacts in `packages/desktop/release/{version}/` |
+| **D: Ready to finalize**        | All of C, plus verify with user that deploy is complete                      |
+
+**If `$ARGUMENTS` is present** → assume state A (user wants to cut a new release), but warn if a release branch already exists.
+
+**If `$ARGUMENTS` is absent** → check state before assuming anything. Most likely resuming.
+
+Present findings to the user and offer the appropriate action:
+
+- **State A or $ARGUMENTS given** → Offer: "Cut a new release (Mode 1)"
+- **State B** → Offer: "Resume build from existing branch, or restart"
+- **State C** → Offer: "Deploy release vX.Y.Z (Mode 2)"
+- **State D** → Offer: "Finalize release — tag and merge to main (Mode 3)"
+
+**Wait for user confirmation before proceeding.**
+
+---
+
+## Mode 1: Cut Release
+
+_Used when: no release in progress, or user wants to start fresh._
+
+### 1.1 Determine version bump type
+
+If `$ARGUMENTS` contains `patch`, `minor`, `major`, or a semver like `1.2.3`, use it directly.
+
+Otherwise, ask: **"What type of release? (patch / minor / major / x.y.z)"** and wait for the answer.
+
+### 1.2 Verify starting point
+
+```bash
+nc_canary=1 git branch --show-current
+nc_canary=1 git status --short
+```
+
+- If not on `main`, warn: "You're on branch `{branch}`. Release should be cut from `main`." Ask whether to continue or switch to main.
+- If there are uncommitted changes, warn and ask whether to continue.
+
+### 1.3 Confirm
+
+Show the user:
+
+- Current version: `node -p "require('./package.json').version"`
+- Bump type: `{patch|minor|major|x.y.z}`
+- What will happen: create `release/vX.Y.Z` from `main`, run CI, build artifacts
+
+**Ask: "Proceed? (yes/no)"** — wait for confirmation.
+
+### 1.4 Create release branch
+
+```bash
+nc_canary=1 git checkout main
+nc_canary=1 git pull
+nc_canary=1 git checkout -b release/vX.Y.Z
+```
+
+Replace `vX.Y.Z` with the computed next version. To preview the new version:
+
+```bash
+nc_canary=1 node -e "
+const v = require('./package.json').version.split('.').map(Number);
+const bump = '{BUMP_TYPE}';
+if (bump === 'patch') v[2]++;
+else if (bump === 'minor') { v[1]++; v[2] = 0; }
+else if (bump === 'major') { v[0]++; v[1] = 0; v[2] = 0; }
+else { process.stdout.write(bump); process.exit(0); }
+process.stdout.write(v.join('.'));
+"
+```
+
+### 1.5 Run CI (excluding iOS)
+
+```bash
+nc_canary=1 pnpm ci-local --skip-ios > /tmp/release-ci.log 2>&1
+```
+
+Redirect output to file. If the command fails (exit code non-zero), read the log and report the failure — **do not proceed**. Show the user which check failed and the relevant error output.
+
+If CI passes, tell the user and continue.
+
+### 1.6 Run release build
+
+Remind the user that `release.sh` requires Apple notarization credentials:
+
+- `APPLE_ID` env var must be set
+- `APPLE_APP_SPECIFIC_PASSWORD` env var must be set
+
+If either is missing, warn and abort — the build will fail during notarization.
+
+```bash
+nc_canary=1 ./scripts/release.sh {BUMP_TYPE} > /tmp/release-build.log 2>&1
+```
+
+This takes several minutes. Tell the user the build is running.
+
+If it fails, read `/tmp/release-build.log`, report the failure, and abort.
+
+After success, read the new version:
+
+```bash
+nc_canary=1 node -p "require('./package.json').version"
+```
+
+### 1.7 Commit version bump
+
+`release.sh` modifies `package.json` files and other version references but does NOT commit them. Commit now:
+
+```bash
+nc_canary=1 git add -A
+nc_canary=1 nc_ci_passed=1 git commit -m "release: v{NEW_VERSION}"
+```
+
+### 1.8 Generate changelog
+
+**Step 1: Get the last tag timestamp**
+
+```bash
+nc_canary=1 git tag --sort=-version:refname | head -1
+nc_canary=1 git log -1 --format=%at {LAST_TAG}
+```
+
+**Step 2: Fetch all Done tasks from NOTE project**
+
+```bash
+nc_canary=1 notecove task list --project NOTE --state Done --json > /tmp/release-done-tasks.json 2>&1
+```
+
+**Step 3: Filter and review candidates**
+
+Filter tasks whose `modified` timestamp (ms) is after the last tag timestamp (seconds × 1000). Present the list to the user and ask them to confirm which tasks belong to this release — some Done tasks may be stale leftovers from a previous release that weren't cleaned up.
+
+Exclude internal/meta tasks (CI improvements, skill changes, tooling-only changes). Use user-facing language.
+
+**Step 4: Create the changelog file**
+
+Write `website/src/content/changelog/v{NEW_VERSION}.md` using the Write tool:
+
+```markdown
+---
+title: "v{NEW_VERSION}"
+version: "{NEW_VERSION}"
+date: "{TODAY_DATE}"
+---
+
+### New Features
+
+- **Feature name** — What this enables for the user.
+
+### Bug Fixes
+
+- **Bug summary** — What was broken and how it's fixed.
+```
+
+Group items into "New Features", "Bug Fixes", and optionally "Data Integrity" or other categories as appropriate. Use user-facing language — describe the change from the user's perspective, not implementation details.
+
+**Step 5: Build the website to verify**
+
+```bash
+nc_canary=1 pnpm --filter @notecove/website build > /tmp/release-website-build.log 2>&1
+```
+
+If it fails, read the log and report.
+
+**Step 6: Delete released Done tasks**
+
+After confirming the changelog looks correct, delete the Done tasks from NOTE project that were included in this release. Ask the user to confirm before deleting:
+
+```bash
+nc_canary=1 notecove task change {SLUG} --state Deleted --project NOTE
+```
+
+(Or whichever deletion mechanism the CLI supports — check `notecove task --help` if uncertain.)
+
+If there are no done tickets to include, say so explicitly and skip file creation.
+
+### 1.9 Present summary and pause
+
+Show:
+
+1. Changelog file created: `website/src/content/changelog/v{NEW_VERSION}.md`
+2. Artifact list: `ls -lh packages/desktop/release/{NEW_VERSION}/`
+3. Next step: run `/release` (no args) to deploy
+
+**Wait for user to review before finishing Mode 1.**
+
+---
+
+## Mode 2: Deploy
+
+_Used when: release branch exists and artifacts are built._
+
+### 2.1 Detect version
+
+```bash
+nc_canary=1 git branch --list 'release/*' --sort=-creatordate | head -1
+```
+
+Extract version from branch name (e.g. `release/v0.4.0` → `0.4.0`).
+
+### 2.2 Verify artifacts
+
+Check that all expected artifacts are present in `packages/desktop/release/{VERSION}/`:
+
+```bash
+nc_canary=1 ls -lh packages/desktop/release/{VERSION}/
+```
+
+Required files (fail if any are missing):
+
+- macOS: at least one `*.dmg`, at least one `*-mac.zip`, `latest-mac.yml`
+- Linux: at least one `*.AppImage`, `latest-linux.yml`
+
+Optional (warn if missing but don't block):
+
+- Linux: `*.deb`, `*.rpm`
+
+### 2.3 Confirm deploy
+
+Show the user:
+
+- Version: `{VERSION}`
+- Destination: `andy@thecsillags.com:notecove.io/updates`
+- Files to upload (from the `ls` output above)
+
+**Ask: "Deploy v{VERSION} to production? (yes/no)"** — wait for confirmation.
+
+### 2.4 Upload
+
+```bash
+nc_canary=1 ./scripts/upload-release.sh {VERSION} andy@thecsillags.com:notecove.io/updates > /tmp/release-upload.log 2>&1
+```
+
+If it fails, read the log and report. Do not proceed.
+
+### 2.5 Verify
+
+After upload succeeds, verify both manifests are live:
+
+```bash
+nc_canary=1 curl -sf https://notecove.io/updates/latest-mac.yml | head -5
+nc_canary=1 curl -sf https://notecove.io/updates/downloads.json | python3 -m json.tool | head -10
+```
+
+If either `curl` fails (exit code non-zero), warn the user — the file may not have propagated yet.
+
+Report: "v{VERSION} is live. Auto-update manifest and website download manifest are accessible."
+
+Tell the user the next step: run `/release` (no args) to finalize (tag + merge to main).
+
+---
+
+## Mode 3: Finalize
+
+_Used when: release has been deployed and verified. Tags the release and merges the version bump back to main._
+
+### 3.1 Detect version
+
+```bash
+nc_canary=1 git branch --list 'release/*' --sort=-creatordate | head -1
+```
+
+### 3.2 Confirm
+
+Show the user:
+
+- Release branch: `release/v{VERSION}`
+- Tag to create: `v{VERSION}`
+- Will merge version bump commit back to `main`
+
+**Ask: "Finalize v{VERSION}? This will create the git tag and push to main. (yes/no)"** — wait.
+
+### 3.3 Tag
+
+```bash
+nc_canary=1 git checkout release/v{VERSION}
+nc_canary=1 git tag v{VERSION}
+```
+
+### 3.4 Merge back to main
+
+Rebase the release branch on top of the latest main (brings in any new commits that landed while the release was being built), then fast-forward main:
+
+```bash
+# Rebase release branch onto latest main
+nc_canary=1 git checkout release/v{VERSION}
+nc_canary=1 git pull origin main --rebase
+
+# Fast-forward main to include the version bump commit
+nc_canary=1 git checkout main
+nc_canary=1 git merge --ff-only release/v{VERSION}
+```
+
+If the rebase has conflicts, stop and ask the user to resolve them manually before continuing.
+
+After merging:
+
+```bash
+nc_canary=1 git log --oneline -5
+```
+
+Show the user the resulting commit history and confirm it looks right.
+
+### 3.5 Push
+
+**Ask: "Push main and tags to origin? (yes/no)"** — wait.
+
+```bash
+nc_canary=1 nc_user_said_push=1 git push origin main
+nc_canary=1 nc_user_said_push=1 git push origin v{VERSION}
+```
+
+### 3.6 Cleanup
+
+Ask: "Delete the release branch `release/v{VERSION}`? (yes/no)"
+
+If yes:
+
+```bash
+nc_canary=1 git branch -d release/v{VERSION}
+nc_canary=1 nc_user_said_push=1 git push origin --delete release/v{VERSION}
+```
+
+### 3.7 Done
+
+Report:
+
+- Tag `v{VERSION}` pushed
+- `main` is up to date
+- Release is complete
+
+---
+
+## Notes
+
+- `release.sh` requires `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD` env vars for macOS notarization
+- The full build (Mode 1) takes 10–20 minutes
+- Deploy (Mode 2) requires SSH access to `andy@thecsillags.com`
+- All destructive steps (tag, push, deploy) require explicit confirmation

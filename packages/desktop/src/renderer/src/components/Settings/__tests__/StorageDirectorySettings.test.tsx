@@ -17,6 +17,7 @@ const mockElectronAPI = {
     delete: jest.fn(),
     rename: jest.fn(),
     selectPath: jest.fn(),
+    checkExistingSd: jest.fn().mockResolvedValue(false),
     getCloudStoragePaths: jest.fn().mockResolvedValue({}),
   },
   user: {
@@ -40,6 +41,7 @@ describe('StorageDirectorySettings', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockElectronAPI.sd.getCloudStoragePaths.mockResolvedValue({});
+    mockElectronAPI.sd.checkExistingSd.mockResolvedValue(false);
   });
 
   it('should load and display SDs on mount', async () => {
