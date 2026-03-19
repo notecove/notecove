@@ -102,6 +102,16 @@ export class WindowPool {
     });
 
     this.loadRenderer(win);
-    this.pool.push(win);
+
+    // Only add to pool once the renderer has fully loaded. This ensures that
+    // when a window is claimed and window:configure is sent, React has already
+    // mounted and the onWindowConfigure listener is registered. The preload
+    // buffer provides an additional safety net for the remaining race between
+    // did-finish-load and React's useEffect.
+    win.webContents.once('did-finish-load', () => {
+      if (!win.isDestroyed()) {
+        this.pool.push(win);
+      }
+    });
   }
 }

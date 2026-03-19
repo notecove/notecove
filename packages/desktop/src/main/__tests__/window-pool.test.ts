@@ -12,6 +12,11 @@ jest.mock('electron', () => ({
     setBackgroundColor: jest.fn(),
     webContents: {
       send: jest.fn(),
+      // Simulate did-finish-load firing synchronously so tests can
+      // exercise pool logic without async delays.
+      once: jest.fn().mockImplementation((_event: string, cb: () => void) => {
+        cb();
+      }),
     },
     on: jest.fn(),
     once: jest.fn(),
@@ -32,7 +37,7 @@ interface PoolWindow {
   isDestroyed: jest.Mock;
   close: jest.Mock;
   setBackgroundColor: jest.Mock;
-  webContents: { send: jest.Mock };
+  webContents: { send: jest.Mock; once: jest.Mock };
   on: jest.Mock;
   once: jest.Mock;
   loadFile: jest.Mock;

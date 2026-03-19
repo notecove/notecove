@@ -1,0 +1,153 @@
+/**
+ * Tests for NoteBreadcrumb component
+ *
+ * Covers the loading skeleton state: when noteId is set but noteSdId is
+ * still undefined (metadata loading), the component must render a visible
+ * skeleton rather than returning null or rendering an empty invisible box.
+ */
+
+import { render, screen, waitFor, act } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { NoteBreadcrumb } from '../NoteBreadcrumb';
+
+// ---------------------------------------------------------------------------
+// electronAPI mock
+// ---------------------------------------------------------------------------
+
+const mockSdList = jest.fn();
+const mockFolderList = jest.fn();
+const mockGetMetadata = jest.fn();
+const mockOnPinned = jest.fn(() => () => {});
+
+Object.defineProperty(window, 'electronAPI', {
+  writable: true,
+  value: {
+    sd: { list: mockSdList },
+    folder: { list: mockFolderList },
+    note: {
+      getMetadata: mockGetMetadata,
+      togglePin: jest.fn().mockResolvedValue(undefined),
+      onPinned: mockOnPinned,
+    },
+  },
+});
+
+// ---------------------------------------------------------------------------
+// helpers
+// ---------------------------------------------------------------------------
+
+function renderBreadcrumb(props: Parameters<typeof NoteBreadcrumb>[0]) {
+  return render(<NoteBreadcrumb {...props} />);
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockSdList.mockResolvedValue([{ id: 'sd-1', name: 'My SD' }]);
+  mockFolderList.mockResolvedValue([{ id: 'folder-1', name: 'Notes', parentId: null }]);
+  mockGetMetadata.mockResolvedValue({ pinned: false });
+});
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe('NoteBreadcrumb', () => {
+  describe('when noteId is null', () => {
+    it('renders nothing', () => {
+      const { container } = renderBreadcrumb({ noteId: null });
+      expect(container.firstChild).toBeNull();
+    });
+  });
+
+  describe('when noteId is set but noteSdId is undefined (loading)', () => {
+    it('renders a loading skeleton, not null', () => {
+      const { container } = renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: undefined,
+        noteFolderId: undefined,
+        noteTitle: undefined,
+      });
+      // Container must have content — component must NOT return null
+      expect(container.firstChild).not.toBeNull();
+    });
+
+    it('renders a visible skeleton element', () => {
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: undefined,
+        noteFolderId: undefined,
+        noteTitle: undefined,
+      });
+      // MUI Skeleton renders with role="progressbar" or a data-testid we add
+      const skeleton = screen.queryByTestId('breadcrumb-skeleton');
+      expect(skeleton).toBeInTheDocument();
+    });
+
+    it('does not show sdName or folder path while loading', () => {
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: undefined,
+        noteFolderId: undefined,
+        noteTitle: 'My Note',
+      });
+      expect(screen.queryByText('My SD')).not.toBeInTheDocument();
+      expect(screen.queryByText('Notes')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when noteId and noteSdId are both set', () => {
+    it('removes the skeleton once noteSdId is provided', async () => {
+      const { rerender } = renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: undefined,
+        noteFolderId: undefined,
+        noteTitle: undefined,
+      });
+
+      // Skeleton visible initially
+      expect(screen.queryByTestId('breadcrumb-skeleton')).toBeInTheDocument();
+
+      // Props update: noteSdId now available
+      await act(async () => {
+        rerender(
+          <NoteBreadcrumb
+            noteId="note-abc"
+            noteSdId="sd-1"
+            noteFolderId="folder-1"
+            noteTitle="My Note"
+          />
+        );
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('breadcrumb-skeleton')).not.toBeInTheDocument();
+      });
+    });
+
+    it('shows SD name after data loads', async () => {
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: 'sd-1',
+        noteFolderId: 'folder-1',
+        noteTitle: 'My Note',
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('My SD')).toBeInTheDocument();
+      });
+    });
+
+    it('shows folder path after data loads', async () => {
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: 'sd-1',
+        noteFolderId: 'folder-1',
+        noteTitle: 'My Note',
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Notes')).toBeInTheDocument();
+      });
+    });
+  });
+});

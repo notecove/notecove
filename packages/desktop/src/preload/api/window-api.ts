@@ -3,6 +3,7 @@
  */
 
 import { ipcRenderer } from 'electron';
+import { createWindowConfigureBuffer } from '../window-configure-buffer';
 
 /** Panel layout state for per-window panel configuration */
 export interface PanelLayout {
@@ -106,22 +107,19 @@ export interface WindowConfig {
   projectWindow?: string;
 }
 
+// Create the buffer at preload load time so it captures window:configure
+// events that arrive before React mounts and registers a callback.
+const windowConfigureBuffer = createWindowConfigureBuffer(ipcRenderer);
+
 export const windowApi = {
   /**
    * Listen for window configuration sent from main when this pool window is claimed.
    * The renderer uses this to switch from idle state to the correct window type.
+   *
+   * Uses a preload-level buffer so that window:configure events that arrive
+   * before React's useEffect runs are captured and delivered on first call.
    */
-  onWindowConfigure: (callback: (config: WindowConfig) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, config: WindowConfig): void => {
-      callback(config);
-      // Acknowledge that the renderer has processed the configuration
-      ipcRenderer.send('window:configure-ack');
-    };
-    ipcRenderer.on('window:configure', listener);
-    return () => {
-      ipcRenderer.removeListener('window:configure', listener);
-    };
-  },
+  onWindowConfigure: windowConfigureBuffer.onWindowConfigure,
 
   /**
    * Open a Note Info window for the specified note.

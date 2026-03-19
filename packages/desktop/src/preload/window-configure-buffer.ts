@@ -1,0 +1,72 @@
+/**
+ * Window configure buffer
+ *
+ * Captures `window:configure` IPC events that arrive before React has called
+ * `onWindowConfigure` (i.e. before React's useEffect has run). This closes the
+ * race condition where a pool window is claimed and `window:configure` is sent
+ * before the renderer's React app has mounted.
+ *
+ * Usage: call `createWindowConfigureBuffer(ipcRenderer)` once at preload load
+ * time to get the `onWindowConfigure` function that replaces the naive listener.
+ */
+
+import type { WindowConfig } from './api/window-api';
+
+/** Minimal ipcRenderer interface required by the buffer (enables unit testing). */
+export interface IpcRendererLike {
+  on(channel: string, listener: (event: unknown, ...args: unknown[]) => void): void;
+  removeListener(channel: string, listener: (event: unknown, ...args: unknown[]) => void): void;
+  send(channel: string): void;
+}
+
+export interface WindowConfigureBuffer {
+  /**
+   * Register a React callback to receive `window:configure` events.
+   * If a config was already received before this call, it is delivered
+   * synchronously and `window:configure-ack` is sent immediately.
+   * Returns a cleanup function to remove the listener.
+   */
+  onWindowConfigure: (callback: (config: WindowConfig) => void) => () => void;
+}
+
+export function createWindowConfigureBuffer(ipc: IpcRendererLike): WindowConfigureBuffer {
+  let bufferedConfig: WindowConfig | null = null;
+  let callbackRegistered = false;
+
+  // Early IPC listener: captures config before React mounts.
+  // Does NOT send ack — deferring until the callback is registered and
+  // the config is actually processed by React.
+  const earlyListener = (_event: unknown, config: WindowConfig): void => {
+    if (!callbackRegistered) {
+      bufferedConfig = config;
+    }
+    // If callbackRegistered is true, the normal listener (registered by
+    // onWindowConfigure) will fire on the same event and handle it.
+  };
+  ipc.on('window:configure', earlyListener as Parameters<IpcRendererLike['on']>[1]);
+
+  function onWindowConfigure(callback: (config: WindowConfig) => void): () => void {
+    callbackRegistered = true;
+
+    // Deliver any config that arrived before React mounted
+    if (bufferedConfig !== null) {
+      const config = bufferedConfig;
+      bufferedConfig = null;
+      callback(config);
+      ipc.send('window:configure-ack');
+    }
+
+    // Register the normal ongoing listener for future events
+    const listener = (_event: unknown, config: WindowConfig): void => {
+      callback(config);
+      ipc.send('window:configure-ack');
+    };
+    ipc.on('window:configure', listener as Parameters<IpcRendererLike['on']>[1]);
+
+    return () => {
+      ipc.removeListener('window:configure', listener as Parameters<IpcRendererLike['on']>[1]);
+    };
+  }
+
+  return { onWindowConfigure };
+}

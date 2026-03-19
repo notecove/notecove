@@ -5,7 +5,7 @@
  */
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Box, Typography, IconButton, Tooltip } from '@mui/material';
+import { Box, Skeleton, Typography, IconButton, Tooltip } from '@mui/material';
 import {
   Home as HomeIcon,
   ChevronRight as ChevronRightIcon,
@@ -134,8 +134,12 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
     return null;
   }
 
+  // Show skeleton while metadata (sdId) is still loading
+  const isLoading = noteSdId === undefined;
+
   return (
     <Box
+      data-testid="note-breadcrumb"
       sx={{
         display: 'flex',
         alignItems: 'center',
@@ -148,8 +152,18 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
         flexShrink: 0,
       }}
     >
+      {isLoading && (
+        <Skeleton
+          data-testid="breadcrumb-skeleton"
+          variant="text"
+          width={200}
+          height={20}
+          sx={{ borderRadius: 1 }}
+        />
+      )}
+
       {/* SD Name */}
-      {sdName && (
+      {!isLoading && sdName && (
         <>
           <HomeIcon sx={{ fontSize: 16, mr: 0.5, color: 'text.secondary' }} />
           <Typography
@@ -166,24 +180,25 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
       )}
 
       {/* Folder Path */}
-      {folderPath.map((folderName, index) => (
-        <React.Fragment key={index}>
-          <ChevronRightIcon sx={{ fontSize: 16, mx: 0.5, color: 'text.disabled' }} />
-          <Typography
-            variant="body2"
-            sx={{
-              color: 'text.secondary',
-              fontSize: '0.813rem',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {folderName}
-          </Typography>
-        </React.Fragment>
-      ))}
+      {!isLoading &&
+        folderPath.map((folderName, index) => (
+          <React.Fragment key={index}>
+            <ChevronRightIcon sx={{ fontSize: 16, mx: 0.5, color: 'text.disabled' }} />
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+                fontSize: '0.813rem',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {folderName}
+            </Typography>
+          </React.Fragment>
+        ))}
 
       {/* Note Title */}
-      {noteTitle && (
+      {!isLoading && noteTitle && (
         <>
           <ChevronRightIcon sx={{ fontSize: 16, mx: 0.5, color: 'text.disabled' }} />
           <Typography
