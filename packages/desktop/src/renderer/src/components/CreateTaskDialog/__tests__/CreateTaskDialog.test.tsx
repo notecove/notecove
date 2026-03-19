@@ -69,6 +69,22 @@ const mockState = {
   isTerminal: false,
 };
 
+const mockStateInProgress = {
+  id: 'state-2',
+  name: 'In Progress',
+  color: '#ff8800',
+  order: 1,
+  isTerminal: false,
+};
+
+const mockStateDone = {
+  id: 'state-3',
+  name: 'Done',
+  color: '#00aa00',
+  order: 2,
+  isTerminal: true,
+};
+
 const mockCreatedTask = {
   id: '12345678-1234-1234-1234-123456789abc',
   title: 'Test Task',
@@ -185,11 +201,13 @@ describe('CreateTaskDialog', () => {
     );
 
     // folderId is set from the project's defaultFolderId, priority defaults to 3 (Medium)
+    // stateId should be the first non-terminal state (state-1 = 'Open')
     expect(mockElectronAPI.task.create).toHaveBeenCalledWith({
       title: 'My New Task',
       projectId: 'project-1',
       folderId: 'folder-1',
       priority: 3,
+      stateId: 'state-1',
     });
 
     // Callbacks should be called
@@ -284,6 +302,134 @@ describe('CreateTaskDialog', () => {
     await waitFor(() => {
       const newTitleInput = screen.getByRole('textbox');
       expect(newTitleInput.textContent).toBe('');
+    });
+  });
+
+  it('renders state selector with all project states after project is selected', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    mockElectronAPI.project.getStates.mockResolvedValue([
+      mockState,
+      mockStateInProgress,
+      mockStateDone,
+    ]);
+
+    render(<CreateTaskDialog open={true} onClose={jest.fn()} />);
+
+    // Wait for state selector combobox to appear (states load asynchronously)
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: /state/i })).toBeInTheDocument();
+    });
+  });
+
+  it('defaults state selector to first non-terminal state', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    // mockState (Open, order 0) is first non-terminal; mockStateDone is terminal
+    mockElectronAPI.project.getStates.mockResolvedValue([
+      mockStateDone,
+      mockState,
+      mockStateInProgress,
+    ]);
+
+    render(<CreateTaskDialog open={true} onClose={jest.fn()} />);
+
+    // Wait for state selector and verify it shows the first non-terminal state (Open, order 0)
+    await waitFor(() => {
+      const stateCombobox = screen.getByRole('combobox', { name: /state/i });
+      expect(stateCombobox).toHaveTextContent('Open');
+    });
+  });
+
+  it('respects defaultStateId prop to pre-select a specific state', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    mockElectronAPI.project.getStates.mockResolvedValue([
+      mockState,
+      mockStateInProgress,
+      mockStateDone,
+    ]);
+
+    render(<CreateTaskDialog open={true} onClose={jest.fn()} defaultStateId="state-2" />);
+
+    // Wait for state selector pre-selected to 'In Progress'
+    await waitFor(() => {
+      const stateCombobox = screen.getByRole('combobox', { name: /state/i });
+      expect(stateCombobox).toHaveTextContent('In Progress');
+    });
+  });
+
+  it('includes selected state in task.create call', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    mockElectronAPI.project.getStates.mockResolvedValue([
+      mockState,
+      mockStateInProgress,
+      mockStateDone,
+    ]);
+    mockElectronAPI.task.create.mockResolvedValue({
+      ...mockCreatedTask,
+      stateId: 'state-2',
+      stateName: 'In Progress',
+    });
+
+    render(<CreateTaskDialog open={true} onClose={jest.fn()} defaultStateId="state-2" />);
+
+    // Wait for state selector to show 'In Progress' — confirms stateId effect has fired
+    await waitFor(() => {
+      const stateCombobox = screen.getByRole('combobox', { name: /state/i });
+      expect(stateCombobox).toHaveTextContent('In Progress');
+    });
+
+    const titleInput = screen.getByRole('textbox');
+    setTitle(titleInput, 'My Task');
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => {
+      expect(mockElectronAPI.task.create).toHaveBeenCalledWith(
+        expect.objectContaining({ stateId: 'state-2' })
+      );
+    });
+
+    // updateState should NOT be called — state is passed at creation time
+    expect(mockElectronAPI.task.updateState).not.toHaveBeenCalled();
+  });
+
+  it('includes terminal state in task.create when Done state is selected', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    mockElectronAPI.project.getStates.mockResolvedValue([
+      mockState,
+      mockStateInProgress,
+      mockStateDone,
+    ]);
+    mockElectronAPI.task.create.mockResolvedValue({
+      ...mockCreatedTask,
+      stateId: 'state-3',
+      stateName: 'Done',
+    });
+
+    render(<CreateTaskDialog open={true} onClose={jest.fn()} defaultStateId="state-3" />);
+
+    // Wait for state selector to show 'Done' — confirms stateId effect has fired
+    await waitFor(() => {
+      const stateCombobox = screen.getByRole('combobox', { name: /state/i });
+      expect(stateCombobox).toHaveTextContent('Done');
+    });
+
+    const titleInput = screen.getByRole('textbox');
+    setTitle(titleInput, 'Already Done Task');
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => {
+      expect(mockElectronAPI.task.create).toHaveBeenCalledWith(
+        expect.objectContaining({ stateId: 'state-3' })
+      );
     });
   });
 });

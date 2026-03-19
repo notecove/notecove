@@ -23,7 +23,7 @@ import {
 } from '@mui/material';
 import { EmojiTextField } from '../EmojiTextField/EmojiTextField';
 import { useProjects, useProjectStates, useProjectTypes } from '../../hooks/useTasks';
-import type { TaskCache, ProjectCache, TypeConfig } from '../../types/electron';
+import type { TaskCache, ProjectCache, TypeConfig, StateConfig } from '../../types/electron';
 import type { TaskPriority } from '@notecove/shared';
 import { getIconForType } from '../Settings/TypeConfigList';
 
@@ -49,6 +49,8 @@ interface CreateTaskDialogProps {
   activeSdId?: string | undefined;
   /** Default project ID (project selector will be disabled if provided) */
   defaultProjectId?: string | undefined;
+  /** Default state ID for the new task (overrides first non-terminal state) */
+  defaultStateId?: string | undefined;
 }
 
 export function CreateTaskDialog({
@@ -58,11 +60,13 @@ export function CreateTaskDialog({
   defaultFolderId,
   activeSdId,
   defaultProjectId,
+  defaultStateId,
 }: CreateTaskDialogProps) {
   const [title, setTitle] = useState('');
   const [projectId, setProjectId] = useState<string>('');
   const [folderId, setFolderId] = useState<string | null>(defaultFolderId ?? null);
   const [typeId, setTypeId] = useState<string | null>(null);
+  const [stateId, setStateId] = useState<string | null>(null);
   const [priority, setPriority] = useState<TaskPriority>(3); // Default to Medium
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,6 +100,21 @@ export function CreateTaskDialog({
     }
   }, [projectId, folderId, projects]);
 
+  // Initialize stateId when states load or project changes:
+  // Use defaultStateId if it's valid for this project, else first non-terminal state.
+  useEffect(() => {
+    if (!projectId || states.length === 0) {
+      setStateId(null);
+      return;
+    }
+    if (defaultStateId && states.some((s) => s.id === defaultStateId)) {
+      setStateId(defaultStateId);
+    } else {
+      const firstNonTerminal = states.find((s) => !s.isTerminal) ?? states[0];
+      setStateId(firstNonTerminal?.id ?? null);
+    }
+  }, [projectId, states, defaultStateId]);
+
   // Reset form when dialog opens
   useEffect(() => {
     if (open) {
@@ -103,6 +122,7 @@ export function CreateTaskDialog({
       setProjectId(defaultProjectId ?? '');
       setFolderId(defaultFolderId ?? null);
       setTypeId(null);
+      setStateId(null); // will be re-set by the stateId effect once states load
       setPriority(3);
       setError(null);
     }
@@ -115,21 +135,14 @@ export function CreateTaskDialog({
     setError(null);
 
     try {
-      // Get the first non-terminal state (or first state if all are terminal)
-      const initialState = states.find((s) => !s.isTerminal) ?? states[0];
-
       const task = await window.electronAPI.task.create({
         title: title.trim(),
         projectId,
         folderId: folderId ?? null,
         ...(typeId && { typeId }),
         priority,
+        ...(stateId && { stateId }),
       });
-
-      // If we have an initial state and it's different from the task's state, update it
-      if (initialState && task.stateId !== initialState.id) {
-        await window.electronAPI.task.updateState(task.id, initialState.id);
-      }
 
       onCreated?.(task);
       onClose();
@@ -139,7 +152,7 @@ export function CreateTaskDialog({
     } finally {
       setCreating(false);
     }
-  }, [title, projectId, folderId, typeId, priority, states, onCreated, onClose]);
+  }, [title, projectId, folderId, typeId, stateId, priority, onCreated, onClose]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -266,6 +279,38 @@ export function CreateTaskDialog({
                 </Select>
               </FormControl>
             </Box>
+          )}
+
+          {/* State Selector */}
+          {projectId && states.length > 0 && (
+            <FormControl size="small" fullWidth disabled={creating}>
+              <InputLabel id="state-select-label">State</InputLabel>
+              <Select
+                labelId="state-select-label"
+                value={stateId ?? ''}
+                label="State"
+                onChange={(e: SelectChangeEvent) => {
+                  setStateId(e.target.value || null);
+                }}
+              >
+                {states.map((state: StateConfig) => (
+                  <MenuItem key={state.id} value={state.id}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Box
+                        sx={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: '50%',
+                          bgcolor: state.color,
+                          flexShrink: 0,
+                        }}
+                      />
+                      <Typography>{state.name}</Typography>
+                    </Box>
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
           )}
 
           {/* Error Message */}
