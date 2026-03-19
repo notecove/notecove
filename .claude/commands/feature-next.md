@@ -2,7 +2,9 @@
 allowed-tools:
   - Bash(nc_canary=1 notecove task list *)
   - Bash(nc_canary=1 notecove task show *)
-  - Read(/Users/drew/devel/notecove-3/.claude/commands/feature-nc.md)
+  - Bash(nc_canary=1 notecove note list *)
+  - Bash(nc_canary=1 notecove note show *)
+  - Read(.claude/commands/feature-nc.md)
 ---
 
 # Feature Next — Pick the next ticket
@@ -20,27 +22,45 @@ Pick the highest-value next ticket to work on, minimizing overlap with work curr
 
 ## Step 1: Handle direct slug passthrough
 
-If `$ARGUMENTS` matches the pattern `NOTE-*` or `NB-*`, skip all scoring steps and jump directly to Step 5 with that slug.
+If `$ARGUMENTS` matches the pattern `NOTE-*` or `NB-*`, skip all scoring steps and jump directly to Step 6 with that slug.
 
 ---
 
-## Step 2: Get currently In Progress tasks
+## Step 2: Read today's daily note
+
+Find today's daily note in the Daily folder (`xnmkbpc836kv322v3h5gtwznk7`):
+
+```bash
+nc_canary=1 notecove note list --folder xnmkbpc836kv322v3h5gtwznk7 --json
+```
+
+Find the note whose title matches today's date. Read its content:
+
+```bash
+nc_canary=1 notecove note show <id> --format markdown
+```
+
+Extract all task slugs and task link IDs (`[[T:<id>|...]]`) mentioned in the note. These form the **daily set** — tasks Drew already has in mind for today.
+
+If today's note can't be found, skip this step and proceed with an empty daily set.
+
+---
+
+## Step 3: Get currently In Progress tasks
 
 ```bash
 nc_canary=1 notecove task list --project NOTE --state "Doing" --json
-nc_canary=1 notecove task list --project NB --state "Doing" --json
 ```
 
 Collect `typeName` and `slug.short` from each result. These define the **occupied zones**.
 
 ---
 
-## Step 3: Get the candidate queue
+## Step 4: Get the candidate queue
 
 ```bash
-nc_canary=1 notecove task list --project NOTE --state "Next Up" --json
-nc_canary=1 notecove task list --project NOTE --state "To Do" --json
-nc_canary=1 notecove task list --project NB --state "Next Up" --json
+nc_canary=1 notecove task list --project NOTE --state "Next Up" --limit 200 --json
+nc_canary=1 notecove task list --project NOTE --state "To Do" --limit 200 --json
 ```
 
 Pre-filter: remove any task where `hasUncompletedBlockers` is `true`.
@@ -49,7 +69,7 @@ If `$ARGUMENTS` is a type name, further filter to only candidates matching that 
 
 ---
 
-## Step 4: Score candidates
+## Step 5: Score candidates
 
 For each candidate, compute a score starting at 0:
 
@@ -58,30 +78,42 @@ For each candidate, compute a score starting at 0:
 |-----------|-------|
 | Candidate type is `crdt` AND any In Progress task is also `crdt` | **Exclude entirely** |
 | Candidate type matches any occupied type | −2 |
-| Candidate type is `tests` or `docs` | +2 (always safe) |
-| Candidate type is unset/null AND anything is in flight | −1 |
+| Candidate type is unset/null | −2 (untyped = untriaged, deprioritise) |
+
+**Strategic focus bonus (only apply when the type is NOT already occupied):**
+| Condition | Score |
+|-----------|-------|
+| Candidate type is `cli` and `cli` is not occupied | +2 (advances rich agent interaction story) |
+| Candidate type is `ios` and `ios` is not occupied | +1 (advances iOS public beta) |
+| Candidate type is `tests` or `docs` AND both `cli` and `ios` are occupied | +2 (safe fallback when primary buckets are full) |
+| Candidate type is `tests` or `docs` otherwise | 0 |
+
+**Daily note bonus:**
+| Condition | Score |
+|-----------|-------|
+| Candidate appears in today's daily note | +2 (Drew already has this in mind) |
 
 **Priority bonus:**
 | State | Score |
 |-------|-------|
-| Next Up | +1 |
+| Next Up | +2 |
 | To Do | 0 |
 
 Sort by score descending. Take top 3.
 
 ---
 
-## Step 5: Present choices
+## Step 6: Present choices
 
 If `$ARGUMENTS` was a number, skip presentation and use that choice.
 
 Otherwise, display a table of the top 3:
 
 ```
-  #  Slug        Type        State     Score  Why
-  1  NOTE-xyz    ios         Next Up     +1   No iOS work in flight
-  2  NOTE-abc    desktop-ui  To Do        0   No overlap detected
-  3  NB-jqe      cli         To Do       +1   No CLI work in flight
+  #  Slug        Type        State     Score  Title                                      Why
+  1  NOTE-jqe    cli         Next Up     +6   Implement new CLI auth model               In daily note (+2) + Agent story (+2) + Next Up (+2)
+  2  NOTE-xyz    ios         Next Up     +4   Fix emoji input on iOS                     iOS beta (+1) + Next Up (+2) + daily note (+1 if present)
+  3  NOTE-abc    desktop     To Do        0   Folder drag and drop drops in wrong place  No overlap, no strategic bonus
 ```
 
 If fewer than 3 candidates exist after filtering, show what's available and note any constraint (e.g. "crdt task excluded — NB-foo is in progress").
@@ -92,8 +124,8 @@ Wait for the user to respond before proceeding.
 
 ---
 
-## Step 6: Hand off to feature-nc
+## Step 7: Hand off to feature-nc
 
-Read the file at `/Users/drew/devel/notecove-3/.claude/commands/feature-nc.md` and execute it in full, substituting the chosen slug everywhere `$ARGUMENTS` appears.
+Read the file at `.claude/commands/feature-nc.md` and execute it in full, substituting the chosen slug everywhere `$ARGUMENTS` appears.
 
 Do not summarize or abbreviate the feature-nc workflow — execute it completely from Setup through to the Phase 1 checkpoint.
