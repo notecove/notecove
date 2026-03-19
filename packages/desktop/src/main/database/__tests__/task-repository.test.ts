@@ -1015,4 +1015,57 @@ describe('TaskRepository', () => {
       expect(result.folderId).toBe(targetFolderId);
     });
   });
+
+  describe('updateTask modified date', () => {
+    it('should update notes.modified when stateId changes', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const originalModified = task.modified;
+      await new Promise((resolve) => setTimeout(resolve, 2));
+
+      const updated = await repository.updateTask(task.id, { stateId: inProgressStateId });
+
+      expect(updated.modified).toBeGreaterThan(originalModified);
+    });
+
+    it('should update notes.modified when priority changes', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const originalModified = task.modified;
+      await new Promise((resolve) => setTimeout(resolve, 2));
+
+      const updated = await repository.updateTask(task.id, { priority: 1 as TaskPriority });
+
+      expect(updated.modified).toBeGreaterThan(originalModified);
+    });
+
+    it('should update notes.modified when typeId changes', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const originalModified = task.modified;
+      await new Promise((resolve) => setTimeout(resolve, 2));
+
+      const updated = await repository.updateTask(task.id, { typeId: bugTypeId });
+
+      expect(updated.modified).toBeGreaterThan(originalModified);
+    });
+
+    it('should update notes.modified when parentTaskId changes', async () => {
+      const parent = await repository.createTask(createTestTaskInput({ title: 'Parent' }));
+      const child = await repository.createTask(createTestTaskInput({ title: 'Child' }));
+      const originalModified = child.modified;
+      await new Promise((resolve) => setTimeout(resolve, 2));
+
+      const updated = await repository.updateTask(child.id, { parentTaskId: parent.id });
+
+      expect(updated.modified).toBeGreaterThan(originalModified);
+    });
+
+    it('should NOT update notes.modified when only position changes', async () => {
+      const task = await repository.createTask(createTestTaskInput());
+      const originalModified = task.modified;
+      await new Promise((resolve) => setTimeout(resolve, 2));
+
+      const updated = await repository.updateTask(task.id, { position: 'a0' });
+
+      expect(updated.modified).toBe(originalModified);
+    });
+  });
 });

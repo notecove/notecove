@@ -385,6 +385,8 @@ export class TaskRepository {
     }
 
     // Task updates
+    let hasSignificantUpdates = false;
+
     if (input.stateId !== undefined) {
       // Validate state exists
       const state = await this.adapter.get<{ id: string }>(
@@ -396,11 +398,13 @@ export class TaskRepository {
       }
       updates.push('state_id = ?');
       params.push(input.stateId);
+      hasSignificantUpdates = true;
     }
 
     if (input.priority !== undefined) {
       updates.push('priority = ?');
       params.push(input.priority);
+      hasSignificantUpdates = true;
     }
 
     if (input.typeId !== undefined) {
@@ -416,6 +420,7 @@ export class TaskRepository {
       }
       updates.push('type_id = ?');
       params.push(input.typeId);
+      hasSignificantUpdates = true;
     }
 
     if (input.parentTaskId !== undefined) {
@@ -438,6 +443,7 @@ export class TaskRepository {
       }
       updates.push('parent_task_id = ?');
       params.push(input.parentTaskId);
+      hasSignificantUpdates = true;
     }
 
     if (input.position !== undefined) {
@@ -461,6 +467,10 @@ export class TaskRepository {
       params.push(taskId);
 
       await this.adapter.exec(`UPDATE tasks SET ${updates.join(', ')} WHERE note_id = ?`, params);
+    }
+
+    if (hasSignificantUpdates) {
+      await this.adapter.exec('UPDATE notes SET modified = ? WHERE id = ?', [now, taskId]);
     }
 
     const updatedTask = await this.getTask(taskId);

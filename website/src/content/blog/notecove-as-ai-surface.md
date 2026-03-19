@@ -1,11 +1,11 @@
 ---
 title: 'NoteCove as an AI Workspace: Structured by Design'
-description: "Most AI integrations are bolted on — a sidebar, a button, a plugin. NoteCove is different: your AI works in the same structured workspace you do, natively, through the CLI."
+description: 'Most AI integrations are bolted on — a sidebar, a button, a plugin. NoteCove is different: your AI works in the same structured workspace you do, natively, through the CLI.'
 date: '2026-03-19'
 author: 'Drew Csillag'
 ---
 
-Most AI integrations follow the same pattern: there's a button, a sidebar, or a "Copilot mode" that lets you ask questions about your content. The AI lives adjacent to your work. It can summarize a document or answer a question about it, but it doesn't actually work *in* your workspace. It can't move a task to done, reply to a comment thread, or create a note in the right folder. Those things require a different kind of integration.
+Most AI integrations follow the same pattern: there's a button, a sidebar, or a "Copilot mode" that lets you ask questions about your content. The AI lives adjacent to your work. It can summarize a document or answer a question about it, but it doesn't actually work _in_ your workspace. It can't move a task to done, reply to a comment thread, or create a note in the right folder. Those things require a different kind of integration.
 
 NoteCove has that integration, and it didn't require special AI features to get there. It comes from having a real CLI.
 
@@ -30,12 +30,14 @@ Doing the same thing in a chat window would have been a mess. You'd lose the con
 The NoteCove CLI is the same interface I use myself. An AI with shell access gets the same capabilities:
 
 **Notes:**
+
 - Create notes in any folder
 - Read note content (including inline edits and comment threads via `--json`)
 - Edit notes or append to them
 - Search across all notes
 
 **Tasks:**
+
 - Create tasks, set priority, assign to projects
 - Read task details and the full task hierarchy (`task tree`)
 - Update state (Todo → Doing → Done), title, priority
@@ -44,11 +46,13 @@ The NoteCove CLI is the same interface I use myself. An AI with shell access get
 - Search tasks by content
 
 **Comments:**
+
 - List comment threads on any note or task
 - Add new comments
 - Reply to existing threads — which is how the three-conversation moment above worked
 
 **Folders:**
+
 - Navigate the folder structure to find and organize content
 
 Access is granted per-directory via `notecove init`. When an AI requests access, the desktop app shows you exactly what it's asking for — which projects, whether it can see notes, which storage directory — and you approve or deny it. You can revoke keys at any time from Settings > CLI Keys.
@@ -75,4 +79,4 @@ The CLI isn't the AI feature. The CLI is the feature that makes AI integration h
 
 ---
 
-*NoteCove is available for macOS and Linux, with iOS coming soon. [Download it here.](https://notecove.io/download) The CLI is bundled with the desktop app — see the [CLI documentation](/docs/features/cli) to get started.*
+_NoteCove is available for macOS and Linux, with iOS coming soon. [Download it here.](https://notecove.io/download) The CLI is bundled with the desktop app — see the [CLI documentation](/docs/features/cli) to get started._
