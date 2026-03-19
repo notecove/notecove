@@ -69,6 +69,8 @@ export interface CreateWindowOptions {
   sdPicker?: boolean;
   about?: boolean;
   printPreview?: boolean;
+  presentation?: boolean;
+  speakerNotes?: boolean;
   projectWindow?: string; // Project ID for project windows
   projectName?: string; // Project name for window title
   targetNoteId?: string;
@@ -135,13 +137,17 @@ export function createWindow(
         ? 500
         : options?.printPreview
           ? 900
-          : options?.syncStatus || options?.noteInfo
-            ? 900
-            : options?.projectWindow
-              ? 1400
-              : options?.minimal
-                ? 800
-                : 1200;
+          : options?.presentation
+            ? 1280
+            : options?.speakerNotes
+              ? 600
+              : options?.syncStatus || options?.noteInfo
+                ? 900
+                : options?.projectWindow
+                  ? 1400
+                  : options?.minimal
+                    ? 800
+                    : 1200;
   const defaultHeight = options?.about
     ? 350
     : options?.storageInspector
@@ -150,11 +156,15 @@ export function createWindow(
         ? 400
         : options?.printPreview
           ? 700
-          : options?.syncStatus || options?.noteInfo
-            ? 600
-            : options?.projectWindow
-              ? 900
-              : 800;
+          : options?.presentation
+            ? 800
+            : options?.speakerNotes
+              ? 400
+              : options?.syncStatus || options?.noteInfo
+                ? 600
+                : options?.projectWindow
+                  ? 900
+                  : 800;
 
   // Determine window title
   const storageInspectorTitle = options?.storageInspector
@@ -174,11 +184,15 @@ export function createWindow(
         ? 'Select Storage Directory'
         : options?.printPreview
           ? 'Print Preview'
-          : options?.noteInfo && options.noteTitle
-            ? `Note Info - ${options.noteTitle}`
-            : options?.projectWindow
-              ? projectWindowTitle
-              : getWindowTitle(context.isPackaged, context.selectedProfileName);
+          : options?.presentation
+            ? 'Presentation'
+            : options?.speakerNotes
+              ? 'Speaker Notes'
+              : options?.noteInfo && options.noteTitle
+                ? `Note Info - ${options.noteTitle}`
+                : options?.projectWindow
+                  ? projectWindowTitle
+                  : getWindowTitle(context.isPackaged, context.selectedProfileName);
 
   // Create the browser window with saved bounds or defaults
   const windowOptions: Electron.BrowserWindowConstructorOptions = {
@@ -227,6 +241,8 @@ export function createWindow(
     | 'sdPicker'
     | 'about'
     | 'printPreview'
+    | 'presentation'
+    | 'speakerNotes'
     | 'projectWindow' = options?.about
     ? 'about'
     : options?.syncStatus
@@ -239,11 +255,15 @@ export function createWindow(
             ? 'sdPicker'
             : options?.printPreview
               ? 'printPreview'
-              : options?.projectWindow
-                ? 'projectWindow'
-                : options?.minimal
-                  ? 'minimal'
-                  : 'main';
+              : options?.presentation
+                ? 'presentation'
+                : options?.speakerNotes
+                  ? 'speakerNotes'
+                  : options?.projectWindow
+                    ? 'projectWindow'
+                    : options?.minimal
+                      ? 'minimal'
+                      : 'main';
 
   // Register window with state manager (if available)
   let windowId: string | undefined;
@@ -266,7 +286,7 @@ export function createWindow(
       if (options?.isMaximized) {
         newWindow.maximize();
       }
-      if (options?.isFullScreen) {
+      if (options?.isFullScreen || options?.presentation) {
         newWindow.setFullScreen(true);
       }
       newWindow.show();
@@ -318,6 +338,12 @@ export function createWindow(
   }
   if (options?.printPreview) {
     params.set('printPreview', 'true');
+  }
+  if (options?.presentation) {
+    params.set('presentation', 'true');
+  }
+  if (options?.speakerNotes) {
+    params.set('speakerNotes', 'true');
   }
   if (options?.projectWindow) {
     params.set('projectWindow', options.projectWindow);

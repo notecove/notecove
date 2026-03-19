@@ -12,6 +12,9 @@ import type { HandlerContext } from './types';
 // Store JSON data for viewer windows (keyed by window id)
 const jsonViewerData = new Map<number, { json: unknown; noteTitle: string }>();
 
+// Track current slide index per presentation session (keyed by noteId)
+const presentationSlideState = new Map<string, number>();
+
 /**
  * Get JSON data for a viewer window
  */
@@ -38,7 +41,11 @@ export function registerWindowHandlers(ctx: HandlerContext): void {
     ipcMain.handle('window:openNoteInfo', handleOpenNoteInfoWindow(ctx));
     ipcMain.handle('window:openStorageInspector', handleOpenStorageInspectorWindow(ctx));
     ipcMain.handle('window:openPrintPreview', handleOpenPrintPreviewWindow(ctx));
+    ipcMain.handle('window:openPresentation', handleOpenPresentationWindow(ctx));
+    ipcMain.handle('window:openSpeakerNotes', handleOpenSpeakerNotesWindow(ctx));
   }
+  ipcMain.handle('window:presentationSlideChanged', handlePresentationSlideChanged());
+  ipcMain.handle('window:getPresentationCurrentSlide', handleGetPresentationCurrentSlide());
   ipcMain.handle('window:openJSONViewer', handleOpenJSONViewerWindow());
   ipcMain.handle('window:getJSONViewerData', handleGetJSONViewerData());
 }
@@ -51,6 +58,10 @@ export function unregisterWindowHandlers(): void {
   ipcMain.removeHandler('window:openNoteInfo');
   ipcMain.removeHandler('window:openStorageInspector');
   ipcMain.removeHandler('window:openPrintPreview');
+  ipcMain.removeHandler('window:openPresentation');
+  ipcMain.removeHandler('window:openSpeakerNotes');
+  ipcMain.removeHandler('window:presentationSlideChanged');
+  ipcMain.removeHandler('window:getPresentationCurrentSlide');
   ipcMain.removeHandler('window:openJSONViewer');
   ipcMain.removeHandler('window:getJSONViewerData');
 }
@@ -304,5 +315,115 @@ function handleGetJSONViewerData() {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win) return null;
     return jsonViewerData.get(win.id) ?? null;
+  };
+}
+
+function handleOpenPresentationWindow(ctx: HandlerContext) {
+  return async (
+    event: IpcMainInvokeEvent,
+    noteId: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    const { database, createWindowFn } = ctx;
+
+    const note = await database.getNote(noteId);
+    if (!note) {
+      return { success: false, error: 'Note not found' };
+    }
+
+    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+
+    // Initialise slide state for this presentation
+    presentationSlideState.set(noteId, 0);
+
+    if (createWindowFn) {
+      const presWin = createWindowFn({
+        presentation: true,
+        noteId,
+        ...(parentWindow ? { parentWindow } : {}),
+      });
+
+      // Auto-open speaker notes window alongside the presentation
+      const parentBounds = parentWindow?.getBounds();
+      const speakerWin = createWindowFn({
+        speakerNotes: true,
+        noteId,
+        ...(parentBounds
+          ? {
+              bounds: {
+                x: parentBounds.x + 40,
+                y: parentBounds.y + 40,
+                width: 600,
+                height: 400,
+              },
+            }
+          : {}),
+      });
+
+      // Close the speaker notes window when the presentation window closes
+      presWin.on('closed', () => {
+        if (!speakerWin.isDestroyed()) {
+          speakerWin.close();
+        }
+      });
+    }
+
+    return { success: true };
+  };
+}
+
+function handleOpenSpeakerNotesWindow(ctx: HandlerContext) {
+  return async (
+    event: IpcMainInvokeEvent,
+    noteId: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    const { database, createWindowFn } = ctx;
+
+    const note = await database.getNote(noteId);
+    if (!note) {
+      return { success: false, error: 'Note not found' };
+    }
+
+    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+    const parentBounds = parentWindow?.getBounds();
+
+    if (createWindowFn) {
+      createWindowFn({
+        speakerNotes: true,
+        noteId,
+        // Position speaker notes window near the parent (slightly offset)
+        ...(parentBounds
+          ? {
+              bounds: {
+                x: parentBounds.x + 40,
+                y: parentBounds.y + 40,
+                width: 600,
+                height: 400,
+              },
+            }
+          : {}),
+      });
+    }
+
+    return { success: true };
+  };
+}
+
+function handlePresentationSlideChanged() {
+  return async (_event: IpcMainInvokeEvent, noteId: string, slideIndex: number): Promise<void> => {
+    // Update tracked state
+    presentationSlideState.set(noteId, slideIndex);
+
+    // Broadcast to all windows so speaker notes window can update
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send('presentation:slideChanged', noteId, slideIndex);
+      }
+    }
+  };
+}
+
+function handleGetPresentationCurrentSlide() {
+  return async (_event: IpcMainInvokeEvent, noteId: string): Promise<number> => {
+    return presentationSlideState.get(noteId) ?? 0;
   };
 }

@@ -197,6 +197,9 @@ const mockElectronAPI = {
     onPrint: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onPresent: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
     onCliInstall: jest.fn(() => () => {
       /* unsubscribe */
     }),
@@ -409,6 +412,11 @@ const mockElectronAPI = {
     openNoteInfo: jest.fn().mockResolvedValue({ success: true }),
     openStorageInspector: jest.fn().mockResolvedValue({ success: true }),
     openPrintPreview: jest.fn().mockResolvedValue({ success: true }),
+    openPresentation: jest.fn().mockResolvedValue({ success: true }),
+    openSpeakerNotes: jest.fn().mockResolvedValue({ success: true }),
+    presentationSlideChanged: jest.fn().mockResolvedValue(undefined),
+    getPresentationCurrentSlide: jest.fn().mockResolvedValue(0),
+    onPresentationSlideChanged: jest.fn(() => () => {}),
     openJSONViewer: jest.fn().mockResolvedValue({ success: true }),
   },
 };

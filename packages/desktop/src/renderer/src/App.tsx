@@ -45,6 +45,7 @@ import {
 import { AboutWindow } from './components/AboutWindow';
 import { SyncStatusPanel } from './components/SyncStatusPanel';
 import { PrintPreviewWindow } from './components/PrintPreview';
+import { PresentationWindow, SpeakerNotesWindow } from './components/Presentation';
 import { ImportDialog } from './components/ImportDialog';
 import { CLIAuthDialog } from './components/CLIAuthDialog';
 import { ProjectWindow } from './components/ProjectWindow';
@@ -78,6 +79,10 @@ function App(): React.ReactElement {
     aboutMode,
     printPreviewMode,
     printPreviewNoteId,
+    presentationMode,
+    presentationNoteId,
+    speakerNotesMode,
+    speakerNotesNoteId,
     projectWindowMode,
     projectWindowId,
     initialNoteId,
@@ -325,6 +330,26 @@ function App(): React.ReactElement {
       <ThemeProvider theme={lightTheme}>
         <CssBaseline />
         <PrintPreviewWindow noteId={printPreviewNoteId} />
+      </ThemeProvider>
+    );
+  }
+
+  // Render presentation window (fullscreen slideshow)
+  if (presentationMode && presentationNoteId) {
+    return (
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <PresentationWindow noteId={presentationNoteId} />
+      </ThemeProvider>
+    );
+  }
+
+  // Render speaker notes window (companion to presentation)
+  if (speakerNotesMode && speakerNotesNoteId) {
+    return (
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <SpeakerNotesWindow noteId={speakerNotesNoteId} />
       </ThemeProvider>
     );
   }

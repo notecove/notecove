@@ -105,6 +105,10 @@ export interface WindowConfig {
   printPreview?: boolean;
   /** Project ID for project windows */
   projectWindow?: string;
+  /** Presentation mode — noteId contains the note to present */
+  presentation?: boolean;
+  /** Speaker notes window — noteId contains the note whose speaker notes to display */
+  speakerNotes?: boolean;
 }
 
 // Create the buffer at preload load time so it captures window:configure
@@ -152,6 +156,55 @@ export const windowApi = {
       success: boolean;
       error?: string;
     }>,
+  /**
+   * Open a Presentation Mode window for the specified note.
+   * Creates a new fullscreen window that renders the note as slides.
+   */
+  openPresentation: (noteId: string): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('window:openPresentation', noteId) as Promise<{
+      success: boolean;
+      error?: string;
+    }>,
+  /**
+   * Open a Speaker Notes window for a presentation.
+   * Displays speaker notes for the current slide, synced via IPC.
+   */
+  openSpeakerNotes: (noteId: string): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('window:openSpeakerNotes', noteId) as Promise<{
+      success: boolean;
+      error?: string;
+    }>,
+  /**
+   * Notify main that the current slide has changed.
+   * Main broadcasts `presentation:slideChanged` to all windows (for speaker notes sync).
+   */
+  presentationSlideChanged: (noteId: string, slideIndex: number): Promise<void> =>
+    ipcRenderer.invoke('window:presentationSlideChanged', noteId, slideIndex) as Promise<void>,
+  /**
+   * Get the current slide index for an active presentation.
+   * Called by the speaker notes window on mount to avoid race conditions.
+   */
+  getPresentationCurrentSlide: (noteId: string): Promise<number> =>
+    ipcRenderer.invoke('window:getPresentationCurrentSlide', noteId) as Promise<number>,
+  /**
+   * Listen for slide change events broadcast from main.
+   * Used by the speaker notes window to track the current slide.
+   */
+  onPresentationSlideChanged: (
+    callback: (noteId: string, slideIndex: number) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      noteId: string,
+      slideIndex: number
+    ): void => {
+      callback(noteId, slideIndex);
+    };
+    ipcRenderer.on('presentation:slideChanged', listener);
+    return () => {
+      ipcRenderer.removeListener('presentation:slideChanged', listener);
+    };
+  },
   /**
    * Open a JSON Viewer window to display editor JSON content.
    * Creates a new window that displays the JSON in a scrollable, copyable format.
@@ -363,6 +416,15 @@ export const menuApi = {
     ipcRenderer.on('menu:print', listener);
     return () => {
       ipcRenderer.removeListener('menu:print', listener);
+    };
+  },
+  onPresent: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:present', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:present', listener);
     };
   },
   onViewItemJSON: (callback: () => void): (() => void) => {

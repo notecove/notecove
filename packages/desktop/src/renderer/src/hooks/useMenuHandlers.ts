@@ -316,6 +316,19 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       }
     });
 
+    // Present
+    const cleanupPresent = window.electronAPI.menu.onPresent(() => {
+      if (selectedNoteId) {
+        void window.electronAPI.window.openPresentation(selectedNoteId).then((result) => {
+          if (!result.success) {
+            console.error('[Menu] Failed to open presentation:', result.error);
+          }
+        });
+      } else {
+        console.log('[Menu] Present: No note selected');
+      }
+    });
+
     // Subscribe to feature flag changes - close history panel if viewHistory is disabled
     const cleanupFlagChanges = window.electronAPI.featureFlags.onChange(({ flag, enabled }) => {
       if (flag === 'viewHistory' && !enabled) {
@@ -347,6 +360,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupCliUninstall();
       cleanupCliStatus();
       cleanupPrint();
+      cleanupPresent();
       cleanupFlagChanges();
     };
   }, [

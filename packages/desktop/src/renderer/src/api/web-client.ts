@@ -822,6 +822,7 @@ export const webClient: typeof window.electronAPI = {
     onStorageInspector: noopSubscription,
     onFeatureFlags: noopSubscription,
     onPrint: noopSubscription,
+    onPresent: noopSubscription,
     onViewItemJSON: noopSubscription,
     onCliInstall: noopSubscription,
     onCliUninstall: noopSubscription,
@@ -984,6 +985,18 @@ export const webClient: typeof window.electronAPI = {
       // Not supported in web client - no separate windows
       return { success: false, error: 'Not supported in web client' };
     },
+    // eslint-disable-next-line @typescript-eslint/require-await
+    openPresentation: async () => {
+      return { success: false, error: 'Not supported in web client' };
+    },
+    // eslint-disable-next-line @typescript-eslint/require-await
+    openSpeakerNotes: async () => {
+      return { success: false, error: 'Not supported in web client' };
+    },
+    presentationSlideChanged: async () => {},
+    // eslint-disable-next-line @typescript-eslint/require-await
+    getPresentationCurrentSlide: async () => 0,
+    onPresentationSlideChanged: () => () => {},
     // eslint-disable-next-line @typescript-eslint/require-await
     openJSONViewer: async () => {
       // Not supported in web client - no separate windows

@@ -245,7 +245,9 @@ export interface WindowState {
     | 'sdPicker'
     | 'about'
     | 'printPreview'
-    | 'projectWindow';
+    | 'projectWindow'
+    | 'presentation'
+    | 'speakerNotes';
   noteId?: string | undefined; // For minimal windows, or current note in main
   sdId?: string | undefined; // Storage Directory ID for the note
   projectId?: string | undefined; // For project windows

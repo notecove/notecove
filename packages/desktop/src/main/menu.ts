@@ -454,6 +454,19 @@ export function createMenu(deps: MenuDependencies): void {
         { type: 'separator' },
         { role: 'togglefullscreen' },
         { type: 'separator' },
+        {
+          label: 'Present',
+          accelerator: 'CmdOrCtrl+Shift+P',
+          click: () => {
+            const focusedWindow = BrowserWindow.getFocusedWindow();
+            if (focusedWindow) {
+              focusedWindow.webContents.send('menu:present');
+            } else if (mainWindow) {
+              mainWindow.webContents.send('menu:present');
+            }
+          },
+        },
+        { type: 'separator' },
         { role: 'reload' },
         { role: 'forceReload' },
         { role: 'toggleDevTools' },

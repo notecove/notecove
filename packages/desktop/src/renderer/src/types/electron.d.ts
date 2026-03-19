@@ -485,6 +485,7 @@ declare global {
         onStorageInspector: (callback: () => void) => () => void;
         onFeatureFlags: (callback: () => void) => () => void;
         onPrint: (callback: () => void) => () => void;
+        onPresent: (callback: () => void) => () => void;
         onViewItemJSON: (callback: () => void) => () => void;
         onCliInstall: (callback: () => void) => () => void;
         onCliUninstall: (callback: () => void) => () => void;
@@ -673,6 +674,13 @@ declare global {
           sdName: string
         ) => Promise<{ success: boolean; error?: string }>;
         openPrintPreview: (noteId: string) => Promise<{ success: boolean; error?: string }>;
+        openPresentation: (noteId: string) => Promise<{ success: boolean; error?: string }>;
+        openSpeakerNotes: (noteId: string) => Promise<{ success: boolean; error?: string }>;
+        presentationSlideChanged: (noteId: string, slideIndex: number) => Promise<void>;
+        getPresentationCurrentSlide: (noteId: string) => Promise<number>;
+        onPresentationSlideChanged: (
+          callback: (noteId: string, slideIndex: number) => void
+        ) => () => void;
         openJSONViewer: (
           json: unknown,
           noteTitle: string

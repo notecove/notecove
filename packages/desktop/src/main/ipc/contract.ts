@@ -109,6 +109,24 @@ export interface IPCCommandContract {
   'update:check': { params: []; result: void };
   'update:install': { params: []; result: void };
 
+  // --- Presentation Mode ---
+  'window:openPresentation': {
+    params: [noteId: string];
+    result: { success: boolean; error?: string };
+  };
+  'window:openSpeakerNotes': {
+    params: [noteId: string];
+    result: { success: boolean; error?: string };
+  };
+  'window:presentationSlideChanged': {
+    params: [noteId: string, slideIndex: number];
+    result: void;
+  };
+  'window:getPresentationCurrentSlide': {
+    params: [noteId: string];
+    result: number;
+  };
+
   // --- Tag / Link ---
   'tag:getAll': {
     params: [];
@@ -169,6 +187,7 @@ export interface IPCEventContract {
   'note:external-update': [data: { operation: string; noteIds: string[] }];
   'folder:updated': [folderId: string];
   'task:permanentDeleted': [taskId: string];
+  'presentation:slideChanged': [noteId: string, slideIndex: number];
 }
 
 // ---------------------------------------------------------------------------

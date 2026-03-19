@@ -47,7 +47,9 @@ interface TrackedWindow {
     | 'sdPicker'
     | 'about'
     | 'printPreview'
-    | 'projectWindow';
+    | 'projectWindow'
+    | 'presentation'
+    | 'speakerNotes';
   noteId?: string | undefined;
   sdId?: string | undefined;
   projectId?: string | undefined;
@@ -102,7 +104,9 @@ export class WindowStateManager {
       | 'sdPicker'
       | 'about'
       | 'printPreview'
-      | 'projectWindow',
+      | 'projectWindow'
+      | 'presentation'
+      | 'speakerNotes',
     noteId?: string,
     sdId?: string,
     savedWindowId?: string,
@@ -319,6 +323,10 @@ export class WindowStateManager {
     'noteInfo',
     'sdPicker',
     'storageInspector',
+    // Presentation and speaker notes windows are ephemeral — they are launched
+    // on demand and should not be restored on restart.
+    'presentation',
+    'speakerNotes',
   ]);
 
   /**

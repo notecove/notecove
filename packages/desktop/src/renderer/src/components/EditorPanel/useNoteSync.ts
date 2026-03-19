@@ -5,7 +5,7 @@
  * Manages Yjs document updates and IPC communication.
  */
 
-import { useEffect, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { Editor } from '@tiptap/react';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Editor sync requires local Yjs doc
 import * as Y from 'yjs';
@@ -82,6 +82,16 @@ export function useNoteSync(
   options: UseNoteSyncOptions = {}
 ): UseNoteSyncReturn {
   const { isNewlyCreated = false, readOnly = false, onNoteLoaded } = options;
+
+  // Use refs for values that should not trigger note unload/reload when they change.
+  // isNewlyCreated transitions true→false after the initial H1 setup; including it in
+  // effect deps would fire the cleanup (unloadNote) while the user is still editing.
+  // onNoteLoaded is an inline function that would create a new reference on every render.
+  const isNewlyCreatedRef = useRef(isNewlyCreated);
+  isNewlyCreatedRef.current = isNewlyCreated;
+  const onNoteLoadedRef = useRef(onNoteLoaded);
+  onNoteLoadedRef.current = onNoteLoaded;
+
   const {
     isLoadingRef,
     loadedNoteIdRef,
@@ -197,17 +207,17 @@ export function useNoteSync(
             console.log(`[useNoteSync] Reapplied state to fresh Y.Doc for ${noteId}`);
             editor.setEditable(!readOnly);
             setLoadingState(false);
-            if (isNewlyCreated) {
+            if (isNewlyCreatedRef.current) {
               editor.commands.setContent('');
               editor.commands.setHeading({ level: 1 });
               editor.commands.focus('start');
             }
-            onNoteLoaded?.();
+            onNoteLoadedRef.current?.();
           } catch (error) {
             console.error(`Failed to reapply state for note ${noteId}:`, error);
             setLoadingState(false);
           }
-        } else if (isNewlyCreated) {
+        } else if (isNewlyCreatedRef.current) {
           // Y.Doc has content (e.g., from a previous mount in StrictMode).
           // Still need to set up H1 formatting, focus, and notify parent.
           editor.setEditable(!readOnly);
@@ -215,7 +225,7 @@ export function useNoteSync(
           editor.commands.setContent('');
           editor.commands.setHeading({ level: 1 });
           editor.commands.focus('start');
-          onNoteLoaded?.();
+          onNoteLoadedRef.current?.();
         }
         return;
       }
@@ -261,7 +271,7 @@ export function useNoteSync(
 
         // Check if this is a newly created note and set up initial formatting
         // Only apply H1 formatting to notes that were just created, not existing empty notes
-        if (isNewlyCreated) {
+        if (isNewlyCreatedRef.current) {
           console.log(`[useNoteSync] Setting up newly created note with H1 formatting`);
 
           // IMPORTANT: For new notes, clear loading flag BEFORE setContent/setHeading
@@ -295,7 +305,7 @@ export function useNoteSync(
         console.log(`[useNoteSync] Called setEditable for note ${noteId}`);
 
         // Notify parent that note has been loaded
-        onNoteLoaded?.();
+        onNoteLoadedRef.current?.();
       } catch (error) {
         console.error(`Failed to load note ${noteId}:`, error);
         // Reset the ref so load can be retried
@@ -373,12 +383,15 @@ export function useNoteSync(
       // Tell main process we're done with this note
       void window.electronAPI.note.unload(noteId);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // isNewlyCreated and onNoteLoaded are intentionally omitted: both are accessed via
+    // refs (isNewlyCreatedRef, onNoteLoadedRef) so they never trigger the cleanup.
+    // Including isNewlyCreated would fire unloadNote when it transitions true→false,
+    // leaving the note unloaded in crdtManager while the user continues editing.
   }, [
     noteId,
     editor,
     yDoc,
-    isNewlyCreated,
-    onNoteLoaded,
     readOnly,
     isLoadingRef,
     loadedNoteIdRef,

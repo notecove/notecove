@@ -52,6 +52,12 @@ export interface WindowModeState {
   // Print preview standalone window
   printPreviewMode: boolean;
   printPreviewNoteId: string | null;
+  // Presentation mode window
+  presentationMode: boolean;
+  presentationNoteId: string | null;
+  // Speaker notes window
+  speakerNotesMode: boolean;
+  speakerNotesNoteId: string | null;
   // Project standalone window
   projectWindowMode: boolean;
   projectWindowId: string | null;
@@ -75,6 +81,10 @@ export function useWindowMode(): WindowModeState {
   const [aboutMode, setAboutMode] = useState(false);
   const [printPreviewMode, setPrintPreviewMode] = useState(false);
   const [printPreviewNoteId, setPrintPreviewNoteId] = useState<string | null>(null);
+  const [presentationMode, setPresentationMode] = useState(false);
+  const [presentationNoteId, setPresentationNoteId] = useState<string | null>(null);
+  const [speakerNotesMode, setSpeakerNotesMode] = useState(false);
+  const [speakerNotesNoteId, setSpeakerNotesNoteId] = useState<string | null>(null);
   const [projectWindowMode, setProjectWindowMode] = useState(IS_PROJECT_WINDOW);
   const [projectWindowId, setProjectWindowId] = useState<string | null>(INITIAL_PROJECT_WINDOW_ID);
 
@@ -116,6 +126,14 @@ export function useWindowMode(): WindowModeState {
         setPrintPreviewMode(true);
         setPrintPreviewNoteId(config.noteId);
       }
+      if (config.presentation && config.noteId) {
+        setPresentationMode(true);
+        setPresentationNoteId(config.noteId);
+      }
+      if (config.speakerNotes && config.noteId) {
+        setSpeakerNotesMode(true);
+        setSpeakerNotesNoteId(config.noteId);
+      }
       if (config.projectWindow) {
         setProjectWindowMode(true);
         setProjectWindowId(config.projectWindow);
@@ -144,6 +162,8 @@ export function useWindowMode(): WindowModeState {
       let sdPickerParam = searchParams.get('sdPicker');
       let aboutParam = searchParams.get('about');
       let printPreviewParam = searchParams.get('printPreview');
+      let presentationParam = searchParams.get('presentation');
+      let speakerNotesParam = searchParams.get('speakerNotes');
       let projectWindowParam = searchParams.get('projectWindow');
 
       // If not in search, try hash (for file:// protocol)
@@ -175,6 +195,8 @@ export function useWindowMode(): WindowModeState {
         sdPickerParam = hashParams.get('sdPicker');
         aboutParam = hashParams.get('about');
         printPreviewParam = hashParams.get('printPreview');
+        presentationParam = hashParams.get('presentation');
+        speakerNotesParam = hashParams.get('speakerNotes');
         projectWindowParam = hashParams.get('projectWindow');
       }
 
@@ -241,6 +263,18 @@ export function useWindowMode(): WindowModeState {
         setPrintPreviewNoteId(noteIdParam);
       }
 
+      if (presentationParam === 'true' && noteIdParam) {
+        console.log('[App] Enabling presentation mode from URL parameter, noteId:', noteIdParam);
+        setPresentationMode(true);
+        setPresentationNoteId(noteIdParam);
+      }
+
+      if (speakerNotesParam === 'true' && noteIdParam) {
+        console.log('[App] Enabling speaker notes mode from URL parameter, noteId:', noteIdParam);
+        setSpeakerNotesMode(true);
+        setSpeakerNotesNoteId(noteIdParam);
+      }
+
       if (projectWindowParam) {
         console.log(
           '[App] Enabling project window mode from URL parameter, projectId:',
@@ -271,6 +305,10 @@ export function useWindowMode(): WindowModeState {
     aboutMode,
     printPreviewMode,
     printPreviewNoteId,
+    presentationMode,
+    presentationNoteId,
+    speakerNotesMode,
+    speakerNotesNoteId,
     projectWindowMode,
     projectWindowId,
     initialNoteId,
