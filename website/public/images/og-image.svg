@@ -40,13 +40,14 @@
   </text>
 
   <!-- Tagline -->
-  <text x="300" y="280" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="32" font-weight="400" fill="#b0c4d8">
-    A safe harbor for what matters
+  <text x="300" y="275" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="32" font-weight="400">
+    <tspan fill="#b0c4d8">Your workspace.</tspan>
+    <tspan x="300" dy="44" fill="#1abc9c">Your AI's too.</tspan>
   </text>
 
   <!-- Subtitle -->
-  <text x="300" y="340" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="22" font-weight="400" fill="#7a9ab8">
-    Local-first notes and tasks that sync on your terms
+  <text x="300" y="370" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="22" font-weight="400" fill="#7a9ab8">
+    Notes and tasks your AI can read, write, and act on
   </text>
 
   <!-- URL -->
