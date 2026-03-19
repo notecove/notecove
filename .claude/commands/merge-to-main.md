@@ -1,0 +1,46 @@
+# Safe Merge to Main
+
+Safely merge the current feature branch into `main` via fast-forward, without rewriting `main`'s history.
+
+---
+
+## Rules (NEVER violate these)
+
+- **NEVER** run `git rebase <anything>` while on `main` — this rewrites main's history and causes push conflicts
+- **NEVER** run `git merge` without `--ff-only` — we want fast-forward only
+- If the branch cannot be fast-forward merged, rebase the **feature branch** onto main (not the other way around), then retry
+- **NEVER** push unless the user explicitly says to
+
+---
+
+## Steps
+
+1. **Verify you are on a feature branch** (not `main`). If already on `main`, stop and ask the user what they want to merge.
+
+2. **Check for uncommitted changes.**
+   - If there are any, stop and ask the user if they want to commit them first, or stash them.
+
+3. **Rebase the feature branch on top of `main`** — replays your feature commits on top of `main`'s current tip. This rewrites only the feature branch commits; nothing at or below `main`'s tip is touched:
+   ```bash
+   nc_canary=1 git rebase main
+   ```
+   - If conflicts arise, resolve them, then `git rebase --continue`. Report conflicts to the user.
+
+4. **Switch to main:**
+   ```bash
+   nc_canary=1 git checkout main
+   ```
+
+5. **Fast-forward merge only:**
+   ```bash
+   nc_canary=1 git merge --ff-only <feature-branch>
+   ```
+   - If this fails with "not a fast-forward", something went wrong in step 3. Stop and report to the user — do NOT fall back to a regular merge or rebase of main.
+
+6. **Verify the result:**
+   ```bash
+   nc_canary=1 git log --oneline -5
+   nc_canary=1 git status
+   ```
+
+7. **Report to the user**: show them the new tip of `main` and confirm it matches the feature branch tip. Ask if they want to push.
