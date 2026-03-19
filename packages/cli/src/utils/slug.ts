@@ -1,6 +1,36 @@
 import type { APIClient } from '../client/api-client.js';
 import chalk from 'chalk';
-import { parseTaskSlug, parsedSlugToUuid } from '@notecove/shared';
+import readline from 'readline';
+import {
+  parseTaskSlug,
+  parsedSlugToUuid,
+  createSlugMatcher,
+  type SlugMatch,
+} from '@notecove/shared';
+
+/**
+ * Interactively prompt the user to pick one task from an ambiguous list.
+ * Only called when process.stdin.isTTY is true.
+ */
+async function pickFromMatches(matches: SlugMatch[]): Promise<string> {
+  console.error(chalk.yellow('\nAmbiguous slug. Multiple tasks match:\n'));
+  matches.forEach((match, i) => {
+    console.error(`  ${chalk.bold(String(i + 1))}. ${chalk.cyan(match.slug.full)}  ${match.title}`);
+  });
+
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
+    rl.question(chalk.yellow(`\nPick one (1-${matches.length}): `), (answer) => {
+      rl.close();
+      const choice = parseInt(answer, 10);
+      if (isNaN(choice) || choice < 1 || choice > matches.length) {
+        console.error(chalk.red(`Invalid choice: ${answer}`));
+        process.exit(1);
+      }
+      resolve(matches[choice - 1].taskId);
+    });
+  });
+}
 
 /**
  * Resolve a slug or task ID to a task ID
@@ -34,30 +64,32 @@ export async function resolveSlugOrExit(
       }
     }
 
-    // Partial slug - need to search for matches
-    // List all tasks and find matches by encoded ID prefix
+    // Partial slug - use createSlugMatcher for correct prefix matching.
+    // This handles the colon separator in slug.full correctly by matching
+    // against the raw encoded task ID rather than the formatted slug string.
     const tasks = await client.listTasks({
       projectSlugPrefix: parsed.projectSlugPrefix,
       limit: 10000, // Get all tasks
     });
 
-    // Find tasks whose slug starts with the input
-    const matches = tasks.filter(
-      (t) => t.slug.short.startsWith(slugOrId) || t.slug.full.startsWith(slugOrId)
-    );
+    const matcher = createSlugMatcher(parsed.projectSlugPrefix, tasks);
+    const result = matcher(slugOrId);
 
-    if (matches.length === 0) {
+    if (result.type === 'not_found') {
       console.error(chalk.red(`Task not found: ${slugOrId}`));
       process.exit(1);
     }
 
-    if (matches.length === 1) {
-      return matches[0].id;
+    if (result.type === 'exact') {
+      return result.matches[0].taskId;
     }
 
-    // Ambiguous - show matches
+    // Ambiguous - offer interactive picker on TTY, otherwise error
+    if (process.stdin.isTTY) {
+      return pickFromMatches(result.matches);
+    }
     console.error(chalk.yellow('\nAmbiguous slug. Multiple tasks match:\n'));
-    for (const match of matches) {
+    for (const match of result.matches) {
       console.error(`  ${chalk.cyan(match.slug.full)}  ${match.title}`);
     }
     console.error(chalk.yellow('\nPlease use a more specific slug.\n'));

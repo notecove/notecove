@@ -115,6 +115,7 @@ function buildMockContext(): {
     getProjectRepository: jest.fn().mockReturnValue({
       getStates: jest.fn().mockResolvedValue([]),
       getTypes: jest.fn().mockResolvedValue([]),
+      getTaskIdsForProject: jest.fn().mockResolvedValue([]),
     }),
     getAdapter: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(undefined) }),
   };
@@ -490,6 +491,7 @@ function buildCreateMockContext() {
     getProject: jest.fn().mockResolvedValue({ id: PROJECT_ID, slugPrefix: 'TEST', sdId: 'sd-1' }),
     getStates: jest.fn().mockResolvedValue([]),
     getTypes: jest.fn().mockResolvedValue([]),
+    getTaskIdsForProject: jest.fn().mockResolvedValue([]),
   };
 
   const database = {

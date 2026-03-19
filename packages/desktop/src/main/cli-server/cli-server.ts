@@ -21,6 +21,8 @@ import type { UpdateTaskInput, TaskPriority } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
 import {
   formatTaskSlug,
+  calculateUniquePrefixLength,
+  normalizeUuid,
   extractTextFromFragment,
   xmlFragmentToJson,
   prosemirrorToMarkdown,
@@ -58,10 +60,13 @@ export function setCLIServerContext(ctx: HandlerContext): void {
 }
 
 /**
- * Transform TaskCache to include slug property for CLI responses
+ * Transform TaskCache to include slug property for CLI responses.
+ *
+ * @param task - The task to format
+ * @param uniquePrefixLength - Pre-computed prefix length for the project (default 3)
  */
-export function formatTaskForCLI(task: TaskCache) {
-  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, 3);
+export function formatTaskForCLI(task: TaskCache, uniquePrefixLength = 3) {
+  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, uniquePrefixLength);
   return {
     ...task,
     slug,
@@ -72,6 +77,34 @@ export function formatTaskForCLI(task: TaskCache) {
       isTerminal: task.isTerminal,
     },
   };
+}
+
+/**
+ * Transform a batch of TaskCaches, computing the minimum unique slug prefix
+ * across all project task IDs so that slug.short is always unambiguous.
+ *
+ * @param tasks - The tasks to format (may be a filtered subset of the project)
+ * @param allProjectTaskIds - All task IDs in the project (used for prefix calculation)
+ */
+export function formatTasksForCLI(tasks: TaskCache[], allProjectTaskIds: string[]) {
+  if (tasks.length === 0) return [];
+  const encodedIds = allProjectTaskIds.map((id) => normalizeUuid(id));
+  const prefixLength = calculateUniquePrefixLength(encodedIds);
+  return tasks.map((task) => formatTaskForCLI(task, prefixLength));
+}
+
+/**
+ * Convenience helper for single-task endpoints: fetches all project task IDs
+ * and formats one task with the correct unique prefix length.
+ */
+async function formatOneSingleTask(
+  task: TaskCache,
+  projectRepo: { getTaskIdsForProject: (id: string) => Promise<string[]> }
+) {
+  const allProjectTaskIds = await projectRepo.getTaskIdsForProject(task.projectId);
+  const encodedIds = allProjectTaskIds.map((id) => normalizeUuid(id));
+  const prefixLength = calculateUniquePrefixLength(encodedIds);
+  return formatTaskForCLI(task, prefixLength);
 }
 
 /**
@@ -519,7 +552,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         folderId: task.folderId,
       });
 
-      return formatTaskForCLI(task);
+      return formatOneSingleTask(task, projectRepo);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -543,6 +576,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     try {
       const { database, crdtManager } = handlerContext;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
       const task = await taskRepo.getTask(taskId);
 
       if (!task) {
@@ -594,7 +628,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       return {
-        ...formatTaskForCLI(task),
+        ...(await formatOneSingleTask(task, projectRepo)),
         description,
         ...(contentJson !== undefined ? { contentJson } : {}),
       };
@@ -695,7 +729,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         updates,
       });
 
-      return formatTaskForCLI(task);
+      return formatOneSingleTask(task, projectRepo);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -871,7 +905,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
       }
 
-      return formatTaskForCLI(movedTask);
+      return formatOneSingleTask(movedTask, projectRepo);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -1111,7 +1145,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const limitNum = limit ? parseInt(limit) : undefined;
       const limitedTasks = limitNum ? authorizedTasks.slice(0, limitNum) : authorizedTasks;
 
-      return limitedTasks.map(formatTaskForCLI);
+      const allProjectTaskIds = projectId
+        ? await projectRepo.getTaskIdsForProject(projectId)
+        : limitedTasks.map((t) => t.id);
+      return formatTasksForCLI(limitedTasks, allProjectTaskIds);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -1187,7 +1224,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const limitNum = limit ? parseInt(limit) : undefined;
       const limitedTasks = limitNum ? authorizedTasks.slice(0, limitNum) : authorizedTasks;
 
-      return limitedTasks.map(formatTaskForCLI);
+      const allProjectTaskIds = projectId
+        ? await projectRepo.getTaskIdsForProject(projectId)
+        : limitedTasks.map((t) => t.id);
+      return formatTasksForCLI(limitedTasks, allProjectTaskIds);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -1243,7 +1283,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const limitNum = limit ? parseInt(limit) : undefined;
       const limitedTasks = limitNum ? authorizedTasks.slice(0, limitNum) : authorizedTasks;
 
-      return limitedTasks.map(formatTaskForCLI);
+      const allProjectTaskIds = filter.projectId
+        ? await projectRepo.getTaskIdsForProject(filter.projectId)
+        : limitedTasks.map((t) => t.id);
+      return formatTasksForCLI(limitedTasks, allProjectTaskIds);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -1536,7 +1579,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const children = await taskRepo.getChildTasks(taskId);
 
-      return children.map(formatTaskForCLI);
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+      const allProjectTaskIds = await projectRepo.getTaskIdsForProject(task.projectId);
+      return formatTasksForCLI(children, allProjectTaskIds);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -1571,7 +1616,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const blockers = await taskRepo.getBlockingTasks(taskId);
 
-      return blockers.map(formatTaskForCLI);
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+      const allProjectTaskIds = await projectRepo.getTaskIdsForProject(task.projectId);
+      return formatTasksForCLI(blockers, allProjectTaskIds);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -1700,7 +1747,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const discoveredFromTasks = await taskRepo.getDiscoveredFromTasks(taskId);
 
-      return discoveredFromTasks.map(formatTaskForCLI);
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+      const allProjectTaskIds = await projectRepo.getTaskIdsForProject(task.projectId);
+      return formatTasksForCLI(discoveredFromTasks, allProjectTaskIds);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

@@ -34,6 +34,7 @@ function buildMockContext(notes: { id: string; content_text: string }[]) {
     getProjectRepository: jest.fn().mockReturnValue({
       getStates: jest.fn().mockResolvedValue([]),
       getTypes: jest.fn().mockResolvedValue([]),
+      getTaskIdsForProject: jest.fn().mockResolvedValue([]),
     }),
   };
 
