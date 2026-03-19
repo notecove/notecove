@@ -132,6 +132,19 @@ export class APIClient {
     return this.request<{ success: boolean }>('DELETE', `/cli/tasks/${taskId}`);
   }
 
+  async moveTaskToProject(
+    taskId: string,
+    targetProjectSlugPrefix: string,
+    opts?: { moveToDefaultFolder?: boolean; stateId?: string; typeId?: string | null }
+  ): Promise<TaskResponse> {
+    return this.request<TaskResponse>('POST', `/cli/tasks/${taskId}/move-to-project`, {
+      targetProjectSlugPrefix,
+      moveToDefaultFolder: opts?.moveToDefaultFolder,
+      stateId: opts?.stateId,
+      typeId: opts?.typeId,
+    });
+  }
+
   async listTasks(filter?: {
     projectSlugPrefix?: string;
     state?: string;

@@ -743,6 +743,133 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Move task to a different project
+  fastify.post<{
+    Params: { taskId: string };
+    Body: {
+      targetProjectSlugPrefix: string;
+      moveToDefaultFolder?: boolean;
+      stateId?: string;
+      typeId?: string | null;
+    };
+  }>('/cli/tasks/:taskId/move-to-project', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+    const { targetProjectSlugPrefix, moveToDefaultFolder = false, stateId, typeId } = request.body;
+
+    if (!targetProjectSlugPrefix) {
+      reply.code(400).send({ error: 'targetProjectSlugPrefix is required' });
+      return;
+    }
+
+    try {
+      const { database, broadcastToAll } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+
+      // Check source task exists and is authorized
+      const existingTask = await taskRepo.getTask(taskId);
+      if (!existingTask) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, existingTask)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+
+      // Resolve target project by slug prefix
+      const projects = await projectRepo.listProjects();
+      const targetProject = projects.find(
+        (p: ProjectCache) => p.slugPrefix === targetProjectSlugPrefix
+      );
+      if (!targetProject) {
+        reply.code(404).send({ error: `Project not found: ${targetProjectSlugPrefix}` });
+        return;
+      }
+
+      // Check target project is authorized
+      if (!isProjectAuthorized(request, targetProject.id)) {
+        reply.code(403).send({ error: `Not authorized for project: ${targetProjectSlugPrefix}` });
+        return;
+      }
+
+      const oldProjectId = existingTask.projectId;
+
+      // Resolve --state and --type overrides against the target project.
+      // This lets callers explicitly specify state/type when they know the name match
+      // won't work (e.g., source has "In Progress", target has "Doing").
+      const overrides: { stateId?: string; typeId?: string | null } = {};
+      if (stateId !== undefined) {
+        const resolvedStateId = await resolveStateByNameOrId(
+          targetProject.id,
+          stateId,
+          projectRepo
+        );
+        overrides.stateId = resolvedStateId !== undefined ? resolvedStateId : stateId;
+      }
+      if (typeId !== undefined) {
+        if (typeId === null) {
+          overrides.typeId = null;
+        } else {
+          const resolvedTypeId = await resolveTypeByNameOrId(targetProject.id, typeId, projectRepo);
+          overrides.typeId = resolvedTypeId !== undefined ? resolvedTypeId : typeId;
+        }
+      }
+
+      // Perform the SQL move with CLI-appropriate options:
+      // - preserve parent (cross-project parent refs allowed)
+      // - preserve folder by default (move to default folder only if explicitly requested)
+      const { task: movedTask, affectedChildIds } = await taskRepo.moveTaskToProject(
+        taskId,
+        targetProject.id,
+        overrides,
+        { preserveParent: true, preserveFolder: !moveToDefaultFolder }
+      );
+
+      // Update CRDT — CRDT is source of truth, must happen before broadcast.
+      // We update project/state/type/folder but do NOT set parentTaskId (preserve it).
+      await withTaskCrdt(handlerContext, existingTask, (noteDoc) => {
+        noteDoc.updateMetadata({
+          projectId: targetProject.id,
+          stateId: movedTask.stateId,
+          typeId: movedTask.typeId,
+          folderId: movedTask.folderId,
+          boardPositions: null,
+          listPosition: null,
+          folderListPosition: null,
+          modified: Date.now(),
+        });
+      });
+
+      // Broadcast events
+      broadcastToAll('task:movedToProject', {
+        task: movedTask,
+        oldProjectId,
+        newProjectId: targetProject.id,
+      });
+      broadcastToAll('task:updated', { task: movedTask });
+
+      // Broadcast to any affected children (none expected with preserveParent=true)
+      if (affectedChildIds.length > 0) {
+        const childTasks = await taskRepo.getTasks(affectedChildIds);
+        for (const childTask of childTasks) {
+          broadcastToAll('task:updated', { task: childTask });
+        }
+      }
+
+      return formatTaskForCLI(movedTask);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
   // Update task content
   fastify.put<{
     Params: { taskId: string };

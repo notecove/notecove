@@ -22,6 +22,8 @@ interface ChangeTaskOptions {
   block?: string[];
   unblock?: string[];
   discoveredFrom?: string;
+  moveToProject?: string;
+  moveToDefaultFolder?: boolean;
   json?: boolean;
 }
 
@@ -50,6 +52,11 @@ export function createChangeCommand() {
     .option('--block <slug>', 'Add blocking task (can use multiple times)', collect, [])
     .option('--unblock <slug>', 'Remove blocking task (can use multiple times)', collect, [])
     .option('--discovered-from <slug>', 'Add discovered-from relationship')
+    .option('--move-to-project <prefix>', 'Move task to a different project by slug prefix')
+    .option(
+      '--move-to-default-folder',
+      "Use target project's default folder (default: keep current folder)"
+    )
     .option('--json', 'Output as JSON')
     .action(async (slug: string, options: ChangeTaskOptions) => {
       const { config } = getConfigOrFail();
@@ -68,13 +75,15 @@ export function createChangeCommand() {
         (options.block && options.block.length > 0) ||
         (options.unblock && options.unblock.length > 0) ||
         options.discoveredFrom;
+      const hasMoveUpdate = !!options.moveToProject;
 
-      if (!hasFieldUpdate && !hasRelationshipUpdate) {
+      if (!hasFieldUpdate && !hasRelationshipUpdate && !hasMoveUpdate) {
         console.error(chalk.red('Error: At least one option must be provided'));
         console.log(
           'Field options: --title, --state, --priority, --type, --content, --parent, --no-parent'
         );
         console.log('Relationship options: --block, --unblock, --discovered-from');
+        console.log('Move options: --move-to-project');
         process.exit(1);
       }
 
@@ -160,6 +169,29 @@ export function createChangeCommand() {
         if (options.discoveredFrom) {
           const sourceId = await resolveSlugOrExit(client, options.discoveredFrom, projectSlug);
           await client.addDiscoveredFrom(taskId, sourceId);
+        }
+
+        // Handle move-to-project (separate path — returns moved task directly)
+        if (options.moveToProject) {
+          const movedTask = await client.moveTaskToProject(taskId, options.moveToProject, {
+            moveToDefaultFolder: options.moveToDefaultFolder ?? false,
+            stateId: options.state,
+            typeId: options.type,
+          });
+
+          if (options.json) {
+            console.log(JSON.stringify(movedTask, null, 2));
+            return;
+          }
+
+          console.log(chalk.green(`✓ Task moved to ${options.moveToProject}`));
+          console.log(
+            `  ${chalk.cyan(slug)} → ${chalk.cyan(movedTask.slug.full)}: ${movedTask.title}`
+          );
+          if (movedTask.stateName) {
+            console.log(`  State: ${movedTask.stateName}`);
+          }
+          return;
         }
 
         // Show result

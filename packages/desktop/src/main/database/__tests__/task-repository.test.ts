@@ -953,5 +953,66 @@ describe('TaskRepository', () => {
       // Child's parentTaskId should be cleared since parent moved away
       expect(childAfter?.parentTaskId).toBeNull();
     });
+
+    it('should preserve parentTaskId when preserveParent=true', async () => {
+      const parent = await repository.createTask(createTestTaskInput({ title: 'Parent' }));
+      const child = await repository.createTask(
+        createTestTaskInput({ title: 'Child to move', parentTaskId: parent.id })
+      );
+
+      const { task: result } = await repository.moveTaskToProject(
+        child.id,
+        targetProjectId,
+        {},
+        {
+          preserveParent: true,
+        }
+      );
+
+      expect(result.projectId).toBe(targetProjectId);
+      expect(result.parentTaskId).toBe(parent.id);
+    });
+
+    it('should not clear children parentTaskId when preserveParent=true', async () => {
+      const parent = await repository.createTask(createTestTaskInput({ title: 'Parent to move' }));
+      const child = await repository.createTask(
+        createTestTaskInput({ title: 'Child stays', parentTaskId: parent.id })
+      );
+
+      const { affectedChildIds } = await repository.moveTaskToProject(
+        parent.id,
+        targetProjectId,
+        {},
+        { preserveParent: true }
+      );
+
+      expect(affectedChildIds).toHaveLength(0);
+
+      const childAfter = await repository.getTask(child.id);
+      expect(childAfter?.parentTaskId).toBe(parent.id);
+    });
+
+    it('should preserve folder when preserveFolder=true', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Folder preserve' }));
+      const originalFolderId = task.folderId;
+
+      const { task: result } = await repository.moveTaskToProject(
+        task.id,
+        targetProjectId,
+        {},
+        { preserveFolder: true }
+      );
+
+      expect(result.projectId).toBe(targetProjectId);
+      expect(result.folderId).toBe(originalFolderId);
+    });
+
+    it('should still move to default folder when preserveFolder=false (default)', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Folder move' }));
+
+      const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId);
+
+      expect(result.folderId).toBe(targetFolderId);
+    });
   });
 });

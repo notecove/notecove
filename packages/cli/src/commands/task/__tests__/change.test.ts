@@ -31,6 +31,17 @@ const mockTask = {
   parentTaskId: null,
 };
 
+const mockMovedTask = {
+  id: 'task-id-abc123',
+  title: 'Moved Task',
+  slug: { full: 'DEST-abc:123', short: 'DEST-abc' },
+  stateName: 'To Do',
+  priority: 3,
+  typeName: null,
+  parentTaskId: null,
+  projectSlugPrefix: 'DEST',
+};
+
 describe('task change command', () => {
   let changeCommand: Command;
   let mockClient: {
@@ -40,6 +51,7 @@ describe('task change command', () => {
     addBlockingTask: jest.Mock;
     removeBlockingTask: jest.Mock;
     addDiscoveredFrom: jest.Mock;
+    moveTaskToProject: jest.Mock;
   };
   let consoleLogSpy: jest.SpyInstance;
   let consoleErrorSpy: jest.SpyInstance;
@@ -55,6 +67,7 @@ describe('task change command', () => {
       addBlockingTask: jest.fn().mockResolvedValue({}),
       removeBlockingTask: jest.fn().mockResolvedValue({}),
       addDiscoveredFrom: jest.fn().mockResolvedValue({}),
+      moveTaskToProject: jest.fn().mockResolvedValue(mockMovedTask),
     };
 
     (utils.getConfigOrFail as jest.Mock).mockReturnValue({
@@ -132,5 +145,104 @@ describe('task change command', () => {
     ).rejects.toThrow('process.exit called');
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Task not found');
+  });
+
+  describe('--move-to-project', () => {
+    it('should call moveTaskToProject with the target project slug', async () => {
+      await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--move-to-project', 'DEST']);
+
+      expect(mockClient.moveTaskToProject).toHaveBeenCalledWith('task-id-abc123', 'DEST', {
+        moveToDefaultFolder: false,
+      });
+    });
+
+    it('should pass moveToDefaultFolder=true when --move-to-default-folder is set', async () => {
+      await changeCommand.parseAsync([
+        'node',
+        'test',
+        'TEST-abc',
+        '--move-to-project',
+        'DEST',
+        '--move-to-default-folder',
+      ]);
+
+      expect(mockClient.moveTaskToProject).toHaveBeenCalledWith('task-id-abc123', 'DEST', {
+        moveToDefaultFolder: true,
+      });
+    });
+
+    it('should output old slug → new slug on success', async () => {
+      await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--move-to-project', 'DEST']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
+      expect(output).toContain('TEST-abc');
+      expect(output).toContain('DEST-abc');
+    });
+
+    it('should output JSON with new slug when --json is used', async () => {
+      await changeCommand.parseAsync([
+        'node',
+        'test',
+        'TEST-abc',
+        '--move-to-project',
+        'DEST',
+        '--json',
+      ]);
+
+      expect(mockClient.moveTaskToProject).toHaveBeenCalled();
+      const jsonOutput = consoleLogSpy.mock.calls[0][0] as string;
+      const parsed = JSON.parse(jsonOutput) as Record<string, unknown>;
+      expect((parsed.slug as Record<string, unknown>).full).toBe('DEST-abc:123');
+    });
+
+    it('should be accepted as a valid option without other flags (not trigger "no options" error)', async () => {
+      await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--move-to-project', 'DEST']);
+
+      expect(consoleErrorSpy).not.toHaveBeenCalledWith(
+        expect.stringContaining('At least one option must be provided')
+      );
+    });
+
+    it('should not call updateTask when --move-to-project is used', async () => {
+      await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--move-to-project', 'DEST']);
+
+      expect(mockClient.updateTask).not.toHaveBeenCalled();
+    });
+
+    it('should forward --state to moveTaskToProject as stateId override', async () => {
+      await changeCommand.parseAsync([
+        'node',
+        'test',
+        'TEST-abc',
+        '--move-to-project',
+        'DEST',
+        '--state',
+        'Doing',
+      ]);
+
+      expect(mockClient.moveTaskToProject).toHaveBeenCalledWith(
+        'task-id-abc123',
+        'DEST',
+        expect.objectContaining({ stateId: 'Doing' })
+      );
+    });
+
+    it('should forward --type to moveTaskToProject as typeId override', async () => {
+      await changeCommand.parseAsync([
+        'node',
+        'test',
+        'TEST-abc',
+        '--move-to-project',
+        'DEST',
+        '--type',
+        'Bug',
+      ]);
+
+      expect(mockClient.moveTaskToProject).toHaveBeenCalledWith(
+        'task-id-abc123',
+        'DEST',
+        expect.objectContaining({ typeId: 'Bug' })
+      );
+    });
   });
 });

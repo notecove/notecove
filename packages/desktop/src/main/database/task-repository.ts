@@ -478,7 +478,8 @@ export class TaskRepository {
   async moveTaskToProject(
     taskId: UUID,
     targetProjectId: UUID,
-    overrides?: { stateId?: string; typeId?: string | null }
+    overrides?: { stateId?: string; typeId?: string | null },
+    options?: { preserveParent?: boolean; preserveFolder?: boolean }
   ): Promise<{ task: TaskCache; affectedChildIds: UUID[] }> {
     const task = await this.getTask(taskId);
     if (!task) {
@@ -540,8 +541,7 @@ export class TaskRepository {
       newTypeId = null;
     }
 
-    // Clear parentTaskId (parent stays in original project)
-    const newParentTaskId: string | null = null;
+    const newParentTaskId: string | null = options?.preserveParent ? task.parentTaskId : null;
 
     const now = Date.now();
     const newFolderId = targetProject.default_folder_id;
@@ -553,8 +553,8 @@ export class TaskRepository {
       [targetProjectId, newStateId, newTypeId, newParentTaskId, now, taskId]
     );
 
-    // Update folder in notes table
-    if (newFolderId) {
+    // Update folder in notes table (unless preserveFolder is set)
+    if (!options?.preserveFolder && newFolderId) {
       await this.adapter.exec('UPDATE notes SET folder_id = ?, modified = ? WHERE id = ?', [
         newFolderId,
         now,
@@ -562,20 +562,22 @@ export class TaskRepository {
       ]);
     }
 
-    // Find children that reference this task before clearing
+    // Find children that reference this task
     const children = await this.adapter.all<{ note_id: string }>(
       'SELECT note_id FROM tasks WHERE parent_task_id = ?',
       [taskId]
     );
-    const affectedChildIds = children.map((c) => c.note_id);
+    const childIds = children.map((c) => c.note_id);
 
-    // Clear parentTaskId on any children that reference this task
-    // (they stay in original project, so parent reference becomes invalid)
-    if (affectedChildIds.length > 0) {
+    // Clear parentTaskId on children only when not preserving parent references.
+    // affectedChildIds reports which children were actually modified.
+    let affectedChildIds: UUID[] = [];
+    if (!options?.preserveParent && childIds.length > 0) {
       await this.adapter.exec(
         'UPDATE tasks SET parent_task_id = NULL, modified = ? WHERE parent_task_id = ?',
         [now, taskId]
       );
+      affectedChildIds = childIds;
     }
 
     const result = await this.getTask(taskId);
