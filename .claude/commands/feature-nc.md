@@ -28,6 +28,8 @@ allowed-tools:
    - Read the task: `notecove task show $ARGUMENTS --project NOTE --json` — use the full argument as-is (e.g., `NOTE-rrd`), do NOT strip the prefix or extract just the short part
    - The task body is your actual feature description — use it as the basis for deriving the slug and all subsequent steps
    - Always read both `title` and the body content (from `contentJson.content` or the plain-text `contentText`) since the title alone may not contain everything you need
+   - **Mark as Doing immediately:** if the task state is not already `Doing`, run `notecove task change $ARGUMENTS --state "Doing" --project NOTE` — this prevents `/feature-next` from offering the same ticket to another worker
+   - **Tag with worktree:** detect the current worktree name by running `git worktree list` and matching against `pwd`. Use the directory basename as the identifier (e.g. `notecove-3-wt2` → `wt2`, or just the full basename if short). Append `#wt-{name}` to the task description via `notecove task change $ARGUMENTS --content "$(existing content) #wt-{name}" --project NOTE`. This makes the active worktree visible when viewing the task on phone or kanban. Remove the tag when the session completes (Phase 4 done).
 1. Derive a kebab-case slug from the task description (e.g., "rename an SD" → `rename-sd`)
 2. Create and checkout git branch: `{slug}`
 3. **Create Notecove folder structure:**
