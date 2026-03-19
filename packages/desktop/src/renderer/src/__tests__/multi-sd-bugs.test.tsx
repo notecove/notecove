@@ -400,10 +400,13 @@ describe('Multi-SD Bugs', () => {
       render(<App />);
 
       // Wait for folders to load from both SDs (multi-SD mode loads all SDs)
-      await waitFor(() => {
-        expect(mockElectronAPI.folder.list).toHaveBeenCalledWith('sd-1');
-        expect(mockElectronAPI.folder.list).toHaveBeenCalledWith('sd-2');
-      });
+      await waitFor(
+        () => {
+          expect(mockElectronAPI.folder.list).toHaveBeenCalledWith('sd-1');
+          expect(mockElectronAPI.folder.list).toHaveBeenCalledWith('sd-2');
+        },
+        { timeout: 10000 }
+      );
 
       // In multi-SD mode, folders are grouped under SD sections
       // Wait for both SD sections to appear

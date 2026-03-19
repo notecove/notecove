@@ -5,7 +5,7 @@
  * Simplified version of CommentPanel focused on document-level discussions.
  */
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -28,7 +28,6 @@ import {
   ExpandLess as ExpandLessIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
-  Check as CheckIcon,
 } from '@mui/icons-material';
 import { CommentContent } from '../CommentPanel/CommentContent';
 import { ReactionPicker } from '../CommentPanel/ReactionPicker';
@@ -38,9 +37,10 @@ import { useTaskComments, type ThreadWithDetails } from './useTaskComments';
 
 interface TaskCommentsSectionProps {
   taskId: string;
+  onCommentCountChange?: (count: number) => void;
 }
 
-export function TaskCommentsSection({ taskId }: TaskCommentsSectionProps) {
+export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommentsSectionProps) {
   const {
     threads,
     loading,
@@ -50,7 +50,6 @@ export function TaskCommentsSection({ taskId }: TaskCommentsSectionProps) {
     addReply,
     updateComment,
     deleteComment,
-    resolveComment,
   } = useTaskComments(taskId);
 
   const [newComment, setNewComment] = useState('');
@@ -60,7 +59,6 @@ export function TaskCommentsSection({ taskId }: TaskCommentsSectionProps) {
   const [editText, setEditText] = useState('');
   const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-  const [showResolved, setShowResolved] = useState(false);
 
   // Mention autocomplete state
   const [newCommentMention, setNewCommentMention] = useState<{
@@ -207,9 +205,11 @@ export function TaskCommentsSection({ taskId }: TaskCommentsSectionProps) {
     });
   };
 
-  // Filter threads
-  const visibleThreads = threads.filter((t) => showResolved || !t.resolved);
-  const resolvedCount = threads.filter((t) => t.resolved).length;
+  const visibleThreads = threads;
+
+  useEffect(() => {
+    onCommentCountChange?.(threads.length);
+  }, [threads.length, onCommentCountChange]);
 
   if (loading) {
     return (
@@ -280,24 +280,8 @@ export function TaskCommentsSection({ taskId }: TaskCommentsSectionProps) {
         </Box>
       </Box>
 
-      {/* Resolved toggle */}
-      {resolvedCount > 0 && (
-        <Box sx={{ mb: 1 }}>
-          <Button
-            size="small"
-            onClick={() => {
-              setShowResolved(!showResolved);
-            }}
-            startIcon={showResolved ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-            sx={{ textTransform: 'none' }}
-          >
-            {showResolved ? 'Hide' : 'Show'} {resolvedCount} resolved
-          </Button>
-        </Box>
-      )}
-
       {/* Comment threads */}
-      {visibleThreads.length === 0 && threads.length === 0 ? (
+      {threads.length === 0 ? (
         <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
           No comments yet. Start the discussion!
         </Typography>
@@ -357,7 +341,6 @@ export function TaskCommentsSection({ taskId }: TaskCommentsSectionProps) {
             onDelete={() => {
               setDeleteConfirmId(thread.id);
             }}
-            onResolve={(resolved) => void resolveComment(thread.id, resolved)}
           />
         ))
       )}
@@ -417,7 +400,6 @@ interface CommentThreadProps {
   onEditChange: (text: string) => void;
   onSaveEdit: () => void;
   onDelete: () => void;
-  onResolve: (resolved: boolean) => void;
 }
 
 function CommentThread({
@@ -444,7 +426,6 @@ function CommentThread({
   onEditChange,
   onSaveEdit,
   onDelete,
-  onResolve,
 }: CommentThreadProps) {
   const isOwner = userProfile && thread.authorId === userProfile.profileId;
 
@@ -456,7 +437,6 @@ function CommentThread({
         border: 1,
         borderColor: 'divider',
         borderRadius: 1,
-        opacity: thread.resolved ? 0.7 : 1,
       }}
     >
       {/* Header */}
@@ -476,18 +456,6 @@ function CommentThread({
           <Typography variant="caption" color="text.secondary">
             {formatDate(thread.created)}
           </Typography>
-        </Box>
-        <Box sx={{ display: 'flex', gap: 0.5 }}>
-          <IconButton
-            size="small"
-            onClick={() => {
-              onResolve(!thread.resolved);
-            }}
-            title={thread.resolved ? 'Reopen' : 'Resolve'}
-            color={thread.resolved ? 'success' : 'default'}
-          >
-            <CheckIcon sx={{ fontSize: 16 }} />
-          </IconButton>
         </Box>
       </Box>
 

@@ -44,6 +44,7 @@ export function TaskDetailPanel({
   // Search term state managed locally (matching EditorPanel's pattern)
   const [searchTerm, setSearchTerm] = useState('');
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
+  const [commentCount, setCommentCount] = useState(0);
   // Editor instance from TipTapEditor — used to render SearchPanel outside the scroll container
   const [taskEditor, setTaskEditor] = useState<Editor | null>(null);
   const handleEditorReady = useCallback((editor: Editor | null) => {
@@ -124,6 +125,7 @@ export function TaskDetailPanel({
       <TaskDetailHeader
         task={task}
         project={project}
+        commentCount={commentCount}
         onTitleUpdate={handleTitleUpdate}
         onMoveToProject={() => {
           setMoveDialogOpen(true);
@@ -173,6 +175,7 @@ export function TaskDetailPanel({
             onTaskClick={onTaskClick}
             {...(onNavigateToNote && { onNavigateToNote })}
             onEditorReady={handleEditorReady}
+            hideCommentButtons={true}
           />
         </Box>
 
@@ -180,7 +183,7 @@ export function TaskDetailPanel({
         <TaskRelationshipsSection taskId={taskId} {...(onTaskClick && { onTaskClick })} />
 
         {/* Comments section */}
-        <TaskCommentsSection taskId={taskId} />
+        <TaskCommentsSection taskId={taskId} onCommentCountChange={setCommentCount} />
       </Box>
 
       {/* SearchPanel rendered outside the scroll container so it stays fixed

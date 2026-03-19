@@ -252,4 +252,40 @@ describe('TaskDetailHeader', () => {
       expect(input.textContent).not.toContain(':smile:');
     });
   });
+
+  describe('comment count indicator', () => {
+    it('shows comment count chip when commentCount > 0', () => {
+      render(<TaskDetailHeader task={mockTask} project={mockProject} commentCount={3} />);
+
+      expect(screen.getByLabelText('3 comments')).toBeInTheDocument();
+    });
+
+    it('does not show comment count chip when commentCount is 0', () => {
+      render(<TaskDetailHeader task={mockTask} project={mockProject} commentCount={0} />);
+
+      expect(screen.queryByLabelText(/comments/)).not.toBeInTheDocument();
+    });
+
+    it('does not show comment count chip when commentCount is not provided', () => {
+      render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+
+      expect(screen.queryByLabelText(/comments/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('description indicator', () => {
+    it('shows * indicator near slug when task has contentPreview', () => {
+      const taskWithContent: TaskCache = { ...mockTask, contentPreview: 'Some content' };
+      render(<TaskDetailHeader task={taskWithContent} project={mockProject} />);
+
+      expect(screen.getByLabelText('Has description')).toBeInTheDocument();
+    });
+
+    it('does not show * indicator when contentPreview is empty', () => {
+      const taskWithoutContent: TaskCache = { ...mockTask, contentPreview: '' };
+      render(<TaskDetailHeader task={taskWithoutContent} project={mockProject} />);
+
+      expect(screen.queryByLabelText('Has description')).not.toBeInTheDocument();
+    });
+  });
 });

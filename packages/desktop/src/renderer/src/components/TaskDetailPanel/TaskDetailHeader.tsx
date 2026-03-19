@@ -17,7 +17,9 @@ import {
   DialogContentText,
   DialogActions,
   Button,
+  Chip,
 } from '@mui/material';
+import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove';
@@ -32,6 +34,7 @@ import type { TaskCache, ProjectCache } from '../../types/electron';
 interface TaskDetailHeaderProps {
   task: TaskCache;
   project: ProjectCache | null;
+  commentCount?: number;
   onDelete?: () => void;
   onTitleUpdate?: (title: string) => void;
   onMoveToProject?: () => void;
@@ -55,6 +58,7 @@ function formatTimestamp(timestamp: number): string {
 export function TaskDetailHeader({
   task,
   project,
+  commentCount = 0,
   onDelete,
   onTitleUpdate,
   onMoveToProject,
@@ -184,6 +188,30 @@ export function TaskDetailHeader({
               <ContentCopyIcon fontSize="small" />
             </IconButton>
           </Tooltip>
+          {task.contentPreview && (
+            <Typography
+              component="span"
+              variant="caption"
+              aria-label="Has description"
+              sx={{ color: 'text.secondary' }}
+            >
+              *
+            </Typography>
+          )}
+          {commentCount > 0 && (
+            <Chip
+              icon={<ChatBubbleOutlineIcon sx={{ fontSize: '0.75rem !important' }} />}
+              label={commentCount}
+              size="small"
+              aria-label={`${commentCount} comments`}
+              sx={{
+                height: 18,
+                fontSize: '0.65rem',
+                '& .MuiChip-label': { px: 0.5 },
+                '& .MuiChip-icon': { ml: 0.5 },
+              }}
+            />
+          )}
         </Box>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>

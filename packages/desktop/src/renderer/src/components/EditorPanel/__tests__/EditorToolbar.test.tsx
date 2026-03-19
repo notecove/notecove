@@ -178,4 +178,36 @@ describe('EditorToolbar', () => {
       expect(codeBlockIndex).toBeGreaterThan(blockquoteIndex);
     });
   });
+
+  describe('comment buttons', () => {
+    it('shows comment buttons by default', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} onCommentButtonClick={jest.fn()} />);
+
+      expect(screen.getByRole('button', { name: /add comment/i })).toBeInTheDocument();
+    });
+
+    it('hides both comment buttons when hideCommentButtons is true', () => {
+      const editor = createMockEditor();
+      render(
+        <EditorToolbar editor={editor} onCommentButtonClick={jest.fn()} hideCommentButtons={true} />
+      );
+
+      expect(screen.queryByRole('button', { name: /add comment/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /view comments/i })).not.toBeInTheDocument();
+    });
+
+    it('shows comment buttons when hideCommentButtons is false', () => {
+      const editor = createMockEditor();
+      render(
+        <EditorToolbar
+          editor={editor}
+          onCommentButtonClick={jest.fn()}
+          hideCommentButtons={false}
+        />
+      );
+
+      expect(screen.getByRole('button', { name: /add comment/i })).toBeInTheDocument();
+    });
+  });
 });

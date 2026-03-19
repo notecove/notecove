@@ -107,6 +107,11 @@ export interface EditorToolbarProps {
    * Number of open (unresolved) comments for the current note
    */
   commentCount?: number;
+  /**
+   * When true, hides both comment buttons (add comment + view comments).
+   * Used in task editors where comments are managed separately.
+   */
+  hideCommentButtons?: boolean;
 }
 
 /**
@@ -151,6 +156,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   onViewCommentsClick,
   hasTextSelection = false,
   commentCount = 0,
+  hideCommentButtons = false,
 }) => {
   // Use useEditorState to efficiently track formatting state
   // Only re-renders when these specific values change, not on every transaction
@@ -504,44 +510,48 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         </IconButton>
       </Tooltip>
 
-      <Tooltip title={hasTextSelection ? 'Add comment (⌘⌥M)' : 'Select text to add comment'}>
-        <span>
-          <IconButton
-            size="small"
-            onClick={onCommentButtonClick}
-            disabled={!hasTextSelection}
-            aria-label="Add comment"
-            data-testid="comment-button"
-          >
-            <AddComment fontSize="small" />
-          </IconButton>
-        </span>
-      </Tooltip>
+      {!hideCommentButtons && (
+        <>
+          <Tooltip title={hasTextSelection ? 'Add comment (⌘⌥M)' : 'Select text to add comment'}>
+            <span>
+              <IconButton
+                size="small"
+                onClick={onCommentButtonClick}
+                disabled={!hasTextSelection}
+                aria-label="Add comment"
+                data-testid="comment-button"
+              >
+                <AddComment fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
 
-      <Tooltip title="View comments">
-        <IconButton
-          size="small"
-          onClick={onViewCommentsClick}
-          aria-label="View comments"
-          data-testid="view-comments-button"
-        >
-          <Badge
-            badgeContent={commentCount}
-            color="primary"
-            max={99}
-            sx={{
-              '& .MuiBadge-badge': {
-                fontSize: '0.6rem',
-                minWidth: '14px',
-                height: '14px',
-                padding: '0 3px',
-              },
-            }}
-          >
-            <Comment fontSize="small" />
-          </Badge>
-        </IconButton>
-      </Tooltip>
+          <Tooltip title="View comments">
+            <IconButton
+              size="small"
+              onClick={onViewCommentsClick}
+              aria-label="View comments"
+              data-testid="view-comments-button"
+            >
+              <Badge
+                badgeContent={commentCount}
+                color="primary"
+                max={99}
+                sx={{
+                  '& .MuiBadge-badge': {
+                    fontSize: '0.6rem',
+                    minWidth: '14px',
+                    height: '14px',
+                    padding: '0 3px',
+                  },
+                }}
+              >
+                <Comment fontSize="small" />
+              </Badge>
+            </IconButton>
+          </Tooltip>
+        </>
+      )}
 
       {/* Table Manipulation - only shown when cursor is in a table */}
       {isTable && (

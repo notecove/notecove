@@ -118,6 +118,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     >
       {/* Header row: State dot, slug, type, blockers, children */}
       <Box
+        data-testid="tc-header-row"
         sx={{
           display: 'flex',
           alignItems: 'center',
@@ -151,6 +152,23 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         >
           {slug.short}
         </Typography>
+
+        {/* Description indicator */}
+        {task.hasDescription && (
+          <Typography
+            component="span"
+            variant="caption"
+            aria-label="Has description"
+            sx={{
+              color: 'text.secondary',
+              fontWeight: 400,
+              lineHeight: 1,
+              flexShrink: 0,
+            }}
+          >
+            *
+          </Typography>
+        )}
 
         {/* Type badge */}
         {task.typeName && (
@@ -215,7 +233,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       </Box>
 
       {/* Title */}
-      <Box sx={{ display: 'flex', alignItems: 'flex-start', mb: 0.75 }}>
+      <Box data-testid="tc-title-row" sx={{ display: 'flex', alignItems: 'flex-start', mb: 0.75 }}>
         <Typography
           variant="body2"
           sx={{
@@ -233,22 +251,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         >
           <EmojiText text={task.title || 'Untitled Task'} />
         </Typography>
-        {task.hasDescription && (
-          <Typography
-            component="span"
-            variant="body2"
-            aria-label="Has description"
-            sx={{
-              color: 'text.secondary',
-              fontWeight: 400,
-              lineHeight: 1.4,
-              flexShrink: 0,
-              ml: 0.5,
-            }}
-          >
-            *
-          </Typography>
-        )}
       </Box>
 
       {/* Tags */}

@@ -267,7 +267,7 @@ describe('TaskCommentsSection', () => {
     expect(screen.queryByTitle('Edit')).not.toBeInTheDocument();
   });
 
-  it('shows resolved comments toggle when there are resolved comments', async () => {
+  it('does not show resolve or reopen button on comment threads', async () => {
     mockGetThreads.mockResolvedValue([
       {
         id: 'thread-1',
@@ -278,21 +278,24 @@ describe('TaskCommentsSection', () => {
         authorId: 'user-1',
         authorName: 'Test User',
         authorHandle: '@testuser',
-        content: 'Resolved comment',
+        content: 'A comment',
         created: Date.now(),
         modified: Date.now(),
-        resolved: true,
+        resolved: false,
       },
     ]);
 
     render(<TaskCommentsSection taskId="task-1" />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Show 1 resolved/i })).toBeInTheDocument();
+      expect(screen.getByTestId('comment-content')).toBeInTheDocument();
     });
+
+    expect(screen.queryByTitle('Resolve')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Reopen')).not.toBeInTheDocument();
   });
 
-  it('hides resolved comments by default', async () => {
+  it('does not show the show-resolved toggle even when resolved threads exist', async () => {
     mockGetThreads.mockResolvedValue([
       {
         id: 'thread-1',
@@ -313,11 +316,38 @@ describe('TaskCommentsSection', () => {
     render(<TaskCommentsSection taskId="task-1" />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Show 1 resolved/i })).toBeInTheDocument();
+      // Wait for threads to load (no-comment state disappears)
+      expect(screen.queryByText(/No comments yet/)).not.toBeInTheDocument();
     });
 
-    // The comment content should not be visible
-    expect(screen.queryByTestId('comment-content')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /resolved/i })).not.toBeInTheDocument();
+  });
+
+  it('shows previously-resolved threads without requiring toggle', async () => {
+    mockGetThreads.mockResolvedValue([
+      {
+        id: 'thread-1',
+        noteId: 'task-1',
+        anchorStart: new Uint8Array(0),
+        anchorEnd: new Uint8Array(0),
+        originalText: '',
+        authorId: 'user-1',
+        authorName: 'Test User',
+        authorHandle: '@testuser',
+        content: 'Previously resolved comment',
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: true,
+      },
+    ]);
+
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('comment-content')).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId('comment-content')).toHaveTextContent('Previously resolved comment');
   });
 
   it('shows replies count when thread has replies', async () => {

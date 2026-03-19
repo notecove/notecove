@@ -324,5 +324,17 @@ describe('TaskCard', () => {
       // (the one with line-clamp). They should be siblings within a flex container.
       expect(titleElement.closest('[class*="MuiTypography"]')).not.toContainElement(asterisk);
     });
+
+    it('renders asterisk in header row (near slug), not in the title row', () => {
+      const task = createMockTask({ hasDescription: true });
+      render(<TaskCard task={task} />);
+
+      const asterisk = screen.getByLabelText('Has description');
+      const headerRow = screen.getByTestId('tc-header-row');
+      const titleRow = screen.getByTestId('tc-title-row');
+
+      expect(headerRow).toContainElement(asterisk);
+      expect(titleRow).not.toContainElement(asterisk);
+    });
   });
 });

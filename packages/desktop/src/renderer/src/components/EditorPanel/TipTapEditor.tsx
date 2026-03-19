@@ -105,6 +105,8 @@ export interface TipTapEditorProps {
   onAddComment?: (selection: { from: number; to: number; text: string; threadId: string }) => void;
   /** Callback when "view comments" button is clicked (opens panel without thread selection) */
   onViewComments?: () => void;
+  /** When true, hides comment buttons in the toolbar (used in task editors) */
+  hideCommentButtons?: boolean;
   /** Heading ID to scroll to after note loads */
   pendingHeadingId?: string;
   /** Callback when a task link is clicked (to open the task) */
@@ -128,6 +130,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   onCommentClick,
   onAddComment,
   onViewComments,
+  hideCommentButtons = false,
   pendingHeadingId,
   onTaskClick,
   onEditorReady,
@@ -1566,6 +1569,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         {...(onViewComments && { onViewCommentsClick: onViewComments })}
         hasTextSelection={hasTextSelection}
         commentCount={openCommentCount}
+        hideCommentButtons={hideCommentButtons}
       />
       {/* Sync indicator - shows briefly when external updates arrive */}
       <Fade in={showSyncIndicator}>
