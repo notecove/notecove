@@ -22,6 +22,7 @@ jest.mock('../../sync-note-indexes.js', () => ({
 
 import * as Y from 'yjs';
 import { createCLIServer, setCLIServerContext } from '../cli-server';
+import { extractTextFromFragment, markdownToProsemirror, prosemirrorJsonToYXmlFragment } from '@notecove/shared';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
@@ -628,5 +629,112 @@ describe('PUT /cli/tasks/:taskId/content — SQL cache update', () => {
     const sqlCalls = execMock.mock.calls.map((c: unknown[]) => c[0] as string);
     const contentUpdate = sqlCalls.find((sql) => sql.includes('content_text'));
     expect(contentUpdate).toBeDefined();
+  });
+});
+
+describe('PUT /cli/tasks/:taskId/content — CRDT markdown format', () => {
+  let server: FastifyInstance;
+
+  beforeEach(async () => {
+    process.env['NODE_ENV'] = 'test';
+    const socketPath = `/tmp/test-task-content-markdown-${Date.now()}.sock`;
+    server = await createCLIServer({ socketPath });
+    await server.ready();
+  });
+
+  afterEach(async () => {
+    await server.close();
+    jest.clearAllMocks();
+  });
+
+  it('writes markdown content as structured CRDT elements, not raw markdown string', async () => {
+    const { ctx, mocks } = buildMockContext();
+    const doc = new Y.Doc();
+    mocks.crdtManager.getDocument.mockReturnValue(doc);
+    const execMock = jest.fn().mockResolvedValue(undefined);
+    (
+      ctx as unknown as { database: { getAdapter: () => { exec: jest.Mock } } }
+    ).database.getAdapter = jest.fn().mockReturnValue({ exec: execMock });
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'PUT',
+      url: `/cli/tasks/${TASK_ID}/content`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ content: '## A heading\n\n**bold text**', format: 'markdown' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+
+    const fragment = doc.getXmlFragment('content');
+    const text = extractTextFromFragment(fragment);
+
+    // Text content should be extracted without markdown syntax
+    expect(text).toContain('A heading');
+    expect(text).toContain('bold text');
+
+    // Must NOT contain raw markdown syntax — if it does, the text case ran instead of markdown
+    expect(text).not.toContain('## A heading');
+    expect(text).not.toContain('**bold text**');
+
+    // Must have a structured heading element (not a paragraph with raw ## text)
+    let hasHeadingElement = false;
+    for (let i = 0; i < fragment.length; i++) {
+      const child = fragment.get(i);
+      if (child instanceof Y.XmlElement && child.nodeName === 'heading') {
+        hasHeadingElement = true;
+        break;
+      }
+    }
+    expect(hasHeadingElement).toBe(true);
+  });
+
+  it('replaces existing plain-text content with structured markdown when updating an existing task', async () => {
+    const { ctx, mocks } = buildMockContext();
+    const doc = new Y.Doc();
+
+    // Seed doc with existing plain-text content (simulates an existing task)
+    const existingContent = markdownToProsemirror('Old plain text content');
+    prosemirrorJsonToYXmlFragment(existingContent, doc.getXmlFragment('content'));
+
+    mocks.crdtManager.getDocument.mockReturnValue(doc);
+    const execMock = jest.fn().mockResolvedValue(undefined);
+    (
+      ctx as unknown as { database: { getAdapter: () => { exec: jest.Mock } } }
+    ).database.getAdapter = jest.fn().mockReturnValue({ exec: execMock });
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'PUT',
+      url: `/cli/tasks/${TASK_ID}/content`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ content: '## New heading\n\nNew body', format: 'markdown' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+
+    const fragment = doc.getXmlFragment('content');
+    const text = extractTextFromFragment(fragment);
+
+    // Old content must be gone
+    expect(text).not.toContain('Old plain text content');
+
+    // New content must be present
+    expect(text).toContain('New heading');
+    expect(text).toContain('New body');
+
+    // Must NOT contain raw markdown syntax
+    expect(text).not.toContain('## New heading');
+
+    // Must have a heading element
+    let hasHeadingElement = false;
+    for (let i = 0; i < fragment.length; i++) {
+      const child = fragment.get(i);
+      if (child instanceof Y.XmlElement && child.nodeName === 'heading') {
+        hasHeadingElement = true;
+        break;
+      }
+    }
+    expect(hasHeadingElement).toBe(true);
   });
 });
