@@ -72,4 +72,11 @@ export const appApi = {
     profileName: string | null;
     instanceId: string;
   }> => ipcRenderer.invoke('app:getInfo'),
+  /**
+   * Signal that the renderer has finished initial load and is ready to be shown.
+   * Used to coordinate splash screen dismissal.
+   */
+  signalReady: (): void => {
+    ipcRenderer.send('app:rendererReady');
+  },
 };

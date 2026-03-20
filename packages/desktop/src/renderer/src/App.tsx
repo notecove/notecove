@@ -2,7 +2,7 @@
  * Main App Component
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { CssBaseline, ThemeProvider, Box } from '@mui/material';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -192,6 +192,39 @@ function App(): React.ReactElement {
     setImportDialogOpen,
     setSelectedNoteId,
   });
+
+  // Signal to main process when app is ready (for splash screen timing)
+  // We signal ready when panel sizes are loaded (indicates DB is accessible and UI can render)
+  // Using a ref to ensure we only signal once per window
+  const hasSignaledReady = useRef(false);
+  useEffect(() => {
+    // Only signal for main windows (not special windows like syncStatus, about, etc.)
+    // and only once per window lifecycle
+    if (
+      panelSizesLoaded &&
+      !hasSignaledReady.current &&
+      !syncStatusMode &&
+      !noteInfoMode &&
+      !storageInspectorMode &&
+      !sdPickerMode &&
+      !aboutMode &&
+      !printPreviewMode &&
+      !projectWindowMode
+    ) {
+      hasSignaledReady.current = true;
+      console.log('[App] Signaling renderer ready');
+      window.electronAPI?.app?.signalReady?.();
+    }
+  }, [
+    panelSizesLoaded,
+    syncStatusMode,
+    noteInfoMode,
+    storageInspectorMode,
+    sdPickerMode,
+    aboutMode,
+    printPreviewMode,
+    projectWindowMode,
+  ]);
 
   // Render sync status window (standalone window for sync status panel)
   if (syncStatusMode) {

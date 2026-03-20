@@ -86,6 +86,8 @@ export interface CreateWindowOptions {
   savedWindowId?: string;
   /** Background color to set before renderer loads, preventing white flash */
   backgroundColor?: string;
+  /** Delay showing window until explicitly shown (for splash screen coordination) */
+  delayShow?: boolean;
 }
 
 /**
@@ -281,7 +283,8 @@ export function createWindow(
   newWindow.on('ready-to-show', () => {
     // Don't show window in test/headless mode (E2E tests)
     const isHeadless = process.env['NODE_ENV'] === 'test' || process.env['E2E_HEADLESS'] === '1';
-    if (!isHeadless) {
+    // Don't show if delayShow is set (splash screen coordination)
+    if (!isHeadless && !options?.delayShow) {
       // Apply maximized/fullscreen state before showing
       if (options?.isMaximized) {
         newWindow.maximize();

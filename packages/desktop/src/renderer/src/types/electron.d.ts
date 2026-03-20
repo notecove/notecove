@@ -641,6 +641,8 @@ declare global {
 
       app: {
         getInfo: () => Promise<AppInfo>;
+        /** Signal that the renderer has finished initial load and is ready */
+        signalReady: () => void;
       };
 
       shell: {
