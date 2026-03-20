@@ -1,0 +1,182 @@
+import fs from 'fs';
+import path from 'path';
+import JSZip from 'jszip';
+import { CLI_VERSION } from '../../version.js';
+
+export interface BuildMcpbOptions {
+  /** Path to the cli.cjs bundle to include */
+  bundlePath: string;
+  /** Output path for the .mcpb file */
+  outputPath: string;
+  /**
+   * If true, inserts a plain-CJS diagnostic wrapper as the entry point.
+   * The wrapper logs argv/env/node-version to ~/notecove-mcp-debug.log and
+   * stderr before handing off to cli.cjs via require().  Useful for
+   * diagnosing silent failures inside Claude Desktop's nodeHost.js runtime.
+   */
+  debug?: boolean;
+}
+
+/**
+ * Plain CJS shim used for --package-debug builds.  Intentionally has zero
+ * dependencies — uses only Node built-ins — so it runs even if the main
+ * bundle fails to load.
+ */
+const DEBUG_WRAPPER_CJS = `'use strict';
+var fs = require('fs');
+var path = require('path');
+var logPath = (process.env.HOME || '/tmp') + '/notecove-mcp-debug.log';
+
+function log(msg) {
+  var line = '[' + new Date().toISOString() + '] ' + msg + '\\n';
+  try { fs.appendFileSync(logPath, line); } catch (e) { /* ignore */ }
+  try { process.stderr.write(line); } catch (e) { /* ignore */ }
+}
+
+log('=== notecove debug-wrapper.cjs loaded ===');
+log('node version : ' + process.version);
+log('process.argv : ' + JSON.stringify(process.argv));
+log('__dirname    : ' + __dirname);
+log('cwd          : ' + process.cwd());
+log('HOME         : ' + (process.env.HOME  || '(unset)'));
+log('USER         : ' + (process.env.USER  || '(unset)'));
+log('PATH         : ' + (process.env.PATH  || '(unset)'));
+log('NOTECOVE_BIN : ' + (process.env.NOTECOVE_BIN || '(unset)'));
+
+// Intercept process.exit so we get a stack trace showing who called it
+var _realExit = process.exit.bind(process);
+process.exit = function fakeExit(code) {
+  log('process.exit(' + code + ') intercepted!');
+  log(new Error('exit stack').stack || '(no stack)');
+  _realExit(code);
+};
+
+// Intercept stdout.write so we can see what gets sent to Claude Desktop
+var _realStdoutWrite = process.stdout.write.bind(process.stdout);
+process.stdout.write = function(chunk, enc, cb) {
+  log('[stdout] ' + String(chunk).slice(0, 200));
+  return _realStdoutWrite(chunk, enc, cb);
+};
+
+process.on('uncaughtException', function(err) {
+  log('UNCAUGHT EXCEPTION: ' + (err && err.stack ? err.stack : String(err)));
+  _realExit(1);
+});
+process.on('unhandledRejection', function(reason) {
+  log('UNHANDLED REJECTION: ' + (reason && reason.stack ? reason.stack : String(reason)));
+});
+process.on('exit', function(code) {
+  log('EXIT code=' + code);
+});
+process.on('SIGTERM', function() { log('SIGTERM'); });
+process.on('SIGINT',  function() { log('SIGINT');  });
+
+var cliPath = path.join(__dirname, 'cli.cjs');
+log('cli.cjs path   : ' + cliPath);
+log('cli.cjs exists : ' + fs.existsSync(cliPath));
+
+log('require(cli.cjs) ...');
+try {
+  require(cliPath);
+  log('require(cli.cjs) returned');
+} catch (e) {
+  log('require(cli.cjs) THREW: ' + (e && e.stack ? e.stack : String(e)));
+  _realExit(1);
+}
+`;
+
+/**
+ * Builds a .mcpb Claude Desktop Extension bundle.
+ *
+ * Structure:
+ *   manifest.json       — extension metadata and server config
+ *   icon.png            — app icon (optional, shown in Claude Desktop UI)
+ *   server/cli.cjs      — the notecove CLI bundle (entry point)
+ *
+ * Spec: https://www.anthropic.com/engineering/desktop-extensions
+ */
+export async function buildMcpbPackage(opts: BuildMcpbOptions): Promise<void> {
+  const { bundlePath, outputPath, debug = false } = opts;
+
+  const iconPath = findIconPath();
+  const hasIcon = iconPath !== null;
+
+  const entryFile = debug ? 'server/debug-wrapper.cjs' : 'server/cli.cjs';
+
+  const manifest = {
+    manifest_version: '0.1',
+    name: 'notecove',
+    display_name: 'NoteCove',
+    version: CLI_VERSION,
+    description: 'Give Claude access to your NoteCove notes, tasks, folders, and search.',
+    ...(hasIcon && { icon: 'icon.png' }),
+    author: {
+      name: 'NoteCove',
+    },
+    server: {
+      type: 'node',
+      entry_point: entryFile,
+      mcp_config: {
+        command: 'node',
+        args: ['${__dirname}/' + entryFile, 'mcp'],
+      },
+    },
+  };
+
+  const zip = new JSZip();
+  zip.file('manifest.json', JSON.stringify(manifest, null, 2));
+  if (hasIcon) {
+    zip.file('icon.png', fs.readFileSync(iconPath));
+  }
+  zip.file('server/cli.cjs', fs.readFileSync(bundlePath));
+  // Also bundle the self-discovering bash runner as 'notecove' so the MCP
+  // passthrough tool can invoke it directly without needing node in PATH.
+  const notecoveBinPath = path.join(path.dirname(bundlePath), 'notecove');
+  if (fs.existsSync(notecoveBinPath)) {
+    zip.file('server/notecove', fs.readFileSync(notecoveBinPath), { unixPermissions: 0o755 });
+  }
+  if (debug) {
+    zip.file('server/debug-wrapper.cjs', DEBUG_WRAPPER_CJS);
+  }
+
+  const content = await zip.generateAsync({
+    type: 'nodebuffer',
+    platform: 'UNIX',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
+
+  fs.writeFileSync(outputPath, content);
+}
+
+/**
+ * Locate dist-bundle/cli.cjs by walking up from the CLI entry point (process.argv[1]).
+ * Works whether the CLI is running from source (tsx) or as a built bundle.
+ */
+export function findBundlePath(): string {
+  const start = process.argv[1] ?? process.execPath;
+  let dir = path.dirname(path.resolve(start));
+  while (dir !== path.parse(dir).root) {
+    const candidate = path.join(dir, 'dist-bundle', 'cli.cjs');
+    if (fs.existsSync(candidate)) return candidate;
+    dir = path.dirname(dir);
+  }
+  throw new Error(
+    'Cannot find dist-bundle/cli.cjs. Run `pnpm --filter @notecove/cli build:bundle` first.'
+  );
+}
+
+/**
+ * Locate the app icon (packages/desktop/icons/icon.png) by walking up from the CLI
+ * entry point to the repo root. Returns null if not found (icon is optional).
+ */
+export function findIconPath(): string | null {
+  const start = process.argv[1] ?? process.execPath;
+  let dir = path.dirname(path.resolve(start));
+  while (dir !== path.parse(dir).root) {
+    const candidate = path.join(dir, 'packages', 'desktop', 'icons', 'icon.png');
+    if (fs.existsSync(candidate)) return candidate;
+    dir = path.dirname(dir);
+  }
+  return null;
+}

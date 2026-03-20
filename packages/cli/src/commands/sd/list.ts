@@ -1,16 +1,23 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import { SD_LIST_FORMAT } from '../../utils/json-format.js';
 
 interface ListSdOptions {
   json?: boolean;
+  jsonFormat?: boolean;
 }
 
 export function createListCommand() {
   return new Command('list')
     .description('List storage directories')
     .option('--json', 'Output as JSON')
+    .option('--json-format', 'Describe the --json output schema and exit')
     .action(async (options: ListSdOptions) => {
+      if (options.jsonFormat) {
+        console.log(SD_LIST_FORMAT);
+        return;
+      }
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 

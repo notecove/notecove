@@ -1,16 +1,27 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import { PROJECT_SHOW_FORMAT } from '../../utils/json-format.js';
 
 interface ShowProjectOptions {
   json?: boolean;
+  jsonFormat?: boolean;
 }
 
 export const showCommand = new Command('show')
   .description('Show project details')
-  .argument('<slug-prefix>', 'Project slug prefix (e.g., PLAI)')
+  .argument('[slug-prefix]', 'Project slug prefix (e.g., PLAI)')
   .option('--json', 'Output as JSON')
-  .action(async (slugPrefix: string, options: ShowProjectOptions) => {
+  .option('--json-format', 'Describe the --json output schema and exit')
+  .action(async (slugPrefix: string | undefined, options: ShowProjectOptions) => {
+    if (options.jsonFormat) {
+      console.log(PROJECT_SHOW_FORMAT);
+      return;
+    }
+    if (!slugPrefix) {
+      console.error("error: missing required argument 'slug-prefix'");
+      process.exit(1);
+    }
     const { config } = getConfigOrFail();
     const client = await getClient(config);
 

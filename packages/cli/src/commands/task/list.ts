@@ -8,6 +8,7 @@ import {
   priorityBars,
 } from '../../utils/index.js';
 import type { ListTaskOptions } from '../../types.js';
+import { TASK_LIST_FORMAT } from '../../utils/json-format.js';
 import chalk from 'chalk';
 
 export const listCommand = new Command('list')
@@ -20,7 +21,12 @@ export const listCommand = new Command('list')
   .option('--parent <slug>', 'Filter by parent task slug')
   .option('--limit <n>', 'Limit number of results', parseInt)
   .option('--json', 'Output as JSON')
-  .action(async (options: ListTaskOptions) => {
+  .option('--json-format', 'Describe the --json output schema and exit')
+  .action(async (options: ListTaskOptions & { jsonFormat?: boolean }) => {
+    if (options.jsonFormat) {
+      console.log(TASK_LIST_FORMAT);
+      return;
+    }
     const { config } = getConfigOrFail();
     const client = await getClient(config);
     const projectSlug = getProjectSlug(config, options.project);

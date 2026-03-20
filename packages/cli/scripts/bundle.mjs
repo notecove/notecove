@@ -58,11 +58,45 @@ async function bundle() {
       treeShaking: true,
     });
 
-    // Create a simple runner script
-    const runnerScript = `#!/usr/bin/env node
-// NoteCove CLI - https://notecove.com
-// Bundled CLI runner
-require('./cli.cjs');
+    // Create a self-contained bash runner that discovers node without relying on PATH.
+    // This allows the script to be invoked from environments with a restricted PATH,
+    // such as Claude Desktop extensions (PATH=/usr/bin:/bin:/usr/sbin:/sbin).
+    const runnerScript = `#!/bin/bash
+# NoteCove CLI - https://notecove.com
+# Self-discovering runner: finds node even when it's not in PATH.
+DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+CLIPATH="$DIR/cli.cjs"
+
+_nc_find_node() {
+  # 1. Already in PATH (terminal usage)
+  if command -v node >/dev/null 2>&1; then
+    command -v node; return
+  fi
+  # 2. nvm - newest installed version first
+  local NVM_DIR="\${HOME}/.nvm/versions/node"
+  if [ -d "$NVM_DIR" ]; then
+    local v; v=$(ls -t "$NVM_DIR" 2>/dev/null | head -1)
+    [ -n "$v" ] && [ -x "$NVM_DIR/$v/bin/node" ] && echo "$NVM_DIR/$v/bin/node" && return
+  fi
+  # 3. fnm
+  local FNM_DIR="\${HOME}/.fnm/node-versions"
+  if [ -d "$FNM_DIR" ]; then
+    local v; v=$(ls "$FNM_DIR" 2>/dev/null | sort -rV | head -1)
+    [ -n "$v" ] && [ -x "$FNM_DIR/$v/installation/bin/node" ] && echo "$FNM_DIR/$v/installation/bin/node" && return
+  fi
+  # 4. Common fixed paths (Homebrew, system)
+  for p in /opt/homebrew/bin/node /usr/local/bin/node /usr/bin/node /usr/bin/nodejs; do
+    [ -x "$p" ] && echo "$p" && return
+  done
+}
+
+NODE="$(_nc_find_node)"
+if [ -z "$NODE" ]; then
+  echo "notecove: cannot find node. Install from https://nodejs.org or use nvm/fnm." >&2
+  exit 1
+fi
+
+exec "$NODE" "$CLIPATH" "\$@"
 `;
 
     writeFileSync(join(outdir, 'notecove'), runnerScript, { mode: 0o755 });

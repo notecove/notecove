@@ -1,12 +1,14 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { getConfigOrFail, getClient } from '../utils/index.js';
+import { SEARCH_FORMAT } from '../utils/json-format.js';
 
 interface SearchOptions {
   type?: 'all' | 'notes' | 'tasks';
   folder?: string;
   limit?: number;
   json?: boolean;
+  jsonFormat?: boolean;
 }
 
 /**
@@ -16,12 +18,21 @@ interface SearchOptions {
 export function createSearchCommand(): Command {
   return new Command('search')
     .description('Search notes and tasks')
-    .argument('<query>', 'Search query')
+    .argument('[query]', 'Search query')
     .option('--type <type>', 'Type to search (all|notes|tasks)', 'all')
     .option('--folder <id>', 'Filter by folder ID')
     .option('--limit <n>', 'Limit number of results', (val) => parseInt(val, 10), 50)
     .option('--json', 'Output as JSON')
-    .action(async (query: string, options: SearchOptions) => {
+    .option('--json-format', 'Describe the --json output schema and exit')
+    .action(async (query: string | undefined, options: SearchOptions) => {
+      if (options.jsonFormat) {
+        console.log(SEARCH_FORMAT);
+        return;
+      }
+      if (!query) {
+        console.error("error: missing required argument 'query'");
+        process.exit(1);
+      }
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 

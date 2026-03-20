@@ -2,24 +2,35 @@ import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 import type { NoteCache } from '@notecove/shared';
+import { NOTE_SHOW_FORMAT } from '../../utils/json-format.js';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
 
 interface ShowNoteOptions {
   json?: boolean;
   format?: string;
+  jsonFormat?: boolean;
 }
 
 export const showCommand = new Command('show')
   .description('Show note details')
-  .argument('<id>', 'Note ID (full or prefix)')
+  .argument('[id]', 'Note ID (full or prefix)')
   .option('--json', 'Output as JSON')
+  .option('--json-format', 'Describe the --json output schema and exit')
   .option(
     '--format <format>',
     'Content format: text (plain), markdown (with formatting), json (raw structure)',
     'markdown'
   )
-  .action(async (id: string, options: ShowNoteOptions) => {
+  .action(async (id: string | undefined, options: ShowNoteOptions) => {
+    if (options.jsonFormat) {
+      console.log(NOTE_SHOW_FORMAT);
+      return;
+    }
+    if (!id) {
+      console.error("error: missing required argument 'id'");
+      process.exit(1);
+    }
     // When --json, always request json format to get contentJson (like task show does)
     const contentFormat = options.json ? 'json' : ((options.format || 'markdown') as ContentFormat);
     const { config } = getConfigOrFail();

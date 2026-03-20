@@ -6,14 +6,16 @@ import {
   resolveSlugOrExit,
 } from '../../utils/index.js';
 import type { ShowTaskOptions, TaskResponse, CommentThreadResponse } from '../../types.js';
+import { TASK_SHOW_FORMAT } from '../../utils/json-format.js';
 import chalk from 'chalk';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
 
 export const showCommand = new Command('show')
   .description('Show task details')
-  .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
+  .argument('[slug]', 'Task slug (e.g., ABC-123) or ID')
   .option('--json', 'Output as JSON')
+  .option('--json-format', 'Describe the --json output schema and exit')
   .option('--project <slug>', 'Project slug prefix')
   .option(
     '--format <format>',
@@ -21,7 +23,18 @@ export const showCommand = new Command('show')
     'markdown'
   )
   .action(
-    async (slug: string, options: ShowTaskOptions & { format?: string; project?: string }) => {
+    async (
+      slug: string | undefined,
+      options: ShowTaskOptions & { format?: string; project?: string; jsonFormat?: boolean }
+    ) => {
+      if (options.jsonFormat) {
+        console.log(TASK_SHOW_FORMAT);
+        return;
+      }
+      if (!slug) {
+        console.error("error: missing required argument 'slug'");
+        process.exit(1);
+      }
       // When --json, always request json format to get contentJson; otherwise use specified format
       const contentFormat = options.json
         ? 'json'

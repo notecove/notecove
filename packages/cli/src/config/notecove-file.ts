@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { randomBytes } from 'crypto';
 import type { NotecoveConfig, NotecoveConfigFile } from './types';
 
 const CONFIG_FILENAME = '.notecove';
@@ -53,6 +54,23 @@ function validateConfig(parsed: unknown, configPath: string): NotecoveConfigFile
  * @returns Config path and parsed content, or null if not found
  */
 export function findNotecoveConfig(): { path: string; config: NotecoveConfig } | null {
+  // Allow an explicit path override (e.g. set via the DXT extension user_config).
+  // Guard against Claude Desktop passing the literal placeholder when the user hasn't set the field.
+  const explicit = process.env.NOTECOVE_CONFIG_PATH;
+  if (explicit && !explicit.startsWith('${')) {
+    try {
+      const content = fs.readFileSync(explicit, 'utf-8');
+      const parsed: unknown = JSON.parse(content);
+      const file = validateConfig(parsed, explicit);
+      return { path: explicit, config: hydrateConfig(file) };
+    } catch (err) {
+      if (err instanceof SyntaxError) {
+        throw new Error(`Invalid ${CONFIG_FILENAME} at ${explicit}: ${err.message}`);
+      }
+      throw err;
+    }
+  }
+
   let dir = process.cwd();
   const homeDir = os.homedir();
   const root = path.parse(dir).root;
@@ -78,20 +96,23 @@ export function findNotecoveConfig(): { path: string; config: NotecoveConfig } |
     dir = path.dirname(dir);
   }
 
-  // Also check home directory
-  const homeConfigPath = path.join(homeDir, CONFIG_FILENAME);
-  if (fs.existsSync(homeConfigPath)) {
-    // Check if it's a file (not a directory)
-    const stats = fs.statSync(homeConfigPath);
-    if (stats.isFile()) {
+  // Check standard config locations (in preference order).
+  // ~/.config/notecove/.notecove  — XDG / avoids cluttering home root
+  // ~/.notecove                   — legacy / simple default
+  const fallbackDirs = [path.join(homeDir, '.config', 'notecove'), homeDir];
+  for (const fbDir of fallbackDirs) {
+    const fbPath = path.join(fbDir, CONFIG_FILENAME);
+    if (fs.existsSync(fbPath)) {
       try {
-        const content = fs.readFileSync(homeConfigPath, 'utf-8');
+        const stats = fs.statSync(fbPath);
+        if (!stats.isFile()) continue;
+        const content = fs.readFileSync(fbPath, 'utf-8');
         const parsed: unknown = JSON.parse(content);
-        const file = validateConfig(parsed, homeConfigPath);
-        return { path: homeConfigPath, config: hydrateConfig(file) };
+        const file = validateConfig(parsed, fbPath);
+        return { path: fbPath, config: hydrateConfig(file) };
       } catch (err) {
         if (err instanceof SyntaxError) {
-          throw new Error(`Invalid ${CONFIG_FILENAME} at ${homeConfigPath}: ${err.message}`);
+          throw new Error(`Invalid ${CONFIG_FILENAME} at ${fbPath}: ${err.message}`);
         }
         throw err;
       }
@@ -115,6 +136,34 @@ export function writeNotecoveConfig(dir: string, config: NotecoveConfigFile): st
 }
 
 /**
+ * Ensure a mcpSecret exists in the config file, generating one if absent.
+ * Writes the updated config to disk and returns the secret.
+ */
+export function ensureMcpSecret(): string {
+  const result = findNotecoveConfig();
+  if (!result) {
+    throw new Error('No .notecove config found. Run: notecove init');
+  }
+
+  if (result.config.mcpSecret) {
+    return result.config.mcpSecret;
+  }
+
+  const secret = randomBytes(32).toString('hex');
+  // Build a clean on-disk config — exclude computed fields from NotecoveConfig
+  const onDisk: NotecoveConfigFile = {
+    version: result.config.version,
+    profileId: result.config.profileId,
+    scope: result.config.scope,
+    sharedSecret: result.config.sharedSecret,
+    instanceId: result.config.instanceId,
+    mcpSecret: secret,
+  };
+  writeNotecoveConfig(path.dirname(result.path), onDisk);
+  return secret;
+}
+
+/**
  * Get config or exit with helpful error message
  * @returns Config path and content
  */
@@ -123,11 +172,13 @@ export function getConfigOrFail(): { path: string; config: NotecoveConfig } {
 
   if (!result) {
     console.error(`
-No .notecove file found in current directory or parent directories.
+No .notecove file found. Searched: current directory, parent directories,
+~/.config/notecove/.notecove, and ~/.notecove.
 
 To set up the CLI:
   1. Make sure Notecove is running
   2. Run: notecove init --profile <profile-id> --tasks-project <project-slug>
+     (run from your project directory, or from ~/.config/notecove/ for a global config)
 
 To see available profiles:
   notecove profiles

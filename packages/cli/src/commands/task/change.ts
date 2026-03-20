@@ -7,6 +7,7 @@ import {
   resolveSlugsOrExit,
 } from '../../utils/index.js';
 import chalk from 'chalk';
+import { TASK_CHANGE_FORMAT } from '../../utils/json-format.js';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
 
@@ -35,7 +36,7 @@ function collect(value: string, previous: string[]): string[] {
 export function createChangeCommand() {
   return new Command('change')
     .description('Update task properties')
-    .argument('<slug>', 'Task slug (e.g., ABC-123)')
+    .argument('[slug]', 'Task slug (e.g., ABC-123)')
     .option('--project <slug>', 'Project slug prefix')
     .option('--title <text>', 'New task title')
     .option('--state <name>', 'New state name')
@@ -58,191 +59,202 @@ export function createChangeCommand() {
       "Use target project's default folder (default: keep current folder)"
     )
     .option('--json', 'Output as JSON')
-    .action(async (slug: string, options: ChangeTaskOptions) => {
-      const { config } = getConfigOrFail();
-      const projectSlug = getProjectSlug(config, options.project, slug);
-      const client = await getClient(config);
+    .option('--json-format', 'Describe the --json output schema and exit')
+    .action(
+      async (slug: string | undefined, options: ChangeTaskOptions & { jsonFormat?: boolean }) => {
+        if (options.jsonFormat) {
+          console.log(TASK_CHANGE_FORMAT);
+          return;
+        }
+        if (!slug) {
+          console.error("error: missing required argument 'slug'");
+          process.exit(1);
+        }
+        const { config } = getConfigOrFail();
+        const projectSlug = getProjectSlug(config, options.project, slug);
+        const client = await getClient(config);
 
-      // Validate that at least one option is provided
-      const hasFieldUpdate =
-        options.title ||
-        options.state ||
-        options.priority !== undefined ||
-        options.type ||
-        options.content !== undefined ||
-        options.parent !== undefined;
-      const hasRelationshipUpdate =
-        (options.block && options.block.length > 0) ||
-        (options.unblock && options.unblock.length > 0) ||
-        options.discoveredFrom;
-      const hasMoveUpdate = !!options.moveToProject;
+        // Validate that at least one option is provided
+        const hasFieldUpdate =
+          options.title ||
+          options.state ||
+          options.priority !== undefined ||
+          options.type ||
+          options.content !== undefined ||
+          options.parent !== undefined;
+        const hasRelationshipUpdate =
+          (options.block && options.block.length > 0) ||
+          (options.unblock && options.unblock.length > 0) ||
+          options.discoveredFrom;
+        const hasMoveUpdate = !!options.moveToProject;
 
-      if (!hasFieldUpdate && !hasRelationshipUpdate && !hasMoveUpdate) {
-        console.error(chalk.red('Error: At least one option must be provided'));
-        console.log(
-          'Field options: --title, --state, --priority, --type, --content, --parent, --no-parent'
-        );
-        console.log('Relationship options: --block, --unblock, --discovered-from');
-        console.log('Move options: --move-to-project');
-        process.exit(1);
-      }
-
-      try {
-        // Resolve slug to task ID
-        const taskId = await resolveSlugOrExit(client, slug, projectSlug);
-
-        // Build the updates object for field changes
-        const updates: {
-          title?: string;
-          stateId?: string;
-          priority?: number;
-          typeId?: string | null;
-          parentTaskId?: string | null;
-        } = {};
-
-        let hasUpdates = false;
-
-        if (options.title) {
-          updates.title = options.title;
-          hasUpdates = true;
+        if (!hasFieldUpdate && !hasRelationshipUpdate && !hasMoveUpdate) {
+          console.error(chalk.red('Error: At least one option must be provided'));
+          console.log(
+            'Field options: --title, --state, --priority, --type, --content, --parent, --no-parent'
+          );
+          console.log('Relationship options: --block, --unblock, --discovered-from');
+          console.log('Move options: --move-to-project');
+          process.exit(1);
         }
 
-        if (options.priority !== undefined) {
-          if (options.priority < 1 || options.priority > 5) {
-            console.error(chalk.red('Priority must be between 1 and 5'));
-            process.exit(1);
+        try {
+          // Resolve slug to task ID
+          const taskId = await resolveSlugOrExit(client, slug, projectSlug);
+
+          // Build the updates object for field changes
+          const updates: {
+            title?: string;
+            stateId?: string;
+            priority?: number;
+            typeId?: string | null;
+            parentTaskId?: string | null;
+          } = {};
+
+          let hasUpdates = false;
+
+          if (options.title) {
+            updates.title = options.title;
+            hasUpdates = true;
           }
-          updates.priority = options.priority;
-          hasUpdates = true;
-        }
 
-        if (options.state) {
-          updates.stateId = options.state;
-          hasUpdates = true;
-        }
+          if (options.priority !== undefined) {
+            if (options.priority < 1 || options.priority > 5) {
+              console.error(chalk.red('Priority must be between 1 and 5'));
+              process.exit(1);
+            }
+            updates.priority = options.priority;
+            hasUpdates = true;
+          }
 
-        if (options.type) {
-          updates.typeId = options.type;
-          hasUpdates = true;
-        }
+          if (options.state) {
+            updates.stateId = options.state;
+            hasUpdates = true;
+          }
 
-        // Handle parent task
-        if (options.parent === false) {
-          updates.parentTaskId = null;
-          hasUpdates = true;
-        } else if (options.parent) {
-          const parentId = await resolveSlugOrExit(client, options.parent, projectSlug);
-          updates.parentTaskId = parentId;
-          hasUpdates = true;
-        }
+          if (options.type) {
+            updates.typeId = options.type;
+            hasUpdates = true;
+          }
 
-        // Apply field updates
-        if (hasUpdates) {
-          await client.updateTask(taskId, updates);
-        }
+          // Handle parent task
+          if (options.parent === false) {
+            updates.parentTaskId = null;
+            hasUpdates = true;
+          } else if (options.parent) {
+            const parentId = await resolveSlugOrExit(client, options.parent, projectSlug);
+            updates.parentTaskId = parentId;
+            hasUpdates = true;
+          }
 
-        // Handle content update (separate API call)
-        if (options.content !== undefined) {
-          const contentFormat = options.contentFormat || 'text';
-          await client.updateTaskContent(taskId, options.content, contentFormat);
-        }
+          // Apply field updates
+          if (hasUpdates) {
+            await client.updateTask(taskId, updates);
+          }
 
-        // Handle blocking relationships
-        if (options.block && options.block.length > 0) {
-          const blockerIds = await resolveSlugsOrExit(client, options.block, projectSlug);
-          for (const blockerId of blockerIds) {
-            const result = await client.addBlockingTask(taskId, blockerId);
-            if (result.warning) {
-              console.log(chalk.yellow(`Warning: ${result.warning}`));
+          // Handle content update (separate API call)
+          if (options.content !== undefined) {
+            const contentFormat = options.contentFormat || 'text';
+            await client.updateTaskContent(taskId, options.content, contentFormat);
+          }
+
+          // Handle blocking relationships
+          if (options.block && options.block.length > 0) {
+            const blockerIds = await resolveSlugsOrExit(client, options.block, projectSlug);
+            for (const blockerId of blockerIds) {
+              const result = await client.addBlockingTask(taskId, blockerId);
+              if (result.warning) {
+                console.log(chalk.yellow(`Warning: ${result.warning}`));
+              }
             }
           }
-        }
 
-        if (options.unblock && options.unblock.length > 0) {
-          const blockerIds = await resolveSlugsOrExit(client, options.unblock, projectSlug);
-          for (const blockerId of blockerIds) {
-            await client.removeBlockingTask(taskId, blockerId);
+          if (options.unblock && options.unblock.length > 0) {
+            const blockerIds = await resolveSlugsOrExit(client, options.unblock, projectSlug);
+            for (const blockerId of blockerIds) {
+              await client.removeBlockingTask(taskId, blockerId);
+            }
           }
-        }
 
-        // Handle discovered-from
-        if (options.discoveredFrom) {
-          const sourceId = await resolveSlugOrExit(client, options.discoveredFrom, projectSlug);
-          await client.addDiscoveredFrom(taskId, sourceId);
-        }
+          // Handle discovered-from
+          if (options.discoveredFrom) {
+            const sourceId = await resolveSlugOrExit(client, options.discoveredFrom, projectSlug);
+            await client.addDiscoveredFrom(taskId, sourceId);
+          }
 
-        // Handle move-to-project (separate path — returns moved task directly)
-        if (options.moveToProject) {
-          const movedTask = await client.moveTaskToProject(taskId, options.moveToProject, {
-            moveToDefaultFolder: options.moveToDefaultFolder ?? false,
-            stateId: options.state,
-            typeId: options.type,
-          });
+          // Handle move-to-project (separate path — returns moved task directly)
+          if (options.moveToProject) {
+            const movedTask = await client.moveTaskToProject(taskId, options.moveToProject, {
+              moveToDefaultFolder: options.moveToDefaultFolder ?? false,
+              stateId: options.state,
+              typeId: options.type,
+            });
 
-          if (options.json) {
-            console.log(JSON.stringify(movedTask, null, 2));
+            if (options.json) {
+              console.log(JSON.stringify(movedTask, null, 2));
+              return;
+            }
+
+            console.log(chalk.green(`✓ Task moved to ${options.moveToProject}`));
+            console.log(
+              `  ${chalk.cyan(slug)} → ${chalk.cyan(movedTask.slug.full)}: ${movedTask.title}`
+            );
+            if (movedTask.stateName) {
+              console.log(`  State: ${movedTask.stateName}`);
+            }
             return;
           }
 
-          console.log(chalk.green(`✓ Task moved to ${options.moveToProject}`));
-          console.log(
-            `  ${chalk.cyan(slug)} → ${chalk.cyan(movedTask.slug.full)}: ${movedTask.title}`
-          );
-          if (movedTask.stateName) {
-            console.log(`  State: ${movedTask.stateName}`);
+          // Show result
+          const task = await client.getTask(taskId);
+
+          // JSON output
+          if (options.json) {
+            console.log(JSON.stringify(task, null, 2));
+            return;
           }
-          return;
-        }
 
-        // Show result
-        const task = await client.getTask(taskId);
-
-        // JSON output
-        if (options.json) {
-          console.log(JSON.stringify(task, null, 2));
-          return;
-        }
-
-        console.log(chalk.green('✓ Task updated'));
-        console.log(`  ${chalk.cyan(task.slug.full)}: ${task.title}`);
-        if (options.title) {
-          console.log(`  Title: ${task.title}`);
-        }
-        if (options.state && task.stateName) {
-          console.log(`  State: ${task.stateName}`);
-        }
-        if (options.priority !== undefined) {
-          console.log(`  Priority: ${task.priority || 'None'}`);
-        }
-        if (options.type && task.typeName) {
-          console.log(`  Type: ${task.typeName}`);
-        }
-        if (options.content !== undefined) {
-          console.log(`  Content: Updated`);
-        }
-        if (options.parent !== undefined) {
-          if (task.parentTaskId) {
-            const parent = await client.getTask(task.parentTaskId);
-            console.log(`  Parent: ${chalk.cyan(parent.slug.full)}`);
-          } else {
-            console.log(`  Parent: None`);
+          console.log(chalk.green('✓ Task updated'));
+          console.log(`  ${chalk.cyan(task.slug.full)}: ${task.title}`);
+          if (options.title) {
+            console.log(`  Title: ${task.title}`);
           }
+          if (options.state && task.stateName) {
+            console.log(`  State: ${task.stateName}`);
+          }
+          if (options.priority !== undefined) {
+            console.log(`  Priority: ${task.priority || 'None'}`);
+          }
+          if (options.type && task.typeName) {
+            console.log(`  Type: ${task.typeName}`);
+          }
+          if (options.content !== undefined) {
+            console.log(`  Content: Updated`);
+          }
+          if (options.parent !== undefined) {
+            if (task.parentTaskId) {
+              const parent = await client.getTask(task.parentTaskId);
+              console.log(`  Parent: ${chalk.cyan(parent.slug.full)}`);
+            } else {
+              console.log(`  Parent: None`);
+            }
+          }
+          if (options.block && options.block.length > 0) {
+            console.log(`  Added ${options.block.length} blocker(s)`);
+          }
+          if (options.unblock && options.unblock.length > 0) {
+            console.log(`  Removed ${options.unblock.length} blocker(s)`);
+          }
+          if (options.discoveredFrom) {
+            console.log(`  Discovered-from relationship added`);
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(chalk.red('Failed to update task:'), message);
+          process.exit(1);
         }
-        if (options.block && options.block.length > 0) {
-          console.log(`  Added ${options.block.length} blocker(s)`);
-        }
-        if (options.unblock && options.unblock.length > 0) {
-          console.log(`  Removed ${options.unblock.length} blocker(s)`);
-        }
-        if (options.discoveredFrom) {
-          console.log(`  Discovered-from relationship added`);
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error(chalk.red('Failed to update task:'), message);
-        process.exit(1);
       }
-    });
+    );
 }
 
 export const changeCommand = createChangeCommand();

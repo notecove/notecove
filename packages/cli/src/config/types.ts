@@ -34,6 +34,8 @@ export interface NotecoveConfigFile {
   scope: CLIAccessScope;
   sharedSecret: string;
   instanceId?: string;
+  /** Bearer token for MCP server port mode. Generated on first `notecove mcp --port` run. */
+  mcpSecret?: string;
 }
 
 /**

@@ -1,18 +1,25 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import { FOLDER_LIST_FORMAT } from '../../utils/json-format.js';
 
 interface ListFolderOptions {
   json?: boolean;
   tree?: boolean;
+  jsonFormat?: boolean;
 }
 
 export function createListCommand() {
   return new Command('list')
     .description('List all folders')
     .option('--json', 'Output as JSON')
+    .option('--json-format', 'Describe the --json output schema and exit')
     .option('--tree', 'Display as tree (default is flat list)')
     .action(async (options: ListFolderOptions) => {
+      if (options.jsonFormat) {
+        console.log(FOLDER_LIST_FORMAT);
+        return;
+      }
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 

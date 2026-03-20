@@ -12,6 +12,7 @@ import { searchCommand } from './commands/search.js';
 import { openCommand } from './commands/open.js';
 import { toolsCommand } from './commands/tools/index.js';
 import { serveCommand } from './commands/serve.js';
+import { mcpCommand } from './commands/mcp/index.js';
 import { setVerbose } from './utils/logger.js';
 import { CLI_VERSION } from './version.js';
 
@@ -38,11 +39,23 @@ program.addCommand(searchCommand);
 program.addCommand(openCommand);
 program.addCommand(toolsCommand);
 program.addCommand(serveCommand);
+program.addCommand(mcpCommand);
 
-program.parse();
-
-// Set verbose flag for logging
-const opts = program.opts();
-if (opts.verbose) {
-  setVerbose(true);
-}
+// Force 'node' parsing mode (strip argv[0] + argv[1]).
+// Without this, Commander detects process.versions.electron and switches to
+// Electron mode (argv.slice(1)), which causes it to treat the script path as
+// the command name and call unknownCommand() on every invocation.
+program
+  .parseAsync(undefined, { from: 'node' })
+  .then(() => {
+    // Set verbose flag for logging
+    const opts = program.opts();
+    if (opts.verbose) {
+      setVerbose(true);
+    }
+  })
+  .catch((err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`notecove: fatal error: ${msg}\n`);
+    process.exit(1);
+  });

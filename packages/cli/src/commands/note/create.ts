@@ -3,6 +3,7 @@ import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 import fs from 'fs';
 import type { NoteCache } from '@notecove/shared';
+import { NOTE_CREATE_FORMAT } from '../../utils/json-format.js';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
 
@@ -27,7 +28,12 @@ export function createCreateCommand() {
     .option('--content-file <path>', 'Read content from file')
     .option('--format <format>', 'Content format: text, markdown, json', 'markdown')
     .option('--json', 'Output as JSON')
-    .action(async (options: CreateNoteOptions) => {
+    .option('--json-format', 'Describe the --json output schema and exit')
+    .action(async (options: CreateNoteOptions & { jsonFormat?: boolean }) => {
+      if (options.jsonFormat) {
+        console.log(NOTE_CREATE_FORMAT);
+        return;
+      }
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 

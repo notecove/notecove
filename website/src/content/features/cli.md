@@ -366,7 +366,100 @@ notecove task search "authentication"
 - Node.js 18 or later
 - Supported shell (bash, zsh, fish, or PowerShell)
 
+## MCP Server
+
+NoteCove ships a built-in [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server. This lets any MCP-compatible AI client — Claude Desktop, Claude Code, or any other agent — interact with your NoteCove data directly: creating notes, managing tasks, reading comments, and running searches.
+
+### How It Works
+
+The MCP server exposes a single `notecove_cli` tool that accepts any notecove CLI arguments and returns the output. Agents that already understand the CLI get the same surface over MCP with zero extra configuration.
+
+### Stdio Mode (local processes)
+
+The simplest setup for local use. The AI client spawns `notecove mcp` as a subprocess and communicates over stdin/stdout. No separate auth needed — the subprocess inherits the working directory and finds your `.notecove` config the same way the CLI does.
+
+**Authentication:** The MCP subprocess uses the same directory-walk lookup as the CLI: current directory → parent directories → `~/.config/notecove/.notecove` → `~/.notecove`. For clients like Claude Desktop that don't launch from a specific project directory, use `notecove init --global` to write a config to `~/.config/notecove/` that's always found.
+
+**Get your config snippet:**
+
+```bash
+notecove mcp --print-config
+```
+
+This prints the JSON to paste into your Claude Desktop config file (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+
+```json
+{
+  "mcpServers": {
+    "notecove": {
+      "command": "/path/to/notecove",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### Port Mode (HTTP + bearer token)
+
+For headless servers, remote machines, SSH tunnels, or any MCP client that connects over HTTP. Binds to `127.0.0.1` by default; use `--host 0.0.0.0` to expose on all interfaces.
+
+```bash
+# Start server on localhost:3456 (generates a bearer token on first run)
+notecove mcp --port 3456
+
+# Expose on all interfaces (for SSH tunneling)
+notecove mcp --port 3456 --host 0.0.0.0
+
+# Get the config snippet including the bearer token
+notecove mcp --print-config --port 3456
+```
+
+The config snippet looks like:
+
+```json
+{
+  "mcpServers": {
+    "notecove": {
+      "type": "http",
+      "url": "http://127.0.0.1:3456/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+The bearer token is stored in your `.notecove` config file and is separate from your CLI shared secret.
+
+> **Claude Desktop limitation:** Claude Desktop's remote server UI requires HTTPS on a public hostname and will reject `http://` or `localhost` URLs. Port mode works with Claude Code (`claude mcp add --transport http notecove http://127.0.0.1:3456/mcp --header "Authorization: Bearer <token>"`), Claude Code's `.mcp.json`, and any other HTTP MCP client. For Claude Desktop specifically, use stdio mode or the `.mcpb` bundle below.
+
+**SSH tunnel example:** Run port mode on a remote machine and forward it locally:
+
+```bash
+# On the remote machine
+notecove mcp --port 3456
+
+# Locally — tunnel the port
+ssh -L 3456:localhost:3456 user@remotehost
+
+# Then connect your local MCP client to http://127.0.0.1:3456/mcp
+```
+
+### One-Click Install (.mcpb)
+
+Generate a Claude Desktop Extension bundle for easy sharing:
+
+```bash
+notecove mcp --package
+```
+
+This emits `notecove-mcp.mcpb` — a ZIP archive you can double-click in Claude Desktop to install in one step (uses stdio mode under the hood).
+
+For a complete end-to-end walkthrough of getting Claude Desktop connected to NoteCove, see [Using NoteCove with Claude Desktop](/docs/guide/claude-desktop).
+
+> **Note:** The `.mcpb` / Desktop Extension spec is evolving.
+
 ## Related Documentation
 
 - [Developer Tools](/docs/features/developer-tools) - Debugging and inspection tools
 - [Tasks & Projects](/docs/features/tasks-projects) - Task management features
+- [Remote CLI Access](/docs/features/remote-cli-access) - Projecting your profile to a remote machine

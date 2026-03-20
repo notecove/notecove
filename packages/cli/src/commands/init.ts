@@ -1,4 +1,7 @@
 import { Command } from 'commander';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { findNotecoveConfig, writeNotecoveConfig } from '../config/notecove-file.js';
 import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
@@ -9,6 +12,10 @@ import chalk from 'chalk';
 export const initCommand = new Command('init')
   .description('Initialize CLI access for this directory')
   .requiredOption('--profile <id>', 'Profile ID to connect to')
+  .option(
+    '--global',
+    'Write config to ~/.config/notecove/.notecove (for Claude Desktop extensions and global use)'
+  )
   .option('--tasks-project <slug...>', 'Project slug prefix(es) to authorize (repeatable)')
   .option('--all-tasks', 'Authorize access to all projects')
   .option('--notes', 'Request access to notes (SD-scoped to authorized projects)')
@@ -26,6 +33,7 @@ export const initCommand = new Command('init')
   .action(
     async (options: {
       profile: string;
+      global?: boolean;
       tasksProject?: string[];
       allTasks?: boolean;
       notes?: boolean;
@@ -171,9 +179,18 @@ export const initCommand = new Command('init')
         process.exit(1);
       }
 
+      // Determine target directory
+      let configDir: string;
+      if (options.global) {
+        configDir = path.join(os.homedir(), '.config', 'notecove');
+        fs.mkdirSync(configDir, { recursive: true });
+      } else {
+        configDir = process.cwd();
+      }
+
       // Write config - use resolvedScope from server if available (paths resolved to IDs)
       const finalScope = result.resolvedScope || scope;
-      const configPath = writeNotecoveConfig(process.cwd(), {
+      const configPath = writeNotecoveConfig(configDir, {
         version: 2,
         profileId,
         scope: finalScope,

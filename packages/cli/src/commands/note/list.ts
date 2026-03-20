@@ -2,12 +2,14 @@ import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 import type { NoteCache } from '@notecove/shared';
+import { NOTE_LIST_FORMAT } from '../../utils/json-format.js';
 
 interface ListNoteOptions {
   folder?: string;
   limit?: number;
   offset?: number;
   json?: boolean;
+  jsonFormat?: boolean;
 }
 
 export function createListCommand() {
@@ -17,7 +19,12 @@ export function createListCommand() {
     .option('--limit <n>', 'Limit number of results', (val) => parseInt(val, 10), 50)
     .option('--offset <n>', 'Offset for pagination', (val) => parseInt(val, 10), 0)
     .option('--json', 'Output as JSON')
+    .option('--json-format', 'Describe the --json output schema and exit')
     .action(async (options: ListNoteOptions) => {
+      if (options.jsonFormat) {
+        console.log(NOTE_LIST_FORMAT);
+        return;
+      }
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
