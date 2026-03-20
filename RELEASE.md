@@ -12,11 +12,13 @@ Edit the version **only** in `/package.json`. The sync scripts will propagate it
 
 - `packages/desktop/package.json`
 - `packages/shared/package.json`
+- `packages/cli/package.json`
 - `website/package.json`
 - `tools/package.json`
 
 **Hardcoded references:**
 
+- `packages/cli/src/version.ts`
 - `packages/desktop/src/main/telemetry/__tests__/config.test.ts`
 - `packages/desktop/src/main/telemetry/__tests__/logger.test.ts`
 - `packages/desktop/src/main/telemetry/logger.example.ts`

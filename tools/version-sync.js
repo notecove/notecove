@@ -24,6 +24,7 @@ const checkOnly = process.argv.includes('--check');
 const packageJsonPaths = [
   'packages/desktop/package.json',
   'packages/shared/package.json',
+  'packages/cli/package.json',
   'website/package.json',
   'tools/package.json',
 ];
@@ -34,6 +35,15 @@ const iosInfoPlistPath = 'packages/ios/NoteCove/Info.plist';
 // Files with hardcoded version strings that need updating
 // Format: { path, patterns: [{ search: RegExp, replace: (version) => string }] }
 const hardcodedVersionFiles = [
+  {
+    path: 'packages/cli/src/version.ts',
+    patterns: [
+      {
+        search: /export const CLI_VERSION = '[^']+';/g,
+        replace: (v) => `export const CLI_VERSION = '${v}';`,
+      },
+    ],
+  },
   {
     path: 'packages/desktop/src/main/telemetry/__tests__/config.test.ts',
     patterns: [
