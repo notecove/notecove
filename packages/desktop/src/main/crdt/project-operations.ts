@@ -273,10 +273,10 @@ export class ProjectsManager {
       await projectRepo.syncStatesFromCrdt(project.id, states);
       await projectRepo.syncTypesFromCrdt(project.id, types);
       await boardRepo.syncBoardsFromCrdt(project.id, boards);
-      await db.exec(
-        'UPDATE projects SET field_visibility = ? WHERE id = ?',
-        [JSON.stringify(fieldVisibility), project.id]
-      );
+      await db.exec('UPDATE projects SET field_visibility = ? WHERE id = ?', [
+        JSON.stringify(fieldVisibility),
+        project.id,
+      ]);
     }
   }
 

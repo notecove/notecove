@@ -330,7 +330,11 @@ describe('TaskListCard', () => {
     it('hides type badge when fieldVisibility.typeBadge is false', () => {
       const task = createMockTask({ typeName: 'Bug' });
       render(
-        <TaskListCard {...defaultProps} task={task} fieldVisibility={{ ...allOff, typeBadge: false }} />
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, typeBadge: false }}
+        />
       );
       expect(screen.queryByText('Bug')).not.toBeInTheDocument();
     });
@@ -338,7 +342,11 @@ describe('TaskListCard', () => {
     it('shows type badge when fieldVisibility.typeBadge is true', () => {
       const task = createMockTask({ typeName: 'Bug' });
       render(
-        <TaskListCard {...defaultProps} task={task} fieldVisibility={{ ...allOff, typeBadge: true }} />
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, typeBadge: true }}
+        />
       );
       expect(screen.getByText('Bug')).toBeInTheDocument();
     });
@@ -346,11 +354,7 @@ describe('TaskListCard', () => {
     it('hides tags when fieldVisibility.tags is false', () => {
       const tags = [{ id: 'tag-1', name: 'work' }];
       render(
-        <TaskListCard
-          {...defaultProps}
-          tags={tags}
-          fieldVisibility={{ ...allOff, tags: false }}
-        />
+        <TaskListCard {...defaultProps} tags={tags} fieldVisibility={{ ...allOff, tags: false }} />
       );
       expect(screen.queryByText('#work')).not.toBeInTheDocument();
     });
@@ -358,11 +362,7 @@ describe('TaskListCard', () => {
     it('shows tags when fieldVisibility.tags is true', () => {
       const tags = [{ id: 'tag-1', name: 'work' }];
       render(
-        <TaskListCard
-          {...defaultProps}
-          tags={tags}
-          fieldVisibility={{ ...allOff, tags: true }}
-        />
+        <TaskListCard {...defaultProps} tags={tags} fieldVisibility={{ ...allOff, tags: true }} />
       );
       expect(screen.getByText('#work')).toBeInTheDocument();
     });
@@ -392,7 +392,11 @@ describe('TaskListCard', () => {
     it('hides priority when fieldVisibility.priority is false', () => {
       const task = createMockTask({ priority: 4 });
       render(
-        <TaskListCard {...defaultProps} task={task} fieldVisibility={{ ...allOff, priority: false }} />
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, priority: false }}
+        />
       );
       expect(screen.queryByRole('img', { name: /Priority/ })).not.toBeInTheDocument();
     });
@@ -400,7 +404,11 @@ describe('TaskListCard', () => {
     it('shows priority when fieldVisibility.priority is true', () => {
       const task = createMockTask({ priority: 4 });
       render(
-        <TaskListCard {...defaultProps} task={task} fieldVisibility={{ ...allOff, priority: true }} />
+        <TaskListCard
+          {...defaultProps}
+          task={task}
+          fieldVisibility={{ ...allOff, priority: true }}
+        />
       );
       expect(screen.getByRole('img', { name: 'Priority 4 of 5' })).toBeInTheDocument();
     });

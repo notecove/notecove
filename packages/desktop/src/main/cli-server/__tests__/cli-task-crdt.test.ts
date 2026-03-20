@@ -22,7 +22,11 @@ jest.mock('../../sync-note-indexes.js', () => ({
 
 import * as Y from 'yjs';
 import { createCLIServer, setCLIServerContext } from '../cli-server';
-import { extractTextFromFragment, markdownToProsemirror, prosemirrorJsonToYXmlFragment } from '@notecove/shared';
+import {
+  extractTextFromFragment,
+  markdownToProsemirror,
+  prosemirrorJsonToYXmlFragment,
+} from '@notecove/shared';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';

@@ -182,9 +182,9 @@ Write `website/src/content/changelog/v{NEW_VERSION}.md` using the Write tool:
 
 ```markdown
 ---
-title: "v{NEW_VERSION}"
-version: "{NEW_VERSION}"
-date: "{TODAY_DATE}"
+title: 'v{NEW_VERSION}'
+version: '{NEW_VERSION}'
+date: '{TODAY_DATE}'
 ---
 
 ### New Features

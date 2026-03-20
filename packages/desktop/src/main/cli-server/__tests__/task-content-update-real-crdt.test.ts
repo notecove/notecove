@@ -31,7 +31,11 @@ import { BetterSqliteAdapter } from '../../database/adapter';
 import { SqliteDatabase } from '../../database/database';
 import { CRDTManagerImpl } from '../../crdt/crdt-manager';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
-import { AppendLogManager, type AppendLogManagerDb, extractTextFromFragment } from '@notecove/shared';
+import {
+  AppendLogManager,
+  type AppendLogManagerDb,
+  extractTextFromFragment,
+} from '@notecove/shared';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 
@@ -112,7 +116,6 @@ describe('PUT /cli/tasks/:taskId/content — real CRDT round-trip (disk persiste
       title: 'Test Task',
       sdId,
       projectId: project.id,
-      stateId: undefined,
       folderId: 'test-folder-tc',
     });
     taskId = task.id;

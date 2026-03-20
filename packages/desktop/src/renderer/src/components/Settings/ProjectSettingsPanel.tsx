@@ -27,7 +27,12 @@ import {
   type SelectChangeEvent,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import { useProject, useProjectStates, useProjectTypes, useProjectFieldVisibility } from '../../hooks/useTasks';
+import {
+  useProject,
+  useProjectStates,
+  useProjectTypes,
+  useProjectFieldVisibility,
+} from '../../hooks/useTasks';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { StateConfigList } from './StateConfigList';
 import { TypeConfigList } from './TypeConfigList';

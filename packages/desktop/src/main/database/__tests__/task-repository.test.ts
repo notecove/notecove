@@ -1082,16 +1082,42 @@ describe('TaskRepository', () => {
       const task = await repository.createTask(createTestTaskInput());
 
       // Insert two comment threads for this task
-      const adapter = (repository as unknown as { adapter: import('../adapter').BetterSqliteAdapter }).adapter;
+      const adapter = (
+        repository as unknown as { adapter: import('../adapter').BetterSqliteAdapter }
+      ).adapter;
       await adapter.exec(
         `INSERT INTO comment_threads (id, note_id, anchor_start, anchor_end, original_text, author_id, author_name, author_handle, content, created, modified, resolved)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-        ['thread-1', task.id, Buffer.from(''), Buffer.from(''), '', 'user-1', 'User One', '@user1', 'First comment', Date.now(), Date.now()]
+        [
+          'thread-1',
+          task.id,
+          Buffer.from(''),
+          Buffer.from(''),
+          '',
+          'user-1',
+          'User One',
+          '@user1',
+          'First comment',
+          Date.now(),
+          Date.now(),
+        ]
       );
       await adapter.exec(
         `INSERT INTO comment_threads (id, note_id, anchor_start, anchor_end, original_text, author_id, author_name, author_handle, content, created, modified, resolved)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-        ['thread-2', task.id, Buffer.from(''), Buffer.from(''), '', 'user-1', 'User One', '@user1', 'Second comment', Date.now(), Date.now()]
+        [
+          'thread-2',
+          task.id,
+          Buffer.from(''),
+          Buffer.from(''),
+          '',
+          'user-1',
+          'User One',
+          '@user1',
+          'Second comment',
+          Date.now(),
+          Date.now(),
+        ]
       );
 
       const retrieved = await repository.getTask(task.id);
@@ -1102,11 +1128,25 @@ describe('TaskRepository', () => {
       const task1 = await repository.createTask(createTestTaskInput({ title: 'Task 1' }));
       const task2 = await repository.createTask(createTestTaskInput({ title: 'Task 2' }));
 
-      const adapter = (repository as unknown as { adapter: import('../adapter').BetterSqliteAdapter }).adapter;
+      const adapter = (
+        repository as unknown as { adapter: import('../adapter').BetterSqliteAdapter }
+      ).adapter;
       await adapter.exec(
         `INSERT INTO comment_threads (id, note_id, anchor_start, anchor_end, original_text, author_id, author_name, author_handle, content, created, modified, resolved)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-        ['thread-other', task2.id, Buffer.from(''), Buffer.from(''), '', 'user-1', 'User One', '@user1', 'Comment on task2', Date.now(), Date.now()]
+        [
+          'thread-other',
+          task2.id,
+          Buffer.from(''),
+          Buffer.from(''),
+          '',
+          'user-1',
+          'User One',
+          '@user1',
+          'Comment on task2',
+          Date.now(),
+          Date.now(),
+        ]
       );
 
       const retrieved = await repository.getTask(task1.id);

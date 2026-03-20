@@ -153,8 +153,8 @@ test.describe('Task state at creation', () => {
     // Dialog should close
     await expect(projectWindow.getByRole('dialog')).not.toBeVisible({ timeout: 5000 });
 
-    // Verify task appears in the project window
-    await expect(projectWindow.getByText('Test Task Default State')).toBeVisible({
+    // Verify task appears in the project window (may appear in both task card and detail panel)
+    await expect(projectWindow.getByText('Test Task Default State').first()).toBeVisible({
       timeout: 10000,
     });
 
@@ -163,8 +163,8 @@ test.describe('Task state at creation', () => {
     const firstNonTerminal = states.find((s) => !s.isTerminal) ?? states[0];
     expect(firstNonTerminal).toBeDefined();
 
-    // Find the created task's state via IPC — verify the state was set at creation
-    const taskCards = await projectWindow.locator('[data-testid="task-card"]').all();
+    // Find the created task card (matches both kanban data-testid="task-card-{id}" and list data-testid="task-card")
+    const taskCards = await projectWindow.locator('[data-testid^="task-card"]').all();
     expect(taskCards.length).toBeGreaterThan(0);
   });
 
@@ -211,8 +211,8 @@ test.describe('Task state at creation', () => {
     await projectWindow.getByRole('button', { name: 'Create' }).click();
     await expect(projectWindow.getByRole('dialog')).not.toBeVisible({ timeout: 5000 });
 
-    // Verify task appears in the project window
-    await expect(projectWindow.getByText('Task Created In Doing')).toBeVisible({
+    // Verify task appears in the project window (may appear in both task card and detail panel)
+    await expect(projectWindow.getByText('Task Created In Doing').first()).toBeVisible({
       timeout: 10000,
     });
   });

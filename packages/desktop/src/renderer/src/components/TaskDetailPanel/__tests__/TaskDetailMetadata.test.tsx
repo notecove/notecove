@@ -5,7 +5,12 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskDetailMetadata } from '../TaskDetailMetadata';
-import type { TaskCache, StateConfig, TypeConfig, TaskFieldVisibilityConfig } from '../../../types/electron';
+import type {
+  TaskCache,
+  StateConfig,
+  TypeConfig,
+  TaskFieldVisibilityConfig,
+} from '../../../types/electron';
 
 const mockTask: TaskCache = {
   id: '12345678-1234-1234-1234-123456789012',

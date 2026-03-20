@@ -943,7 +943,11 @@ export class ProjectsDoc {
    * Set a single field's visibility for a project.
    * Throws if the project does not exist.
    */
-  setFieldVisibility(projectId: UUID, field: keyof TaskFieldVisibilityConfig, visible: boolean): void {
+  setFieldVisibility(
+    projectId: UUID,
+    field: keyof TaskFieldVisibilityConfig,
+    visible: boolean
+  ): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);

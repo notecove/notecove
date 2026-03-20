@@ -322,14 +322,20 @@ describe('TaskCard', () => {
 
     it('hides type badge when fieldVisibility.typeBadge is false', () => {
       render(
-        <TaskCard task={createMockTask({ typeName: 'Bug' })} fieldVisibility={{ ...allOff, typeBadge: false }} />
+        <TaskCard
+          task={createMockTask({ typeName: 'Bug' })}
+          fieldVisibility={{ ...allOff, typeBadge: false }}
+        />
       );
       expect(screen.queryByText('Bug')).not.toBeInTheDocument();
     });
 
     it('shows type badge when fieldVisibility.typeBadge is true', () => {
       render(
-        <TaskCard task={createMockTask({ typeName: 'Bug' })} fieldVisibility={{ ...allOff, typeBadge: true }} />
+        <TaskCard
+          task={createMockTask({ typeName: 'Bug' })}
+          fieldVisibility={{ ...allOff, typeBadge: true }}
+        />
       );
       expect(screen.getByText('Bug')).toBeInTheDocument();
     });
@@ -360,14 +366,20 @@ describe('TaskCard', () => {
 
     it('hides priority when fieldVisibility.priority is false', () => {
       render(
-        <TaskCard task={createMockTask({ priority: 4 })} fieldVisibility={{ ...allOff, priority: false }} />
+        <TaskCard
+          task={createMockTask({ priority: 4 })}
+          fieldVisibility={{ ...allOff, priority: false }}
+        />
       );
       expect(screen.queryByRole('img', { name: /Priority/ })).not.toBeInTheDocument();
     });
 
     it('shows priority when fieldVisibility.priority is true', () => {
       render(
-        <TaskCard task={createMockTask({ priority: 4 })} fieldVisibility={{ ...allOff, priority: true }} />
+        <TaskCard
+          task={createMockTask({ priority: 4 })}
+          fieldVisibility={{ ...allOff, priority: true }}
+        />
       );
       expect(screen.getByRole('img', { name: 'Priority 4 of 5' })).toBeInTheDocument();
     });
