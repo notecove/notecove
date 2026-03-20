@@ -31,7 +31,11 @@
     "node_modules/**/*.node",
     "node_modules/**/*.dylib",
     "node_modules/**/*.so",
-    "node_modules/**/*.dll"
+    "node_modules/**/*.so.*",
+    "node_modules/**/*.dll",
+    // Sharp requires libvips binaries to be unpacked and findable
+    "node_modules/sharp/**/*",
+    "node_modules/@img/**/*"
   ],
   "extraResources": [
     {
@@ -127,6 +131,8 @@
       }
     ],
     "category": "Utility",
-    "icon": "build/icon.png"
+    "icon": "build/icon.png",
+    "maintainer": "NoteCove Contributors <support@notecove.io>",
+    "artifactName": "${productName}-${version}-${arch}.${ext}"
   }
 }
