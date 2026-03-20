@@ -1,9 +1,13 @@
 {
   "name": "@notecove/desktop",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "description": "NoteCove Desktop App (Electron)",
   "main": "dist-electron/main/index.js",
-  "author": "NoteCove Contributors",
+  "author": {
+    "name": "NoteCove Contributors",
+    "email": "hello@notecove.io"
+  },
+  "homepage": "https://notecove.io",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {

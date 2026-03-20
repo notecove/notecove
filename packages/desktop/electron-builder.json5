@@ -121,12 +121,11 @@
         "target": "deb",
         "arch": ["x64"]
       },
-      {
-        "target": "rpm",
-        "arch": ["x64"]
-      }
     ],
     "category": "Utility",
-    "icon": "build/icon.png"
+    "icon": "build/icon.png",
+    "artifactName": "${productName}-${version}.${ext}",
+    "maintainer": "NoteCove Contributors <hello@notecove.io>",
+    "vendor": "NoteCove"
   }
 }
