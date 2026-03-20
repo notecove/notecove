@@ -41,7 +41,8 @@ Notes and tasks support wiki-style links in their content. Use these when
 creating notes or tasks that reference other notes or tasks.
 
   Task link:  [[T:longid|display text]]
-  Note link:  [[N:longid|display text]]
+  Note link:  [[longid|display text]]         (bare ID, no prefix)
+  Heading:    [[longid#heading-id|display text]]
 
 The longid is derived from the id field returned by --json: strip the project
 prefix and colon from the id field.
@@ -51,7 +52,9 @@ prefix and colon from the id field.
 
 Example note content using links:
   "See [[T:k7rgk0z65pfqd32qgwzkdw1d29|Fix login bug]] for context."
-  "Related note: [[N:abc123def456|Architecture overview]]"
+  "Related note: [[abc123def456gh789ijk012lmno|Architecture overview]]"
+
+Run ["agent-instructions", "--json"] for the full link format reference.
 
 ## Examples
 

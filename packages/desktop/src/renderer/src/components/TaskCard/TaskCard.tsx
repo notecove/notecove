@@ -17,7 +17,11 @@ import {
   PushPin as PushPinIcon,
 } from '@mui/icons-material';
 import { PriorityIndicator } from './PriorityIndicator';
-import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH, DEFAULT_TASK_FIELD_VISIBILITY } from '@notecove/shared';
+import {
+  formatTaskSlug,
+  MIN_UNIQUE_PREFIX_LENGTH,
+  DEFAULT_TASK_FIELD_VISIBILITY,
+} from '@notecove/shared';
 import type { TaskPriority } from '@notecove/shared';
 import type { TaskFieldVisibilityConfig } from '../../types/electron';
 

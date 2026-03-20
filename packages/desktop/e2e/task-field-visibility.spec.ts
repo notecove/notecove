@@ -68,7 +68,9 @@ async function createTask(page: Page, projectId: string, title: string): Promise
       (
         window as unknown as {
           electronAPI: {
-            task: { create: (input: { projectId: string; title: string }) => Promise<{ id: string }> };
+            task: {
+              create: (input: { projectId: string; title: string }) => Promise<{ id: string }>;
+            };
           };
         }
       ).electronAPI.task
@@ -140,9 +142,9 @@ test.describe.serial('Configurable Task Fields', () => {
     });
 
     // Verify priority is visible by default (aria-role img with name matching "Priority N of 5")
-    await expect(
-      projectWindow.locator('[role="img"][aria-label*="Priority"]')
-    ).toBeVisible({ timeout: 5000 });
+    await expect(projectWindow.locator('[role="img"][aria-label*="Priority"]')).toBeVisible({
+      timeout: 5000,
+    });
 
     // Open project settings from the main window sidebar
     await openProjectSettings(page, 'Field Visibility Test');
@@ -170,9 +172,9 @@ test.describe.serial('Configurable Task Fields', () => {
     }
 
     // Priority should now be hidden in the project window task list
-    await expect(
-      projectWindow.locator('[role="img"][aria-label*="Priority"]')
-    ).not.toBeVisible({ timeout: 10000 });
+    await expect(projectWindow.locator('[role="img"][aria-label*="Priority"]')).not.toBeVisible({
+      timeout: 10000,
+    });
   });
 
   test('toggling slug off in project settings hides it in task list view', async ({

@@ -10,7 +10,12 @@
  */
 
 import { Box, FormControl, InputLabel, Select, MenuItem, Typography } from '@mui/material';
-import type { TaskCache, StateConfig, TypeConfig, TaskFieldVisibilityConfig } from '../../types/electron';
+import type {
+  TaskCache,
+  StateConfig,
+  TypeConfig,
+  TaskFieldVisibilityConfig,
+} from '../../types/electron';
 import { DEFAULT_TASK_FIELD_VISIBILITY } from '@notecove/shared';
 import { PriorityIndicator } from '../TaskCard/PriorityIndicator';
 import { getIconForType } from '../Settings/TypeConfigList';
@@ -123,7 +128,9 @@ export function TaskDetailMetadata({
               {types.map((type) => (
                 <MenuItem key={type.id} value={type.id}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Box sx={{ display: 'flex', fontSize: '1rem' }}>{getIconForType(type.icon)}</Box>
+                    <Box sx={{ display: 'flex', fontSize: '1rem' }}>
+                      {getIconForType(type.icon)}
+                    </Box>
                     {type.name}
                   </Box>
                 </MenuItem>

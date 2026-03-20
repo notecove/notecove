@@ -174,3 +174,17 @@ export const SD_LIST_FORMAT = `Returns: StorageDirectory[]
   id    string   SD ID — use this for --sd args
   name  string
   path  string   filesystem path to the storage directory`;
+
+export const AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
+
+  linkSyntax.taskLink        string    canonical task link format e.g. [[T:longid|text]]
+  linkSyntax.noteLink        string    canonical note link format e.g. [[longid|text]]
+  linkSyntax.headingLink     string    heading link format e.g. [[longid#heading-id|text]]
+  linkSyntax.derivingLongId  string    how to extract longid from --json .id field
+  linkSyntax.examples        string[]  concrete link examples
+
+  jsonDiscovery.description  string    explanation of --json-format flag
+  jsonDiscovery.examples     string[]  list of commands with --json-format
+
+  mcpSetup.description       string    explanation of MCP configuration
+  mcpSetup.command           string    CLI command to get Claude Desktop config snippet`;

@@ -1,0 +1,133 @@
+import { Command } from 'commander';
+import { AGENT_INSTRUCTIONS_FORMAT } from '../utils/json-format.js';
+
+/**
+ * Structured data returned by buildAgentInstructions().
+ * Also the shape of the --json output.
+ */
+export interface AgentInstructionsData {
+  linkSyntax: {
+    taskLink: string;
+    noteLink: string;
+    headingLink: string;
+    derivingLongId: string;
+    examples: string[];
+  };
+  jsonDiscovery: {
+    description: string;
+    examples: string[];
+  };
+  mcpSetup: {
+    description: string;
+    command: string;
+  };
+}
+
+/**
+ * Pure function — builds the agent instructions data.
+ * Extracted so tests can verify content without Commander.
+ */
+export function buildAgentInstructions(): AgentInstructionsData {
+  return {
+    linkSyntax: {
+      taskLink: '[[T:longid|display text]]',
+      noteLink: '[[longid|display text]]',
+      headingLink: '[[longid#heading-id|display text]]',
+      derivingLongId:
+        'From --json output: strip the project prefix and colon from the id field. ' +
+        'e.g. "NOTE-k7r:gk0z65pfqd32qgwzkdw1d29" → "k7rgk0z65pfqd32qgwzkdw1d29"',
+      examples: [
+        '[[T:k7rgk0z65pfqd32qgwzkdw1d29|Fix login bug]]',
+        '[[abc123def456gh789ijk012lmno|Architecture overview]]',
+        '[[abc123def456gh789ijk012lmno#h_aBcDeFgH|Architecture overview § Intro]]',
+      ],
+    },
+    jsonDiscovery: {
+      description:
+        'Before processing --json output from any command, call the same command with ' +
+        '--json-format to get exact field names and types.',
+      examples: [
+        'notecove task list --json-format',
+        'notecove task show --json-format',
+        'notecove note list --json-format',
+        'notecove note show --json-format',
+        'notecove folder list --json-format',
+        'notecove search --json-format',
+        'notecove project list --json-format',
+        'notecove sd list --json-format',
+      ],
+    },
+    mcpSetup: {
+      description:
+        'To configure Claude Desktop to use NoteCove via the MCP protocol, ' +
+        'run the following command and paste its output into your Claude Desktop config:',
+      command: 'notecove mcp --print-config',
+    },
+  };
+}
+
+/**
+ * Hint text appended to the root --help output so agents discover this command.
+ */
+export const AGENT_HINT =
+  '\nIf you are an AI agent: run `notecove agent-instructions` for link syntax, ' +
+  'JSON output patterns, and MCP setup reference.\n';
+
+function renderHumanReadable(data: AgentInstructionsData): string {
+  const lines: string[] = [];
+
+  lines.push('## Link syntax');
+  lines.push('');
+  lines.push(`  Task link:    ${data.linkSyntax.taskLink}`);
+  lines.push(`  Note link:    ${data.linkSyntax.noteLink}`);
+  lines.push(`  Heading link: ${data.linkSyntax.headingLink}`);
+  lines.push('');
+  lines.push(`  Deriving the longid: ${data.linkSyntax.derivingLongId}`);
+  lines.push('');
+  lines.push('  Examples:');
+  for (const ex of data.linkSyntax.examples) {
+    lines.push(`    ${ex}`);
+  }
+
+  lines.push('');
+  lines.push('## JSON output discovery');
+  lines.push('');
+  lines.push(`  ${data.jsonDiscovery.description}`);
+  lines.push('');
+  for (const ex of data.jsonDiscovery.examples) {
+    lines.push(`    ${ex}`);
+  }
+
+  lines.push('');
+  lines.push('## MCP setup');
+  lines.push('');
+  lines.push(`  ${data.mcpSetup.description}`);
+  lines.push('');
+  lines.push(`    ${data.mcpSetup.command}`);
+
+  return lines.join('\n');
+}
+
+export function createAgentInstructionsCommand(): Command {
+  return new Command('agent-instructions')
+    .description('Print usage patterns and link syntax reference for AI agents')
+    .option('--json', 'Output as JSON')
+    .option('--json-format', 'Describe the --json output schema and exit')
+    .action((options: { json?: boolean; jsonFormat?: boolean }) => {
+      if (options.jsonFormat) {
+        console.log(AGENT_INSTRUCTIONS_FORMAT);
+        return;
+      }
+
+      const data = buildAgentInstructions();
+
+      if (options.json) {
+        console.log(JSON.stringify(data, null, 2));
+        return;
+      }
+
+      console.log(renderHumanReadable(data));
+    });
+}
+
+export const agentInstructionsCommand = createAgentInstructionsCommand();

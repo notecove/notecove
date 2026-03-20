@@ -1544,9 +1544,9 @@ import { DEFAULT_TASK_FIELD_VISIBILITY } from '@notecove/shared';
  * Reacts to both local IPC changes and remote CRDT reloads (project:updated).
  */
 export function useProjectFieldVisibility(projectId: string | null) {
-  const [fieldVisibility, setFieldVisibility] = useState<Required<TaskFieldVisibilityConfig>>(
-    { ...DEFAULT_TASK_FIELD_VISIBILITY }
-  );
+  const [fieldVisibility, setFieldVisibility] = useState<Required<TaskFieldVisibilityConfig>>({
+    ...DEFAULT_TASK_FIELD_VISIBILITY,
+  });
   const [loading, setLoading] = useState(false);
 
   const loadVisibility = useCallback(async () => {

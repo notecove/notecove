@@ -1097,7 +1097,10 @@ export class SchemaRepository {
 
     await this.addColumnIfNotExists('projects', 'field_visibility', 'TEXT');
 
-    await this.recordVersion(34, 'Added field_visibility column to projects for configurable task fields');
+    await this.recordVersion(
+      34,
+      'Added field_visibility column to projects for configurable task fields'
+    );
     console.log('[Database] Migration to v34 complete');
   }
 

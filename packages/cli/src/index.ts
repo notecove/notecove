@@ -13,6 +13,7 @@ import { openCommand } from './commands/open.js';
 import { toolsCommand } from './commands/tools/index.js';
 import { serveCommand } from './commands/serve.js';
 import { mcpCommand } from './commands/mcp/index.js';
+import { agentInstructionsCommand, AGENT_HINT } from './commands/agent-instructions.js';
 import { setVerbose } from './utils/logger.js';
 import { CLI_VERSION } from './version.js';
 
@@ -40,6 +41,8 @@ program.addCommand(openCommand);
 program.addCommand(toolsCommand);
 program.addCommand(serveCommand);
 program.addCommand(mcpCommand);
+program.addCommand(agentInstructionsCommand);
+program.addHelpText('after', AGENT_HINT);
 
 // Force 'node' parsing mode (strip argv[0] + argv[1]).
 // Without this, Commander detects process.versions.electron and switches to

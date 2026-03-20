@@ -130,22 +130,18 @@ export const projectApi = {
 
   // Field visibility configuration
   getFieldVisibility: (projectId: UUID): Promise<Required<TaskFieldVisibilityConfig>> =>
-    ipcRenderer.invoke(
-      'project:getFieldVisibility',
-      projectId
-    ) as Promise<Required<TaskFieldVisibilityConfig>>,
+    ipcRenderer.invoke('project:getFieldVisibility', projectId) as Promise<
+      Required<TaskFieldVisibilityConfig>
+    >,
 
   setFieldVisibility: (
     projectId: UUID,
     field: keyof TaskFieldVisibilityConfig,
     visible: boolean
   ): Promise<Required<TaskFieldVisibilityConfig>> =>
-    ipcRenderer.invoke(
-      'project:setFieldVisibility',
-      projectId,
-      field,
-      visible
-    ) as Promise<Required<TaskFieldVisibilityConfig>>,
+    ipcRenderer.invoke('project:setFieldVisibility', projectId, field, visible) as Promise<
+      Required<TaskFieldVisibilityConfig>
+    >,
 
   // Window management
   openWindow: (projectId: UUID): Promise<void> =>
