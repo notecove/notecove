@@ -260,26 +260,18 @@ export async function selectProfile(
     console.log(`[Profile] Selected profile: ${selectedProfileId}`);
   }
 
-  console.log('[Profile] Loading profile config...');
   // Get profile name and mode, and acquire lock
   const config = await profileStorage.loadProfiles();
-  console.log('[Profile] Config loaded, finding profile...');
   const profile = config.profiles.find((p) => p.id === selectedProfileId);
   const selectedProfileName = profile?.name ?? null;
   const selectedProfileMode = profile ? getProfileMode(profile) : 'local';
-  console.log(`[Profile] Profile found: ${selectedProfileName}, mode: ${selectedProfileMode}`);
 
   // Acquire profile lock to ensure single-instance per profile
-  console.log('[Profile] Creating fs adapter...');
   const fsAdapter = new NodeFileSystemAdapter();
-  console.log('[Profile] Creating profile lock...');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
   const profileLock = new ProfileLock(fsAdapter as any);
   const profileDataDir = profileStorage.getProfileDataDir(selectedProfileId);
-  console.log(`[Profile] Profile data dir: ${profileDataDir}`);
-  console.log('[Profile] Acquiring lock...');
   const lockAcquired = await profileLock.acquire(profileDataDir);
-  console.log(`[Profile] Lock acquired: ${lockAcquired}`);
 
   if (!lockAcquired) {
     // Show error dialog and quit

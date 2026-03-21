@@ -212,7 +212,6 @@ function App(): React.ReactElement {
       !projectWindowMode
     ) {
       hasSignaledReady.current = true;
-      console.log('[App] Signaling renderer ready');
       window.electronAPI?.app?.signalReady?.();
     }
   }, [

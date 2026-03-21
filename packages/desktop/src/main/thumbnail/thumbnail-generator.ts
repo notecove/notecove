@@ -10,30 +10,31 @@ import type { Sharp } from 'sharp';
 
 // Lazy-load sharp to avoid crashing on startup if native module fails
 // This allows the app to run even if thumbnail generation is unavailable
-let sharpModule: typeof import('sharp') | null = null;
+type SharpFactory = (input?: string | Buffer) => Sharp;
+let sharpFactory: SharpFactory | null = null;
 let sharpLoadError: Error | null = null;
 
-async function getSharp(): Promise<typeof import('sharp')> {
+async function getSharp(): Promise<void> {
   if (sharpLoadError) {
     throw sharpLoadError;
   }
-  if (!sharpModule) {
+  if (!sharpFactory) {
     try {
-      sharpModule = await import('sharp');
+      const mod = await import('sharp');
+      sharpFactory = mod.default as unknown as SharpFactory;
     } catch (err) {
       sharpLoadError = err instanceof Error ? err : new Error(String(err));
       console.error('[ThumbnailGenerator] Failed to load sharp:', sharpLoadError.message);
       throw sharpLoadError;
     }
   }
-  return sharpModule;
 }
 
 function sharp(input?: Buffer | string): Sharp {
-  if (!sharpModule) {
+  if (!sharpFactory) {
     throw new Error('sharp not loaded - call getSharp() first');
   }
-  return sharpModule.default(input);
+  return sharpFactory(input);
 }
 
 /**

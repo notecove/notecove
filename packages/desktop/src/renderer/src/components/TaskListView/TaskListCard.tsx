@@ -150,6 +150,7 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
                 fontFamily: 'monospace',
                 fontSize: '0.7rem',
                 letterSpacing: '0.02em',
+                textTransform: 'uppercase',
               }}
             >
               {slug.short}

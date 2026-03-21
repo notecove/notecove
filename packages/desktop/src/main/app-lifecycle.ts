@@ -56,7 +56,6 @@ export function getIsExplicitQuit(): boolean {
  */
 export function setStartupTransition(inTransition: boolean): void {
   isInStartupTransition = inTransition;
-  console.log(`[Lifecycle] Startup transition: ${inTransition}`);
 }
 
 /**
@@ -68,7 +67,6 @@ export function registerWindowAllClosedHandler(): void {
   void app.on('window-all-closed', () => {
     // Don't quit during startup transition (profile picker → main window)
     if (isInStartupTransition) {
-      console.log('[Lifecycle] window-all-closed during startup transition - not quitting');
       return;
     }
     if (process.platform !== 'darwin' || isExplicitQuit) {

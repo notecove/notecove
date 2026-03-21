@@ -889,6 +889,9 @@ export const webClient: typeof window.electronAPI = {
         instanceId: 'browser-client',
       };
     },
+    signalReady: () => {
+      // No-op in web client — splash coordination is Electron-only
+    },
   },
 
   webServer: {

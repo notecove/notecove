@@ -9847,6 +9847,16 @@ ${err2.toString()}`);
   };
 
   // src/types/project-types.ts
+  var DEFAULT_TASK_FIELD_VISIBILITY = {
+    slug: true,
+    typeBadge: true,
+    tags: true,
+    folderPath: true,
+    priority: true,
+    modifiedTime: true,
+    relationships: true,
+    discussion: true
+  };
   var DEFAULT_STATES = [
     { id: "todo", name: "To Do", color: "#6B7280", isTerminal: false, order: 0 },
     { id: "doing", name: "Doing", color: "#3B82F6", isTerminal: false, order: 1 },
@@ -9949,6 +9959,8 @@ ${err2.toString()}`);
         projectMap.set("types", typesArray);
         const boardsArray = new YArray();
         projectMap.set("boards", boardsArray);
+        const fieldVisibilityMap = new YMap();
+        projectMap.set("fieldVisibility", fieldVisibilityMap);
         this.projects.set(projectId, projectMap);
       }, "user");
       return this.extractProject(projectId);
@@ -10001,6 +10013,8 @@ ${err2.toString()}`);
           boardsArray.push([boardMap]);
         }
         projectMap.set("boards", boardsArray);
+        const fieldVisibilityMap = new YMap();
+        projectMap.set("fieldVisibility", fieldVisibilityMap);
         this.projects.set(data.id, projectMap);
       }, "user");
     }
@@ -10596,6 +10610,53 @@ ${err2.toString()}`);
             break;
           }
         }
+        const metadataMap = projectMap.get("metadata");
+        metadataMap.set("modified", Date.now());
+      }, "user");
+    }
+    // ============================================================================
+    // FIELD VISIBILITY
+    // ============================================================================
+    /**
+     * Extract the field visibility config for a project.
+     * Returns defaults for any field not explicitly set, and full defaults
+     * if the project does not exist or has no fieldVisibility map.
+     */
+    extractFieldVisibility(projectId) {
+      const projectMap = this.projects.get(projectId);
+      const defaults = { ...DEFAULT_TASK_FIELD_VISIBILITY };
+      if (!projectMap) {
+        return defaults;
+      }
+      const fvMap = projectMap.get("fieldVisibility");
+      if (!fvMap) {
+        return defaults;
+      }
+      const result = { ...defaults };
+      for (const key of Object.keys(defaults)) {
+        const stored = fvMap.get(key);
+        if (stored !== void 0) {
+          result[key] = stored;
+        }
+      }
+      return result;
+    }
+    /**
+     * Set a single field's visibility for a project.
+     * Throws if the project does not exist.
+     */
+    setFieldVisibility(projectId, field, visible) {
+      const projectMap = this.projects.get(projectId);
+      if (!projectMap) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+      this.doc.transact(() => {
+        let fvMap = projectMap.get("fieldVisibility");
+        if (!fvMap) {
+          fvMap = new YMap();
+          projectMap.set("fieldVisibility", fvMap);
+        }
+        fvMap.set(field, visible);
         const metadataMap = projectMap.get("metadata");
         metadataMap.set("modified", Date.now());
       }, "user");

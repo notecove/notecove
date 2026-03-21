@@ -1517,11 +1517,9 @@ void app.whenReady().then(async () => {
 
     // Listen for renderer ready signal
     ipcMain.once('app:rendererReady', () => {
-      console.log('[Init] Renderer signaled ready');
       // Show all pending windows (were delayed for splash coordination)
       for (const win of pendingShowWindows) {
         if (!win.isDestroyed()) {
-          console.log('[Init] Showing pending window');
           win.show();
         }
       }
@@ -1603,12 +1601,9 @@ void app.whenReady().then(async () => {
         console.log(`[Init] Background: discovered ${count} new item(s) across all SDs`);
         startupTracker.updateDetail('loading', `${count} found`);
       }
-      console.log('[Init] Background: item discovery complete');
-
       // Wait for renderer to signal ready before closing splash
       // This ensures the app has finished initial load and is usable
-      if (rendererReadyPromise) {
-        console.log('[Init] Waiting for renderer to signal ready before closing splash...');
+      if (rendererReadyPromise !== null) {
         await rendererReadyPromise;
       }
 
