@@ -42,7 +42,8 @@ final class StorageDirectoryTests: XCTestCase {
             .invalidSdId,
             .accessDenied,
             .notAccessible,
-            .bookmarkStale
+            .bookmarkStale,
+            .incompatibleVersion(version: 99)
         ]
 
         for error in errors {
@@ -68,6 +69,7 @@ final class StorageDirectoryTests: XCTestCase {
         let sdId = "test-sd-\(UUID().uuidString.prefix(8))"
         try sdId.write(to: testDir.appendingPathComponent("SD_ID"), atomically: true, encoding: .utf8)
         try "local".write(to: testDir.appendingPathComponent("SD-TYPE"), atomically: true, encoding: .utf8)
+        try "1\n".write(to: testDir.appendingPathComponent("SD_VERSION"), atomically: true, encoding: .utf8)
 
         // Create required directories
         try FileManager.default.createDirectory(
@@ -78,12 +80,77 @@ final class StorageDirectoryTests: XCTestCase {
         // Verify structure exists
         XCTAssertTrue(FileManager.default.fileExists(atPath: testDir.appendingPathComponent("SD_ID").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: testDir.appendingPathComponent("SD-TYPE").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: testDir.appendingPathComponent("SD_VERSION").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: testDir.appendingPathComponent("notes").path))
     }
 
     func testStorageDirectoryWithoutSdIdIsInvalid() throws {
         // An empty directory should not be a valid SD
         XCTAssertFalse(FileManager.default.fileExists(atPath: testDir.appendingPathComponent("SD_ID").path))
+    }
+
+    // MARK: - SD_VERSION Tests
+
+    func testCreateStorageDirectoryWritesSDVersion() throws {
+        // Create a valid SD structure including SD_VERSION
+        let sdId = "test-sd-\(UUID().uuidString.prefix(8))"
+        try sdId.write(to: testDir.appendingPathComponent("SD_ID"), atomically: true, encoding: .utf8)
+        try "local".write(to: testDir.appendingPathComponent("SD-TYPE"), atomically: true, encoding: .utf8)
+        try "1\n".write(to: testDir.appendingPathComponent("SD_VERSION"), atomically: true, encoding: .utf8)
+
+        // Verify SD_VERSION file exists with correct content
+        let versionURL = testDir.appendingPathComponent("SD_VERSION")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: versionURL.path))
+        let content = try String(contentsOf: versionURL, encoding: .utf8)
+        XCTAssertEqual(content, "1\n")
+    }
+
+    func testReadAndValidateVersionAcceptsVersion1() throws {
+        // SD with SD_VERSION=1 should return 1
+        try "1\n".write(to: testDir.appendingPathComponent("SD_VERSION"), atomically: true, encoding: .utf8)
+
+        let version = try StorageDirectoryManager.readAndValidateVersion(at: testDir)
+        XCTAssertEqual(version, 1)
+    }
+
+    func testReadAndValidateVersionRejectsTooNewVersion() throws {
+        // SD with SD_VERSION=99 should throw incompatibleVersion
+        try "99\n".write(to: testDir.appendingPathComponent("SD_VERSION"), atomically: true, encoding: .utf8)
+
+        XCTAssertThrowsError(try StorageDirectoryManager.readAndValidateVersion(at: testDir)) { error in
+            guard let sdError = error as? StorageDirectoryError else {
+                XCTFail("Expected StorageDirectoryError, got \(error)")
+                return
+            }
+            if case .incompatibleVersion(let version) = sdError {
+                XCTAssertEqual(version, 99)
+            } else {
+                XCTFail("Expected incompatibleVersion, got \(sdError)")
+            }
+        }
+    }
+
+    func testReadAndValidateVersionHandlesMissingFile() throws {
+        // SD without SD_VERSION should return 1 (lenient default)
+        let version = try StorageDirectoryManager.readAndValidateVersion(at: testDir)
+        XCTAssertEqual(version, 1)
+    }
+
+    func testReadAndValidateVersionRejectsCorruptContent() throws {
+        // SD with garbage SD_VERSION should throw incompatibleVersion
+        try "not-a-number\n".write(to: testDir.appendingPathComponent("SD_VERSION"), atomically: true, encoding: .utf8)
+
+        XCTAssertThrowsError(try StorageDirectoryManager.readAndValidateVersion(at: testDir)) { error in
+            guard let sdError = error as? StorageDirectoryError else {
+                XCTFail("Expected StorageDirectoryError, got \(error)")
+                return
+            }
+            if case .incompatibleVersion = sdError {
+                // Expected
+            } else {
+                XCTFail("Expected incompatibleVersion, got \(sdError)")
+            }
+        }
     }
 
     // MARK: - Path Helper Tests

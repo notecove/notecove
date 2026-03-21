@@ -258,6 +258,36 @@ final class StorageDirectoryManager: ObservableObject {
         registeredDirectories.first { $0.id == id }
     }
 
+    /// Current SD format version
+    static let currentSDVersion = 1
+
+    /// Read and validate the SD_VERSION file at the given URL.
+    /// - Returns: The version number (defaults to 1 if file is missing)
+    /// - Throws: `StorageDirectoryError.incompatibleVersion` if version is too new or corrupt
+    static func readAndValidateVersion(at url: URL) throws -> Int {
+        let versionURL = url.appendingPathComponent("SD_VERSION")
+
+        guard FileManager.default.fileExists(atPath: versionURL.path) else {
+            // Missing SD_VERSION — treat as version 1 (lenient for pre-versioning SDs)
+            return currentSDVersion
+        }
+
+        let content = try String(contentsOf: versionURL, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard let version = Int(content), version > 0 else {
+            NSLog("[StorageDirectoryManager] SD_VERSION contains invalid content: '%@'", content)
+            throw StorageDirectoryError.incompatibleVersion(version: 0)
+        }
+
+        if version > currentSDVersion {
+            NSLog("[StorageDirectoryManager] SD_VERSION %d is newer than supported %d", version, currentSDVersion)
+            throw StorageDirectoryError.incompatibleVersion(version: version)
+        }
+
+        return version
+    }
+
     /// Create a new storage directory at the specified parent location
     /// - Parameters:
     ///   - parentURL: The parent directory URL (e.g., iCloud container or local Documents)
@@ -319,6 +349,10 @@ final class StorageDirectoryManager: ObservableObject {
         // Write SD-TYPE file
         let sdTypeURL = sdURL.appendingPathComponent("SD-TYPE")
         try type.write(to: sdTypeURL, atomically: true, encoding: .utf8)
+
+        // Write SD_VERSION file
+        let sdVersionURL = sdURL.appendingPathComponent("SD_VERSION")
+        try "\(StorageDirectoryManager.currentSDVersion)\n".write(to: sdVersionURL, atomically: true, encoding: .utf8)
 
         NSLog("[StorageDirectoryManager] Created SD with ID: %@", sdId)
 
@@ -952,6 +986,10 @@ final class StorageDirectoryManager: ObservableObject {
             throw StorageDirectoryError.invalidSdId
         }
 
+        // Validate SD_VERSION
+        let sdVersion = try StorageDirectoryManager.readAndValidateVersion(at: url)
+        NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_VERSION = %d", sdVersion)
+
         // Skip SD-TYPE reading for now - it's optional and reading can block on iCloud files
         // TODO: Add proper async file reading with NSFileCoordinator for iCloud files
         let sdType = "local"
@@ -1038,6 +1076,10 @@ final class StorageDirectoryManager: ObservableObject {
             NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID is EMPTY")
             throw StorageDirectoryError.invalidSdId
         }
+
+        // Validate SD_VERSION
+        let sdVersion = try StorageDirectoryManager.readAndValidateVersion(at: url)
+        NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_VERSION = %d", sdVersion)
 
         // Read SD-TYPE (optional, defaults to "local")
         var sdType = "local"
@@ -1202,6 +1244,7 @@ enum StorageDirectoryError: LocalizedError {
     case bookmarkCreationFailed(Error)
     case iCloudNotConfigured
     case folderNotFound
+    case incompatibleVersion(version: Int)
     case unknown(Error)
 
     var errorDescription: String? {
@@ -1222,6 +1265,8 @@ enum StorageDirectoryError: LocalizedError {
             return "iCloud Drive is not configured. Please enable iCloud Drive in Settings."
         case .folderNotFound:
             return "The selected folder no longer exists."
+        case .incompatibleVersion(let version):
+            return "This storage directory uses format version \(version), which is not supported by this version of NoteCove."
         case .unknown(let error):
             return "An unexpected error occurred: \(error.localizedDescription)"
         }
@@ -1240,6 +1285,8 @@ enum StorageDirectoryError: LocalizedError {
             return "Go to Settings > Apple Account > iCloud > iCloud Drive"
         case .folderNotFound:
             return "The folder may have been moved or deleted"
+        case .incompatibleVersion:
+            return "Update NoteCove to the latest version to open this storage directory"
         default:
             return nil
         }

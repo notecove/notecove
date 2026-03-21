@@ -10,9 +10,10 @@ import { populateWelcomeContent, ensureDefaultNote } from '../note-init';
 import * as fs from 'fs/promises';
 
 // Mock the app module for getResourcePath
+// __dirname is src/main/__tests__, go up 3 levels to package root
 jest.mock('electron', () => ({
   app: {
-    getAppPath: () => '/Users/drew/devel/notecove/packages/desktop',
+    getAppPath: () => require('path').resolve(__dirname, '..', '..', '..'),
     isPackaged: false,
   },
 }));
