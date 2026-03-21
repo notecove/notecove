@@ -35,6 +35,7 @@ export interface TaskInfo extends NoteInfo {
   typeId: string | null;
   priority: number | null; // 1-5 (1=lowest, 5=highest)
   parentTaskId: string | null;
+  assigneeId: string | null;
   // Slug information (computed from project + task number)
   slug: {
     prefix: string;

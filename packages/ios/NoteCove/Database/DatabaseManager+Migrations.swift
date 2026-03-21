@@ -117,6 +117,11 @@ extension DatabaseManager {
             try self.addSortOrderColumns(in: db)
         }
 
+        // Migration 22: Add assignee_id column to tasks
+        migrator.registerMigration("v22_task_assignee_id") { db in
+            try self.addTaskAssigneeIdColumn(in: db)
+        }
+
         try migrator.migrate(pool)
     }
 
@@ -1137,6 +1142,15 @@ extension DatabaseManager {
 
         try db.execute(sql: "PRAGMA foreign_keys = ON")
         NSLog("🔄 [DatabaseManager] Migration v20: Removed color column from tasks table")
+    }
+
+    /// Migration v22: Add assignee_id column to tasks
+    nonisolated private func addTaskAssigneeIdColumn(in db: Database) throws {
+        let columns = try db.columns(in: "tasks").map(\.name)
+        if !columns.contains("assignee_id") {
+            try db.execute(sql: "ALTER TABLE tasks ADD COLUMN assignee_id TEXT")
+        }
+        NSLog("🔄 [DatabaseManager] Migration v22: Added assignee_id to tasks")
     }
 
     /// Migration v21: Add sort_order column to projects and smart_folders for user-defined ordering

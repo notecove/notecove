@@ -418,4 +418,24 @@ describe('task change command', () => {
       expect(processExitSpy).toHaveBeenCalledWith(1);
     });
   });
+
+  describe('--assignee flag', () => {
+    it('should pass --assignee to updateTask', async () => {
+      await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--assignee', '@drew']);
+
+      expect(mockClient.updateTask).toHaveBeenCalledWith(
+        'task-id-abc123',
+        expect.objectContaining({ assigneeId: '@drew' })
+      );
+    });
+
+    it('should pass --no-assignee (null) to updateTask', async () => {
+      await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--no-assignee']);
+
+      expect(mockClient.updateTask).toHaveBeenCalledWith(
+        'task-id-abc123',
+        expect.objectContaining({ assigneeId: null })
+      );
+    });
+  });
 });

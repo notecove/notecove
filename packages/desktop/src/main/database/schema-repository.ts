@@ -308,6 +308,11 @@ export class SchemaRepository {
     if (fromVersion < 34) {
       await this.migrateToVersion34();
     }
+
+    // Migration v34 -> v35: Add assignee_id column to tasks table
+    if (fromVersion < 35) {
+      await this.migrateToVersion35();
+    }
   }
 
   /**
@@ -1102,6 +1107,19 @@ export class SchemaRepository {
       'Added field_visibility column to projects for configurable task fields'
     );
     console.log('[Database] Migration to v34 complete');
+  }
+
+  /**
+   * Migration v34 -> v35:
+   * - Add assignee_id TEXT column to tasks table
+   */
+  private async migrateToVersion35(): Promise<void> {
+    console.log('[Database] Migrating to v35: Adding assignee_id column to tasks');
+
+    await this.addColumnIfNotExists('tasks', 'assignee_id', 'TEXT');
+
+    await this.recordVersion(35, 'Added assignee_id column to tasks');
+    console.log('[Database] Migration to v35 complete');
   }
 
   // ===========================================================================

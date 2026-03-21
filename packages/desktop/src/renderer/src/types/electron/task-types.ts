@@ -33,6 +33,7 @@ export interface TaskCache {
   discoveredFromCount: number;
   commentCount: number;
   projectSlugPrefix: string;
+  assigneeId: string | null;
 }
 
 /** Task filter options */
@@ -85,6 +86,7 @@ export interface TaskAPI {
       parentTaskId?: string | null;
       position?: string | null;
       listPosition?: string | null;
+      assigneeId?: string | null;
     }
   ) => Promise<TaskCache>;
   delete: (taskId: string) => Promise<void>;

@@ -263,6 +263,8 @@ export async function ensureDefaultNote(
       boardPositions: null,
       listPosition: null,
       folderListPosition: null,
+
+      assigneeId: null,
     });
   }
 

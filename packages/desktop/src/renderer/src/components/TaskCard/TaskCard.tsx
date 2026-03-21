@@ -51,6 +51,8 @@ export interface TaskCardData {
   tags?: { id: string; name: string }[];
   /** Number of comments on this task */
   commentCount?: number;
+  /** Assignee identifier (e.g. "@drew", "claude") */
+  assigneeId?: string | null;
 }
 
 interface TaskCardProps {
@@ -187,6 +189,20 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         {fieldVisibility.typeBadge && task.typeName && (
           <Chip
             label={task.typeName}
+            size="small"
+            sx={{
+              height: 18,
+              fontSize: '0.65rem',
+              backgroundColor: 'action.disabledBackground',
+            }}
+          />
+        )}
+
+        {/* Assignee chip */}
+        {fieldVisibility.assignee && task.assigneeId && (
+          <Chip
+            data-testid="tc-assignee"
+            label={task.assigneeId}
             size="small"
             sx={{
               height: 18,

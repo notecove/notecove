@@ -38,6 +38,7 @@ struct TaskInfo: Identifiable, Codable {
     let typeId: String?
     let priority: Int?  // 1-5
     let parentTaskId: String?
+    let assigneeId: String?  // e.g. "@drew", "claude"
 
     // Computed slug fields
     let slug: TaskSlug
@@ -78,6 +79,9 @@ struct NCTask: Identifiable, Hashable, Equatable {
     var slugShort: String  // e.g., "TSK-abc"
     var slugFull: String   // e.g., "TSK-abc:defghijk..."
 
+    // Assignee identifier (e.g. "@drew", "claude")
+    var assigneeId: String?
+
     // Relationship counts (denormalized for performance)
     var childCount: Int
     var blockerCount: Int
@@ -106,6 +110,7 @@ struct NCTask: Identifiable, Hashable, Equatable {
         typeId: String? = nil,
         priority: TaskPriority? = nil,
         parentTaskId: String? = nil,
+        assigneeId: String? = nil,
         slugShort: String,
         slugFull: String,
         childCount: Int = 0,
@@ -125,6 +130,7 @@ struct NCTask: Identifiable, Hashable, Equatable {
         self.typeId = typeId
         self.priority = priority
         self.parentTaskId = parentTaskId
+        self.assigneeId = assigneeId
         self.slugShort = slugShort
         self.slugFull = slugFull
         self.childCount = childCount
@@ -168,6 +174,7 @@ extension NCTask {
         }
 
         self.parentTaskId = row["parent_task_id"] as? String
+        self.assigneeId = row["assignee_id"] as? String
         self.slugShort = row["slug_short"] as? String ?? ""
         self.slugFull = row["slug_full"] as? String ?? ""
         self.childCount = row["child_count"] as? Int ?? 0
@@ -203,6 +210,7 @@ extension NCTask {
         }
 
         self.parentTaskId = taskInfo.parentTaskId
+        self.assigneeId = taskInfo.assigneeId
 
         // Slug is computed separately - will be set by sync service
         self.slugShort = taskInfo.slug.short
@@ -244,6 +252,7 @@ extension NCTask {
         }
 
         self.parentTaskId = record.parentTaskId
+        self.assigneeId = record.assigneeId
         self.slugShort = record.slugShort
         self.slugFull = record.slugFull
         self.childCount = record.childCount

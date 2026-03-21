@@ -30,6 +30,8 @@ const mockTask: TaskCache = {
   position: null,
   listPosition: 'a0',
   folderListPosition: null,
+
+  assigneeId: null,
   contentPreview: 'Test task content preview',
   stateName: 'Doing',
   stateColor: '#3B82F6',

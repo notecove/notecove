@@ -347,4 +347,57 @@ test.describe.serial('task field updates sync across instances', () => {
       rmSync(sharedStorageDir, { recursive: true, force: true });
     }
   });
+
+  test('assigneeId change syncs across instances', async ({ launchInstance }) => {
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), 'notecove-task-updates-'));
+    try {
+      const inst1 = await launchInstance({
+        name: 'task-updates-01',
+        storageDir: sharedStorageDir,
+      });
+      const inst2 = await launchInstance({
+        name: 'task-updates-02',
+        storageDir: sharedStorageDir,
+      });
+      await waitForEditorReady(inst1.window);
+      await waitForEditorReady(inst2.window);
+
+      const window1 = inst1.window;
+      const window2 = inst2.window;
+
+      const sdId = await getFirstSdId(window1);
+      const project = await createProject(window1, sdId, 'Assignee Test', 'at');
+      const task = await createTask(window1, project.id, 'Assignee Sync Test');
+
+      // Wait for task to appear in instance 2
+      await expect(async () => {
+        const task2Initial = await getTask(window2, task.id);
+        expect(task2Initial).not.toBeNull();
+        expect(task2Initial?.assigneeId).toBeNull();
+      }).toPass({ timeout: 30000 });
+
+      // Set assigneeId on instance 1
+      await updateTask(window1, task.id, { assigneeId: '@drew' });
+
+      // Verify it syncs to instance 2
+      await expect(async () => {
+        const updatedTask = await getTask(window2, task.id);
+        expect(updatedTask?.assigneeId).toBe('@drew');
+      }).toPass({ timeout: 60000 });
+
+      console.log('[Task Updates Test] assigneeId set synced from instance 1 to instance 2');
+
+      // Also verify clearing assigneeId syncs
+      await updateTask(window1, task.id, { assigneeId: null });
+
+      await expect(async () => {
+        const clearedTask = await getTask(window2, task.id);
+        expect(clearedTask?.assigneeId).toBeNull();
+      }).toPass({ timeout: 60000 });
+
+      console.log('[Task Updates Test] assigneeId clear synced from instance 1 to instance 2');
+    } finally {
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
 });

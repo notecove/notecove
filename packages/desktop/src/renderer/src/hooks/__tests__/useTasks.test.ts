@@ -84,6 +84,8 @@ function createMockTask(overrides: Partial<TaskCache> = {}): TaskCache {
     position: null,
     listPosition: null,
     folderListPosition: null,
+
+    assigneeId: null,
     contentPreview: 'Preview text',
     stateName: 'Todo',
     stateColor: '#cccccc',

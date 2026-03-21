@@ -71,6 +71,7 @@ export const NOTE_METADATA_FIELDS: MetadataFieldDescriptor[] = [
   { key: 'boardPositions', defaultKind: 'value', defaultValue: null },
   { key: 'listPosition', defaultKind: 'value', defaultValue: null },
   { key: 'folderListPosition', defaultKind: 'value', defaultValue: null },
+  { key: 'assigneeId', defaultKind: 'value', defaultValue: null },
 ];
 
 // ---------------------------------------------------------------------------

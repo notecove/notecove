@@ -29,6 +29,7 @@ interface ChangeTaskOptions {
   moveToProject?: string;
   moveToDefaultFolder?: boolean;
   batch?: string;
+  assignee?: string | false;
   json?: boolean;
 }
 
@@ -67,6 +68,8 @@ export function createChangeCommand() {
       '--batch <file>',
       'Apply multiple changes from a JSON file (mutually exclusive with slug)'
     )
+    .option('--assignee <id>', 'Set assignee (e.g. "@drew", "claude")')
+    .option('--no-assignee', 'Remove assignee (clear the field)')
     .option('--json', 'Output as JSON')
     .option('--json-format', 'Describe the --json input/output schema and exit')
     .action(
@@ -148,7 +151,8 @@ export function createChangeCommand() {
           options.type ||
           options.content !== undefined ||
           options.contentFile !== undefined ||
-          options.parent !== undefined;
+          options.parent !== undefined ||
+          options.assignee !== undefined;
         const hasRelationshipUpdate =
           (options.block && options.block.length > 0) ||
           (options.unblock && options.unblock.length > 0) ||
@@ -176,6 +180,7 @@ export function createChangeCommand() {
             priority?: number;
             typeId?: string | null;
             parentTaskId?: string | null;
+            assigneeId?: string | null;
           } = {};
 
           let hasUpdates = false;
@@ -211,6 +216,15 @@ export function createChangeCommand() {
           } else if (options.parent) {
             const parentId = await resolveSlugOrExit(client, options.parent, projectSlug);
             updates.parentTaskId = parentId;
+            hasUpdates = true;
+          }
+
+          // Handle assignee (false = --no-assignee clears, string = sets)
+          if (options.assignee === false) {
+            updates.assigneeId = null;
+            hasUpdates = true;
+          } else if (options.assignee) {
+            updates.assigneeId = options.assignee;
             hasUpdates = true;
           }
 

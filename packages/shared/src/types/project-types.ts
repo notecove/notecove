@@ -114,6 +114,8 @@ export interface TaskFieldVisibilityConfig {
   relationships?: boolean;
   /** Discussion: comment count badge in cards; comments section in TaskDetail */
   discussion?: boolean;
+  /** Assignee identifier chip — default false (hidden unless enabled per project) */
+  assignee?: boolean;
 }
 
 /** All fields visible — used as defaults when no config is stored */
@@ -126,6 +128,7 @@ export const DEFAULT_TASK_FIELD_VISIBILITY: Required<TaskFieldVisibilityConfig> 
   modifiedTime: true,
   relationships: true,
   discussion: true,
+  assignee: false,
 };
 
 /**

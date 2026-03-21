@@ -516,6 +516,7 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     var typeId: String?
     var priority: Int?  // 1-5
     var parentTaskId: String?
+    var assigneeId: String?
     var position: String?  // Fractional index for ordering within views
     var listPosition: String?  // Fractional index for manual list ordering
     var slugShort: String  // e.g., "TSK-abc" (iOS-specific cached field)
@@ -539,6 +540,7 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case typeId = "type_id"
         case priority
         case parentTaskId = "parent_task_id"
+        case assigneeId = "assignee_id"
         case position
         case listPosition = "list_position"
         case slugShort = "slug_short"
@@ -554,6 +556,7 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case id = "note_id", sdId = "sd_id", title, folderId = "folder_id"
         case projectId = "project_id", stateId = "state_id", typeId = "type_id"
         case priority, parentTaskId = "parent_task_id"
+        case assigneeId = "assignee_id"
         case position, listPosition = "list_position"
         case slugShort = "slug_short", slugFull = "slug_full"
         case childCount = "child_count", blockerCount = "blocker_count"

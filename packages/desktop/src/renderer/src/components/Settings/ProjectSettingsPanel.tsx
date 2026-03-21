@@ -359,6 +359,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
               ['modifiedTime', 'Last modified time'],
               ['relationships', 'Relationships (blockers / discovered-from)'],
               ['discussion', 'Discussion (comment count)'],
+              ['assignee', 'Assignee'],
             ] as Array<[keyof TaskFieldVisibilityConfig, string]>
           ).map(([field, label]) => (
             <FormControlLabel

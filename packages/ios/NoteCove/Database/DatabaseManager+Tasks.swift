@@ -10,7 +10,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,
@@ -29,7 +29,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,
@@ -49,7 +49,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,
@@ -69,7 +69,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
             try TaskRecord.fetchOne(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,
@@ -120,15 +120,16 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
             // Upsert task record
             try db.execute(sql: """
                 INSERT INTO tasks (note_id, project_id, state_id, type_id, priority, parent_task_id,
-                                   created, modified,
+                                   assignee_id, created, modified,
                                    slug_short, slug_full, child_count, blocker_count, discovered_from_count)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(note_id) DO UPDATE SET
                     project_id = excluded.project_id,
                     state_id = excluded.state_id,
                     type_id = excluded.type_id,
                     priority = excluded.priority,
                     parent_task_id = excluded.parent_task_id,
+                    assignee_id = excluded.assignee_id,
                     modified = excluded.modified,
                     slug_short = excluded.slug_short,
                     slug_full = excluded.slug_full,
@@ -142,6 +143,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 task.typeId,
                 task.priority?.rawValue,
                 task.parentTaskId,
+                task.assigneeId,
                 created,
                 modified,
                 task.slugShort,
@@ -308,7 +310,7 @@ extension DatabaseManager {
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,
@@ -328,7 +330,7 @@ extension DatabaseManager {
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,
@@ -348,7 +350,7 @@ extension DatabaseManager {
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,
@@ -371,7 +373,7 @@ extension DatabaseManager {
             return try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,
@@ -441,7 +443,7 @@ extension DatabaseManager {
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,
@@ -460,7 +462,7 @@ extension DatabaseManager {
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,
@@ -479,7 +481,7 @@ extension DatabaseManager {
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,
@@ -498,7 +500,7 @@ extension DatabaseManager {
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.priority,
-                       t.parent_task_id, t.position, t.list_position,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.discovered_from_count,
                        t.created, t.modified,

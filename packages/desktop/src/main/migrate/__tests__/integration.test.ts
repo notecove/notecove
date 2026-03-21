@@ -95,6 +95,8 @@ describe('Migration Integration Tests', () => {
       boardPositions: null,
       listPosition: null,
       folderListPosition: null,
+
+      assigneeId: null,
     });
 
     // Add content with hash-based media reference
@@ -128,6 +130,8 @@ describe('Migration Integration Tests', () => {
       boardPositions: null,
       listPosition: null,
       folderListPosition: null,
+
+      assigneeId: null,
     });
 
     noteDoc2.doc.transact(() => {
@@ -411,6 +415,8 @@ describe('Migration Integration Tests', () => {
       boardPositions: null,
       listPosition: null,
       folderListPosition: null,
+
+      assigneeId: null,
     });
 
     await writeLog(noteLogsPath, Y.encodeStateAsUpdate(noteDoc.doc), profileId);
@@ -471,6 +477,8 @@ describe('Migration Integration Tests', () => {
       boardPositions: null,
       listPosition: null,
       folderListPosition: null,
+
+      assigneeId: null,
     });
 
     await writeLog(noteLogsPath, Y.encodeStateAsUpdate(noteDoc.doc), profileId);

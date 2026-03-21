@@ -8929,7 +8929,8 @@ ${err2.toString()}`);
     { key: "parentTaskId", defaultKind: "value", defaultValue: null },
     { key: "boardPositions", defaultKind: "value", defaultValue: null },
     { key: "listPosition", defaultKind: "value", defaultValue: null },
-    { key: "folderListPosition", defaultKind: "value", defaultValue: null }
+    { key: "folderListPosition", defaultKind: "value", defaultValue: null },
+    { key: "assigneeId", defaultKind: "value", defaultValue: null }
   ];
   var MUTABLE_FIELD_KEYS = NOTE_METADATA_FIELDS.filter(
     (f) => !f.immutable
@@ -9855,7 +9856,8 @@ ${err2.toString()}`);
     priority: true,
     modifiedTime: true,
     relationships: true,
-    discussion: true
+    discussion: true,
+    assignee: false
   };
   var DEFAULT_STATES = [
     { id: "todo", name: "To Do", color: "#6B7280", isTerminal: false, order: 0 },
@@ -13558,7 +13560,8 @@ ${err2.toString()}`);
       parentTaskId: null,
       boardPositions: null,
       listPosition: null,
-      folderListPosition: null
+      folderListPosition: null,
+      assigneeId: null
     });
     const update = encodeStateAsUpdate(noteDoc.doc);
     return { updateBase64: uint8ArrayToBase64(update) };
@@ -13616,6 +13619,7 @@ ${err2.toString()}`);
     const typeId = metadata.get("typeId");
     const priority = metadata.get("priority");
     const parentTaskId = metadata.get("parentTaskId");
+    const assigneeId = metadata.get("assigneeId") ?? null;
     const relationships = noteDoc.doc.getMap("relationships");
     const blockers = relationships.get("blockers");
     const discoveredFrom = relationships.get("discoveredFrom");
@@ -13661,6 +13665,7 @@ ${err2.toString()}`);
       typeId,
       priority,
       parentTaskId,
+      assigneeId,
       slug,
       childCount,
       blockerCount,

@@ -149,6 +149,8 @@ describe('PUT /cli/tasks/:taskId/content — real CRDT round-trip (disk persiste
         boardPositions: null,
         listPosition: task.listPosition,
         folderListPosition: null,
+
+        assigneeId: null,
       });
     }
     await crdtManager.unloadNote(taskId);

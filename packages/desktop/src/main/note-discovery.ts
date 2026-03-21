@@ -262,6 +262,7 @@ async function importTask(
       parentTaskId: crdtMetadata.parentTaskId,
       listPosition: crdtMetadata.listPosition ?? null,
       boardPositions: crdtMetadata.boardPositions ?? null,
+      assigneeId: crdtMetadata.assigneeId ?? null,
     },
     database
   );

@@ -30,6 +30,7 @@ describe('NoteMetadata Field Registry', () => {
         boardPositions: null,
         listPosition: null,
         folderListPosition: null,
+        assigneeId: null,
       };
 
       const interfaceKeys = Object.keys(fullMetadata).sort();
@@ -84,6 +85,7 @@ describe('NoteMetadata Field Registry', () => {
         boardPositions: { 'board-1': { columnId: 'col-1', position: 512 } },
         listPosition: 'aaa',
         folderListPosition: null,
+        assigneeId: 'claude',
       };
 
       doc.transact(() => {
@@ -109,6 +111,7 @@ describe('NoteMetadata Field Registry', () => {
         'board-1': { columnId: 'col-1', position: 512 },
       });
       expect(map.get('listPosition')).toBe('aaa');
+      expect(map.get('assigneeId')).toBe('claude');
 
       doc.destroy();
     });
@@ -137,6 +140,7 @@ describe('NoteMetadata Field Registry', () => {
         boardPositions: { 'board-1': { columnId: 'col-1', position: 512 } },
         listPosition: 'aaa',
         folderListPosition: null,
+        assigneeId: '@drew',
       };
 
       doc.transact(() => {
@@ -185,6 +189,7 @@ describe('NoteMetadata Field Registry', () => {
       expect(result.parentTaskId).toBeNull();
       expect(result.boardPositions).toBeNull();
       expect(result.listPosition).toBeNull();
+      expect(result.assigneeId).toBeNull();
 
       doc.destroy();
     });
@@ -213,6 +218,7 @@ describe('NoteMetadata Field Registry', () => {
         boardPositions: null,
         listPosition: null,
         folderListPosition: null,
+        assigneeId: null,
       };
 
       doc.transact(() => {
@@ -286,6 +292,7 @@ describe('NoteMetadata Field Registry', () => {
         boardPositions: null,
         listPosition: null,
         folderListPosition: null,
+        assigneeId: null,
       };
 
       doc.transact(() => {
@@ -305,6 +312,7 @@ describe('NoteMetadata Field Registry', () => {
           boardPositions: { b1: { columnId: 'c1', position: 100 } },
           listPosition: 'bbb',
           modified: 3000,
+          assigneeId: 'claude',
         });
       });
 
@@ -319,6 +327,7 @@ describe('NoteMetadata Field Registry', () => {
       expect(result.boardPositions).toEqual({ b1: { columnId: 'c1', position: 100 } });
       expect(result.listPosition).toBe('bbb');
       expect(result.modified).toBe(3000);
+      expect(result.assigneeId).toBe('claude');
 
       doc.destroy();
     });
@@ -350,6 +359,7 @@ describe('NoteMetadata Field Registry', () => {
         },
         listPosition: 'zzz',
         folderListPosition: null,
+        assigneeId: '@drew',
       };
 
       doc.transact(() => {
@@ -384,6 +394,7 @@ describe('NoteMetadata Field Registry', () => {
         boardPositions: null,
         listPosition: null,
         folderListPosition: null,
+        assigneeId: null,
       };
 
       doc.transact(() => {
@@ -421,6 +432,7 @@ describe('NoteMetadata Field Registry', () => {
         boardPositions: null,
         listPosition: 'abc',
         folderListPosition: null,
+        assigneeId: 'claude',
       };
 
       doc1.transact(() => {

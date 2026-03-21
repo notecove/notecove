@@ -2,6 +2,7 @@
 allowed-tools:
   - Bash(nc_canary=1 notecove task list *)
   - Bash(nc_canary=1 notecove task show *)
+  - Bash(nc_canary=1 notecove task change *)
   - Bash(nc_canary=1 notecove note list *)
   - Bash(nc_canary=1 notecove note show *)
   - Read(.claude/commands/feature-nc.md)
@@ -63,7 +64,10 @@ nc_canary=1 notecove task list --project NOTE --state "Next Up" --limit 200 --js
 nc_canary=1 notecove task list --project NOTE --state "To Do" --limit 200 --json
 ```
 
-Pre-filter: remove any task where `hasUncompletedBlockers` is `true`.
+Pre-filter (in order):
+
+1. Remove any task where `hasUncompletedBlockers` is `true`.
+2. Remove any task where `assigneeId` is set to a value other than `null` or `"claude"` — tasks explicitly assigned to a human (e.g. `@drew`) are not for Claude to pick up.
 
 If `$ARGUMENTS` is a type name, further filter to only candidates matching that type.
 
@@ -124,8 +128,14 @@ Wait for the user to respond before proceeding.
 
 ---
 
-## Step 7: Hand off to feature-nc
+## Step 7: Assign to Claude and hand off to feature-nc
 
-Read the file at `.claude/commands/feature-nc.md` and execute it in full, substituting the chosen slug everywhere `$ARGUMENTS` appears.
+Before handing off, mark the chosen task as Claude's:
+
+```bash
+nc_canary=1 notecove task change <chosen-slug> --assignee claude --project NOTE
+```
+
+Then read the file at `.claude/commands/feature-nc.md` and execute it in full, substituting the chosen slug everywhere `$ARGUMENTS` appears.
 
 Do not summarize or abbreviate the feature-nc workflow — execute it completely from Setup through to the Phase 1 checkpoint.

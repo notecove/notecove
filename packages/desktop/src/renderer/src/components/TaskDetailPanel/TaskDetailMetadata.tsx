@@ -9,7 +9,15 @@
  * - Color (picker)
  */
 
-import { Box, FormControl, InputLabel, Select, MenuItem, Typography } from '@mui/material';
+import {
+  Box,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  Typography,
+  TextField,
+} from '@mui/material';
 import type {
   TaskCache,
   StateConfig,
@@ -33,6 +41,7 @@ interface TaskDetailMetadataProps {
     color?: string | null;
     projectId?: string;
     parentTaskId?: string | null;
+    assigneeId?: string | null;
   }) => Promise<void>;
   fieldVisibility?: Required<TaskFieldVisibilityConfig>;
 }
@@ -62,6 +71,10 @@ export function TaskDetailMetadata({
 
   const handleTypeChange = (typeId: string | null) => {
     void onUpdate({ typeId });
+  };
+
+  const handleAssigneeChange = (assigneeId: string | null) => {
+    void onUpdate({ assigneeId });
   };
 
   return (
@@ -177,6 +190,22 @@ export function TaskDetailMetadata({
               ))}
             </Box>
           </Box>
+        )}
+
+        {/* Assignee */}
+        {fieldVisibility.assignee && (
+          <TextField
+            size="small"
+            fullWidth
+            label="Assignee"
+            inputProps={{ 'aria-label': 'Assignee' }}
+            defaultValue={task.assigneeId ?? ''}
+            key={task.id}
+            onBlur={(e) => {
+              const val = e.target.value.trim();
+              handleAssigneeChange(val || null);
+            }}
+          />
         )}
       </Box>
 

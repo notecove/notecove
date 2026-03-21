@@ -34,6 +34,8 @@ const mockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   position: null,
   listPosition: null,
   folderListPosition: null,
+
+  assigneeId: null,
   contentPreview: '',
   stateName: 'To Do',
   stateColor: '#888',

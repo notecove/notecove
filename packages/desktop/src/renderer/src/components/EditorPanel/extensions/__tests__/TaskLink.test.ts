@@ -40,6 +40,8 @@ const TEST_TASK = {
   position: null,
   listPosition: null,
   folderListPosition: null,
+
+  assigneeId: null,
   contentPreview: '',
   stateName: 'Open',
   stateColor: '#22C55E',

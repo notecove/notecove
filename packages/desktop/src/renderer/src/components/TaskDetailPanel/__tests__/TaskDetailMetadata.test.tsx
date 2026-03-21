@@ -39,6 +39,7 @@ const mockTask: TaskCache = {
   discoveredFromCount: 0,
   commentCount: 0,
   projectSlugPrefix: 'TEST',
+  assigneeId: null,
 };
 
 const mockStates: StateConfig[] = [
@@ -187,6 +188,7 @@ describe('TaskDetailMetadata', () => {
       priority: true,
       modifiedTime: true,
       relationships: true,
+      assignee: true,
       discussion: true,
     };
 
@@ -240,6 +242,49 @@ describe('TaskDetailMetadata', () => {
         />
       );
       expect(screen.queryByText('Medium')).not.toBeInTheDocument();
+    });
+
+    it('shows assignee field when assignee=true and task has assigneeId', () => {
+      render(
+        <TaskDetailMetadata
+          task={{ ...mockTask, assigneeId: '@drew' }}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={jest.fn()}
+          fieldVisibility={{ ...allOn, assignee: true }}
+        />
+      );
+      expect(screen.getByDisplayValue('@drew')).toBeInTheDocument();
+    });
+
+    it('hides assignee field when assignee=false', () => {
+      render(
+        <TaskDetailMetadata
+          task={{ ...mockTask, assigneeId: '@drew' }}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={jest.fn()}
+          fieldVisibility={{ ...allOn, assignee: false }}
+        />
+      );
+      expect(screen.queryByDisplayValue('@drew')).not.toBeInTheDocument();
+    });
+
+    it('calls onUpdate with assigneeId when assignee input changes', async () => {
+      const onUpdate = jest.fn().mockResolvedValue(undefined);
+      render(
+        <TaskDetailMetadata
+          task={{ ...mockTask, assigneeId: '' }}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={onUpdate}
+          fieldVisibility={{ ...allOn, assignee: true }}
+        />
+      );
+      const input = screen.getByLabelText(/assignee/i);
+      fireEvent.change(input, { target: { value: 'claude' } });
+      fireEvent.blur(input);
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ assigneeId: 'claude' }));
     });
   });
 });

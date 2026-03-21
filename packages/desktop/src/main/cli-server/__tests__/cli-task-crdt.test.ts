@@ -51,6 +51,8 @@ const makeTask = (overrides = {}) => ({
   position: null,
   listPosition: 'a0',
   folderListPosition: null,
+
+  assigneeId: null,
   deleted: false,
   pinned: false,
   created: 1000,

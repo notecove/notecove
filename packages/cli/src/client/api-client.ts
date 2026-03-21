@@ -94,6 +94,7 @@ export class APIClient {
     folderId?: string;
     content?: string;
     contentFormat?: 'text' | 'markdown' | 'json';
+    assigneeId?: string;
   }): Promise<TaskResponse> {
     return this.request<TaskResponse>('POST', '/cli/tasks', input);
   }
@@ -112,6 +113,7 @@ export class APIClient {
       stateId?: string;
       priority?: number;
       typeId?: string | null;
+      assigneeId?: string | null;
     }
   ): Promise<TaskResponse> {
     return this.request<TaskResponse>('PATCH', `/cli/tasks/${taskId}`, updates);
@@ -153,6 +155,8 @@ export class APIClient {
     folder?: string;
     parentTaskId?: string;
     limit?: number;
+    assigneeIds?: string[];
+    unassigned?: boolean;
   }): Promise<TaskResponse[]> {
     const params = new URLSearchParams();
     if (filter?.projectSlugPrefix) params.set('projectSlugPrefix', filter.projectSlugPrefix);
@@ -162,6 +166,13 @@ export class APIClient {
     if (filter?.folder) params.set('folder', filter.folder);
     if (filter?.parentTaskId) params.set('parentTaskId', filter.parentTaskId);
     if (filter?.limit !== undefined) params.set('limit', String(filter.limit));
+    if (filter?.unassigned) {
+      params.set('unassigned', 'true');
+    } else if (filter?.assigneeIds && filter.assigneeIds.length > 0) {
+      for (const id of filter.assigneeIds) {
+        params.append('assignee', id);
+      }
+    }
 
     const query = params.toString();
     return this.request<TaskResponse[]>('GET', query ? `/cli/tasks?${query}` : '/cli/tasks');

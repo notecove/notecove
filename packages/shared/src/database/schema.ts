@@ -605,7 +605,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 34;
+export const SCHEMA_VERSION = 35;
 
 /**
  * SQL schema definitions
@@ -1195,6 +1195,7 @@ export const SCHEMA_SQL = {
       position TEXT,
       list_position TEXT,
       folder_list_position TEXT,
+      assignee_id TEXT,
       created INTEGER NOT NULL,
       modified INTEGER NOT NULL
     );

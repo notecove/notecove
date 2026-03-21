@@ -30,6 +30,7 @@ export interface TaskResponse {
   folderId?: string;
   folderPath?: string;
   parentTaskId?: string;
+  assigneeId?: string | null;
   description?: string;
   contentJson?: unknown;
   created: number;
@@ -52,6 +53,7 @@ export interface CreateTaskOptions {
   content?: string;
   contentFile?: string;
   contentFormat?: 'text' | 'markdown' | 'json';
+  assignee?: string;
   json?: boolean;
 }
 
@@ -63,6 +65,8 @@ export interface ListTaskOptions {
   folder?: string;
   parent?: string;
   limit?: number;
+  assignee?: string[];
+  unassigned?: boolean;
   json?: boolean;
 }
 

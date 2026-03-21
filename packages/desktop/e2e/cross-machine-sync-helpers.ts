@@ -414,6 +414,7 @@ export async function getTask(
   pinned: boolean;
   deleted: boolean;
   listPosition: string | null;
+  assigneeId: string | null;
 } | null> {
   return window.evaluate(async (taskId) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -499,6 +500,7 @@ export async function updateTask(
     typeId?: string | null;
     stateId?: string;
     priority?: number;
+    assigneeId?: string | null;
   }
 ): Promise<{ id: string; title: string; parentTaskId: string | null }> {
   return window.evaluate(

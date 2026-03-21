@@ -42,6 +42,8 @@ describe('task list command', () => {
     // Reset commander option state between tests (singleton command)
     listCommand.setOptionValue('json', undefined);
     listCommand.setOptionValue('parent', undefined);
+    listCommand.setOptionValue('assignee', []);
+    listCommand.setOptionValue('unassigned', undefined);
 
     consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
     consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
@@ -124,6 +126,40 @@ describe('task list command', () => {
     expect(utils.resolveSlugOrExit).toHaveBeenCalledWith(mockClient, 'TEST-abc', 'TEST');
     expect(mockClient.listTasks).toHaveBeenCalledWith(
       expect.objectContaining({ parentTaskId: 'resolved-parent-id' })
+    );
+  });
+
+  it('should pass --assignee to listTasks', async () => {
+    mockClient.listTasks.mockResolvedValue([]);
+    listCommand.setOptionValue('assignee', []);
+
+    await listCommand.parseAsync(['node', 'test', '--assignee', '@drew']);
+
+    expect(mockClient.listTasks).toHaveBeenCalledWith(
+      expect.objectContaining({ assigneeIds: ['@drew'] })
+    );
+  });
+
+  it('should pass multiple --assignee values to listTasks', async () => {
+    mockClient.listTasks.mockResolvedValue([]);
+    listCommand.setOptionValue('assignee', []);
+
+    await listCommand.parseAsync(['node', 'test', '--assignee', '@drew', '--assignee', 'claude']);
+
+    expect(mockClient.listTasks).toHaveBeenCalledWith(
+      expect.objectContaining({ assigneeIds: ['@drew', 'claude'] })
+    );
+  });
+
+  it('should pass --unassigned as empty assigneeIds to listTasks', async () => {
+    mockClient.listTasks.mockResolvedValue([]);
+    listCommand.setOptionValue('assignee', []);
+    listCommand.setOptionValue('unassigned', undefined);
+
+    await listCommand.parseAsync(['node', 'test', '--unassigned']);
+
+    expect(mockClient.listTasks).toHaveBeenCalledWith(
+      expect.objectContaining({ unassigned: true })
     );
   });
 });

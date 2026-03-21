@@ -124,6 +124,9 @@ export interface Task {
   /** Position for unified folder manual sort (fractional index string) */
   folderListPosition: string | null;
 
+  /** Assignee identifier (e.g. "drew", "@drew", "claude") — free-form string */
+  assigneeId: string | null;
+
   /** Content preview */
   contentPreview: string;
 }
@@ -158,6 +161,9 @@ export interface CreateTaskInput {
 
   /** Initial content (optional) */
   content?: string;
+
+  /** Assignee identifier (optional) */
+  assigneeId?: string;
 }
 
 /**
@@ -190,4 +196,7 @@ export interface UpdateTaskInput {
 
   /** New position for unified folder manual sort (fractional index string, use null to clear) */
   folderListPosition?: string | null;
+
+  /** New assignee (use null to clear) */
+  assigneeId?: string | null;
 }

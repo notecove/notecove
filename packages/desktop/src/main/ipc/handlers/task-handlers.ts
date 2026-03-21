@@ -57,6 +57,7 @@ export function taskToNoteMetadata(task: Task): NoteMetadata {
     boardPositions: null,
     listPosition: task.listPosition,
     folderListPosition: task.folderListPosition,
+    assigneeId: task.assigneeId,
   };
 }
 
@@ -234,6 +235,8 @@ function handleCreateTask(ctx: HandlerContext) {
         boardPositions: null,
         listPosition: null,
         folderListPosition: null,
+
+        assigneeId: null,
       });
 
       // If content was provided, add it to the CRDT content
@@ -376,6 +379,9 @@ function handleUpdateTask(ctx: HandlerContext) {
     }
     if (updates.folderListPosition !== undefined) {
       crdtUpdates.folderListPosition = updates.folderListPosition;
+    }
+    if (updates.assigneeId !== undefined) {
+      crdtUpdates.assigneeId = updates.assigneeId;
     }
     if (updates.position !== undefined) {
       // Note: position is stored separately in boardPositions, not as a flat field
@@ -596,6 +602,8 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
             boardPositions: null,
             listPosition: null,
             folderListPosition: null,
+
+            assigneeId: null,
           });
         } else {
           noteDoc.updateMetadata({
@@ -606,6 +614,8 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
             boardPositions: null,
             listPosition: null,
             folderListPosition: null,
+
+            assigneeId: null,
             folderId: movedTask.folderId,
             modified: Date.now(),
           });

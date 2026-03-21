@@ -109,6 +109,10 @@ export interface TaskFilter {
   limit?: number;
   /** Tag filter (include/exclude by tag IDs) */
   tagFilter?: TagFilter;
+  /** Filter by assignee IDs (any match) */
+  assigneeIds?: string[];
+  /** Only return unassigned tasks (assignee_id IS NULL) */
+  unassigned?: boolean;
 }
 
 /**
@@ -132,6 +136,7 @@ interface TaskRow {
   position: string | null;
   list_position: string | null;
   folder_list_position: string | null;
+  assignee_id: string | null;
   task_created: number;
   task_modified: number;
   state_name: string;
@@ -280,8 +285,8 @@ export class TaskRepository {
 
     // Insert task record
     await this.adapter.exec(
-      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, parent_task_id, position, list_position, folder_list_position, created, modified)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, parent_task_id, position, list_position, folder_list_position, assignee_id, created, modified)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         noteId,
         input.projectId,
@@ -292,6 +297,7 @@ export class TaskRepository {
         initialPosition,
         initialListPosition,
         null, // folder_list_position - set when manually sorted in folder view
+        input.assigneeId ?? null,
         now,
         now,
       ]
@@ -462,6 +468,11 @@ export class TaskRepository {
     if (input.folderListPosition !== undefined) {
       updates.push('folder_list_position = ?');
       params.push(input.folderListPosition);
+    }
+
+    if (input.assigneeId !== undefined) {
+      updates.push('assignee_id = ?');
+      params.push(input.assigneeId);
     }
 
     if (updates.length > 0) {
@@ -636,6 +647,7 @@ export class TaskRepository {
       listPosition: string | null;
       folderListPosition?: string | null;
       boardPositions: Record<string, TaskBoardPosition> | null;
+      assigneeId?: string | null;
     },
     /** Pass the database to sync hashtag/link indexes into note_tags after upsert */
     db?: NoteIndexDb
@@ -713,8 +725,8 @@ export class TaskRepository {
 
       // Insert task record
       await this.adapter.exec(
-        `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, parent_task_id, position, list_position, folder_list_position, created, modified)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, parent_task_id, position, list_position, folder_list_position, assignee_id, created, modified)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.id,
           input.projectId,
@@ -725,6 +737,7 @@ export class TaskRepository {
           position,
           listPosition,
           input.folderListPosition ?? null,
+          input.assigneeId ?? null,
           input.created,
           input.modified,
         ]
@@ -823,6 +836,9 @@ export class TaskRepository {
         taskUpdates.push('position = ?');
         taskParams.push(JSON.stringify(input.boardPositions));
       }
+      // assigneeId: null is a valid value (unassigned), so always update it
+      taskUpdates.push('assignee_id = ?');
+      taskParams.push(input.assigneeId ?? null);
 
       taskParams.push(input.id);
       await this.adapter.exec(
@@ -905,6 +921,14 @@ export class TaskRepository {
         conditions.push('t.type_id = ?');
         params.push(filter.typeId);
       }
+    }
+
+    if (filter.unassigned) {
+      conditions.push('t.assignee_id IS NULL');
+    } else if (filter.assigneeIds && filter.assigneeIds.length > 0) {
+      const placeholders = filter.assigneeIds.map(() => '?').join(', ');
+      conditions.push(`t.assignee_id IN (${placeholders})`);
+      params.push(...filter.assigneeIds);
     }
 
     if (filter.isTerminal !== undefined) {
@@ -1871,6 +1895,7 @@ export class TaskRepository {
         t.position,
         t.list_position,
         t.folder_list_position,
+        t.assignee_id,
         t.created as task_created,
         t.modified as task_modified,
         ps.name as state_name,
@@ -2006,6 +2031,7 @@ export class TaskRepository {
       listPosition: row.list_position !== null ? String(row.list_position) : null,
       folderListPosition:
         row.folder_list_position !== null ? String(row.folder_list_position) : null,
+      assigneeId: row.assignee_id,
       stateName: row.state_name,
       stateColor: row.state_color,
       isTerminal: row.is_terminal === 1,

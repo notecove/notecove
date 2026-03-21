@@ -500,4 +500,31 @@ describe('TaskCard', () => {
       expect(titleRow).not.toContainElement(asterisk);
     });
   });
+
+  describe('assignee display', () => {
+    it('shows assignee when fieldVisibility.assignee=true and task has assigneeId', () => {
+      const task = createMockTask({ assigneeId: '@drew' });
+      const fieldVisibility: TaskFieldVisibilityConfig = { assignee: true };
+      render(<TaskCard task={task} fieldVisibility={fieldVisibility} />);
+
+      expect(screen.getByText('@drew')).toBeInTheDocument();
+    });
+
+    it('hides assignee when fieldVisibility.assignee=false', () => {
+      const task = createMockTask({ assigneeId: '@drew' });
+      const fieldVisibility: TaskFieldVisibilityConfig = { assignee: false };
+      render(<TaskCard task={task} fieldVisibility={fieldVisibility} />);
+
+      expect(screen.queryByText('@drew')).not.toBeInTheDocument();
+    });
+
+    it('hides assignee when assigneeId is null', () => {
+      const task = createMockTask({ assigneeId: null });
+      const fieldVisibility: TaskFieldVisibilityConfig = { assignee: true };
+      render(<TaskCard task={task} fieldVisibility={fieldVisibility} />);
+
+      // No assignee chip displayed
+      expect(screen.queryByTestId('tc-assignee')).not.toBeInTheDocument();
+    });
+  });
 });

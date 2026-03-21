@@ -195,6 +195,14 @@ describe('task create command', () => {
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
 
+  it('should pass --assignee to createTask', async () => {
+    await createCommand.parseAsync(['node', 'test', 'My Task', '--assignee', '@drew']);
+
+    expect(mockClient.createTask).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'My Task', assigneeId: '@drew' })
+    );
+  });
+
   it('should error when --content-file points to a nonexistent file', async () => {
     await expect(
       createCommand.parseAsync([

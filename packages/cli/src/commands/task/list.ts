@@ -11,6 +11,11 @@ import type { ListTaskOptions } from '../../types.js';
 import { TASK_LIST_FORMAT } from '../../utils/json-format.js';
 import chalk from 'chalk';
 
+// Helper to collect multiple values
+function collect(value: string, previous: string[]): string[] {
+  return previous.concat([value]);
+}
+
 export const listCommand = new Command('list')
   .description('List tasks')
   .option('--project <slug>', 'Filter by project slug prefix')
@@ -20,6 +25,8 @@ export const listCommand = new Command('list')
   .option('--folder <id>', 'Filter by folder ID')
   .option('--parent <slug>', 'Filter by parent task slug')
   .option('--limit <n>', 'Limit number of results', parseInt)
+  .option('--assignee <id>', 'Filter by assignee (can use multiple times)', collect, [])
+  .option('--unassigned', 'Filter to unassigned tasks only')
   .option('--json', 'Output as JSON')
   .option('--json-format', 'Describe the --json output schema and exit')
   .action(async (options: ListTaskOptions & { jsonFormat?: boolean }) => {
@@ -37,7 +44,7 @@ export const listCommand = new Command('list')
         parentTaskId = await resolveSlugOrExit(client, options.parent, projectSlug);
       }
 
-      const tasks = await client.listTasks({
+      const filter: Parameters<typeof client.listTasks>[0] = {
         projectSlugPrefix: projectSlug,
         state: options.state,
         priority: options.priority,
@@ -45,7 +52,15 @@ export const listCommand = new Command('list')
         folder: options.folder,
         parentTaskId,
         limit: options.limit || 50,
-      });
+      };
+
+      if (options.unassigned) {
+        filter.unassigned = true;
+      } else if (options.assignee && options.assignee.length > 0) {
+        filter.assigneeIds = options.assignee;
+      }
+
+      const tasks = await client.listTasks(filter);
 
       if (options.json) {
         console.log(JSON.stringify(tasks, null, 2));

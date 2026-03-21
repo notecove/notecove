@@ -56,6 +56,8 @@ export interface NoteMetadata {
   listPosition: string | null;
   /** Position in folder list view for unified manual sort (fractional index string) */
   folderListPosition: string | null;
+  /** Assignee identifier (e.g. "drew", "@drew", "claude") — free-form string */
+  assigneeId: string | null;
 }
 
 /**

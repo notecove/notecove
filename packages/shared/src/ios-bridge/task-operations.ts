@@ -59,6 +59,8 @@ export function initializeTask(
     boardPositions: null,
     listPosition: null,
     folderListPosition: null,
+
+    assigneeId: null,
   });
 
   const update = Y.encodeStateAsUpdate(noteDoc.doc);
@@ -133,6 +135,7 @@ export function extractTaskInfo(noteId: string): TaskInfo {
   const typeId = metadata.get('typeId') as string | null;
   const priority = metadata.get('priority') as number | null;
   const parentTaskId = metadata.get('parentTaskId') as string | null;
+  const assigneeId = (metadata.get('assigneeId') as string | null) ?? null;
 
   // Get relationship counts
   const relationships = noteDoc.doc.getMap('relationships');
@@ -192,6 +195,7 @@ export function extractTaskInfo(noteId: string): TaskInfo {
     typeId,
     priority,
     parentTaskId,
+    assigneeId,
     slug,
     childCount,
     blockerCount,

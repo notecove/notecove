@@ -141,6 +141,8 @@ describe('Note Endpoints Integration (Phase 9.1.6)', () => {
         boardPositions: null,
         listPosition: null,
         folderListPosition: null,
+
+        assigneeId: null,
       });
 
       await crdtManager.unloadNote(noteId);

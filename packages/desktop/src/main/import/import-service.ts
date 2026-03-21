@@ -562,6 +562,8 @@ export class ImportService {
       boardPositions: null,
       listPosition: null,
       folderListPosition: null,
+
+      assigneeId: null,
     });
 
     // Populate content from markdown

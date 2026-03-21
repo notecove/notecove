@@ -30,6 +30,7 @@ export function createCreateCommand() {
     .option('--discovered-from <slug>', 'Add discovered-from relationship')
     .option('--content <text>', 'Task content/description')
     .option('--content-file <path>', 'Read content from file')
+    .option('--assignee <id>', 'Assignee identifier (e.g. "@drew", "claude")')
     .option(
       '--content-format <format>',
       'Content format: text (plain), markdown (with formatting), json (ProseMirror structure)',
@@ -93,6 +94,7 @@ export function createCreateCommand() {
             parentTaskId,
             content,
             contentFormat: options.contentFormat,
+            assigneeId: options.assignee,
           });
 
           const taskId = task.id;

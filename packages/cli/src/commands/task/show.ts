@@ -101,6 +101,9 @@ export const showCommand = new Command('show')
         if (task.typeName) {
           console.log(`Type:     ${task.typeName}`);
         }
+        if (task.assigneeId) {
+          console.log(`Assignee: ${task.assigneeId}`);
+        }
         console.log(`Project:  ${task.projectName || 'Unknown'}`);
         console.log('');
         console.log(`Created:  ${new Date(task.created).toLocaleString()}`);

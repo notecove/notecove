@@ -72,6 +72,8 @@ describe('Media Hash Mapping', () => {
         boardPositions: null,
         listPosition: null,
         folderListPosition: null,
+
+        assigneeId: null,
       });
 
       // Add content with media references
@@ -253,6 +255,8 @@ describe('Media Hash Mapping', () => {
         boardPositions: null,
         listPosition: null,
         folderListPosition: null,
+
+        assigneeId: null,
       });
 
       // Add content with duplicate references

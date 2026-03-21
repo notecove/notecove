@@ -381,6 +381,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       folderId?: string;
       content?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
+      assigneeId?: string;
     };
   }>('/cli/tasks', async (request, reply) => {
     if (!handlerContext) {
@@ -398,6 +399,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       folderId,
       content,
       contentFormat = 'text',
+      assigneeId,
     } = request.body;
 
     try {
@@ -430,6 +432,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         parentTaskId?: string;
         folderId?: string;
         content?: string;
+        assigneeId?: string;
       } = {
         title,
         projectId: project.id,
@@ -449,6 +452,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (parentTaskId !== undefined) input.parentTaskId = parentTaskId;
       if (folderId !== undefined) input.folderId = folderId;
       if (content !== undefined) input.content = content;
+      if (assigneeId !== undefined) input.assigneeId = assigneeId;
 
       // Use the same logic as the IPC handler - create in database
       const task = await taskRepo.createTask(input);
@@ -477,6 +481,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           boardPositions: null,
           listPosition: task.listPosition,
           folderListPosition: task.folderListPosition ?? null,
+          assigneeId: task.assigneeId,
         });
 
         // Add content to CRDT (title is stored as metadata, NOT in content)
@@ -713,6 +718,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (updates.folderListPosition !== undefined)
         crdtMeta.folderListPosition = updates.folderListPosition;
       if (updates.folderId !== undefined) crdtMeta.folderId = updates.folderId;
+      if (updates.assigneeId !== undefined) crdtMeta.assigneeId = updates.assigneeId;
 
       // Update CRDT before SQL — CRDT is source of truth; throws on save failure (no SQL fallback)
       await withTaskCrdt(handlerContext, existingTask, (noteDoc) => {
@@ -885,6 +891,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           boardPositions: null,
           listPosition: null,
           folderListPosition: null,
+
+          assigneeId: null,
           modified: Date.now(),
         });
       });
@@ -1067,6 +1075,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       folder?: string;
       parentTaskId?: string;
       limit?: string;
+      assignee?: string | string[];
+      unassigned?: string;
     };
   }>('/cli/tasks', async (request, reply) => {
     if (!handlerContext) {
@@ -1074,7 +1084,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const { projectSlugPrefix, state, priority, type, folder, parentTaskId, limit } = request.query;
+    const {
+      projectSlugPrefix,
+      state,
+      priority,
+      type,
+      folder,
+      parentTaskId,
+      limit,
+      assignee,
+      unassigned,
+    } = request.query;
 
     try {
       const { database } = handlerContext;
@@ -1138,6 +1158,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       if (parentTaskId !== undefined) {
         filter.parentTaskId = parentTaskId;
+      }
+
+      if (unassigned === 'true' || unassigned === '1') {
+        filter.unassigned = true;
+      } else if (assignee !== undefined) {
+        const ids = Array.isArray(assignee) ? assignee : [assignee];
+        if (ids.length > 0) {
+          filter.assigneeIds = ids;
+        }
       }
 
       const tasks = await taskRepo.listTasks(filter);
@@ -2646,6 +2675,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           boardPositions: null,
           listPosition: null,
           folderListPosition: null,
+
+          assigneeId: null,
         });
 
         // Add content if provided

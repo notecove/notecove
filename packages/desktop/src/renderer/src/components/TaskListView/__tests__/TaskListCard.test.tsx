@@ -58,6 +58,8 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   position: 'a0',
   listPosition: null,
   folderListPosition: null,
+
+  assigneeId: null,
   blockerCount: 0,
   discoveredFromCount: 0,
   commentCount: 0,

@@ -152,6 +152,8 @@ function handleDuplicateNote(ctx: HandlerContext) {
           boardPositions: null,
           listPosition: null,
           folderListPosition: null,
+
+          assigneeId: null,
         });
       }
 
