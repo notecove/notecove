@@ -726,7 +726,7 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(message)
         }
 
-        // Save the update to disk
+        // Save the update to disk (append to existing log file if possible)
         let profileId = ProfileID.shared.id
         let instanceId = InstanceID.shared.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
@@ -734,32 +734,33 @@ extension CRDTManager {
         // Get sequence number
         let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(for: noteId)
 
-        guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
-              let filename = filenameResult.toString() else {
+        do {
+            try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+
+            if let appendableFile = try findAppendableLogFile(in: logsDir, profileId: profileId, instanceId: instanceId) {
+                try appendToLogFile(
+                    at: appendableFile,
+                    updateBase64: updateBase64,
+                    timestamp: timestamp,
+                    sequence: sequenceNumber
+                )
+            } else {
+                try createNewLogFile(
+                    in: logsDir,
+                    profileId: profileId,
+                    instanceId: instanceId,
+                    timestamp: timestamp,
+                    updateBase64: updateBase64,
+                    sequence: sequenceNumber
+                )
+                compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
+            }
+        } catch {
             if !wasOpen {
                 bridge.invokeMethod("closeNote", withArguments: [noteId])
             }
-            throw CRDTError.javaScriptError("Failed to generate log filename")
+            throw error
         }
-
-        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [updateBase64, timestamp, sequenceNumber]),
-              let logDataBase64 = logDataResult.toString() else {
-            if !wasOpen {
-                bridge.invokeMethod("closeNote", withArguments: [noteId])
-            }
-            throw CRDTError.javaScriptError("Failed to create log file")
-        }
-
-        guard let logData = Data(base64Encoded: logDataBase64) else {
-            if !wasOpen {
-                bridge.invokeMethod("closeNote", withArguments: [noteId])
-            }
-            throw CRDTError.invalidBase64
-        }
-
-        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
-        let fileURL = logsDir.appendingPathComponent(filename)
-        try logData.write(to: fileURL)
 
         // Record activity
         ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)

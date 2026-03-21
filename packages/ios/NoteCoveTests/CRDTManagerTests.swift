@@ -1456,4 +1456,135 @@ final class CRDTManagerTests: XCTestCase {
 
         bridge.invokeMethod("closeNote", withArguments: [testNoteId])
     }
+
+    // MARK: - Log Append Tests (moveNoteToFolder / togglePinNote)
+
+    /// Helper: set up a temp SD directory with a note that has an initial log file.
+    /// Returns (tempDir, noteId, logsDir). Caller must clean up tempDir.
+    private func setUpTempSDWithNote() throws -> (URL, String, URL) {
+        try crdtManager.initialize()
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("log-append-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        let testSdId = "test-sd-\(UUID().uuidString)"
+
+        // Set this temp dir as the active SD
+        StorageDirectoryManager.shared.setTestDirectory(url: tempDir, id: testSdId)
+
+        // Create a note with an initial log file on disk
+        let testNoteId = "log-append-\(UUID().uuidString)"
+        let noteDir = crdtManager.getNoteDirectory(noteId: testNoteId, sdURL: tempDir)
+        let logsDir = noteDir.appendingPathComponent("logs")
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+
+        // Create a note in the bridge and produce an initial state
+        crdtManager.bridge!.invokeMethod("createNote", withArguments: [testNoteId])
+
+        // Get the initial state as a log file
+        guard let stateResult = crdtManager.bridge!.invokeMethod("getDocumentState", withArguments: [testNoteId]),
+              let stateBase64 = stateResult.toString(),
+              !stateBase64.isEmpty, stateBase64 != "undefined" else {
+            XCTFail("Failed to get initial document state")
+            throw CRDTError.javaScriptError("Failed to get initial state")
+        }
+
+        // Write initial log file using createNewLogFile (proper header + record)
+        try crdtManager.createNewLogFile(
+            in: logsDir,
+            profileId: "initial-profile",
+            instanceId: "initial-instance",
+            timestamp: 1700000000000,
+            updateBase64: stateBase64,
+            sequence: 1
+        )
+
+        crdtManager.bridge!.invokeMethod("closeNote", withArguments: [testNoteId])
+
+        return (tempDir, testNoteId, logsDir)
+    }
+
+    /// Count .crdtlog files in a directory (excludes .zst compressed files)
+    private func countLogFiles(in logsDir: URL) throws -> Int {
+        let files = try FileManager.default.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: nil)
+        return files.filter { $0.lastPathComponent.hasSuffix(".crdtlog") }.count
+    }
+
+    /// Test that moveNoteToFolder appends to existing log file instead of creating new ones.
+    /// Before fix: creates 1 new log file per call (5 calls = 6 total files).
+    /// After fix: appends to 1 file (5 calls = 2 total files: 1 initial + 1 new with 5 records).
+    func testMoveNoteToFolderAppendsToExistingLogFile() throws {
+        let (tempDir, testNoteId, logsDir) = try setUpTempSDWithNote()
+        defer {
+            StorageDirectoryManager.shared.clearTestDirectory()
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        // Verify initial state: 1 log file
+        XCTAssertEqual(try countLogFiles(in: logsDir), 1, "Should start with 1 initial log file")
+
+        // Call moveNoteToFolder 5 times, alternating folders
+        let folders: [String?] = ["folder-a", "folder-b", "folder-a", "folder-b", nil]
+        for folder in folders {
+            try crdtManager.moveNoteToFolder(noteId: testNoteId, folderId: folder)
+        }
+
+        // After fix: should be 2 files (1 initial + 1 new with all 5 appended records)
+        // Before fix: would be 6 files (1 initial + 5 new)
+        let fileCount = try countLogFiles(in: logsDir)
+        XCTAssertEqual(fileCount, 2,
+                        "moveNoteToFolder should append to existing log file, not create new ones. Got \(fileCount) files, expected 2.")
+    }
+
+    /// Test that togglePinNote appends to existing log file instead of creating new ones.
+    /// Before fix: creates 1 new log file per call (5 calls = 6 total files).
+    /// After fix: appends to 1 file (5 calls = 2 total files: 1 initial + 1 new with 5 records).
+    func testTogglePinNoteAppendsToExistingLogFile() async throws {
+        let (tempDir, testNoteId, logsDir) = try setUpTempSDWithNote()
+        defer {
+            StorageDirectoryManager.shared.clearTestDirectory()
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        // Set up database — togglePinNote reads from it
+        let dbDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pin-db-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dbDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dbDir) }
+
+        let testDbURL = dbDir.appendingPathComponent("test.sqlite")
+        try DatabaseManager.shared.setupDatabase(at: testDbURL)
+
+        let testSdId = StorageDirectoryManager.shared.activeDirectory!.id
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+
+        // Insert note record (togglePinNote reads pinned state from DB)
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: testNoteId,
+            title: "Test Note",
+            sdId: testSdId,
+            folderId: nil,
+            created: now,
+            modified: now,
+            deleted: false,
+            pinned: false,
+            contentPreview: "Test",
+            contentText: "Test"
+        ))
+
+        // Verify initial state: 1 log file
+        XCTAssertEqual(try countLogFiles(in: logsDir), 1, "Should start with 1 initial log file")
+
+        // Call togglePinNote 5 times (alternates true/false/true/false/true)
+        for _ in 0..<5 {
+            try await crdtManager.togglePinNote(noteId: testNoteId, sdId: testSdId)
+        }
+
+        // After fix: should be 2 files (1 initial + 1 new with all 5 appended records)
+        // Before fix: would be 6 files (1 initial + 5 new)
+        let fileCount = try countLogFiles(in: logsDir)
+        XCTAssertEqual(fileCount, 2,
+                        "togglePinNote should append to existing log file, not create new ones. Got \(fileCount) files, expected 2.")
+    }
 }
