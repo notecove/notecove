@@ -9,7 +9,9 @@
 import { BrowserWindow, screen } from 'electron';
 import type { StartupState } from './startup-stage-tracker';
 
-const SHOW_THRESHOLD_MS = 500;
+// On macOS, delay showing splash to avoid flicker if startup is fast
+// On Linux/Windows, show immediately since there may be rendering delays
+const SHOW_THRESHOLD_MS = process.platform === 'darwin' ? 500 : 100;
 
 export interface SplashWindowOptions {
   testMode?: boolean;
@@ -64,10 +66,20 @@ export class SplashWindow {
     // Load the splash HTML
     void this.loadContent();
 
+    // On Linux, use a higher z-level to ensure splash stays on top
+    // The default alwaysOnTop: true may not be enough on some window managers
+    if (process.platform === 'linux') {
+      this.window.setAlwaysOnTop(true, 'pop-up-menu');
+    }
+
     // Show after threshold if not yet closed
     this.showTimer = setTimeout(() => {
       if (!this.closed && this.window && !this.window.isDestroyed()) {
         this.window.show();
+        // Re-assert alwaysOnTop on Linux after showing (some WMs reset it)
+        if (process.platform === 'linux') {
+          this.window.setAlwaysOnTop(true, 'pop-up-menu');
+        }
       }
     }, SHOW_THRESHOLD_MS);
   }
@@ -103,10 +115,14 @@ export class SplashWindow {
 
     // In dev mode with ELECTRON_RENDERER_URL, load from dev server
     const isDev = !!process.env['ELECTRON_RENDERER_URL'];
-    if (isDev) {
-      await this.window.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/splash/index.html`);
-    } else {
-      await this.window.loadFile(this.htmlPath);
+    try {
+      if (isDev) {
+        await this.window.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/splash/index.html`);
+      } else {
+        await this.window.loadFile(this.htmlPath);
+      }
+    } catch (error) {
+      console.error('[Splash] Failed to load content:', error);
     }
   }
 }

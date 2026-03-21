@@ -40,9 +40,22 @@ let isQuitting = false;
 let isExplicitQuit = false;
 let beforeQuitSaved = false;
 
+// Flag to prevent quitting during profile picker → main window transition
+// When true, window-all-closed will NOT trigger app.quit() on non-macOS platforms
+let isInStartupTransition = false;
+
 /** Returns true if an explicit quit has been requested (for macOS window-all-closed) */
 export function getIsExplicitQuit(): boolean {
   return isExplicitQuit;
+}
+
+/**
+ * Set the startup transition flag.
+ * Call with true before showing profile picker, and false after main window is ready.
+ * This prevents app.quit() from being called when profile picker closes on Linux/Windows.
+ */
+export function setStartupTransition(inTransition: boolean): void {
+  isInStartupTransition = inTransition;
 }
 
 /**
@@ -52,6 +65,10 @@ export function getIsExplicitQuit(): boolean {
  */
 export function registerWindowAllClosedHandler(): void {
   void app.on('window-all-closed', () => {
+    // Don't quit during startup transition (profile picker → main window)
+    if (isInStartupTransition) {
+      return;
+    }
     if (process.platform !== 'darwin' || isExplicitQuit) {
       app.quit();
     }

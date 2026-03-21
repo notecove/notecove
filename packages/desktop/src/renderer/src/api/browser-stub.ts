@@ -257,6 +257,9 @@ export const browserApiStub: typeof window.electronAPI = {
 
   app: {
     getInfo: notImplemented('app.getInfo'),
+    signalReady: () => {
+      // No-op in browser stub — splash coordination is Electron-only
+    },
   },
 
   webServer: {

@@ -78,6 +78,7 @@ import { safeBroadcast } from './safe-broadcast';
 import {
   registerWindowAllClosedHandler,
   registerLifecycleHandlers,
+  setStartupTransition,
   type AppManagers,
 } from './app-lifecycle';
 import { createSDInitHandler } from './sd-init-handler';
@@ -156,6 +157,17 @@ let windowStateManager: WindowStateManager | null = null;
 let syncStatusWindow: BrowserWindow | null = null;
 const allWindows: BrowserWindow[] = [];
 let freshStartRequested = false;
+
+// Promise that resolves when the renderer signals it's ready (initial load complete)
+// Used to ensure splash doesn't close before the app is actually usable
+let rendererReadyPromise: Promise<void> | null = null;
+let resolveRendererReady: (() => void) | null = null;
+
+// Flag indicating splash screen is active - main windows should not auto-show
+let splashActive = false;
+
+// Windows pending show - will be shown when renderer signals ready
+const pendingShowWindows: BrowserWindow[] = [];
 
 // SD Watcher Manager: manages all watchers and sync state for Storage Directories
 let sdWatcherManager: SDWatcherManager | null = null;
@@ -351,8 +363,16 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
 
   // Fall back to creating a new window
   const bgColor = options?.backgroundColor ?? cachedWindowBackgroundColor;
+  // Delay showing ALL windows when splash is active
+  // This ensures splash stays on top until app is fully ready
+  const shouldDelayShow = splashActive;
+
   const result = createWindowImpl(
-    bgColor !== undefined ? { ...options, backgroundColor: bgColor } : { ...options },
+    {
+      ...options,
+      ...(bgColor !== undefined ? { backgroundColor: bgColor } : {}),
+      ...(shouldDelayShow ? { delayShow: true } : {}),
+    },
     {
       isPackaged: app.isPackaged,
       selectedProfileName,
@@ -365,6 +385,11 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
 
   // Track window
   allWindows.push(result.window);
+
+  // Track pending show windows for splash coordination (ALL windows, not just main)
+  if (shouldDelayShow) {
+    pendingShowWindows.push(result.window);
+  }
 
   // Update global references
   if (result.shouldSetAsMain) {
@@ -579,6 +604,9 @@ void app.whenReady().then(async () => {
     let initialUsername: string | undefined;
     let initialHandle: string | undefined;
 
+    // Set transition flag to prevent app.quit() when profile picker closes on Linux/Windows
+    setStartupTransition(true);
+
     const profileResult = await selectProfile(cliArgs, isTestMode);
     if (profileResult) {
       selectedProfileId = profileResult.profileId;
@@ -627,6 +655,9 @@ void app.whenReady().then(async () => {
       preloadPath: splashPreloadPath,
     });
     splashWindow.create();
+
+    // Set splash active flag (unless in test mode where splash is disabled)
+    splashActive = !isTestOrE2E;
 
     // Initialize database (with profile ID if selected)
     database = await initializeDatabase(selectedProfileId ?? undefined);
@@ -1478,6 +1509,28 @@ void app.whenReady().then(async () => {
     // Create menu
     createMenu();
 
+    // Create promise for renderer ready (for splash timing)
+    // Renderer will signal via 'app:rendererReady' IPC when initial load is complete
+    rendererReadyPromise = new Promise<void>((resolve) => {
+      resolveRendererReady = resolve;
+    });
+
+    // Listen for renderer ready signal
+    ipcMain.once('app:rendererReady', () => {
+      // Show all pending windows (were delayed for splash coordination)
+      for (const win of pendingShowWindows) {
+        if (!win.isDestroyed()) {
+          win.show();
+        }
+      }
+      pendingShowWindows.length = 0; // Clear the array
+      // Clear splash active flag
+      splashActive = false;
+      // Resolve the promise so splash can close
+      resolveRendererReady?.();
+      resolveRendererReady = null;
+    });
+
     // Restore windows or create default - before running initial syncs
     // This ensures the app appears quickly regardless of sync status
     let windowsRestored = false;
@@ -1499,10 +1552,15 @@ void app.whenReady().then(async () => {
         windowsRestored = false;
       }
     }
+
     if (!windowsRestored) {
       // No saved state or fresh start, create default window
       createWindow();
     }
+
+    // Clear startup transition flag - main window is now ready
+    // This re-enables normal window-all-closed behavior (quit on Linux/Windows)
+    setStartupTransition(false);
 
     // Initialize window pool after primary windows are shown.
     // Pool windows pre-warm the renderer so secondary windows (About, Project, etc.)
@@ -1543,7 +1601,11 @@ void app.whenReady().then(async () => {
         console.log(`[Init] Background: discovered ${count} new item(s) across all SDs`);
         startupTracker.updateDetail('loading', `${count} found`);
       }
-      console.log('[Init] Background: item discovery complete');
+      // Wait for renderer to signal ready before closing splash
+      // This ensures the app has finished initial load and is usable
+      if (rendererReadyPromise !== null) {
+        await rendererReadyPromise;
+      }
 
       // Close splash — user-visible startup is done
       startupTracker.complete();

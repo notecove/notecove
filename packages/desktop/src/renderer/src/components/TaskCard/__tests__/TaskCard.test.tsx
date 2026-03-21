@@ -170,6 +170,12 @@ describe('TaskCard', () => {
     expect(slugElement).toBeInTheDocument();
   });
 
+  it('renders slug id part in lowercase (no uppercase transform)', () => {
+    render(<TaskCard task={createMockTask()} />);
+    const slugElement = screen.getByText(/myproj-/);
+    expect(slugElement).not.toHaveStyle({ textTransform: 'uppercase' });
+  });
+
   it('displays relative time for modified timestamp', () => {
     const task = createMockTask({ modified: Date.now() - 3600000 }); // 1 hour ago
     render(<TaskCard task={task} />);

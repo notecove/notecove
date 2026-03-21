@@ -6,7 +6,36 @@
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import sharp from 'sharp';
+import type { Sharp } from 'sharp';
+
+// Lazy-load sharp to avoid crashing on startup if native module fails
+// This allows the app to run even if thumbnail generation is unavailable
+type SharpFactory = (input?: string | Buffer) => Sharp;
+let sharpFactory: SharpFactory | null = null;
+let sharpLoadError: Error | null = null;
+
+async function getSharp(): Promise<void> {
+  if (sharpLoadError) {
+    throw sharpLoadError;
+  }
+  if (!sharpFactory) {
+    try {
+      const mod = await import('sharp');
+      sharpFactory = mod.default as unknown as SharpFactory;
+    } catch (err) {
+      sharpLoadError = err instanceof Error ? err : new Error(String(err));
+      console.error('[ThumbnailGenerator] Failed to load sharp:', sharpLoadError.message);
+      throw sharpLoadError;
+    }
+  }
+}
+
+function sharp(input?: Buffer | string): Sharp {
+  if (!sharpFactory) {
+    throw new Error('sharp not loaded - call getSharp() first');
+  }
+  return sharpFactory(input);
+}
 
 /**
  * Thumbnail generation specifications
@@ -103,6 +132,9 @@ export class ThumbnailGenerator {
     mimeType: string,
     imageId: string
   ): Promise<ThumbnailResult> {
+    // Ensure sharp is loaded
+    await getSharp();
+
     // Create a temporary output path
     const tempDir = path.join(this.cacheDir, '_temp');
     await fs.mkdir(tempDir, { recursive: true });
@@ -273,6 +305,7 @@ export class ThumbnailGenerator {
     // Check if PNG has transparency
     if (mimeType === 'image/png') {
       try {
+        // sharp should already be loaded by caller
         const metadata = await sharp(imageData).metadata();
         if (metadata.hasAlpha) {
           // Check if alpha channel is actually used (not all 255)
