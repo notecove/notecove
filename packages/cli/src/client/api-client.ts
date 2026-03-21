@@ -351,6 +351,14 @@ export class APIClient {
     return this.request<{ success: boolean }>('PATCH', `/cli/projects/${slugPrefix}`, body);
   }
 
+  async archiveProject(slugPrefix: string): Promise<ProjectResponse> {
+    return this.request<ProjectResponse>('DELETE', `/cli/projects/${slugPrefix}`);
+  }
+
+  async restoreProject(slugPrefix: string): Promise<ProjectResponse> {
+    return this.request<ProjectResponse>('POST', `/cli/projects/${slugPrefix}/restore`);
+  }
+
   // Note operations (Phase 9.1)
   async listNotes(options?: {
     folderId?: string;

@@ -2297,6 +2297,98 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Archive project (soft delete)
+  fastify.delete<{
+    Params: { slugPrefix: string };
+  }>('/cli/projects/:slugPrefix', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { slugPrefix } = request.params;
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+      const projects = await projectRepo.listProjects();
+      const project = projects.find((p: ProjectCache) => p.slugPrefix === slugPrefix);
+
+      if (!project) {
+        reply.code(404).send({ error: `Project not found: ${slugPrefix}` });
+        return;
+      }
+
+      if (!isProjectAuthorized(request, project.id)) {
+        reply.code(403).send({ error: `Not authorized for project: ${slugPrefix}` });
+        return;
+      }
+
+      const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+      projectsDoc.deleteProject(project.id);
+      await crdtManager.syncProjectsToCache(project.sdId);
+      broadcastToAll('project:deleted', { projectId: project.id, sdId: project.sdId });
+
+      const updated = await projectRepo.getProject(project.id);
+      return updated ?? { ...project, deleted: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Restore an archived project
+  fastify.post<{
+    Params: { slugPrefix: string };
+  }>('/cli/projects/:slugPrefix/restore', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { slugPrefix } = request.params;
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+      const projects = await projectRepo.listProjects();
+      const project = projects.find((p: ProjectCache) => p.slugPrefix === slugPrefix);
+
+      if (!project) {
+        reply.code(404).send({ error: `Project not found: ${slugPrefix}` });
+        return;
+      }
+
+      if (!isProjectAuthorized(request, project.id)) {
+        reply.code(403).send({ error: `Not authorized for project: ${slugPrefix}` });
+        return;
+      }
+
+      const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
+      try {
+        projectsDoc.restoreProject(project.id);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.toLowerCase().includes('purged')) {
+          reply.code(422).send({ error: msg });
+          return;
+        }
+        throw err;
+      }
+
+      await crdtManager.syncProjectsToCache(project.sdId);
+      broadcastToAll('project:restored', { projectId: project.id, sdId: project.sdId });
+
+      const updated = await projectRepo.getProject(project.id);
+      return updated ?? { ...project, deleted: false };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
   // Note operations (Phase 9.1)
   // List notes (excludes tasks: isTask=false only)
   fastify.get<{
