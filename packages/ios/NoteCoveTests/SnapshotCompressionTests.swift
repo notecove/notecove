@@ -65,6 +65,45 @@ final class SnapshotCompressionTests: XCTestCase {
         XCTAssertTrue(tooShort.count < 6)
     }
 
+    // MARK: - Atomic Write Safety
+
+    func testAtomicWritePreservesExistingOnFailure() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("snapshot-atomic-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // Write an initial "good" snapshot
+        let originalData = Data([0x4E, 0x43, 0x53, 0x53, 0x01, 0x01] + Array(repeating: UInt8(0xAA), count: 100))
+        let compressed = try ZstdCompression.compress(originalData)
+        let fileURL = tempDir.appendingPathComponent("test.snapshot.zst")
+        try compressed.write(to: fileURL, options: .atomic)
+
+        // Make the directory read-only so the next write fails
+        // (.atomic writes to a temp file in the same directory, so removing write
+        // permission on the directory prevents creating the temp file)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o555],
+            ofItemAtPath: tempDir.path
+        )
+        defer {
+            // Restore permissions so cleanup can proceed
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o755],
+                ofItemAtPath: tempDir.path
+            )
+        }
+
+        // Attempt to overwrite with new data — this should fail
+        let newData = Data([0x4E, 0x43, 0x53, 0x53, 0x01, 0x01] + Array(repeating: UInt8(0xFF), count: 200))
+        let newCompressed = try ZstdCompression.compress(newData)
+        XCTAssertThrowsError(try newCompressed.write(to: fileURL, options: .atomic))
+
+        // The original file must still be intact and readable
+        let survivingData = try Data(contentsOf: fileURL)
+        XCTAssertEqual(survivingData, compressed, "Original snapshot must survive a failed atomic overwrite")
+    }
+
     func testReadUncompressedLegacyFilePassesThrough() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("snapshot-test-\(UUID().uuidString)")

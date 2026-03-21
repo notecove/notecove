@@ -104,7 +104,7 @@ class SnapshotManager {
         // Write the snapshot file
         let fileURL = snapshotDir.appendingPathComponent(filename)
         do {
-            try dataToWrite.write(to: fileURL)
+            try dataToWrite.write(to: fileURL, options: .atomic)
             print("[SnapshotManager] Saved snapshot: \(filename) (\(data.count) → \(dataToWrite.count) bytes)")
 
             // Opportunistically clean up old snapshots after writing
