@@ -160,7 +160,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               fontFamily: 'monospace',
               fontSize: '0.7rem',
               letterSpacing: '0.02em',
-              textTransform: 'uppercase',
             }}
           >
             {slug.short}

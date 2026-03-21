@@ -108,6 +108,12 @@ describe('TaskListCard', () => {
     expect(screen.getByText(/PROJ-/)).toBeInTheDocument();
   });
 
+  it('renders slug id part in lowercase (no uppercase transform)', () => {
+    render(<TaskListCard {...defaultProps} />);
+    const slugElement = screen.getByText(/PROJ-/);
+    expect(slugElement).not.toHaveStyle({ textTransform: 'uppercase' });
+  });
+
   it('renders state color as left border', () => {
     const state = createMockState({ color: '#22C55E' });
     render(<TaskListCard {...defaultProps} state={state} />);
