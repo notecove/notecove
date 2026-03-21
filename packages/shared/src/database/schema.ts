@@ -1260,9 +1260,12 @@ export const SCHEMA_SQL = {
   `,
 
   /**
-   * Project sync state table (DEPRECATED - use projects_sync_state instead)
-   * Stores vector clock and document state for project CRDTs
-   * @see plans/task-tracking-system/PLAN-PHASE-1.md
+   * Project sync state table (DEPRECATED — superseded by projects_sync_state)
+   * Originally stored per-project CRDT sync state keyed by (project_id, sd_id).
+   * Replaced by projects_sync_state which stores all projects in a single CRDT
+   * document per SD. This DDL is retained because it ran in the v12 migration;
+   * no code reads from or writes to this table.
+   * @deprecated Use projects_sync_state instead
    */
   projectSyncState: `
     CREATE TABLE IF NOT EXISTS project_sync_state (

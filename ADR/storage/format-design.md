@@ -663,18 +663,13 @@ CREATE TABLE projects_sync_state (
 );
 ```
 
-### Project Sync State
+### Project Sync State (DEPRECATED)
 
-```sql
-CREATE TABLE project_sync_state (
-  project_id TEXT NOT NULL,
-  sd_id TEXT NOT NULL,
-  vector_clock TEXT NOT NULL,
-  document_state BLOB NOT NULL,
-  updated_at INTEGER NOT NULL,
-  PRIMARY KEY (project_id, sd_id)
-);
-```
+> **Deprecated.** This table was introduced in desktop v12 for per-project CRDT sync
+> state but was superseded by `projects_sync_state` (above), which stores all projects
+> in a single CRDT document per SD. The table still exists on desktop (created by the
+> v12 migration) but is unused — no code reads from or writes to it. It was never
+> created on iOS.
 
 ### Activity Log Tracking
 
@@ -874,7 +869,7 @@ Tables:
 - `folder_sync_state` - Folder tree sync state
 - `task_sync_state` - Per-task vector clock and document state
 - `projects_sync_state` - Shared projects config sync state
-- `project_sync_state` - Per-project sync state
+- ~~`project_sync_state`~~ - Per-project sync state (DEPRECATED — superseded by `projects_sync_state`)
 - `activity_log_state` - Activity log consumption tracking
 - `sequence_state` - Per-document sequence tracking
 

@@ -5,6 +5,7 @@
  * for paranoid profiles.
  */
 
+import * as path from 'path';
 import * as Y from 'yjs';
 import { populateWelcomeContent, ensureDefaultNote } from '../note-init';
 import * as fs from 'fs/promises';
@@ -13,7 +14,7 @@ import * as fs from 'fs/promises';
 // __dirname is src/main/__tests__, go up 3 levels to package root
 jest.mock('electron', () => ({
   app: {
-    getAppPath: () => require('path').resolve(__dirname, '..', '..', '..'),
+    getAppPath: () => path.resolve(__dirname, '..', '..', '..'),
     isPackaged: false,
   },
 }));
