@@ -36,8 +36,8 @@ export function createDeleteCommand() {
         // Get task to show what we're deleting
         const task = await client.getTask(taskId);
 
-        // Confirmation prompt unless --force, --yes, or --json
-        if (!options.force && !options.yes && !options.json) {
+        // Confirmation prompt unless --force, --yes, --json, or stdin is not a TTY
+        if (!options.force && !options.yes && !options.json && process.stdin.isTTY) {
           const rl = readline.createInterface({ input, output });
           const answer = await rl.question(
             chalk.yellow(

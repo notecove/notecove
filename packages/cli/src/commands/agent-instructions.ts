@@ -21,6 +21,11 @@ export interface AgentInstructionsData {
     description: string;
     command: string;
   };
+  stdinInput: {
+    description: string;
+    supportedCommands: string[];
+    examples: string[];
+  };
 }
 
 /**
@@ -63,6 +68,28 @@ export function buildAgentInstructions(): AgentInstructionsData {
         'run the following command and paste its output into your Claude Desktop config:',
       command: 'notecove mcp --print-config',
     },
+    stdinInput: {
+      description:
+        'Pass --content-file - to read content from stdin (standard Unix convention). ' +
+        'Interactive confirmation prompts are automatically suppressed when stdin is not a TTY ' +
+        '(e.g. when piping or scripting), so --force is not required in pipelines.',
+      supportedCommands: [
+        'notecove note create --content-file -',
+        'notecove note edit --content-file -',
+        'notecove note edit --append-file -',
+        'notecove note edit --diff-file -',
+        'notecove task create --content-file -',
+        'notecove task change --content-file -',
+      ],
+      examples: [
+        'echo "# My Note" | notecove note create --title "My Note" --content-file -',
+        'cat report.md | notecove note create --title "Report" --content-file -',
+        'echo "new content" | notecove note edit <id> --content-file -',
+        'git diff HEAD | notecove note edit <id> --diff-file -',
+        '# Delete without prompt when piped (isTTY is false automatically):',
+        'echo | notecove note delete <id>',
+      ],
+    },
   };
 }
 
@@ -104,6 +131,21 @@ function renderHumanReadable(data: AgentInstructionsData): string {
   lines.push(`  ${data.mcpSetup.description}`);
   lines.push('');
   lines.push(`    ${data.mcpSetup.command}`);
+
+  lines.push('');
+  lines.push('## Stdin input (--content-file -)');
+  lines.push('');
+  lines.push(`  ${data.stdinInput.description}`);
+  lines.push('');
+  lines.push('  Supported commands:');
+  for (const cmd of data.stdinInput.supportedCommands) {
+    lines.push(`    ${cmd}`);
+  }
+  lines.push('');
+  lines.push('  Examples:');
+  for (const ex of data.stdinInput.examples) {
+    lines.push(`    ${ex}`);
+  }
 
   return lines.join('\n');
 }

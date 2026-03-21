@@ -1,5 +1,6 @@
 import { createEditCommand } from '../edit';
 import * as utils from '../../../utils/index';
+import * as contentSource from '../../../utils/content-source';
 import type { Command } from 'commander';
 import fs from 'fs';
 import path from 'path';
@@ -11,6 +12,12 @@ jest.mock('../../../utils/index', () => ({
   getConfigOrFail: jest.fn(),
   getClient: jest.fn(),
 }));
+
+jest.mock('../../../utils/content-source', () => {
+  const actual = jest.requireActual('../../../utils/content-source');
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+  return { readContentFromPath: jest.fn(actual.readContentFromPath) };
+});
 
 describe('note edit command', () => {
   let editCommand: Command;
@@ -309,6 +316,74 @@ describe('note edit command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Update failed');
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  describe('stdin via --content-file -', () => {
+    it('should replace note content from stdin', async () => {
+      const mockNote = {
+        id: 'note-stdin',
+        title: 'Note Title',
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      (contentSource.readContentFromPath as jest.Mock).mockResolvedValueOnce(
+        '# Stdin Content\n\nPiped in'
+      );
+      mockClient.updateNote!.mockResolvedValue(mockNote);
+
+      await editCommand.parseAsync(['node', 'test', 'note-stdin', '--content-file', '-']);
+
+      expect(contentSource.readContentFromPath).toHaveBeenCalledWith('-');
+      expect(mockClient.updateNote).toHaveBeenCalledWith(
+        'note-stdin',
+        expect.objectContaining({ content: '# Stdin Content\n\nPiped in' })
+      );
+    });
+
+    it('should append content from stdin via --append-file -', async () => {
+      const mockNote = {
+        id: 'note-stdin-append',
+        title: 'Note Title',
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      (contentSource.readContentFromPath as jest.Mock).mockResolvedValueOnce('Appended from stdin');
+      mockClient.updateNote!.mockResolvedValue(mockNote);
+
+      await editCommand.parseAsync(['node', 'test', 'note-stdin-append', '--append-file', '-']);
+
+      expect(contentSource.readContentFromPath).toHaveBeenCalledWith('-');
+      expect(mockClient.updateNote).toHaveBeenCalledWith(
+        'note-stdin-append',
+        expect.objectContaining({ appendContent: 'Appended from stdin' })
+      );
+    });
+
+    it('should apply diff from stdin via --diff-file -', async () => {
+      const mockNote = {
+        id: 'note-stdin-diff',
+        title: 'Note Title',
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      const diffContent = '--- a/note\n+++ b/note\n@@ -1 +1 @@\n-old\n+new\n';
+      (contentSource.readContentFromPath as jest.Mock).mockResolvedValueOnce(diffContent);
+      mockClient.updateNote!.mockResolvedValue(mockNote);
+
+      await editCommand.parseAsync(['node', 'test', 'note-stdin-diff', '--diff-file', '-']);
+
+      expect(contentSource.readContentFromPath).toHaveBeenCalledWith('-');
+      expect(mockClient.updateNote).toHaveBeenCalledWith(
+        'note-stdin-diff',
+        expect.objectContaining({ diffContent })
+      );
+    });
   });
 
   describe('--diff-file', () => {

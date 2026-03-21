@@ -1,9 +1,19 @@
 import { createChangeCommand } from '../change';
 import * as utils from '../../../utils/index';
+import * as contentSource from '../../../utils/content-source';
 import type { Command } from 'commander';
 import * as changeBatch from '../change-batch';
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
 
 jest.mock('../change-batch');
+
+jest.mock('../../../utils/content-source', () => {
+  const actual = jest.requireActual('../../../utils/content-source');
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+  return { readContentFromPath: jest.fn(actual.readContentFromPath) };
+});
 
 jest.mock('../../../utils/index', () => ({
   getConfigOrFail: jest.fn(),
@@ -59,9 +69,12 @@ describe('task change command', () => {
   let consoleLogSpy: jest.SpyInstance;
   let consoleErrorSpy: jest.SpyInstance;
   let processExitSpy: jest.SpyInstance;
+  let tempDir: string;
 
   beforeEach(() => {
     changeCommand = createChangeCommand();
+
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'task-change-test-'));
 
     mockClient = {
       updateTask: jest.fn().mockResolvedValue(undefined),
@@ -93,6 +106,12 @@ describe('task change command', () => {
     consoleLogSpy.mockRestore();
     consoleErrorSpy.mockRestore();
     processExitSpy.mockRestore();
+
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 
   it('should update a task with human-readable output by default', async () => {
@@ -325,6 +344,77 @@ describe('task change command', () => {
         changeCommand.parseAsync(['node', 'test', '--batch', '/tmp/ops.json'])
       ).rejects.toThrow('process.exit called');
 
+      expect(processExitSpy).toHaveBeenCalledWith(1);
+    });
+  });
+
+  describe('--content-file', () => {
+    it('should update task content from file', async () => {
+      const testFile = path.join(tempDir, 'content.md');
+      fs.writeFileSync(testFile, '# Updated content from file', 'utf-8');
+
+      await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--content-file', testFile]);
+
+      expect(mockClient.updateTaskContent).toHaveBeenCalledWith(
+        'task-id-abc123',
+        '# Updated content from file',
+        'text'
+      );
+    });
+
+    it('should update task content from stdin when --content-file is -', async () => {
+      (contentSource.readContentFromPath as jest.Mock).mockResolvedValueOnce('Content from stdin');
+
+      await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--content-file', '-']);
+
+      expect(contentSource.readContentFromPath).toHaveBeenCalledWith('-');
+      expect(mockClient.updateTaskContent).toHaveBeenCalledWith(
+        'task-id-abc123',
+        'Content from stdin',
+        'text'
+      );
+    });
+
+    it('should respect --content-format with --content-file', async () => {
+      const testFile = path.join(tempDir, 'content.md');
+      fs.writeFileSync(testFile, '# Markdown', 'utf-8');
+
+      await changeCommand.parseAsync([
+        'node',
+        'test',
+        'TEST-abc',
+        '--content-file',
+        testFile,
+        '--content-format',
+        'markdown',
+      ]);
+
+      expect(mockClient.updateTaskContent).toHaveBeenCalledWith(
+        'task-id-abc123',
+        '# Markdown',
+        'markdown'
+      );
+    });
+
+    it('should error when both --content and --content-file are specified', async () => {
+      const testFile = path.join(tempDir, 'content.md');
+      fs.writeFileSync(testFile, 'File content', 'utf-8');
+
+      await expect(
+        changeCommand.parseAsync([
+          'node',
+          'test',
+          'TEST-abc',
+          '--content',
+          'Inline',
+          '--content-file',
+          testFile,
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Cannot specify both --content and --content-file')
+      );
       expect(processExitSpy).toHaveBeenCalledWith(1);
     });
   });

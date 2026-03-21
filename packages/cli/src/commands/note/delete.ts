@@ -40,8 +40,8 @@ export function createDeleteCommand() {
         // Fetch note to show title in confirmation
         const note = (await client.getNote(id, 'text')) as NoteCache;
 
-        // Confirm deletion unless --force is specified
-        if (!options.force) {
+        // Confirm deletion unless --force is specified or stdin is not a TTY
+        if (!options.force && process.stdin.isTTY) {
           const confirmed = await confirmDelete(note.title);
           if (!confirmed) {
             console.log(chalk.yellow('Deletion cancelled.'));

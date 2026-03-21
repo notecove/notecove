@@ -25,7 +25,7 @@ export function createDeleteCommand() {
         const result = await client.getFolder(folderId);
         const { folder } = result;
 
-        if (!options.force) {
+        if (!options.force && process.stdin.isTTY) {
           // Show what will happen
           console.log(chalk.bold(`Folder: ${folder.name}`));
           console.log(chalk.dim(`Path:   ${folder.path}`));

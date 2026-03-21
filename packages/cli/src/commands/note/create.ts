@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
+import { readContentFromPath } from '../../utils/content-source.js';
 import chalk from 'chalk';
-import fs from 'fs';
 import type { NoteCache } from '@notecove/shared';
 import { NOTE_CREATE_FORMAT } from '../../utils/json-format.js';
 
@@ -40,14 +40,14 @@ export function createCreateCommand() {
       try {
         let content: string | undefined = options.content;
 
-        // Read content from file if specified
+        // Read content from file (or stdin when path is '-') if specified
         if (options.contentFile) {
           if (content) {
             console.error(chalk.red('Error: Cannot specify both --content and --content-file'));
             process.exit(1);
           }
           try {
-            content = fs.readFileSync(options.contentFile, 'utf-8');
+            content = await readContentFromPath(options.contentFile);
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             console.error(chalk.red(`Failed to read file ${options.contentFile}:`), message);

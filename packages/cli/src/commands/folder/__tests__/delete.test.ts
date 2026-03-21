@@ -22,6 +22,9 @@ describe('folder delete command', () => {
   let mockRlInterface: jest.Mocked<readline.Interface>;
 
   beforeEach(() => {
+    // Simulate TTY so interactive prompts are shown by default
+    Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+
     deleteCommand = createDeleteCommand();
 
     mockClient = createMockAPIClient({
@@ -60,6 +63,7 @@ describe('folder delete command', () => {
     consoleLogSpy.mockRestore();
     consoleErrorSpy.mockRestore();
     processExitSpy.mockRestore();
+    Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
   });
 
   it('should delete folder with confirmation (yes)', async () => {
@@ -225,5 +229,35 @@ describe('folder delete command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Delete failed');
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should delete without confirmation when stdin is not a TTY', async () => {
+    mockClient.getFolder.mockResolvedValue({
+      folder: {
+        id: 'folder-nontty',
+        name: 'Non-TTY Folder',
+        parentId: null,
+        sdId: 'sd-1',
+        path: 'Non-TTY Folder',
+        noteCount: 0,
+        taskCount: 0,
+        childCount: 0,
+        children: [],
+      },
+    });
+    mockClient.deleteFolder.mockResolvedValue({ success: true });
+
+    Object.defineProperty(process.stdin, 'isTTY', { value: undefined, configurable: true });
+
+    try {
+      await deleteCommand.parseAsync(['node', 'test', 'folder-nontty']);
+
+      expect(mockRlInterface.question).not.toHaveBeenCalled();
+      expect(mockClient.deleteFolder).toHaveBeenCalledWith('folder-nontty', {
+        recursive: undefined,
+      });
+    } finally {
+      Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+    }
   });
 });

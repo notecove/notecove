@@ -6,6 +6,7 @@ import {
   resolveSlugOrExit,
   resolveSlugsOrExit,
 } from '../../utils/index.js';
+import { readContentFromPath } from '../../utils/content-source.js';
 import chalk from 'chalk';
 import { TASK_CHANGE_FORMAT } from '../../utils/json-format.js';
 import { validateBatchFile, executeBatch } from './change-batch.js';
@@ -19,6 +20,7 @@ interface ChangeTaskOptions {
   priority?: number;
   type?: string;
   content?: string;
+  contentFile?: string;
   contentFormat?: ContentFormat;
   parent?: string | false;
   block?: string[];
@@ -45,6 +47,7 @@ export function createChangeCommand() {
     .option('--priority <n>', 'New priority (1-5)', parseInt)
     .option('--type <name>', 'New type name')
     .option('--content <text>', 'New task content/description')
+    .option('--content-file <path>', 'Read new content from file (use - for stdin)')
     .option(
       '--content-format <format>',
       'Content format: text (plain), markdown (with formatting), json (ProseMirror structure)',
@@ -144,6 +147,7 @@ export function createChangeCommand() {
           options.priority !== undefined ||
           options.type ||
           options.content !== undefined ||
+          options.contentFile !== undefined ||
           options.parent !== undefined;
         const hasRelationshipUpdate =
           (options.block && options.block.length > 0) ||
@@ -216,7 +220,15 @@ export function createChangeCommand() {
           }
 
           // Handle content update (separate API call)
-          if (options.content !== undefined) {
+          if (options.contentFile !== undefined) {
+            if (options.content !== undefined) {
+              console.error(chalk.red('Error: Cannot specify both --content and --content-file'));
+              process.exit(1);
+            }
+            const fileContent = await readContentFromPath(options.contentFile);
+            const contentFormat = options.contentFormat || 'text';
+            await client.updateTaskContent(taskId, fileContent, contentFormat);
+          } else if (options.content !== undefined) {
             const contentFormat = options.contentFormat || 'text';
             await client.updateTaskContent(taskId, options.content, contentFormat);
           }
@@ -291,7 +303,7 @@ export function createChangeCommand() {
           if (options.type && task.typeName) {
             console.log(`  Type: ${task.typeName}`);
           }
-          if (options.content !== undefined) {
+          if (options.content !== undefined || options.contentFile !== undefined) {
             console.log(`  Content: Updated`);
           }
           if (options.parent !== undefined) {

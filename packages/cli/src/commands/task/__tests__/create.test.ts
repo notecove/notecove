@@ -1,9 +1,16 @@
 import { createCreateCommand } from '../create';
 import * as utils from '../../../utils/index';
+import * as contentSource from '../../../utils/content-source';
 import type { Command } from 'commander';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+
+jest.mock('../../../utils/content-source', () => {
+  const actual = jest.requireActual('../../../utils/content-source');
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+  return { readContentFromPath: jest.fn(actual.readContentFromPath) };
+});
 
 jest.mock('../../../utils/index', () => ({
   getConfigOrFail: jest.fn(),
@@ -204,5 +211,16 @@ describe('task create command', () => {
       expect.anything()
     );
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should create task with stdin content when --content-file is -', async () => {
+    (contentSource.readContentFromPath as jest.Mock).mockResolvedValueOnce('Content from stdin');
+
+    await createCommand.parseAsync(['node', 'test', 'Stdin Task', '--content-file', '-']);
+
+    expect(contentSource.readContentFromPath).toHaveBeenCalledWith('-');
+    expect(mockClient.createTask).toHaveBeenCalledWith(
+      expect.objectContaining({ content: 'Content from stdin' })
+    );
   });
 });

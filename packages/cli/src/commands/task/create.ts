@@ -1,5 +1,4 @@
 import { Command } from 'commander';
-import fs from 'fs';
 import {
   getConfigOrFail,
   getClient,
@@ -7,6 +6,7 @@ import {
   resolveSlugOrExit,
   resolveSlugsOrExit,
 } from '../../utils/index.js';
+import { readContentFromPath } from '../../utils/content-source.js';
 import type { CreateTaskOptions } from '../../types.js';
 import { TASK_CREATE_FORMAT } from '../../utils/json-format.js';
 import chalk from 'chalk';
@@ -52,7 +52,7 @@ export function createCreateCommand() {
         const client = await getClient(config);
 
         try {
-          // Resolve content from file if specified
+          // Resolve content from file (or stdin when path is '-') if specified
           let content = options.content;
           if (options.contentFile) {
             if (content) {
@@ -60,7 +60,7 @@ export function createCreateCommand() {
               process.exit(1);
             }
             try {
-              content = fs.readFileSync(options.contentFile, 'utf-8');
+              content = await readContentFromPath(options.contentFile);
             } catch (err) {
               const message = err instanceof Error ? err.message : String(err);
               console.error(chalk.red(`Failed to read file ${options.contentFile}:`), message);

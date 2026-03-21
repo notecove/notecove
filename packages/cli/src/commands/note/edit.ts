@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
+import { readContentFromPath } from '../../utils/content-source.js';
 import chalk from 'chalk';
-import fs from 'fs';
 import type { NoteCache } from '@notecove/shared';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
@@ -65,10 +65,10 @@ export function createEditCommand() {
         let appendContent: string | undefined;
         let diffContent: string | undefined;
 
-        // Read content from file if specified
+        // Read content from file (or stdin when path is '-') if specified
         if (options.contentFile) {
           try {
-            content = fs.readFileSync(options.contentFile, 'utf-8');
+            content = await readContentFromPath(options.contentFile);
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             console.error(chalk.red(`Failed to read file ${options.contentFile}:`), message);
@@ -78,10 +78,10 @@ export function createEditCommand() {
           content = options.content;
         }
 
-        // Read append content from file if specified
+        // Read append content from file (or stdin when path is '-') if specified
         if (options.appendFile) {
           try {
-            appendContent = fs.readFileSync(options.appendFile, 'utf-8');
+            appendContent = await readContentFromPath(options.appendFile);
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             console.error(chalk.red(`Failed to read file ${options.appendFile}:`), message);
@@ -91,10 +91,10 @@ export function createEditCommand() {
           appendContent = options.append;
         }
 
-        // Read diff content from file if specified
+        // Read diff content from file (or stdin when path is '-') if specified
         if (options.diffFile) {
           try {
-            diffContent = fs.readFileSync(options.diffFile, 'utf-8');
+            diffContent = await readContentFromPath(options.diffFile);
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             console.error(chalk.red(`Failed to read file ${options.diffFile}:`), message);

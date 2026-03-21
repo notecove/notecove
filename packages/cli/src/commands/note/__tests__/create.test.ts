@@ -1,5 +1,6 @@
 import { createCreateCommand } from '../create';
 import * as utils from '../../../utils/index';
+import * as contentSource from '../../../utils/content-source';
 import type { Command } from 'commander';
 import fs from 'fs';
 import path from 'path';
@@ -11,6 +12,12 @@ jest.mock('../../../utils/index', () => ({
   getConfigOrFail: jest.fn(),
   getClient: jest.fn(),
 }));
+
+jest.mock('../../../utils/content-source', () => {
+  const actual = jest.requireActual('../../../utils/content-source');
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+  return { readContentFromPath: jest.fn(actual.readContentFromPath) };
+});
 
 describe('note create command', () => {
   let createCommand: Command;
@@ -251,5 +258,27 @@ describe('note create command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Server error');
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should create note with stdin content when --content-file is -', async () => {
+    const mockNote = {
+      id: 'new-note-stdin',
+      title: 'From Stdin',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    (contentSource.readContentFromPath as jest.Mock).mockResolvedValueOnce(
+      '# From Stdin\n\nContent piped in'
+    );
+    mockClient.createNote!.mockResolvedValue(mockNote);
+
+    await createCommand.parseAsync(['node', 'test', '--content-file', '-']);
+
+    expect(contentSource.readContentFromPath).toHaveBeenCalledWith('-');
+    expect(mockClient.createNote).toHaveBeenCalledWith(
+      expect.objectContaining({ content: '# From Stdin\n\nContent piped in' })
+    );
   });
 });

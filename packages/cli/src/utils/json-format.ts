@@ -231,4 +231,8 @@ export const AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
   jsonDiscovery.examples     string[]  list of commands with --json-format
 
   mcpSetup.description       string    explanation of MCP configuration
-  mcpSetup.command           string    CLI command to get Claude Desktop config snippet`;
+  mcpSetup.command           string    CLI command to get Claude Desktop config snippet
+
+  stdinInput.description         string    explanation of --content-file - stdin convention
+  stdinInput.supportedCommands   string[]  commands that accept --content-file -
+  stdinInput.examples            string[]  example pipeline invocations`;

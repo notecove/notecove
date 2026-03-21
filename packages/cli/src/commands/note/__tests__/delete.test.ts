@@ -22,6 +22,9 @@ describe('note delete command', () => {
   let mockRlInterface: jest.Mocked<readline.Interface>;
 
   beforeEach(() => {
+    // Simulate TTY so interactive prompts are shown by default
+    Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+
     // Create fresh command instance for each test
     deleteCommand = createDeleteCommand();
 
@@ -65,6 +68,7 @@ describe('note delete command', () => {
     consoleLogSpy.mockRestore();
     consoleErrorSpy.mockRestore();
     processExitSpy.mockRestore();
+    Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
   });
 
   it('should delete note with confirmation (yes)', async () => {
@@ -261,5 +265,32 @@ describe('note delete command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Delete failed');
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should delete without confirmation when stdin is not a TTY', async () => {
+    const mockNote = {
+      id: 'note-nontty',
+      title: 'Non-TTY Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      content: '',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+    mockClient.deleteNote!.mockResolvedValue({ success: true });
+
+    // Simulate non-TTY stdin (piped input)
+    Object.defineProperty(process.stdin, 'isTTY', { value: undefined, configurable: true });
+
+    try {
+      await deleteCommand.parseAsync(['node', 'test', 'note-nontty']);
+
+      // Should proceed without any readline prompt
+      expect(mockRlInterface.question).not.toHaveBeenCalled();
+      expect(mockClient.deleteNote).toHaveBeenCalledWith('note-nontty');
+    } finally {
+      Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+    }
   });
 });

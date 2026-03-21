@@ -2,6 +2,14 @@ import { createDeleteCommand } from '../delete';
 import * as utils from '../../../utils/index';
 import type { Command } from 'commander';
 
+// Mock readline/promises to prevent actual stdin reads in tests
+jest.mock('readline/promises', () => ({
+  createInterface: jest.fn().mockReturnValue({
+    question: jest.fn().mockResolvedValue(''),
+    close: jest.fn(),
+  }),
+}));
+
 jest.mock('../../../utils/index', () => ({
   getConfigOrFail: jest.fn(),
   getClient: jest.fn(),
@@ -100,5 +108,18 @@ describe('task delete command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Delete failed');
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should delete without confirmation when stdin is not a TTY', async () => {
+    // Simulate non-TTY stdin (piped input)
+    Object.defineProperty(process.stdin, 'isTTY', { value: undefined, configurable: true });
+
+    try {
+      await cmd.parseAsync(['node', 'test', 'TEST-abc']);
+
+      expect(mockClient.deleteTask).toHaveBeenCalledWith('task-abc123');
+    } finally {
+      Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+    }
   });
 });
