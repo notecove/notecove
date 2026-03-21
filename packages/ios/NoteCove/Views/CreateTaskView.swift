@@ -20,6 +20,11 @@ struct CreateTaskView: View {
     @State private var isCreating = false
     @State private var errorMessage: String?
 
+    /// Snapshot of project.types captured at sheet-open time.
+    /// @State is never overwritten by parent re-renders — prevents the type picker
+    /// from showing types from a different project if the parent re-renders mid-session.
+    @State private var capturedTypes: [TypeConfig] = []
+
     @ObservedObject private var dbManager = DatabaseManager.shared
     @State private var folders: [FolderItem] = []
     @State private var potentialParents: [NCTask] = []
@@ -45,19 +50,13 @@ struct CreateTaskView: View {
                     Text("Default is P3 (Medium)")
                 }
 
-                if !project.types.isEmpty {
+                if !capturedTypes.isEmpty {
                     Section {
                         Picker("Type", selection: $selectedTypeId) {
                             Text("None").tag(nil as String?)
-                            ForEach(project.types) { type in
-                                Label {
-                                    Text(type.name)
-                                } icon: {
-                                    if let icon = type.icon {
-                                        Text(icon)
-                                    }
-                                }
-                                .tag(type.id as String?)
+                            ForEach(capturedTypes) { type in
+                                Label(type.name, systemImage: iconIdToSFSymbol(type.icon))
+                                    .tag(type.id as String?)
                             }
                         }
                     } header: {
@@ -130,6 +129,7 @@ struct CreateTaskView: View {
                 selectedFolderId = nil
                 isCreating = false
                 errorMessage = nil
+                capturedTypes = project.types
                 loadFolders()
                 loadPotentialParents()
             }

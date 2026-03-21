@@ -776,7 +776,11 @@ export function createActivitySyncCallbacks(
           safeBroadcast('project:updated', { sdId: sdIdFromSync });
         } catch (error) {
           console.error(`[ActivitySync] Error reloading projects:`, error);
-          // Don't rethrow - log and continue
+          // Rethrow so pollAndReload can detect the failure and retry.
+          // Previously this was swallowed, which caused pollAndReload to mark the project
+          // reload as "succeeded" even when syncProjectsToDb failed — leaving project_states
+          // stale and blocking task-state validation retries indefinitely.
+          throw error;
         }
       } else if (itemType === 'virtual-folder') {
         // Smart folder reload - reload the singleton smart folder CRDT

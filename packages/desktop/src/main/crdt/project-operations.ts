@@ -96,7 +96,14 @@ export class ProjectsManager {
 
     const projectsDoc = this.projectsDocs.get(sdId);
     if (!projectsDoc) {
-      console.log(`[ProjectsManager] Projects doc for SD ${sdId} not loaded, skipping reload`);
+      // Doc not in memory — load it from scratch (reads all CRDT logs and syncs to DB).
+      // This happens when the activity-sync fires before the initial project load has run
+      // (e.g. startup race). Silently returning here would leave project_states empty,
+      // causing task-state validation failures that can never self-heal.
+      console.log(
+        `[ProjectsManager] Projects doc for SD ${sdId} not in memory — loading from disk`
+      );
+      await this.loadProjectsDoc(sdId);
       return;
     }
 
@@ -130,6 +137,7 @@ export class ProjectsManager {
       await this.syncProjectsToDb(sdId);
     } catch (error) {
       console.error(`[ProjectsManager] Failed to reload projects for SD ${sdId}:`, error);
+      throw error;
     }
   }
 

@@ -196,6 +196,12 @@ struct StateEditorView: View {
                     }
                 }
 
+                // Sync CRDT changes to the database so views that read from
+                // the DB (TaskListView, ProjectDetailView) immediately see the
+                // updated states. Without this, the project_states table stays
+                // stale until the next background full-sync.
+                try await ProjectsSyncManager.shared.syncProjects(sdId: sdId)
+
                 isSaving = false
                 onSave()
             } catch {

@@ -121,6 +121,7 @@ class TestDataSetup {
 
         log("About to create \(projects.count) projects")
         var alphaProjectId: String?
+        var betaProjectId: String?
         for (name, slugPrefix) in projects {
             do {
                 log("Creating project: \(name)")
@@ -131,6 +132,8 @@ class TestDataSetup {
                 )
                 if name == "Test Project Alpha" {
                     alphaProjectId = projectId
+                } else if name == "Test Project Beta" {
+                    betaProjectId = projectId
                 }
                 log("  ✅ Created project: \(name) (\(projectId))")
             } catch {
@@ -140,7 +143,7 @@ class TestDataSetup {
 
         // Add a state and task to Alpha so the kanban board is accessible in UITests
         if let alphaId = alphaProjectId {
-            log("Adding state and task to Test Project Alpha (\(alphaId))...")
+            log("Adding state, types, and task to Test Project Alpha (\(alphaId))...")
             do {
                 let stateId = "alpha-todo"
                 try crdtManager.addProjectState(
@@ -153,6 +156,25 @@ class TestDataSetup {
                     order: 0
                 )
                 log("  ✅ Added state 'To Do' to Alpha")
+
+                // Add types unique to Alpha — used by TypePickerUITests to verify isolation
+                try crdtManager.addProjectType(
+                    sdId: sdId,
+                    projectId: alphaId,
+                    typeId: "alpha-bug",
+                    name: "Alpha Bug",
+                    icon: "🐛",
+                    order: 0
+                )
+                try crdtManager.addProjectType(
+                    sdId: sdId,
+                    projectId: alphaId,
+                    typeId: "alpha-feature",
+                    name: "Alpha Feature",
+                    icon: "✨",
+                    order: 1
+                )
+                log("  ✅ Added types Alpha Bug, Alpha Feature to Alpha")
 
                 let taskId = try crdtManager.createNewTask()
                 try crdtManager.updateTaskTitle(taskId: taskId, title: "Alpha Test Task")
@@ -167,6 +189,44 @@ class TestDataSetup {
             } catch {
                 log("  ❌ Failed to set up Alpha state/task: \(error)")
             }
+        }
+
+        // Add types unique to Beta — different from Alpha's types to catch cross-project contamination
+        if let betaId = betaProjectId {
+            log("Adding types to Test Project Beta (\(betaId))...")
+            do {
+                try crdtManager.addProjectType(
+                    sdId: sdId,
+                    projectId: betaId,
+                    typeId: "beta-task",
+                    name: "Beta Task",
+                    icon: "📋",
+                    order: 0
+                )
+                try crdtManager.addProjectType(
+                    sdId: sdId,
+                    projectId: betaId,
+                    typeId: "beta-chore",
+                    name: "Beta Chore",
+                    icon: "🧹",
+                    order: 1
+                )
+                log("  ✅ Added types Beta Task, Beta Chore to Beta")
+            } catch {
+                log("  ❌ Failed to set up Beta types: \(error)")
+            }
+        }
+
+        // Write project IDs to /tmp so UITests can navigate to them by exact identifier
+        let testProjectIds: [String: String] = [
+            "alphaId": alphaProjectId ?? "",
+            "betaId": betaProjectId ?? ""
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: testProjectIds),
+           let json = String(data: data, encoding: .utf8) {
+            let idsFile = URL(fileURLWithPath: "/tmp/notecove-type-picker-test-ids.json")
+            try? json.write(to: idsFile, atomically: true, encoding: .utf8)
+            log("  ✅ Wrote type-picker test project IDs to \(idsFile.path)")
         }
 
         // Trigger sync to populate database

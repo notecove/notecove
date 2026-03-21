@@ -11,9 +11,16 @@ import JavaScriptCore
 final class TaskCreationCRDTTests: XCTestCase {
     var crdtManager: CRDTManager!
     var tempDir: URL!
+    var testDatabaseURL: URL!
     var sdId: String!
 
     override func setUpWithError() throws {
+        // Set up an isolated database so CRDTManager's DB writes (updateTaskTitle etc.)
+        // don't fail due to another test suite having deleted its own temp DB file.
+        testDatabaseURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("task-creation-crdt-\(UUID().uuidString).sqlite")
+        try DatabaseManager.shared.setupDatabase(at: testDatabaseURL)
+
         // Create temporary directory for testing
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("TaskCreationTests-\(UUID().uuidString)")
@@ -46,6 +53,7 @@ final class TaskCreationCRDTTests: XCTestCase {
             try? FileManager.default.removeItem(at: tempDir)
         }
 
+        // NOTE: intentionally NOT deleting testDatabaseURL — see CustomStateSyncTests for rationale.
         StorageDirectoryManager.shared.clearTestDirectory()
     }
 

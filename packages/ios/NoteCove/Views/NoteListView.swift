@@ -360,7 +360,7 @@ struct NoteListView: View {
                     if let note = noteForInfo {
                         NoteInfoView(noteId: note.id)
                             .presentationDetents([.large])
-                    }
+                     }
                 }
                 .sheet(isPresented: $showingTagsSheet) {
                     TagsSheetView(notes: displayedNotes, tagFilters: $tagFilters)

@@ -433,4 +433,125 @@ describe('Task Sync with Missing Dependencies', () => {
     expect(result?.stateName).toBe('Doing');
     expect(result?.stateColor).toBe('#0066ff');
   });
+
+  it('should succeed changing task to iOS-created custom state after project states are synced', async () => {
+    // Regression test: iOS creates custom states in the project CRDT (e.g. "Backlog",
+    // "In Sprint", "Done") and the user changes a task to one of those states.
+    // The desktop must accept the custom stateId once project_states is populated
+    // (via syncStatesFromCrdt / reloadProjects).
+    const projectId = 'project-' + Date.now();
+    const taskId = 'task-' + Date.now();
+
+    await db.getAdapter().exec(
+      `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, created, modified, deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [projectId, sdId, 'iOS Project', 'IOS', null, Date.now(), Date.now(), 0]
+    );
+
+    // Simulate the default state that was there before custom states
+    const defaultStateId = 'state-default';
+    await db.getAdapter().exec(
+      `INSERT INTO project_states (id, project_id, name, sort_order, color, is_terminal)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [defaultStateId, projectId, 'Todo', 0, '#6B7280', 0]
+    );
+
+    // Create task with the default state (as it would exist before user changes it)
+    const createInput = {
+      id: taskId,
+      title: 'My Task',
+      sdId,
+      folderId: null as string | null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      projectId,
+      stateId: defaultStateId,
+      priority: 3 as TaskPriority | null,
+      typeId: null as string | null,
+      parentTaskId: null as string | null,
+      listPosition: null as string | null,
+      boardPositions: null as Record<string, TaskBoardPosition> | null,
+    };
+    await taskRepo.upsertTaskFromSync(createInput);
+
+    // Simulate iOS adding a custom state (via reloadProjects → syncStatesFromCrdt)
+    const customStateId = 'ios-custom-backlog';
+    await db.getAdapter().exec(
+      `INSERT INTO project_states (id, project_id, name, sort_order, color, is_terminal)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [customStateId, projectId, 'Backlog', 1, '#3B82F6', 0]
+    );
+
+    // Now user changes the task state to the iOS-created custom state on iOS,
+    // and the desktop receives the CRDT update — this must succeed
+    const updateInput = {
+      ...createInput,
+      stateId: customStateId,
+      modified: Date.now() + 1,
+    };
+
+    const result = await taskRepo.upsertTaskFromSync(updateInput);
+
+    expect(result).not.toBeNull();
+    expect(result?.stateId).toBe(customStateId);
+    expect(result?.stateName).toBe('Backlog');
+  });
+
+  it('should retry-throw when task is updated to custom state before project sync arrives', async () => {
+    // Regression test: validates the retry mechanism — if the desktop receives the task
+    // state-change event BEFORE the project activity log (race condition), upsertTaskFromSync
+    // must throw with a message matching "does not exist" so ActivitySync retries.
+    const projectId = 'project-' + Date.now();
+    const taskId = 'task-' + Date.now();
+
+    await db.getAdapter().exec(
+      `INSERT INTO projects (id, sd_id, name, slug_prefix, default_folder_id, created, modified, deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [projectId, sdId, 'iOS Project', 'IOS', null, Date.now(), Date.now(), 0]
+    );
+
+    // Default state exists but NOT the custom iOS state yet
+    const defaultStateId = 'state-default';
+    await db.getAdapter().exec(
+      `INSERT INTO project_states (id, project_id, name, sort_order, color, is_terminal)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [defaultStateId, projectId, 'Todo', 0, '#6B7280', 0]
+    );
+
+    // Create task with default state
+    const createInput = {
+      id: taskId,
+      title: 'My Task',
+      sdId,
+      folderId: null as string | null,
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      projectId,
+      stateId: defaultStateId,
+      priority: 3 as TaskPriority | null,
+      typeId: null as string | null,
+      parentTaskId: null as string | null,
+      listPosition: null as string | null,
+      boardPositions: null as Record<string, TaskBoardPosition> | null,
+    };
+    await taskRepo.upsertTaskFromSync(createInput);
+
+    // Task state change arrives but custom state is NOT in project_states yet
+    const updateInput = {
+      ...createInput,
+      stateId: 'ios-custom-in-sprint', // Not in DB yet
+      modified: Date.now() + 1,
+    };
+
+    // Must throw with "does not exist" so ActivitySync retries with backoff
+    await expect(taskRepo.upsertTaskFromSync(updateInput)).rejects.toThrow(/does not exist/);
+  });
 });

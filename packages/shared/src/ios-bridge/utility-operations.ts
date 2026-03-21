@@ -4,7 +4,7 @@
  * General utility functions for the iOS bridge.
  */
 
-import { generateCompactId } from '../utils/uuid-encoding.js';
+import { generateBase32Id } from '../utils/id-generation.js';
 import { LOG_HEADER_SIZE } from '../storage/binary-format.js';
 import type { FolderInfo } from './types.js';
 import {
@@ -115,7 +115,7 @@ export function generateLogFilename(
  * Generate a new note ID.
  */
 export function generateNoteId(): string {
-  return generateCompactId();
+  return generateBase32Id();
 }
 
 /**

@@ -310,6 +310,10 @@ struct BoardEditorView: View {
                     )
                 }
 
+                // Sync CRDT changes to the database so views reading from
+                // the DB see the updated board configuration immediately.
+                try await ProjectsSyncManager.shared.syncProjects(sdId: project.sdId)
+
                 isSaving = false
                 onSave()
             } catch {
@@ -335,6 +339,8 @@ struct BoardEditorView: View {
                     projectId: project.id,
                     boardId: board.id
                 )
+
+                try await ProjectsSyncManager.shared.syncProjects(sdId: project.sdId)
 
                 isSaving = false
                 onSave()

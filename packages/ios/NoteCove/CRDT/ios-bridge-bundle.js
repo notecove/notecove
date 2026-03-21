@@ -14560,7 +14560,7 @@ ${err2.toString()}`);
     return `${profileId}.${instanceId}.${timestamp}.crdtlog`;
   }
   function generateNoteId() {
-    return generateCompactId();
+    return generateBase32Id();
   }
   function clearDocumentCache() {
     for (const doc2 of openNotes.values()) {

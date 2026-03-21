@@ -191,7 +191,11 @@ struct ContentView: View {
                 // internal NavigationLinks (for TaskDetailView) have a stack to push onto.
                 NavigationStack(path: $taskDetailPath) {
                     if let project = navState.selectedProject {
+                        // .id(project.id) forces SwiftUI to destroy and recreate TaskListView
+                        // whenever the selected project changes, keeping @State project and
+                        // projectId in sync so refreshProject() always fetches the right data.
                         TaskListView(project: project, isProjectMaximized: $isProjectMaximized)
+                            .id(project.id)
                     } else {
                         noProjectSelectedView
                     }
