@@ -1,6 +1,9 @@
 import { createChangeCommand } from '../change';
 import * as utils from '../../../utils/index';
 import type { Command } from 'commander';
+import * as changeBatch from '../change-batch';
+
+jest.mock('../change-batch');
 
 jest.mock('../../../utils/index', () => ({
   getConfigOrFail: jest.fn(),
@@ -243,6 +246,86 @@ describe('task change command', () => {
         'DEST',
         expect.objectContaining({ typeId: 'Bug' })
       );
+    });
+  });
+
+  describe('--batch flag', () => {
+    const mockBatchResults = [
+      { slug: 'NOTE-abc', success: true, task: mockTask },
+      { slug: 'NOTE-bad', success: false, error: 'Task not found: NOTE-bad' },
+    ];
+
+    beforeEach(() => {
+      (changeBatch.validateBatchFile as jest.Mock).mockReturnValue([
+        { slug: 'NOTE-abc', state: 'Done' },
+        { slug: 'NOTE-bad', state: 'Done' },
+      ]);
+      (changeBatch.executeBatch as jest.Mock).mockResolvedValue(mockBatchResults);
+    });
+
+    it('should error when --batch and a slug arg are both provided', async () => {
+      await expect(
+        changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--batch', '/tmp/ops.json'])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('cannot be used together')
+      );
+    });
+
+    it('should call validateBatchFile and executeBatch', async () => {
+      (changeBatch.executeBatch as jest.Mock).mockResolvedValue([
+        { slug: 'NOTE-abc', success: true, task: mockTask },
+      ]);
+
+      await changeCommand.parseAsync(['node', 'test', '--batch', '/tmp/ops.json']);
+
+      expect(changeBatch.validateBatchFile).toHaveBeenCalledWith('/tmp/ops.json');
+      expect(changeBatch.executeBatch).toHaveBeenCalled();
+    });
+
+    it('should print per-item results in human-readable mode', async () => {
+      await expect(
+        changeCommand.parseAsync(['node', 'test', '--batch', '/tmp/ops.json'])
+      ).rejects.toThrow('process.exit called'); // exits 1 due to failed item
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
+      expect(output).toContain('NOTE-abc');
+      expect(output).toContain('NOTE-bad');
+    });
+
+    it('should output JSON with results and summary when --json is used', async () => {
+      await expect(
+        changeCommand.parseAsync(['node', 'test', '--batch', '/tmp/ops.json', '--json'])
+      ).rejects.toThrow('process.exit called'); // exits 1 due to failed item
+
+      const jsonOutput = consoleLogSpy.mock.calls[0][0] as string;
+      const parsed = JSON.parse(jsonOutput) as {
+        results: unknown[];
+        summary: { total: number; succeeded: number; failed: number };
+      };
+      expect(parsed.results).toHaveLength(2);
+      expect(parsed.summary.total).toBe(2);
+      expect(parsed.summary.succeeded).toBe(1);
+      expect(parsed.summary.failed).toBe(1);
+    });
+
+    it('should exit 0 when all operations succeed', async () => {
+      (changeBatch.executeBatch as jest.Mock).mockResolvedValue([
+        { slug: 'NOTE-abc', success: true, task: mockTask },
+      ]);
+
+      await changeCommand.parseAsync(['node', 'test', '--batch', '/tmp/ops.json']);
+
+      expect(processExitSpy).not.toHaveBeenCalled();
+    });
+
+    it('should exit 1 when any operation fails', async () => {
+      await expect(
+        changeCommand.parseAsync(['node', 'test', '--batch', '/tmp/ops.json'])
+      ).rejects.toThrow('process.exit called');
+
+      expect(processExitSpy).toHaveBeenCalledWith(1);
     });
   });
 });

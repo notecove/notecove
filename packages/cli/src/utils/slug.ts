@@ -108,6 +108,60 @@ export async function resolveSlugOrExit(
 }
 
 /**
+ * Resolve a slug or task ID to a task ID without calling process.exit.
+ * Returns { taskId } on success or { error } on failure (not found, ambiguous).
+ * Use this in batch contexts where a single failure should not abort the process.
+ */
+export async function tryResolveSlug(
+  client: APIClient,
+  slugOrId: string
+): Promise<{ taskId: string } | { error: string }> {
+  const parsed = parseTaskSlug(slugOrId);
+
+  if (parsed) {
+    if (parsed.isComplete) {
+      const taskId = parsedSlugToUuid(parsed);
+      if (taskId) {
+        try {
+          await client.getTask(taskId);
+          return { taskId };
+        } catch {
+          // Fall through to search
+        }
+      }
+    }
+
+    const tasks = await client.listTasks({
+      projectSlugPrefix: parsed.projectSlugPrefix,
+      limit: 10000,
+    });
+
+    const matcher = createSlugMatcher(parsed.projectSlugPrefix, tasks);
+    const result = matcher(slugOrId);
+
+    if (result.type === 'not_found') {
+      return { error: `Task not found: ${slugOrId}` };
+    }
+
+    if (result.type === 'exact') {
+      return { taskId: result.matches[0].taskId };
+    }
+
+    // Ambiguous
+    const matchList = result.matches.map((m) => m.slug.full).join(', ');
+    return { error: `Ambiguous slug: ${slugOrId} matches ${matchList} — use a more specific slug` };
+  }
+
+  // Not a valid slug format — try as raw task ID
+  try {
+    await client.getTask(slugOrId);
+    return { taskId: slugOrId };
+  } catch {
+    return { error: `Invalid task slug or ID: ${slugOrId}` };
+  }
+}
+
+/**
  * Resolve multiple slugs or IDs to task IDs
  */
 export async function resolveSlugsOrExit(

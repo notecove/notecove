@@ -70,9 +70,53 @@ export const TASK_CREATE_FORMAT = `Returns: TaskSummary (the newly created task)
   parentTaskId  string?
   created       number   unix ms timestamp`;
 
-export const TASK_CHANGE_FORMAT = `Returns: TaskSummary (the updated task)
+export const TASK_CHANGE_FORMAT = `## Single-task mode (notecove task change <slug> [options])
 
-Same fields as task create --json-format output.`;
+Returns: TaskSummary (the updated task)
+
+Same fields as task create --json-format output.
+
+## Batch mode (notecove task change --batch <file.json> [--json])
+
+### Input: JSON array of BatchOperation objects (written to file, passed via --batch)
+
+Each item:
+  slug          string    required — task slug or full ID (e.g. "NOTE-abc" or "NOTE-abc:fullid")
+  state         string?   new state name (e.g. "Done", "Doing")
+  parent        string?   parent task slug, or null to clear parent
+  title         string?   new title
+  priority      number?   new priority (1=urgent 2=high 3=medium 4=low)
+  type          string?   new type name (e.g. "cli", "ios"), or null to clear
+  block         string[]? slugs of tasks to add as blockers
+  unblock       string[]? slugs of blockers to remove
+  discoveredFrom string?  slug of task this was discovered from
+
+Note: content and move-to-project are not supported in batch mode (use single-task mode).
+
+Example input file:
+[
+  { "slug": "NOTE-abc", "state": "Done" },
+  { "slug": "NOTE-xyz", "parent": "NOTE-def", "priority": 2 },
+  { "slug": "NOTE-123", "parent": null },
+  { "slug": "NOTE-456", "block": ["NOTE-789"], "discoveredFrom": "NOTE-000" }
+]
+
+### Output (with --json):
+
+{
+  results: BatchResult[]
+  summary: { total: number, succeeded: number, failed: number }
+}
+
+BatchResult:
+  slug      string    the input slug for this operation
+  success   boolean
+  task      TaskSummary?   present on success (same fields as task create --json-format)
+  error     string?        present on failure
+  warnings  string[]?      optional warnings (e.g. "Already a blocker")
+
+Partial-apply semantics: operations continue even if earlier ones fail.
+Exit code 1 if any operations failed, 0 if all succeeded.`;
 
 export const NOTE_LIST_FORMAT = `Returns: NoteSummary[]
 

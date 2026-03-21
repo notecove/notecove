@@ -16,7 +16,7 @@ jest.mock('readline', () => ({
 }));
 
 // Must import after mocks
-import { resolveSlugOrExit } from '../slug';
+import { resolveSlugOrExit, tryResolveSlug } from '../slug';
 import type { APIClient } from '../../client/api-client';
 
 // Crockford Base32 IDs (26 chars, valid charset: 0-9, a-h, j, k, m, n, p-t, v-z)
@@ -213,5 +213,76 @@ describe('resolveSlugOrExit', () => {
       expect(processExitSpy).toHaveBeenCalledWith(1);
       expect(mockReadlineInterface.question).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('tryResolveSlug', () => {
+  let mockClient: { listTasks: jest.Mock; getTask: jest.Mock };
+  let consoleErrorSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    mockClient = {
+      listTasks: jest
+        .fn()
+        .mockResolvedValue([
+          makeTask(TASK_1_ID, 'Task Alpha'),
+          makeTask(TASK_2_ID, 'Task Beta'),
+          makeTask(TASK_3_ID, 'Task Gamma'),
+        ]),
+      getTask: jest.fn().mockRejectedValue(new Error('not found')),
+    };
+
+    Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });
+    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('returns { taskId } for a unique slug', async () => {
+    const result = await tryResolveSlug(mockClient as unknown as APIClient, 'NOTE-xyz');
+    expect(result).toEqual({ taskId: TASK_3_ID });
+  });
+
+  it('returns { taskId } for a 4-char unique prefix', async () => {
+    const result = await tryResolveSlug(mockClient as unknown as APIClient, 'NOTE-abcd');
+    expect(result).toEqual({ taskId: TASK_1_ID });
+  });
+
+  it('returns { taskId } for a raw task ID', async () => {
+    mockClient.getTask.mockResolvedValueOnce({ id: TASK_1_ID });
+    const result = await tryResolveSlug(mockClient as unknown as APIClient, TASK_1_ID);
+    expect(result).toEqual({ taskId: TASK_1_ID });
+  });
+
+  it('returns { error } when task not found', async () => {
+    const result = await tryResolveSlug(mockClient as unknown as APIClient, 'NOTE-zzz');
+    expect('error' in result).toBe(true);
+    expect((result as { error: string }).error).toContain('NOTE-zzz');
+  });
+
+  it('returns { error } on ambiguous slug in non-TTY mode', async () => {
+    const result = await tryResolveSlug(mockClient as unknown as APIClient, 'NOTE-abc');
+    expect('error' in result).toBe(true);
+    expect((result as { error: string }).error).toContain('Ambiguous');
+  });
+
+  it('does not call process.exit', async () => {
+    const processExitSpy = jest.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit called');
+    });
+
+    // Should NOT throw even for not-found or ambiguous slugs
+    await expect(
+      tryResolveSlug(mockClient as unknown as APIClient, 'NOTE-zzz')
+    ).resolves.toBeDefined();
+    await expect(
+      tryResolveSlug(mockClient as unknown as APIClient, 'NOTE-abc')
+    ).resolves.toBeDefined();
+
+    expect(processExitSpy).not.toHaveBeenCalled();
+    processExitSpy.mockRestore();
   });
 });

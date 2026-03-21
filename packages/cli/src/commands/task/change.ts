@@ -8,6 +8,7 @@ import {
 } from '../../utils/index.js';
 import chalk from 'chalk';
 import { TASK_CHANGE_FORMAT } from '../../utils/json-format.js';
+import { validateBatchFile, executeBatch } from './change-batch.js';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
 
@@ -25,6 +26,7 @@ interface ChangeTaskOptions {
   discoveredFrom?: string;
   moveToProject?: string;
   moveToDefaultFolder?: boolean;
+  batch?: string;
   json?: boolean;
 }
 
@@ -58,14 +60,75 @@ export function createChangeCommand() {
       '--move-to-default-folder',
       "Use target project's default folder (default: keep current folder)"
     )
+    .option(
+      '--batch <file>',
+      'Apply multiple changes from a JSON file (mutually exclusive with slug)'
+    )
     .option('--json', 'Output as JSON')
-    .option('--json-format', 'Describe the --json output schema and exit')
+    .option('--json-format', 'Describe the --json input/output schema and exit')
     .action(
       async (slug: string | undefined, options: ChangeTaskOptions & { jsonFormat?: boolean }) => {
         if (options.jsonFormat) {
           console.log(TASK_CHANGE_FORMAT);
           return;
         }
+
+        // --batch mode: read operations from file, apply each, report results
+        if (options.batch) {
+          if (slug) {
+            console.error(chalk.red('Error: --batch and a task slug cannot be used together'));
+            process.exit(1);
+          }
+
+          const { config } = getConfigOrFail();
+          const client = await getClient(config);
+
+          let operations;
+          try {
+            operations = validateBatchFile(options.batch);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            console.error(chalk.red('Failed to read batch file:'), message);
+            process.exit(1);
+          }
+
+          const results = await executeBatch(client, operations);
+          const succeeded = results.filter((r) => r.success).length;
+          const failed = results.length - succeeded;
+
+          if (options.json) {
+            console.log(
+              JSON.stringify(
+                {
+                  results,
+                  summary: { total: results.length, succeeded, failed },
+                },
+                null,
+                2
+              )
+            );
+          } else {
+            for (const r of results) {
+              if (r.success) {
+                console.log(chalk.green(`✓ ${r.slug}: updated`));
+                if (r.warnings && r.warnings.length > 0) {
+                  for (const w of r.warnings) {
+                    console.log(chalk.yellow(`  Warning: ${w}`));
+                  }
+                }
+              } else {
+                console.log(chalk.red(`✗ ${r.slug}: ${r.error}`));
+              }
+            }
+            console.log(`${results.length} operations: ${succeeded} succeeded, ${failed} failed`);
+          }
+
+          if (failed > 0) {
+            process.exit(1);
+          }
+          return;
+        }
+
         if (!slug) {
           console.error("error: missing required argument 'slug'");
           process.exit(1);
