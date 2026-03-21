@@ -153,6 +153,25 @@ final class StorageDirectoryTests: XCTestCase {
         }
     }
 
+    // MARK: - SD ID Generation Tests
+
+    func testGenerateSdIdProducesValidBase32Id() throws {
+        // SD_ID generation must produce a valid 26-char Crockford Base32 ID per Tenet 12.
+        let sdId = StorageDirectoryManager.generateSdId()
+
+        XCTAssertTrue(
+            Base32IdGenerator.isValidBase32Id(sdId),
+            "SD_ID '\(sdId)' is not a valid 26-char Crockford Base32 ID. " +
+            "Expected 26 chars, got \(sdId.count)."
+        )
+    }
+
+    func testGenerateSdIdIsUnique() throws {
+        let ids = (0..<100).map { _ in StorageDirectoryManager.generateSdId() }
+        let uniqueIds = Set(ids)
+        XCTAssertEqual(uniqueIds.count, 100, "SD_IDs should be unique")
+    }
+
     // MARK: - Path Helper Tests
 
     func testStorageDirectoryPaths() {

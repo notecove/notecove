@@ -333,14 +333,7 @@ final class StorageDirectoryManager: ObservableObject {
         }
 
         // Generate SD_ID
-        let sdId: String
-        do {
-            sdId = try CRDTManager.shared.generateId()
-        } catch {
-            // Fallback to UUID if CRDT not initialized
-            sdId = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(22).lowercased()
-            NSLog("[StorageDirectoryManager] CRDT not ready, using fallback ID: %@", sdId)
-        }
+        let sdId = Self.generateSdId()
 
         // Write SD_ID file
         let sdIdURL = sdURL.appendingPathComponent("SD_ID")
@@ -854,6 +847,13 @@ final class StorageDirectoryManager: ObservableObject {
     func activityDirectory(forSD sdId: String) -> URL? {
         guard let info = getDirectory(id: sdId), let url = info.url else { return nil }
         return url.appendingPathComponent("activity")
+    }
+
+    // MARK: - ID Generation
+
+    /// Generate an SD_ID using Crockford Base32 format per Tenet 12.
+    static func generateSdId() -> String {
+        return Base32IdGenerator.generate()
     }
 
     // MARK: - Private Helpers
