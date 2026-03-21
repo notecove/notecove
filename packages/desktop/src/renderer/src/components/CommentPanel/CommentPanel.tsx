@@ -96,6 +96,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   // Refs for scrolling to threads
   const threadRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  // Guard to initialize expanded state only on first load
+  const hasInitializedExpandedRef = useRef(false);
   // Mention state for reply input
   const [replyMention, setReplyMention] = useState<{
     active: boolean;
@@ -200,6 +202,20 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
     void loadThreads();
   }, [loadThreads]);
 
+  // Reset expanded state when the note changes
+  useEffect(() => {
+    hasInitializedExpandedRef.current = false;
+    setExpandedThreads(new Set());
+  }, [noteId]);
+
+  // Auto-expand threads with replies on first load of each note
+  useEffect(() => {
+    if (!hasInitializedExpandedRef.current && threads.length > 0) {
+      hasInitializedExpandedRef.current = true;
+      setExpandedThreads(new Set(threads.filter((t) => t.replies.length > 0).map((t) => t.id)));
+    }
+  }, [threads]);
+
   // Listen for comment and reply updates
   useEffect(() => {
     const unsubscribeThreadAdded = window.electronAPI.comment.onThreadAdded(
@@ -227,8 +243,9 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
     );
 
     const unsubscribeReplyAdded = window.electronAPI.comment.onReplyAdded(
-      (eventNoteId, _threadId, _replyId) => {
+      (eventNoteId, threadId, _replyId) => {
         if (eventNoteId === noteId) {
+          setExpandedThreads((prev) => new Set([...prev, threadId]));
           void loadThreads();
         }
       }
