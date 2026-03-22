@@ -283,7 +283,11 @@ extension CRDTManager {
             // Note: moveNoteToFolder already modified the doc in-place, no need to apply
         }
 
-        // Get the current state (includes folderId if set)
+        // New-document creation: getDocumentState returns the full Yjs state, which is
+        // intentional here. The document was just created empty, so the full state IS the
+        // delta — there is no prior state to diff against. Do NOT copy this pattern for
+        // mutations on existing notes; those must use moveNoteToFolder/setPinned/etc. which
+        // correctly capture the state vector before mutation. See ADR Storage_Implementation_Tenets.md.
         guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
               let stateBase64 = stateResult.toString() else {
             throw CRDTError.javaScriptError("Failed to get note state")

@@ -569,18 +569,3 @@ export function shouldApplyLogFile(
     return { shouldApply: true, startSequence: 0 };
   }
 }
-
-/**
- * Get delta update from current state.
- */
-export function getDeltaUpdate(noteId: string): string {
-  const noteDoc = openNotes.get(noteId);
-  if (!noteDoc) {
-    throw new Error(`Note ${noteId} is not open`);
-  }
-
-  // Get state vector as base64
-  const sv = Y.encodeStateVector(noteDoc.doc);
-  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
-  return uint8ArrayToBase64(update);
-}

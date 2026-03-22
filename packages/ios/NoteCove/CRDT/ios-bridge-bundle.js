@@ -12588,15 +12588,6 @@ ${err2.toString()}`);
       return { shouldApply: true, startSequence: 0 };
     }
   }
-  function getDeltaUpdate(noteId) {
-    const noteDoc = openNotes.get(noteId);
-    if (!noteDoc) {
-      throw new Error(`Note ${noteId} is not open`);
-    }
-    const sv = encodeStateVector(noteDoc.doc);
-    const update = encodeStateAsUpdate(noteDoc.doc, sv);
-    return uint8ArrayToBase64(update);
-  }
 
   // src/ios-bridge/folder-operations.ts
   function createFolderTree(sdId) {
@@ -15575,7 +15566,6 @@ ${err2.toString()}`);
     markNoteRestored,
     loadNoteFromCache,
     shouldApplyLogFile,
-    getDeltaUpdate,
     // ==================== Folder Operations ====================
     createFolderTree,
     loadFolderTree,

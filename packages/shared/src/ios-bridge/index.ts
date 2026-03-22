@@ -68,7 +68,6 @@ const bridge = {
   markNoteRestored: noteOperations.markNoteRestored,
   loadNoteFromCache: noteOperations.loadNoteFromCache,
   shouldApplyLogFile: noteOperations.shouldApplyLogFile,
-  getDeltaUpdate: noteOperations.getDeltaUpdate,
 
   // ==================== Folder Operations ====================
   createFolderTree: folderOperations.createFolderTree,

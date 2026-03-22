@@ -63,6 +63,11 @@ export function initializeTask(
     assigneeId: null,
   });
 
+  // New-document creation: encodeStateAsUpdate without a state vector is intentional here.
+  // The document was just created empty via createNote(), so the full state IS the delta —
+  // there is no prior state to diff against. Do NOT copy this pattern for mutations on
+  // existing documents; those must capture Y.encodeStateVector(doc) BEFORE the mutation
+  // and pass it to encodeStateAsUpdate(doc, sv). See ADR Storage_Implementation_Tenets.md.
   const update = Y.encodeStateAsUpdate(noteDoc.doc);
   return { updateBase64: uint8ArrayToBase64(update) };
 }

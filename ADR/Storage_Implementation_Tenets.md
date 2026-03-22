@@ -85,6 +85,27 @@ These serve different purposes: SD announcements enable cross-instance discovery
 6. Add support to the storage inspector to be able to provide reasonable views of crdt logs.
 7. Add a means to view the produced structure to the tools menu
 
+### Encoding Updates (Delta vs Full State)
+
+When writing a CRDT update to a log file, always produce a **minimal delta** — only the operations added by the current mutation:
+
+```typescript
+// CORRECT: capture state vector BEFORE mutation
+const sv = Y.encodeStateVector(doc);
+mutate(doc); // apply your changes
+const update = Y.encodeStateAsUpdate(doc, sv); // only the new operations
+```
+
+**Exception — new document creation only**: When creating a brand-new empty document (nothing has been written before), it is acceptable to use `Y.encodeStateAsUpdate(doc)` without a state vector, because the full state IS the delta (there is no prior state to diff against):
+
+```typescript
+// OK at creation time only:
+initializeDoc(doc); // sets up initial structure
+const update = Y.encodeStateAsUpdate(doc); // full state = delta for empty doc
+```
+
+This exception applies **only at creation time**. For any subsequent mutation on an existing document, the pre-mutation state vector MUST be captured first. Writing a full-state dump to a log record mid-stream is a correctness issue: it inflates log file size and, if the state vector in a snapshot doesn't account for it, can cause unnecessary re-application of all operations.
+
 ### Snapshots
 
 1. Write snapshot files from time to time for things that have crdtlogs, so if a new profile connects to the sd, it won't have to replay the entirety of history for first load. Snapshot files should contain the yjs structure as well as the vector clock. The vector clock should be stored in the same format as in deletion tombstones, described elsewhere in this doc. The entirety of the file content should be compressed using zst.

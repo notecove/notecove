@@ -950,6 +950,272 @@ final class CRDTManagerTests: XCTestCase {
         bridge.invokeMethod("closeNote", withArguments: [testNoteId])
     }
 
+    /// Test that note mutation ops (moveNoteToFolder, markNoteDeleted, markNoteRestored)
+    /// return delta updates smaller than the full document state.
+    ///
+    /// Regression guard: ensures SV is captured BEFORE mutation in all note write paths.
+    func testNoteOpsMutationsDeltaUpdate() throws {
+        try crdtManager.initialize()
+
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found"); return
+        }
+
+        let noteId = "note-ops-delta-\(UUID().uuidString)"
+        bridge.invokeMethod("createNote", withArguments: [noteId])
+
+        // Establish a non-trivial state so deltas are meaningfully smaller
+        bridge.invokeMethod("setPinned", withArguments: [noteId, false])
+        bridge.invokeMethod("moveNoteToFolder", withArguments: [noteId, "folder-aaa"])
+
+        guard let fullStateBase64 = bridge.invokeMethod("getDocumentState", withArguments: [noteId])?.toString(),
+              let fullStateData = Data(base64Encoded: fullStateBase64) else {
+            XCTFail("Failed to get full state"); return
+        }
+        let fullStateSize = fullStateData.count
+
+        // moveNoteToFolder delta
+        guard let moveDeltaBase64 = bridge.invokeMethod("moveNoteToFolder", withArguments: [noteId, "folder-bbb"])?.toString(),
+              let moveDeltaData = Data(base64Encoded: moveDeltaBase64) else {
+            XCTFail("moveNoteToFolder should return base64 update"); return
+        }
+        XCTAssertLessThan(moveDeltaData.count, fullStateSize,
+            "moveNoteToFolder delta (\(moveDeltaData.count)) should be < full state (\(fullStateSize))")
+
+        // markNoteDeleted delta
+        guard let deletedDeltaBase64 = bridge.invokeMethod("markNoteDeleted", withArguments: [noteId])?.toString(),
+              let deletedDeltaData = Data(base64Encoded: deletedDeltaBase64) else {
+            XCTFail("markNoteDeleted should return base64 update"); return
+        }
+        XCTAssertLessThan(deletedDeltaData.count, fullStateSize,
+            "markNoteDeleted delta (\(deletedDeltaData.count)) should be < full state (\(fullStateSize))")
+
+        // markNoteRestored delta
+        guard let restoredDeltaBase64 = bridge.invokeMethod("markNoteRestored", withArguments: [noteId])?.toString(),
+              let restoredDeltaData = Data(base64Encoded: restoredDeltaBase64) else {
+            XCTFail("markNoteRestored should return base64 update"); return
+        }
+        XCTAssertLessThan(restoredDeltaData.count, fullStateSize,
+            "markNoteRestored delta (\(restoredDeltaData.count)) should be < full state (\(fullStateSize))")
+
+        bridge.invokeMethod("closeNote", withArguments: [noteId])
+    }
+
+    /// Test that task mutation ops (updateTaskTitle, updateTaskState) return delta updates
+    /// smaller than the full document state.
+    ///
+    /// Regression guard: ensures SV is captured BEFORE mutation in all task write paths.
+    func testTaskOpsMutationsDeltaUpdate() throws {
+        try crdtManager.initialize()
+
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found"); return
+        }
+
+        let taskId = "task-ops-delta-\(UUID().uuidString)"
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+
+        // Create a task note and initialize it with task metadata
+        bridge.invokeMethod("createNote", withArguments: [taskId])
+        let taskMeta: [String: Any] = [
+            "id": taskId,
+            "sdId": "sd-test",
+            "projectId": "proj-test",
+            "created": now,
+            "modified": now,
+        ]
+        bridge.invokeMethod("initializeTask", withArguments: [taskId, taskMeta])
+
+        // Capture full state AFTER initialization (has task metadata) for comparison
+        guard let fullStateBase64 = bridge.invokeMethod("getDocumentState", withArguments: [taskId])?.toString(),
+              let fullStateData = Data(base64Encoded: fullStateBase64) else {
+            XCTFail("Failed to get full state"); return
+        }
+        let fullStateSize = fullStateData.count
+
+        // updateTaskTitle delta — returns { updateBase64: string }
+        let titleUpdateResult = bridge.invokeMethod("updateTaskTitle", withArguments: [taskId, "Updated Title"])
+        if let dict = titleUpdateResult?.toDictionary() as? [String: Any],
+           let deltaBase64 = dict["updateBase64"] as? String,
+           let deltaData = Data(base64Encoded: deltaBase64) {
+            XCTAssertLessThan(deltaData.count, fullStateSize,
+                "updateTaskTitle delta (\(deltaData.count)) should be < full state (\(fullStateSize))")
+        } else {
+            XCTFail("updateTaskTitle should return {updateBase64: string}")
+        }
+
+        // updateTaskState delta
+        let stateUpdateResult = bridge.invokeMethod("updateTaskState", withArguments: [taskId, "state-done"])
+        if let dict = stateUpdateResult?.toDictionary() as? [String: Any],
+           let deltaBase64 = dict["updateBase64"] as? String,
+           let deltaData = Data(base64Encoded: deltaBase64) {
+            XCTAssertLessThan(deltaData.count, fullStateSize,
+                "updateTaskState delta (\(deltaData.count)) should be < full state (\(fullStateSize))")
+        } else {
+            XCTFail("updateTaskState should return {updateBase64: string}")
+        }
+
+        bridge.invokeMethod("closeNote", withArguments: [taskId])
+    }
+
+    /// Test that comment ops (addCommentThread, updateCommentThread, deleteCommentThread)
+    /// return delta updates smaller than the full document state.
+    ///
+    /// Regression guard: ensures SV is captured BEFORE mutation in all comment write paths.
+    func testCommentOpsMutationsDeltaUpdate() throws {
+        try crdtManager.initialize()
+
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found"); return
+        }
+
+        let noteId = "comment-ops-delta-\(UUID().uuidString)"
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+        bridge.invokeMethod("createNote", withArguments: [noteId])
+        bridge.invokeMethod("setPinned", withArguments: [noteId, false])
+
+        let threadInput: [String: Any] = [
+            "noteId": noteId,
+            "anchorStartBase64": "",
+            "anchorEndBase64": "",
+            "originalText": "some text",
+            "authorId": "user-1",
+            "authorName": "Test User",
+            "authorHandle": "testuser",
+            "content": "Test comment",
+            "created": now,
+            "modified": now,
+            "resolved": false,
+        ]
+
+        // addCommentThread: verify non-empty delta that passes the guardrail (single-client)
+        let addResult = bridge.invokeMethod("addCommentThread", withArguments: [noteId, threadInput])
+        guard let addDict = addResult?.toDictionary() as? [String: Any],
+              let threadId = addDict["threadId"] as? String,
+              let addDeltaBase64 = addDict["updateBase64"] as? String,
+              !addDeltaBase64.isEmpty else {
+            XCTFail("addCommentThread should return {threadId, updateBase64}"); return
+        }
+
+        // Verify the delta passes the assertNotFullStateSnapshot guardrail (single-client)
+        let addLogResult = bridge.invokeMethod("createLogFileFromUpdate",
+            withArguments: [addDeltaBase64, now, 1])?.toString()
+        XCTAssertNotNil(addLogResult, "addCommentThread delta should pass guardrail")
+        XCTAssertFalse(addLogResult?.isEmpty ?? true,
+            "addCommentThread delta should pass createLogFileFromUpdate (single-client update)")
+
+        // Capture full state AFTER adding the comment — reference for subsequent deltas
+        guard let fullStateBase64 = bridge.invokeMethod("getDocumentState", withArguments: [noteId])?.toString(),
+              let fullStateData = Data(base64Encoded: fullStateBase64) else {
+            XCTFail("Failed to get full state"); return
+        }
+        let fullStateSize = fullStateData.count
+
+        // updateCommentThread: small content change should produce delta smaller than full state
+        let updateResult = bridge.invokeMethod("updateCommentThread", withArguments: [
+            noteId, threadId, ["content": "Updated"]
+        ])
+        if let updateDeltaBase64 = updateResult?.toString(),
+           let updateDeltaData = Data(base64Encoded: updateDeltaBase64) {
+            XCTAssertLessThan(updateDeltaData.count, fullStateSize,
+                "updateCommentThread delta (\(updateDeltaData.count)) should be < full state (\(fullStateSize))")
+        } else {
+            XCTFail("updateCommentThread should return base64 string")
+        }
+
+        // deleteCommentThread: marking deleted should produce delta smaller than full state
+        let deleteResult = bridge.invokeMethod("deleteCommentThread", withArguments: [noteId, threadId])
+        if let deleteDeltaBase64 = deleteResult?.toString(),
+           let deleteDeltaData = Data(base64Encoded: deleteDeltaBase64) {
+            XCTAssertLessThan(deleteDeltaData.count, fullStateSize,
+                "deleteCommentThread delta (\(deleteDeltaData.count)) should be < full state (\(fullStateSize))")
+        } else {
+            XCTFail("deleteCommentThread should return base64 string")
+        }
+
+        bridge.invokeMethod("closeNote", withArguments: [noteId])
+    }
+
+    /// Test that a newly created document's full state passes the assertNotFullStateSnapshot
+    /// guardrail in createLogFileFromUpdate (NOTE-x6w).
+    ///
+    /// New-doc creation is a deliberate exception: the full state IS the delta because
+    /// the document has no prior state. The guardrail must allow single-client states through.
+    func testNewDocCreationFullStatePassesGuardrail() throws {
+        try crdtManager.initialize()
+
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            XCTFail("Bridge not found"); return
+        }
+
+        let noteId = "new-doc-guardrail-\(UUID().uuidString)"
+        bridge.invokeMethod("createNote", withArguments: [noteId])
+
+        // Get the full state of the newly created document (single-client, new-doc exception)
+        guard let fullStateBase64 = bridge.invokeMethod("getDocumentState", withArguments: [noteId])?.toString(),
+              !fullStateBase64.isEmpty, fullStateBase64 != "undefined" else {
+            XCTFail("Failed to get document state for new doc"); return
+        }
+
+        // createLogFileFromUpdate should NOT reject this (single-client = not a full snapshot)
+        let logFileResult = bridge.invokeMethod(
+            "createLogFileFromUpdate",
+            withArguments: [fullStateBase64, Date().timeIntervalSince1970 * 1000, 1]
+        )
+        guard let logFileBase64 = logFileResult?.toString(),
+              !logFileBase64.isEmpty, logFileBase64 != "undefined" else {
+            XCTFail(
+                "createLogFileFromUpdate rejected new-doc full state — " +
+                "single-client state should pass the assertNotFullStateSnapshot guardrail"
+            )
+            return
+        }
+
+        // Verify the log file is non-trivially sized (has NCLG header + record)
+        guard let logFileData = Data(base64Encoded: logFileBase64) else {
+            XCTFail("Log file base64 is not valid"); return
+        }
+        XCTAssertGreaterThan(logFileData.count, 5, "Log file should have at least a 5-byte NCLG header")
+
+        bridge.invokeMethod("closeNote", withArguments: [noteId])
+    }
+
     // MARK: - Console Polyfill Tests
 
     /// Test that console.warn/error/info/debug are all defined in the JSC environment.
