@@ -32,6 +32,9 @@ class SnapshotManager {
     private var profileId: String = ""
     private var instanceId: String = ""
 
+    /// Compression function — injectable for testing. Defaults to ZstdCompression.compress.
+    var compress: (Data) throws -> Data = ZstdCompression.compress
+
     private init() {}
 
     /// Configure the snapshot manager with profile and instance IDs
@@ -81,15 +84,6 @@ class SnapshotManager {
             return nil
         }
 
-        // Compress with zstd for .snapshot.zst format compliance
-        let dataToWrite: Data
-        do {
-            dataToWrite = try ZstdCompression.compress(data)
-        } catch {
-            print("[SnapshotManager] Compression failed, writing uncompressed: \(error)")
-            dataToWrite = data
-        }
-
         // Get the snapshot directory
         let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL, itemType: itemType)
 
@@ -101,22 +95,20 @@ class SnapshotManager {
             return nil
         }
 
-        // Write the snapshot file
+        // Compress and write the snapshot file
         let fileURL = snapshotDir.appendingPathComponent(filename)
-        do {
-            try dataToWrite.write(to: fileURL, options: .atomic)
-            print("[SnapshotManager] Saved snapshot: \(filename) (\(data.count) → \(dataToWrite.count) bytes)")
-
-            // Opportunistically clean up old snapshots after writing
-            Task.detached(priority: .utility) { [weak self] in
-                await self?.cleanupSnapshotsWithDecay(noteId: noteId, sdURL: sdURL, itemType: itemType)
-            }
-
-            return fileURL
-        } catch {
-            print("[SnapshotManager] Failed to write snapshot: \(error)")
+        guard writeCompressedSnapshot(data: data, to: fileURL, noteId: noteId) else {
             return nil
         }
+
+        print("[SnapshotManager] Saved snapshot: \(filename)")
+
+        // Opportunistically clean up old snapshots after writing
+        Task.detached(priority: .utility) { [weak self] in
+            await self?.cleanupSnapshotsWithDecay(noteId: noteId, sdURL: sdURL, itemType: itemType)
+        }
+
+        return fileURL
     }
 
     // MARK: - Snapshot Reading
@@ -297,6 +289,26 @@ class SnapshotManager {
     }
 
     // MARK: - Helper Methods
+
+    /// Compress `data` and write it atomically to `fileURL`.
+    /// Returns `true` on success, `false` if compression or write fails.
+    /// Internal for testing — callers should use `saveSnapshot`.
+    internal func writeCompressedSnapshot(data: Data, to fileURL: URL, noteId: String) -> Bool {
+        let dataToWrite: Data
+        do {
+            dataToWrite = try compress(data)
+        } catch {
+            print("[SnapshotManager] Compression failed for note \(noteId): \(error)")
+            return false
+        }
+        do {
+            try dataToWrite.write(to: fileURL, options: .atomic)
+            return true
+        } catch {
+            print("[SnapshotManager] Failed to write snapshot for note \(noteId): \(error)")
+            return false
+        }
+    }
 
     /// Read snapshot data from disk, decompressing if zstd-compressed.
     /// Handles both compressed and legacy uncompressed .snapshot.zst files.
