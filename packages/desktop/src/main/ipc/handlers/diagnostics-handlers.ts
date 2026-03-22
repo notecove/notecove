@@ -4,8 +4,6 @@
  * IPC handlers for diagnostics operations.
  */
 
-/* eslint-disable @typescript-eslint/require-await */
-
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type {

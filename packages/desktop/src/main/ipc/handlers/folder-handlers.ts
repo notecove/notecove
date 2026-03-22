@@ -47,7 +47,7 @@ export function unregisterFolderHandlers(): void {
 // =============================================================================
 
 function handleListFolders(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, sdId: string): Promise<FolderData[]> => {
+  return (_event: IpcMainInvokeEvent, sdId: string): Promise<FolderData[]> => {
     // DB-first: read from the database cache, which excludes deleted and orphaned folders
     // via recursive CTE (equivalent to FolderTreeDoc.getVisibleFolders())
     return ctx.database.getVisibleFoldersBySd(sdId);

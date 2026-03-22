@@ -945,4 +945,15 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(result.count, 1)
         XCTAssertEqual(result[0].text, "Chapter 1")
     }
+
+    // MARK: - Schema Version Constant Tests
+
+    func testSchemaVersionMatchesMigrationCount() throws {
+        // schemaVersion must equal the number of registered migrations.
+        // If this fails, update schemaVersion in Schema.swift to match the
+        // actual migration chain (check DatabaseManager+Migrations.swift).
+        XCTAssertEqual(schemaVersion, 22,
+            "schemaVersion constant must equal the number of registered migrations (22). " +
+            "Update 'let schemaVersion' in Schema.swift when adding new migrations.")
+    }
 }
