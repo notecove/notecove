@@ -80,12 +80,12 @@ struct ContentView: View {
         NSLog("🚀 [ContentView] startInitialSync called")
         needsInitialSync = false
 
-        // Check if database has notes already (from previous session)
-        // Note: Database is initialized early in NoteCoveApp.init()
+        // Check if database has any item records (notes or tasks) from a previous session.
+        // Cold start only if both are empty (per ADR/storage/startup-sync-strategy.md).
         let dbManager = DatabaseManager.shared
-        let existingNotes = (try? dbManager.fetchNotes()) ?? []
-        NSLog("💾 [ContentView] Database has %d existing notes", existingNotes.count)
-        if existingNotes.isEmpty {
+        let coldStart = (try? dbManager.isColdStart()) ?? true
+        NSLog("💾 [ContentView] Cold start check: isColdStart=%@", coldStart ? "true" : "false")
+        if coldStart {
             // Database is empty - show sync progress
             NSLog("📊 [ContentView] Showing sync progress UI")
             showingSyncProgress = true
@@ -103,8 +103,8 @@ struct ContentView: View {
                 }
             }
         } else {
-            // Database has notes - incremental sync only (warm start per ADR/storage/startup-sync-strategy.md)
-            NSLog("🔄 [ContentView] Starting incremental sync (warm start, %d cached notes)", existingNotes.count)
+            // Database has items - incremental sync only (warm start)
+            NSLog("🔄 [ContentView] Starting incremental sync (warm start)")
             Task {
                 do {
                     try await syncService.incrementalSync()

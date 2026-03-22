@@ -3701,6 +3701,7 @@
 		FC186E46739FE676BA9C89B5 /* emoji_u1f5fd.svg in Resources */ = {isa = PBXBuildFile; fileRef = DAD61B7367275BC30889AB0C /* emoji_u1f5fd.svg */; };
 		FC42955A2B4952BA14A8DA24 /* emoji_u1f342.svg in Resources */ = {isa = PBXBuildFile; fileRef = F597EE930E53EF2B1503F64A /* emoji_u1f342.svg */; };
 		FC622CEFC954D3CBB69C279C /* emoji_u1f316.svg in Resources */ = {isa = PBXBuildFile; fileRef = E8113F5CEF356BED8C225609 /* emoji_u1f316.svg */; };
+		ED5031E9CA7EA3AAFF8684F4 /* ColdStartDetectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0CB41A1C778F0E49E549946 /* ColdStartDetectionTests.swift */; };
 		FC6670171C030B0457B51B40 /* DatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E266CFAEA3B0F184F8C317FF /* DatabaseTests.swift */; };
 		FC6AB7DACEB4BEFC61C66663 /* emoji_u1f93e_1f3ff_200d_2642.svg in Resources */ = {isa = PBXBuildFile; fileRef = 9CE30E7B2680F2931B939A06 /* emoji_u1f93e_1f3ff_200d_2642.svg */; };
 		FC78300C9B9A0CDC47A47536 /* palm down hand medium-light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 8F029CBD97899B3FE317190A /* palm down hand medium-light skin tone.svg */; };
@@ -7167,6 +7168,7 @@
 		E23FFBEA57489584EF5D8D26 /* emoji_u1f45a.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f45a.svg; sourceTree = "<group>"; };
 		E2547B1F7EF2D9334D5F36B9 /* emoji_u1f478_1f3fd.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f478_1f3fd.svg; sourceTree = "<group>"; };
 		E25F4621106D73A83285149A /* emoji_u1f9bb_1f3fb.svg */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = emoji_u1f9bb_1f3fb.svg; sourceTree = "<group>"; };
+		D0CB41A1C778F0E49E549946 /* ColdStartDetectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColdStartDetectionTests.swift; sourceTree = "<group>"; };
 		E266CFAEA3B0F184F8C317FF /* DatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseTests.swift; sourceTree = "<group>"; };
 		E27660B05CA572EA9C7542D3 /* emoji_u1f469_1f3fb.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f469_1f3fb.svg; sourceTree = "<group>"; };
 		E2767811321AD0A60CA7CA22 /* emoji_u1f9d5_1f3ff.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u1f9d5_1f3ff.svg; sourceTree = "<group>"; };
@@ -7633,6 +7635,7 @@
 				458A67B7386D21BEED30FB48 /* ActivityLoggerTests.swift */,
 				4344305D987ECEC7BF99124D /* MediaActivitySyncTests.swift */,
 				B3226CF2D6FA123164C6422D /* CRDTManagerTests.swift */,
+				D0CB41A1C778F0E49E549946 /* ColdStartDetectionTests.swift */,
 				E266CFAEA3B0F184F8C317FF /* DatabaseTests.swift */,
 				5883FAFEE9A56046AF79197E /* DeletionLoggerTests.swift */,
 				12155B8EFC7583D0ECE4BEBC /* FeatureParityIntegrationTests.swift */,
@@ -15390,6 +15393,7 @@
 				12302D2C9E8955C71FD4EAA6 /* ActivityLoggerTests.swift in Sources */,
 				8F33D62163484EAE7CFF1BED /* MediaActivitySyncTests.swift in Sources */,
 				09B63004246FAF52F47FAAFB /* CRDTManagerTests.swift in Sources */,
+				ED5031E9CA7EA3AAFF8684F4 /* ColdStartDetectionTests.swift in Sources */,
 				FC6670171C030B0457B51B40 /* DatabaseTests.swift in Sources */,
 				2CF383D2573DE4A28AAFC0AE /* DeletionLoggerTests.swift in Sources */,
 				67690E52D86B5BBD59324748 /* FeatureParityIntegrationTests.swift in Sources */,

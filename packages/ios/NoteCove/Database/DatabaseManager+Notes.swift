@@ -84,6 +84,17 @@ extension DatabaseManager {
         }
     }
 
+    /// Check if the database has no item records (notes or tasks).
+    /// Used for cold start detection per ADR/storage/startup-sync-strategy.md.
+    /// Returns true only when both notes and tasks tables are empty.
+    func isColdStart() throws -> Bool {
+        try pool.read { db in
+            let noteCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM notes WHERE deleted = 0") ?? 0
+            let taskCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM tasks") ?? 0
+            return noteCount == 0 && taskCount == 0
+        }
+    }
+
     /// Legacy method - use getNotesByFolder, getNotesBySd, or getAllNotes instead
     func fetchNotes(folderId: String? = nil, sdId: String? = nil, includeDeleted: Bool = false) throws -> [NoteRecord] {
         try pool.read { db in
