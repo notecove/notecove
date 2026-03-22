@@ -140,42 +140,21 @@ export function processActivityFile(
     });
   }
 
-  // Update watermark and persist to DB (keyed by filename)
+  // Update in-memory watermark (keyed by filename)
   if (lines.length > lastSeenCount) {
     activityWatermarks.set(filename, lines.length);
-    _swiftSaveActivityWatermark(filename, lines.length);
   }
 
   return results;
 }
 
 /**
- * Reset all activity watermarks.
+ * Reset all activity watermarks (clears in-memory state).
+ * Watermarks are in-memory only — they reset on every app restart,
+ * causing a full re-scan of all activity logs on the next startup.
  */
 export function resetActivityWatermarks(): void {
   activityWatermarks.clear();
-  // Note: DB clearing is handled by Swift when switching SDs
-  // via DatabaseManager.deleteActivityWatermarks()
-}
-
-/**
- * Initialize activity watermarks from Swift database.
- */
-export function initActivityWatermarks(): void {
-  // Load watermarks from DB via Swift callback
-  try {
-    const json = _swiftLoadActivityWatermarks();
-    const data = JSON.parse(json) as Array<{ instanceId: string; lineCount: number }>;
-    activityWatermarks.clear();
-    for (const entry of data) {
-      activityWatermarks.set(entry.instanceId, entry.lineCount);
-    }
-    if (data.length > 0) {
-      console.log(`[ios-bridge] Loaded ${data.length} activity watermarks from DB`);
-    }
-  } catch (error) {
-    console.log(`[ios-bridge] Failed to load activity watermarks: ${String(error)}`);
-  }
 }
 
 /**

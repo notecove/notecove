@@ -254,30 +254,6 @@ struct ImageCacheRecord: Codable, FetchableRecord, PersistableRecord, Identifiab
     }
 }
 
-// MARK: - Activity Log State
-
-/// Activity log consumption state
-struct ActivityLogStateRecord: Codable, FetchableRecord, PersistableRecord {
-    var sdId: String
-    var instanceId: String
-    var lastOffset: Int64
-    var logFile: String
-
-    static let databaseTableName = "activity_log_state"
-
-    enum CodingKeys: String, CodingKey {
-        case sdId = "sd_id"
-        case instanceId = "instance_id"
-        case lastOffset = "last_offset"
-        case logFile = "log_file"
-    }
-
-    enum Columns: String, ColumnExpression {
-        case sdId = "sd_id", instanceId = "instance_id"
-        case lastOffset = "last_offset", logFile = "log_file"
-    }
-}
-
 // MARK: - FTS5 Search Result
 
 /// Search result from FTS5 query

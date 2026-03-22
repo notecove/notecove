@@ -47,9 +47,3 @@ export const pollingGroup = new PollingGroup(
     maxBurstPerSecond: 5,
   })
 );
-
-// Declare global Swift functions for activity watermark persistence
-declare global {
-  function _swiftSaveActivityWatermark(instanceId: string, lineCount: number): boolean;
-  function _swiftLoadActivityWatermarks(): string; // JSON array of {instanceId, lineCount}
-}

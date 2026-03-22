@@ -14268,27 +14268,11 @@ ${err2.toString()}`);
     }
     if (lines.length > lastSeenCount) {
       activityWatermarks.set(filename, lines.length);
-      _swiftSaveActivityWatermark(filename, lines.length);
     }
     return results;
   }
   function resetActivityWatermarks() {
     activityWatermarks.clear();
-  }
-  function initActivityWatermarks() {
-    try {
-      const json = _swiftLoadActivityWatermarks();
-      const data = JSON.parse(json);
-      activityWatermarks.clear();
-      for (const entry of data) {
-        activityWatermarks.set(entry.instanceId, entry.lineCount);
-      }
-      if (data.length > 0) {
-        console.log(`[ios-bridge] Loaded ${data.length} activity watermarks from DB`);
-      }
-    } catch (error) {
-      console.log(`[ios-bridge] Failed to load activity watermarks: ${String(error)}`);
-    }
   }
   function getActivityWatermark(filenameOrInstanceId) {
     return activityWatermarks.get(filenameOrInstanceId) ?? 0;
@@ -15647,7 +15631,6 @@ ${err2.toString()}`);
     // ==================== Activity Sync Operations ====================
     processActivityFile,
     resetActivityWatermarks,
-    initActivityWatermarks,
     getActivityWatermark,
     compactActivityLog,
     parseActivityFilename: parseActivityFilename2,

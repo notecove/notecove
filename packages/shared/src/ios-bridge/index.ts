@@ -154,7 +154,6 @@ const bridge = {
   // ==================== Activity Sync Operations ====================
   processActivityFile: activityOperations.processActivityFile,
   resetActivityWatermarks: activityOperations.resetActivityWatermarks,
-  initActivityWatermarks: activityOperations.initActivityWatermarks,
   getActivityWatermark: activityOperations.getActivityWatermark,
   compactActivityLog: activityOperations.compactActivityLog,
   parseActivityFilename: activityOperations.parseActivityFilename,

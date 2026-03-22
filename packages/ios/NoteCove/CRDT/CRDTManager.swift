@@ -282,9 +282,6 @@ final class CRDTManager: ObservableObject {
 
         isInitialized = true
 
-        // Initialize activity watermarks from DB
-        bridge?.invokeMethod("initActivityWatermarks", withArguments: [])
-
         print("[CRDTManager] Initialized successfully")
     }
 

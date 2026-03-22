@@ -112,16 +112,25 @@ Four mechanisms work together to ensure the database stays in sync with the file
 
 Each instance maintains an activity log file (`{SD}/activity/{profileId}.{instanceId}.{timestamp}.log`). Watermarks track how many lines of each other instance's activity log have been processed.
 
-- **Storage**: SQLite `activity_log_state` table, keyed by `(sd_id, instance_id)`.
 - **Format**: Line count (not byte offset).
-- **Lifecycle**: Loaded into memory on CRDT bridge init (`initActivityWatermarks()`), updated after each sync pass, persisted to SQLite after each update.
+- **In-memory state**: Both platforms load watermarks into a `Map<instanceId, lineCount>` for use during a session.
+
+### Platform-Specific Persistence
+
+Both platforms use **in-memory only** watermarks — there is no SQLite persistence.
+
+- **Startup behavior**: The map starts empty on every app/process restart. All activity log entries are re-read from scratch on each launch (watermarks implicitly reset to 0).
+- **Why this is correct**: Any item that was in the polling group when the app was killed gets re-discovered naturally during the next startup's incremental sync pass. No special recovery is needed.
+- **Why this is safe**: Activity logs are compacted to ~10,000 entries, so re-scanning from scratch has bounded cost. On iOS, the per-startup overhead is similar to what Layer 1.5 backward-scan already performs.
+
+> **Historical note**: iOS previously persisted watermarks to a SQLite `activity_log_state` table. This optimization introduced a correctness bug: if the app was killed while items were in the polling group, those items were silently lost on restart (the watermarks skipped their activity log entries). Layer 1.5 was added to paper over this bug. The SQLite persistence was removed in favor of the simpler, always-correct in-memory approach (v23 DB migration drops the table).
 
 ### Incremental Sync Flow
 
 1. For each other instance's activity log, read from line `watermark` to end of file.
 2. Parse new entries: `itemtype|itemid|sequenceno`.
 3. For each unique item in new entries, load its CRDT state and update the DB cache.
-4. Save updated watermark to SQLite.
+4. Update the in-memory watermark map.
 
 This processes only the delta — typically a handful of entries rather than hundreds of items.
 
@@ -169,9 +178,11 @@ On warm start, polling groups are started after incremental sync and Layer 1.5 v
 
 ### The Problem
 
-On iOS, activity log watermarks are persisted to SQLite. When the app is killed while items are in the polling group (waiting for iCloud file delivery), those polling group entries are lost. On restart, watermarks skip already-processed activity entries, so those items are never re-added to the polling group. Stale data persists indefinitely.
+When the app is killed while items are in the polling group (waiting for iCloud file delivery), those polling group entries are lost. On restart, incremental sync re-discovers these items via the activity log and re-adds them to the polling group. However, if a CRDT file still hasn't arrived by the time the incremental sync pass runs, the item is added to the polling group but with no expected sequence to confirm against — it may sit in a stale state until the 30-minute full repoll.
 
-Desktop is **not** affected by this bug: watermarks are in-memory only (`lastSeenLineCount = new Map()`), so all activity entries are re-read from scratch on restart. Desktop also runs a 30-minute full repoll that adds all active items to the polling group. However, desktop benefits from the verification as an optimization — stale items are immediately added to the polling group with their expected sequences rather than waiting for the sync chain to time out (~60s).
+Layer 1.5 accelerates this recovery: by scanning backwards through activity logs and comparing against persisted vector clocks, it identifies items whose expected sequences are not yet satisfied and immediately adds them to the polling group with the correct expected sequence. This means stale items are caught within seconds of startup rather than waiting up to ~60s for the sync chain to time out.
+
+Both platforms benefit from this optimization, though the mechanism differs (see "When Verification Runs" below).
 
 ### Backward-Scan Algorithm
 
@@ -226,11 +237,11 @@ Activity log compaction keeps only the last ~10,000 entries (deduplicated by `(i
 1. Another instance created new items AND
 2. The activity entries for those items were compacted away (deduplicated out because newer entries for the same items replaced them, or the entries aged out)
 
-...then incremental sync would miss those items entirely, because the watermark-based processing would never see them. Polling groups also cannot help here — they only track items already known to the system.
+...then incremental sync would miss those items entirely — the activity entries for them are simply gone. Polling groups also cannot help here — they only track items already known to the system.
 
 ### Detection Strategy
 
-Staleness is not reliably detected from the watermark position alone. The compaction boundary is not the right trigger — a watermark past the compaction point simply means the compacted log was re-scanned, not that everything was caught.
+Staleness is not reliably detected from the watermark position alone. Because watermarks are in-memory only and reset to 0 on restart, the compaction boundary is not a useful signal — re-scanning from scratch doesn't guarantee all items were seen if their entries were compacted away before this instance started.
 
 Instead, staleness should be detected by comparing metadata:
 

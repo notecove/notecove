@@ -127,6 +127,11 @@ extension DatabaseManager {
             try self.repairMissingProjectSortOrder(in: db)
         }
 
+        // Migration 24: Remove activity_log_state table (watermarks are now in-memory only)
+        migrator.registerMigration("v24_remove_activity_log_state") { db in
+            try db.drop(table: "activity_log_state")
+        }
+
         try migrator.migrate(pool)
     }
 
