@@ -39,6 +39,9 @@ extension CRDTManager {
             throw CRDTError.noteNotOpen(noteId)
         }
 
+        // Save snapshot so future loads can use the cache tier instead of replaying all logs
+        saveNoteSnapshot(noteId: noteId)
+
         return stateString
     }
 
@@ -152,6 +155,9 @@ extension CRDTManager {
             bridge.invokeMethod("closeNote", withArguments: [noteId])
             throw CRDTError.javaScriptError(message)
         }
+
+        // Save snapshot before closing so future loads can use the cache tier
+        saveNoteSnapshot(noteId: noteId)
 
         bridge.invokeMethod("closeNote", withArguments: [noteId])
 
@@ -643,6 +649,9 @@ extension CRDTManager {
                 headings.append(HeadingInfo(id: id, text: text, level: level))
             }
         }
+
+        // Save snapshot before closing so future loads can use the cache tier
+        saveNoteSnapshot(noteId: noteId)
 
         bridge.invokeMethod("closeNote", withArguments: [noteId])
 
