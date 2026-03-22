@@ -568,7 +568,16 @@ export class TaskRepository {
     const newParentTaskId: string | null = options?.preserveParent ? task.parentTaskId : null;
 
     const now = Date.now();
-    const newFolderId = targetProject.default_folder_id;
+
+    // Determine the folder for the moved task:
+    // - preserveFolder === true:  always keep existing folder (never assign project default)
+    // - preserveFolder === false: explicitly move to project's default folder
+    // - undefined (default):      keep existing folder if task has one; else assign project default
+    const newFolderId: string | null = (() => {
+      if (options?.preserveFolder === true) return task.folderId ?? null;
+      if (options?.preserveFolder === false) return targetProject.default_folder_id;
+      return task.folderId ?? targetProject.default_folder_id;
+    })();
 
     // Update the task (clear position/list_position since they're project-specific)
     await this.adapter.exec(
@@ -577,8 +586,8 @@ export class TaskRepository {
       [targetProjectId, newStateId, newTypeId, newParentTaskId, now, taskId]
     );
 
-    // Update folder in notes table (unless preserveFolder is set)
-    if (!options?.preserveFolder && newFolderId) {
+    // Update folder in notes table only when it needs to change
+    if (newFolderId !== null && newFolderId !== task.folderId) {
       await this.adapter.exec('UPDATE notes SET folder_id = ?, modified = ? WHERE id = ?', [
         newFolderId,
         now,

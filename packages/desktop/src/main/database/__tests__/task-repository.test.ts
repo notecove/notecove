@@ -905,12 +905,27 @@ describe('TaskRepository', () => {
       expect(result.typeId).toBe(targetBugTypeId);
     });
 
-    it('should update folder to target project default folder', async () => {
+    it('should assign target project default folder when task has no folder', async () => {
       const task = await repository.createTask(createTestTaskInput({ title: 'Folder test' }));
+      // Strip the folder to simulate a task with no folder assigned
+      const adapter = (repository as unknown as { adapter: BetterSqliteAdapter }).adapter;
+      await adapter.exec('UPDATE notes SET folder_id = NULL WHERE id = ?', [task.id]);
 
       const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId);
 
       expect(result.folderId).toBe(targetFolderId);
+    });
+
+    it('should preserve existing folder when task already has one', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Task with folder' }));
+      // Task gets testFolderId from source project default
+      expect(task.folderId).toBe(testFolderId);
+
+      const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId);
+
+      expect(result.projectId).toBe(targetProjectId);
+      // Should keep testFolderId, not move to targetFolderId
+      expect(result.folderId).toBe(testFolderId);
     });
 
     it('should clear position and list_position when moving', async () => {
@@ -1007,11 +1022,30 @@ describe('TaskRepository', () => {
       expect(result.folderId).toBe(originalFolderId);
     });
 
-    it('should still move to default folder when preserveFolder=false (default)', async () => {
+    it('should assign target project default folder when task has no folder (default behavior)', async () => {
       const task = await repository.createTask(createTestTaskInput({ title: 'Folder move' }));
+      // Strip the folder to simulate a task with no folder assigned
+      const adapter = (repository as unknown as { adapter: BetterSqliteAdapter }).adapter;
+      await adapter.exec('UPDATE notes SET folder_id = NULL WHERE id = ?', [task.id]);
 
       const { task: result } = await repository.moveTaskToProject(task.id, targetProjectId);
 
+      expect(result.folderId).toBe(targetFolderId);
+    });
+
+    it('should move to default folder when preserveFolder=false even if task already has a folder', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Force move' }));
+      expect(task.folderId).toBe(testFolderId);
+
+      const { task: result } = await repository.moveTaskToProject(
+        task.id,
+        targetProjectId,
+        {},
+        { preserveFolder: false }
+      );
+
+      expect(result.projectId).toBe(targetProjectId);
+      // preserveFolder: false explicitly overrides — moves to target project default
       expect(result.folderId).toBe(targetFolderId);
     });
   });
