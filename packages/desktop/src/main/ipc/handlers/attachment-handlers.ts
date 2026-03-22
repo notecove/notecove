@@ -9,7 +9,6 @@
  *
  * See also:
  * - image-handlers.ts for legacy hash-based image system
- * - website/technical_documents/cross-sd-move-state-machine.md for attachment handling in moves
  */
 
 import { ipcMain, dialog, type IpcMainInvokeEvent } from 'electron';
