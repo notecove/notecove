@@ -29,13 +29,27 @@ describe('activity entity type consistency', () => {
     );
 
     it.each(['media-note', 'media-task'] as const)(
-      'should parse media type "%s" as newest format',
+      'should parse media type "%s" with legacy integer sequence',
       (mediaType) => {
         const line = `${mediaType}|media-id-456|7`;
         const result = parseActivityLine(line);
 
         expect(result).not.toBeNull();
         expect(result!.itemType).toBe(mediaType);
+        expect(result!.sequence).toBe(7);
+      }
+    );
+
+    it.each(['media-note', 'media-task'] as const)(
+      'should parse media type "%s" with string attachmentId per ADR',
+      (mediaType) => {
+        const line = `${mediaType}|media-id-456|abc123def456ghi789`;
+        const result = parseActivityLine(line);
+
+        expect(result).not.toBeNull();
+        expect(result!.itemType).toBe(mediaType);
+        expect(result!.itemId).toBe('media-id-456');
+        expect(result!.attachmentId).toBe('abc123def456ghi789');
       }
     );
   });

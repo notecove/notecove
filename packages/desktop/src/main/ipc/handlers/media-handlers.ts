@@ -195,7 +195,7 @@ function handleMediaSaveForNote(
     if (getActivityLogger) {
       const logger = getActivityLogger(sdId);
       if (logger) {
-        await logger.recordActivity('media-note', noteId, 0);
+        await logger.recordMediaActivity('media-note', noteId, result.attachmentId);
       }
     }
 
@@ -246,7 +246,7 @@ function handleMediaSaveForTask(
     if (getActivityLogger) {
       const logger = getActivityLogger(sdId);
       if (logger) {
-        await logger.recordActivity('media-task', taskId, 0);
+        await logger.recordMediaActivity('media-task', taskId, result.attachmentId);
       }
     }
 
@@ -571,7 +571,7 @@ function handleMediaPickAndSaveForNote(
         if (getActivityLogger) {
           const logger = getActivityLogger(sdId);
           if (logger) {
-            await logger.recordActivity('media-note', noteId, 0);
+            await logger.recordMediaActivity('media-note', noteId, saveResult.attachmentId);
           }
         }
 
@@ -655,7 +655,7 @@ function handleMediaPickAndSaveForTask(
         if (getActivityLogger) {
           const logger = getActivityLogger(sdId);
           if (logger) {
-            await logger.recordActivity('media-task', taskId, 0);
+            await logger.recordMediaActivity('media-task', taskId, saveResult.attachmentId);
           }
         }
 

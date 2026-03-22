@@ -261,6 +261,52 @@ class ActivityLogger {
         }
     }
 
+    /// Record media activity with attachment ID per ADR supplemental.md
+    ///
+    /// Format: media-note|{noteId}|{attachmentId} or media-task|{taskId}|{attachmentId}
+    /// The third field is the attachment ID (string), not a sequence number.
+    ///
+    /// - Parameters:
+    ///   - itemType: Must be .mediaNote or .mediaTask
+    ///   - itemId: The note or task ID that owns the attachment
+    ///   - attachmentId: The attachment ID (base32 string)
+    func recordMediaActivity(itemType: ActivityItemType, itemId: String, attachmentId: String) {
+        guard !profileId.isEmpty, !instanceId.isEmpty else {
+            print("[ActivityLogger] Not configured, skipping media activity recording")
+            return
+        }
+
+        guard let fileURL = logFileURL else {
+            print("[ActivityLogger] Log file URL not set")
+            return
+        }
+
+        // Line format: itemType|itemId|attachmentId
+        let line = "\(itemType.rawValue)|\(itemId)|\(attachmentId)\n"
+
+        do {
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                let handle = try FileHandle(forWritingTo: fileURL)
+                handle.seekToEndOfFile()
+                if let data = line.data(using: .utf8) {
+                    handle.write(data)
+                }
+                handle.closeFile()
+            } else {
+                try line.write(to: fileURL, atomically: true, encoding: .utf8)
+            }
+
+            lineCount += 1
+            print("[ActivityLogger] Recorded media activity: \(itemType.rawValue)|\(itemId)|\(attachmentId) (lineCount=\(lineCount))")
+
+            if lineCount >= ActivityLogger.compactionThreshold && !isCompacting {
+                compact()
+            }
+        } catch {
+            print("[ActivityLogger] Failed to record media activity: \(error)")
+        }
+    }
+
     /// Record note activity (convenience method)
     /// - Parameters:
     ///   - noteId: The note ID that was modified

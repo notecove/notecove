@@ -98,6 +98,7 @@ export function createMockActivityLogger(
 ): jest.Mocked<ActivityLogger> {
   const mock = {
     recordActivity: jest.fn().mockResolvedValue(undefined),
+    recordMediaActivity: jest.fn().mockResolvedValue(undefined),
     recordNoteActivity: jest.fn().mockResolvedValue(undefined),
     recordTaskActivity: jest.fn().mockResolvedValue(undefined),
     recordFolderActivity: jest.fn().mockResolvedValue(undefined),

@@ -43,6 +43,30 @@
       "sequenceNumber": 150
     }
   ],
+  "media-items.log": [
+    {
+      "itemType": "media-note",
+      "itemId": "note-abc123",
+      "sequenceNumber": 0,
+      "attachmentId": "abc123def456ghi789"
+    },
+    {
+      "itemType": "media-task",
+      "itemId": "task-xyz789",
+      "sequenceNumber": 0,
+      "attachmentId": "01j3k5m7n9p1q3r5s7t9v1w3x5"
+    },
+    {
+      "itemType": "media-note",
+      "itemId": "note-legacy",
+      "sequenceNumber": 2
+    },
+    {
+      "itemType": "media-task",
+      "itemId": "task-legacy",
+      "sequenceNumber": 0
+    }
+  ],
   "edge-cases.log": [
     {
       "itemType": "note",

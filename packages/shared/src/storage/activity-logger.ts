@@ -311,6 +311,21 @@ export class ActivityLogger {
   }
 
   /**
+   * Record media activity with attachment ID per ADR supplemental.md
+   *
+   * Format: media-note|{noteId}|{attachmentId} or media-task|{taskId}|{attachmentId}
+   * The third field is the attachment ID (string), not a sequence number.
+   */
+  async recordMediaActivity(
+    itemType: 'media-note' | 'media-task',
+    itemId: string,
+    attachmentId: string
+  ): Promise<void> {
+    const line = `${itemType}|${itemId}|${attachmentId}`;
+    await this.appendLine(line);
+  }
+
+  /**
    * Record note activity
    *
    * @deprecated Use recordActivity('note', noteId, sequenceNumber) instead

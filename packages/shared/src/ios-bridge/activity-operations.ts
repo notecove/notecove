@@ -100,13 +100,14 @@ export function processActivityFile(
         firstPart === 'media-note' ||
         firstPart === 'media-task'
       ) {
-        // Phase 4 format: itemType|itemId|sequence
+        // Phase 4 format: itemType|itemId|sequence (or itemType|itemId|attachmentId for media)
         itemType = firstPart;
         noteId = parts[1] ?? '';
-        sequence = parseInt(parts[2] ?? '0');
-        // For Phase 4 format, profileId is embedded in the sequence (profileId|seq)
-        // But actually, in Phase 4, the sequence is just a number, not profileId|seq
-        // The profileId comes from the activity log filename, not the line content
+        const thirdField = parts[2] ?? '0';
+        const parsed = parseInt(thirdField);
+        const isMedia = firstPart === 'media-note' || firstPart === 'media-task';
+        // For media entries, third field may be a string attachmentId (per ADR)
+        sequence = isNaN(parsed) && isMedia ? 0 : parsed;
         profileId = otherInstanceId; // Use instanceId from filename
       } else {
         // Legacy format: noteId|profileId|sequence

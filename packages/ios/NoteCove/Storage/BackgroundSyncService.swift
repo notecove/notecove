@@ -923,6 +923,10 @@ final class BackgroundSyncService: ObservableObject {
                     var sequence: Int
 
                     if knownItemTypes.contains(firstPart) {
+                        // Media entries use attachmentId (string) as third field per ADR —
+                        // they don't participate in sequence-based vector clock verification
+                        if firstPart == "media-note" || firstPart == "media-task" { continue }
+
                         // New format: itemType|itemId|sequence
                         guard parts.count >= 3,
                               let seq = Int(parts[2]) else { continue }

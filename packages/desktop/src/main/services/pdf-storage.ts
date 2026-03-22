@@ -213,7 +213,7 @@ export class PDFStorageService {
       const logger = this.getActivityLogger(sdId);
       if (logger) {
         const activityType = itemType === 'note' ? 'media-note' : 'media-task';
-        await logger.recordActivity(activityType, itemId, 0);
+        await logger.recordMediaActivity(activityType, itemId, actualAttachmentId);
       }
     }
 

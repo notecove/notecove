@@ -175,24 +175,24 @@ describe('ActivityLogger', () => {
       expect(text).toBe('project|0|5\n');
     });
 
-    it('should record media-note activity', async () => {
+    it('should record media-note activity with attachmentId', async () => {
       const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 
-      await logger.recordActivity('media-note', 'note-789', 2);
+      await logger.recordMediaActivity('media-note', 'note-789', 'abc123def456');
 
       const finalContents = await mockFs.readFile(logPath);
       const text = new TextDecoder().decode(finalContents);
-      expect(text).toBe('media-note|note-789|2\n');
+      expect(text).toBe('media-note|note-789|abc123def456\n');
     });
 
-    it('should record media-task activity', async () => {
+    it('should record media-task activity with attachmentId', async () => {
       const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 
-      await logger.recordActivity('media-task', 'task-999', 0);
+      await logger.recordMediaActivity('media-task', 'task-999', 'xyz789ghi012');
 
       const finalContents = await mockFs.readFile(logPath);
       const text = new TextDecoder().decode(finalContents);
-      expect(text).toBe('media-task|task-999|0\n');
+      expect(text).toBe('media-task|task-999|xyz789ghi012\n');
     });
 
     it('should append multiple different item types', async () => {

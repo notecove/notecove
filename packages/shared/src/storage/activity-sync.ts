@@ -260,12 +260,14 @@ export interface ParsedActivityLine {
   noteId: string | null;
   /** Item ID (the actual ID for any item type) */
   itemId: string | null;
-  /** Sequence number */
+  /** Sequence number (0 for media entries with attachmentId) */
   sequence: number;
   /** Profile ID and sequence in legacy format for logging */
   profileSeq: string;
   /** Item type ('note' for legacy formats, or specific type for new format) */
   itemType: ActivityItemType;
+  /** Attachment ID for media entries (per ADR supplemental.md) */
+  attachmentId?: string;
 }
 
 /**
@@ -301,14 +303,31 @@ export function parseActivityLine(line: string): ParsedActivityLine | null {
   const isNewestFormat = knownItemTypes.includes(firstPart);
 
   if (isNewestFormat) {
-    // Newest format: itemtype|itemid|sequence
+    // Newest format: itemtype|itemid|sequence (or itemtype|itemid|attachmentId for media)
     if (parts.length < 3) return null;
 
     const itemType = parts[0];
     const itemId = parts[1];
-    const sequence = parseInt(parts[2] ?? '0', 10);
+    const thirdField = parts[2] ?? '0';
 
-    if (isNaN(sequence) || !itemId) return null;
+    if (!itemId) return null;
+
+    const isMedia = itemType === 'media-note' || itemType === 'media-task';
+    const sequence = parseInt(thirdField, 10);
+
+    // For media entries, third field can be a string attachmentId (per ADR supplemental.md)
+    if (isNaN(sequence)) {
+      if (!isMedia) return null; // Non-media entries must have numeric sequence
+      // Media entry with string attachmentId
+      return {
+        noteId: null,
+        itemId: itemId ?? null,
+        sequence: 0,
+        profileSeq: `${itemType}|${itemId}|${thirdField}`,
+        itemType: itemType as ActivityItemType,
+        attachmentId: thirdField,
+      };
+    }
 
     // Return parsed entry for all item types (Phase 7 generalization)
     // noteId field is used for backward compatibility - for notes/tasks it's the actual item ID,

@@ -210,10 +210,9 @@ final class MediaStorage: Sendable {
 
         print("[MediaStorage] Saved media: \(itemType) \(itemId) attachmentId \(finalAttachmentId), size: \(imageData.count) bytes")
 
-        // Record activity
+        // Record activity with attachment ID per ADR supplemental.md
         let activityItemType: ActivityItemType = itemType == "note" ? .mediaNote : .mediaTask
-        let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(itemType: activityItemType, itemId: itemId)
-        ActivityLogger.shared.recordActivity(itemType: activityItemType, itemId: itemId, sequenceNumber: sequenceNumber)
+        ActivityLogger.shared.recordMediaActivity(itemType: activityItemType, itemId: itemId, attachmentId: finalAttachmentId)
 
         return (attachmentId: finalAttachmentId, sdId: sdId)
     }
@@ -274,10 +273,9 @@ final class MediaStorage: Sendable {
 
         print("[MediaStorage] Saved media data: \(itemType) \(itemId) attachmentId \(finalAttachmentId), size: \(data.count) bytes")
 
-        // Record activity
+        // Record activity with attachment ID per ADR supplemental.md
         let activityItemType: ActivityItemType = itemType == "note" ? .mediaNote : .mediaTask
-        let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(itemType: activityItemType, itemId: itemId)
-        ActivityLogger.shared.recordActivity(itemType: activityItemType, itemId: itemId, sequenceNumber: sequenceNumber)
+        ActivityLogger.shared.recordMediaActivity(itemType: activityItemType, itemId: itemId, attachmentId: finalAttachmentId)
 
         return (attachmentId: finalAttachmentId, sdId: sdId)
     }

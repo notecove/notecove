@@ -337,14 +337,14 @@ Plain text, one entry per line. Each instance writes only to its own log file.
 
 #### Item Types
 
-| Item Type    | Description                        | Item ID Format   | Example Entry              |
-| ------------ | ---------------------------------- | ---------------- | -------------------------- |
-| `note`       | Note CRDT update                   | Note ID (base32) | `note\|a1b2c3...\|1`       |
-| `task`       | Task CRDT update                   | Task ID (base32) | `task\|z9y8x7...\|1`       |
-| `folder`     | Folder tree update (singleton)     | `0`              | `folder\|0\|1`             |
-| `project`    | Projects config update (singleton) | `0`              | `project\|0\|1`            |
-| `media-note` | Media attached to note             | Note ID          | `media-note\|a1b2c3...\|0` |
-| `media-task` | Media attached to task             | Task ID          | `media-task\|z9y8x7...\|1` |
+| Item Type    | Description                        | Item ID Format   | Example Entry                           |
+| ------------ | ---------------------------------- | ---------------- | --------------------------------------- |
+| `note`       | Note CRDT update                   | Note ID (base32) | `note\|a1b2c3...\|1`                    |
+| `task`       | Task CRDT update                   | Task ID (base32) | `task\|z9y8x7...\|1`                    |
+| `folder`     | Folder tree update (singleton)     | `0`              | `folder\|0\|1`                          |
+| `project`    | Projects config update (singleton) | `0`              | `project\|0\|1`                         |
+| `media-note` | Media attached to note             | Note ID          | `media-note\|a1b2c3...\|{attachmentId}` |
+| `media-task` | Media attached to task             | Task ID          | `media-task\|z9y8x7...\|{attachmentId}` |
 
 #### Write Behavior
 

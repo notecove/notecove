@@ -14245,7 +14245,10 @@ ${err2.toString()}`);
         if (firstPart === "note" || firstPart === "task" || firstPart === "folder" || firstPart === "project" || firstPart === "media-note" || firstPart === "media-task") {
           itemType = firstPart;
           noteId = parts[1] ?? "";
-          sequence = parseInt(parts[2] ?? "0");
+          const thirdField = parts[2] ?? "0";
+          const parsed2 = parseInt(thirdField);
+          const isMedia = firstPart === "media-note" || firstPart === "media-task";
+          sequence = isNaN(parsed2) && isMedia ? 0 : parsed2;
           profileId = otherInstanceId;
         } else {
           noteId = firstPart ?? "";

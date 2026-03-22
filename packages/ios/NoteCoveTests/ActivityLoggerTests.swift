@@ -76,24 +76,34 @@ final class ActivityLoggerTests: XCTestCase {
         XCTAssertEqual(sequenceNumber, 1, "First sequence should be 1")
     }
 
-    func testRecordMediaNoteActivity() throws {
+    func testRecordMediaNoteActivityWithAttachmentId() throws {
         let noteId = "test-note-id"
-        let ordinal = 0
-        let sequenceNumber = activityLogger.getNextSequenceNumber(itemType: .mediaNote, itemId: noteId)
+        let attachmentId = "abc123def456ghi789"
 
-        activityLogger.recordActivity(itemType: .mediaNote, itemId: noteId, sequenceNumber: sequenceNumber)
+        activityLogger.recordMediaActivity(itemType: .mediaNote, itemId: noteId, attachmentId: attachmentId)
 
-        XCTAssertEqual(sequenceNumber, 1, "First sequence should be 1")
+        // Verify the log line contains attachmentId, not a sequence number
+        guard let logPath = activityLogger.getLogPath() else {
+            XCTFail("Log file URL should be set")
+            return
+        }
+        let content = try String(contentsOf: logPath, encoding: .utf8)
+        XCTAssertEqual(content, "media-note|test-note-id|abc123def456ghi789\n")
     }
 
-    func testRecordMediaTaskActivity() throws {
+    func testRecordMediaTaskActivityWithAttachmentId() throws {
         let taskId = "test-task-id"
-        let ordinal = 0
-        let sequenceNumber = activityLogger.getNextSequenceNumber(itemType: .mediaTask, itemId: taskId)
+        let attachmentId = "01j3k5m7n9p1q3r5s7t9v1w3x5"
 
-        activityLogger.recordActivity(itemType: .mediaTask, itemId: taskId, sequenceNumber: sequenceNumber)
+        activityLogger.recordMediaActivity(itemType: .mediaTask, itemId: taskId, attachmentId: attachmentId)
 
-        XCTAssertEqual(sequenceNumber, 1, "First sequence should be 1")
+        // Verify the log line contains attachmentId, not a sequence number
+        guard let logPath = activityLogger.getLogPath() else {
+            XCTFail("Log file URL should be set")
+            return
+        }
+        let content = try String(contentsOf: logPath, encoding: .utf8)
+        XCTAssertEqual(content, "media-task|test-task-id|01j3k5m7n9p1q3r5s7t9v1w3x5\n")
     }
 
     func testSequenceNumbersPerItemType() throws {

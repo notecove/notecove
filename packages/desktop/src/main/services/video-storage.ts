@@ -264,7 +264,7 @@ export class VideoStorageService {
       const logger = this.getActivityLogger(sdId);
       if (logger) {
         const activityType = itemType === 'note' ? 'media-note' : 'media-task';
-        await logger.recordActivity(activityType, itemId, 0);
+        await logger.recordMediaActivity(activityType, itemId, attachmentId);
         console.log(
           `[Video Storage] Wrote activity log: ${activityType}|${itemId}|${attachmentId}`
         );

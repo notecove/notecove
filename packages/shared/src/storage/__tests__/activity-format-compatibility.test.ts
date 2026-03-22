@@ -17,10 +17,14 @@ interface ActivityEntry {
   itemType: string;
   itemId: string;
   sequenceNumber: number;
+  attachmentId?: string;
 }
+
+const mediaItemTypes = ['media-note', 'media-task'];
 
 /**
  * Parse activity log line in new format: itemtype|itemid|sequenceno
+ * For media entries, third field can be an attachmentId (string) instead of sequence number
  */
 function parseActivityLine(line: string): ActivityEntry | null {
   const trimmed = line.trim();
@@ -35,14 +39,25 @@ function parseActivityLine(line: string): ActivityEntry | null {
     return null;
   }
 
-  const [itemType, itemId, seqStr] = parts;
+  const [itemType, itemId, thirdField] = parts;
 
   // Reject empty fields
-  if (itemType.length === 0 || itemId.length === 0 || seqStr.length === 0) {
+  if (itemType.length === 0 || itemId.length === 0 || thirdField.length === 0) {
     return null;
   }
 
-  const sequenceNumber = parseInt(seqStr, 10);
+  // For media entries, third field is attachmentId (string) or legacy sequence number
+  if (mediaItemTypes.includes(itemType)) {
+    const asNumber = parseInt(thirdField, 10);
+    if (!isNaN(asNumber) && String(asNumber) === thirdField) {
+      // Legacy format: integer sequence number
+      return { itemType, itemId, sequenceNumber: asNumber };
+    }
+    // New format: string attachment ID
+    return { itemType, itemId, sequenceNumber: 0, attachmentId: thirdField };
+  }
+
+  const sequenceNumber = parseInt(thirdField, 10);
 
   if (isNaN(sequenceNumber)) {
     return null;
@@ -107,6 +122,14 @@ describe('Activity Log Format Compatibility', () => {
     expect(parsed).toEqual(expectedOutput['edge-cases.log']);
   });
 
+  it('should parse media-items.log correctly (attachmentId and legacy formats)', () => {
+    const fixturePath = path.join(fixturesDir, 'media-items.fixture');
+    const content = fs.readFileSync(fixturePath, 'utf-8');
+    const parsed = parseActivityLog(content);
+
+    expect(parsed).toEqual(expectedOutput['media-items.log']);
+  });
+
   it('should handle all item types', () => {
     const validItemTypes = ['note', 'task', 'folder', 'project', 'media-note', 'media-task'];
 
@@ -141,7 +164,7 @@ describe('Activity Log Format Compatibility', () => {
     });
   });
 
-  it('should handle media item types with ordinal as sequence', () => {
+  it('should handle media item types with legacy integer sequence (backward compat)', () => {
     const mediaNoteLine = 'media-note|note-123|2';
     const mediaTaskLine = 'media-task|task-456|0';
 
@@ -158,6 +181,28 @@ describe('Activity Log Format Compatibility', () => {
       itemType: 'media-task',
       itemId: 'task-456',
       sequenceNumber: 0,
+    });
+  });
+
+  it('should handle media item types with string attachmentId (new format per ADR)', () => {
+    const mediaNoteLine = 'media-note|note-123|abc123def456ghi789';
+    const mediaTaskLine = 'media-task|task-456|01j3k5m7n9p1q3r5s7t9v1w3x5';
+
+    const mediaNoteParsed = parseActivityLine(mediaNoteLine);
+    const mediaTaskParsed = parseActivityLine(mediaTaskLine);
+
+    expect(mediaNoteParsed).toEqual({
+      itemType: 'media-note',
+      itemId: 'note-123',
+      sequenceNumber: 0,
+      attachmentId: 'abc123def456ghi789',
+    });
+
+    expect(mediaTaskParsed).toEqual({
+      itemType: 'media-task',
+      itemId: 'task-456',
+      sequenceNumber: 0,
+      attachmentId: '01j3k5m7n9p1q3r5s7t9v1w3x5',
     });
   });
 
