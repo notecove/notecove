@@ -28,7 +28,8 @@ final class SmartFoldersSyncManager: ObservableObject {
     // MARK: - Smart Folder Sync
 
     /// Sync all smart folders from CRDT to database for a storage directory
-    func syncSmartFolders(sdId: String) async throws {
+    @discardableResult
+    func syncSmartFolders(sdId: String) async throws -> BackgroundSyncService.SingletonSyncResult {
         NSLog("[SmartFoldersSyncManager] Syncing smart folders for SD: \(sdId)")
 
         do {
@@ -60,7 +61,8 @@ final class SmartFoldersSyncManager: ObservableObject {
             }
 
             // Persist vector clock and document state
-            if let vectorClockJson = crdtManager.getSmartFoldersVectorClock(sdId: sdId) {
+            let vectorClockJson = crdtManager.getSmartFoldersVectorClock(sdId: sdId)
+            if let vectorClockJson = vectorClockJson {
                 let documentStateBase64 = crdtManager.getSmartFoldersStateBase64(sdId: sdId) ?? ""
                 let documentState = Data(base64Encoded: documentStateBase64) ?? Data()
                 let record = SmartFolderSyncStateRecord(
@@ -79,7 +81,9 @@ final class SmartFoldersSyncManager: ObservableObject {
             NotificationCenter.default.post(name: .smartFoldersDidChange, object: nil)
 
             lastError = nil
+            let vectorClock = BackgroundSyncService.parseVectorClock(vectorClockJson)
             NSLog("[SmartFoldersSyncManager] Smart folders sync complete")
+            return BackgroundSyncService.SingletonSyncResult(synced: true, vectorClock: vectorClock)
         } catch {
             NSLog("[SmartFoldersSyncManager] Error syncing smart folders: \(error)")
             lastError = error

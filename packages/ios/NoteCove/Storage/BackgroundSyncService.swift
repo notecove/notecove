@@ -516,7 +516,8 @@ final class BackgroundSyncService: ObservableObject {
 
     /// Sync folders from disk to the database
     /// - Parameter sdId: The storage directory ID
-    private func syncFolders(sdId: String) async throws {
+    @discardableResult
+    private func syncFolders(sdId: String) async throws -> SingletonSyncResult {
         print("[BackgroundSyncService] Syncing folders for SD: \(sdId)")
 
         // Load folder tree from disk
@@ -539,7 +540,8 @@ final class BackgroundSyncService: ObservableObject {
         }
 
         // Persist folder vector clock and document state before closing
-        if let vectorClockJson = crdtManager.getFolderVectorClock(sdId: sdId) {
+        let vectorClockJson = crdtManager.getFolderVectorClock(sdId: sdId)
+        if let vectorClockJson = vectorClockJson {
             let documentStateBase64 = crdtManager.getFolderTreeStateBase64(sdId: sdId) ?? ""
             let documentState = Data(base64Encoded: documentStateBase64) ?? Data()
             let record = FolderSyncStateRecord(
@@ -555,7 +557,9 @@ final class BackgroundSyncService: ObservableObject {
         // Close folder tree to free memory
         crdtManager.closeFolderTree(sdId: sdId)
 
+        let vectorClock = BackgroundSyncService.parseVectorClock(vectorClockJson)
         print("[BackgroundSyncService] Synced \(folderInfos.count) folders for SD \(sdId)")
+        return SingletonSyncResult(synced: true, vectorClock: vectorClock)
     }
 
     /// Sync a single note to the database
@@ -677,6 +681,23 @@ final class BackgroundSyncService: ObservableObject {
         let synced: Bool
         /// Vector clock mapping instanceId → {sequence, offset, file}
         let vectorClock: [String: [String: Any]]
+    }
+
+    /// Result of syncing a singleton CRDT document (folders, projects, smart folders)
+    struct SingletonSyncResult {
+        let synced: Bool
+        /// Vector clock mapping instanceId → {sequence, offset, file}
+        let vectorClock: [String: [String: Any]]
+    }
+
+    /// Parse a vector clock JSON string into a structured dictionary
+    static func parseVectorClock(_ json: String?) -> [String: [String: Any]] {
+        guard let json = json,
+              let data = json.data(using: .utf8),
+              let clock = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]] else {
+            return [:]
+        }
+        return clock
     }
 
     /// Sync a task from disk to the database
@@ -846,13 +867,29 @@ final class BackgroundSyncService: ObservableObject {
             }
         }
 
+        // Virtual-folders / smart folders (singleton per SD, key = "virtual-folders")
+        if let smartFolderState = try? dbManager.fetchSmartFolderSyncState(sdId: sdId) {
+            if let clockData = smartFolderState.vectorClock.data(using: .utf8),
+               let clock = try? JSONSerialization.jsonObject(with: clockData) as? [String: [String: Any]] {
+                var instanceSeqs: [String: Int] = [:]
+                for (instanceId, entry) in clock {
+                    if let seq = entry["sequence"] as? Int {
+                        instanceSeqs[instanceId] = seq
+                    }
+                }
+                if !instanceSeqs.isEmpty {
+                    vectorClocks["virtual-folders"] = instanceSeqs
+                }
+            }
+        }
+
         // 3. Load deleted item IDs
         let deletionEntries = DeletionLogger.readAllDeletions(sdURL: sdURL)
         let deletedIds = Set(deletionEntries.map { $0.itemId })
 
         // 4. Scan activity logs backwards
         let batchSize = 100
-        let knownItemTypes = Set(["note", "task", "folder", "project", "media-note", "media-task"])
+        let knownItemTypes = Set(["note", "task", "folder", "project", "media-note", "media-task", "virtual-folder"])
 
         // Accumulate stale items: staleKey → (itemType, itemId, expectedSequences)
         var staleItems: [String: (itemType: String, itemId: String, expectedSequences: [String: Int])] = [:]
@@ -924,6 +961,8 @@ final class BackgroundSyncService: ObservableObject {
                         clockKey = "folders"
                     } else if itemType == "project" {
                         clockKey = "projects"
+                    } else if itemType == "virtual-folder" {
+                        clockKey = "virtual-folders"
                     } else {
                         clockKey = itemId
                     }
@@ -1052,6 +1091,7 @@ final class BackgroundSyncService: ObservableObject {
         var syncedTasks = false
         var syncedProjects = false
         var syncedFolders = false
+        var syncedSmartFolders = false
         let now = Date()
 
         for (itemId, entry) in itemEntries {
@@ -1157,21 +1197,76 @@ final class BackgroundSyncService: ObservableObject {
                 }
             } else if entry.itemType == "project" {
                 do {
-                    try await projectsSyncManager.syncProjects(sdId: sdId)
-                    syncedProjects = true
+                    let result = try await projectsSyncManager.syncProjects(sdId: sdId)
+                    let instanceSeq = (result.vectorClock[entry.instanceId]?["sequence"] as? Int) ?? 0
+                    if instanceSeq >= entry.sequence {
+                        syncedProjects = true
+                    } else {
+                        // File exists but is stale — trigger download and poll
+                        let projectsDir = crdtManager.getProjectsDirectory(sdURL: sdURL)
+                        let logsDir = projectsDir.appendingPathComponent("logs")
+                        Task.detached(priority: .utility) {
+                            iCloudFileHelper.startDownloadingDirectory(logsDir)
+                        }
+                        print("[BackgroundSyncService] Projects seq \(instanceSeq) < expected \(entry.sequence), adding to polling group")
+                        addToPollingGroup(
+                            itemId: "0",
+                            itemType: "project",
+                            sdId: sdId,
+                            expectedSequences: [entry.instanceId: entry.sequence],
+                            reason: "sequence-mismatch"
+                        )
+                    }
                 } catch {
                     print("[BackgroundSyncService] Error syncing projects from activity: \(error)")
                 }
             } else if entry.itemType == "folder" {
                 do {
-                    try await syncFolders(sdId: sdId)
-                    syncedFolders = true
+                    let result = try await syncFolders(sdId: sdId)
+                    let instanceSeq = (result.vectorClock[entry.instanceId]?["sequence"] as? Int) ?? 0
+                    if instanceSeq >= entry.sequence {
+                        syncedFolders = true
+                    } else {
+                        // File exists but is stale — trigger download and poll
+                        let foldersDir = sdURL.appendingPathComponent("folders")
+                        let logsDir = foldersDir.appendingPathComponent("logs")
+                        Task.detached(priority: .utility) {
+                            iCloudFileHelper.startDownloadingDirectory(logsDir)
+                        }
+                        print("[BackgroundSyncService] Folders seq \(instanceSeq) < expected \(entry.sequence), adding to polling group")
+                        addToPollingGroup(
+                            itemId: "0",
+                            itemType: "folder",
+                            sdId: sdId,
+                            expectedSequences: [entry.instanceId: entry.sequence],
+                            reason: "sequence-mismatch"
+                        )
+                    }
                 } catch {
                     print("[BackgroundSyncService] Error syncing folders from activity: \(error)")
                 }
             } else if entry.itemType == "virtual-folder" {
                 do {
-                    try await smartFoldersSyncManager.syncSmartFolders(sdId: sdId)
+                    let result = try await smartFoldersSyncManager.syncSmartFolders(sdId: sdId)
+                    let instanceSeq = (result.vectorClock[entry.instanceId]?["sequence"] as? Int) ?? 0
+                    if instanceSeq >= entry.sequence {
+                        syncedSmartFolders = true
+                    } else {
+                        // File exists but is stale — trigger download and poll
+                        let smartFoldersDir = crdtManager.getSmartFoldersDirectory(sdURL: sdURL)
+                        let logsDir = smartFoldersDir.appendingPathComponent("logs")
+                        Task.detached(priority: .utility) {
+                            iCloudFileHelper.startDownloadingDirectory(logsDir)
+                        }
+                        print("[BackgroundSyncService] Smart folders seq \(instanceSeq) < expected \(entry.sequence), adding to polling group")
+                        addToPollingGroup(
+                            itemId: "0",
+                            itemType: "virtual-folder",
+                            sdId: sdId,
+                            expectedSequences: [entry.instanceId: entry.sequence],
+                            reason: "sequence-mismatch"
+                        )
+                    }
                 } catch {
                     print("[BackgroundSyncService] Error syncing smart folders from activity: \(error)")
                 }
@@ -1186,6 +1281,9 @@ final class BackgroundSyncService: ObservableObject {
         }
         if syncedFolders {
             NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+        }
+        if syncedSmartFolders {
+            NotificationCenter.default.post(name: .smartFoldersDidChange, object: nil)
         }
     }
 
@@ -1279,6 +1377,9 @@ final class BackgroundSyncService: ObservableObject {
         let now = Date()
         var syncedNotes = false
         var syncedTasks = false
+        var syncedFolders = false
+        var syncedProjects = false
+        var syncedSmartFolders = false
 
         for entry in batch {
             guard let itemId = entry["itemId"] as? String,
@@ -1381,6 +1482,66 @@ final class BackgroundSyncService: ObservableObject {
                 }
 
                 markPolledAndCheckExit(itemId: itemId, itemType: itemType, sdId: sdId, wasHit: wasHit)
+            } else if itemType == "folder" || itemType == "project" || itemType == "virtual-folder" {
+                // Singleton types: folders, projects, smart folders
+                let logsDir: URL
+                if itemType == "folder" {
+                    logsDir = sdURL.appendingPathComponent("folders").appendingPathComponent("logs")
+                } else if itemType == "project" {
+                    logsDir = crdtManager.getProjectsDirectory(sdURL: sdURL).appendingPathComponent("logs")
+                } else {
+                    logsDir = crdtManager.getSmartFoldersDirectory(sdURL: sdURL).appendingPathComponent("logs")
+                }
+
+                // Trigger iCloud downloads off the main thread
+                Task.detached(priority: .utility) {
+                    iCloudFileHelper.startDownloadingDirectory(logsDir)
+                }
+
+                let expectedSeqs = entry["expectedSequences"] as? [String: Any] ?? [:]
+                var wasHit = false
+
+                do {
+                    let result: SingletonSyncResult
+                    if itemType == "folder" {
+                        result = try await syncFolders(sdId: sdId)
+                    } else if itemType == "project" {
+                        result = try await projectsSyncManager.syncProjects(sdId: sdId)
+                    } else {
+                        result = try await smartFoldersSyncManager.syncSmartFolders(sdId: sdId)
+                    }
+
+                    if expectedSeqs.isEmpty {
+                        // No specific expectations — any successful sync is a hit
+                        wasHit = true
+                    } else {
+                        // Verify vector clock sequences against expected
+                        var allSequencesMet = true
+                        for (instanceId, expectedSeqAny) in expectedSeqs {
+                            let expectedSeq = (expectedSeqAny as? Int) ?? 0
+                            let actualSeq = (result.vectorClock[instanceId]?["sequence"] as? Int) ?? 0
+                            if actualSeq < expectedSeq {
+                                allSequencesMet = false
+                                break
+                            }
+                        }
+                        wasHit = allSequencesMet
+                    }
+
+                    if wasHit {
+                        if itemType == "folder" {
+                            syncedFolders = true
+                        } else if itemType == "project" {
+                            syncedProjects = true
+                        } else {
+                            syncedSmartFolders = true
+                        }
+                    }
+                } catch {
+                    print("[BackgroundSyncService] Polling tick error syncing \(itemType): \(error)")
+                }
+
+                markPolledAndCheckExit(itemId: itemId, itemType: itemType, sdId: sdId, wasHit: wasHit)
             }
 
             // Yield between items so the main run loop can process UI events
@@ -1392,6 +1553,15 @@ final class BackgroundSyncService: ObservableObject {
         }
         if syncedTasks {
             NotificationCenter.default.post(name: .tasksDidChange, object: nil)
+        }
+        if syncedFolders {
+            NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+        }
+        if syncedProjects {
+            NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        }
+        if syncedSmartFolders {
+            NotificationCenter.default.post(name: .smartFoldersDidChange, object: nil)
         }
     }
 

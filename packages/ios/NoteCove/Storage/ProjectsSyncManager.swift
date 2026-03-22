@@ -30,7 +30,8 @@ final class ProjectsSyncManager: ObservableObject {
     /// Sync all projects from CRDT to database for a storage directory
     /// - Parameter sdId: The storage directory ID
     /// - Throws: CRDTError or database errors
-    func syncProjects(sdId: String) async throws {
+    @discardableResult
+    func syncProjects(sdId: String) async throws -> BackgroundSyncService.SingletonSyncResult {
         let logFile = URL(fileURLWithPath: "/tmp/projects-sync.log")
         func log(_ message: String) {
             let timestamped = "\(Date()): \(message)\n"
@@ -91,7 +92,8 @@ final class ProjectsSyncManager: ObservableObject {
             }
 
             // Persist projects vector clock and document state
-            if let vectorClockJson = crdtManager.getProjectsVectorClock(sdId: sdId) {
+            let vectorClockJson = crdtManager.getProjectsVectorClock(sdId: sdId)
+            if let vectorClockJson = vectorClockJson {
                 let documentStateBase64 = crdtManager.getProjectsStateBase64(sdId: sdId) ?? ""
                 let documentState = Data(base64Encoded: documentStateBase64) ?? Data()
                 let record = ProjectsSyncStateRecord(
@@ -107,6 +109,8 @@ final class ProjectsSyncManager: ObservableObject {
             log("✅ Projects sync complete")
 
             lastError = nil
+            let vectorClock = BackgroundSyncService.parseVectorClock(vectorClockJson)
+            return BackgroundSyncService.SingletonSyncResult(synced: true, vectorClock: vectorClock)
         } catch {
             log("❌ Error syncing projects: \(error)")
             lastError = error
@@ -116,11 +120,12 @@ final class ProjectsSyncManager: ObservableObject {
 
     /// Sync all projects for the active storage directory
     /// Convenience method that uses the currently active SD
-    func syncProjects() async throws {
+    @discardableResult
+    func syncProjects() async throws -> BackgroundSyncService.SingletonSyncResult {
         guard let activeDir = storageManager.activeDirectory else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
-        try await syncProjects(sdId: activeDir.id)
+        return try await syncProjects(sdId: activeDir.id)
     }
 
     // MARK: - Task Sync

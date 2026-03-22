@@ -291,6 +291,7 @@
 		12161923CFFB121AB7497487 /* thong sandal.svg in Resources */ = {isa = PBXBuildFile; fileRef = AF3C237C9D1BA54B490CBA08 /* thong sandal.svg */; };
 		1225A839A28E82C49E404868 /* index pointing at the viewer.svg in Resources */ = {isa = PBXBuildFile; fileRef = 1DCEF31C09A7C435563B06CD /* index pointing at the viewer.svg */; };
 		12302D2C9E8955C71FD4EAA6 /* ActivityLoggerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 458A67B7386D21BEED30FB48 /* ActivityLoggerTests.swift */; };
+		5E9A7B3C2D1F4E6A8B0C3D5E /* SequenceVerificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1B2C3D4E5A6B7C8D9E0F1A /* SequenceVerificationTests.swift */; };
 		129F4B295013C0AF89BD7768 /* handshake medium skin tone light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 08B5F91E3DFEC65FD9655F11 /* handshake medium skin tone light skin tone.svg */; };
 		12A0F455AF448A4B7D438D61 /* emoji_u1f468_1f3fb_200d_1f9bd.svg in Resources */ = {isa = PBXBuildFile; fileRef = 365AAEB1A047633139C5E00B /* emoji_u1f468_1f3fb_200d_1f9bd.svg */; };
 		12B0F95A86C031F20445B3BE /* FolderOperationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D48B5EB89E9BBA19E7F119CB /* FolderOperationsTests.swift */; };
@@ -7553,6 +7554,7 @@
 		AE99CF40CFC249D3B6933BB6 /* IconMapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconMapping.swift; sourceTree = "<group>"; };
 		B2C3D4E5F6A7B8C9D0E1F2A4 /* IconMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconMappingTests.swift; sourceTree = "<group>"; };
 		A3F7E92B1D6C84A0E5B3F7D2 /* SlugGenerationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlugGenerationTests.swift; sourceTree = "<group>"; };
+		7F1B2C3D4E5A6B7C8D9E0F1A /* SequenceVerificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequenceVerificationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -7654,6 +7656,7 @@
 				2BCAB6C69E69622ADD045FF2 /* SharedUtilitiesBridgeTests.swift */,
 				AA1111223344556677881234 /* EmojiRendererTests.swift */,
 				CC1111223344556677881234 /* EmojiTitleTextFieldTests.swift */,
+				7F1B2C3D4E5A6B7C8D9E0F1A /* SequenceVerificationTests.swift */,
 				A3F7E92B1D6C84A0E5B3F7D2 /* SlugGenerationTests.swift */,
 				84EE4863DF3DF22B18495EE4 /* SnapshotCompressionTests.swift */,
 				E77E3738E0EF42BEAB59206E /* AddStorageViewTests.swift */,
@@ -15408,6 +15411,7 @@
 				25277DBE65303F096EF6A685 /* SharedUtilitiesBridgeTests.swift in Sources */,
 				BB1111223344556677881234 /* EmojiRendererTests.swift in Sources */,
 				DD1111223344556677881234 /* EmojiTitleTextFieldTests.swift in Sources */,
+				5E9A7B3C2D1F4E6A8B0C3D5E /* SequenceVerificationTests.swift in Sources */,
 				C8D1A4F63E7B92C5D0F8A1E4 /* SlugGenerationTests.swift in Sources */,
 				FE60D7A5A05FA1511B2CDD27 /* SnapshotCompressionTests.swift in Sources */,
 				090149E570E9443D95293C39 /* AddStorageViewTests.swift in Sources */,

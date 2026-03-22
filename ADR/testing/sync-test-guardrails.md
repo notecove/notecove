@@ -83,6 +83,16 @@ These files have hardcoded `if/else` branches per entity type — they cannot be
 - [ ] iOS bridge operations in `packages/shared/src/ios-bridge/`
 - [ ] Update Xcode project references
 
+### 10. iOS Sync Infrastructure (BackgroundSyncService.swift)
+
+These are hardcoded routing paths that must be updated for each new entity type:
+
+- [ ] `syncFromActivity()` — Add handler branch with sequence verification (verify vector clock against expected sequence from activity entry; add to polling group on mismatch)
+- [ ] `pollingGroupTick()` — Add handler branch for polling group retry (trigger iCloud download, sync, verify sequences, markPolledAndCheckExit)
+- [ ] `verifyActivityLogsOnStartup()` — Add to `knownItemTypes` set
+- [ ] `verifyActivityLogsOnStartup()` — Add clockKey mapping (singleton types use a fixed key like `"folders"`, per-item types use the item ID)
+- [ ] `verifyActivityLogsOnStartup()` — Load vector clock from sync state table (e.g., `fetchFolderSyncState`) into `vectorClocks` dictionary
+
 ## Checklist: Adding a New Field to an Existing Entity
 
 When adding a new field/attribute to an existing entity type:
