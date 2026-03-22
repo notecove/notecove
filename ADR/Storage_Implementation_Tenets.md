@@ -113,10 +113,11 @@ This exception applies **only at creation time**. For any subsequent mutation on
 3. Snapshots should be written to the `{path_to_thing}/snapshots/` directory. Examples:
    - Folders: `{SD}/folders/snapshots/`
    - Projects: `{SD}/projects/snapshots/`
+   - Virtual Folders (smart folders): `{SD}/virtual-folders/snapshots/`
    - Tasks: `{SD}/tasks/{first}/{second}/{task_id}/snapshots/`
    - Notes: `{SD}/notes/{first}/{second}/{note_id}/snapshots/`
 4. Snapshots should be named similarly to activity logs and crdt logs as
-5. `{path_to_thing}/snapshots/{profile_id}.{instance_id}.{timestamp}.snapshot`
+5. `{path_to_thing}/snapshots/{profile_id}.{instance_id}.{timestamp}.snapshot.zst` (zstd-compressed). Readers must also accept the legacy uncompressed extension `.snapshot` for backward compatibility with files written before compression was introduced.
 6. Snapshot files should be written not infrequently. But also should not have too many. We want things like document history to be reasonably fast but with the notion that document history needs tend to decay in time, so we'd want more recent snapshots and fewer older snapshots.
 7. Snapshots are the only case on shared data where another profile/instance may delete another profile/instance's file in the interest of recency and keeping towards the goal of more recent snapshots and fewer older ones.
 
@@ -141,7 +142,9 @@ Implementation approach:
 ### Activity Logs
 
 1. For activity logs, they are stored in `{SD}/activity/{profile_id}.{instance_id}.{timestamp}.log`
-2. The format of the activity log entries is `{type}|{type_id}|{seq_no}` where type would be things like `note`, `task`, `folder`. In cases of a single shared data structure, such as `folder` or `project` the `{type_id}` will be `0`. For multiple shared datas tructures such as `task`or `note`, the`{type_id}` is the id of the item. The `{seq_no}` is the CRDT sequence number.
+2. The format of the activity log entries is `{type}|{type_id}|{seq_no}` where type is one of: `note`, `task`, `folder`, `project`, `virtual-folder`, `media-note`, `media-task`. In cases of a single shared data structure, such as `folder`, `project`, or `virtual-folder`, the `{type_id}` will be `0`. For multiple shared data structures such as `task` or `note`, the `{type_id}` is the id of the item. The `{seq_no}` is the CRDT sequence number.
+
+   **Media entries** (`media-note`, `media-task`) use a variant format: `{type}|{parent_item_id}|{attachment_id}` where the third field is the attachment ID (a string), not a sequence number. These entries signal that a media attachment was added to a note or task, and are used to trigger media sync — they are not replayed as CRDT operations.
 3. You should append to the latest activity log for your profile and instance until it rolls over.
 4. Activity logs should hold 100,000 entries. When you hit 100,000 entries, compact the file.
 5. To compact the file, for each `{item_id}`, write a new file, that starts with retain the line with highest `sequence_no`, and follow the general algorithm below:
@@ -167,6 +170,21 @@ for t in trimmed:
 ```
 
 Then, delete the prior activity file upon completion.
+
+### Legacy Activity Log Formats (Backward Compatibility)
+
+The activity log format has evolved over time. Three distinct formats exist in the wild and all readers **must** handle all three. This is **known variance** — not a bug.
+
+| Era | Format | Example |
+|-----|--------|---------|
+| Current | `itemtype\|itemid\|sequence` | `note\|abc123\|42` |
+| Phase 0 (legacy) | `noteId\|profileId\|sequence` | `abc123\|profile456\|42` |
+| Original (oldest) | `noteId\|profileId_sequence` | `abc123\|profile456_42` |
+
+**Detection algorithm:** Check whether the first `|`-delimited field is a known item type keyword (`note`, `task`, `folder`, `project`, `virtual-folder`, `media-note`, `media-task`). If yes, the line is in the current format. If no, assume the first field is a note ID and apply legacy parsing.
+
+- **Phase 0 format** (`noteId|profileId|sequence`): three `|`-delimited fields where the first is not a known type. Notes-only.
+- **Original format** (`noteId|profileId_sequence`): two `|`-delimited fields where the second field combines profile ID and sequence number with a `_` delimiter. Notes-only. Use `lastIndexOf('_')` to split since profile IDs may themselves contain underscores.
 
 **Rationale: **The thinking is if you went away for two weeks, and went ham editing on your iPad and came back, your desktop could go on for a long while before it all synched. There is a polling group concept to occasionally scan everything, but I want things to sync quickly. Compaction would let the last 10,000 things sync pretty quickly. I figure 10,000 is considerably more than I'd expect to happen in this sort of situation
 
