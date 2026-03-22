@@ -114,13 +114,26 @@ Used in:
 
 | File                                                                                          | Platform       | Purpose                                                                              |
 | --------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------ |
-| `packages/shared/src/emoji/EmojiRegistry.ts`                                                  | Desktop/Shared | Loads emoji JSON, provides `search(query)` and `render(text)`                        |
+| `packages/shared/src/emojis/emoji-types.ts`                                                   | Desktop/Shared | Type definitions: `Emoji`, `EmojiPack`, `EmojiCategory`, `EmojiSearchResult`, etc.  |
+| `packages/shared/src/emojis/emoji-registry.ts`                                                | Desktop/Shared | `EmojiRegistry` class + singleton: register, lookup, search by shortcode/name/tags  |
+| `packages/shared/src/emojis/emoji-loader.ts`                                                  | Desktop/Shared | Loads emojis from emojibase CDN (Node.js context)                                   |
+| `packages/shared/src/emojis/emoji-loader-browser.ts`                                          | Desktop/Shared | Loads emojis from URL via `fetch` (renderer context); handles blob→Unicode matching |
+| `packages/shared/src/emojis/emoji-error-handling.ts`                                          | Desktop/Shared | Error handling: logging, fallbacks, image error handler, emoji validation            |
+| `packages/shared/src/emojis/emoji-shortcode-replacer.ts`                                      | Desktop/Shared | Plain-text shortcode→Unicode replacer (no React; used for `document.title` etc.)    |
+| `packages/shared/src/emojis/scripts/generate-unicode-emoji-data.ts`                           | Build          | Fetches from emojibase, generates bundled `data/unicode/emojis.json`, copies to iOS |
 | `packages/desktop/src/renderer/src/components/EmojiText/EmojiText.tsx`                        | Desktop        | Display component: renders shortcodes as emoji                                       |
 | `packages/desktop/src/renderer/src/components/EmojiTextField/EmojiTextField.tsx`              | Desktop        | Input component: contenteditable div with inline emoji + autocomplete                |
 | `packages/desktop/src/renderer/src/components/EmojiTextField/emoji-content-editable-utils.ts` | Desktop        | Pure utils: serialize/deserialize contenteditable DOM, cursor context, DOM range ops |
+| `packages/desktop/src/renderer/src/components/EditorPanel/EmojiPicker.tsx`                    | Desktop        | Full emoji picker dialog: categories, search, grid; supports Unicode + blob emojis  |
+| `packages/desktop/src/renderer/src/components/EditorPanel/EmojiVariantPopover.tsx`            | Desktop        | Skin tone variant popover (right-click on emoji with variants)                      |
+| `packages/desktop/src/renderer/src/components/EditorPanel/extensions/Emoji.ts`               | Desktop        | TipTap extension: ProseMirror decorations render shortcodes in editor + autocomplete |
 | `packages/desktop/src/renderer/src/components/EditorPanel/extensions/EmojiAutocomplete.tsx`   | Desktop        | Autocomplete popup (reused for both editor and title field)                          |
+| `packages/desktop/scripts/download-blob-emojis.js`                                            | Desktop/Build  | Dev script: downloads blob SVG files from GitHub into `public/emojis/blob-emoji/`   |
+| `packages/shared/src/ios-editor/extensions/emoji.ts`                                          | iOS/Shared     | TipTap extension for iOS web editor: decoration-based shortcode rendering            |
+| `packages/ios/NoteCove/Models/EmojiItem.swift`                                                | iOS            | Swift model struct for emoji items (used in picker and editor)                      |
 | `packages/ios/NoteCove/Utilities/EmojiRenderer.swift`                                         | iOS            | Render shortcodes to Unicode in display strings                                      |
 | `packages/ios/NoteCove/Utilities/EmojiTitleTextFieldLogic.swift`                              | iOS            | Pure logic: trigger detection + shortcode insertion                                  |
+| `packages/ios/NoteCove/Views/EmojiPickerSheet.swift`                                          | iOS            | Full emoji picker sheet: categories, search, grid; iOS equivalent of EmojiPicker    |
 | `packages/ios/NoteCove/Views/EmojiTitleTextField.swift`                                       | iOS            | SwiftUI TextField with autocomplete overlay                                          |
 | `packages/ios/NoteCove/Views/EmojiAutocompleteView.swift`                                     | iOS            | SwiftUI autocomplete popup grid                                                      |
 
