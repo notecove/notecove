@@ -28,6 +28,7 @@ Y.Doc {
     "priority": number | null // 1-5 (1=highest, 5=lowest)
     "typeId": string | null   // Type ID from project config (optional)
     "parentTaskId": string | null  // Parent task UUID for subtasks
+    "assigneeId": string | null   // Assignee identifier (freeform string; null if unassigned)
     "boardPositions": Record<string, {columnId: string, position: number}> | null
     "listPosition": string | null          // Fractional index for manual ordering in task list view
     "folderListPosition": string | null    // Fractional index for unified manual sort in folder list view
@@ -60,12 +61,14 @@ Y.Doc {
       "resolvedBy": string | undefined
       "resolvedAt": number | undefined
 
-      "replies": Y.Map<Y.Map> {
-        [replyId]: Y.Map { /* reply fields */ }
+      "replies": Y.Array<Y.Map> {
+        // Ordered array of reply maps; each element is a Y.Map with reply fields
+        Y.Map { /* reply fields */ }
       }
 
-      "reactions": Y.Map<Y.Map> {
-        [reactionId]: Y.Map { /* reaction fields */ }
+      "reactions": Y.Array<Y.Map> {
+        // Ordered array of reaction maps; each element is a Y.Map with reaction fields
+        Y.Map { /* reaction fields */ }
       }
     }
   }
@@ -99,6 +102,7 @@ Y.Doc {
 - **priority**: Task priority level (1=highest, 5=lowest), or null if not set
 - **typeId**: Task type from project's type configuration, or null if not set
 - **parentTaskId**: UUID of parent task for subtask hierarchy, or null if top-level
+- **assigneeId**: Freeform string identifying the assignee (e.g. a username or handle), or null if unassigned
 - **boardPositions**: Map of board IDs to {columnId, position} for Kanban boards
 - **listPosition**: Fractional index string for manual ordering in task list view, or null for default ordering. Used by both tasks and regular notes.
 - **folderListPosition**: Fractional index string for unified manual sort in folder list view (notes and tasks intermixed), or null for default ordering. Used by both tasks and regular notes.
@@ -132,9 +136,11 @@ The parent-child relationship is handled through `parentTaskId` in metadata rath
 Comments use the same structure as regular notes. They are anchored to positions in the content fragment and support:
 
 - Thread creation with original text context
-- Replies to threads
-- Emoji reactions on threads and replies
+- Replies to threads (stored as `Y.Array<Y.Map>` — ordered, append-only)
+- Emoji reactions on threads and replies (stored as `Y.Array<Y.Map>` — ordered, append-only)
 - Resolve/unresolve status
+
+Note: `replies` and `reactions` use `Y.Array` rather than `Y.Map` so that insertion order is preserved and concurrent additions never collide on the same key.
 
 ## Storage Location
 
