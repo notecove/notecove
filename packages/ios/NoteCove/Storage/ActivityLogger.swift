@@ -50,6 +50,10 @@ class ActivityLogger {
     /// Compaction threshold: compact when line count reaches this value
     static let compactionThreshold = 100_000
 
+    /// For testing: override the compaction function (nil = use bridge).
+    /// When set, compact() uses this closure instead of calling through CRDTManager.
+    var compactFunctionOverride: ((String) -> (compacted: String, lineCount: Int)?)?
+
     private init() {}
 
     /// Configure the activity logger with profile and instance IDs
@@ -361,12 +365,14 @@ class ActivityLogger {
     /// Compact the activity log using the shared JS bridge algorithm.
     ///
     /// This calls the bridge's `compactActivityLog(content, maxEntries)` function
-    /// which deduplicates entries by (itemType, itemId), preserves chronological order,
-    /// and trims to maxEntries (default 10,000).
+    /// (or `compactFunctionOverride` in tests) which deduplicates entries by
+    /// (itemType, itemId), preserves chronological order, and trims to maxEntries
+    /// (default 10,000).
     ///
-    /// The bridge handles the algorithm; Swift handles file I/O.
+    /// Per ADR, compaction writes to a NEW file (new timestamp) then deletes the old
+    /// file. This ensures file-system watchers on other devices detect the change.
     func compact() {
-        guard let fileURL = logFileURL else {
+        guard let fileURL = logFileURL, let activityDir = activityDir else {
             print("[ActivityLogger] Cannot compact: no log file URL")
             return
         }
@@ -379,29 +385,49 @@ class ActivityLogger {
         isCompacting = true
         defer { isCompacting = false }
 
-        guard let bridge = CRDTManager.shared.getBridge() else {
-            print("[ActivityLogger] Cannot compact: bridge not available")
-            return
-        }
-
         do {
             let content = try String(contentsOf: fileURL, encoding: .utf8)
 
-            guard let result = bridge.invokeMethod("compactActivityLog", withArguments: [content]),
-                  !result.isNull, !result.isUndefined,
-                  let dict = result.toDictionary() as? [String: Any],
-                  let compacted = dict["compacted"] as? String,
-                  let newLineCount = dict["lineCount"] as? Int else {
-                // null means no compaction needed
-                print("[ActivityLogger] Compaction not needed or bridge returned null")
+            // Resolve the compaction function: injected override (for tests) or bridge
+            let compactResult: (compacted: String, lineCount: Int)?
+            if let override = compactFunctionOverride {
+                compactResult = override(content)
+            } else {
+                guard let bridge = CRDTManager.shared.getBridge() else {
+                    print("[ActivityLogger] Cannot compact: bridge not available")
+                    return
+                }
+                guard let result = bridge.invokeMethod("compactActivityLog", withArguments: [content]),
+                      !result.isNull, !result.isUndefined,
+                      let dict = result.toDictionary() as? [String: Any],
+                      let compacted = dict["compacted"] as? String,
+                      let newLineCount = dict["lineCount"] as? Int else {
+                    print("[ActivityLogger] Compaction not needed or bridge returned null")
+                    return
+                }
+                compactResult = (compacted: compacted, lineCount: newLineCount)
+            }
+
+            guard let (compacted, newLineCount) = compactResult else {
+                print("[ActivityLogger] Compaction not needed")
                 return
             }
 
-            // Write compacted content atomically
-            try compacted.write(to: fileURL, atomically: true, encoding: .utf8)
+            // Write to a NEW file (new timestamp), then delete the old file.
+            // This ensures other instances' file-system watchers see a distinct new file
+            // rather than the same file shrinking (which can confuse some watchers).
+            let newTimestamp = Int(Date().timeIntervalSince1970 * 1000)
+            let newFilename = "\(profileId).\(instanceId).\(newTimestamp).log"
+            let newFileURL = activityDir.appendingPathComponent(newFilename)
+
+            try compacted.write(to: newFileURL, atomically: true, encoding: .utf8)
+            try FileManager.default.removeItem(at: fileURL)
+
+            logFileURL = newFileURL
+            logTimestamp = newTimestamp
             lineCount = newLineCount
 
-            print("[ActivityLogger] Compacted activity log: lineCount=\(lineCount)")
+            print("[ActivityLogger] Compacted activity log: lineCount=\(lineCount), newFile=\(newFilename)")
         } catch {
             print("[ActivityLogger] Failed to compact: \(error)")
         }
@@ -420,5 +446,11 @@ class ActivityLogger {
         instanceId = ""
         lineCount = 0
         isCompacting = false
+        compactFunctionOverride = nil
+    }
+
+    /// Set line count directly for testing (avoids writing N lines to disk to simulate a large log)
+    func setLineCountForTesting(_ count: Int) {
+        lineCount = count
     }
 }

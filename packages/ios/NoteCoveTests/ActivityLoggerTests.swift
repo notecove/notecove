@@ -251,6 +251,126 @@ final class ActivityLoggerTests: XCTestCase {
                        "Compaction threshold should be 100,000 to match desktop")
     }
 
+    // MARK: - Compaction Behavior Tests
+
+    func testCompactionTriggeredAtThreshold() throws {
+        var compactionCalled = false
+        activityLogger.compactFunctionOverride = { _ in
+            compactionCalled = true
+            return (compacted: "note|test-note|1\n", lineCount: 1)
+        }
+
+        // Record one entry to create the file
+        let seq1 = activityLogger.getNextSequenceNumber(itemType: .note, itemId: "setup")
+        activityLogger.recordActivity(itemType: .note, itemId: "setup", sequenceNumber: seq1)
+        XCTAssertFalse(compactionCalled, "Should not compact with 1 entry")
+
+        // Set to threshold - 1 so next record hits exactly the threshold
+        activityLogger.setLineCountForTesting(ActivityLogger.compactionThreshold - 1)
+
+        let seq2 = activityLogger.getNextSequenceNumber(itemType: .note, itemId: "trigger")
+        activityLogger.recordActivity(itemType: .note, itemId: "trigger", sequenceNumber: seq2)
+
+        XCTAssertTrue(compactionCalled, "Compaction should trigger when lineCount reaches threshold")
+    }
+
+    func testCompactionCreatesNewFileAndDeletesOld() throws {
+        // Record one entry to create the file
+        let seq1 = activityLogger.getNextSequenceNumber(itemType: .note, itemId: "setup")
+        activityLogger.recordActivity(itemType: .note, itemId: "setup", sequenceNumber: seq1)
+        let oldPath = activityLogger.getLogPath()!
+        XCTAssertTrue(FileManager.default.fileExists(atPath: oldPath.path), "Old file should exist before compaction")
+
+        activityLogger.compactFunctionOverride = { _ in
+            return (compacted: "note|a|1\n", lineCount: 1)
+        }
+        activityLogger.setLineCountForTesting(ActivityLogger.compactionThreshold - 1)
+
+        let seq2 = activityLogger.getNextSequenceNumber(itemType: .note, itemId: "trigger")
+        activityLogger.recordActivity(itemType: .note, itemId: "trigger", sequenceNumber: seq2)
+
+        let newPath = activityLogger.getLogPath()!
+        XCTAssertNotEqual(oldPath.path, newPath.path, "Log path should change to a new file after compaction")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: newPath.path), "New compacted file should exist")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldPath.path), "Old file should be deleted after compaction")
+    }
+
+    func testCompactionUpdatesLineCount() throws {
+        let seq1 = activityLogger.getNextSequenceNumber(itemType: .note, itemId: "setup")
+        activityLogger.recordActivity(itemType: .note, itemId: "setup", sequenceNumber: seq1)
+
+        activityLogger.compactFunctionOverride = { _ in
+            return (compacted: "note|a|1\nnote|b|2\nnote|c|3\n", lineCount: 3)
+        }
+        activityLogger.setLineCountForTesting(ActivityLogger.compactionThreshold - 1)
+
+        let seq2 = activityLogger.getNextSequenceNumber(itemType: .note, itemId: "trigger")
+        activityLogger.recordActivity(itemType: .note, itemId: "trigger", sequenceNumber: seq2)
+
+        XCTAssertEqual(activityLogger.lineCount, 3,
+                       "lineCount should reflect the count returned by the compact function")
+    }
+
+    func testCompactionReentrancySafe() throws {
+        var compactionCallCount = 0
+        activityLogger.compactFunctionOverride = { [weak activityLogger] _ in
+            compactionCallCount += 1
+            // Attempt re-entry — should be blocked by isCompacting
+            activityLogger?.compact()
+            return (compacted: "note|a|1\n", lineCount: 1)
+        }
+
+        let seq1 = activityLogger.getNextSequenceNumber(itemType: .note, itemId: "setup")
+        activityLogger.recordActivity(itemType: .note, itemId: "setup", sequenceNumber: seq1)
+        activityLogger.setLineCountForTesting(ActivityLogger.compactionThreshold - 1)
+
+        let seq2 = activityLogger.getNextSequenceNumber(itemType: .note, itemId: "trigger")
+        activityLogger.recordActivity(itemType: .note, itemId: "trigger", sequenceNumber: seq2)
+
+        XCTAssertEqual(compactionCallCount, 1, "compact() should not re-enter while already compacting")
+    }
+
+    func testCompactionNotTriggeredBelowThreshold() throws {
+        var compactionCalled = false
+        activityLogger.compactFunctionOverride = { _ in
+            compactionCalled = true
+            return nil
+        }
+
+        for i in 1...1000 {
+            let seq = activityLogger.getNextSequenceNumber(itemType: .note, itemId: "note-\(i)")
+            activityLogger.recordActivity(itemType: .note, itemId: "note-\(i)", sequenceNumber: seq)
+        }
+
+        XCTAssertFalse(compactionCalled, "Compaction should not trigger below threshold of 100,000")
+        XCTAssertEqual(activityLogger.lineCount, 1000)
+    }
+
+    func testMediaActivityCompactionTrigger() throws {
+        var compactionCalled = false
+        activityLogger.compactFunctionOverride = { _ in
+            compactionCalled = true
+            return (compacted: "media-note|n1|att1\n", lineCount: 1)
+        }
+
+        activityLogger.recordMediaActivity(itemType: .mediaNote, itemId: "setup", attachmentId: "setup-att")
+        activityLogger.setLineCountForTesting(ActivityLogger.compactionThreshold - 1)
+        activityLogger.recordMediaActivity(itemType: .mediaNote, itemId: "note-1", attachmentId: "attachment-abc")
+
+        XCTAssertTrue(compactionCalled, "Compaction should trigger from recordMediaActivity when at threshold")
+    }
+
+    func testResetForTestingClearsCompactOverride() throws {
+        activityLogger.compactFunctionOverride = { _ in
+            return (compacted: "note|a|1\n", lineCount: 1)
+        }
+        XCTAssertNotNil(activityLogger.compactFunctionOverride, "Override should be set before reset")
+
+        activityLogger.resetForTesting()
+
+        XCTAssertNil(activityLogger.compactFunctionOverride, "resetForTesting() should clear compactFunctionOverride")
+    }
+
     // MARK: - Format Validation Tests
 
     func testActivityItemTypeRawValues() {
