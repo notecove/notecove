@@ -201,7 +201,7 @@ final class FileFormatHarnessTests: XCTestCase {
             itemType: "note",
             itemId: "deletion-format-test",
             timestamp: Int64(Date().timeIntervalSince1970 * 1000),
-            vectorClock: ["test-instance": 1]
+            vectorClock: ["test-instance": VectorClockEntry(sequence: 1, offset: 0, file: "test-instance.log")]
         )
 
         let deletedDir = testSD.tempDir.appendingPathComponent("deleted")
@@ -232,7 +232,7 @@ final class FileFormatHarnessTests: XCTestCase {
             itemType: "task",
             itemId: "format-entry-test",
             timestamp: timestamp,
-            vectorClock: ["inst-1": 5]
+            vectorClock: ["inst-1": VectorClockEntry(sequence: 5, offset: 0, file: "inst-1.log")]
         )
 
         let deletedDir = testSD.tempDir.appendingPathComponent("deleted")
@@ -310,7 +310,7 @@ final class FileFormatHarnessTests: XCTestCase {
                 itemType: "note",
                 itemId: "append-del-\(i)",
                 timestamp: Int64(Date().timeIntervalSince1970 * 1000) + Int64(i),
-                vectorClock: ["test": i]
+                vectorClock: ["test": VectorClockEntry(sequence: i, offset: 0, file: "test.log")]
             )
         }
 

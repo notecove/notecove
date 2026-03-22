@@ -484,33 +484,27 @@ final class VectorClockHarnessTests: XCTestCase {
 
     // MARK: - Deletion vector clock format (bonus)
 
-    /// Test that DeletionLogger vector clock uses the correct format.
-    /// TDD RED: DeletionLogEntry.vectorClock is [String: Int] (flat) but should be nested.
+    /// Test that DeletionLogger vector clock uses the correct nested format.
+    /// Previously RED: DeletionLogEntry.vectorClock was [String: Int] (flat).
+    /// Now PASS: DeletionLogEntry.vectorClock is [String: VectorClockEntry] (nested).
     func testDeletionVectorClockFormat() throws {
-        // DeletionLogEntry has:
-        //   let vectorClock: [String: Int]
-        //
-        // Per ADR, it should be nested:
-        //   { "instanceId": { "seq": N, "filename": "...", "offset": N } }
-        //
-        // This test documents the format mismatch.
+        // DeletionLogEntry now uses nested VectorClockEntry per ADR:
+        //   { "instanceId": { "sequence": N, "offset": M, "file": "..." } }
 
         let entry = DeletionLogEntry(
             itemType: "note",
             itemId: "deletion-vc-test",
             timestamp: Int64(Date().timeIntervalSince1970 * 1000),
-            vectorClock: ["instance-1": 5, "instance-2": 3]
+            vectorClock: [
+                "instance-1": VectorClockEntry(sequence: 5, offset: 1024, file: "instance-1.log"),
+                "instance-2": VectorClockEntry(sequence: 3, offset: 512, file: "instance-2.log")
+            ]
         )
 
-        // The vector clock is flat [String: Int] — this compiles fine
-        XCTAssertEqual(entry.vectorClock["instance-1"], 5)
+        XCTAssertEqual(entry.vectorClock["instance-1"]?.sequence, 5)
+        XCTAssertEqual(entry.vectorClock["instance-2"]?.sequence, 3)
 
-        // The PROBLEM: this flat format loses filename and offset information.
-        // When comparing deletion vector clocks across instances, the flat format
-        // can't tell you WHICH file contained the deletion or at what byte offset.
-        // This makes conflict resolution less precise than the ADR intends.
-
-        // Encode to JSON and verify format
+        // Encode to JSON and verify nested format
         let encoder = JSONEncoder()
         let data = try encoder.encode(entry)
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -520,17 +514,17 @@ final class VectorClockHarnessTests: XCTestCase {
             return
         }
 
-        // In the current (buggy) code, values are plain integers
+        // Values should be nested dicts (not plain ints) per ADR
         for (instanceId, value) in vc {
-            // This assertion documents the bug: values ARE plain ints, not nested dicts
             XCTAssertTrue(
-                value is Int || value is NSNumber,
-                "Current deletion VC for '\(instanceId)' is flat int (this is the bug)"
+                value is [String: Any],
+                "Deletion VC for '\(instanceId)' should be nested dict with sequence/offset/file"
             )
-
-            // When fixed, this should be a nested dict:
-            // XCTAssertTrue(value is [String: Any],
-            //     "Deletion VC for '\(instanceId)' should be nested dict with seq/filename/offset")
+            if let nested = value as? [String: Any] {
+                XCTAssertNotNil(nested["sequence"], "Should have 'sequence' field")
+                XCTAssertNotNil(nested["offset"], "Should have 'offset' field")
+                XCTAssertNotNil(nested["file"], "Should have 'file' field")
+            }
         }
     }
 }

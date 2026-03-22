@@ -26,13 +26,15 @@ final class MediaSyncHarnessTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Create a small test image (1x1 red pixel).
+    /// Create a small test image (10x10 pixels at scale 1.0).
     private func createTestImage() -> UIImage {
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10))
-        return renderer.image { ctx in
-            UIColor.red.setFill()
-            ctx.fill(CGRect(x: 0, y: 0, width: 10, height: 10))
-        }
+        let size = CGSize(width: 10, height: 10)
+        UIGraphicsBeginImageContextWithOptions(size, false, 1.0)
+        UIColor.red.setFill()
+        UIRectFill(CGRect(origin: .zero, size: size))
+        let image = UIGraphicsGetImageFromCurrentImageContext()!
+        UIGraphicsEndImageContext()
+        return image
     }
 
     // MARK: - Phase 7a: Media activity entries produced (CLAU-4f9n)

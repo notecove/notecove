@@ -262,7 +262,7 @@ final class ReconciliationHarnessTests: XCTestCase {
             itemType: "note",
             itemId: deletedNoteId,
             timestamp: Int64(Date().timeIntervalSince1970 * 1000),
-            vectorClock: ["remote-instance": 1]
+            vectorClock: ["remote-instance": VectorClockEntry(sequence: 1, offset: 0, file: "remote-instance.log")]
         )
 
         // Verify deletion log file was written
