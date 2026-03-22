@@ -42,8 +42,8 @@ final class NoteDataBridge {
         try await CRDTManager.shared.togglePinNote(noteId: noteId, sdId: sdId)
     }
 
-    func moveNoteToFolder(noteId: String, folderId: String?) throws {
-        try CRDTManager.shared.moveNoteToFolder(noteId: noteId, folderId: folderId)
+    func moveNoteToFolder(noteId: String, folderId: String?) async throws {
+        try await CRDTManager.shared.moveNoteToFolder(noteId: noteId, folderId: folderId)
     }
 
     func deleteNote(noteId: String, sdId: String) async throws {

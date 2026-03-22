@@ -165,6 +165,127 @@ extension CRDTManager {
         return stateBase64
     }
 
+    // MARK: - Shared 3-Tier Cache Loading
+
+    /// Result of loading a note via the 3-tier cache strategy
+    struct NoteLoadResult {
+        /// Number of new CRDT records applied (0 = cache was fully current)
+        let newRecordsApplied: Int
+        /// Number of log files processed
+        let filesProcessed: Int
+        /// The cached base64 from DB, non-nil when DB cache was used.
+        /// Callers can use this to bypass getDocumentState() when newRecordsApplied == 0.
+        let cachedBase64FromDB: String?
+    }
+
+    /// Load a note using the 3-tier cache strategy: DB cache → filesystem snapshot → incremental CRDT logs.
+    ///
+    /// The note is left **open** in the JS bridge. The caller is responsible for:
+    /// - Performing any operations on the open note (extract metadata, modify state, etc.)
+    /// - Closing the note via `bridge.invokeMethod("closeNote", withArguments: [noteId])`
+    /// - Optionally saving a snapshot via `saveSnapshotForNote()` or `saveNoteSnapshot()`
+    ///
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdURL: The storage directory URL
+    ///   - sdId: The storage directory ID (for DB cache lookup)
+    /// - Returns: A `NoteLoadResult` describing what was loaded
+    /// - Throws: `CRDTError` on failure
+    func loadNoteWithCaching(noteId: String, sdURL: URL, sdId: String) async throws -> NoteLoadResult {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
+
+        guard FileManager.default.fileExists(atPath: notesDir.path) else {
+            throw CRDTError.fileNotFound(notesDir.path)
+        }
+
+        // Tier 1: Try DB cache (fastest path)
+        var cachedVectorClock: String?
+        var cachedBase64FromDB: String?
+        let dbManager = DatabaseManager.shared
+        if dbManager.isInitialized,
+           let cachedState = try? dbManager.fetchNoteSyncState(noteId: noteId, sdId: sdId) {
+            let base64 = cachedState.documentState.base64EncodedString()
+            let success = bridge.invokeMethod(
+                "loadNoteFromCache",
+                withArguments: [noteId, base64, cachedState.vectorClock]
+            )
+
+            if let successValue = success?.toBool(), successValue {
+                cachedVectorClock = cachedState.vectorClock
+                cachedBase64FromDB = base64
+                print("[CRDTManager] loadNoteWithCaching(\(noteId)): loaded from DB cache")
+            }
+        }
+
+        // Tier 2: Try filesystem snapshot
+        if cachedVectorClock == nil {
+            if SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL) {
+                if let vectorClockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
+                   let vcString = vectorClockResult.toString(),
+                   !vcString.isEmpty,
+                   vcString != "{}" {
+                    cachedVectorClock = vcString
+                    print("[CRDTManager] loadNoteWithCaching(\(noteId)): loaded from filesystem snapshot")
+                }
+            }
+        }
+
+        // Tier 3: Create fresh note (no cache available)
+        if cachedVectorClock == nil {
+            bridge.invokeMethod("createNote", withArguments: [noteId])
+            print("[CRDTManager] loadNoteWithCaching(\(noteId)): no cache, loading from scratch")
+        }
+
+        // Check iCloud downloads
+        let logsDir = notesDir.appendingPathComponent("logs")
+        if FileManager.default.fileExists(atPath: logsDir.path) {
+            let pendingCount = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+            if pendingCount > 0 {
+                iCloudFileHelper.startDownloadingDirectory(logsDir)
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+                throw CRDTError.filesDownloading(count: pendingCount)
+            }
+        }
+
+        // Read log files on background thread (file I/O: enumerate, read, decompress, base64)
+        let preparedLogs = try await Task.detached(priority: .userInitiated) {
+            try prepareLogFilesForBridge(logsDir: logsDir)
+        }.value
+
+        // Apply log files via bridge (must be main thread)
+        // Always use tracking so vector clock is populated, even on fresh loads
+        let jsCtx = jsContext
+        var newRecords = 0
+        let fileCount = preparedLogs.count
+
+        if !preparedLogs.isEmpty {
+            let result = bridge.invokeMethod("applyMultipleLogFiles", withArguments: [noteId, preparedLogs, true])
+            newRecords = Int(result?.toInt32() ?? 0)
+
+            if let exception = jsCtx?.exception {
+                print("[CRDTManager] Error in batch log application for \(noteId): \(exception)")
+                jsCtx?.exception = nil
+            }
+        }
+
+        if cachedVectorClock != nil {
+            print("[CRDTManager] loadNoteWithCaching(\(noteId)): \(newRecords) new records from \(fileCount) log files (with cache)")
+        } else {
+            print("[CRDTManager] loadNoteWithCaching(\(noteId)): loaded \(newRecords) records from \(fileCount) log files (from scratch)")
+        }
+
+        // Note is left open for the caller
+        return NoteLoadResult(
+            newRecordsApplied: newRecords,
+            filesProcessed: fileCount,
+            cachedBase64FromDB: cachedBase64FromDB
+        )
+    }
+
     /// Save a snapshot of the note's current state to the database
     /// This enables fast loading next time via loadNoteStateForEditor
     /// - Parameter noteId: The note ID
@@ -427,90 +548,10 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
-
-        guard FileManager.default.fileExists(atPath: notesDir.path) else {
-            throw CRDTError.fileNotFound(notesDir.path)
-        }
-
-        // Cache-aware loading: DB cache → filesystem snapshot → fresh note
-        // DB cache is fastest (saved by loadNoteStateForEditor with valid vector clock)
-        var cachedVectorClock: String?
-
-        // Try DB cache first
         let dbManager = DatabaseManager.shared
-        if dbManager.isInitialized,
-           let cachedState = try? dbManager.fetchNoteSyncState(noteId: noteId, sdId: sdId) {
-            let base64 = cachedState.documentState.base64EncodedString()
-            let success = bridge.invokeMethod(
-                "loadNoteFromCache",
-                withArguments: [noteId, base64, cachedState.vectorClock]
-            )
 
-            if let successValue = success?.toBool(), successValue {
-                cachedVectorClock = cachedState.vectorClock
-                print("[CRDTManager] loadNoteInfo(\(noteId)): loaded from DB cache")
-            }
-        }
-
-        // If no DB cache, try filesystem snapshot
-        if cachedVectorClock == nil {
-            print("[CRDTManager] loadNoteInfo(\(noteId)): trying filesystem snapshot...")
-            let snapshotLoaded = SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL)
-            print("[CRDTManager] loadNoteInfo(\(noteId)): filesystem snapshot loaded=\(snapshotLoaded)")
-            if snapshotLoaded {
-                if let vectorClockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
-                   let vcString = vectorClockResult.toString(),
-                   !vcString.isEmpty,
-                   vcString != "{}" {
-                    cachedVectorClock = vcString
-                    print("[CRDTManager] loadNoteInfo(\(noteId)): loaded from filesystem snapshot")
-                }
-            }
-        }
-
-        // If still no cache, create fresh note
-        if cachedVectorClock == nil {
-            bridge.invokeMethod("createNote", withArguments: [noteId])
-            print("[CRDTManager] loadNoteInfo(\(noteId)): no cache, loading from scratch")
-        }
-
-        // Check iCloud downloads (main thread)
-        let logsDir = notesDir.appendingPathComponent("logs")
-        let logsDirExists = FileManager.default.fileExists(atPath: logsDir.path)
-        print("[CRDTManager] loadNoteInfo(\(noteId)): logsDir exists=\(logsDirExists), path=\(logsDir.path)")
-        if logsDirExists {
-            let pendingCount = iCloudFileHelper.pendingDownloadCount(in: logsDir)
-            print("[CRDTManager] loadNoteInfo(\(noteId)): pendingDownloads=\(pendingCount)")
-            if pendingCount > 0 {
-                iCloudFileHelper.startDownloadingDirectory(logsDir)
-                bridge.invokeMethod("closeNote", withArguments: [noteId])
-                throw CRDTError.filesDownloading(count: pendingCount)
-            }
-        }
-
-        // Read log files on background thread (file I/O: enumerate, read, decompress, base64)
-        let preparedLogs = try await Task.detached(priority: .userInitiated) {
-            try prepareLogFilesForBridge(logsDir: logsDir)
-        }.value
-
-        // Apply log files via bridge on main thread
-        // Always use tracking so vector clock is populated even on first load from scratch.
-        // Without tracking, snapshots saved afterwards have empty vector clocks,
-        // causing subsequent loads to fall through to the slow from-scratch path.
-        print("[CRDTManager] loadNoteInfo(\(noteId)): preparedLogs count=\(preparedLogs.count)")
-        if !preparedLogs.isEmpty {
-            for log in preparedLogs {
-                print("[CRDTManager] loadNoteInfo(\(noteId)):   log file: \(log["path"] ?? "?") (\(log["base64"]?.count ?? 0) base64 chars)")
-            }
-            bridge.invokeMethod("applyMultipleLogFiles", withArguments: [noteId, preparedLogs, true])
-
-            let jsCtx = jsContext
-            if let exception = jsCtx?.exception {
-                print("[CRDTManager] Error in batch log application for \(noteId): \(exception)")
-                jsCtx?.exception = nil
-            }
-        }
+        // Use shared 3-tier cache loading (DB cache → FS snapshot → incremental logs)
+        _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: sdId)
         print("[CRDTManager] loadNoteInfo(\(noteId)): note loaded, extracting metadata...")
 
         // Extract metadata using the bridge
@@ -644,7 +685,7 @@ extension CRDTManager {
         }
     }
 
-    /// Toggle the pinned state of a note
+    /// Toggle the pinned state of a note, using 3-tier caching for loading
     /// - Parameters:
     ///   - noteId: The note ID
     ///   - sdId: The storage directory ID
@@ -677,35 +718,12 @@ extension CRDTManager {
 
         let logsDir = notesDir.appendingPathComponent("logs")
 
-        // Check if note is already open, otherwise load it
+        // Check if note is already open, otherwise load with caching
         let wasOpen = isNoteOpen(noteId: noteId)
 
         if !wasOpen {
-            // Load the note from disk
-            bridge.invokeMethod("createNote", withArguments: [noteId])
-
-            if FileManager.default.fileExists(atPath: logsDir.path) {
-                let files = try FileManager.default.contentsOfDirectory(
-                    at: logsDir,
-                    includingPropertiesForKeys: nil
-                )
-
-                let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
-
-                for file in sortedFiles {
-                    let filename = file.lastPathComponent
-                    guard isCrdtLogFile(filename) else { continue }
-
-                    let data = try readLogFileData(at: file)
-                    let base64 = data.base64EncodedString()
-                    bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
-
-                    if let exception = jsContext?.exception {
-                        print("[CRDTManager] Error applying log file \(filename): \(exception)")
-                        jsContext?.exception = nil
-                    }
-                }
-            }
+            // Use shared 3-tier cache loading instead of manual log iteration
+            _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: sdId)
         }
 
         // Set the pinned state
@@ -731,7 +749,6 @@ extension CRDTManager {
         let instanceId = InstanceID.shared.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
-        // Get sequence number
         let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(for: noteId)
 
         do {
@@ -765,6 +782,9 @@ extension CRDTManager {
         // Record activity
         ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)
 
+        // Save snapshot after modification (always, regardless of wasOpen)
+        saveNoteSnapshot(noteId: noteId)
+
         // Close the note if we opened it
         if !wasOpen {
             bridge.invokeMethod("closeNote", withArguments: [noteId])
@@ -785,7 +805,6 @@ extension CRDTManager {
             headingsJson: note.headingsJson
         ))
 
-        // Post notification for UI update
         NotificationCenter.default.post(name: .notesDidChange, object: nil)
 
         print("[CRDTManager] Toggled pin for note \(noteId): \(newPinned)")

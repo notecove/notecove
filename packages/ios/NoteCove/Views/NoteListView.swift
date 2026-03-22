@@ -1050,7 +1050,7 @@ struct NoteListView: View {
                 }
 
                 // Move the note
-                try NoteDataBridge.shared.moveNoteToFolder(noteId: note.id, folderId: targetFolderId)
+                try await NoteDataBridge.shared.moveNoteToFolder(noteId: note.id, folderId: targetFolderId)
 
                 print("[NoteListView] Moved note \(note.id) to folder: \(targetFolderId ?? "All Notes")")
 

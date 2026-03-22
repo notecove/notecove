@@ -61,12 +61,15 @@ final class CRDTManagerTests: XCTestCase {
 
     // MARK: - Error Handling Tests
 
-    func testLoadNoteWithoutInit() throws {
+    func testLoadNoteWithoutInit() async throws {
         // Create a new instance that isn't initialized
         // Since we're using shared, we need to test differently
         // The shared instance may already be initialized from previous tests
         if !crdtManager.isInitialized {
-            XCTAssertThrowsError(try crdtManager.loadNoteState(noteId: "test", sdId: "test-sd")) { error in
+            do {
+                _ = try await crdtManager.loadNoteState(noteId: "test", sdId: "test-sd")
+                XCTFail("Should have thrown")
+            } catch {
                 XCTAssertTrue(error is CRDTError)
             }
         }
@@ -1514,7 +1517,7 @@ final class CRDTManagerTests: XCTestCase {
     /// Test that moveNoteToFolder appends to existing log file instead of creating new ones.
     /// Before fix: creates 1 new log file per call (5 calls = 6 total files).
     /// After fix: appends to 1 file (5 calls = 2 total files: 1 initial + 1 new with 5 records).
-    func testMoveNoteToFolderAppendsToExistingLogFile() throws {
+    func testMoveNoteToFolderAppendsToExistingLogFile() async throws {
         let (tempDir, testNoteId, logsDir) = try setUpTempSDWithNote()
         defer {
             StorageDirectoryManager.shared.clearTestDirectory()
@@ -1527,7 +1530,7 @@ final class CRDTManagerTests: XCTestCase {
         // Call moveNoteToFolder 5 times, alternating folders
         let folders: [String?] = ["folder-a", "folder-b", "folder-a", "folder-b", nil]
         for folder in folders {
-            try crdtManager.moveNoteToFolder(noteId: testNoteId, folderId: folder)
+            try await crdtManager.moveNoteToFolder(noteId: testNoteId, folderId: folder)
         }
 
         // After fix: should be 2 files (1 initial + 1 new with all 5 appended records)
@@ -1586,5 +1589,287 @@ final class CRDTManagerTests: XCTestCase {
         let fileCount = try countLogFiles(in: logsDir)
         XCTAssertEqual(fileCount, 2,
                         "togglePinNote should append to existing log file, not create new ones. Got \(fileCount) files, expected 2.")
+    }
+
+    // MARK: - 3-Tier Caching Tests (loadNoteWithCaching)
+
+    /// Helper to create a JSContext with bridge loaded for testing
+    private func createBridgeContext() throws -> (JSContext, JSValue) {
+        let context = JSContext()!
+        context.exceptionHandler = { _, exception in
+            XCTFail("JS Exception: \(exception!)")
+        }
+        // Wire up console
+        let consoleLog: @convention(block) (String) -> Void = { msg in
+            NSLog("[JSTest] %@", msg)
+        }
+        context.setObject(consoleLog, forKeyedSubscript: "_swiftConsoleLog" as NSString)
+        context.evaluateScript("""
+            console = (function() {
+                var fmt = function(...args) {
+                    return args.map(function(a) { return typeof a === 'object' ? JSON.stringify(a) : String(a); }).join(' ');
+                };
+                return {
+                    log: function(...args) { _swiftConsoleLog(fmt(...args)); },
+                    warn: function(...args) { _swiftConsoleLog('[WARN] ' + fmt(...args)); },
+                    error: function(...args) { _swiftConsoleLog('[ERROR] ' + fmt(...args)); },
+                    info: function(...args) { _swiftConsoleLog('[INFO] ' + fmt(...args)); },
+                    debug: function(...args) { _swiftConsoleLog('[DEBUG] ' + fmt(...args)); }
+                };
+            })();
+        """)
+        let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
+        let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
+        let script = try String(contentsOf: url, encoding: .utf8)
+        context.evaluateScript(script)
+        guard let bridge = context.objectForKeyedSubscript("NoteCoveBridge"), !bridge.isUndefined else {
+            throw CRDTError.bridgeNotInitialized
+        }
+        return (context, bridge)
+    }
+
+    /// Helper to create a note on disk with log files and optionally populate DB cache
+    private func createTestNoteOnDisk(
+        noteId: String,
+        sdId: String,
+        storageURL: URL,
+        bridge: JSValue,
+        populateDBCache: Bool = false
+    ) throws -> (notesDir: URL, logsDir: URL, logFileURL: URL) {
+        // Create sharded directory structure
+        let firstChar = String(noteId.prefix(1)).lowercased()
+        let secondChar = String(noteId.dropFirst().prefix(1)).lowercased()
+        let notesDir = storageURL.appendingPathComponent("notes")
+            .appendingPathComponent(firstChar)
+            .appendingPathComponent(secondChar)
+            .appendingPathComponent(noteId)
+        let logsDir = notesDir.appendingPathComponent("logs")
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+
+        // Create a note with some content via JS bridge
+        bridge.invokeMethod("createNote", withArguments: [noteId])
+
+        // Get state as update data (for log file format)
+        guard let stateBase64 = bridge.invokeMethod("getDocumentState", withArguments: [noteId])?.toString(),
+              !stateBase64.isEmpty else {
+            throw CRDTError.javaScriptError("Failed to get note state")
+        }
+
+        // Create a proper log file using the bridge's createLogFileFromUpdate
+        let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+        let seqNum = 0
+        guard let logFileResult = bridge.invokeMethod("createLogFileFromUpdate",
+                                                       withArguments: [stateBase64, timestamp, seqNum]),
+              let logFileBase64 = logFileResult.toString(),
+              let logFileData = Data(base64Encoded: logFileBase64) else {
+            throw CRDTError.javaScriptError("Failed to create log file from update")
+        }
+
+        // Write properly-formatted log file to disk
+        let logFileName = "testprofile.testinstance.\(timestamp).crdtlog"
+        let logFileURL = logsDir.appendingPathComponent(logFileName)
+        try logFileData.write(to: logFileURL)
+
+        // Populate DB cache if requested
+        if populateDBCache {
+            // We need the full document state for the cache (raw Y.Doc state, not log format)
+            guard let rawStateData = Data(base64Encoded: stateBase64) else {
+                throw CRDTError.javaScriptError("Failed to decode state base64")
+            }
+
+            // Apply the log file WITH tracking to populate vector clock
+            bridge.invokeMethod("applyMultipleLogFiles", withArguments: [
+                noteId,
+                [["path": logFileName, "base64": logFileBase64]],
+                true
+            ])
+
+            guard let vcResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
+                  let vectorClock = vcResult.toString() else {
+                throw CRDTError.javaScriptError("Failed to get vector clock")
+            }
+
+            let record = NoteSyncStateRecord(
+                noteId: noteId,
+                sdId: sdId,
+                vectorClock: vectorClock,
+                documentState: rawStateData,
+                updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
+            )
+            try DatabaseManager.shared.saveNoteSyncState(record)
+        }
+
+        bridge.invokeMethod("closeNote", withArguments: [noteId])
+        return (notesDir, logsDir, logFileURL)
+    }
+
+    /// Test that loadNoteWithCaching uses DB cache when available
+    func testLoadNoteWithCachingUsesDBCache() async throws {
+        try crdtManager.initialize()
+
+        let testNoteId = "cache-test-\(UUID().uuidString)"
+        let testSdId = "cache-test-sd-\(UUID().uuidString)"
+
+        // Set up temp database and storage
+        let tempDir = FileManager.default.temporaryDirectory
+        let testDatabaseURL = tempDir.appendingPathComponent("test-caching-\(UUID().uuidString).sqlite")
+        try DatabaseManager.shared.setupDatabase(at: testDatabaseURL)
+
+        let testStorageURL = tempDir.appendingPathComponent("test-storage-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: testStorageURL, withIntermediateDirectories: true)
+
+        defer {
+            try? FileManager.default.removeItem(at: testDatabaseURL)
+            try? FileManager.default.removeItem(at: testStorageURL)
+        }
+
+        let (_, bridge) = try createBridgeContext()
+
+        // Create note on disk WITH DB cache populated
+        _ = try createTestNoteOnDisk(
+            noteId: testNoteId,
+            sdId: testSdId,
+            storageURL: testStorageURL,
+            bridge: bridge,
+            populateDBCache: true
+        )
+
+        // Verify DB cache exists
+        let cachedState = try DatabaseManager.shared.fetchNoteSyncState(noteId: testNoteId, sdId: testSdId)
+        XCTAssertNotNil(cachedState, "DB cache should exist before calling loadNoteWithCaching")
+
+        // Call loadNoteWithCaching
+        let result = try await crdtManager.loadNoteWithCaching(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId)
+
+        // With DB cache, new records should be 0 (cache is current)
+        XCTAssertEqual(result.newRecordsApplied, 0, "Should apply 0 new records when DB cache is current")
+        XCTAssertNotNil(result.cachedBase64FromDB, "Should have cached base64 from DB")
+
+        // Note should be open
+        XCTAssertTrue(crdtManager.isNoteOpen(noteId: testNoteId), "Note should be left open")
+
+        // Clean up - close note
+        crdtManager.bridge?.invokeMethod("closeNote", withArguments: [testNoteId])
+    }
+
+    /// Test that loadNoteWithCaching loads from scratch when no cache exists
+    func testLoadNoteWithCachingLoadsFromScratch() async throws {
+        try crdtManager.initialize()
+
+        let testNoteId = "scratch-test-\(UUID().uuidString)"
+        let testSdId = "scratch-test-sd-\(UUID().uuidString)"
+
+        let tempDir = FileManager.default.temporaryDirectory
+        let testDatabaseURL = tempDir.appendingPathComponent("test-scratch-\(UUID().uuidString).sqlite")
+        try DatabaseManager.shared.setupDatabase(at: testDatabaseURL)
+
+        let testStorageURL = tempDir.appendingPathComponent("test-storage-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: testStorageURL, withIntermediateDirectories: true)
+
+        defer {
+            try? FileManager.default.removeItem(at: testDatabaseURL)
+            try? FileManager.default.removeItem(at: testStorageURL)
+        }
+
+        let (_, bridge) = try createBridgeContext()
+
+        // Create note on disk WITHOUT DB cache
+        _ = try createTestNoteOnDisk(
+            noteId: testNoteId,
+            sdId: testSdId,
+            storageURL: testStorageURL,
+            bridge: bridge,
+            populateDBCache: false
+        )
+
+        // Verify no DB cache
+        let cachedState = try DatabaseManager.shared.fetchNoteSyncState(noteId: testNoteId, sdId: testSdId)
+        XCTAssertNil(cachedState, "DB cache should not exist")
+
+        // Call loadNoteWithCaching
+        let result = try await crdtManager.loadNoteWithCaching(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId)
+
+        // Without cache, should process log files and apply records
+        XCTAssertGreaterThanOrEqual(result.filesProcessed, 1, "Should process at least 1 log file")
+        XCTAssertNil(result.cachedBase64FromDB, "Should not have cached base64 from DB")
+
+        // Note should be open
+        XCTAssertTrue(crdtManager.isNoteOpen(noteId: testNoteId), "Note should be left open")
+
+        // Clean up
+        crdtManager.bridge?.invokeMethod("closeNote", withArguments: [testNoteId])
+    }
+
+    /// Test that loadNoteWithCaching applies only new records when cache is stale
+    func testLoadNoteWithCachingAppliesOnlyNewRecords() async throws {
+        try crdtManager.initialize()
+
+        let testNoteId = "incremental-test-\(UUID().uuidString)"
+        let testSdId = "incremental-test-sd-\(UUID().uuidString)"
+
+        let tempDir = FileManager.default.temporaryDirectory
+        let testDatabaseURL = tempDir.appendingPathComponent("test-incr-\(UUID().uuidString).sqlite")
+        try DatabaseManager.shared.setupDatabase(at: testDatabaseURL)
+
+        let testStorageURL = tempDir.appendingPathComponent("test-storage-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: testStorageURL, withIntermediateDirectories: true)
+
+        defer {
+            try? FileManager.default.removeItem(at: testDatabaseURL)
+            try? FileManager.default.removeItem(at: testStorageURL)
+        }
+
+        let (_, bridge) = try createBridgeContext()
+
+        // Create note on disk WITH DB cache
+        let (_, logsDir, existingLogFileURL) = try createTestNoteOnDisk(
+            noteId: testNoteId,
+            sdId: testSdId,
+            storageURL: testStorageURL,
+            bridge: bridge,
+            populateDBCache: true
+        )
+
+        // Add a SECOND log file (simulating a new edit from another instance)
+        // Reopen the note, apply existing state, then make a change via setPinned
+        bridge.invokeMethod("createNote", withArguments: [testNoteId])
+        // Apply the existing log file so we have the same baseline
+        let existingLogData = try Data(contentsOf: existingLogFileURL)
+        let existingBase64 = existingLogData.base64EncodedString()
+        bridge.invokeMethod("applyLogFile", withArguments: [testNoteId, existingBase64])
+        // Make a genuine CRDT change
+        guard let updateResult = bridge.invokeMethod("setPinned", withArguments: [testNoteId, true]),
+              let updateBase64 = updateResult.toString(), !updateBase64.isEmpty else {
+            XCTFail("Failed to set pinned")
+            return
+        }
+        // Create a log file from the update (not the full state)
+        let laterTimestamp2 = Int(Date().timeIntervalSince1970 * 1000) + 1000
+        let seqNum = 1
+        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [updateBase64, laterTimestamp2, seqNum]),
+              let logDataBase64 = logDataResult.toString(),
+              let newStateData = Data(base64Encoded: logDataBase64) else {
+            XCTFail("Failed to create log file from update")
+            return
+        }
+        bridge.invokeMethod("closeNote", withArguments: [testNoteId])
+
+        let laterTimestamp = Int(Date().timeIntervalSince1970 * 1000) + 1000
+        let newLogFileName = "otherprofile.otherinstance.\(laterTimestamp).crdtlog"
+        let newLogFileURL = logsDir.appendingPathComponent(newLogFileName)
+        try newStateData.write(to: newLogFileURL)
+
+        // Call loadNoteWithCaching — should load from DB cache and apply only the new log file
+        let result = try await crdtManager.loadNoteWithCaching(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId)
+
+        // Should have applied new records from the second log file
+        XCTAssertGreaterThan(result.newRecordsApplied, 0, "Should apply new records from the second log file")
+        XCTAssertNotNil(result.cachedBase64FromDB, "Should have started from DB cache")
+
+        // Note should be open
+        XCTAssertTrue(crdtManager.isNoteOpen(noteId: testNoteId), "Note should be left open")
+
+        // Clean up
+        crdtManager.bridge?.invokeMethod("closeNote", withArguments: [testNoteId])
     }
 }

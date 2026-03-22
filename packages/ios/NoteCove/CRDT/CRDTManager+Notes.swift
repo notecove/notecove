@@ -5,13 +5,13 @@ import JavaScriptCore
 // MARK: - Note Operations
 
 extension CRDTManager {
-    /// Load a note's CRDT state from storage directory
+    /// Load a note's CRDT state from storage directory using 3-tier caching
     /// - Parameters:
     ///   - noteId: The note ID
     ///   - sdId: The storage directory ID where the note is located
     /// - Returns: Base64-encoded CRDT state
     /// - Throws: CRDTError.filesDownloading if iCloud files need to be downloaded first
-    func loadNoteState(noteId: String, sdId: String) throws -> String {
+    func loadNoteState(noteId: String, sdId: String) async throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -25,62 +25,12 @@ extension CRDTManager {
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
-        // Read all update files for this note
-        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
+        // Use shared 3-tier cache loading
+        let result = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: sdId)
 
-        guard FileManager.default.fileExists(atPath: notesDir.path) else {
-            throw CRDTError.fileNotFound(notesDir.path)
-        }
-
-        // Look for log files in the logs subdirectory
-        let logsDir = notesDir.appendingPathComponent("logs")
-
-        // Check if files need downloading from iCloud before accessing them
-        if FileManager.default.fileExists(atPath: logsDir.path) {
-            let pendingCount = iCloudFileHelper.pendingDownloadCount(in: logsDir)
-            if pendingCount > 0 {
-                // Start downloads and throw error to retry later
-                iCloudFileHelper.startDownloadingDirectory(logsDir)
-                throw CRDTError.filesDownloading(count: pendingCount)
-            }
-        }
-
-        // Create the note in JS
-        bridge.invokeMethod("createNote", withArguments: [noteId])
-
-        // Look for log files in the logs subdirectory
-        if FileManager.default.fileExists(atPath: logsDir.path) {
-            let files = try FileManager.default.contentsOfDirectory(
-                at: logsDir,
-                includingPropertiesForKeys: [.contentModificationDateKey, .ubiquitousItemDownloadingStatusKey]
-            )
-
-            // Sort by filename to apply in order (timestamp in filename)
-            let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
-
-            for file in sortedFiles {
-                let filename = file.lastPathComponent
-                // Only process .crdtlog and .crdtlog.zst files
-                guard isCrdtLogFile(filename) else {
-                    continue
-                }
-
-                // Double-check file is downloaded (shouldn't block now)
-                guard iCloudFileHelper.isAvailableLocally(file) else {
-                    print("[CRDTManager] Skipping not-downloaded file: \(filename)")
-                    continue
-                }
-
-                let data = try readLogFileData(at: file)
-                let base64 = data.base64EncodedString()
-
-                bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
-
-                if let exception = jsContext?.exception {
-                    print("[CRDTManager] Error applying log file \(filename): \(exception)")
-                    jsContext?.exception = nil
-                }
-            }
+        // Optimization: bypass getDocumentState when DB cache is current
+        if result.newRecordsApplied == 0, let cachedBase64 = result.cachedBase64FromDB {
+            return cachedBase64
         }
 
         // Get the combined state
@@ -173,10 +123,10 @@ extension CRDTManager {
         return stateBase64
     }
 
-    /// Load a note and get its content as HTML for rendering
+    /// Load a note and get its content as HTML for rendering, using 3-tier caching
     /// - Parameter noteId: The note ID
     /// - Returns: HTML string of the note content
-    func loadNoteContentAsHTML(noteId: String) throws -> String {
+    func loadNoteContentAsHTML(noteId: String) async throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -186,42 +136,8 @@ extension CRDTManager {
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
-        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
-
-        guard FileManager.default.fileExists(atPath: notesDir.path) else {
-            throw CRDTError.fileNotFound(notesDir.path)
-        }
-
-        // Create the note in JS
-        bridge.invokeMethod("createNote", withArguments: [noteId])
-
-        // Look for log files in the logs subdirectory
-        let logsDir = notesDir.appendingPathComponent("logs")
-        if FileManager.default.fileExists(atPath: logsDir.path) {
-            let files = try FileManager.default.contentsOfDirectory(
-                at: logsDir,
-                includingPropertiesForKeys: nil
-            )
-
-            let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
-
-            for file in sortedFiles {
-                let filename = file.lastPathComponent
-                guard isCrdtLogFile(filename) else {
-                    continue
-                }
-
-                let data = try readLogFileData(at: file)
-                let base64 = data.base64EncodedString()
-
-                bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
-
-                if let exception = jsContext?.exception {
-                    print("[CRDTManager] Error applying log file \(filename): \(exception)")
-                    jsContext?.exception = nil
-                }
-            }
-        }
+        // Use shared 3-tier cache loading
+        _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: activeDir.id)
 
         // Extract content as HTML
         guard let result = bridge.invokeMethod("extractContentAsHTML", withArguments: [noteId]),
@@ -237,7 +153,6 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(message)
         }
 
-        // Close the note to free memory
         bridge.invokeMethod("closeNote", withArguments: [noteId])
 
         return html
@@ -570,11 +485,11 @@ extension CRDTManager {
         return notes.sorted { $0.modifiedAt > $1.modifiedAt }
     }
 
-    /// Move a note to a different folder
+    /// Move a note to a different folder, using 3-tier caching
     /// - Parameters:
     ///   - noteId: The note ID
     ///   - folderId: The target folder ID (nil for "All Notes")
-    func moveNoteToFolder(noteId: String, folderId: String?) throws {
+    func moveNoteToFolder(noteId: String, folderId: String?) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -584,38 +499,8 @@ extension CRDTManager {
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
-        // Load the note
-        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
-        guard FileManager.default.fileExists(atPath: notesDir.path) else {
-            throw CRDTError.fileNotFound(notesDir.path)
-        }
-
-        // Create the note in JS and load its state
-        bridge.invokeMethod("createNote", withArguments: [noteId])
-
-        let logsDir = notesDir.appendingPathComponent("logs")
-        if FileManager.default.fileExists(atPath: logsDir.path) {
-            let files = try FileManager.default.contentsOfDirectory(
-                at: logsDir,
-                includingPropertiesForKeys: nil
-            )
-
-            let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
-
-            for file in sortedFiles {
-                let filename = file.lastPathComponent
-                guard isCrdtLogFile(filename) else { continue }
-
-                let data = try readLogFileData(at: file)
-                let base64 = data.base64EncodedString()
-                bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
-
-                if let exception = jsContext?.exception {
-                    print("[CRDTManager] Error applying log file \(filename): \(exception)")
-                    jsContext?.exception = nil
-                }
-            }
-        }
+        // Use shared 3-tier cache loading
+        _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: activeDir.id)
 
         // Move the note to the folder (use NSNull for nil to convert to JS null)
         let folderIdArg: Any = folderId ?? NSNull()
@@ -638,9 +523,10 @@ extension CRDTManager {
         let instanceId = InstanceID.shared.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
-        // Get sequence number FIRST - must match activity log sequence
         let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(for: noteId)
 
+        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
+        let logsDir = notesDir.appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
         if let appendableFile = try findAppendableLogFile(in: logsDir, profileId: profileId, instanceId: instanceId) {
@@ -662,10 +548,11 @@ extension CRDTManager {
             compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
         }
 
-        // Record activity with the same sequence
         ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)
 
-        // Close the note
+        // Save snapshot after modification
+        saveNoteSnapshot(noteId: noteId)
+
         bridge.invokeMethod("closeNote", withArguments: [noteId])
 
         print("[CRDTManager] Moved note \(noteId) to folder: \(folderId ?? "All Notes")")
@@ -711,12 +598,12 @@ extension CRDTManager {
         return jsonString
     }
 
-    /// Extract headings from a note for link autocomplete
+    /// Extract headings from a note for link autocomplete, using 3-tier caching
     /// Note: Loads and closes the note if not already open
     /// Internal: used during sync paths only, not from Views (see ADR/architecture/data-flow.md)
     /// - Parameter noteId: The note ID
     /// - Returns: Array of HeadingInfo objects
-    func extractHeadings(noteId: String) throws -> [HeadingInfo] {
+    func extractHeadings(noteId: String) async throws -> [HeadingInfo] {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -726,42 +613,8 @@ extension CRDTManager {
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
-        let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
-
-        guard FileManager.default.fileExists(atPath: notesDir.path) else {
-            throw CRDTError.fileNotFound(notesDir.path)
-        }
-
-        // Create the note in JS
-        bridge.invokeMethod("createNote", withArguments: [noteId])
-
-        // Look for log files in the logs subdirectory
-        let logsDir = notesDir.appendingPathComponent("logs")
-        if FileManager.default.fileExists(atPath: logsDir.path) {
-            let files = try FileManager.default.contentsOfDirectory(
-                at: logsDir,
-                includingPropertiesForKeys: nil
-            )
-
-            let sortedFiles = files.sorted { $0.lastPathComponent < $1.lastPathComponent }
-
-            for file in sortedFiles {
-                let filename = file.lastPathComponent
-                guard isCrdtLogFile(filename) else {
-                    continue
-                }
-
-                let data = try readLogFileData(at: file)
-                let base64 = data.base64EncodedString()
-
-                bridge.invokeMethod("applyLogFile", withArguments: [noteId, base64])
-
-                if let exception = jsContext?.exception {
-                    print("[CRDTManager] Error applying log file \(filename): \(exception)")
-                    jsContext?.exception = nil
-                }
-            }
-        }
+        // Use shared 3-tier cache loading
+        _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: activeDir.id)
 
         // Extract headings using the bridge
         guard let result = bridge.invokeMethod("extractHeadings", withArguments: [noteId]) else {
@@ -791,7 +644,6 @@ extension CRDTManager {
             }
         }
 
-        // Close the note to free memory
         bridge.invokeMethod("closeNote", withArguments: [noteId])
 
         return headings

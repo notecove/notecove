@@ -1574,7 +1574,7 @@ final class BackgroundSyncService: ObservableObject {
 
                         // Load the note state to push to editor
                         // This reloads from disk to get the merged state
-                        if let stateBase64 = try? crdtManager.loadNoteState(noteId: noteId, sdId: sdId) {
+                        if let stateBase64 = try? await crdtManager.loadNoteState(noteId: noteId, sdId: sdId) {
                             print("[BackgroundSyncService] Pushing update to editor for note \(noteId) from syncChangedNotes")
                             NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
                             // Close the note we just loaded (editor has its own copy)
