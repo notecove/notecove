@@ -460,7 +460,7 @@ extension CRDTManager {
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
-        return try await loadNoteInfo(noteId: noteId, sdURL: sdURL, sdId: activeDir.id, saveSnapshot: false)
+        return try await loadNoteInfo(noteId: noteId, sdURL: sdURL, sdId: activeDir.id, saveSnapshot: false).noteInfo
     }
 
     /// Load all notes and return their metadata

@@ -538,10 +538,18 @@ extension CRDTManager {
     ///   - noteId: The note ID
     ///   - sdURL: The storage directory URL
     ///   - sdId: The storage directory ID
+    /// Result of loading note info, including vector clock for sequence verification
+    struct NoteInfoResult {
+        let noteInfo: NoteInfo
+        /// Vector clock mapping instanceId → {sequence, offset, file}
+        /// Used to verify that expected sequences from activity entries have been applied
+        let vectorClock: [String: [String: Any]]
+    }
+
     ///   - saveSnapshot: If true, saves a snapshot to the database before closing (skipped if note is open in editor)
     ///   - saveFilesystemSnapshot: If true, also saves a filesystem snapshot (default true). Set false during fullSync when snapshots already exist on disk.
-    /// - Returns: NoteInfo with title, preview, folder, dates, etc.
-    func loadNoteInfo(noteId: String, sdURL: URL, sdId: String, saveSnapshot: Bool, saveFilesystemSnapshot: Bool = true, keepOpen: Bool = false) async throws -> NoteInfo {
+    /// - Returns: NoteInfoResult with metadata and vector clock
+    func loadNoteInfo(noteId: String, sdURL: URL, sdId: String, saveSnapshot: Bool, saveFilesystemSnapshot: Bool = true, keepOpen: Bool = false) async throws -> NoteInfoResult {
         NSLog("[CRDTManager] loadNoteInfo(%@): starting...", noteId)
         guard isInitialized, let bridge = bridge else {
             NSLog("[CRDTManager] loadNoteInfo(%@): bridge not initialized!", noteId)
@@ -600,6 +608,17 @@ extension CRDTManager {
             syncCommentsToDatabase(noteId: noteId, dbManager: dbManager)
         }
 
+        // Get vector clock BEFORE saving snapshot or closing the note
+        var vectorClock: [String: [String: Any]] = [:]
+        if let clockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
+           let clockString = clockResult.toString(),
+           !clockString.isEmpty,
+           clockString != "{}",
+           let clockData = clockString.data(using: .utf8),
+           let parsed = try? JSONSerialization.jsonObject(with: clockData) as? [String: [String: Any]] {
+            vectorClock = parsed
+        }
+
         // Save snapshot before closing if requested (and note is not open in editor)
         if saveSnapshot && NoteEditorBridge.shared.currentNoteId != noteId {
             print("[CRDTManager] loadNoteInfo(\(noteId)): saving snapshot...")
@@ -612,7 +631,7 @@ extension CRDTManager {
         }
         print("[CRDTManager] loadNoteInfo(\(noteId)): complete (keepOpen=\(keepOpen))")
 
-        return NoteInfo(
+        let noteInfo = NoteInfo(
             id: id,
             title: title,
             preview: preview,
@@ -623,6 +642,7 @@ extension CRDTManager {
             pinned: pinned,
             headingsJson: headingsJson
         )
+        return NoteInfoResult(noteInfo: noteInfo, vectorClock: vectorClock)
     }
 
     /// Save a snapshot for a note that is currently open in the bridge

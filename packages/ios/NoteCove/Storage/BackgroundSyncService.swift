@@ -212,8 +212,8 @@ final class BackgroundSyncService: ObservableObject {
         var processedCount = 0
         for noteId in noteIds {
             do {
-                let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL, saveFilesystemSnapshot: false)
-                if success {
+                let result = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL, saveFilesystemSnapshot: false)
+                if result.synced {
                     syncedCount += 1
                 } else {
                     pendingDownloadCount += 1
@@ -390,14 +390,31 @@ final class BackgroundSyncService: ObservableObject {
 
         for (noteId, entry) in noteEntriesById {
             do {
-                let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
-                if success {
-                    noteSyncCount += 1
-                }
+                let result = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+                if result.synced {
+                    // Verify vector clock sequence — don't mark as fully synced with stale data
+                    let instanceSeq = (result.vectorClock[entry.instanceId]?["sequence"] as? Int) ?? 0
+                    if instanceSeq >= entry.sequence {
+                        noteSyncCount += 1
+                    } else {
+                        // File exists but is stale — trigger download and poll
+                        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+                        let logsDir = noteDir.appendingPathComponent("logs")
+                        Task.detached(priority: .utility) {
+                            iCloudFileHelper.startDownloadingDirectory(logsDir)
+                        }
 
-                // Check if source instance files have arrived, add to polling group if not
-                let hasFiles = hasFilesFromInstance(noteId: noteId, sdURL: sdURL, instanceId: entry.instanceId)
-                if !hasFiles {
+                        print("[BackgroundSyncService] Note \(noteId) seq \(instanceSeq) < expected \(entry.sequence), adding to polling group")
+                        addToPollingGroup(
+                            itemId: noteId,
+                            itemType: "note",
+                            sdId: sdId,
+                            expectedSequences: [entry.instanceId: entry.sequence],
+                            reason: "sequence-mismatch"
+                        )
+                    }
+                } else {
+                    // Files pending download — add to polling group
                     addToPollingGroup(
                         itemId: noteId,
                         itemType: "note",
@@ -568,8 +585,8 @@ final class BackgroundSyncService: ObservableObject {
     ///   - sdId: The storage directory ID
     ///   - sdURL: The storage directory URL
     ///   - saveFilesystemSnapshot: If true, saves filesystem snapshot after loading. False during fullSync when snapshots already exist.
-    /// - Returns: true if synced, false if pending download
-    func syncNote(noteId: String, sdId: String, sdURL: URL, saveFilesystemSnapshot: Bool = true) async throws -> Bool {
+    /// - Returns: NoteSyncResult with sync status and vector clock for sequence verification
+    func syncNote(noteId: String, sdId: String, sdURL: URL, saveFilesystemSnapshot: Bool = true) async throws -> NoteSyncResult {
         // Use sharded path: {SD}/notes/{first}/{second}/{noteId}/
         let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
         let logsDir = noteDir.appendingPathComponent("logs")
@@ -581,7 +598,7 @@ final class BackgroundSyncService: ObservableObject {
                 // Start downloads
                 iCloudFileHelper.startDownloadingDirectory(logsDir)
                 print("[BackgroundSyncService] Note \(noteId) has \(pendingCount) files downloading")
-                return false
+                return NoteSyncResult(synced: false, vectorClock: [:])
             }
         }
 
@@ -592,12 +609,13 @@ final class BackgroundSyncService: ObservableObject {
         // If note is open in editor: keep the doc open so we can get state for editor push
         // without a second full load. Skip snapshot save (editor owns the doc).
         print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): calling loadNoteInfo...")
-        let noteInfo = try await crdtManager.loadNoteInfo(
+        let noteInfoResult = try await crdtManager.loadNoteInfo(
             noteId: noteId, sdURL: sdURL, sdId: sdId,
             saveSnapshot: !isOpenInEditor,
             saveFilesystemSnapshot: saveFilesystemSnapshot,
             keepOpen: isOpenInEditor
         )
+        let noteInfo = noteInfoResult.noteInfo
         print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): extracted title='\(noteInfo.title)', preview='\(noteInfo.preview.prefix(50))'")
 
         // Convert to database record
@@ -640,44 +658,18 @@ final class BackgroundSyncService: ObservableObject {
         }
 
         print("[\(logTimestamp())] [BackgroundSyncService] Synced note \(noteId): \(noteInfo.title)")
-        return true
-    }
-
-    /// Check if a note has CRDT files from a specific instance
-    /// - Parameters:
-    ///   - noteId: The note ID
-    ///   - sdURL: The storage directory URL
-    ///   - instanceId: The instance ID to look for
-    /// - Returns: True if files from the specified instance exist
-    private func hasFilesFromInstance(noteId: String, sdURL: URL, instanceId: String) -> Bool {
-        // Use sharded path: {SD}/notes/{first}/{second}/{noteId}/logs/
-        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
-        let logsDir = noteDir.appendingPathComponent("logs")
-
-        guard FileManager.default.fileExists(atPath: logsDir.path) else {
-            return false
-        }
-
-        do {
-            let files = try FileManager.default.contentsOfDirectory(atPath: logsDir.path)
-            for file in files {
-                guard file.hasSuffix(".crdtlog") else { continue }
-                // Filename format: {profileId}.{instanceId}.{timestamp}.crdtlog
-                // (Legacy iOS files may use underscores: {profileId}_{instanceId}_{timestamp}.crdtlog)
-                // Check for both formats for backward compatibility
-                if file.contains("_\(instanceId)_") || file.contains(".\(instanceId).") {
-                    return true
-                }
-            }
-        } catch {
-            print("[BackgroundSyncService] Error listing log files: \(error)")
-        }
-
-        return false
+        return NoteSyncResult(synced: true, vectorClock: noteInfoResult.vectorClock)
     }
 
     /// Result of syncing a task
     struct TaskSyncResult {
+        let synced: Bool
+        /// Vector clock mapping instanceId → {sequence, offset, file}
+        let vectorClock: [String: [String: Any]]
+    }
+
+    /// Result of syncing a note
+    struct NoteSyncResult {
         let synced: Bool
         /// Vector clock mapping instanceId → {sequence, offset, file}
         let vectorClock: [String: [String: Any]]
@@ -1100,17 +1092,18 @@ final class BackgroundSyncService: ObservableObject {
         for (_, entry) in itemEntries {
             let itemId = entry.itemId
             if entry.itemType == "note" {
-                // Only sync if we have files from the source instance.
-                // If files haven't arrived via iCloud yet, trigger download and
-                // defer to the polling group — don't read stale data.
+                // Sync the note and verify the expected sequence was reached.
+                // If the CRDT log file hasn't been fully updated by iCloud yet,
+                // the vector clock sequence will be less than expected — defer to polling.
                 let noteId = itemId
-                let hasFiles = hasFilesFromInstance(noteId: noteId, sdURL: sdURL, instanceId: entry.instanceId)
+                do {
+                    let result = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
 
-                if hasFiles {
-                    do {
-                        // syncNote handles pushing to editor if the note is open
-                        let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
-                        if success {
+                    if result.synced {
+                        // Check vector clock: did we reach the expected sequence?
+                        let instanceSeq = (result.vectorClock[entry.instanceId]?["sequence"] as? Int) ?? 0
+                        if instanceSeq >= entry.sequence {
+                            // Sequence verified — sync is complete
                             syncedNotes = true
                             recentlySyncedFromOther[noteId] = now
 
@@ -1119,27 +1112,42 @@ final class BackgroundSyncService: ObservableObject {
                                 object: nil,
                                 userInfo: ["noteId": noteId]
                             )
-                        }
-                    } catch {
-                        print("[BackgroundSyncService] Error syncing note \(noteId): \(error)")
-                    }
-                } else {
-                    // Files not here yet — trigger iCloud download off the main thread
-                    let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
-                    let logsDir = noteDir.appendingPathComponent("logs")
-                    Task.detached(priority: .utility) {
-                        iCloudFileHelper.startDownloadingDirectory(logsDir)
-                    }
+                        } else {
+                            // File exists but is stale — trigger download and poll
+                            let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+                            let logsDir = noteDir.appendingPathComponent("logs")
+                            Task.detached(priority: .utility) {
+                                iCloudFileHelper.startDownloadingDirectory(logsDir)
+                            }
 
-                    // Add to polling group so we retry once files arrive
-                    print("[BackgroundSyncService] No files from \(entry.instanceId) for \(noteId) yet, adding to polling group")
-                    addToPollingGroup(
-                        itemId: noteId,
-                        itemType: "note",
-                        sdId: sdId,
-                        expectedSequences: [entry.instanceId: entry.sequence],
-                        reason: "fast-path-handoff"
-                    )
+                            print("[BackgroundSyncService] Note \(noteId) seq \(instanceSeq) < expected \(entry.sequence), adding to polling group")
+                            addToPollingGroup(
+                                itemId: noteId,
+                                itemType: "note",
+                                sdId: sdId,
+                                expectedSequences: [entry.instanceId: entry.sequence],
+                                reason: "sequence-mismatch"
+                            )
+                        }
+                    } else {
+                        // Files pending download — trigger and poll
+                        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+                        let logsDir = noteDir.appendingPathComponent("logs")
+                        Task.detached(priority: .utility) {
+                            iCloudFileHelper.startDownloadingDirectory(logsDir)
+                        }
+
+                        print("[BackgroundSyncService] Note \(noteId) files pending, adding to polling group")
+                        addToPollingGroup(
+                            itemId: noteId,
+                            itemType: "note",
+                            sdId: sdId,
+                            expectedSequences: [entry.instanceId: entry.sequence],
+                            reason: "fast-path-handoff"
+                        )
+                    }
+                } catch {
+                    print("[BackgroundSyncService] Error syncing note \(noteId): \(error)")
                 }
             } else if entry.itemType == "task" {
                 // Sync the task and verify the expected sequence was reached.
@@ -1423,39 +1431,41 @@ final class BackgroundSyncService: ObservableObject {
                 let expectedSeqs = entry["expectedSequences"] as? [String: Any] ?? [:]
                 var wasHit = false
 
-                if expectedSeqs.isEmpty {
-                    // full-repoll or other reason without specific expectations — just sync
-                    do {
-                        let success = try await syncNote(noteId: itemId, sdId: sdId, sdURL: sdURL)
-                        wasHit = success
-                        if success { syncedNotes = true }
-                    } catch {
-                        print("[BackgroundSyncService] Polling tick error syncing note \(itemId): \(error)")
-                    }
-                } else {
-                    // Check if files from expected instances have arrived
-                    for (instanceId, _) in expectedSeqs {
-                        if hasFilesFromInstance(noteId: itemId, sdURL: sdURL, instanceId: instanceId) {
-                            do {
-                                // syncNote handles editor push internally (no second load needed)
-                                let success = try await syncNote(noteId: itemId, sdId: sdId, sdURL: sdURL)
-                                wasHit = success
-                                if success {
-                                    syncedNotes = true
-                                    recentlySyncedFromOther[itemId] = now
+                do {
+                    let result = try await syncNote(noteId: itemId, sdId: sdId, sdURL: sdURL)
 
-                                    NotificationCenter.default.post(
-                                        name: .noteDidSyncFromOtherInstance,
-                                        object: nil,
-                                        userInfo: ["noteId": itemId]
-                                    )
+                    if result.synced {
+                        if expectedSeqs.isEmpty {
+                            // No specific expectations — any successful sync is a hit
+                            wasHit = true
+                            syncedNotes = true
+                        } else {
+                            // Verify vector clock sequence against expected sequences
+                            var allSequencesMet = true
+                            for (instanceId, expectedSeqAny) in expectedSeqs {
+                                let expectedSeq = (expectedSeqAny as? Int) ?? 0
+                                let actualSeq = (result.vectorClock[instanceId]?["sequence"] as? Int) ?? 0
+                                if actualSeq < expectedSeq {
+                                    allSequencesMet = false
+                                    break
                                 }
-                            } catch {
-                                print("[BackgroundSyncService] Polling tick error syncing note \(itemId): \(error)")
                             }
-                            break
+
+                            if allSequencesMet {
+                                wasHit = true
+                                syncedNotes = true
+                                recentlySyncedFromOther[itemId] = now
+
+                                NotificationCenter.default.post(
+                                    name: .noteDidSyncFromOtherInstance,
+                                    object: nil,
+                                    userInfo: ["noteId": itemId]
+                                )
+                            }
                         }
                     }
+                } catch {
+                    print("[BackgroundSyncService] Polling tick error syncing note \(itemId): \(error)")
                 }
 
                 markPolledAndCheckExit(itemId: itemId, itemType: itemType, sdId: sdId, wasHit: wasHit)
@@ -1812,8 +1822,8 @@ final class BackgroundSyncService: ObservableObject {
 
         for noteId in pendingNotes {
             do {
-                let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
-                if !success {
+                let result = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+                if !result.synced {
                     stillPending += 1
                 }
             } catch {
@@ -2082,8 +2092,8 @@ final class BackgroundSyncService: ObservableObject {
         // Sync missing notes
         for (index, noteId) in missingNoteIds.enumerated() {
             do {
-                let success = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
-                if success { syncedCount += 1 }
+                let result = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+                if result.synced { syncedCount += 1 }
             } catch {
                 NSLog("[Reconciliation] Error syncing note %@: %@", noteId, error.localizedDescription)
             }

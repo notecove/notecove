@@ -609,9 +609,13 @@ final class FeatureParityIntegrationTests: XCTestCase {
 
         // For now, test that loadNoteInfoWithSnapshot saves a snapshot
         // This tests the core functionality - the integration will be verified manually
-        let noteInfo = try await crdtManager.loadNoteInfo(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId, saveSnapshot: true)
+        let result = try await crdtManager.loadNoteInfo(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId, saveSnapshot: true)
+        let noteInfo = result.noteInfo
 
         XCTAssertNotNil(noteInfo, "Note info should be returned")
+
+        // Verify vector clock is populated
+        XCTAssertFalse(result.vectorClock.isEmpty, "Vector clock should be populated after loading note")
 
         // Verify snapshot was saved
         let snapshotAfter = try dbManager.fetchNoteSyncState(noteId: testNoteId, sdId: testSdId)
@@ -677,8 +681,8 @@ final class FeatureParityIntegrationTests: XCTestCase {
 
         // Call loadNoteInfo with saveSnapshot: true but note is open in editor
         // The implementation should skip saving the snapshot
-        let noteInfo = try await crdtManager.loadNoteInfo(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId, saveSnapshot: true)
-        XCTAssertNotNil(noteInfo, "Note info should still be returned")
+        let result = try await crdtManager.loadNoteInfo(noteId: testNoteId, sdURL: testStorageURL, sdId: testSdId, saveSnapshot: true)
+        XCTAssertNotNil(result.noteInfo, "Note info should still be returned")
 
         // Verify snapshot was NOT saved (because note is open in editor)
         let snapshotAfter = try dbManager.fetchNoteSyncState(noteId: testNoteId, sdId: testSdId)

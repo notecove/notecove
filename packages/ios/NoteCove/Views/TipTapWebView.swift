@@ -620,13 +620,13 @@ struct TipTapWebView: UIViewRepresentable {
 
                 // Try to sync the note
                 do {
-                    let success = try await BackgroundSyncService.shared.syncNote(
+                    let syncResult = try await BackgroundSyncService.shared.syncNote(
                         noteId: noteId,
                         sdId: sd.id,
                         sdURL: sd.url
                     )
 
-                    if success {
+                    if syncResult.synced {
                         // Now fetch from database
                         if let noteRecord = try dbManager.fetchNote(id: noteId) {
                             let escapedTitle = noteRecord.title
