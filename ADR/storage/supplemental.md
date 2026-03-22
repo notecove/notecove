@@ -52,7 +52,7 @@ This document contains supplemental information for the NoteCove storage system 
 **File Locations:**
 
 - CRDT manager: `packages/ios/NoteCove/CRDT/CRDTManager.swift`
-- JavaScript bridge: `packages/shared/src/ios-bridge.ts`
+- JavaScript bridge: `packages/shared/src/ios-bridge/` (directory; entry point: `index.ts`)
 - JS bundle: `packages/ios/NoteCove/CRDT/ios-bridge-bundle.js`
 - Snapshot manager: `packages/ios/NoteCove/Storage/SnapshotManager.swift`
 - Compression: `packages/ios/NoteCove/Utilities/ZstdCompression.swift`
