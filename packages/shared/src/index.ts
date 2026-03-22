@@ -7,7 +7,6 @@
  */
 
 export * from './types.js';
-// Re-export crdt but rename VectorClock to avoid conflict with storage VectorClock
 export {
   NoteDoc,
   FolderTreeDoc,
@@ -19,18 +18,6 @@ export {
   encodeUpdateFile,
   decodeUpdateFile,
   type UpdateFileMetadata,
-  SNAPSHOT_FORMAT_VERSION,
-  parseSnapshotFilename,
-  generateSnapshotFilename,
-  encodeSnapshotFile,
-  decodeSnapshotFile,
-  createEmptyVectorClock,
-  updateVectorClock,
-  shouldApplyUpdate,
-  selectBestSnapshot,
-  type SnapshotData,
-  type SnapshotFileMetadata,
-  type VectorClock as LegacyVectorClock,
   PACK_FORMAT_VERSION,
   parsePackFilename,
   generatePackFilename,

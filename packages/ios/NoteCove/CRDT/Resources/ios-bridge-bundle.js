@@ -14447,7 +14447,7 @@ ${err2.toString()}`);
     results.sort((a, b) => b.timestamp - a.timestamp);
     return results;
   }
-  function generateSnapshotFilename2(profileId, instanceId, timestamp) {
+  function generateSnapshotFilename(profileId, instanceId, timestamp) {
     return `${profileId}.${instanceId}.${timestamp}.snapshot.zst`;
   }
   function selectSnapshotsForRetention2(files, nowMs, policy) {
@@ -15638,7 +15638,7 @@ ${err2.toString()}`);
     createSnapshotForFilesystem,
     parseSnapshotFromFilesystem,
     listSnapshotFiles,
-    generateSnapshotFilename: generateSnapshotFilename2,
+    generateSnapshotFilename,
     selectSnapshotsForRetention: selectSnapshotsForRetention2,
     parseLogFilename,
     // ==================== Utility Operations ====================

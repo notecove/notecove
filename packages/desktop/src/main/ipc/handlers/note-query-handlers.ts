@@ -464,7 +464,7 @@ function handleGetNoteInfo(ctx: HandlerContext) {
 
     try {
       snapshots = await fs.readdir(snapshotsDir);
-      snapshots = snapshots.filter((f) => f.endsWith('.snapshot'));
+      snapshots = snapshots.filter((f) => f.endsWith('.snapshot') || f.endsWith('.snapshot.zst'));
     } catch {
       // Directory may not exist
     }
