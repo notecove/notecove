@@ -78,4 +78,15 @@ class EmojiRendererTests: XCTestCase {
         let rendered = EmojiRenderer.render(rawTitle.isEmpty ? "Untitled Task" : rawTitle)
         XCTAssertEqual(rendered, "Untitled Task", "Empty task title should show Untitled Task")
     }
+
+    // MARK: - Bundle correctness
+
+    func testAppBundleHasEmojiJson() {
+        // Verifies that EmojiRenderer.appBundle resolves to the app bundle (not the XCTest runner).
+        // In XCTest, Bundle.main is the test runner and does NOT contain emojis.json.
+        // This test would fail (no such property) until EmojiRenderer.appBundle is exposed,
+        // and would fail at runtime if it resolved to the wrong bundle.
+        let url = EmojiRenderer.appBundle.url(forResource: "emojis", withExtension: "json")
+        XCTAssertNotNil(url, "EmojiRenderer.appBundle must resolve emojis.json — Bundle.main is wrong in test context")
+    }
 }

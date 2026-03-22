@@ -56,7 +56,7 @@ struct EmojiTitleTextField: View {
 
     private func searchEmojis(query: String) -> [EmojiSuggestion] {
         // Load emoji registry from the bundled JSON (same source as EmojiRenderer)
-        guard let url = Bundle.main.url(forResource: "emojis", withExtension: "json"),
+        guard let url = EmojiRenderer.appBundle.url(forResource: "emojis", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let emojis = json["emojis"] as? [[String: Any]]

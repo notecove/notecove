@@ -1,12 +1,15 @@
 import Foundation
 
-/// Private token class used to locate the bundle containing emoji resources.
+/// Token class used to locate the bundle containing emoji resources.
 /// Using Bundle(for:) with a class is more reliable than Bundle.allBundles in test environments.
-private class EmojiRendererToken {}
+class EmojiRendererToken {}
 
 /// Renders emoji shortcodes (e.g., :smile:) as actual emoji characters
 /// Used for displaying emojis in note titles, previews, etc.
 struct EmojiRenderer {
+    /// The bundle containing emoji resources. Use this instead of Bundle.main — in XCTest,
+    /// Bundle.main is the test runner and does not contain app resources.
+    static var appBundle: Bundle { Bundle(for: EmojiRendererToken.self) }
     /// Shared emoji registry (loaded lazily on first use)
     private nonisolated(unsafe) static var registry: [String: String]?
 
