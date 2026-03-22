@@ -348,24 +348,28 @@ Plain text, one entry per line. Each instance writes only to its own log file.
 
 #### Write Behavior
 
-To prevent unbounded growth during continuous typing:
+Every write **always appends** a new line, even for consecutive edits to the same item.
 
-- **Different item than last write:** Append new line
-- **Same item as last write:** Replace the last line with updated sequence number
+**Rationale:** A pure append-only write path is simpler and safer:
 
-This optimization means consecutive edits to the same item produce only one entry (with the latest sequence), rather than thousands of entries during active typing.
+- Avoids read-modify-write complexity (no truncation, no atomic rewrite needed).
+- Cloud sync services (iCloud, Dropbox) handle append-only files efficiently; rewriting file content can cause unnecessary full-file syncs.
+- Compaction (at 100,000 entries) handles log growth — unbounded growth from rapid typing is not a practical concern.
 
-**Implementation:** The writer tracks `lastItemWritten` in memory. When replacing, it reads the file, replaces the last line, and rewrites. This is safe because each instance writes only to its own file (no multi-writer conflicts).
+Readers already deduplicate by `(itemtype, itemid)` during compaction, so redundant entries for the same item are harmless.
 
 #### Example
 
 User edits note A (seq 1), then note A (seq 2), then task B (seq 1), then note A (seq 3):
 
 ```
-note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|2     # Note A, seq 2 (seq 1 was replaced)
-task|z9y8x7w6v5u4t3s2r1q0p9n8m7k6|1      # Task B, seq 1 (new line, different item)
-note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|3      # Note A, seq 3 (new line, different from last)
+note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|1      # Note A, seq 1
+note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|2      # Note A, seq 2 (appended, not replaced)
+task|z9y8x7w6v5u4t3s2r1q0p9n8m7k6|1      # Task B, seq 1
+note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|3      # Note A, seq 3
 ```
+
+Compaction will later deduplicate this to keep only the last entry per `(itemtype, itemid)`.
 
 #### Compaction
 
@@ -530,9 +534,7 @@ When the user edits an item:
 3. Append record to current log file:
    - If no current log file, create one
    - If current log file exceeds 10MB, finalize, compress old, and create new
-4. Update activity log:
-   - If same item as last activity write: replace last line
-   - Otherwise: append new line
+4. Append new line to activity log (always append, regardless of last item written)
 5. Update database snapshot (debounced, or on item close)
 
 ### Cross-Instance Coordination

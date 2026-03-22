@@ -304,9 +304,9 @@ export class ActivityLogger {
   async recordActivity(itemType: ItemType, itemId: string, sequenceNumber: number): Promise<void> {
     const line = `${itemType}|${itemId}|${sequenceNumber}`;
 
-    // Always append - don't use replaceLastLine optimization
-    // This ensures other instances see ALL intermediate sequences, which is
-    // critical when cloud sync services (iCloud, Dropbox) sync files incrementally
+    // Always append (per ADR format-design.md Write Behavior).
+    // Replace-last-line was considered but rejected: append-only avoids
+    // read-modify-write complexity, and compaction handles log growth.
     await this.appendLine(line);
   }
 
@@ -340,9 +340,9 @@ export class ActivityLogger {
   async recordNoteActivity(noteId: string, sequenceNumber: number): Promise<void> {
     const line = `${noteId}|${this.profileId}|${sequenceNumber}`;
 
-    // Always append - don't use replaceLastLine optimization
-    // This ensures other instances see ALL intermediate sequences, which is
-    // critical when cloud sync services (iCloud, Dropbox) sync files incrementally
+    // Always append (per ADR format-design.md Write Behavior).
+    // Replace-last-line was considered but rejected: append-only avoids
+    // read-modify-write complexity, and compaction handles log growth.
     await this.appendLine(line);
   }
 
