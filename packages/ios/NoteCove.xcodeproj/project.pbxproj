@@ -3769,6 +3769,7 @@
 		BBD3C113AED14ECAB0A7A77F /* IconMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE99CF40CFC249D3B6933BB6 /* IconMapping.swift */; };
 		D4E5F6A7B8C9D0E1F2A3B4C6 /* IconMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6A7B8C9D0E1F2A4 /* IconMappingTests.swift */; };
 		C8D1A4F63E7B92C5D0F8A1E4 /* SlugGenerationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3F7E92B1D6C84A0E5B3F7D2 /* SlugGenerationTests.swift */; };
+		8F33D62163484EAE7CFF1BED /* MediaActivitySyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4344305D987ECEC7BF99124D /* MediaActivitySyncTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7555,6 +7556,8 @@
 		B2C3D4E5F6A7B8C9D0E1F2A4 /* IconMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconMappingTests.swift; sourceTree = "<group>"; };
 		A3F7E92B1D6C84A0E5B3F7D2 /* SlugGenerationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlugGenerationTests.swift; sourceTree = "<group>"; };
 		7F1B2C3D4E5A6B7C8D9E0F1A /* SequenceVerificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequenceVerificationTests.swift; sourceTree = "<group>"; };
+		4344305D987ECEC7BF99124D /* MediaActivitySyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaActivitySyncTests.swift; sourceTree = "<group>"; };
+
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -7628,6 +7631,7 @@
 			isa = PBXGroup;
 			children = (
 				458A67B7386D21BEED30FB48 /* ActivityLoggerTests.swift */,
+				4344305D987ECEC7BF99124D /* MediaActivitySyncTests.swift */,
 				B3226CF2D6FA123164C6422D /* CRDTManagerTests.swift */,
 				E266CFAEA3B0F184F8C317FF /* DatabaseTests.swift */,
 				5883FAFEE9A56046AF79197E /* DeletionLoggerTests.swift */,
@@ -15384,6 +15388,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				12302D2C9E8955C71FD4EAA6 /* ActivityLoggerTests.swift in Sources */,
+				8F33D62163484EAE7CFF1BED /* MediaActivitySyncTests.swift in Sources */,
 				09B63004246FAF52F47FAAFB /* CRDTManagerTests.swift in Sources */,
 				FC6670171C030B0457B51B40 /* DatabaseTests.swift in Sources */,
 				2CF383D2573DE4A28AAFC0AE /* DeletionLoggerTests.swift in Sources */,

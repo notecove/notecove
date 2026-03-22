@@ -1076,12 +1076,15 @@ final class BackgroundSyncService: ObservableObject {
 
         let sdId = activeDir.id
 
-        // Group entries by itemId, keeping highest sequence per instance
+        // Group entries by (itemType, itemId), keeping highest sequence per type+item.
+        // Composite key prevents cross-type collisions (e.g., note and media-note
+        // for the same itemId, or folder|0 vs project|0).
         var itemEntries: [String: ActivityEntry] = [:]
         for entry in entries {
-            let existing = itemEntries[entry.itemId]
+            let key = "\(entry.itemType)|\(entry.itemId)"
+            let existing = itemEntries[key]
             if existing == nil || entry.sequence > existing!.sequence {
-                itemEntries[entry.itemId] = entry
+                itemEntries[key] = entry
             }
         }
 
@@ -1094,7 +1097,8 @@ final class BackgroundSyncService: ObservableObject {
         var syncedSmartFolders = false
         let now = Date()
 
-        for (itemId, entry) in itemEntries {
+        for (_, entry) in itemEntries {
+            let itemId = entry.itemId
             if entry.itemType == "note" {
                 // Only sync if we have files from the source instance.
                 // If files haven't arrived via iCloud yet, trigger download and
@@ -1270,6 +1274,28 @@ final class BackgroundSyncService: ObservableObject {
                 } catch {
                     print("[BackgroundSyncService] Error syncing smart folders from activity: \(error)")
                 }
+            } else if entry.itemType == "media-note" {
+                // Media files sync via iCloud Drive, not CRDT. Trigger download of
+                // the attachments directory so files materialize faster.
+                let noteId = itemId
+                let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+                let attachmentsDir = noteDir.appendingPathComponent("attachments")
+                Task.detached(priority: .utility) {
+                    iCloudFileHelper.startDownloadingDirectory(attachmentsDir)
+                }
+                print("[BackgroundSyncService] Triggered media download for note \(noteId)")
+                syncedNotes = true
+            } else if entry.itemType == "media-task" {
+                // Media files sync via iCloud Drive, not CRDT. Trigger download of
+                // the attachments directory so files materialize faster.
+                let taskId = itemId
+                let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+                let attachmentsDir = taskDir.appendingPathComponent("attachments")
+                Task.detached(priority: .utility) {
+                    iCloudFileHelper.startDownloadingDirectory(attachmentsDir)
+                }
+                print("[BackgroundSyncService] Triggered media download for task \(taskId)")
+                syncedTasks = true
             }
         }
 
