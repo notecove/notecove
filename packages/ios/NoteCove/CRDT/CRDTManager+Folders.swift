@@ -331,6 +331,7 @@ extension CRDTManager {
     /// Write an incremental folder update to a log file
     /// If an appendable log file exists for this profile+instance, appends to it.
     /// Otherwise creates a new log file.
+    /// Records the operation to the activity log so other instances can discover folder changes.
     func writeFolderLogFile(sdURL: URL, updateBase64: String) throws {
         guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
@@ -343,15 +344,17 @@ extension CRDTManager {
         let logsDir = sdURL.appendingPathComponent("folders").appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
+        // Get sequence number BEFORE writing to CRDT log (must match activity log entry)
+        let sequence = ActivityLogger.shared.getNextFolderSequenceNumber()
+
         // Try to find an existing appendable log file for this profile+instance
-        // Folders use sequence=1 since they don't participate in activity sync
         if let appendableFile = try findAppendableLogFile(in: logsDir, profileId: profileId, instanceId: instanceId) {
             // Append to the existing file
             try appendToLogFile(
                 at: appendableFile,
                 updateBase64: updateBase64,
                 timestamp: timestamp,
-                sequence: 1
+                sequence: sequence
             )
         } else {
             // Create a new log file
@@ -361,11 +364,14 @@ extension CRDTManager {
                 instanceId: instanceId,
                 timestamp: timestamp,
                 updateBase64: updateBase64,
-                sequence: 1
+                sequence: sequence
             )
 
             // Compress any finished folder log files from this profile+instance (rotation)
             compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
         }
+
+        // Record to activity log so other instances can discover this change
+        ActivityLogger.shared.recordFolderActivity(sequenceNumber: sequence)
     }
 }

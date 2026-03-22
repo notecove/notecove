@@ -168,6 +168,67 @@ final class ActivityLoggerTests: XCTestCase {
         XCTAssertEqual(activityLogger.lineCount, 4, "Should have 4 total activity lines")
     }
 
+    // MARK: - Folder Convenience Method Tests
+
+    func testFolderActivityConvenienceMethods() throws {
+        // Use folder convenience methods
+        let sequenceNumber = activityLogger.getNextFolderSequenceNumber()
+        activityLogger.recordFolderActivity(sequenceNumber: sequenceNumber)
+
+        XCTAssertEqual(sequenceNumber, 1, "First folder sequence should be 1")
+
+        // Verify it's tracked the same as generic method with itemId "0"
+        let nextSequence = activityLogger.getNextSequenceNumber(itemType: .folder, itemId: "0")
+        XCTAssertEqual(nextSequence, 2, "Should continue sequence from convenience method")
+    }
+
+    func testFolderActivityMultipleOperations() throws {
+        // Simulate multiple folder operations (create, rename, move, delete, reorder)
+        for i in 1...5 {
+            let seq = activityLogger.getNextFolderSequenceNumber()
+            XCTAssertEqual(seq, i, "Folder sequence should increment to \(i)")
+            activityLogger.recordFolderActivity(sequenceNumber: seq)
+        }
+
+        // Verify line count
+        XCTAssertEqual(activityLogger.lineCount, 5, "Should have 5 folder activity lines")
+
+        // Verify the activity log file contents
+        guard let logPath = activityLogger.getLogPath() else {
+            XCTFail("Activity log path should exist")
+            return
+        }
+
+        let content = try String(contentsOf: logPath, encoding: .utf8)
+        let lines = content.split(separator: "\n")
+        XCTAssertEqual(lines.count, 5)
+
+        for (i, line) in lines.enumerated() {
+            let expected = "folder|0|\(i + 1)"
+            XCTAssertEqual(String(line), expected, "Line \(i) should be '\(expected)'")
+        }
+    }
+
+    func testFolderActivityIndependentFromNoteAndTask() throws {
+        // Record activities for notes, tasks, and folders
+        let noteSeq = activityLogger.getNextSequenceNumber(for: "test-note")
+        activityLogger.recordNoteActivity(noteId: "test-note", sequenceNumber: noteSeq)
+
+        let folderSeq = activityLogger.getNextFolderSequenceNumber()
+        activityLogger.recordFolderActivity(sequenceNumber: folderSeq)
+
+        let taskSeq = activityLogger.getNextSequenceNumber(forTask: "test-task")
+        activityLogger.recordTaskActivity(taskId: "test-task", sequenceNumber: taskSeq)
+
+        // All should be independent at sequence 1
+        XCTAssertEqual(noteSeq, 1)
+        XCTAssertEqual(folderSeq, 1)
+        XCTAssertEqual(taskSeq, 1)
+
+        // Total line count
+        XCTAssertEqual(activityLogger.lineCount, 3)
+    }
+
     // MARK: - Compaction State Tests
 
     func testLineCountStartsAtZeroAfterReset() {

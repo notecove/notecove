@@ -291,6 +291,20 @@ class ActivityLogger {
         return getNextSequenceNumber(itemType: .task, itemId: taskId)
     }
 
+    /// Record folder activity (convenience method)
+    /// Folders are a singleton CRDT — itemId is always "0"
+    /// - Parameter sequenceNumber: The sequence number of this update
+    func recordFolderActivity(sequenceNumber: Int) {
+        recordActivity(itemType: .folder, itemId: "0", sequenceNumber: sequenceNumber)
+    }
+
+    /// Get the next sequence number for a folder (convenience method)
+    /// Folders are a singleton CRDT — itemId is always "0"
+    /// - Returns: The next sequence number to use
+    func getNextFolderSequenceNumber() -> Int {
+        return getNextSequenceNumber(itemType: .folder, itemId: "0")
+    }
+
     /// Get the path to this instance's activity log
     func getLogPath() -> URL? {
         return logFileURL

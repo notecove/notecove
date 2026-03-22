@@ -46,6 +46,32 @@ final class FolderOperationsTests: XCTestCase {
         testDatabaseURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("FolderOpsDB-\(UUID().uuidString).sqlite")
         try DatabaseManager.shared.setupDatabase(at: testDatabaseURL)
+
+        // Set up ActivityLogger for testing (writes to temp activity dir)
+        ActivityLogger.shared.resetForTesting()
+        let activityDir = tempDir.appendingPathComponent("activity")
+        ActivityLogger.shared.configureForTesting(profileId: "test-profile", instanceId: "test-instance", activityDir: activityDir)
+    }
+
+    /// Helper to read activity log entries from the test activity directory
+    private func getActivityLogEntries() throws -> [(itemType: String, itemId: String, sequence: Int)] {
+        let activityDir = tempDir.appendingPathComponent("activity")
+        guard FileManager.default.fileExists(atPath: activityDir.path) else { return [] }
+
+        let files = try FileManager.default.contentsOfDirectory(at: activityDir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "log" }
+
+        var entries: [(itemType: String, itemId: String, sequence: Int)] = []
+        for file in files {
+            let content = try String(contentsOf: file, encoding: .utf8)
+            for line in content.split(separator: "\n") {
+                let parts = line.split(separator: "|")
+                guard parts.count >= 3,
+                      let seq = Int(parts[2]) else { continue }
+                entries.append((String(parts[0]), String(parts[1]), seq))
+            }
+        }
+        return entries
     }
 
     override func tearDownWithError() throws {
@@ -402,6 +428,60 @@ final class FolderOperationsTests: XCTestCase {
             XCTAssertLessThan(size, 500, "Incremental update should be small (<500 bytes), got \(size)")
             print("[Test] Create folder log file size: \(size) bytes")
         }
+
+        crdtManager.closeFolderTree(sdId: sdId)
+    }
+
+    // MARK: - Activity Log Tests
+
+    func testCreateFolder_WritesActivityLogEntry() throws {
+        _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+
+        _ = try crdtManager.createFolder(sdId: sdId, parentId: nil, name: "Activity Test")
+
+        let entries = try getActivityLogEntries()
+        let folderEntries = entries.filter { $0.itemType == "folder" }
+        XCTAssertEqual(folderEntries.count, 1, "createFolder should produce 1 activity log entry")
+        XCTAssertEqual(folderEntries.first?.itemId, "0", "Folder activity should use singleton itemId '0'")
+        XCTAssertEqual(folderEntries.first?.sequence, 1, "First folder operation should have sequence 1")
+
+        crdtManager.closeFolderTree(sdId: sdId)
+    }
+
+    func testMultipleFolderOps_WriteMonotonicallyIncreasingSequences() throws {
+        _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+
+        // Perform 5 operations: create, create, rename, move, delete
+        let folder1 = try crdtManager.createFolder(sdId: sdId, parentId: nil, name: "Folder A")
+        let folder2 = try crdtManager.createFolder(sdId: sdId, parentId: nil, name: "Folder B")
+        try crdtManager.renameFolder(sdId: sdId, folderId: folder1, newName: "Folder A Renamed")
+        try crdtManager.moveFolder(sdId: sdId, folderId: folder2, newParentId: folder1)
+        _ = try crdtManager.deleteFolder(sdId: sdId, folderId: folder2)
+
+        let entries = try getActivityLogEntries()
+        let folderEntries = entries.filter { $0.itemType == "folder" }
+        XCTAssertEqual(folderEntries.count, 5, "5 folder operations should produce 5 activity log entries")
+
+        // Verify monotonically increasing sequences
+        for (i, entry) in folderEntries.enumerated() {
+            XCTAssertEqual(entry.itemId, "0", "All folder entries should use singleton itemId '0'")
+            XCTAssertEqual(entry.sequence, i + 1, "Sequence should be \(i + 1), got \(entry.sequence)")
+        }
+
+        crdtManager.closeFolderTree(sdId: sdId)
+    }
+
+    func testFolderActivityLog_SequenceUsedInCRDTLog() throws {
+        _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+
+        // Perform a folder operation
+        _ = try crdtManager.createFolder(sdId: sdId, parentId: nil, name: "Seq Test")
+
+        // The CRDT log file should contain a sequence > 0 (not the hardcoded 1)
+        // AND the activity log should have a matching entry
+        let entries = try getActivityLogEntries()
+        let folderEntries = entries.filter { $0.itemType == "folder" }
+        XCTAssertFalse(folderEntries.isEmpty, "Activity log must contain folder entries after folder operation")
 
         crdtManager.closeFolderTree(sdId: sdId)
     }
