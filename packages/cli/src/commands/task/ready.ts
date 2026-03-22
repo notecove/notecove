@@ -42,7 +42,7 @@ export const readyCommand = new Command('ready')
 
       // Group by priority (highest first)
       const byPriority = groupBy(tasks, (t) => t.priority || 0);
-      for (const priority of [5, 4, 3, 2, 1, 0]) {
+      for (const priority of [1, 2, 3, 4, 5, 0]) {
         const priorityTasks = byPriority[priority] || [];
         if (priorityTasks.length === 0) continue;
 

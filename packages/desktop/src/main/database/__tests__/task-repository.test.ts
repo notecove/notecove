@@ -1103,6 +1103,40 @@ describe('TaskRepository', () => {
     });
   });
 
+  describe('getReadyTasks', () => {
+    it('should return tasks sorted by priority ascending (P1 first, P5 last)', async () => {
+      // Create tasks with different priorities in non-sequential order
+      await repository.createTask(
+        createTestTaskInput({
+          title: 'Medium',
+          priority: 3 as TaskPriority,
+          stateId: inProgressStateId,
+        })
+      );
+      await repository.createTask(
+        createTestTaskInput({
+          title: 'Lowest',
+          priority: 5 as TaskPriority,
+          stateId: inProgressStateId,
+        })
+      );
+      await repository.createTask(
+        createTestTaskInput({
+          title: 'Highest',
+          priority: 1 as TaskPriority,
+          stateId: inProgressStateId,
+        })
+      );
+
+      const tasks = await repository.getReadyTasks({ projectId: testProjectId });
+      expect(tasks).toHaveLength(3);
+      // P1 (highest urgency) must come first
+      expect(tasks[0]!.priority).toBe(1);
+      expect(tasks[1]!.priority).toBe(3);
+      expect(tasks[2]!.priority).toBe(5);
+    });
+  });
+
   describe('commentCount', () => {
     it('should return 0 when task has no comment threads', async () => {
       const task = await repository.createTask(createTestTaskInput());

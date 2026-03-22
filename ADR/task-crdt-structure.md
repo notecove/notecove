@@ -25,7 +25,7 @@ Y.Doc {
     "title": string | null    // Task title (plain text, stored in metadata for tasks; null for notes)
     "projectId": string       // Project UUID (required for tasks)
     "stateId": string         // State ID from project config
-    "priority": number | null // 1-5 (1=lowest, 5=highest)
+    "priority": number | null // 1-5 (1=highest, 5=lowest)
     "typeId": string | null   // Type ID from project config (optional)
     "parentTaskId": string | null  // Parent task UUID for subtasks
     "boardPositions": Record<string, {columnId: string, position: number}> | null
@@ -96,7 +96,7 @@ Y.Doc {
 - **title**: Task title as plain text, stored directly in metadata (null for regular notes)
 - **projectId**: UUID of the project this task belongs to
 - **stateId**: Current state from the project's state configuration
-- **priority**: Task priority level (1=lowest, 5=highest), or null if not set
+- **priority**: Task priority level (1=highest, 5=lowest), or null if not set
 - **typeId**: Task type from project's type configuration, or null if not set
 - **parentTaskId**: UUID of parent task for subtask hierarchy, or null if top-level
 - **boardPositions**: Map of board IDs to {columnId, position} for Kanban boards

@@ -421,38 +421,39 @@ describe('Task Relationships', () => {
     });
 
     it('should filter by priority', async () => {
-      // Create low priority task (used indirectly - verifying it's filtered out)
+      // Create P1 task (highest urgency, numeric value 1 — filtered out by minPriority: 3)
       await repository.createTask({
-        title: 'Low Priority',
+        title: 'Highest Urgency',
         projectId: testProjectId,
         sdId: testSdId,
         priority: 1 as TaskPriority,
       });
-      const highPriority = await repository.createTask({
-        title: 'High Priority',
+      const p5Task = await repository.createTask({
+        title: 'Lowest Urgency',
         projectId: testProjectId,
         sdId: testSdId,
         priority: 5 as TaskPriority,
       });
 
+      // minPriority: 3 means numeric priority >= 3, matching P3/P4/P5
       const ready = await repository.getReadyTasks({
         projectId: testProjectId,
         minPriority: 3 as TaskPriority,
       });
 
       expect(ready).toHaveLength(1);
-      expect(ready[0]!.id).toBe(highPriority.id);
+      expect(ready[0]!.id).toBe(p5Task.id);
     });
 
-    it('should order by priority descending then modified descending', async () => {
+    it('should order by priority ascending then modified descending (P1=highest urgency first)', async () => {
       const task1 = await repository.createTask({
-        title: 'Low Priority',
+        title: 'Highest Priority',
         projectId: testProjectId,
         sdId: testSdId,
         priority: 1 as TaskPriority,
       });
       const task2 = await repository.createTask({
-        title: 'High Priority',
+        title: 'Lowest Priority',
         projectId: testProjectId,
         sdId: testSdId,
         priority: 5 as TaskPriority,
@@ -460,8 +461,8 @@ describe('Task Relationships', () => {
 
       const ready = await repository.getReadyTasks({ projectId: testProjectId });
 
-      expect(ready[0]!.id).toBe(task2.id); // High priority first
-      expect(ready[1]!.id).toBe(task1.id);
+      expect(ready[0]!.id).toBe(task1.id); // P1 (highest urgency) first
+      expect(ready[1]!.id).toBe(task2.id);
     });
 
     it('should return warnings for circular blocking in ready tasks', async () => {

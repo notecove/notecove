@@ -1831,7 +1831,7 @@ export class TaskRepository {
 
     const whereClause = `WHERE ${conditions.join(' AND ')}`;
     let sql = this.buildTaskQuery(whereClause);
-    sql += ' ORDER BY t.priority DESC, t.modified DESC';
+    sql += ' ORDER BY t.priority ASC, t.modified DESC';
 
     if (filter.limit) {
       sql += ' LIMIT ?';
