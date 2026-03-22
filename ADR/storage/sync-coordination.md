@@ -46,12 +46,13 @@ Each instance maintains its own activity log:
 | `task`       | Task CRDT update                   | Task ID (Base32)  | `task\|z9y8x7...\|1`       |
 | `folder`     | Folder tree update (singleton)     | `0` (singleton)   | `folder\|0\|1`             |
 | `project`    | Projects config update (singleton) | `0` (singleton)   | `project\|0\|1`            |
+| `virtual-folder` | Virtual folder tree update (singleton) | `0` (singleton)   | `virtual-folder\|0\|1`     |
 | `media-note` | Media attached to note             | Note ID + Ordinal | `media-note\|a1b2c3...\|0` |
 | `media-task` | Media attached to task             | Task ID + Ordinal | `media-task\|z9y8x7...\|1` |
 
 ### Singleton Item Handling
 
-Singleton items (folders, projects) are stored in a single CRDT document per SD, not one per item. Therefore, they use `0` as the item ID in activity logs:
+Singleton items (folders, projects, virtual-folders) are stored in a single CRDT document per SD, not one per item. Therefore, they use `0` as the item ID in activity logs:
 
 ```
 folder|0|1
@@ -347,19 +348,19 @@ export function getShardedPath(baseDir: string, id: string): string {
 
 ### Desktop (packages/desktop/src/main/)
 
-| File                          | Purpose                           |
-| ----------------------------- | --------------------------------- |
-| `activity/activity-logger.ts` | Write activity log entries        |
-| `activity/activity-sync.ts`   | Read and process activity logs    |
-| `deletion/deletion-logger.ts` | Write deletion log entries        |
-| `deletion/deletion-sync.ts`   | Read and process deletion logs    |
-| `sd-watcher-manager.ts`       | File system watching coordination |
-| `polling-group-manager.ts`    | Polling group orchestration       |
+| File                    | Purpose                           |
+| ----------------------- | --------------------------------- |
+| `sd-watcher-manager.ts` | File system watching coordination |
 
 ### Shared (packages/shared/src/storage/)
 
 | File                        | Purpose                                   |
 | --------------------------- | ----------------------------------------- |
+| `activity-logger.ts`        | Write activity log entries                |
+| `activity-sync.ts`          | Read and process activity logs            |
+| `deletion-logger.ts`        | Write deletion log entries                |
+| `deletion-sync.ts`          | Read and process deletion logs            |
+| `polling-group.ts`          | Polling group orchestration               |
 | `activity-log.ts`           | Activity log parsing utilities            |
 | `deletion-log.ts`           | Deletion log parsing utilities            |
 | `note-storage-manager.ts`   | Note CRDT storage with compression        |
