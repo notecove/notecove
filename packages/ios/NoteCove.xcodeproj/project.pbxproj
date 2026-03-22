@@ -3773,6 +3773,16 @@
 		D4E5F6A7B8C9D0E1F2A3B4C6 /* IconMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6A7B8C9D0E1F2A4 /* IconMappingTests.swift */; };
 		C8D1A4F63E7B92C5D0F8A1E4 /* SlugGenerationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3F7E92B1D6C84A0E5B3F7D2 /* SlugGenerationTests.swift */; };
 		8F33D62163484EAE7CFF1BED /* MediaActivitySyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4344305D987ECEC7BF99124D /* MediaActivitySyncTests.swift */; };
+		6FF7A3B96ABFCC56A7D73A38 /* TestSDFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D500CEADD13DA479733867E /* TestSDFactory.swift */; };
+		23158A65657B8C6388E5EAAC /* FakeInstanceWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7246D32BC37AA26D11B25E /* FakeInstanceWriter.swift */; };
+		AC97D3458842CF5345DD4C02 /* ActivityLogAssertions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3E826AA5019BE84EF32DEC9 /* ActivityLogAssertions.swift */; };
+		0D143DFADC1F94E98061020A /* DualBridgeSimulator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EAC8B213710B61137A028A6 /* DualBridgeSimulator.swift */; };
+		9D7C5B9ED1333FB6FB02C7F2 /* ActivityLogHarnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87F78E65EFDF3CEA317DFE32 /* ActivityLogHarnessTests.swift */; };
+				7C4C989B0C83406B9994280C /* MediaSyncHarnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1EA9BA7353A45529916181A /* MediaSyncHarnessTests.swift */; };
+		50C6262A39394050BF26C8C0 /* ReconciliationHarnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 694F0CD3416F49CB92079CF1 /* ReconciliationHarnessTests.swift */; };
+		22DDB9A0E234455AA9BCB0A3 /* FileFormatHarnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE94B2EDF084FB596419B0D /* FileFormatHarnessTests.swift */; };
+		91E28B4D63CB424C9F70D51F /* CRDTCachingHarnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBCA69B29A7D4818846815AC /* CRDTCachingHarnessTests.swift */; };
+		8615CEE6D9D749DDB2498997 /* VectorClockHarnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C3466F854ED479798085D84 /* VectorClockHarnessTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7564,6 +7574,16 @@
 		7F1B2C3D4E5A6B7C8D9E0F1A /* SequenceVerificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequenceVerificationTests.swift; sourceTree = "<group>"; };
 		4344305D987ECEC7BF99124D /* MediaActivitySyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaActivitySyncTests.swift; sourceTree = "<group>"; };
 
+		5D500CEADD13DA479733867E /* TestSDFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSDFactory.swift; sourceTree = "<group>"; };
+		CA7246D32BC37AA26D11B25E /* FakeInstanceWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeInstanceWriter.swift; sourceTree = "<group>"; };
+		D3E826AA5019BE84EF32DEC9 /* ActivityLogAssertions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLogAssertions.swift; sourceTree = "<group>"; };
+		6EAC8B213710B61137A028A6 /* DualBridgeSimulator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DualBridgeSimulator.swift; sourceTree = "<group>"; };
+		87F78E65EFDF3CEA317DFE32 /* ActivityLogHarnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLogHarnessTests.swift; sourceTree = "<group>"; };
+				D1EA9BA7353A45529916181A /* MediaSyncHarnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaSyncHarnessTests.swift; sourceTree = "<group>"; };
+		694F0CD3416F49CB92079CF1 /* ReconciliationHarnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReconciliationHarnessTests.swift; sourceTree = "<group>"; };
+		CEE94B2EDF084FB596419B0D /* FileFormatHarnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileFormatHarnessTests.swift; sourceTree = "<group>"; };
+		FBCA69B29A7D4818846815AC /* CRDTCachingHarnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CRDTCachingHarnessTests.swift; sourceTree = "<group>"; };
+		4C3466F854ED479798085D84 /* VectorClockHarnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VectorClockHarnessTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -7638,6 +7658,7 @@
 			children = (
 				458A67B7386D21BEED30FB48 /* ActivityLoggerTests.swift */,
 				4344305D987ECEC7BF99124D /* MediaActivitySyncTests.swift */,
+				92726120CC79CCC2926AE835 /* SyncTestHelpers */,
 				B3226CF2D6FA123164C6422D /* CRDTManagerTests.swift */,
 				D0CB41A1C778F0E49E549946 /* ColdStartDetectionTests.swift */,
 				E266CFAEA3B0F184F8C317FF /* DatabaseTests.swift */,
@@ -11513,6 +11534,23 @@
 				890E607F817EF850FCC4C569 /* LegalConstants.swift */,
 			);
 			path = Constants;
+			sourceTree = "<group>";
+		};
+		92726120CC79CCC2926AE835 /* SyncTestHelpers */ = {
+			isa = PBXGroup;
+			children = (
+				5D500CEADD13DA479733867E /* TestSDFactory.swift */,
+				CA7246D32BC37AA26D11B25E /* FakeInstanceWriter.swift */,
+				D3E826AA5019BE84EF32DEC9 /* ActivityLogAssertions.swift */,
+				6EAC8B213710B61137A028A6 /* DualBridgeSimulator.swift */,
+				87F78E65EFDF3CEA317DFE32 /* ActivityLogHarnessTests.swift */,
+								D1EA9BA7353A45529916181A /* MediaSyncHarnessTests.swift */,
+				694F0CD3416F49CB92079CF1 /* ReconciliationHarnessTests.swift */,
+				CEE94B2EDF084FB596419B0D /* FileFormatHarnessTests.swift */,
+				FBCA69B29A7D4818846815AC /* CRDTCachingHarnessTests.swift */,
+				4C3466F854ED479798085D84 /* VectorClockHarnessTests.swift */,
+			);
+			path = SyncTestHelpers;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -15399,6 +15437,16 @@
 			files = (
 				12302D2C9E8955C71FD4EAA6 /* ActivityLoggerTests.swift in Sources */,
 				8F33D62163484EAE7CFF1BED /* MediaActivitySyncTests.swift in Sources */,
+				9D7C5B9ED1333FB6FB02C7F2 /* ActivityLogHarnessTests.swift in Sources */,
+								7C4C989B0C83406B9994280C /* MediaSyncHarnessTests.swift in Sources */,
+				50C6262A39394050BF26C8C0 /* ReconciliationHarnessTests.swift in Sources */,
+				22DDB9A0E234455AA9BCB0A3 /* FileFormatHarnessTests.swift in Sources */,
+				91E28B4D63CB424C9F70D51F /* CRDTCachingHarnessTests.swift in Sources */,
+				8615CEE6D9D749DDB2498997 /* VectorClockHarnessTests.swift in Sources */,
+				6FF7A3B96ABFCC56A7D73A38 /* TestSDFactory.swift in Sources */,
+				23158A65657B8C6388E5EAAC /* FakeInstanceWriter.swift in Sources */,
+				AC97D3458842CF5345DD4C02 /* ActivityLogAssertions.swift in Sources */,
+				0D143DFADC1F94E98061020A /* DualBridgeSimulator.swift in Sources */,
 				09B63004246FAF52F47FAAFB /* CRDTManagerTests.swift in Sources */,
 				ED5031E9CA7EA3AAFF8684F4 /* ColdStartDetectionTests.swift in Sources */,
 				FC6670171C030B0457B51B40 /* DatabaseTests.swift in Sources */,
