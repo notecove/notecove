@@ -1737,3 +1737,77 @@ describe('CRDTManagerImpl - Modified Timestamp Updates', () => {
     });
   });
 });
+
+describe('CRDTManagerImpl - read-only note open should not write to CRDT storage', () => {
+  // Regression test for NOTE-rbsr:
+  // Opening a note without editing should not write TipTap initialization updates
+  // to the CRDT log. The bug: writeNoteUpdate was called unconditionally before the
+  // skipTimestampUpdate check, so read-only opens still wrote to disk.
+  //
+  // The fix: when skipTimestampUpdate=true AND the update is a no-op (snapshot
+  // unchanged), skip writeNoteUpdate entirely.
+
+  let manager: CRDTManagerImpl;
+  let mockStorageManager: jest.Mocked<AppendLogManager>;
+  let mockDatabase: jest.Mocked<SqliteDatabase>;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+    mockStorageManager = createMockStorageManager();
+    mockDatabase = createMockDatabase();
+    manager = new CRDTManagerImpl(mockStorageManager, mockDatabase);
+  });
+
+  afterEach(() => {
+    manager.destroy();
+    jest.useRealTimers();
+  });
+
+  it('should NOT write to CRDT storage when skipTimestampUpdate=true and update is a no-op', async () => {
+    // Load a note with existing content so the TipTap initialization update
+    // produces no snapshot change (the structures are already present).
+    const noteId = 'test-note-readonly';
+    const sdId = 'test-sd';
+
+    // Pre-populate the note doc with typical TipTap structural content
+    // so the initialization update from the renderer is already a no-op.
+    const existingDoc = new Y.Doc();
+    const content = existingDoc.getXmlFragment('content');
+    const para = new Y.XmlElement('paragraph');
+    content.insert(0, [para]);
+    const existingState = Y.encodeStateAsUpdate(existingDoc);
+
+    mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+      doc: (() => {
+        const doc = new Y.Doc();
+        Y.applyUpdate(doc, existingState);
+        return doc;
+      })(),
+      vectorClock: {},
+    });
+
+    await manager.loadNote(noteId, sdId);
+
+    // Simulate what the renderer sends during TipTap initialization:
+    // an update using the renderer's clientID that establishes the same
+    // structures already present in main's doc (a proven no-op).
+    const rendererDoc = new Y.Doc();
+    Y.applyUpdate(rendererDoc, existingState);
+    // TipTap binds to the doc and generates an update — we encode it here.
+    // Because the content is identical to what main already has, this is a no-op.
+    const initUpdate = Y.encodeStateAsUpdate(rendererDoc);
+
+    // Clear any writes that happened during loadNote
+    mockStorageManager.writeNoteUpdate.mockClear();
+
+    // This is the IPC call made by useNoteSync during the loading phase:
+    // skipTimestampUpdate=true signals this is a TipTap initialization update.
+    await manager.applyUpdate(noteId, initUpdate, true /* skipTimestampUpdate */);
+
+    // THE BUG: writeNoteUpdate is called before the skipTimestampUpdate check,
+    // so it writes even for no-op initialization updates. This assertion should
+    // FAIL until the bug is fixed.
+    expect(mockStorageManager.writeNoteUpdate).not.toHaveBeenCalled();
+  });
+});

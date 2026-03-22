@@ -166,13 +166,13 @@ describe('TaskCard', () => {
     render(<TaskCard task={task} />);
 
     // Slug should be displayed (starts with project prefix)
-    const slugElement = screen.getByText(/myproj-/);
+    const slugElement = screen.getByText(/MYPROJ-/);
     expect(slugElement).toBeInTheDocument();
   });
 
   it('renders slug id part in lowercase (no uppercase transform)', () => {
     render(<TaskCard task={createMockTask()} />);
-    const slugElement = screen.getByText(/myproj-/);
+    const slugElement = screen.getByText(/MYPROJ-/);
     expect(slugElement).not.toHaveStyle({ textTransform: 'uppercase' });
   });
 
@@ -318,12 +318,12 @@ describe('TaskCard', () => {
 
     it('hides slug when fieldVisibility.slug is false', () => {
       render(<TaskCard task={createMockTask()} fieldVisibility={{ ...allOff, slug: false }} />);
-      expect(screen.queryByText(/myproj-/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/MYPROJ-/)).not.toBeInTheDocument();
     });
 
     it('shows slug when fieldVisibility.slug is true', () => {
       render(<TaskCard task={createMockTask()} fieldVisibility={{ ...allOff, slug: true }} />);
-      expect(screen.getByText(/myproj-/)).toBeInTheDocument();
+      expect(screen.getByText(/MYPROJ-/)).toBeInTheDocument();
     });
 
     it('hides type badge when fieldVisibility.typeBadge is false', () => {
@@ -455,7 +455,7 @@ describe('TaskCard', () => {
         folderPath: 'Projects / Work',
       });
       render(<TaskCard task={task} />);
-      expect(screen.getByText(/myproj-/)).toBeInTheDocument();
+      expect(screen.getByText(/MYPROJ-/)).toBeInTheDocument();
       expect(screen.getByText('Bug')).toBeInTheDocument();
       expect(screen.getByText('#work')).toBeInTheDocument();
       expect(screen.getByTestId('FolderIcon')).toBeInTheDocument();

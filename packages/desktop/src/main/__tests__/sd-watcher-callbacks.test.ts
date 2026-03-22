@@ -5,6 +5,7 @@
  * the reloadItem callback behavior for tasks and notes.
  */
 
+import * as Y from 'yjs';
 import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from '../sd-watcher-callbacks';
 import type { ActivityCallbackContext, DeletionCallbackContext } from '../sd-watcher-callbacks';
 
@@ -274,6 +275,121 @@ describe('createActivitySyncCallbacks', () => {
           id: noteId,
           sdId,
         })
+      );
+    });
+  });
+
+  describe('reloadItem - assigneeId clear propagation', () => {
+    it('should propagate assigneeId=null when clearing an assignee on an existing task', async () => {
+      const { context, crdtManager, taskRepo } = createMockContext();
+      const taskId = 'test-task-assignee-clear';
+      const sdId = 'test-sd';
+
+      // Existing task has an assignee set
+      const existingTask = {
+        id: taskId,
+        sdId,
+        projectId: 'project-1',
+        title: 'Assignee Clear Test',
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        stateId: null,
+        priority: null,
+        typeId: null,
+        parentTaskId: null,
+        listPosition: null,
+        assigneeId: '@drew',
+      };
+      taskRepo.getTask.mockResolvedValue(existingTask);
+
+      // CRDT metadata has assigneeId explicitly cleared (null)
+      const metadata = {
+        isTask: true,
+        projectId: 'project-1',
+        title: 'Assignee Clear Test',
+        sdId,
+        folderId: null,
+        created: 1000,
+        modified: 3000,
+        deleted: false,
+        pinned: false,
+        stateId: null,
+        priority: null,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        listPosition: null,
+        boardPositions: null,
+        assigneeId: null, // cleared
+      };
+      const mockNoteDoc = createMockNoteDoc(metadata);
+      // Use a real Y.Doc so encodeStateAsUpdate works in the existing-task update path
+      const realDoc = new Y.Doc();
+
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(realDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('task', taskId, sdId);
+
+      // Should propagate null, not fall back to existing task's '@drew'
+      expect(taskRepo.upsertTaskFromSync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: taskId,
+          assigneeId: null,
+        }),
+        expect.anything()
+      );
+    });
+
+    it('should preserve existing assigneeId when CRDT metadata is missing', async () => {
+      const { context, crdtManager, taskRepo } = createMockContext();
+      const taskId = 'test-task-assignee-preserve';
+      const sdId = 'test-sd';
+
+      const existingTask = {
+        id: taskId,
+        sdId,
+        projectId: 'project-1',
+        title: 'Preserve Assignee Test',
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        stateId: null,
+        priority: null,
+        typeId: null,
+        parentTaskId: null,
+        listPosition: null,
+        assigneeId: '@drew',
+      };
+      taskRepo.getTask.mockResolvedValue(existingTask);
+
+      // noteDoc returns null metadata (no CRDT metadata available)
+      const mockNoteDoc = {
+        getMetadata: jest.fn().mockReturnValue(null),
+        getRelationships: jest.fn().mockReturnValue({ blockers: [], discoveredFrom: [] }),
+      };
+      // Use a real Y.Doc so encodeStateAsUpdate works in the existing-task update path
+      const realDoc = new Y.Doc();
+
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(realDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('task', taskId, sdId);
+
+      // When CRDT metadata is absent, fall back to existing task's assigneeId
+      expect(taskRepo.upsertTaskFromSync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: taskId,
+          assigneeId: '@drew',
+        }),
+        expect.anything()
       );
     });
   });

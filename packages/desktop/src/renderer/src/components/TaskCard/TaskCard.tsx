@@ -164,7 +164,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               letterSpacing: '0.02em',
             }}
           >
-            {slug.short}
+            {(task.projectSlugPrefix ?? '').toUpperCase()}-{slug.uniquePrefix}
           </Typography>
         )}
 

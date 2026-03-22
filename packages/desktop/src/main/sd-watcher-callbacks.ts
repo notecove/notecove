@@ -674,7 +674,9 @@ export function createActivitySyncCallbacks(
                     : existingTask.parentTaskId,
                   listPosition: crdtMetadata?.listPosition ?? existingTask.listPosition,
                   boardPositions: crdtMetadata?.boardPositions ?? null,
-                  assigneeId: crdtMetadata?.assigneeId ?? existingTask.assigneeId,
+                  assigneeId: crdtMetadata
+                    ? (crdtMetadata.assigneeId ?? null)
+                    : existingTask.assigneeId,
                 },
                 database
               );

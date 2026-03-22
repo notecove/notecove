@@ -571,6 +571,36 @@ export class CRDTManagerImpl implements CRDTManager {
     const doc = state.snapshot.getDoc();
     const snapBefore = Y.encodeSnapshot(Y.snapshot(doc));
 
+    // When skipTimestampUpdate=true this is a TipTap initialization update sent during
+    // the renderer loading phase. Check whether it actually changes the document state
+    // BEFORE touching disk. If it is a no-op (the doc already contains these structures),
+    // skip the write entirely — a read should not mutate storage.
+    //
+    // Y.js is idempotent, so applying the update to the in-memory doc here is safe:
+    // if we fall through to the write path below, state.snapshot.applyUpdate will
+    // re-apply it and Y.js will simply deduplicate.
+    if (skipTimestampUpdate) {
+      // Apply with 'ipc' origin so the doc.on('update') listener skips handleUpdate().
+      Y.applyUpdate(doc, update, 'ipc');
+      const snapAfter = Y.encodeSnapshot(Y.snapshot(doc));
+      const stateChanged =
+        snapBefore.length !== snapAfter.length ||
+        !snapBefore.every((byte, i) => byte === snapAfter[i]);
+
+      if (!stateChanged) {
+        console.log(
+          `[CRDT Manager] Skipping disk write for no-op initialization update on note ${noteId}`
+        );
+        return;
+      }
+
+      // The initialization update genuinely changed the doc (e.g. a brand-new note
+      // whose structural updates are still being established). Fall through to write.
+      console.log(
+        `[CRDT Manager] Initialization update for note ${noteId} changed doc state — writing to disk`
+      );
+    }
+
     // Write update to disk first to get sequence information
     // Returns true if the update actually changed the document state
     const writePromise = (async (): Promise<boolean> => {
@@ -583,9 +613,12 @@ export class CRDTManagerImpl implements CRDTManager {
           ? await this.storageManager.writeTaskUpdate(state.sdId, noteId, update)
           : await this.storageManager.writeNoteUpdate(state.sdId, noteId, update);
 
-        // Apply update to snapshot with strict sequencing
+        // Apply update to snapshot with strict sequencing.
         // Pass 'ipc' origin so the doc.on('update') listener knows this update
-        // came from applyUpdate() and should NOT call handleUpdate() (which would double-write)
+        // came from applyUpdate() and should NOT call handleUpdate() (which would double-write).
+        // Y.js deduplicates, so re-applying an update already applied in the pre-check
+        // above is harmless — this call's purpose is to record the sequence/offset/file
+        // in the vector clock.
         const instanceId = this.storageManager.getInstanceId();
         state.snapshot.applyUpdate(
           update,
@@ -596,13 +629,10 @@ export class CRDTManagerImpl implements CRDTManager {
           'ipc' // Origin marker to prevent double writes
         );
 
-        // Check if we should skip the timestamp update:
-        // 1. If explicitly requested (e.g., TipTap initialization during loading)
-        // 2. If the update didn't actually change the Y.js document state
+        // If we reached here with skipTimestampUpdate=true it means the initialization
+        // update genuinely changed the doc state (rare). Don't update the timestamp —
+        // this is still a loading-phase update, not a user edit.
         if (skipTimestampUpdate) {
-          console.log(
-            `[CRDT Manager] Update for note ${noteId} - skipTimestampUpdate requested, skipping timestamp update`
-          );
           return false;
         }
 
