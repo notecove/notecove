@@ -126,7 +126,12 @@ extension CRDTManager {
                 }
                 let base64 = data.base64EncodedString()
 
-                bridge.invokeMethod("applyLogFile", withArguments: [taskId, base64])
+                // Use tracking variant so vector clocks are populated for sequence verification.
+                // For .zst files, use the uncompressed name for filename matching.
+                let trackingFilename = filename.hasSuffix(".crdtlog.zst")
+                    ? String(filename.dropLast(4))  // Remove ".zst" suffix
+                    : filename
+                bridge.invokeMethod("applyLogFileWithTracking", withArguments: [taskId, base64, trackingFilename])
 
                 if let exception = jsContext?.exception {
                     print("[CRDTManager] Error applying log file \(filename): \(exception)")

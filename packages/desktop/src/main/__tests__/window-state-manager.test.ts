@@ -46,11 +46,10 @@ function createMockWindow(overrides: {
 // Mock database with stateful storage
 function createStatefulMockDatabase() {
   const stateStore = new Map<string, string>();
-  const getState = jest.fn(async (key: string) => {
-    return stateStore.get(key) ?? null;
-  });
-  const setState = jest.fn(async (key: string, value: string) => {
+  const getState = jest.fn((key: string) => Promise.resolve(stateStore.get(key) ?? null));
+  const setState = jest.fn((key: string, value: string) => {
     stateStore.set(key, value);
+    return Promise.resolve();
   });
   const getStorageDir = jest.fn(() => Promise.resolve(null));
   const db = createMockDatabaseAsReal({ getState, setState, getStorageDir });

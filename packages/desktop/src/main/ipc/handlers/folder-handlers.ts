@@ -75,7 +75,7 @@ function handleListAllFolders(ctx: HandlerContext) {
 }
 
 function handleGetFolder(ctx: HandlerContext) {
-  return async (
+  return (
     _event: IpcMainInvokeEvent,
     _sdId: string,
     folderId: string

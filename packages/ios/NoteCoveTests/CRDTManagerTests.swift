@@ -2138,4 +2138,69 @@ final class CRDTManagerTests: XCTestCase {
         // Clean up
         crdtManager.bridge?.invokeMethod("closeNote", withArguments: [testNoteId])
     }
+
+    // MARK: - loadTaskState Vector Clock Tests
+
+    /// Regression test for ADR violation: loadTaskState() must use applyLogFileWithTracking
+    /// so that the JS vector clock is populated after loading.
+    ///
+    /// Before fix: applyLogFile is called → getVectorClock returns empty/nil
+    /// After fix: applyLogFileWithTracking is called → getVectorClock returns populated VC
+    func testLoadTaskStatePopulatesVectorClock() throws {
+        try crdtManager.initialize()
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("loadtaskstate-vc-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let testSdId = "test-sd-\(UUID().uuidString)"
+        StorageDirectoryManager.shared.setTestDirectory(url: tempDir, id: testSdId)
+        defer { StorageDirectoryManager.shared.clearTestDirectory() }
+
+        let taskId = "vc-task-\(UUID().uuidString)"
+        let taskDir = crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: tempDir)
+        let logsDir = taskDir.appendingPathComponent("logs")
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+
+        // Create a task in the bridge and write its initial state as a log file
+        crdtManager.bridge!.invokeMethod("createNote", withArguments: [taskId])
+        guard let stateResult = crdtManager.bridge!.invokeMethod("getDocumentState", withArguments: [taskId]),
+              let stateBase64 = stateResult.toString(),
+              !stateBase64.isEmpty, stateBase64 != "undefined" else {
+            XCTFail("Failed to get initial task state"); return
+        }
+        let instanceId = "test-instance"
+        try crdtManager.createNewLogFile(
+            in: logsDir,
+            profileId: "test-profile",
+            instanceId: instanceId,
+            timestamp: 1700000000000,
+            updateBase64: stateBase64,
+            sequence: 1
+        )
+        crdtManager.bridge!.invokeMethod("closeNote", withArguments: [taskId])
+
+        // Call loadTaskState — this is the function under test
+        _ = try crdtManager.loadTaskState(taskId: taskId, sdId: testSdId)
+
+        // Assert: vector clock must be populated with the instance we just applied
+        guard let vcResult = crdtManager.bridge!.invokeMethod("getVectorClock", withArguments: [taskId]),
+              let vcJson = vcResult.toString(),
+              !vcJson.isEmpty, vcJson != "undefined", vcJson != "{}" else {
+            XCTFail("loadTaskState() did not populate vector clock — applyLogFile used instead of applyLogFileWithTracking")
+            return
+        }
+
+        guard let vcData = vcJson.data(using: .utf8),
+              let vcDict = try? JSONSerialization.jsonObject(with: vcData) as? [String: Any] else {
+            XCTFail("Vector clock JSON could not be parsed: \(vcJson)"); return
+        }
+
+        XCTAssertNotNil(vcDict[instanceId],
+            "Vector clock should contain entry for '\(instanceId)' after loadTaskState(). Got: \(vcJson)")
+
+        // Clean up
+        crdtManager.bridge?.invokeMethod("closeNote", withArguments: [taskId])
+    }
 }
