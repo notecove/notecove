@@ -12,6 +12,157 @@ private func logTimestamp() -> String {
     return logDateFormatter.string(from: Date())
 }
 
+// MARK: - Phantom Disk Checker Protocol
+
+/// Result of checking whether an item's CRDT directory exists on disk
+enum PhantomDiskStatus {
+    case absent              // No directory on disk — true phantom
+    case presentAvailable    // Directory exists and files are available locally
+    case pendingDownload     // Directory exists but iCloud downloads are pending
+}
+
+/// Protocol for checking disk presence of items. Extracted for testability —
+/// tests can inject a mock to simulate iCloud pending states.
+protocol PhantomDiskChecker {
+    func noteDirectoryStatus(noteId: String, sdURL: URL) -> PhantomDiskStatus
+    func taskDirectoryStatus(taskId: String, sdURL: URL) -> PhantomDiskStatus
+}
+
+/// Default implementation using sharded paths + FileManager + iCloudFileHelper
+struct DefaultPhantomDiskChecker: PhantomDiskChecker {
+
+    func noteDirectoryStatus(noteId: String, sdURL: URL) -> PhantomDiskStatus {
+        let noteDir = shardedDirectory(base: "notes", itemId: noteId, sdURL: sdURL)
+        return directoryStatus(at: noteDir)
+    }
+
+    func taskDirectoryStatus(taskId: String, sdURL: URL) -> PhantomDiskStatus {
+        let taskDir = shardedDirectory(base: "tasks", itemId: taskId, sdURL: sdURL)
+        return directoryStatus(at: taskDir)
+    }
+
+    /// Compute sharded path: {SD}/{base}/{first}/{second}/{itemId}/
+    private func shardedDirectory(base: String, itemId: String, sdURL: URL) -> URL {
+        let baseDir = sdURL.appendingPathComponent(base)
+        guard itemId.count >= 2 else {
+            return baseDir.appendingPathComponent(itemId)
+        }
+        let firstChar = String(itemId.prefix(1)).lowercased()
+        let secondChar = String(itemId.dropFirst().prefix(1)).lowercased()
+        return baseDir
+            .appendingPathComponent(firstChar)
+            .appendingPathComponent(secondChar)
+            .appendingPathComponent(itemId)
+    }
+
+    private func directoryStatus(at url: URL) -> PhantomDiskStatus {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return .absent
+        }
+        // Check if the logs subdirectory has pending iCloud downloads
+        let logsDir = url.appendingPathComponent("logs")
+        if FileManager.default.fileExists(atPath: logsDir.path) {
+            if !iCloudFileHelper.isDirectoryFullyDownloaded(logsDir) {
+                return .pendingDownload
+            }
+        }
+        return .presentAvailable
+    }
+}
+
+// MARK: - Phantom Cleanup
+
+/// Remove phantom items from the database — items that exist in DB but have no
+/// CRDT files on disk. This is the "In DB but not on disk" direction of reconciliation
+/// per ADR/storage/startup-sync-strategy.md.
+///
+/// For each phantom:
+/// 1. If directory exists on disk with pending iCloud downloads → skip (trigger download)
+/// 2. Otherwise → hard delete from DB (check if task vs note for proper cleanup)
+///
+/// Free function (not on BackgroundSyncService) for testability and to avoid
+/// growing the class body beyond SwiftLint limits.
+@MainActor
+func cleanupPhantomItems(
+    phantomNoteIds: Set<String>,
+    phantomTaskIds: Set<String>,
+    dbManager: DatabaseManager,
+    diskChecker: PhantomDiskChecker,
+    sdURL: URL
+) async -> Int {
+    let totalPhantoms = phantomNoteIds.count + phantomTaskIds.count
+
+    guard totalPhantoms > 0 else { return 0 }
+
+    NSLog("[Reconciliation] Phantom cleanup: %d notes, %d tasks in DB but not on disk",
+          phantomNoteIds.count, phantomTaskIds.count)
+
+    var removedCount = 0
+    var skippedPending = 0
+
+    // Clean up phantom notes
+    for (index, noteId) in phantomNoteIds.enumerated() {
+        let status = diskChecker.noteDirectoryStatus(noteId: noteId, sdURL: sdURL)
+
+        switch status {
+        case .pendingDownload:
+            skippedPending += 1
+            NSLog("[Reconciliation] Phantom note %@ has pending iCloud downloads, skipping", noteId)
+        case .absent:
+            // True phantom — check if it's actually a task
+            do {
+                if let _ = try dbManager.getTask(id: noteId) {
+                    try dbManager.hardDeleteTask(id: noteId)
+                } else {
+                    try dbManager.hardDeleteNote(id: noteId)
+                }
+                removedCount += 1
+                NSLog("[Reconciliation] Removed phantom note %@ from database", noteId)
+            } catch {
+                NSLog("[Reconciliation] Error removing phantom note %@: %@", noteId, error.localizedDescription)
+            }
+        case .presentAvailable:
+            // Directory exists and is available — not actually a phantom
+            // (disk scan may have missed it, or it appeared between scan and cleanup)
+            break
+        }
+
+        if (index + 1) % 5 == 0 {
+            await Task.yield()
+        }
+    }
+
+    // Clean up phantom tasks
+    for (index, taskId) in phantomTaskIds.enumerated() {
+        let status = diskChecker.taskDirectoryStatus(taskId: taskId, sdURL: sdURL)
+
+        switch status {
+        case .pendingDownload:
+            skippedPending += 1
+            NSLog("[Reconciliation] Phantom task %@ has pending iCloud downloads, skipping", taskId)
+        case .absent:
+            do {
+                try dbManager.hardDeleteTask(id: taskId)
+                removedCount += 1
+                NSLog("[Reconciliation] Removed phantom task %@ from database", taskId)
+            } catch {
+                NSLog("[Reconciliation] Error removing phantom task %@: %@", taskId, error.localizedDescription)
+            }
+        case .presentAvailable:
+            break
+        }
+
+        if (index + 1) % 5 == 0 {
+            await Task.yield()
+        }
+    }
+
+    NSLog("[Reconciliation] Phantom cleanup completed: removed=%d, skippedPending=%d",
+          removedCount, skippedPending)
+
+    return removedCount
+}
+
 /// State for background reconciliation (Layer 3 backstop per ADR/storage/startup-sync-strategy.md)
 enum ReconciliationState: Equatable {
     case idle
@@ -2077,14 +2228,19 @@ final class BackgroundSyncService: ObservableObject {
         let missingTaskIds = diskTaskIds.subtracting(dbTaskIds)
         let totalMissing = missingNoteIds.count + missingTaskIds.count
 
-        NSLog("[Reconciliation] Notes: %d on disk, %d in DB, %d missing. Tasks: %d on disk, %d in DB, %d missing.",
-              diskNoteIds.count, dbNoteIds.count, missingNoteIds.count,
-              diskTaskIds.count, dbTaskIds.count, missingTaskIds.count)
+        // Phantom items: in DB but not on disk (ADR: "In DB but not on disk" direction)
+        let phantomNoteIds = dbNoteIds.subtracting(diskNoteIds)
+        let phantomTaskIds = dbTaskIds.subtracting(diskTaskIds)
+        let totalPhantoms = phantomNoteIds.count + phantomTaskIds.count
 
-        guard totalMissing > 0 else {
+        NSLog("[Reconciliation] Notes: %d on disk, %d in DB, %d missing, %d phantom. Tasks: %d on disk, %d in DB, %d missing, %d phantom.",
+              diskNoteIds.count, dbNoteIds.count, missingNoteIds.count, phantomNoteIds.count,
+              diskTaskIds.count, dbTaskIds.count, missingTaskIds.count, phantomTaskIds.count)
+
+        guard totalMissing > 0 || totalPhantoms > 0 else {
             #if DEBUG
             let checkMs = (CFAbsoluteTimeGetCurrent() - tStart) * 1000
-            NSLog("[Reconciliation] No missing items, completed in %.1fms", checkMs)
+            NSLog("[Reconciliation] No missing or phantom items, completed in %.1fms", checkMs)
             #endif
             return
         }
@@ -2147,12 +2303,21 @@ final class BackgroundSyncService: ObservableObject {
             }
         }
 
+        // Phantom cleanup: remove items in DB but not on disk
+        let phantomsRemoved = await cleanupPhantomItems(
+            phantomNoteIds: phantomNoteIds,
+            phantomTaskIds: phantomTaskIds,
+            dbManager: dbManager,
+            diskChecker: DefaultPhantomDiskChecker(),
+            sdURL: sdURL
+        )
+
         reconciliationState = .completed(synced: syncedCount)
 
         #if DEBUG
         let totalMs = (CFAbsoluteTimeGetCurrent() - tStart) * 1000
-        NSLog("[Reconciliation] Completed: synced %d/%d missing items in %.1fms",
-              syncedCount, totalMissing, totalMs)
+        NSLog("[Reconciliation] Completed: synced %d/%d missing, removed %d phantoms in %.1fms",
+              syncedCount, totalMissing, phantomsRemoved, totalMs)
         #endif
 
         // Auto-dismiss after 3 seconds
