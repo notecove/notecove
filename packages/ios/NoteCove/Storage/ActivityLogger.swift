@@ -416,7 +416,10 @@ class ActivityLogger {
             // Write to a NEW file (new timestamp), then delete the old file.
             // This ensures other instances' file-system watchers see a distinct new file
             // rather than the same file shrinking (which can confuse some watchers).
-            let newTimestamp = Int(Date().timeIntervalSince1970 * 1000)
+            // The new timestamp must be strictly greater than the old one to guarantee
+            // a distinct filename even when compaction runs in the same millisecond.
+            let rawTimestamp = Int(Date().timeIntervalSince1970 * 1000)
+            let newTimestamp = (logTimestamp != nil && rawTimestamp <= logTimestamp!) ? logTimestamp! + 1 : rawTimestamp
             let newFilename = "\(profileId).\(instanceId).\(newTimestamp).log"
             let newFileURL = activityDir.appendingPathComponent(newFilename)
 

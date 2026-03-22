@@ -102,6 +102,27 @@ Uses table reconstruction (SQLite cannot rename columns in older versions).
 
 Adds `UNIQUE(sd_id, slug_prefix)` to `projects` table via reconstruction.
 
+**Bug note:** The original v19 reconstruction omitted `sort_order` from the new table definition because `sort_order` was added by v21 (which runs after v19 for new installations). For users upgrading through v19 retroactively (i.e., v21 already applied), the reconstruction would silently drop `sort_order`. This was fixed: v19 now checks whether `sort_order` exists in the source table and conditionally copies it. v23 adds a defensive repair migration.
+
+### Migration v20: Remove task color column
+
+Removes the `color` column from the `tasks` table via reconstruction. This column was deprecated in favor of project-level theming.
+
+### Migration v21: Add sort_order columns
+
+Adds `sort_order INTEGER NOT NULL DEFAULT 0` to:
+
+- `projects` table
+- `smart_folders` table
+
+### Migration v22: Add assignee_id to tasks
+
+Adds `assignee_id TEXT` (nullable) to the `tasks` table to support task assignment.
+
+### Migration v23: Repair missing sort_order (defensive)
+
+Checks whether `projects.sort_order` exists; if not, adds it via `ALTER TABLE`. This is a no-op for databases where v19 and v21 ran in forward order, but repairs databases where the original v19 reconstruction bug (see above) dropped `sort_order`. Idempotent.
+
 ### Swift model property renames
 
 | Model                    | Property change        | DB column    |
@@ -130,16 +151,20 @@ For users who downgrade the app to a version with older schema:
 
 ## Schema Version Map
 
-| iOS Version | Desktop Equivalent | What Changed                         |
-| ----------- | ------------------ | ------------------------------------ |
-| v1-v14      | v1-v14 (partial)   | Original iOS schema                  |
-| v15         | —                  | Missing tables + notes.list_position |
-| v16         | —                  | Kanban table renames                 |
-| v17         | —                  | sort_order column renames            |
-| v18         | —                  | Tasks PK id→note_id, timestamps      |
-| v19         | —                  | Projects UNIQUE constraint           |
+| iOS Version | Desktop Equivalent | What Changed                                       |
+| ----------- | ------------------ | -------------------------------------------------- |
+| v1-v14      | v1-v14 (partial)   | Original iOS schema                                |
+| v15         | —                  | Missing tables + notes.list_position               |
+| v16         | —                  | Kanban table renames                               |
+| v17         | —                  | sort_order column renames                          |
+| v18         | —                  | Tasks PK id→note_id, timestamps                    |
+| v19         | —                  | Projects UNIQUE constraint                         |
+| v20         | —                  | Remove `tasks.color` column                        |
+| v21         | —                  | Add `sort_order` to projects + smart_folders       |
+| v22         | —                  | Add `tasks.assignee_id`                            |
+| v23         | —                  | Repair missing `projects.sort_order` (v19 bug fix) |
 
-Note: iOS migrations v15-v19 bring iOS into alignment with desktop naming conventions. They do not correspond 1:1 with specific desktop migration versions — instead they represent the cumulative delta between iOS v14 and desktop v26.
+Note: iOS migrations v15-v23 bring iOS into alignment with desktop naming conventions and add missing features. They do not correspond 1:1 with specific desktop migration versions — instead they represent the cumulative delta between iOS v14 and desktop v26.
 
 ## Future Work
 

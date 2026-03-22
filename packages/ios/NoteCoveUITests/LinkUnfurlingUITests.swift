@@ -34,13 +34,14 @@ final class LinkUnfurlingUITests: XCTestCase {
     // MARK: - Onboarding Helper
 
     private func completeOnboardingIfNeeded() throws {
-        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 3) {
-            // Accept legal terms if present
-            if app.buttons["Accept"].exists {
-                app.buttons["Accept"].tap()
-                sleep(1)
-            }
+        // Legal acceptance appears first (before Welcome screen)
+        if app.buttons["Accept"].waitForExistence(timeout: 3) {
+            app.buttons["Accept"].tap()
+            sleep(1)
+        }
 
+        // Now the Welcome screen should be visible
+        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 3) {
             // Tap Get Started
             if app.buttons["Get Started"].exists {
                 app.buttons["Get Started"].tap()

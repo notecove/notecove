@@ -20,7 +20,13 @@ final class NoteCoveUITests: XCTestCase {
         app.launchArguments = ["--reset-state"]
         app.launch()
 
-        // Verify onboarding screen appears
+        // Legal acceptance screen appears first after reset
+        // Dismiss it to reach the Welcome step
+        if app.buttons["Accept"].waitForExistence(timeout: 5) {
+            app.buttons["Accept"].tap()
+        }
+
+        // Verify welcome screen appears
         XCTAssertTrue(app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Get Started"].exists)
     }

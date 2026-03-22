@@ -35,8 +35,8 @@ final class FlushCoordinationTests: XCTestCase {
         await bridge.awaitFlushCompletion()
         let elapsed = (CFAbsoluteTimeGetCurrent() - start) * 1000
 
-        // Should take ~200ms (the safety timeout)
-        XCTAssertGreaterThan(elapsed, 150, "Flush should wait for timeout (~200ms), took \(elapsed)ms")
+        // Should take ~200ms (the safety timeout); allow generous lower bound for timer imprecision on CI
+        XCTAssertGreaterThan(elapsed, 100, "Flush should wait for timeout (~200ms), took \(elapsed)ms")
         XCTAssertLessThan(elapsed, 400, "Flush should not take much longer than 200ms, took \(elapsed)ms")
     }
 

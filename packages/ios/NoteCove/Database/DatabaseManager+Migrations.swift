@@ -122,6 +122,11 @@ extension DatabaseManager {
             try self.addTaskAssigneeIdColumn(in: db)
         }
 
+        // Migration 23: Repair missing sort_order on projects (defense against v19 reconstruction bug)
+        migrator.registerMigration("v23_repair_project_sort_order") { db in
+            try self.repairMissingProjectSortOrder(in: db)
+        }
+
         try migrator.migrate(pool)
     }
 
@@ -1032,8 +1037,15 @@ extension DatabaseManager {
     // MARK: - v19: Projects unique constraint
 
     /// Migration v19: Add UNIQUE(sd_id, slug_prefix) constraint to projects
-    nonisolated private func addProjectsUniqueConstraint(in db: Database) throws {
+    ///
+    /// Always includes sort_order in the reconstructed table (with DEFAULT 0).
+    /// If the source table already has sort_order (e.g. from a retroactively applied v21),
+    /// its values are copied; otherwise the column defaults to 0.
+    nonisolated func addProjectsUniqueConstraint(in db: Database) throws {
         try db.execute(sql: "PRAGMA foreign_keys = OFF")
+
+        let existingColumns = try db.columns(in: "projects").map(\.name)
+        let hasSortOrder = existingColumns.contains("sort_order")
 
         try db.execute(sql: """
             CREATE TABLE projects_new (
@@ -1047,16 +1059,29 @@ extension DatabaseManager {
                 purged INTEGER NOT NULL DEFAULT 0,
                 created INTEGER NOT NULL,
                 modified INTEGER NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
                 UNIQUE(sd_id, slug_prefix)
             )
         """)
-        try db.execute(sql: """
-            INSERT INTO projects_new (id, sd_id, name, slug_prefix, description, default_folder_id,
-                                      deleted, purged, created, modified)
-            SELECT id, sd_id, name, slug_prefix, description, default_folder_id,
-                   deleted, purged, created, modified
-            FROM projects
-        """)
+
+        if hasSortOrder {
+            try db.execute(sql: """
+                INSERT INTO projects_new (id, sd_id, name, slug_prefix, description, default_folder_id,
+                                          deleted, purged, created, modified, sort_order)
+                SELECT id, sd_id, name, slug_prefix, description, default_folder_id,
+                       deleted, purged, created, modified, sort_order
+                FROM projects
+            """)
+        } else {
+            try db.execute(sql: """
+                INSERT INTO projects_new (id, sd_id, name, slug_prefix, description, default_folder_id,
+                                          deleted, purged, created, modified)
+                SELECT id, sd_id, name, slug_prefix, description, default_folder_id,
+                       deleted, purged, created, modified
+                FROM projects
+            """)
+        }
+
         try db.execute(sql: "DROP TABLE projects")
         try db.execute(sql: "ALTER TABLE projects_new RENAME TO projects")
         try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_projects_sd_id ON projects(sd_id)")
@@ -1065,6 +1090,17 @@ extension DatabaseManager {
 
         try db.execute(sql: "PRAGMA foreign_keys = ON")
         NSLog("🔄 [DatabaseManager] Migration v19: Added UNIQUE(sd_id, slug_prefix) constraint to projects")
+    }
+
+    // MARK: - v23: Repair missing sort_order on projects
+
+    /// Migration v23: Re-add sort_order to projects if missing (repair for v19 reconstruction bug)
+    nonisolated func repairMissingProjectSortOrder(in db: Database) throws {
+        let columns = try db.columns(in: "projects").map(\.name)
+        if !columns.contains("sort_order") {
+            try db.execute(sql: "ALTER TABLE projects ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+        }
+        NSLog("🔄 [DatabaseManager] Migration v23: Repaired missing sort_order on projects")
     }
 
     nonisolated private func createSmartFolderTables(in db: Database) throws {
