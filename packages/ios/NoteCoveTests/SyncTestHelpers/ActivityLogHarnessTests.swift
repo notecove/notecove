@@ -105,6 +105,29 @@ final class ActivityLogHarnessTests: XCTestCase {
         )
     }
 
+    /// Test that project creation uses "0" as itemId (singleton convention).
+    /// Expected: FAIL before fix — CRDTManager+Projects currently passes sdId instead of "0".
+    func testProjectCreationActivityEntryUsesZeroItemId() throws {
+        let crdtManager = testSD.crdtManager!
+
+        // Initialize projects doc
+        _ = try crdtManager.loadProjectsInfo(sdId: testSD.sdId)
+
+        // Create project
+        _ = try crdtManager.createProject(
+            sdId: testSD.sdId,
+            name: "Singleton ItemId Test Project",
+            slugPrefix: "SIT"
+        )
+
+        // Projects are singletons — itemId must be "0", not the sdId
+        ActivityLogAssertions.assertContains(
+            dir: testSD.activityDir,
+            itemType: .project,
+            itemId: "0"
+        )
+    }
+
     /// TDD RED: Test that folder operations produce activity log entries.
     /// Expected: FAIL — folder ops in CRDTManager+Folders.swift don't call recordActivity.
     func testFolderOperationProducesActivityEntry() throws {

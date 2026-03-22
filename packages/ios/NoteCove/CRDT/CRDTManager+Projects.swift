@@ -1115,7 +1115,7 @@ extension CRDTManager {
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
         // Generate sequence number
-        let sequence = ActivityLogger.shared.getNextSequenceNumber(itemType: .project, itemId: sdId)
+        let sequence = ActivityLogger.shared.getNextSequenceNumber(itemType: .project, itemId: "0")
         NSLog("[CRDTManager+Projects] Sequence number: \(sequence)")
 
         // Try to find an existing appendable log file, or create a new one
@@ -1141,7 +1141,7 @@ extension CRDTManager {
         }
 
         // Record activity
-        ActivityLogger.shared.recordActivity(itemType: .project, itemId: sdId, sequenceNumber: sequence)
+        ActivityLogger.shared.recordActivity(itemType: .project, itemId: "0", sequenceNumber: sequence)
 
         NSLog("[CRDTManager+Projects] ✅ Saved project update to log file (sequence: \(sequence))")
     }
