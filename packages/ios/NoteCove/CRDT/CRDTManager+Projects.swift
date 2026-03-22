@@ -244,7 +244,7 @@ extension CRDTManager {
             guard let colIdResult = bridge.invokeMethod("generateNoteId", withArguments: []),
                   let colId = colIdResult.toString(), !colId.isEmpty else {
                 return [
-                    "id": UUID().uuidString, "name": state.name, "stateId": state.id,
+                    "id": Base32IdGenerator.generate(), "name": state.name, "stateId": state.id,
                     "filter": NSNull(), "color": state.color, "order": state.sortOrder
                 ] as [String: Any]
             }

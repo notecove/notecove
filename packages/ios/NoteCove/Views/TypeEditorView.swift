@@ -115,10 +115,10 @@ struct TypeEditorView: View {
     }
 
     private func addType() {
-        let newId = UUID().uuidString.lowercased().prefix(8)
+        let newId = Base32IdGenerator.generate()
         let icon = availableIcons[types.count % availableIcons.count]
         let newType = EditableTypeItem(
-            id: String(newId),
+            id: newId,
             name: "New Type",
             icon: icon,
             sortOrder: types.count,

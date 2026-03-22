@@ -180,7 +180,7 @@ struct BoardEditorView: View {
     }
 
     private func addColumn() {
-        let newId = String(UUID().uuidString.lowercased().prefix(8))
+        let newId = Base32IdGenerator.generate()
         let newOrder = (columns.filter { !$0.isDeleted }.map(\.sortOrder).max() ?? -1) + 1
         columns.append(EditableColumnItem(
             id: newId,
@@ -297,7 +297,7 @@ struct BoardEditorView: View {
                     }
 
                     let newBoard = KanbanBoardConfig(
-                        id: String(UUID().uuidString.lowercased().prefix(8)),
+                        id: Base32IdGenerator.generate(),
                         name: boardName,
                         boardType: boardType,
                         columns: boardColumns

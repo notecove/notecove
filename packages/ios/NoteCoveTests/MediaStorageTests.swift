@@ -64,6 +64,19 @@ final class MediaStorageTests: XCTestCase {
         XCTAssertFalse(Base32IdGenerator.isOrdinalId(id)) // Base32 IDs are not ordinals
     }
 
+    func testTruncatedUuidRejectedAsBase32Id() throws {
+        // 8-char truncated UUIDs (the old format) must NOT pass Base32 validation
+        let truncatedUuid = String(UUID().uuidString.lowercased().prefix(8))
+        XCTAssertFalse(Base32IdGenerator.isValidBase32Id(truncatedUuid),
+            "Truncated UUID '\(truncatedUuid)' should not be a valid Base32 ID (wrong length)")
+        XCTAssertEqual(truncatedUuid.count, 8, "Truncated UUID should be 8 chars")
+
+        // Full UUID should also be rejected
+        let fullUuid = UUID().uuidString.lowercased()
+        XCTAssertFalse(Base32IdGenerator.isValidBase32Id(fullUuid),
+            "Full UUID should not be a valid Base32 ID")
+    }
+
     func testOrdinalIdDetection() throws {
         // Ordinal strings should be detected as ordinals
         XCTAssertTrue(Base32IdGenerator.isOrdinalId("0"))

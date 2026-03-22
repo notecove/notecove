@@ -124,10 +124,10 @@ struct StateEditorView: View {
     }
 
     private func addState() {
-        let newId = UUID().uuidString.lowercased().prefix(8)
+        let newId = Base32IdGenerator.generate()
         let color = availableColors[states.count % availableColors.count]
         let newState = EditableStateItem(
-            id: String(newId),
+            id: newId,
             name: "New State",
             color: color,
             isTerminal: false,

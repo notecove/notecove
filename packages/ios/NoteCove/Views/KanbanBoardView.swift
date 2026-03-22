@@ -370,7 +370,7 @@ struct KanbanBoardView: View {
                     .enumerated()
                     .map { index, state in
                         KanbanColumnConfig(
-                            id: String(UUID().uuidString.lowercased().prefix(8)),
+                            id: Base32IdGenerator.generate(),
                             name: state.name,
                             stateId: state.id,
                             filter: nil,
@@ -380,7 +380,7 @@ struct KanbanBoardView: View {
                     }
 
                 let board = KanbanBoardConfig(
-                    id: String(UUID().uuidString.lowercased().prefix(8)),
+                    id: Base32IdGenerator.generate(),
                     name: "Main Board",
                     boardType: "state-based",
                     columns: columns

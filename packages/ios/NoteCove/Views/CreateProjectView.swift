@@ -276,15 +276,15 @@ struct CreateProjectView: View {
     }
 
     private func addState() {
-        let newId = UUID().uuidString.lowercased().prefix(8)
+        let newId = Base32IdGenerator.generate()
         let color = availableColors[states.count % availableColors.count]
-        states.append(EditableState(id: String(newId), name: "", color: color, isTerminal: false))
+        states.append(EditableState(id: newId, name: "", color: color, isTerminal: false))
     }
 
     private func addType() {
-        let newId = UUID().uuidString.lowercased().prefix(8)
+        let newId = Base32IdGenerator.generate()
         let icon = availableIcons[types.count % availableIcons.count]
-        types.append(EditableType(id: String(newId), name: "", icon: icon))
+        types.append(EditableType(id: newId, name: "", icon: icon))
     }
 
     private func createProject() {
