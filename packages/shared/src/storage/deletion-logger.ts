@@ -5,8 +5,9 @@
  * Each instance maintains its own log file to avoid multi-writer conflicts.
  *
  * New log format (Phase 2): itemtype|itemid|timestamp|vectorclock
- * - itemtype: 'note', 'task', 'folder', 'project'
- * - itemid: The UUID of the deleted item (or '0' for singletons)
+ * - itemtype: 'note' or 'task' only (singleton items like folder/project/virtual-folder
+ *             encode deletions in their CRDT and do not use this log)
+ * - itemid: The UUID of the deleted note or task
  * - timestamp: Unix timestamp (ms) when the deletion occurred
  * - vectorclock: JSON-serialized vector clock (for resurrection detection)
  *
@@ -19,9 +20,13 @@ import type { FileSystemAdapter } from './types.js';
 import { serializeVectorClock, type VectorClock } from '../utils/vector-clock.js';
 
 /**
- * Item types that can be deleted
+ * Item types recorded in the deletion log.
+ *
+ * Only non-singleton items are logged here. Singleton items (folder, project,
+ * virtual-folder) encode deletions inside their CRDT documents and propagate
+ * via the activity log — they do NOT write deletion log entries.
  */
-export type ItemType = 'note' | 'task' | 'folder' | 'project';
+export type ItemType = 'note' | 'task';
 
 export class DeletionLogger {
   private deletionLogPath: string;
@@ -71,8 +76,10 @@ export class DeletionLogger {
    *
    * Format: itemtype|itemid|timestamp|vectorclock
    *
-   * @param itemType - The type of item being deleted ('note', 'task', 'folder', 'project')
-   * @param itemId - The UUID of the item (or '0' for singletons like folder/project)
+   * @param itemType - The type of item being deleted ('note' or 'task' only — singleton items
+   *   like folder, project, and virtual-folder encode deletions in their CRDT and do not use
+   *   this log)
+   * @param itemId - The UUID of the deleted note or task
    * @param timestamp - Unix timestamp (ms) when the deletion occurred
    * @param vectorClock - Vector clock for resurrection detection
    *

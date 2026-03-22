@@ -122,8 +122,8 @@ Note: Legacy locations (`{SD}/deletion/`) and formats (`.jsonl`, `.deletions`) a
 
 **Components**:
 
-- `type`: Item type (`note`, `task`, `folder`, `project`)
-- `type_id`: Base32 ID of the item (or `0` for singletons)
+- `type`: Item type — **only `note` and `task`**. Singleton items (folder, project, virtual-folder) are **not** recorded in the deletion log; their individual deletions are encoded in the CRDT document and propagate via the activity log.
+- `type_id`: Base32 ID of the deleted note or task
 - `timestamp`: Unix milliseconds when deletion occurred
 - `vector_clock_json`: JSON object with the vector clock at deletion time
 

@@ -36,7 +36,7 @@ When adding a new syncable entity type, update these files in order:
 - [ ] `packages/shared/src/storage/activity-sync.ts` — Add to `ActivityItemType` union (line ~59)
 - [ ] `packages/shared/src/storage/activity-logger.ts` — Add to `ItemType` union (line ~22)
 - [ ] `packages/shared/src/storage/activity-logger.ts` — Add to `KNOWN_ITEM_TYPES` set (line ~50)
-- [ ] `packages/shared/src/storage/deletion-logger.ts` — Add to `ItemType` union if the entity supports permanent deletion
+- [ ] `packages/shared/src/storage/deletion-logger.ts` — Add to `ItemType` union **only if the entity is non-singleton** (i.e., each item has its own CRDT files on disk that must be physically removed on other instances). Singleton entities (folder, project, virtual-folder) encode deletions inside their CRDT document and propagate via the activity log — they do NOT get deletion log entries. See `ADR/storage/sync-coordination.md` § "Deletion Log Format" for the full explanation.
 
 ### 3. Activity Sync Processing (hardcoded routing)
 

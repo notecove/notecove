@@ -135,36 +135,6 @@ describe('DeletionLogger', () => {
       expect(writtenText).toBe('task|task-456|1700000000000|{"desktop-1":100}\n');
     });
 
-    it('should record folder deletion (singleton with id "0")', async () => {
-      const itemType = 'folder';
-      const itemId = '0'; // Singleton
-      const timestamp = 1700000000000;
-      const vectorClock = { 'desktop-1': 5 };
-
-      mockFs.readFile.mockRejectedValueOnce(new Error('ENOENT'));
-
-      await logger.recordDeletionWithVectorClock(itemType, itemId, timestamp, vectorClock);
-
-      const writtenData = mockFs.writeFile.mock.calls[0]?.[1] as Uint8Array;
-      const writtenText = new TextDecoder().decode(writtenData);
-      expect(writtenText).toBe('folder|0|1700000000000|{"desktop-1":5}\n');
-    });
-
-    it('should record project deletion (singleton with id "0")', async () => {
-      const itemType = 'project';
-      const itemId = '0'; // Singleton
-      const timestamp = 1700000000000;
-      const vectorClock = { 'desktop-1': 3 };
-
-      mockFs.readFile.mockRejectedValueOnce(new Error('ENOENT'));
-
-      await logger.recordDeletionWithVectorClock(itemType, itemId, timestamp, vectorClock);
-
-      const writtenData = mockFs.writeFile.mock.calls[0]?.[1] as Uint8Array;
-      const writtenText = new TextDecoder().decode(writtenData);
-      expect(writtenText).toBe('project|0|1700000000000|{"desktop-1":3}\n');
-    });
-
     it('should handle empty vector clock', async () => {
       const itemType = 'note';
       const itemId = 'note-789';
