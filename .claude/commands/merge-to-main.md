@@ -69,4 +69,18 @@ Safely merge the current feature branch into `main` via fast-forward, without re
    nc_canary=1 git status
    ```
 
-8. **Report to the user**: show them the new tip of `main` and confirm it matches the feature branch tip. Ask if they want to push.
+8. **Clean up the feature branch and restore the worktree:**
+
+   Delete the (now-merged) feature branch:
+
+   ```bash
+   nc_canary=1 git branch -d <feature-branch>
+   ```
+
+   Restore the worktree to its own-name branch so it shows green in `wt-status` and is available for the next `begin-change`:
+
+   ```bash
+   nc_canary=1 git checkout "$(basename "$PWD")"
+   ```
+
+9. **Report to the user**: show them the new tip of `main` and confirm it matches the feature branch tip. Ask if they want to push.

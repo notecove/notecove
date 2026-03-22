@@ -31,7 +31,7 @@ allowed-tools:
    - **Mark as Doing immediately:** if the task state is not already `Doing`, run `notecove task change $ARGUMENTS --state "Doing" --project NOTE` — this prevents `/feature-next` from offering the same ticket to another worker
    - **Tag with worktree:** detect the current worktree name by running `git worktree list` and matching against `pwd`. Use the directory basename as the identifier (e.g. `notecove-3-wt2` → `wt2`, or just the full basename if short). Append `#wt-{name}` to the task description via `notecove task change $ARGUMENTS --content "$(existing content) #wt-{name}" --project NOTE`. This makes the active worktree visible when viewing the task on phone or kanban. Remove the tag when the session completes (Phase 4 done).
 1. Derive a kebab-case slug from the task description (e.g., "rename an SD" → `rename-sd`)
-2. Create and checkout git branch: `{slug}`
+2. Create and checkout git branch: `{slug}`. If `$ARGUMENTS` was a `NOTE-*` reference, `begin-change` will have pre-created a placeholder branch named after the ticket (e.g. `NOTE-hkz6`) to mark the worktree as in-use. After `git checkout -b {slug}` succeeds, delete the placeholder: `git branch -d {ticket-name}` (e.g. `git branch -d NOTE-hkz6`).
 3. **Create Notecove folder structure:**
    - Run `notecove folder list --json` and parse the output to find a folder named `Claude`
    - If `Claude` folder does not exist, create it: `notecove folder create Claude --json` — parse the JSON output to get the folder ID
