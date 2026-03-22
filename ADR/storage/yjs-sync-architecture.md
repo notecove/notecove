@@ -221,9 +221,9 @@ iOS uses a similar architecture but with different implementation details:
 ┌─────────────────────────────────────────────────────────┐
 │                    Swift Native Code                    │
 │  ┌─────────────────────────────────────────────────┐   │
-│  │            YjsStorageManager (Swift)             │   │
+│  │            CRDTManager (Swift)                   │   │
 │  │  ┌───────────┐                                   │   │
-│  │  │ Y.Doc     │  (via yjsswift bridge)            │   │
+│  │  │ Y.Doc     │  (via JavaScriptCore)             │   │
 │  │  └───────────┘                                   │   │
 │  └─────────────────────────────────────────────────┘   │
 │                        ↕ JavaScript Bridge              │
@@ -239,7 +239,7 @@ iOS uses a similar architecture but with different implementation details:
 
 **Key differences from desktop**:
 
-- Swift side uses `yjsswift` (Yjs compiled to Swift via wasm2swift)
+- Swift side uses JavaScriptCore to run bundled JavaScript (Yjs runs in JSC, not compiled to Swift)
 - Communication via `WKScriptMessageHandler` instead of Electron IPC
 - Same update flow principles apply
 

@@ -41,25 +41,24 @@ This document contains supplemental information for the NoteCove storage system 
 
 **Key Classes:**
 
-- `CRDTManager` (Swift) - Manages CRDT operations (read/write logs, apply updates)
-- `CRDTBridge` (Swift) - Manages JavaScriptCore context
+- `CRDTManager` (Swift) - Manages CRDT operations and JavaScriptCore context (read/write logs, apply updates)
 - `NoteCoveBridge` (JS) - Global object exposed to Swift
 - `SnapshotManager` (Swift) - Writes and reads filesystem snapshots
 - `ZstdCompression` (Swift) - Native zstd compress/decompress via zstd.swift
 - `Base32IdGenerator` (Swift) - Generates 26-char Crockford base32 IDs
-- `FileChangeProcessor` (Swift) - Discovers and processes new notes
-- `ActivityWatcher` (Swift) - Monitors activity logs for changes
+- `BackgroundSyncService` (Swift) - Discovers and processes new notes, full and incremental sync
+- `ActivityMonitor` (Swift) - Monitors activity logs for changes from other instances
 
 **File Locations:**
 
 - CRDT manager: `packages/ios/NoteCove/CRDT/CRDTManager.swift`
-- Swift bridge: `packages/ios/NoteCove/CRDT/CRDTBridge.swift`
 - JavaScript bridge: `packages/shared/src/ios-bridge.ts`
 - JS bundle: `packages/ios/NoteCove/CRDT/ios-bridge-bundle.js`
 - Snapshot manager: `packages/ios/NoteCove/Storage/SnapshotManager.swift`
 - Compression: `packages/ios/NoteCove/Utilities/ZstdCompression.swift`
 - ID generator: `packages/ios/NoteCove/Utilities/Base32IdGenerator.swift`
-- File processor: `packages/ios/NoteCove/Storage/FileChangeProcessor.swift`
+- Background sync: `packages/ios/NoteCove/Storage/BackgroundSyncService.swift`
+- Activity monitor: `packages/ios/NoteCove/Storage/ActivityMonitor.swift`
 
 ---
 
@@ -216,12 +215,12 @@ async syncFromOtherInstances(sdId: string): Promise<void> {
 }
 ```
 
-### iOS: Eager Loading (ActivityWatcher + FileChangeProcessor)
+### iOS: Eager Loading (ActivityMonitor + BackgroundSyncService)
 
-**File:** `packages/ios/Sources/Storage/ActivityWatcher.swift`
+**File:** `packages/ios/NoteCove/Storage/ActivityMonitor.swift`
 
 - Discovers ALL new notes from activity logs
-- Immediately processes them via `FileChangeProcessor`
+- Immediately processes them via `BackgroundSyncService`
 - Updates database and search index
 
 ```swift
@@ -232,9 +231,10 @@ func pollActivityLogs() async {
 
         for activity in newActivities {
             // Eagerly process the note
-            try await fileChangeProcessor.updateNoteFromFile(
+            try await backgroundSyncService.syncNote(
                 noteId: activity.noteId,
-                storageId: activity.sdId
+                sdId: activity.sdId,
+                sdURL: sdURL
             )
         }
     }
@@ -324,17 +324,17 @@ console.log('Fragment contents:', fragment.toJSON());
 ### iOS Logging
 
 ```swift
-// Enable bridge logging
-print("[CRDTBridge] Creating note:", noteId)
+// Enable CRDT manager logging
+print("[CRDTManager] Creating note:", noteId)
 
 // Check open documents
-let count = bridge.getOpenDocumentCount()
+let count = crdtManager.getOpenDocumentCount()
 print("Open documents:", count)
 
 // Extract and log state
-let state = try bridge.getDocumentState(noteId: noteId)
+let state = try crdtManager.getDocumentState(noteId: noteId)
 print("State size:", state.count, "bytes")
-let title = try bridge.extractTitle(stateData: state)
+let title = try crdtManager.extractTitle(stateData: state)
 print("Extracted title:", title)
 ```
 
@@ -351,7 +351,7 @@ print("Extracted title:", title)
 
 - Verify activity logger is writing to correct SD
 - Check activity log files exist in `activity/` directory
-- Confirm other instance's activity watcher is polling
+- Confirm other instance's activity monitor is polling
 - Check file permissions (iOS sandboxing)
 
 **TypeError in title extraction:**
