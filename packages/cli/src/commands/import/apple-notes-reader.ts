@@ -31,7 +31,7 @@ export type InlineAttachment =
   | { type: 'link'; displayText: string; targetUuid: string }
   | { type: 'hashtag'; tagText: string };
 
-interface ParsedNote {
+export interface ParsedNote {
   account: string;
   folder: string;
   title: string;

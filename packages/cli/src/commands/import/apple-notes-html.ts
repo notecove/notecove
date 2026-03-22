@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return */
 /**
  * Apple Notes HTML → Markdown conversion.
  *
@@ -20,12 +19,12 @@ import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
 import type { InlineAttachment } from './apple-notes-reader.js';
 
-interface AppleLink {
+export interface AppleLink {
   uuid: string;
   title: string;
 }
 
-interface ConversionResult {
+export interface ConversionResult {
   markdown: string;
   appleLinks: AppleLink[];
 }
