@@ -4,6 +4,7 @@ allowed-tools:
   - Bash(nc_canary=1 pnpm *)
   - Bash(nc_canary=1 ./scripts/release.sh *)
   - Bash(nc_canary=1 ./scripts/upload-release.sh *)
+  - Bash(nc_canary=1 cd website && ./deploy.sh *)
   - Bash(nc_canary=1 notecove task *)
   - Bash(nc_canary=1 curl *)
   - Bash(nc_canary=1 ls *)
@@ -264,7 +265,7 @@ Optional (warn if missing but don't block):
 Show the user:
 
 - Version: `{VERSION}`
-- Destination: `andy@thecsillags.com:notecove.io/updates`
+- Destination: `andycsillag@thecsillags.com:notecove.io/updates`
 - Files to upload (from the `ls` output above)
 
 **Ask: "Deploy v{VERSION} to production? (yes/no)"** — wait for confirmation.
@@ -272,18 +273,35 @@ Show the user:
 ### 2.4 Upload
 
 ```bash
-nc_canary=1 ./scripts/upload-release.sh {VERSION} andy@thecsillags.com:notecove.io/updates > /tmp/release-upload.log 2>&1
+nc_canary=1 ./scripts/upload-release.sh {VERSION} andycsillag@thecsillags.com:notecove.io/updates > /tmp/release-upload.log 2>&1
 ```
 
 If it fails, read the log and report. Do not proceed.
 
-### 2.5 Verify
+### 2.5 Deploy website
+
+Deploy the website so the changelog and any documentation updates go live:
+
+```bash
+nc_canary=1 cd website && ./deploy.sh > /tmp/release-website-deploy.log 2>&1
+```
+
+If SSH auth fails (the deploy requires interactive SSH), tell the user to run it manually:
+
+```
+! cd website && ./deploy.sh
+```
+
+If it fails for other reasons, read the log and report.
+
+### 2.6 Verify
 
 After upload succeeds, verify both manifests are live:
 
 ```bash
 nc_canary=1 curl -sf https://notecove.io/updates/latest-mac.yml | head -5
-nc_canary=1 curl -sf https://notecove.io/updates/downloads.json | python3 -m json.tool | head -10
+nc_canary=1 curl -sf https://notecove.io/updates/latest-linux.yml | head -5
+nc_canary=1 curl -sf https://notecove.io/updates/downloads.json | python3 -m json.tool
 ```
 
 If either `curl` fails (exit code non-zero), warn the user — the file may not have propagated yet.
@@ -379,5 +397,5 @@ Report:
 
 - `release.sh` requires `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD` env vars for macOS notarization
 - The full build (Mode 1) takes 10–20 minutes
-- Deploy (Mode 2) requires SSH access to `andy@thecsillags.com`
+- Deploy (Mode 2) requires SSH access to `andycsillag@thecsillags.com`
 - All destructive steps (tag, push, deploy) require explicit confirmation
