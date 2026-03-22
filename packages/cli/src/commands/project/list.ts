@@ -43,6 +43,9 @@ export const listCommand = new Command('list')
         const totalLabel = chalk.gray(`${project.taskCount} total`);
 
         console.log(chalk.cyan(project.slugPrefix) + chalk.gray(' - ') + chalk.bold(project.name));
+        if (project.description) {
+          console.log(chalk.gray(`  ${project.description}`));
+        }
         console.log(chalk.gray(`  Tasks: ${activeLabel}, ${totalLabel}`));
         console.log(chalk.gray(`  States: ${project.stateCount}, Types: ${project.typeCount}`));
         console.log();

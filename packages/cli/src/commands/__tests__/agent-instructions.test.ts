@@ -47,6 +47,31 @@ describe('agent-instructions', () => {
       expect(data.mcpSetup.command).toContain('mcp');
       expect(data.mcpSetup.command).toContain('--print-config');
     });
+
+    it('returns pagination info with default limits for note list, task list, and search', () => {
+      const data = buildAgentInstructions();
+      expect(data.pagination).toBeDefined();
+      expect(data.pagination.commandsWithLimits).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ command: 'note list', defaultLimit: 50 }),
+          expect.objectContaining({ command: 'task list', defaultLimit: 50 }),
+          expect.objectContaining({ command: 'search', defaultLimit: 50 }),
+        ])
+      );
+    });
+
+    it('returns pagination info mentioning commands with no limit', () => {
+      const data = buildAgentInstructions();
+      expect(data.pagination.noLimitCommands).toEqual(
+        expect.arrayContaining(['folder list', 'project list', 'sd list'])
+      );
+    });
+
+    it('returns pagination callout text advising agents to check result count', () => {
+      const data = buildAgentInstructions();
+      expect(data.pagination.callout).toBeTruthy();
+      expect(data.pagination.callout).toContain('limit');
+    });
   });
 
   describe('command invocation', () => {
@@ -93,7 +118,7 @@ describe('agent-instructions', () => {
       expect(output).toContain('mcp');
     });
 
-    it('--json outputs valid JSON with linkSyntax, jsonDiscovery, mcpSetup', async () => {
+    it('--json outputs valid JSON with linkSyntax, jsonDiscovery, mcpSetup, pagination', async () => {
       const cmd = createAgentInstructionsCommand();
       await cmd.parseAsync(['--json'], { from: 'user' });
       const output = (consoleLogSpy.mock.calls as string[][])
@@ -103,6 +128,18 @@ describe('agent-instructions', () => {
       expect(parsed).toHaveProperty('linkSyntax');
       expect(parsed).toHaveProperty('jsonDiscovery');
       expect(parsed).toHaveProperty('mcpSetup');
+      expect(parsed).toHaveProperty('pagination');
+    });
+
+    it('default output contains pagination section', async () => {
+      const cmd = createAgentInstructionsCommand();
+      await cmd.parseAsync([], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      expect(output).toContain('Pagination');
+      expect(output).toContain('note list');
+      expect(output).toContain('task list');
     });
 
     it('--json-format outputs schema description mentioning linkSyntax', async () => {

@@ -1058,6 +1058,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       folder?: string;
       parentTaskId?: string;
       limit?: string;
+      offset?: string;
       assignee?: string | string[];
       unassigned?: string;
     };
@@ -1075,6 +1076,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       folder,
       parentTaskId,
       limit,
+      offset,
       assignee,
       unassigned,
     } = request.query;
@@ -1155,12 +1157,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const tasks = await taskRepo.listTasks(filter);
       const authorizedTasks = tasks.filter((t) => isTaskAuthorized(request, t));
       const limitNum = limit ? parseInt(limit) : undefined;
-      const limitedTasks = limitNum ? authorizedTasks.slice(0, limitNum) : authorizedTasks;
+      const offsetNum = offset ? parseInt(offset) : 0;
+      const pagedTasks = limitNum
+        ? authorizedTasks.slice(offsetNum, offsetNum + limitNum)
+        : authorizedTasks.slice(offsetNum);
 
       const allProjectTaskIds = projectId
         ? await projectRepo.getTaskIdsForProject(projectId)
-        : limitedTasks.map((t) => t.id);
-      return formatTasksForCLI(limitedTasks, allProjectTaskIds);
+        : pagedTasks.map((t) => t.id);
+      return formatTasksForCLI(pagedTasks, allProjectTaskIds);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

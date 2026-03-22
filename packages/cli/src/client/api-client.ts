@@ -155,6 +155,7 @@ export class APIClient {
     folder?: string;
     parentTaskId?: string;
     limit?: number;
+    offset?: number;
     assigneeIds?: string[];
     unassigned?: boolean;
   }): Promise<TaskResponse[]> {
@@ -166,6 +167,7 @@ export class APIClient {
     if (filter?.folder) params.set('folder', filter.folder);
     if (filter?.parentTaskId) params.set('parentTaskId', filter.parentTaskId);
     if (filter?.limit !== undefined) params.set('limit', String(filter.limit));
+    if (filter?.offset !== undefined) params.set('offset', String(filter.offset));
     if (filter?.unassigned) {
       params.set('unassigned', 'true');
     } else if (filter?.assigneeIds && filter.assigneeIds.length > 0) {

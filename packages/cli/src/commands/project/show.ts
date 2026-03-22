@@ -36,6 +36,9 @@ export const showCommand = new Command('show')
       console.log();
       console.log(chalk.bold(project.name));
       console.log(chalk.cyan(project.slugPrefix));
+      if (project.description) {
+        console.log(chalk.gray(project.description));
+      }
       console.log();
 
       console.log(chalk.bold('Task Statistics:'));

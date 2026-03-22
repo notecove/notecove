@@ -26,6 +26,11 @@ export interface AgentInstructionsData {
     supportedCommands: string[];
     examples: string[];
   };
+  pagination: {
+    callout: string;
+    commandsWithLimits: Array<{ command: string; defaultLimit: number }>;
+    noLimitCommands: string[];
+  };
 }
 
 /**
@@ -90,6 +95,18 @@ export function buildAgentInstructions(): AgentInstructionsData {
         'echo | notecove note delete <id>',
       ],
     },
+    pagination: {
+      callout:
+        'Always check result count. If it equals the limit, there may be more results — ' +
+        'paginate using --limit and --offset (--offset is records to skip: ' +
+        '--offset 50 --limit 50 gets records 51-100).',
+      commandsWithLimits: [
+        { command: 'note list', defaultLimit: 50 },
+        { command: 'task list', defaultLimit: 50 },
+        { command: 'search', defaultLimit: 50 },
+      ],
+      noLimitCommands: ['folder list', 'project list', 'sd list'],
+    },
   };
 }
 
@@ -146,6 +163,18 @@ function renderHumanReadable(data: AgentInstructionsData): string {
   for (const ex of data.stdinInput.examples) {
     lines.push(`    ${ex}`);
   }
+
+  lines.push('');
+  lines.push('## Pagination');
+  lines.push('');
+  lines.push('  Commands with default limits (50 results):');
+  for (const { command } of data.pagination.commandsWithLimits) {
+    lines.push(`    ${command}`);
+  }
+  lines.push('');
+  lines.push(`  Commands with no limit: ${data.pagination.noLimitCommands.join(', ')}`);
+  lines.push('');
+  lines.push(`  ${data.pagination.callout}`);
 
   return lines.join('\n');
 }

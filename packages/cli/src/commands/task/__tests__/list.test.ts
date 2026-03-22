@@ -44,6 +44,8 @@ describe('task list command', () => {
     listCommand.setOptionValue('parent', undefined);
     listCommand.setOptionValue('assignee', []);
     listCommand.setOptionValue('unassigned', undefined);
+    listCommand.setOptionValue('limit', 50);
+    listCommand.setOptionValue('offset', 0);
 
     consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
     consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
@@ -161,5 +163,41 @@ describe('task list command', () => {
     expect(mockClient.listTasks).toHaveBeenCalledWith(
       expect.objectContaining({ unassigned: true })
     );
+  });
+
+  it('should use default limit of 50', async () => {
+    mockClient.listTasks.mockResolvedValue([]);
+
+    await listCommand.parseAsync(['node', 'test']);
+
+    expect(mockClient.listTasks).toHaveBeenCalledWith(expect.objectContaining({ limit: 50 }));
+  });
+
+  it('should pass --offset to listTasks', async () => {
+    mockClient.listTasks.mockResolvedValue([]);
+
+    await listCommand.parseAsync(['node', 'test', '--offset', '50']);
+
+    expect(mockClient.listTasks).toHaveBeenCalledWith(
+      expect.objectContaining({ offset: 50, limit: 50 })
+    );
+  });
+
+  it('should pass --limit and --offset together to listTasks', async () => {
+    mockClient.listTasks.mockResolvedValue([]);
+
+    await listCommand.parseAsync(['node', 'test', '--limit', '25', '--offset', '75']);
+
+    expect(mockClient.listTasks).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 25, offset: 75 })
+    );
+  });
+
+  it('should default offset to 0 when not specified', async () => {
+    mockClient.listTasks.mockResolvedValue([]);
+
+    await listCommand.parseAsync(['node', 'test']);
+
+    expect(mockClient.listTasks).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 }));
   });
 });

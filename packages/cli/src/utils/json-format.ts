@@ -183,18 +183,20 @@ export const PROJECT_LIST_FORMAT = `Returns: ProjectSummary[]
 
   id               string
   name             string
-  slugPrefix       string   e.g. "NOTE" — use this for --project args
-  taskCount        number   total tasks
-  activeTaskCount  number   non-terminal tasks
+  slugPrefix       string        e.g. "NOTE" — use this for --project args
+  description      string|null   optional project description
+  taskCount        number        total tasks
+  activeTaskCount  number        non-terminal tasks
   stateCount       number
   typeCount        number
-  created          number   unix ms timestamp`;
+  created          number        unix ms timestamp`;
 
 export const PROJECT_SHOW_FORMAT = `Returns: ProjectDetail (single object)
 
   id               string
   name             string
   slugPrefix       string
+  description      string|null   optional project description
   taskCount        number
   activeTaskCount  number
   states           State[]
@@ -235,4 +237,10 @@ export const AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
 
   stdinInput.description         string    explanation of --content-file - stdin convention
   stdinInput.supportedCommands   string[]  commands that accept --content-file -
-  stdinInput.examples            string[]  example pipeline invocations`;
+  stdinInput.examples            string[]  example pipeline invocations
+
+  pagination.callout                                    string    advice on checking result count and paginating
+  pagination.commandsWithLimits                         Array     commands with default limits
+  pagination.commandsWithLimits[].command               string    command name (e.g. "note list")
+  pagination.commandsWithLimits[].defaultLimit          number    default result limit (e.g. 50)
+  pagination.noLimitCommands                            string[]  commands with no limit (return all records)`;

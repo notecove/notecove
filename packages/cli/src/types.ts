@@ -65,6 +65,7 @@ export interface ListTaskOptions {
   folder?: string;
   parent?: string;
   limit?: number;
+  offset?: number;
   assignee?: string[];
   unassigned?: boolean;
   json?: boolean;
@@ -131,4 +132,5 @@ export interface ProjectResponse {
   activeTaskCount: number;
   states: StateConfig[];
   types: TypeConfig[];
+  description?: string | null;
 }

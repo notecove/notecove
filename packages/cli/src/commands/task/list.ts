@@ -24,7 +24,13 @@ export const listCommand = new Command('list')
   .option('--type <type>', 'Filter by type ID')
   .option('--folder <id>', 'Filter by folder ID')
   .option('--parent <slug>', 'Filter by parent task slug')
-  .option('--limit <n>', 'Limit number of results', parseInt)
+  .option('--limit <n>', 'Limit number of results', (val) => parseInt(val, 10), 50)
+  .option(
+    '--offset <n>',
+    'Number of records to skip (for pagination; e.g. --offset 50 --limit 50 gets records 51-100)',
+    (val) => parseInt(val, 10),
+    0
+  )
   .option('--assignee <id>', 'Filter by assignee (can use multiple times)', collect, [])
   .option('--unassigned', 'Filter to unassigned tasks only')
   .option('--json', 'Output as JSON')
@@ -51,7 +57,8 @@ export const listCommand = new Command('list')
         type: options.type,
         folder: options.folder,
         parentTaskId,
-        limit: options.limit || 50,
+        limit: options.limit,
+        offset: options.offset,
       };
 
       if (options.unassigned) {
