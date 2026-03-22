@@ -267,6 +267,14 @@ export class SqliteDatabase implements Database {
     return this.folderRepo.getChildFolders(parentId);
   }
 
+  async getVisibleFoldersBySd(sdId: string): Promise<FolderCache[]> {
+    return this.folderRepo.getVisibleFoldersBySd(sdId);
+  }
+
+  async getDescendants(folderId: UUID): Promise<FolderCache[]> {
+    return this.folderRepo.getDescendants(folderId);
+  }
+
   async deleteFolder(folderId: UUID): Promise<void> {
     return this.folderRepo.deleteFolder(folderId);
   }

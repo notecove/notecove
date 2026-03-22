@@ -958,7 +958,12 @@ export function createDeletionSyncCallbacks(
         // The deletion is already reflected in the CRDT document
         console.log(`[DeletionSync] Folder deletion for ${itemId} - reload folder tree`);
         try {
-          await crdtManager.loadFolderTree(sdId);
+          const folderTree = await crdtManager.loadFolderTree(sdId);
+          // Sync all CRDT folders to DB cache (including deleted state)
+          const allFolders = folderTree.getAllFolders();
+          for (const folder of allFolders) {
+            await database.upsertFolder(folder);
+          }
           // Broadcast folder tree updated event
           safeBroadcast('folder:tree-updated', { sdId });
           return true;

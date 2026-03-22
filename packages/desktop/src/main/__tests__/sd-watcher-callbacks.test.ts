@@ -354,6 +354,21 @@ describe('createDeletionSyncCallbacks', () => {
     };
   }
 
+  function createMockFolderTree(
+    folders: {
+      id: string;
+      name: string;
+      parentId: string | null;
+      sdId: string;
+      order: number;
+      deleted: boolean;
+    }[]
+  ) {
+    return {
+      getAllFolders: jest.fn().mockReturnValue(folders),
+    };
+  }
+
   function createMockContext(overrides?: Partial<DeletionCallbackContext>): {
     context: DeletionCallbackContext;
     crdtManager: any;
@@ -361,7 +376,7 @@ describe('createDeletionSyncCallbacks', () => {
   } {
     const crdtManager = {
       reloadProjects: jest.fn().mockResolvedValue(undefined),
-      loadFolderTree: jest.fn().mockResolvedValue(undefined),
+      loadFolderTree: jest.fn().mockResolvedValue(createMockFolderTree([])),
       getNoteDoc: jest.fn().mockReturnValue(null),
       unloadNote: jest.fn().mockResolvedValue(undefined),
     };
@@ -369,6 +384,7 @@ describe('createDeletionSyncCallbacks', () => {
       getNote: jest.fn().mockResolvedValue(null),
       deleteNote: jest.fn().mockResolvedValue(undefined),
       getFolder: jest.fn().mockResolvedValue(null),
+      upsertFolder: jest.fn().mockResolvedValue(undefined),
       getStorageDir: jest.fn().mockResolvedValue(null),
       getTaskRepository: jest.fn().mockReturnValue({ getTask: jest.fn().mockResolvedValue(null) }),
     };
@@ -384,6 +400,62 @@ describe('createDeletionSyncCallbacks', () => {
       database,
     };
   }
+
+  describe('processRemoteDeletion - folder', () => {
+    it('should load folder tree and upsert all folders to DB', async () => {
+      const folders = [
+        {
+          id: 'folder-1',
+          name: 'Alpha',
+          parentId: null,
+          sdId: 'test-sd',
+          order: 0,
+          deleted: false,
+        },
+        {
+          id: 'folder-2',
+          name: 'Beta',
+          parentId: 'folder-1',
+          sdId: 'test-sd',
+          order: 0,
+          deleted: true,
+        },
+      ];
+      const mockFolderTree = createMockFolderTree(folders);
+      const { context, crdtManager, database } = createMockContext();
+      crdtManager.loadFolderTree.mockResolvedValue(mockFolderTree);
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('folder', 'folder-2');
+
+      expect(result).toBe(true);
+      expect(crdtManager.loadFolderTree).toHaveBeenCalledWith('test-sd');
+      // Must sync all CRDT folders to DB (DB-first: DB is source of truth for reads)
+      expect(database.upsertFolder).toHaveBeenCalledTimes(2);
+      expect(database.upsertFolder).toHaveBeenCalledWith(folders[0]);
+      expect(database.upsertFolder).toHaveBeenCalledWith(folders[1]);
+    });
+
+    it('should return true when folder tree is empty', async () => {
+      const { context, database } = createMockContext();
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('folder', 'folder-nonexistent');
+
+      expect(result).toBe(true);
+      expect(database.upsertFolder).not.toHaveBeenCalled();
+    });
+
+    it('should return false when loadFolderTree throws', async () => {
+      const { context, crdtManager } = createMockContext();
+      crdtManager.loadFolderTree.mockRejectedValue(new Error('CRDT load failed'));
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('folder', 'folder-error');
+
+      expect(result).toBe(false);
+    });
+  });
 
   describe('processRemoteDeletion - project', () => {
     it('should close and untrack an open project window when project is remotely deleted', async () => {

@@ -851,7 +851,7 @@ describe('Folder Handlers', () => {
   });
 
   describe('folder:list', () => {
-    it('should list all visible folders for SD from CRDT', async () => {
+    it('should list all visible folders for SD from DB', async () => {
       const mockEvent = {} as any;
       const sdId = 'test-sd';
       const visibleFolders: FolderData[] = [
@@ -873,35 +873,34 @@ describe('Folder Handlers', () => {
         },
       ];
 
-      mocks.folderTree.getVisibleFolders.mockReturnValue(visibleFolders);
+      mocks.database.getVisibleFoldersBySd.mockResolvedValue(visibleFolders);
 
       const result = await invokeHandler('folder:list', mockEvent, sdId);
 
-      expect(mocks.crdtManager.loadFolderTree).toHaveBeenCalledWith(sdId);
-      expect(mocks.folderTree.getVisibleFolders).toHaveBeenCalled();
+      expect(mocks.database.getVisibleFoldersBySd).toHaveBeenCalledWith(sdId);
+      expect(mocks.crdtManager.loadFolderTree).not.toHaveBeenCalled();
       expect(result).toEqual(visibleFolders);
     });
 
-    it('should exclude deleted folders and their descendants via CRDT', async () => {
+    it('should return DB-filtered visible folders (no CRDT call)', async () => {
       const mockEvent = {} as any;
       const sdId = 'test-sd';
-      // getVisibleFolders already filters deleted folders and descendants
       const visibleFolders: FolderData[] = [
         { id: 'f1', name: 'Active', parentId: null, sdId, order: 0, deleted: false },
       ];
 
-      mocks.folderTree.getVisibleFolders.mockReturnValue(visibleFolders);
+      mocks.database.getVisibleFoldersBySd.mockResolvedValue(visibleFolders);
 
       const result = await invokeHandler<FolderData[]>('folder:list', mockEvent, sdId);
 
-      expect(mocks.crdtManager.loadFolderTree).toHaveBeenCalledWith(sdId);
+      expect(mocks.database.getVisibleFoldersBySd).toHaveBeenCalledWith(sdId);
       expect(result).toHaveLength(1);
       expect(result[0]!.id).toBe('f1');
     });
   });
 
   describe('folder:get', () => {
-    it('should get single folder by ID', async () => {
+    it('should get single folder by ID from DB', async () => {
       const mockEvent = {} as any;
       const sdId = 'test-sd';
       const folderId = 'folder-id';
@@ -914,25 +913,106 @@ describe('Folder Handlers', () => {
         deleted: false,
       };
 
-      mocks.folderTree.getFolder.mockReturnValue(folder);
+      mocks.database.getFolder.mockResolvedValue(folder);
 
       const result = await invokeHandler('folder:get', mockEvent, sdId, folderId);
 
-      expect(mocks.crdtManager.loadFolderTree).toHaveBeenCalledWith(sdId);
-      expect(mocks.folderTree.getFolder).toHaveBeenCalledWith(folderId);
+      expect(mocks.database.getFolder).toHaveBeenCalledWith(folderId);
+      expect(mocks.crdtManager.loadFolderTree).not.toHaveBeenCalled();
       expect(result).toEqual(folder);
     });
 
-    it('should return null if folder not found', async () => {
+    it('should return null if folder not found in DB', async () => {
       const mockEvent = {} as any;
       const sdId = 'test-sd';
       const folderId = 'nonexistent';
 
-      mocks.folderTree.getFolder.mockReturnValue(null);
+      mocks.database.getFolder.mockResolvedValue(null);
 
       const result = await invokeHandler('folder:get', mockEvent, sdId, folderId);
 
       expect(result).toBeNull();
+    });
+  });
+
+  describe('folder:getChildInfo', () => {
+    it('should return child info from DB without loading CRDT', async () => {
+      const mockEvent = {} as any;
+      const sdId = 'test-sd';
+      const folderId = 'parent-folder';
+      const folder: FolderData = {
+        id: folderId,
+        name: 'Parent',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      const children: FolderData[] = [
+        { id: 'child1', name: 'Child 1', parentId: folderId, sdId, order: 0, deleted: false },
+        { id: 'child2', name: 'Child 2', parentId: folderId, sdId, order: 1, deleted: false },
+      ];
+      const descendants: FolderData[] = [
+        ...children,
+        {
+          id: 'grandchild',
+          name: 'Grandchild',
+          parentId: 'child1',
+          sdId,
+          order: 0,
+          deleted: false,
+        },
+      ];
+
+      mocks.database.getFolder.mockResolvedValue(folder);
+      mocks.database.getChildFolders.mockResolvedValue(children);
+      mocks.database.getDescendants.mockResolvedValue(descendants);
+
+      const result = await invokeHandler('folder:getChildInfo', mockEvent, sdId, folderId);
+
+      expect(mocks.database.getFolder).toHaveBeenCalledWith(folderId);
+      expect(mocks.database.getChildFolders).toHaveBeenCalledWith(folderId);
+      expect(mocks.database.getDescendants).toHaveBeenCalledWith(folderId);
+      expect(mocks.crdtManager.loadFolderTree).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        hasChildren: true,
+        childCount: 2,
+        descendantCount: 3,
+      });
+    });
+
+    it('should return hasChildren: false for a leaf folder', async () => {
+      const mockEvent = {} as any;
+      const sdId = 'test-sd';
+      const folderId = 'leaf-folder';
+      const folder: FolderData = {
+        id: folderId,
+        name: 'Leaf',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+
+      mocks.database.getFolder.mockResolvedValue(folder);
+      mocks.database.getChildFolders.mockResolvedValue([]);
+      mocks.database.getDescendants.mockResolvedValue([]);
+
+      const result = await invokeHandler('folder:getChildInfo', mockEvent, sdId, folderId);
+
+      expect(result).toEqual({ hasChildren: false, childCount: 0, descendantCount: 0 });
+    });
+
+    it('should throw if folder not found', async () => {
+      const mockEvent = {} as any;
+      const sdId = 'test-sd';
+      const folderId = 'nonexistent';
+
+      mocks.database.getFolder.mockResolvedValue(null);
+
+      await expect(invokeHandler('folder:getChildInfo', mockEvent, sdId, folderId)).rejects.toThrow(
+        'not found'
+      );
     });
   });
 
@@ -1186,43 +1266,27 @@ describe('Folder Handlers', () => {
   });
 
   describe('folder:listAll', () => {
-    it('should list all folders from all storage directories via CRDT', async () => {
+    it('should list all visible folders from all storage directories via DB', async () => {
       const mockEvent = {} as any;
       const sd1 = { id: 'sd-1', name: 'SD One', path: '/sd1', uuid: 'uuid-1' };
       const sd2 = { id: 'sd-2', name: 'SD Two', path: '/sd2', uuid: 'uuid-2' };
       const folders1: FolderData[] = [
-        {
-          id: 'f1',
-          name: 'Folder 1',
-          parentId: null,
-          sdId: 'sd-1',
-          order: 0,
-          deleted: false,
-        },
+        { id: 'f1', name: 'Folder 1', parentId: null, sdId: 'sd-1', order: 0, deleted: false },
       ];
       const folders2: FolderData[] = [
-        {
-          id: 'f2',
-          name: 'Folder 2',
-          parentId: null,
-          sdId: 'sd-2',
-          order: 0,
-          deleted: false,
-        },
+        { id: 'f2', name: 'Folder 2', parentId: null, sdId: 'sd-2', order: 0, deleted: false },
       ];
 
       mocks.database.getAllStorageDirs.mockResolvedValue([sd1, sd2]);
-      // loadFolderTree returns our mock folderTree; configure getVisibleFolders per call
-      let callCount = 0;
-      mocks.folderTree.getVisibleFolders.mockImplementation(() => {
-        callCount++;
-        return callCount === 1 ? folders1 : folders2;
-      });
+      mocks.database.getVisibleFoldersBySd
+        .mockResolvedValueOnce(folders1)
+        .mockResolvedValueOnce(folders2);
 
       const result = await invokeHandler('folder:listAll', mockEvent);
 
-      expect(mocks.crdtManager.loadFolderTree).toHaveBeenCalledWith('sd-1');
-      expect(mocks.crdtManager.loadFolderTree).toHaveBeenCalledWith('sd-2');
+      expect(mocks.database.getVisibleFoldersBySd).toHaveBeenCalledWith('sd-1');
+      expect(mocks.database.getVisibleFoldersBySd).toHaveBeenCalledWith('sd-2');
+      expect(mocks.crdtManager.loadFolderTree).not.toHaveBeenCalled();
       expect(result).toEqual([
         { sdId: 'sd-1', sdName: 'SD One', folders: folders1 },
         { sdId: 'sd-2', sdName: 'SD Two', folders: folders2 },

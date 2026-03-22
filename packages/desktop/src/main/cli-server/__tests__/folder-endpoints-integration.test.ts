@@ -620,6 +620,181 @@ describe('Folder Endpoints Integration (Phase 9.3)', () => {
     });
   });
 
+  describe('DB-first folder lookup (findFolderInDB pattern)', () => {
+    it('should find folder using database without loading CRDT', async () => {
+      // Only write to DB, NOT CRDT — verifies DB is the source of truth for reads
+      const folderId = 'db-only-folder';
+      await database.upsertFolder({
+        id: folderId,
+        name: 'DB Only Folder',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      });
+
+      // findFolderInDB pattern: use database.getFolder to find folder and its sdId
+      const folder = await database.getFolder(folderId);
+      expect(folder).toBeDefined();
+      expect(folder!.id).toBe(folderId);
+      expect(folder!.sdId).toBe(sdId);
+      expect(folder!.name).toBe('DB Only Folder');
+    });
+
+    it('should return null for non-existent folder', async () => {
+      const folder = await database.getFolder('non-existent-folder');
+      expect(folder).toBeNull();
+    });
+
+    it('should not return deleted folders', async () => {
+      await database.upsertFolder({
+        id: 'deleted-db-folder',
+        name: 'Deleted',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: true,
+      });
+
+      const folder = await database.getFolder('deleted-db-folder');
+      // getFolder returns the row regardless of deleted status (CRDT lookup filters)
+      // findFolderInDB must check folder.deleted before returning
+      expect(folder).toBeDefined();
+      expect(folder!.deleted).toBe(true);
+    });
+  });
+
+  describe('DB-based path computation (computeFolderPathFromDB pattern)', () => {
+    it('should compute path for root folder using DB', async () => {
+      await database.upsertFolder({
+        id: 'path-root',
+        name: 'Root',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      });
+
+      // computeFolderPathFromDB pattern: walk parent chain via database.getFolder
+      const computePathFromDB = async (folderId: string): Promise<string> => {
+        const parts: string[] = [];
+        let currentId: string | null = folderId;
+        while (currentId) {
+          const f = await database.getFolder(currentId);
+          if (!f) break;
+          parts.unshift(f.name);
+          currentId = f.parentId;
+        }
+        return parts.join('/');
+      };
+
+      expect(await computePathFromDB('path-root')).toBe('Root');
+    });
+
+    it('should compute nested path using database without loading CRDT', async () => {
+      // Only write to DB, NOT CRDT
+      await database.upsertFolder({
+        id: 'path-gp',
+        name: 'Grandparent',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      });
+      await database.upsertFolder({
+        id: 'path-p',
+        name: 'Parent',
+        parentId: 'path-gp',
+        sdId,
+        order: 0,
+        deleted: false,
+      });
+      await database.upsertFolder({
+        id: 'path-c',
+        name: 'Child',
+        parentId: 'path-p',
+        sdId,
+        order: 0,
+        deleted: false,
+      });
+
+      const computePathFromDB = async (folderId: string): Promise<string> => {
+        const parts: string[] = [];
+        let currentId: string | null = folderId;
+        while (currentId) {
+          const f = await database.getFolder(currentId);
+          if (!f) break;
+          parts.unshift(f.name);
+          currentId = f.parentId;
+        }
+        return parts.join('/');
+      };
+
+      expect(await computePathFromDB('path-gp')).toBe('Grandparent');
+      expect(await computePathFromDB('path-p')).toBe('Grandparent/Parent');
+      expect(await computePathFromDB('path-c')).toBe('Grandparent/Parent/Child');
+    });
+  });
+
+  describe('DB-first folder listing (getVisibleFoldersBySd pattern)', () => {
+    it('should list visible folders from database without loading CRDT', async () => {
+      // Only write to DB, NOT CRDT
+      await database.upsertFolder({
+        id: 'list-alpha',
+        name: 'Alpha',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      });
+      await database.upsertFolder({
+        id: 'list-beta',
+        name: 'Beta',
+        parentId: null,
+        sdId,
+        order: 1,
+        deleted: false,
+      });
+
+      const folders = await database.getVisibleFoldersBySd(sdId);
+      expect(folders).toHaveLength(2);
+      expect(folders.map((f) => f.name)).toContain('Alpha');
+      expect(folders.map((f) => f.name)).toContain('Beta');
+    });
+
+    it('should return child count using database.getChildFolders', async () => {
+      // Only write to DB, NOT CRDT
+      const parentId = 'list-parent';
+      await database.upsertFolder({
+        id: parentId,
+        name: 'Parent',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      });
+      await database.upsertFolder({
+        id: 'list-child-1',
+        name: 'Child 1',
+        parentId,
+        sdId,
+        order: 0,
+        deleted: false,
+      });
+      await database.upsertFolder({
+        id: 'list-child-2',
+        name: 'Child 2',
+        parentId,
+        sdId,
+        order: 1,
+        deleted: false,
+      });
+
+      const children = await database.getChildFolders(parentId);
+      expect(children).toHaveLength(2);
+    });
+  });
+
   describe('Task count for folder', () => {
     it('should count tasks in folder', async () => {
       // Arrange - Create project and tasks

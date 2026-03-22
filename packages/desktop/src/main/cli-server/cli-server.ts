@@ -17,7 +17,7 @@ import { withTaskCrdt } from '../ipc/handlers/task-handlers.js';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
-import type { UpdateTaskInput, TaskPriority } from '@notecove/shared';
+import type { UpdateTaskInput, TaskPriority, FolderCache } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
 import {
   formatTaskSlug,
@@ -3593,33 +3593,48 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
-  // Helper: compute folder path by walking parent chain
-  function computeFolderPath(
-    folderTree: { getFolder: (id: string) => { name: string; parentId: string | null } | null },
-    folderId: string
-  ): string {
+  // Helper: compute folder path by walking parent chain via database (DB-first)
+  async function computeFolderPathFromDB(folderId: string): Promise<string> {
+    if (!handlerContext) return '';
+    const { database } = handlerContext;
     const parts: string[] = [];
-    let current = folderTree.getFolder(folderId);
-    while (current) {
-      parts.unshift(current.name);
-      current = current.parentId ? folderTree.getFolder(current.parentId) : null;
+    let currentId: string | null = folderId;
+    while (currentId) {
+      const f = await database.getFolder(currentId);
+      if (!f) break;
+      parts.unshift(f.name);
+      currentId = f.parentId;
     }
     return parts.join('/');
   }
 
-  // Helper: find which SD contains a folder by searching all SDs
+  // Helper: find folder in database (for read-only paths — DB-first, no CRDT load)
+  async function findFolderInDB(
+    folderId: string
+  ): Promise<{ sdId: string; folder: FolderCache } | null> {
+    if (!handlerContext) return null;
+    const { database } = handlerContext;
+    const folder = await database.getFolder(folderId);
+    if (folder && !folder.deleted) {
+      return { sdId: folder.sdId, folder };
+    }
+    return null;
+  }
+
+  // Helper: find which SD contains a folder, loading CRDT for write operations
+  // Uses DB to locate the SD (avoids loading CRDT for every SD), then loads CRDT for that SD only
   async function findFolderSD(
     folderId: string
   ): Promise<{ sdId: string; folderTree: FolderTreeDoc } | null> {
     if (!handlerContext) return null;
     const { database, crdtManager } = handlerContext;
-    const sds = await database.getAllStorageDirs();
-    for (const sd of sds) {
-      const folderTree = await crdtManager.loadFolderTree(sd.id);
-      const folder = folderTree.getFolder(folderId);
-      if (folder && !folder.deleted) {
-        return { sdId: sd.id, folderTree };
-      }
+    // DB-first: use database to find which SD owns this folder
+    const folder = await database.getFolder(folderId);
+    if (!folder || folder.deleted) return null;
+    const folderTree = await crdtManager.loadFolderTree(folder.sdId);
+    const crdtFolder = folderTree.getFolder(folderId);
+    if (crdtFolder && !crdtFolder.deleted) {
+      return { sdId: folder.sdId, folderTree };
     }
     return null;
   }
@@ -3638,7 +3653,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     try {
-      const { database, crdtManager } = handlerContext;
+      // DB-first: read folders from SQLite cache, no CRDT load needed
+      const { database } = handlerContext;
 
       const sds = await database.getAllStorageDirs();
       // Filter to authorized SDs only
@@ -3647,15 +3663,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const allFolders = await Promise.all(
         authorizedSds.map(async (sd) => {
-          const folderTree = await crdtManager.loadFolderTree(sd.id);
-          const folders = folderTree.getVisibleFolders();
+          const folders = await database.getVisibleFoldersBySd(sd.id);
 
           const enrichedFolders = await Promise.all(
             folders.map(async (folder) => {
               const noteCount = await database.getNoteCountForFolder(sd.id, folder.id);
               const tasks = await taskRepo.listTasks({ folderId: folder.id, sdId: sd.id });
-              const children = folderTree.getChildFolders(folder.id);
-              const folderPath = computeFolderPath(folderTree, folder.id);
+              const children = await database.getChildFolders(folder.id);
+              const folderPath = await computeFolderPathFromDB(folder.id);
 
               return {
                 ...folder,
@@ -3697,28 +3712,28 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     try {
+      // DB-first: use database to find folder and its SD, no CRDT load needed for reads
       const { database } = handlerContext;
       const { id: folderId } = request.params;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
 
-      const result = await findFolderSD(folderId);
+      const result = await findFolderInDB(folderId);
       if (!result) {
         reply.code(404).send({ error: `Folder ${folderId} not found` });
         return;
       }
 
-      const { sdId: foundSdId, folderTree } = result;
+      const { sdId: foundSdId, folder } = result;
 
       // Verify SD is authorized
       if (!isSdAuthorized(request, foundSdId)) {
         reply.code(403).send({ error: 'Not authorized for this storage directory' });
         return;
       }
-      const folder = folderTree.getFolder(folderId)!;
       const noteCount = await database.getNoteCountForFolder(foundSdId, folderId);
       const tasks = await taskRepo.listTasks({ folderId, sdId: foundSdId });
-      const children = folderTree.getChildFolders(folderId);
-      const folderPath = computeFolderPath(folderTree, folderId);
+      const children = await database.getChildFolders(folderId);
+      const folderPath = await computeFolderPathFromDB(folderId);
 
       return {
         folder: {
@@ -3837,7 +3852,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             noteCount: 0,
             taskCount: 0,
             childCount: 0,
-            path: computeFolderPath(folderTree, folderId),
+            path: await computeFolderPathFromDB(folderId),
           },
         };
       } catch (error: unknown) {
@@ -3919,7 +3934,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return {
           folder: {
             ...folderTree.getFolder(folderId)!,
-            path: computeFolderPath(folderTree, folderId),
+            path: await computeFolderPathFromDB(folderId),
           },
         };
       } catch (error: unknown) {

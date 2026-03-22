@@ -257,6 +257,18 @@ export interface FolderCacheOperations {
   getChildFolders(parentId: UUID): Promise<FolderCache[]>;
 
   /**
+   * Get all visible folders for an SD — non-deleted and not orphaned (no deleted ancestors).
+   * Equivalent to FolderTreeDoc.getVisibleFolders() but reads from DB.
+   */
+  getVisibleFoldersBySd(sdId: string): Promise<FolderCache[]>;
+
+  /**
+   * Get all non-deleted descendants of a folder (children, grandchildren, etc.).
+   * Does not include the folder itself.
+   */
+  getDescendants(folderId: UUID): Promise<FolderCache[]>;
+
+  /**
    * Delete a folder from the cache
    */
   deleteFolder(folderId: UUID): Promise<void>;

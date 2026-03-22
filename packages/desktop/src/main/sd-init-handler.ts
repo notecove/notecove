@@ -102,11 +102,16 @@ export function createSDInitHandler(
       storageManager.registerSD(sdId, sdPath);
       console.log(`[Init] Step 3: Registered with StorageManager`);
 
-      // 4. Load folder tree for this SD
+      // 4. Load folder tree for this SD and populate DB cache
       sendProgress(4, 8, 'Loading folder structure...');
       console.log(`[Init] Step 4: Loading folder tree`);
-      await crdtManager.loadFolderTree(sdId);
-      console.log(`[Init] Step 4: Folder tree loaded`);
+      const folderTree = await crdtManager.loadFolderTree(sdId);
+      // Populate DB cache from CRDT (DB-first: renderer reads from DB, not CRDT)
+      const allFolders = folderTree.getAllFolders();
+      for (const folder of allFolders) {
+        await database.upsertFolder(folder);
+      }
+      console.log(`[Init] Step 4: Folder tree loaded, ${allFolders.length} folders synced to DB`);
 
       // 4.5. Load projects for this SD (Phase 4-bis)
       // This ensures projects are immediately available after SD registration

@@ -48,9 +48,9 @@ export function unregisterFolderHandlers(): void {
 
 function handleListFolders(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, sdId: string): Promise<FolderData[]> => {
-    const folderTree = await ctx.crdtManager.loadFolderTree(sdId);
-    // Use getVisibleFolders to exclude orphaned folders (those with deleted ancestors)
-    return folderTree.getVisibleFolders();
+    // DB-first: read from the database cache, which excludes deleted and orphaned folders
+    // via recursive CTE (equivalent to FolderTreeDoc.getVisibleFolders())
+    return ctx.database.getVisibleFoldersBySd(sdId);
   };
 }
 
@@ -58,20 +58,16 @@ function handleListAllFolders(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent
   ): Promise<{ sdId: string; sdName: string; folders: FolderData[] }[]> => {
-    const { crdtManager, database } = ctx;
+    const { database } = ctx;
 
     const sds = await database.getAllStorageDirs();
 
     const allFolders = await Promise.all(
-      sds.map(async (sd) => {
-        const folderTree = await crdtManager.loadFolderTree(sd.id);
-        return {
-          sdId: sd.id,
-          sdName: sd.name,
-          // Use getVisibleFolders to exclude orphaned folders (those with deleted ancestors)
-          folders: folderTree.getVisibleFolders(),
-        };
-      })
+      sds.map(async (sd) => ({
+        sdId: sd.id,
+        sdName: sd.name,
+        folders: await database.getVisibleFoldersBySd(sd.id),
+      }))
     );
 
     return allFolders;
@@ -81,11 +77,11 @@ function handleListAllFolders(ctx: HandlerContext) {
 function handleGetFolder(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    sdId: string,
+    _sdId: string,
     folderId: string
   ): Promise<FolderData | null> => {
-    const folderTree = await ctx.crdtManager.loadFolderTree(sdId);
-    return folderTree.getFolder(folderId);
+    // DB-first: folder already includes sdId in the cache
+    return ctx.database.getFolder(folderId);
   };
 }
 
@@ -222,20 +218,21 @@ function handleRenameFolder(ctx: HandlerContext) {
 function handleGetFolderChildInfo(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    sdId: string,
+    _sdId: string,
     folderId: string
   ): Promise<{ hasChildren: boolean; childCount: number; descendantCount: number }> => {
-    const { crdtManager } = ctx;
+    const { database } = ctx;
 
-    const folderTree = await crdtManager.loadFolderTree(sdId);
-    const folder = folderTree.getFolder(folderId);
+    const folder = await database.getFolder(folderId);
 
     if (!folder) {
       throw new Error(`Folder ${folderId} not found`);
     }
 
-    const children = folderTree.getChildFolders(folderId);
-    const descendants = folderTree.getDescendants(folderId);
+    const [children, descendants] = await Promise.all([
+      database.getChildFolders(folderId),
+      database.getDescendants(folderId),
+    ]);
 
     return {
       hasChildren: children.length > 0,
