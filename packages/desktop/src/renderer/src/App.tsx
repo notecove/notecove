@@ -61,12 +61,13 @@ import { useSelectionState } from './hooks/useSelectionState';
 import { useTheme } from './hooks/useTheme';
 import { useWindowMode } from './hooks/useWindowMode';
 
-function App(): React.ReactElement {
+function App(): React.ReactElement | null {
   // Get windowId for per-window panel state
   const { windowId } = useWindowState();
 
   // Window mode detection (minimal, sync status, note info, etc.)
   const {
+    isPooledPendingConfigure,
     minimalMode,
     syncStatusMode,
     noteInfoMode,
@@ -224,6 +225,9 @@ function App(): React.ReactElement {
     printPreviewMode,
     projectWindowMode,
   ]);
+
+  // Render nothing for pool windows waiting for window:configure (prevents flicker)
+  if (isPooledPendingConfigure) return null;
 
   // Render sync status window (standalone window for sync status panel)
   if (syncStatusMode) {
@@ -407,32 +411,44 @@ function App(): React.ReactElement {
                     overflow: 'hidden',
                   }}
                 >
-                  <EditorPanel
-                    selectedNoteId={selectedNoteId}
-                    isNewlyCreated={false}
-                    onNoteLoaded={handleNoteLoaded}
-                    showHistoryPanel={historyPanelOpen}
-                    onHistoryPanelClose={() => {
-                      setHistoryPanelOpen(false);
-                    }}
-                    showSearchPanel={searchPanelOpen}
-                    onSearchPanelClose={() => {
-                      setSearchPanelOpen(false);
-                    }}
-                    showCommentPanel={commentPanelOpen}
-                    onCommentPanelClose={() => {
-                      setCommentPanelOpen(false);
-                    }}
-                    noteTitle={selectedNoteTitle}
-                    noteFolderId={selectedNoteFolderId}
-                    noteSdId={selectedNoteSdId}
-                    onCommentAdded={() => {
-                      setCommentPanelOpen(true);
-                    }}
-                    onNavigateToNote={handleNavigateToNote}
-                    {...(pendingHeadingId && { pendingHeadingId })}
-                    onTaskClick={handleTaskSelect}
-                  />
+                  {selectedTaskId ? (
+                    <TaskDetailPanel
+                      taskId={selectedTaskId}
+                      onTaskClick={handleTaskSelect}
+                      onNavigateToNote={handleNavigateToNote}
+                      showSearchPanel={searchPanelOpen}
+                      onSearchPanelClose={() => {
+                        setSearchPanelOpen(false);
+                      }}
+                    />
+                  ) : (
+                    <EditorPanel
+                      selectedNoteId={selectedNoteId}
+                      isNewlyCreated={false}
+                      onNoteLoaded={handleNoteLoaded}
+                      showHistoryPanel={historyPanelOpen}
+                      onHistoryPanelClose={() => {
+                        setHistoryPanelOpen(false);
+                      }}
+                      showSearchPanel={searchPanelOpen}
+                      onSearchPanelClose={() => {
+                        setSearchPanelOpen(false);
+                      }}
+                      showCommentPanel={commentPanelOpen}
+                      onCommentPanelClose={() => {
+                        setCommentPanelOpen(false);
+                      }}
+                      noteTitle={selectedNoteTitle}
+                      noteFolderId={selectedNoteFolderId}
+                      noteSdId={selectedNoteSdId}
+                      onCommentAdded={() => {
+                        setCommentPanelOpen(true);
+                      }}
+                      onNavigateToNote={handleNavigateToNote}
+                      {...(pendingHeadingId && { pendingHeadingId })}
+                      onTaskClick={handleTaskSelect}
+                    />
+                  )}
                 </Box>
               </DndProvider>
             </CheckboxSettingsProvider>

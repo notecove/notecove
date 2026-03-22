@@ -21,6 +21,10 @@ const mockElectronAPI = {
   menu: {
     onFindInNote: jest.fn(() => jest.fn()), // Returns cleanup function
   },
+  window: {
+    openNoteInNewWindow: jest.fn().mockResolvedValue({ success: true }),
+    openTaskInNewWindow: jest.fn().mockResolvedValue({ success: true }),
+  },
 };
 
 // Mock the hooks module

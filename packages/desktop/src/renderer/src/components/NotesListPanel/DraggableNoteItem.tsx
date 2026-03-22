@@ -48,6 +48,7 @@ interface DraggableNoteItemProps {
   isSingleSelected: boolean;
   selectedNoteIds: Set<string>;
   onClick: (event: React.MouseEvent) => void;
+  onDoubleClick?: () => void;
   onContextMenu: (event: React.MouseEvent) => void;
   truncatePreview: (text: string) => string;
   formatDate: (timestamp: number) => string;
@@ -65,6 +66,7 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
   isSingleSelected,
   selectedNoteIds,
   onClick,
+  onDoubleClick,
   onContextMenu,
   truncatePreview,
   formatDate,
@@ -158,6 +160,7 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
       <ListItemButton
         selected={isSingleSelected}
         onClick={onClick}
+        onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
         data-testid="note-list-item"
         data-note-id={note.id}

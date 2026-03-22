@@ -29,6 +29,7 @@ export interface NoteContextMenuProps {
   onMoveTo: () => void;
   onDelete: () => void;
   onExport: () => void;
+  onOpenInNewWindow: () => void;
 }
 
 export const NoteContextMenu: FC<NoteContextMenuProps> = ({
@@ -47,6 +48,7 @@ export const NoteContextMenu: FC<NoteContextMenuProps> = ({
   onMoveTo,
   onDelete,
   onExport,
+  onOpenInNewWindow,
 }) => {
   if (!open) return null;
 
@@ -61,6 +63,7 @@ export const NoteContextMenu: FC<NoteContextMenuProps> = ({
         <>
           <MenuItem onClick={onRestore}>Restore</MenuItem>
           <MenuItem onClick={onPermanentDelete}>Delete Permanently</MenuItem>
+          <MenuItem onClick={onOpenInNewWindow}>Open in new window</MenuItem>
         </>
       ) : (
         <>
@@ -83,6 +86,11 @@ export const NoteContextMenu: FC<NoteContextMenuProps> = ({
                 : 'Export to Markdown'}
             </MenuItem>
           )}
+          <MenuItem onClick={onOpenInNewWindow}>
+            {selectedCount > 0
+              ? `Open ${selectedCount} notes in new windows`
+              : 'Open in new window'}
+          </MenuItem>
         </>
       )}
     </Menu>
@@ -104,6 +112,7 @@ export interface TaskContextMenuProps {
   onMoveTo: () => void;
   onMoveToProject: () => void;
   onDelete: () => void;
+  onOpenInNewWindow: () => void;
 }
 
 export const TaskContextMenu: FC<TaskContextMenuProps> = ({
@@ -117,6 +126,7 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
   onMoveTo,
   onMoveToProject,
   onDelete,
+  onOpenInNewWindow,
 }) => {
   if (!open) return null;
 
@@ -142,6 +152,9 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
       </MenuItem>
       <MenuItem onClick={onDelete}>
         {selectedCount > 0 ? `Delete ${selectedCount} tasks` : 'Delete'}
+      </MenuItem>
+      <MenuItem onClick={onOpenInNewWindow}>
+        {selectedCount > 0 ? `Open ${selectedCount} tasks in new windows` : 'Open in new window'}
       </MenuItem>
     </Menu>
   );

@@ -418,6 +418,8 @@ const mockElectronAPI = {
     getPresentationCurrentSlide: jest.fn().mockResolvedValue(0),
     onPresentationSlideChanged: jest.fn(() => () => {}),
     openJSONViewer: jest.fn().mockResolvedValue({ success: true }),
+    openNoteInNewWindow: jest.fn().mockResolvedValue({ success: true }),
+    openTaskInNewWindow: jest.fn().mockResolvedValue({ success: true }),
   },
 };
 

@@ -9,7 +9,8 @@ import { renderHook, act } from '@testing-library/react';
 import { useWindowMode } from '../useWindowMode';
 
 // Capture the window:configure listener so we can fire it in tests
-let windowConfigureListener: ((config: Record<string, unknown>) => void) | null = null;
+let windowConfigureListener: ((config: Record<string, unknown>, ack: () => void) => void) | null =
+  null;
 
 const mockOnWindowConfigure = jest.fn().mockImplementation((cb) => {
   windowConfigureListener = cb;
@@ -76,7 +77,7 @@ describe('useWindowMode — taskId URL param', () => {
     const { result } = renderHook(() => useWindowMode());
 
     act(() => {
-      windowConfigureListener?.({ taskId: 'task-from-ipc' });
+      windowConfigureListener?.({ taskId: 'task-from-ipc' }, jest.fn());
     });
 
     expect(result.current.initialTaskId).toBe('task-from-ipc');

@@ -597,6 +597,20 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     [clearTaskSelection, rawHandleNoteClick]
   );
 
+  // Double-click on note: select it in current window and open in a new minimal window
+  const handleNoteDoubleClick = useCallback(
+    (noteId: string) => {
+      onNoteSelect(noteId);
+      void window.electronAPI.window.openNoteInNewWindow(noteId);
+    },
+    [onNoteSelect]
+  );
+
+  // Double-click on task: select it in current window and open in a new minimal window
+  const handleTaskDoubleClick = useCallback((taskId: string) => {
+    void window.electronAPI.window.openTaskInNewWindow(taskId);
+  }, []);
+
   // Convenience: clear all selection (notes + tasks)
   const clearSelection = useCallback(() => {
     clearNoteSelection();
@@ -638,6 +652,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     handleTaskContextMenu,
     handleTaskContextMenuClose,
     handleTogglePinFromMenu: handleToggleTaskPinFromMenu,
+    handleOpenInNewWindowFromTaskMenu,
     taskDeleteDialogOpen,
     handleDeleteTaskFromMenu,
     handleConfirmTaskDelete,
@@ -688,6 +703,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     handleMoveToFromMenu,
     handleConfirmMove,
     handleCancelMove,
+    handleOpenInNewWindowFromMenu,
   } = useNoteContextMenu({
     notes,
     selectedNoteIds,
@@ -1122,6 +1138,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                       onContextMenu={(e) => {
                         handleContextMenu(e, item.id);
                       }}
+                      onDoubleClick={() => handleNoteDoubleClick(item.id)}
                       truncatePreview={truncatePreview}
                       formatDate={formatDate}
                       folderPath={getNoteFolderPath(item.folderId, item.sdId)}
@@ -1163,6 +1180,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                       onContextMenu={(e) => {
                         handleTaskContextMenu(e, item.id);
                       }}
+                      onDoubleClick={() => handleTaskDoubleClick(item.id)}
                     />
                   </Box>
                 )
@@ -1213,6 +1231,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           onContextMenu={(e) => {
                             handleContextMenu(e, entry.item.id);
                           }}
+                          onDoubleClick={() => handleNoteDoubleClick(entry.item.id)}
                           truncatePreview={truncatePreview}
                           formatDate={formatDate}
                           folderPath={getNoteFolderPath(entry.item.folderId, entry.item.sdId)}
@@ -1242,6 +1261,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           onContextMenu={(e) => {
                             handleTaskContextMenu(e, entry.item.id);
                           }}
+                          onDoubleClick={() => handleTaskDoubleClick(entry.item.id)}
                           isManualSort={isFolderManualSort}
                           onReorder={handleTaskReorder}
                           onReorderEnd={handleTaskReorderEnd}
@@ -1284,6 +1304,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           onContextMenu={(e) => {
                             handleContextMenu(e, note.id);
                           }}
+                          onDoubleClick={() => handleNoteDoubleClick(note.id)}
                           truncatePreview={truncatePreview}
                           formatDate={formatDate}
                           folderPath={getNoteFolderPath(note.folderId, note.sdId)}
@@ -1332,6 +1353,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           onContextMenu={(e) => {
                             handleTaskContextMenu(e, task.id);
                           }}
+                          onDoubleClick={() => handleTaskDoubleClick(task.id)}
                           isManualSort={isFolderManualSort}
                           onReorder={handleTaskReorder}
                           onReorderEnd={handleTaskReorderEnd}
@@ -1374,6 +1396,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                           onContextMenu={(e) => {
                             handleContextMenu(e, note.id);
                           }}
+                          onDoubleClick={() => handleNoteDoubleClick(note.id)}
                           truncatePreview={truncatePreview}
                           formatDate={formatDate}
                           folderPath={getNoteFolderPath(note.folderId, note.sdId)}
@@ -1415,6 +1438,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         onMoveTo={() => void handleMoveToFromMenu()}
         onDelete={handleDeleteFromMenu}
         onExport={() => void handleExportFromMenu()}
+        onOpenInNewWindow={handleOpenInNewWindowFromMenu}
       />
 
       <TaskContextMenu
@@ -1428,6 +1452,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         onMoveTo={() => void handleMoveTaskFromMenu()}
         onMoveToProject={handleMoveTaskToProjectFromMenu}
         onDelete={handleDeleteTaskFromMenu}
+        onOpenInNewWindow={handleOpenInNewWindowFromTaskMenu}
       />
 
       {/* Confirmation Dialogs */}

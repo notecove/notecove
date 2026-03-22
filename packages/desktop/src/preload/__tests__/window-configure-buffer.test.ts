@@ -4,7 +4,9 @@
  * The buffer captures window:configure IPC events that arrive before React
  * has called onWindowConfigure (i.e. before React's useEffect runs). When
  * onWindowConfigure is eventually called, any buffered config is delivered
- * synchronously and window:configure-ack is sent exactly once.
+ * synchronously along with an `ack` function that the caller must invoke
+ * after committing the config to the DOM (so main process knows when to show
+ * the window).
  */
 
 import { createWindowConfigureBuffer } from '../window-configure-buffer';
@@ -75,13 +77,24 @@ describe('createWindowConfigureBuffer', () => {
       expect(received[0]).toEqual(SAMPLE_CONFIG);
     });
 
-    it('sends window:configure-ack exactly once when buffered config is delivered', () => {
+    it('passes an ack function to the callback for buffered config', () => {
       const ipc = makeIpcStub();
       const { onWindowConfigure } = createWindowConfigureBuffer(ipc);
 
       ipc.emit('window:configure', SAMPLE_CONFIG);
-      onWindowConfigure(() => {});
 
+      let capturedAck: (() => void) | undefined;
+      onWindowConfigure((_config, ack) => {
+        capturedAck = ack;
+      });
+
+      expect(capturedAck).toBeDefined();
+
+      // Ack not sent yet — caller must invoke it explicitly
+      expect(ipc.sent).toHaveLength(0);
+
+      // Caller invokes ack after DOM is committed
+      capturedAck!();
       expect(ipc.sent.filter((c) => c === 'window:configure-ack')).toHaveLength(1);
     });
 
@@ -93,6 +106,18 @@ describe('createWindowConfigureBuffer', () => {
 
       // Ack must NOT have been sent yet — React hasn't processed it
       expect(ipc.sent).toHaveLength(0);
+    });
+
+    it('does NOT auto-send ack when delivering buffered config', () => {
+      const ipc = makeIpcStub();
+      const { onWindowConfigure } = createWindowConfigureBuffer(ipc);
+
+      ipc.emit('window:configure', SAMPLE_CONFIG);
+      onWindowConfigure(() => {
+        // callback does not call ack
+      });
+
+      expect(ipc.sent.filter((c) => c === 'window:configure-ack')).toHaveLength(0);
     });
   });
 
@@ -110,14 +135,36 @@ describe('createWindowConfigureBuffer', () => {
       expect(received[0]).toEqual(SAMPLE_CONFIG);
     });
 
-    it('sends window:configure-ack exactly once for normal delivery', () => {
+    it('passes an ack function to the callback for normal delivery', () => {
       const ipc = makeIpcStub();
       const { onWindowConfigure } = createWindowConfigureBuffer(ipc);
 
-      onWindowConfigure(() => {});
+      let capturedAck: (() => void) | undefined;
+      onWindowConfigure((_config, ack) => {
+        capturedAck = ack;
+      });
       ipc.emit('window:configure', SAMPLE_CONFIG);
 
+      expect(capturedAck).toBeDefined();
+
+      // Ack not sent yet
+      expect(ipc.sent).toHaveLength(0);
+
+      // Caller invokes ack
+      capturedAck!();
       expect(ipc.sent.filter((c) => c === 'window:configure-ack')).toHaveLength(1);
+    });
+
+    it('does NOT auto-send ack on normal delivery', () => {
+      const ipc = makeIpcStub();
+      const { onWindowConfigure } = createWindowConfigureBuffer(ipc);
+
+      onWindowConfigure(() => {
+        // callback does not call ack
+      });
+      ipc.emit('window:configure', SAMPLE_CONFIG);
+
+      expect(ipc.sent.filter((c) => c === 'window:configure-ack')).toHaveLength(0);
     });
 
     it('does NOT deliver buffered config a second time if none was buffered', () => {

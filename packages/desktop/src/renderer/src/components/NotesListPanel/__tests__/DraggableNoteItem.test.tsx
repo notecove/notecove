@@ -4,7 +4,7 @@
  * Tests for the note item component with drag-reorder and folder-move support.
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -97,6 +97,13 @@ describe('DraggableNoteItem', () => {
     renderWithDnd(<DraggableNoteItem {...baseProps} onClick={handleClick} />);
     screen.getByTestId('note-list-item').click();
     expect(handleClick).toHaveBeenCalled();
+  });
+
+  it('calls onDoubleClick when double-clicked', () => {
+    const handleDoubleClick = jest.fn();
+    renderWithDnd(<DraggableNoteItem {...baseProps} onDoubleClick={handleDoubleClick} />);
+    fireEvent.doubleClick(screen.getByTestId('note-list-item'));
+    expect(handleDoubleClick).toHaveBeenCalledTimes(1);
   });
 
   it('renders tags when provided', () => {

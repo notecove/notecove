@@ -8,6 +8,7 @@
 
 import { ipcMain, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
+import type { SqliteDatabase } from '../../database';
 
 // Store JSON data for viewer windows (keyed by window id)
 const jsonViewerData = new Map<number, { json: unknown; noteTitle: string }>();
@@ -43,6 +44,8 @@ export function registerWindowHandlers(ctx: HandlerContext): void {
     ipcMain.handle('window:openPrintPreview', handleOpenPrintPreviewWindow(ctx));
     ipcMain.handle('window:openPresentation', handleOpenPresentationWindow(ctx));
     ipcMain.handle('window:openSpeakerNotes', handleOpenSpeakerNotesWindow(ctx));
+    ipcMain.handle('window:openNoteInNewWindow', handleOpenNoteInNewWindow(ctx));
+    ipcMain.handle('window:openTaskInNewWindow', handleOpenTaskInNewWindow(ctx));
   }
   ipcMain.handle('window:presentationSlideChanged', handlePresentationSlideChanged());
   ipcMain.handle('window:getPresentationCurrentSlide', handleGetPresentationCurrentSlide());
@@ -60,6 +63,8 @@ export function unregisterWindowHandlers(): void {
   ipcMain.removeHandler('window:openPrintPreview');
   ipcMain.removeHandler('window:openPresentation');
   ipcMain.removeHandler('window:openSpeakerNotes');
+  ipcMain.removeHandler('window:openNoteInNewWindow');
+  ipcMain.removeHandler('window:openTaskInNewWindow');
   ipcMain.removeHandler('window:presentationSlideChanged');
   ipcMain.removeHandler('window:getPresentationCurrentSlide');
   ipcMain.removeHandler('window:openJSONViewer');
@@ -169,6 +174,46 @@ function handleOpenPrintPreviewWindow(ctx: HandlerContext) {
         noteId: noteId,
         parentWindow: parentWindow,
       });
+    }
+
+    return { success: true };
+  };
+}
+
+function handleOpenNoteInNewWindow(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    const { database, createWindowFn } = ctx;
+
+    const note = await database.getNote(noteId);
+    if (!note) {
+      return { success: false, error: 'Note not found' };
+    }
+
+    if (createWindowFn) {
+      createWindowFn({ minimal: true, noteId });
+    }
+
+    return { success: true };
+  };
+}
+
+function handleOpenTaskInNewWindow(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    taskId: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    const { createWindowFn } = ctx;
+
+    const task = await (ctx.database as SqliteDatabase).getTaskRepository().getTask(taskId);
+    if (!task) {
+      return { success: false, error: 'Task not found' };
+    }
+
+    if (createWindowFn) {
+      createWindowFn({ minimal: true, taskId });
     }
 
     return { success: true };

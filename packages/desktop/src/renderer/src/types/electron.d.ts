@@ -667,7 +667,10 @@ declare global {
 
       window: {
         onWindowConfigure: (
-          callback: (config: import('../../../preload/api/window-api').WindowConfig) => void
+          callback: (
+            config: import('../../../preload/api/window-api').WindowConfig,
+            ack: () => void
+          ) => void
         ) => () => void;
         openNoteInfo: (noteId: string) => Promise<{ success: boolean; error?: string }>;
         openStorageInspector: (
@@ -687,6 +690,8 @@ declare global {
           json: unknown,
           noteTitle: string
         ) => Promise<{ success: boolean; error?: string }>;
+        openNoteInNewWindow: (noteId: string) => Promise<{ success: boolean; error?: string }>;
+        openTaskInNewWindow: (taskId: string) => Promise<{ success: boolean; error?: string }>;
       };
 
       inspector: {

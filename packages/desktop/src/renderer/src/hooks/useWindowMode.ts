@@ -7,7 +7,7 @@
  * associated data (target note IDs, SD details, etc.).
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import type { WindowConfig } from '../../../preload/api/window-api';
 
 /**
@@ -30,8 +30,16 @@ function getUrlParam(name: string): string | null {
 const INITIAL_PROJECT_WINDOW_ID = getUrlParam('projectWindow');
 export const IS_PROJECT_WINDOW = !!INITIAL_PROJECT_WINDOW_ID;
 export const IS_MINIMAL_WINDOW = getUrlParam('minimal') === 'true';
+/** True when this window was pre-warmed by the pool and hasn't received window:configure yet. */
+export const IS_POOLED_WINDOW = getUrlParam('pooled') === 'true';
+const INITIAL_NOTE_ID_FROM_URL = getUrlParam('noteId');
+const INITIAL_TASK_ID_FROM_URL = getUrlParam('taskId');
+const INITIAL_HEADING_ID_FROM_URL = getUrlParam('headingId');
+const INITIAL_FOLDER_ID_FROM_URL = getUrlParam('folderId');
 
 export interface WindowModeState {
+  // True for pool windows that haven't yet received window:configure — render nothing
+  isPooledPendingConfigure: boolean;
   // Minimal mode (linked note windows)
   minimalMode: boolean;
   setMinimalMode: (v: boolean) => void;
@@ -69,7 +77,9 @@ export interface WindowModeState {
 }
 
 export function useWindowMode(): WindowModeState {
-  const [minimalMode, setMinimalMode] = useState(false);
+  // For pool windows, stay blank until window:configure is received
+  const [configureReceived, setConfigureReceived] = useState(!IS_POOLED_WINDOW);
+  const [minimalMode, setMinimalMode] = useState(IS_MINIMAL_WINDOW);
   const [syncStatusMode, setSyncStatusMode] = useState(false);
   const [noteInfoMode, setNoteInfoMode] = useState(false);
   const [noteInfoTargetNoteId, setNoteInfoTargetNoteId] = useState<string | null>(null);
@@ -88,59 +98,85 @@ export function useWindowMode(): WindowModeState {
   const [projectWindowMode, setProjectWindowMode] = useState(IS_PROJECT_WINDOW);
   const [projectWindowId, setProjectWindowId] = useState<string | null>(INITIAL_PROJECT_WINDOW_ID);
 
-  // Values parsed from URL for the main window to consume
-  const [initialNoteId, setInitialNoteId] = useState<string | null>(null);
-  const [initialHeadingId, setInitialHeadingId] = useState<string | null>(null);
-  const [initialFolderId, setInitialFolderId] = useState<string | null>(null);
-  const [initialTaskId, setInitialTaskId] = useState<string | null>(null);
+  // Values parsed from URL for the main window to consume.
+  // Initialized synchronously from module-level constants to avoid a flash on first render.
+  const [initialNoteId, setInitialNoteId] = useState<string | null>(INITIAL_NOTE_ID_FROM_URL);
+  const [initialHeadingId, setInitialHeadingId] = useState<string | null>(
+    INITIAL_HEADING_ID_FROM_URL
+  );
+  const [initialFolderId, setInitialFolderId] = useState<string | null>(INITIAL_FOLDER_ID_FROM_URL);
+  const [initialTaskId, setInitialTaskId] = useState<string | null>(INITIAL_TASK_ID_FROM_URL);
+
+  // Ref to hold the ack function from window:configure — fired via useLayoutEffect
+  // so the main process only shows the window after React has committed to the DOM.
+  const pendingAckRef = useRef<(() => void) | null>(null);
+  const [ackPending, setAckPending] = useState(false);
 
   // Listen for window:configure IPC from main (sent when a pool window is claimed).
   // This overrides URL params for pool windows (which have no URL params).
   useEffect(() => {
-    const cleanup = window.electronAPI.window.onWindowConfigure((config: WindowConfig) => {
-      console.log('[App] Received window:configure IPC', config);
-      if (config.windowId) {
-        // windowId is applied via URL param at pool-window load time; no state needed here
+    const cleanup = window.electronAPI.window.onWindowConfigure(
+      (config: WindowConfig, ack: () => void) => {
+        console.log('[App] Received window:configure IPC', config);
+        if (config.windowId) {
+          // windowId is applied via URL param at pool-window load time; no state needed here
+        }
+        if (config.noteId) {
+          setInitialNoteId(config.noteId);
+          if (config.headingId) setInitialHeadingId(config.headingId);
+        }
+        if (config.taskId) setInitialTaskId(config.taskId);
+        if (config.folderId) setInitialFolderId(config.folderId);
+        if (config.minimal) setMinimalMode(true);
+        if (config.syncStatus) setSyncStatusMode(true);
+        if (config.noteInfo && config.targetNoteId) {
+          setNoteInfoMode(true);
+          setNoteInfoTargetNoteId(config.targetNoteId);
+        }
+        if (config.storageInspector && config.sdId && config.sdPath && config.sdName) {
+          setStorageInspectorMode(true);
+          setStorageInspectorSdId(config.sdId);
+          setStorageInspectorSdPath(config.sdPath);
+          setStorageInspectorSdName(config.sdName);
+        }
+        if (config.sdPicker) setSdPickerMode(true);
+        if (config.about) setAboutMode(true);
+        if (config.printPreview && config.noteId) {
+          setPrintPreviewMode(true);
+          setPrintPreviewNoteId(config.noteId);
+        }
+        if (config.presentation && config.noteId) {
+          setPresentationMode(true);
+          setPresentationNoteId(config.noteId);
+        }
+        if (config.speakerNotes && config.noteId) {
+          setSpeakerNotesMode(true);
+          setSpeakerNotesNoteId(config.noteId);
+        }
+        if (config.projectWindow) {
+          setProjectWindowMode(true);
+          setProjectWindowId(config.projectWindow);
+        }
+        // Mark configure as received so the pooled-blank-screen is lifted
+        setConfigureReceived(true);
+        // Store ack to be called after React commits this render to the DOM
+        pendingAckRef.current = ack;
+        setAckPending(true);
       }
-      if (config.noteId) {
-        setInitialNoteId(config.noteId);
-        if (config.headingId) setInitialHeadingId(config.headingId);
-      }
-      if (config.taskId) setInitialTaskId(config.taskId);
-      if (config.folderId) setInitialFolderId(config.folderId);
-      if (config.minimal) setMinimalMode(true);
-      if (config.syncStatus) setSyncStatusMode(true);
-      if (config.noteInfo && config.targetNoteId) {
-        setNoteInfoMode(true);
-        setNoteInfoTargetNoteId(config.targetNoteId);
-      }
-      if (config.storageInspector && config.sdId && config.sdPath && config.sdName) {
-        setStorageInspectorMode(true);
-        setStorageInspectorSdId(config.sdId);
-        setStorageInspectorSdPath(config.sdPath);
-        setStorageInspectorSdName(config.sdName);
-      }
-      if (config.sdPicker) setSdPickerMode(true);
-      if (config.about) setAboutMode(true);
-      if (config.printPreview && config.noteId) {
-        setPrintPreviewMode(true);
-        setPrintPreviewNoteId(config.noteId);
-      }
-      if (config.presentation && config.noteId) {
-        setPresentationMode(true);
-        setPresentationNoteId(config.noteId);
-      }
-      if (config.speakerNotes && config.noteId) {
-        setSpeakerNotesMode(true);
-        setSpeakerNotesNoteId(config.noteId);
-      }
-      if (config.projectWindow) {
-        setProjectWindowMode(true);
-        setProjectWindowId(config.projectWindow);
-      }
-    });
+    );
     return cleanup;
   }, []);
+
+  // Fire the ack after React has committed the window:configure state to the DOM.
+  // useLayoutEffect runs synchronously after DOM mutations but before the browser
+  // paints, so the main process receives the ack only when the correct layout is ready.
+  useLayoutEffect(() => {
+    if (ackPending && pendingAckRef.current) {
+      pendingAckRef.current();
+      pendingAckRef.current = null;
+      setAckPending(false);
+    }
+  }, [ackPending]);
 
   // Parse URL parameters on mount
   useEffect(() => {
@@ -292,6 +328,7 @@ export function useWindowMode(): WindowModeState {
   }, []);
 
   return {
+    isPooledPendingConfigure: IS_POOLED_WINDOW && !configureReceived,
     minimalMode,
     setMinimalMode,
     syncStatusMode,

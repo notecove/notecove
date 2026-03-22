@@ -390,6 +390,19 @@ export function useNoteContextMenu({
     setSelectedNoteIds(new Set());
   }, [setSelectedNoteIds]);
 
+  // Handle "Open in new window" from context menu
+  const handleOpenInNewWindowFromMenu = useCallback(() => {
+    if (!contextMenu) return;
+    const noteIds =
+      selectedNoteIds.size > 0 && selectedNoteIds.has(contextMenu.noteId)
+        ? Array.from(selectedNoteIds)
+        : [contextMenu.noteId];
+    handleContextMenuClose();
+    noteIds.forEach((id) => {
+      void window.electronAPI.window.openNoteInNewWindow(id);
+    });
+  }, [contextMenu, selectedNoteIds, handleContextMenuClose]);
+
   return {
     // Context menu state
     contextMenu,
@@ -434,5 +447,8 @@ export function useNoteContextMenu({
     handleMoveToFromMenu,
     handleConfirmMove,
     handleCancelMove,
+
+    // Open in new window
+    handleOpenInNewWindowFromMenu,
   };
 }

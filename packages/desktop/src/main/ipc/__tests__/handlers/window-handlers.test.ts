@@ -328,6 +328,76 @@ describe('Window Handlers', () => {
     });
   });
 
+  describe('window:openNoteInNewWindow', () => {
+    it('creates minimal window with noteId when note exists', async () => {
+      mocks.database.getNote.mockResolvedValue({ id: 'note-1', title: 'Test Note' });
+
+      const result = await invokeHandler<any>(
+        'window:openNoteInNewWindow',
+        createMockEvent(),
+        'note-1'
+      );
+
+      expect(result).toEqual({ success: true });
+      expect(mockCreateWindowFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          minimal: true,
+          noteId: 'note-1',
+        })
+      );
+    });
+
+    it('returns error when note does not exist', async () => {
+      mocks.database.getNote.mockResolvedValue(null);
+
+      const result = await invokeHandler<any>(
+        'window:openNoteInNewWindow',
+        createMockEvent(),
+        'nonexistent'
+      );
+
+      expect(result).toEqual({ success: false, error: 'Note not found' });
+      expect(mockCreateWindowFn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('window:openTaskInNewWindow', () => {
+    it('creates minimal window with taskId when task exists', async () => {
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue({ id: 'task-1', title: 'Test Task' }),
+      });
+
+      const result = await invokeHandler<any>(
+        'window:openTaskInNewWindow',
+        createMockEvent(),
+        'task-1'
+      );
+
+      expect(result).toEqual({ success: true });
+      expect(mockCreateWindowFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          minimal: true,
+          taskId: 'task-1',
+        })
+      );
+    });
+
+    it('returns error when task does not exist', async () => {
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+      });
+
+      const result = await invokeHandler<any>(
+        'window:openTaskInNewWindow',
+        createMockEvent(),
+        'nonexistent'
+      );
+
+      expect(result).toEqual({ success: false, error: 'Task not found' });
+      expect(mockCreateWindowFn).not.toHaveBeenCalled();
+    });
+  });
+
   describe('window:getJSONViewerData', () => {
     it('returns null when no data exists for window', async () => {
       (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue({ id: 999 });

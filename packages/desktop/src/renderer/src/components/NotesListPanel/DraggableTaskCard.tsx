@@ -31,6 +31,7 @@ interface DraggableTaskCardProps {
   isMultiSelected?: boolean;
   selectedTaskIds?: Set<string>;
   onClick?: (event: React.MouseEvent) => void;
+  onDoubleClick?: () => void;
   onContextMenu?: (event: React.MouseEvent) => void;
   isManualSort?: boolean;
   onReorder?: (dragId: string, hoverId: string) => void;
@@ -44,6 +45,7 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
   isMultiSelected,
   selectedTaskIds,
   onClick,
+  onDoubleClick,
   onContextMenu,
   isManualSort = false,
   onReorder,
@@ -155,6 +157,7 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
           task={task}
           selected={selected ?? false}
           {...(onClick && { onClick })}
+          {...(onDoubleClick && { onDoubleClick })}
           {...(onContextMenu && { onContextMenu })}
         />
       </Box>

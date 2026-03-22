@@ -217,6 +217,24 @@ export const windowApi = {
       success: boolean;
       error?: string;
     }>,
+  /**
+   * Open a minimal new window for the specified note.
+   * The new window shows only the note editor (no folder panel or note list).
+   */
+  openNoteInNewWindow: (noteId: string): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('window:openNoteInNewWindow', noteId) as Promise<{
+      success: boolean;
+      error?: string;
+    }>,
+  /**
+   * Open a minimal new window for the specified task.
+   * The new window shows only the task editor (no folder panel or task list).
+   */
+  openTaskInNewWindow: (taskId: string): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('window:openTaskInNewWindow', taskId) as Promise<{
+      success: boolean;
+      error?: string;
+    }>,
 };
 
 export const menuApi = {

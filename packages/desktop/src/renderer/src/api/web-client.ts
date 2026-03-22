@@ -1005,6 +1005,14 @@ export const webClient: typeof window.electronAPI = {
       // Not supported in web client - no separate windows
       return { success: false, error: 'Not supported in web client' };
     },
+    // eslint-disable-next-line @typescript-eslint/require-await
+    openNoteInNewWindow: async () => {
+      return { success: false, error: 'Not supported in web client' };
+    },
+    // eslint-disable-next-line @typescript-eslint/require-await
+    openTaskInNewWindow: async () => {
+      return { success: false, error: 'Not supported in web client' };
+    },
   },
 
   // Image operations via REST API

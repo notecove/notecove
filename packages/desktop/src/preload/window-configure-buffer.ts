@@ -23,10 +23,12 @@ export interface WindowConfigureBuffer {
   /**
    * Register a React callback to receive `window:configure` events.
    * If a config was already received before this call, it is delivered
-   * synchronously and `window:configure-ack` is sent immediately.
+   * synchronously. The callback receives both the config and an `ack` function
+   * — the caller must call `ack()` after committing the config to the DOM so
+   * that the main process knows it is safe to show the window.
    * Returns a cleanup function to remove the listener.
    */
-  onWindowConfigure: (callback: (config: WindowConfig) => void) => () => void;
+  onWindowConfigure: (callback: (config: WindowConfig, ack: () => void) => void) => () => void;
 }
 
 export function createWindowConfigureBuffer(ipc: IpcRendererLike): WindowConfigureBuffer {
@@ -35,7 +37,7 @@ export function createWindowConfigureBuffer(ipc: IpcRendererLike): WindowConfigu
 
   // Early IPC listener: captures config before React mounts.
   // Does NOT send ack — deferring until the callback is registered and
-  // the config is actually processed by React.
+  // the config is actually committed to the DOM by React.
   const earlyListener = (_event: unknown, config: WindowConfig): void => {
     if (!callbackRegistered) {
       bufferedConfig = config;
@@ -45,21 +47,25 @@ export function createWindowConfigureBuffer(ipc: IpcRendererLike): WindowConfigu
   };
   ipc.on('window:configure', earlyListener as Parameters<IpcRendererLike['on']>[1]);
 
-  function onWindowConfigure(callback: (config: WindowConfig) => void): () => void {
+  function onWindowConfigure(
+    callback: (config: WindowConfig, ack: () => void) => void
+  ): () => void {
     callbackRegistered = true;
+
+    const sendAck = (): void => {
+      ipc.send('window:configure-ack');
+    };
 
     // Deliver any config that arrived before React mounted
     if (bufferedConfig !== null) {
       const config = bufferedConfig;
       bufferedConfig = null;
-      callback(config);
-      ipc.send('window:configure-ack');
+      callback(config, sendAck);
     }
 
     // Register the normal ongoing listener for future events
     const listener = (_event: unknown, config: WindowConfig): void => {
-      callback(config);
-      ipc.send('window:configure-ack');
+      callback(config, sendAck);
     };
     ipc.on('window:configure', listener as Parameters<IpcRendererLike['on']>[1]);
 

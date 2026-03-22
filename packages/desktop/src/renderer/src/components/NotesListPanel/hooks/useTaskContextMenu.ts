@@ -275,11 +275,27 @@ export function useTaskContextMenu({
     setSelectedDestinationFolder(folderId);
   }, []);
 
+  // Handle "Open in new window" from context menu
+  const handleOpenInNewWindowFromTaskMenu = useCallback(() => {
+    if (!taskContextMenu) return;
+    const taskIds =
+      selectedTaskIds.size > 0 && selectedTaskIds.has(taskContextMenu.taskId)
+        ? Array.from(selectedTaskIds)
+        : [taskContextMenu.taskId];
+    handleTaskContextMenuClose();
+    taskIds.forEach((id) => {
+      void window.electronAPI.window.openTaskInNewWindow(id);
+    });
+  }, [taskContextMenu, selectedTaskIds, handleTaskContextMenuClose]);
+
   return {
     // Context menu state
     taskContextMenu,
     handleTaskContextMenu,
     handleTaskContextMenuClose,
+
+    // Open in new window
+    handleOpenInNewWindowFromTaskMenu,
 
     // Pin toggle
     handleTogglePinFromMenu,

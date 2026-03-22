@@ -4,7 +4,7 @@
  * Tests for the task card component with drag-reorder and folder-move support.
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -65,5 +65,12 @@ describe('DraggableTaskCard', () => {
     const taskElement = screen.getByText('Test Task');
     taskElement.click();
     expect(handleClick).toHaveBeenCalled();
+  });
+
+  it('calls onDoubleClick when double-clicked', () => {
+    const handleDoubleClick = jest.fn();
+    renderWithDnd(<DraggableTaskCard task={baseTask} onDoubleClick={handleDoubleClick} />);
+    fireEvent.doubleClick(screen.getByTestId(`task-card-${baseTask.id}`));
+    expect(handleDoubleClick).toHaveBeenCalledTimes(1);
   });
 });

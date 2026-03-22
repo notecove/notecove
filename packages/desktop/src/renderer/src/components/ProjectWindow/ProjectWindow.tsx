@@ -79,6 +79,11 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
     setSelectedTaskId(taskId);
   }, []);
 
+  const handleTaskDoubleClick = useCallback((taskId: string) => {
+    setSelectedTaskId(taskId);
+    void window.electronAPI.window.openTaskInNewWindow(taskId);
+  }, []);
+
   const handleViewModeToggle = useCallback(() => {
     setViewMode((prev) => (prev === 'kanban' ? 'list' : 'kanban'));
   }, []);
@@ -214,7 +219,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
               projectId={projectId}
               selectedTaskId={selectedTaskId}
               onTaskSelect={handleTaskSelect}
-              onTaskDoubleClick={handleTaskSelect}
+              onTaskDoubleClick={handleTaskDoubleClick}
               hideProjectName={true}
               searchQuery={searchQuery}
             />
@@ -223,7 +228,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
               projectId={projectId}
               selectedTaskId={selectedTaskId}
               onTaskSelect={handleTaskSelect}
-              onTaskDoubleClick={handleTaskSelect}
+              onTaskDoubleClick={handleTaskDoubleClick}
               searchQuery={searchQuery}
             />
           )}

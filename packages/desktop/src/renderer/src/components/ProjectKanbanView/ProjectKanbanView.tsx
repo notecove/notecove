@@ -121,6 +121,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     handleTaskContextMenu,
     handleTaskContextMenuClose,
     handleTogglePinFromMenu,
+    handleOpenInNewWindowFromTaskMenu,
     taskDeleteDialogOpen,
     handleDeleteTaskFromMenu,
     handleConfirmTaskDelete,
@@ -648,6 +649,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
         onMoveTo={() => void handleMoveTaskFromMenu()}
         onMoveToProject={handleMoveTaskToProjectFromMenu}
         onDelete={handleDeleteTaskFromMenu}
+        onOpenInNewWindow={handleOpenInNewWindowFromTaskMenu}
       />
 
       {/* Delete task confirmation dialog */}

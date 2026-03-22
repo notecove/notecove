@@ -65,9 +65,14 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     initialTaskId,
   } = config;
 
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [pendingHeadingId, setPendingHeadingId] = useState<string | undefined>(undefined);
+  // Initialize directly from URL-parsed values so the correct content shows on first render
+  // (no flash). The useEffect below still handles pool windows where initialNoteId/initialTaskId
+  // arrive later via window:configure IPC.
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(initialNoteId ?? null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initialTaskId ?? null);
+  const [pendingHeadingId, setPendingHeadingId] = useState<string | undefined>(
+    initialHeadingId ?? undefined
+  );
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [selectedFolderLoaded, setSelectedFolderLoaded] = useState(false);
   const folderFromUrlParam = useRef(false);

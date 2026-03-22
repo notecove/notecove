@@ -5,7 +5,8 @@
 import { renderHook, act } from '@testing-library/react';
 import { useWindowMode } from '../useWindowMode';
 
-let windowConfigureListener: ((config: Record<string, unknown>) => void) | null = null;
+let windowConfigureListener: ((config: Record<string, unknown>, ack: () => void) => void) | null =
+  null;
 
 const mockOnWindowConfigure = jest.fn().mockImplementation((cb) => {
   windowConfigureListener = cb;
@@ -83,7 +84,7 @@ describe('useWindowMode — presentation URL param', () => {
     const { result } = renderHook(() => useWindowMode());
 
     act(() => {
-      windowConfigureListener?.({ presentation: true, noteId: 'note-ipc' });
+      windowConfigureListener?.({ presentation: true, noteId: 'note-ipc' }, jest.fn());
     });
 
     expect(result.current.presentationMode).toBe(true);
@@ -133,7 +134,7 @@ describe('useWindowMode — speakerNotes URL param', () => {
     const { result } = renderHook(() => useWindowMode());
 
     act(() => {
-      windowConfigureListener?.({ speakerNotes: true, noteId: 'note-ipc-speaker' });
+      windowConfigureListener?.({ speakerNotes: true, noteId: 'note-ipc-speaker' }, jest.fn());
     });
 
     expect(result.current.speakerNotesMode).toBe(true);

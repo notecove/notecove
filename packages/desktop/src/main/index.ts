@@ -1573,9 +1573,11 @@ void app.whenReady().then(async () => {
           const bgColor = cachedWindowBackgroundColor;
           if (bgColor) win.setBackgroundColor(bgColor);
           if (!is.dev || !process.env['ELECTRON_RENDERER_URL']) {
-            void win.loadFile(getRendererHtmlPath());
+            void win.loadFile(getRendererHtmlPath(), { query: { pooled: 'true' } });
           } else {
-            void win.loadURL(process.env['ELECTRON_RENDERER_URL']);
+            const devUrl = new URL(process.env['ELECTRON_RENDERER_URL']);
+            devUrl.searchParams.set('pooled', 'true');
+            void win.loadURL(devUrl.toString());
           }
         },
       });

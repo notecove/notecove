@@ -306,6 +306,8 @@ export const browserApiStub: typeof window.electronAPI = {
     getPresentationCurrentSlide: notImplemented('window.getPresentationCurrentSlide'),
     onPresentationSlideChanged: () => () => {},
     openJSONViewer: notImplemented('window.openJSONViewer'),
+    openNoteInNewWindow: notImplemented('window.openNoteInNewWindow'),
+    openTaskInNewWindow: notImplemented('window.openTaskInNewWindow'),
   },
 
   image: {
