@@ -364,3 +364,95 @@ describe('PATCH /cli/notes/:noteId — tag index sync', () => {
     expect(res.statusCode).toBe(200);
   });
 });
+
+describe('POST /cli/notes — tag index sync on create', () => {
+  let server: FastifyInstance;
+
+  function buildCreateMockContext(doc: Y.Doc) {
+    const noteRepo = {
+      getNote: jest.fn().mockImplementation(() => Promise.resolve(makeNote())),
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const mockNoteDoc = { initializeNote: jest.fn() };
+
+    const database = {
+      getAllStorageDirs: jest.fn().mockResolvedValue([{ id: 'sd-1', name: 'SD 1' }]),
+      getActiveStorageDir: jest.fn().mockResolvedValue({ id: 'sd-1', name: 'SD 1' }),
+      getFolder: jest.fn().mockResolvedValue(null),
+      getNoteRepository: jest.fn().mockReturnValue(noteRepo),
+    };
+
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest.fn().mockReturnValue(mockNoteDoc),
+      getDocument: jest.fn().mockReturnValue(doc),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      waitForPendingUpdates: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const ctx = {
+      database,
+      crdtManager,
+      broadcastToAll: jest.fn(),
+      logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
+      profileId: 'profile-1',
+    } as unknown as HandlerContext;
+
+    return { ctx, noteRepo };
+  }
+
+  beforeEach(async () => {
+    process.env['NODE_ENV'] = 'test';
+    const socketPath = `/tmp/test-note-create-tag-${Date.now()}.sock`;
+    server = await createCLIServer({ socketPath });
+    await server.ready();
+    (syncNoteIndexes as jest.Mock).mockClear();
+  });
+
+  afterEach(async () => {
+    await server.close();
+    jest.clearAllMocks();
+  });
+
+  it('calls syncNoteIndexes when creating a note with text content', async () => {
+    const doc = new Y.Doc();
+    const { ctx } = buildCreateMockContext(doc);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/notes',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ content: 'Note with #project tag', contentFormat: 'text' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    // syncNoteIndexes must be called for every note creation that includes content
+    expect(syncNoteIndexes).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(String),
+      expect.any(String)
+    );
+  });
+
+  it('calls syncNoteIndexes when creating a note with markdown content containing a #tag', async () => {
+    const doc = new Y.Doc();
+    const { ctx } = buildCreateMockContext(doc);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/notes',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ content: '# My Note\n\n#cooking recipe', contentFormat: 'markdown' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(syncNoteIndexes).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(String),
+      expect.stringContaining('#cooking')
+    );
+  });
+});

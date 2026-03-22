@@ -2744,6 +2744,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           note.contentPreview = preview;
           note.title = extractedTitle || 'Untitled';
           await noteRepo.upsertNote(note);
+          await syncNoteIndexes(database, noteId, fullText);
         }
 
         // CRITICAL: Ensure CRDT changes are persisted before unloading
