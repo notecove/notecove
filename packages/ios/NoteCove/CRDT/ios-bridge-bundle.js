@@ -12728,7 +12728,7 @@ ${err2.toString()}`);
     if (!folderTree) {
       throw new Error(`Folder tree for SD ${sdId} is not open`);
     }
-    const folderId = generateCompactId();
+    const folderId = generateBase32Id();
     const siblings = parentId ? folderTree.getChildFolders(parentId) : folderTree.getRootFolders();
     const maxOrder = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) : -1;
     const order = maxOrder + 1;
@@ -12873,7 +12873,7 @@ ${err2.toString()}`);
     return uint8ArrayToBase64(updateBytes);
   }
   function generateFolderId() {
-    return generateCompactId();
+    return generateBase32Id();
   }
 
   // src/ios-bridge/project-operations.ts

@@ -178,12 +178,11 @@ final class MediaSyncHarnessTests: XCTestCase {
         XCTAssertGreaterThan(metadata?.created ?? 0, 0, "Created timestamp should be set")
     }
 
-    /// TDD RED: Test that .meta.json contains extended image fields (width, height).
-    /// Expected: FAIL — MediaMetadata struct only has core fields.
-    /// Per ADR, image attachments should also store dimensions for UI layout.
+    /// Test that .meta.json contains extended image fields (width, height) in pixel dimensions.
+    /// MediaStorage stores pixel dimensions (size * scale), not point dimensions.
     func testMediaMetadataContainsImageDimensions() throws {
         let noteId = "meta-dims-\(UUID().uuidString.prefix(8))"
-        let image = createTestImage() // 10x10 image
+        let image = createTestImage() // 10x10 points; pixel size = 10 * image.scale
 
         let result = try MediaStorage.shared.saveMedia(
             image,
@@ -215,9 +214,12 @@ final class MediaSyncHarnessTests: XCTestCase {
         XCTAssertNotNil(width, "Meta.json should contain 'width' for image attachments")
         XCTAssertNotNil(height, "Meta.json should contain 'height' for image attachments")
 
+        // Expected pixel dimensions: 10 points * image scale factor
+        let expectedWidth = Int(image.size.width * image.scale)
+        let expectedHeight = Int(image.size.height * image.scale)
         if let w = width, let h = height {
-            XCTAssertEqual(w, 10, "Width should match the test image (10px)")
-            XCTAssertEqual(h, 10, "Height should match the test image (10px)")
+            XCTAssertEqual(w, expectedWidth, "Width should match image pixel width (\(expectedWidth)px)")
+            XCTAssertEqual(h, expectedHeight, "Height should match image pixel height (\(expectedHeight)px)")
         }
     }
 

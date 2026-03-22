@@ -6,7 +6,7 @@
 
 import { FolderTreeDoc } from '../crdt/index.js';
 import { parseLogFile } from '../storage/binary-format.js';
-import { generateCompactId } from '../utils/uuid-encoding.js';
+import { generateBase32Id } from '../utils/id-generation.js';
 import type { FolderInfo } from './types.js';
 import { base64ToUint8Array, uint8ArrayToBase64 } from './utils.js';
 import { parseLogFilenameHelper } from './file-utils.js';
@@ -216,7 +216,7 @@ export function createFolder(
   }
 
   // Generate new folder ID
-  const folderId = generateCompactId();
+  const folderId = generateBase32Id();
 
   // Determine order: place at end of siblings
   const siblings = parentId ? folderTree.getChildFolders(parentId) : folderTree.getRootFolders();
@@ -430,5 +430,5 @@ export function reorderFolder(sdId: string, folderId: string, newIndex: number):
  * Generate a new folder ID.
  */
 export function generateFolderId(): string {
-  return generateCompactId();
+  return generateBase32Id();
 }
