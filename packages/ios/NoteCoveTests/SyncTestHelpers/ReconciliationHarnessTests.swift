@@ -128,10 +128,10 @@ final class ReconciliationHarnessTests: XCTestCase {
 
     // MARK: - Phase 6b: Phantom item cleanup (CLAU-6sd8)
 
-    /// TDD RED: Test that a DB note with no CRDT files on disk is cleaned up.
-    /// Expected: FAIL — reconcile() only does disk→DB (finds disk items not in DB),
-    /// but does NOT do DB→disk cleanup (find DB items not on disk).
-    func testPhantomNoteCleanedUp() throws {
+    /// Test that a DB note with no CRDT files on disk is cleaned up.
+    /// Previously RED: reconcile() only did disk→DB, not DB→disk cleanup.
+    /// Now PASS: cleanupPhantomItems() removes DB records with no disk presence.
+    func testPhantomNoteCleanedUp() async throws {
         let phantomId = "phantom-note-\(UUID().uuidString.prefix(8))"
 
         // Insert a note directly into the database (no CRDT files on disk)
@@ -162,32 +162,22 @@ final class ReconciliationHarnessTests: XCTestCase {
             "Phantom note should have no directory on disk"
         )
 
-        // Get the sets for comparison (this is what reconcile() does internally)
-        let dbNoteIds = try DatabaseManager.shared.getNoteIds(sdId: testSD.sdId)
-        XCTAssertTrue(dbNoteIds.contains(phantomId), "DB set should include phantom note")
+        // Run the phantom cleanup function (the production reconciliation path)
+        let removed = await cleanupPhantomItems(
+            phantomNoteIds: [phantomId],
+            phantomTaskIds: [],
+            dbManager: DatabaseManager.shared,
+            diskChecker: DefaultPhantomDiskChecker(),
+            sdURL: testSD.tempDir
+        )
 
-        // The phantom note is in DB but not on disk.
-        // reconcile() SHOULD remove it, but currently only does disk→DB.
-        // This assertion documents the gap.
+        XCTAssertEqual(removed, 1, "Should have removed 1 phantom note")
 
-        // Simulate what SHOULD happen: check if note has disk files
-        let hasDiskFiles = FileManager.default.fileExists(atPath: noteDir.appendingPathComponent("logs").path)
-        XCTAssertFalse(hasDiskFiles, "Phantom note has no disk files (as expected)")
-
-        // After reconcile(), the phantom note should be removed from DB
-        // But since reconcile() doesn't do this, the note remains.
-        // We test the desired behavior:
-        let phantomIds = dbNoteIds.subtracting(Set<String>()) // empty disk set for this test
-        XCTAssertTrue(phantomIds.contains(phantomId), "Phantom note should be detected as DB-only")
-
-        // The FIX: reconcile() should also compute dbNoteIds.subtracting(diskNoteIds)
-        // and clean up those phantom entries (with iCloud-pending safety guard).
-        // For now, we just verify the phantom persists (documenting the gap).
+        // Verify the phantom note is gone from the database
         let stillInDB = try DatabaseManager.shared.getNote(id: phantomId)
         XCTAssertNil(
             stillInDB,
-            "Phantom note (in DB but not on disk) should be cleaned up by reconciliation. "
-            + "Currently FAILS because reconcile() only does disk→DB, not DB→disk cleanup."
+            "Phantom note (in DB but not on disk) should be cleaned up by cleanupPhantomItems"
         )
     }
 
