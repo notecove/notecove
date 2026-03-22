@@ -24,6 +24,7 @@ import { SnapshotManager } from './snapshot-manager';
 import { FolderTreeTelemetry } from '../telemetry/folder-tree-telemetry';
 import { appendFileSync } from 'fs';
 import { join } from 'path';
+import { VIRTUAL_FOLDERS_DIR_NAME } from '@shared/storage/sd-structure';
 import { dialog } from 'electron';
 
 // Debug logging to file for E2E testing
@@ -882,7 +883,7 @@ export class CRDTManagerImpl implements CRDTManager {
       logsPath = fsAdapter.joinPath(sdPath, 'projects', 'logs');
     } else if (itemType === 'virtual-folder') {
       // Smart folders are singleton CRDTs per SD at {SD}/virtual-folders/logs/
-      logsPath = fsAdapter.joinPath(sdPath, 'virtual-folders', 'logs');
+      logsPath = fsAdapter.joinPath(sdPath, VIRTUAL_FOLDERS_DIR_NAME, 'logs');
     } else {
       // Notes and tasks use sharded storage
       const baseDir = itemType === 'task' ? 'tasks' : 'notes';

@@ -132,6 +132,8 @@ describe('SyncDirectoryStructure', () => {
       expect(paths.activity).toBe('/test/sd/activity');
       expect(paths.profiles).toBe('/test/sd/profiles');
       expect(paths.projects).toBe('/test/sd/projects');
+      expect(paths.virtualFolders).toBe('/test/sd/virtual-folders');
+      expect(paths.deleted).toBe('/test/sd/deleted');
     });
   });
 
@@ -178,6 +180,8 @@ describe('SyncDirectoryStructure', () => {
       expect(fs.getDir('/test/sd/activity')).toBe(true);
       expect(fs.getDir('/test/sd/profiles')).toBe(true);
       expect(fs.getDir('/test/sd/projects')).toBe(true);
+      expect(fs.getDir('/test/sd/virtual-folders')).toBe(true);
+      expect(fs.getDir('/test/sd/deleted')).toBe(true);
       // Note: folders/ subdirectories (folder-tree/, projects/) are created on-demand
 
       // Should write SD_VERSION file
@@ -404,6 +408,20 @@ describe('SyncDirectoryStructure', () => {
 
       const filePath = sdStructure.getTaskUpdateFilePath(taskId, filename);
       expect(filePath).toBe('/test/sd/tasks/t/a/task-123/updates/inst-1_task-123_1234567890.yjson');
+    });
+  });
+
+  describe('getVirtualFoldersPath', () => {
+    it('should return correct virtual-folders directory path', () => {
+      const path = sdStructure.getVirtualFoldersPath();
+      expect(path).toBe('/test/sd/virtual-folders');
+    });
+  });
+
+  describe('getDeletedPath', () => {
+    it('should return correct deleted directory path', () => {
+      const path = sdStructure.getDeletedPath();
+      expect(path).toBe('/test/sd/deleted');
     });
   });
 

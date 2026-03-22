@@ -17,6 +17,10 @@ export interface SyncDirectoryPaths {
   profiles: string;
   /** Project CRDT storage */
   projects: string;
+  /** Smart Folders singleton CRDT storage */
+  virtualFolders: string;
+  /** Deletion log files */
+  deleted: string;
 }
 
 /**

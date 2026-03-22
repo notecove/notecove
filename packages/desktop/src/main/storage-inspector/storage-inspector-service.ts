@@ -7,6 +7,7 @@
  */
 
 import { ImageStorage, isValidImageId, type FileSystemAdapter } from '@notecove/shared';
+import { VIRTUAL_FOLDERS_DIR_NAME, DELETED_DIR_NAME } from '@shared/storage/sd-structure';
 import {
   parseCrdtLogWithOffsets,
   parseSnapshotWithOffsets,
@@ -142,9 +143,10 @@ export class StorageInspectorService {
         'tasks',
         'folders',
         'projects',
-        'virtual-folders',
+        VIRTUAL_FOLDERS_DIR_NAME,
         'activity',
         'profiles',
+        DELETED_DIR_NAME,
         'media',
         'SD_ID',
         'SD_VERSION',

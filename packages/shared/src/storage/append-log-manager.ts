@@ -22,6 +22,7 @@ import { LogSync } from './log-sync.js';
 import { SnapshotReader } from './snapshot-reader.js';
 import { SnapshotWriter } from './snapshot-writer.js';
 import type { FileSystemAdapter } from './types.js';
+import { VIRTUAL_FOLDERS_DIR_NAME } from './sd-structure.js';
 import { getShardedPath } from '../utils/sharding.js';
 import { AppError } from '../logging/types.js';
 
@@ -195,8 +196,8 @@ export class AppendLogManager {
   private getSmartFolderPaths(sdId: string): { logs: string; snapshots: string } {
     const sdPath = this.getSDPath(sdId);
     return {
-      logs: this.fs.joinPath(sdPath, 'virtual-folders', 'logs'),
-      snapshots: this.fs.joinPath(sdPath, 'virtual-folders', 'snapshots'),
+      logs: this.fs.joinPath(sdPath, VIRTUAL_FOLDERS_DIR_NAME, 'logs'),
+      snapshots: this.fs.joinPath(sdPath, VIRTUAL_FOLDERS_DIR_NAME, 'snapshots'),
     };
   }
 

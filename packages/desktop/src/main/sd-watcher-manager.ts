@@ -34,6 +34,7 @@ import type { StartupVerificationProvider } from '@notecove/shared';
 import type { CRDTManager } from './crdt';
 import type { AppendLogManager } from '@notecove/shared';
 import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
+import { DELETED_DIR_NAME } from '@shared/storage/sd-structure';
 import { NodeFileWatcher } from './storage/node-file-watcher';
 import { scanAndRegisterMedia } from './media-sync';
 import { ProfilePresenceReader } from './profile-presence-reader';
@@ -838,7 +839,7 @@ export class SDWatcherManager {
 
     // folderLogsPath and projectsLogsPath removed - watchers removed in Phase 9.2
     const activityDir = join(sdPath, 'activity');
-    const deletionDir = join(sdPath, 'deleted');
+    const deletionDir = join(sdPath, DELETED_DIR_NAME);
 
     // Create and initialize ActivityLogger for this SD
     const activityLogger = new ActivityLogger(fsAdapter, activityDir);

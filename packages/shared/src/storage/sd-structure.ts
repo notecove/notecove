@@ -15,6 +15,12 @@ import type { UUID } from '../types.js';
 import { getShardedPath } from '../utils/sharding.js';
 import { CURRENT_SD_VERSION, VERSION_FILE } from './versioning/types.js';
 
+/** Directory name for Smart Folders singleton CRDT storage */
+export const VIRTUAL_FOLDERS_DIR_NAME = 'virtual-folders';
+
+/** Directory name for deletion log files */
+export const DELETED_DIR_NAME = 'deleted';
+
 /**
  * Sync Directory structure manager
  */
@@ -36,6 +42,8 @@ export class SyncDirectoryStructure {
       activity: this.fs.joinPath(this.config.path, 'activity'),
       profiles: this.fs.joinPath(this.config.path, 'profiles'),
       projects: this.fs.joinPath(this.config.path, 'projects'),
+      virtualFolders: this.fs.joinPath(this.config.path, VIRTUAL_FOLDERS_DIR_NAME),
+      deleted: this.fs.joinPath(this.config.path, DELETED_DIR_NAME),
     };
   }
 
@@ -116,6 +124,8 @@ export class SyncDirectoryStructure {
     await this.fs.mkdir(paths.activity);
     await this.fs.mkdir(paths.profiles);
     await this.fs.mkdir(paths.projects);
+    await this.fs.mkdir(paths.virtualFolders);
+    await this.fs.mkdir(paths.deleted);
 
     // Write SD_VERSION file so health checks and version gating work
     const versionPath = this.fs.joinPath(paths.root, VERSION_FILE);
@@ -182,6 +192,20 @@ export class SyncDirectoryStructure {
    */
   getActivityPath(): string {
     return this.getPaths().activity;
+  }
+
+  /**
+   * Get virtual-folders directory path (Smart Folders singleton CRDT)
+   */
+  getVirtualFoldersPath(): string {
+    return this.getPaths().virtualFolders;
+  }
+
+  /**
+   * Get deleted directory path (deletion log files)
+   */
+  getDeletedPath(): string {
+    return this.getPaths().deleted;
   }
 
   /**
