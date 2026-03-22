@@ -53,7 +53,9 @@ If today's note can't be found, skip this step and proceed with an empty daily s
 nc_canary=1 notecove task list --project NOTE --state "Doing" --json
 ```
 
-Collect `typeName` and `slug.short` from each result. These define the **occupied zones**.
+Collect `typeName`, `slug.short`, and `parentTaskId` from each result. These define the **occupied zones**.
+
+For `ios`-typed tasks, the occupied zone is the **parent task**, not the type alone — see Step 5.
 
 ---
 
@@ -81,16 +83,20 @@ For each candidate, compute a score starting at 0:
 | Condition | Score |
 |-----------|-------|
 | Candidate type is `crdt` AND any In Progress task is also `crdt` | **Exclude entirely** |
-| Candidate type matches any occupied type | −2 |
+| Candidate type is `ios` AND an In Progress task is also `ios` AND they share the same `parentTaskId` | −2 (same iOS sub-area) |
+| Candidate type is `ios` AND an In Progress task is also `ios` AND they have **different** `parentTaskId` | no penalty (different iOS sub-areas, safe to parallelise) |
+| Candidate type matches any occupied type (non-`ios`) | −2 |
 | Candidate type is unset/null | −2 (untyped = untriaged, deprioritise) |
 
-**Strategic focus bonus (only apply when the type is NOT already occupied):**
+**Strategic focus bonus (only apply when the zone is NOT already occupied):**
 | Condition | Score |
 |-----------|-------|
 | Candidate type is `cli` and `cli` is not occupied | +2 (advances rich agent interaction story) |
-| Candidate type is `ios` and `ios` is not occupied | +1 (advances iOS public beta) |
+| Candidate type is `ios` and candidate's `parentTaskId` is not occupied | +2 (advances iOS public beta) |
 | Candidate type is `tests` or `docs` AND both `cli` and `ios` are occupied | +2 (safe fallback when primary buckets are full) |
 | Candidate type is `tests` or `docs` otherwise | 0 |
+
+> **ios "occupied" definition:** an ios parent group is occupied if any In Progress task is `ios`-typed AND shares the same `parentTaskId` as the candidate. A candidate whose parent group is free still earns the +2 bonus even if a different ios group is in progress.
 
 **Daily note bonus:**
 | Condition | Score |
