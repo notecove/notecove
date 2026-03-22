@@ -1,4 +1,5 @@
 import XCTest
+import PDFKit
 @testable import NoteCove
 
 @MainActor
@@ -287,6 +288,148 @@ final class MediaStorageTests: XCTestCase {
         XCTAssertEqual(sorted[2].attachmentId, "2")
     }
 
+    // MARK: - Extended Metadata Fields Tests
+
+    func testMediaMetadataWithImageDimensions() {
+        let metadata = MediaMetadata(
+            filename: "photo.jpg",
+            mimeType: "image/jpeg",
+            size: 2048,
+            created: 1234567890000,
+            width: 1920,
+            height: 1080
+        )
+
+        XCTAssertEqual(metadata.width, 1920)
+        XCTAssertEqual(metadata.height, 1080)
+        XCTAssertNil(metadata.pageCount)
+        XCTAssertNil(metadata.duration)
+    }
+
+    func testMediaMetadataWithPDFFields() {
+        let metadata = MediaMetadata(
+            filename: "report.pdf",
+            mimeType: "application/pdf",
+            size: 524288,
+            created: 1234567890000,
+            pageCount: 12,
+            pdfTitle: "Annual Report",
+            pdfAuthor: "Jane Doe"
+        )
+
+        XCTAssertEqual(metadata.pageCount, 12)
+        XCTAssertEqual(metadata.pdfTitle, "Annual Report")
+        XCTAssertEqual(metadata.pdfAuthor, "Jane Doe")
+        XCTAssertNil(metadata.width)
+        XCTAssertNil(metadata.height)
+    }
+
+    func testMediaMetadataWithVideoFields() {
+        let metadata = MediaMetadata(
+            filename: "clip.mp4",
+            mimeType: "video/mp4",
+            size: 10485760,
+            created: 1234567890000,
+            width: 1920,
+            height: 1080,
+            duration: 120.5,
+            codec: "h264"
+        )
+
+        XCTAssertEqual(metadata.width, 1920)
+        XCTAssertEqual(metadata.height, 1080)
+        XCTAssertEqual(metadata.duration ?? 0, 120.5, accuracy: 0.001)
+        XCTAssertEqual(metadata.codec, "h264")
+        XCTAssertNil(metadata.pageCount)
+    }
+
+    func testMediaMetadataCoreFieldsOnlyHasNilExtended() {
+        let metadata = MediaMetadata(
+            filename: "photo.jpg",
+            mimeType: "image/jpeg",
+            size: 1024,
+            created: 1000
+        )
+
+        XCTAssertNil(metadata.width)
+        XCTAssertNil(metadata.height)
+        XCTAssertNil(metadata.pageCount)
+        XCTAssertNil(metadata.pdfTitle)
+        XCTAssertNil(metadata.pdfAuthor)
+        XCTAssertNil(metadata.duration)
+        XCTAssertNil(metadata.codec)
+    }
+
+    func testMediaMetadataExtendedFieldsEncoding() throws {
+        let metadata = MediaMetadata(
+            filename: "document.pdf",
+            mimeType: "application/pdf",
+            size: 524288,
+            created: 1234567890000,
+            pageCount: 5,
+            pdfTitle: "Test Doc",
+            pdfAuthor: "Author"
+        )
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let jsonData = try encoder.encode(metadata)
+        let jsonString = String(data: jsonData, encoding: .utf8)!
+
+        XCTAssertTrue(jsonString.contains("\"pageCount\""))
+        XCTAssertTrue(jsonString.contains("\"pdfTitle\""))
+        XCTAssertTrue(jsonString.contains("\"pdfAuthor\""))
+        XCTAssertFalse(jsonString.contains("\"width\""))
+        XCTAssertFalse(jsonString.contains("\"duration\""))
+    }
+
+    func testMediaMetadataExtendedFieldsRoundTrip() throws {
+        let json = """
+        {
+            "filename": "clip.mp4",
+            "mimeType": "video/mp4",
+            "size": 10485760,
+            "created": 1234567890000,
+            "width": 1920,
+            "height": 1080,
+            "duration": 60.5,
+            "codec": "hevc"
+        }
+        """
+
+        let metadata = try JSONDecoder().decode(MediaMetadata.self, from: json.data(using: .utf8)!)
+
+        XCTAssertEqual(metadata.filename, "clip.mp4")
+        XCTAssertEqual(metadata.width, 1920)
+        XCTAssertEqual(metadata.height, 1080)
+        XCTAssertEqual(metadata.duration ?? 0, 60.5, accuracy: 0.001)
+        XCTAssertEqual(metadata.codec, "hevc")
+        XCTAssertNil(metadata.pageCount)
+    }
+
+    func testMediaMetadataLegacyJSONWithNoExtendedFields() throws {
+        // Old .meta.json files without extended fields must still decode successfully
+        let legacyJSON = """
+        {
+            "filename": "photo.jpg",
+            "mimeType": "image/jpeg",
+            "size": 2048,
+            "created": 1234567890000
+        }
+        """
+
+        let metadata = try JSONDecoder().decode(MediaMetadata.self, from: legacyJSON.data(using: .utf8)!)
+
+        XCTAssertEqual(metadata.filename, "photo.jpg")
+        XCTAssertNil(metadata.width)
+        XCTAssertNil(metadata.height)
+        XCTAssertNil(metadata.pageCount)
+        XCTAssertNil(metadata.pdfTitle)
+        XCTAssertNil(metadata.pdfAuthor)
+        XCTAssertNil(metadata.duration)
+        XCTAssertNil(metadata.codec)
+    }
+
     // MARK: - Legacy Compatibility Tests
 
     func testLegacyHashBasedMediaSupport() {
@@ -332,5 +475,98 @@ final class MediaStorageTests: XCTestCase {
 
             XCTAssertEqual(metadata.filename, filename)
         }
+    }
+
+    // MARK: - Metadata Extraction Tests
+
+    func testExtractImageDimensions_returnsPixelDimensions() {
+        // Create a 100x50 point image at scale 1.0
+        let size = CGSize(width: 100, height: 50)
+        UIGraphicsBeginImageContextWithOptions(size, false, 1.0)
+        UIColor.red.setFill()
+        UIRectFill(CGRect(origin: .zero, size: size))
+        let image = UIGraphicsGetImageFromCurrentImageContext()!
+        UIGraphicsEndImageContext()
+
+        guard let jpegData = image.jpegData(compressionQuality: 0.9) else {
+            XCTFail("Failed to encode image to JPEG")
+            return
+        }
+
+        let result = MediaStorage.shared.extractImageDimensions(from: jpegData)
+
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.width, 100)
+        XCTAssertEqual(result?.height, 50)
+    }
+
+    func testExtractImageDimensions_corruptData_returnsNil() {
+        let corruptData = Data("not an image".utf8)
+        let result = MediaStorage.shared.extractImageDimensions(from: corruptData)
+        XCTAssertNil(result)
+    }
+
+    func testExtractImageDimensions_emptyData_returnsNil() {
+        let result = MediaStorage.shared.extractImageDimensions(from: Data())
+        XCTAssertNil(result)
+    }
+
+    func testExtractPDFMetadata_returnsPageCount() throws {
+        // Create a minimal 2-page PDF using PDFKit
+        let pdfDocument = PDFDocument()
+        for _ in 0..<2 {
+            let page = PDFPage()
+            pdfDocument.insert(page, at: pdfDocument.pageCount)
+        }
+        guard let pdfData = pdfDocument.dataRepresentation() else {
+            XCTFail("Failed to create test PDF")
+            return
+        }
+
+        let result: PDFExtractedMetadata? = MediaStorage.shared.extractPDFMetadata(from: pdfData)
+
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.pageCount, 2)
+    }
+
+    func testExtractPDFMetadata_withTitleAndAuthor() throws {
+        let pdfDocument = PDFDocument()
+        let page = PDFPage()
+        pdfDocument.insert(page, at: 0)
+
+        // Set document metadata
+        pdfDocument.documentAttributes = [
+            PDFDocumentAttribute.titleAttribute: "Test Report",
+            PDFDocumentAttribute.authorAttribute: "Test Author"
+        ]
+
+        guard let pdfData = pdfDocument.dataRepresentation() else {
+            XCTFail("Failed to create test PDF")
+            return
+        }
+
+        let result: PDFExtractedMetadata? = MediaStorage.shared.extractPDFMetadata(from: pdfData)
+
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.pageCount, 1)
+        XCTAssertEqual(result?.title, "Test Report")
+        XCTAssertEqual(result?.author, "Test Author")
+    }
+
+    func testExtractPDFMetadata_corruptData_returnsNil() {
+        let corruptData = Data("not a pdf".utf8)
+        let result = MediaStorage.shared.extractPDFMetadata(from: corruptData)
+        XCTAssertNil(result)
+    }
+
+    func testExtractPDFMetadata_emptyData_returnsNil() {
+        let result = MediaStorage.shared.extractPDFMetadata(from: Data())
+        XCTAssertNil(result)
+    }
+
+    func testExtractVideoMetadata_invalidURL_returnsNil() async {
+        let invalidURL = URL(fileURLWithPath: "/nonexistent/video.mp4")
+        let result: VideoExtractedMetadata? = await MediaStorage.shared.extractVideoMetadata(from: invalidURL)
+        XCTAssertNil(result)
     }
 }
