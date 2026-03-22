@@ -40,15 +40,15 @@ Each instance maintains its own activity log:
 
 ### Item Types
 
-| Item Type    | Description                        | Item ID Format    | Example Entry              |
-| ------------ | ---------------------------------- | ----------------- | -------------------------- |
-| `note`       | Note CRDT update                   | Note ID (Base32)  | `note\|a1b2c3...\|1`       |
-| `task`       | Task CRDT update                   | Task ID (Base32)  | `task\|z9y8x7...\|1`       |
-| `folder`     | Folder tree update (singleton)     | `0` (singleton)   | `folder\|0\|1`             |
-| `project`    | Projects config update (singleton) | `0` (singleton)   | `project\|0\|1`            |
+| Item Type        | Description                            | Item ID Format    | Example Entry              |
+| ---------------- | -------------------------------------- | ----------------- | -------------------------- |
+| `note`           | Note CRDT update                       | Note ID (Base32)  | `note\|a1b2c3...\|1`       |
+| `task`           | Task CRDT update                       | Task ID (Base32)  | `task\|z9y8x7...\|1`       |
+| `folder`         | Folder tree update (singleton)         | `0` (singleton)   | `folder\|0\|1`             |
+| `project`        | Projects config update (singleton)     | `0` (singleton)   | `project\|0\|1`            |
 | `virtual-folder` | Virtual folder tree update (singleton) | `0` (singleton)   | `virtual-folder\|0\|1`     |
-| `media-note` | Media attached to note             | Note ID + Ordinal | `media-note\|a1b2c3...\|0` |
-| `media-task` | Media attached to task             | Task ID + Ordinal | `media-task\|z9y8x7...\|1` |
+| `media-note`     | Media attached to note                 | Note ID + Ordinal | `media-note\|a1b2c3...\|0` |
+| `media-task`     | Media attached to task                 | Task ID + Ordinal | `media-task\|z9y8x7...\|1` |
 
 ### Singleton Item Handling
 

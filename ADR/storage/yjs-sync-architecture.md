@@ -258,7 +258,8 @@ Each note stores updates in CRDT log files using a sharded directory structure:
           logs/
             <profileId>.<instanceId>.<timestamp>.crdtlog
           snapshots/
-            <instanceId>_<timestamp>.snapshot
+            <profileId>.<instanceId>.<timestamp>.snapshot.zst   # current format (compressed)
+            <instanceId>_<timestamp>.snapshot                   # legacy format (backward compat)
 ```
 
 **Log file format** (binary, see `binary-format.ts`):
@@ -401,7 +402,7 @@ window.electronAPI.note.applyUpdate(noteId, update, isLoadingRef.current);
 
 Main writes the update to CRDT storage but skips the timestamp update when `skipTimestampUpdate` is true. Y.js idempotency means re-applying an update that's already present is harmless.
 
-**Known limitation**: Opening a note to read it still writes to CRDT storage (the TipTap initialization structures). Ideally read-only opens would not write anything. See section 7.3 for the proposed fix.
+**Resolved**: As of commit `ff89b327`, read-only opens no longer write to CRDT storage. See section 7.3 for details.
 
 **Special case for new notes**: When creating a new note, `setContent('')` and `setHeading({ level: 1 })` generate structural updates that MUST reach main with `skipTimestampUpdate=false` (they represent real initial content). The loading flag is cleared before these calls:
 
@@ -417,26 +418,30 @@ if (isNewlyCreated) {
 }
 ```
 
-### 7.3 Read-Only Opens Still Write to CRDT Storage (Known Limitation)
+### 7.3 Read-Only Opens Writing to CRDT Storage (Resolved)
 
-**Problem**: Opening a note without editing writes TipTap initialization updates to the CRDT log, even though no user-visible content changed. This is undesirable — a read should not mutate storage.
+**Problem**: Opening a note without editing was writing TipTap initialization updates to the CRDT log, even though no user-visible content changed.
 
-**Root Cause**: In `crdt-manager.ts`, the disk write occurs before the no-op detection:
+**Fix** (commit `ff89b327`): Before touching disk, apply the update to the in-memory Y.Doc and compare full document snapshots before and after. If the snapshot is unchanged (the update is a no-op), return early without writing.
 
 ```typescript
-// Write happens unconditionally:
-const saveResult = await this.storageManager.writeNoteUpdate(sdId, noteId, update);
-// ...apply to snapshot...
+if (skipTimestampUpdate) {
+  Y.applyUpdate(doc, update, 'ipc');
+  const snapAfter = Y.encodeSnapshot(Y.snapshot(doc));
+  const stateChanged =
+    snapBefore.length !== snapAfter.length || !snapBefore.every((byte, i) => byte === snapAfter[i]);
 
-// No-op check happens AFTER the write:
-if (skipTimestampUpdate) { return false; }
-const stateChanged = /* snapshot comparison */;
-if (!stateChanged) { return false; }
+  if (!stateChanged) {
+    // Pure no-op — skip the disk write entirely
+    return;
+  }
+  // State genuinely changed (e.g. brand-new note) — fall through to write
+}
 ```
 
-**Proposed fix**: Move the no-op detection before the disk write. When `skipTimestampUpdate` is set and the update produces no snapshot change, skip the write entirely. This requires snapshotting before the write (already done) and short-circuiting before `writeNoteUpdate` when the update is a proven no-op.
+`Y.encodeSnapshot` is used rather than `Y.encodeStateVector` because the state vector only tracks insertions; deletions are tombstones that don't change it. `Y.snapshot` captures both the state vector and the delete set, so it correctly identifies deletions as real changes.
 
-This is safe because Y.js is idempotent — if a loading-phase update genuinely changes the document (e.g., for new notes), `skipTimestampUpdate` would not be set and the write would proceed normally.
+Y.js idempotency means re-applying an update already applied in the pre-check is harmless — the subsequent `state.snapshot.applyUpdate` call simply deduplicates.
 
 ### 7.2 Duplicate Note Loads
 
@@ -450,7 +455,7 @@ This is safe because Y.js is idempotent — if a loading-phase update genuinely 
 
 1. **New clientID per session is correct** - Don't share clientIDs between main and renderer
 2. **Applying the same update twice is safe** - Yjs deduplicates automatically
-3. **Opening a note should NOT update timestamps** - TipTap initialization updates are forwarded to main with `skipTimestampUpdate=true`; they do write to CRDT storage but this is a known limitation (see 7.3)
+3. **Opening a note should NOT update timestamps or write to storage** - TipTap initialization updates are forwarded to main with `skipTimestampUpdate=true`; they are no-op writes and skipped entirely (see 7.3)
 4. **Only real user edits should update timestamps** - Loading and sync should not
 5. **instanceId ≠ clientID** - These serve different purposes
 
