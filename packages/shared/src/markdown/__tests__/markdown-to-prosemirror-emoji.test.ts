@@ -44,6 +44,15 @@ describe('markdownToProsemirror - Emoji Shortcode Replacement', () => {
       tags: ['custom', 'blob'],
       name: 'Custom Blob',
     });
+
+    // Register an emoji with a dot in the shortcode (valid per ADR pattern [^\s:]+)
+    registry.register({
+      shortcode: 'blob.wink',
+      unicode: '😉',
+      category: 'blob-emoji',
+      tags: ['wink', 'blob'],
+      name: 'Blob Wink',
+    });
   });
 
   it('should replace single emoji shortcode with Unicode character', () => {
@@ -152,5 +161,16 @@ describe('markdownToProsemirror - Emoji Shortcode Replacement', () => {
 
     const textNode = result.content?.[0]?.content?.[0];
     expect(textNode?.text).toBe('😊 ❤️ 😁');
+  });
+
+  it('should replace shortcodes containing dots (ADR pattern: [^\\s:]+)', () => {
+    // The ADR specifies :([^\s:]+): which allows any non-whitespace, non-colon characters.
+    // A shortcode like 'blob.wink' contains a dot — valid per ADR but NOT matched by
+    // the old restricted pattern [a-zA-Z0-9_+-]+.
+    const markdown = 'Hello :blob.wink: World';
+    const result = markdownToProsemirror(markdown);
+
+    const textNode = result.content?.[0]?.content?.[0];
+    expect(textNode?.text).toBe('Hello 😉 World');
   });
 });

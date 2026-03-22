@@ -63,8 +63,8 @@ md.core.ruler.after('linkify', 'filter-md-autolinks', (state) => {
 function replaceEmojiShortcodes(markdown: string): string {
   const registry = getEmojiRegistry();
 
-  // Match :shortcode: patterns (word characters, hyphens, and underscores)
-  return markdown.replace(/:([a-zA-Z0-9_+-]+):/g, (match, shortcode: string) => {
+  // Match :shortcode: patterns (any non-whitespace, non-colon characters) — per ADR/architecture/emoji-system.md
+  return markdown.replace(/:([^\s:]+):/g, (match, shortcode: string) => {
     const emoji = registry.get(shortcode);
 
     // If we found the emoji and it has a Unicode character, replace it
