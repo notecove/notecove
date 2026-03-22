@@ -13,7 +13,6 @@ import {
   resetUuidCounter,
   clearHandlerRegistry,
   invokeHandler,
-  createMockNoteDoc,
   type AllMocks,
 } from './test-utils';
 
@@ -119,35 +118,25 @@ describe('Note Query Handlers', () => {
   });
 
   describe('note:getMetadata', () => {
-    it('should return note metadata', async () => {
+    it('should return all metadata fields from the database without loading CRDT', async () => {
       const mockEvent = {} as any;
       const noteId = 'note-123';
+      const created = Date.now() - 1000;
+      const modified = Date.now();
       const mockNote = {
         id: noteId,
         title: 'Test Note',
         sdId: 'test-sd',
         folderId: null,
         deleted: false,
-        pinned: false,
+        pinned: true,
         contentPreview: '',
         contentText: '',
-        created: Date.now(),
-        modified: Date.now(),
+        created,
+        modified,
       };
-      const crdtMetadata = {
-        id: noteId,
-        sdId: 'test-sd',
-        folderId: null,
-        deleted: false,
-        pinned: false,
-        created: Date.now(),
-        modified: Date.now(),
-      };
-      const mockNoteDoc = createMockNoteDoc({
-        getMetadata: jest.fn().mockReturnValue(crdtMetadata),
-      });
       mocks.database.getNote.mockResolvedValue(mockNote);
-      mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+
       const result = await invokeHandler<{
         createdAt: number;
         modifiedAt: number;
@@ -156,25 +145,32 @@ describe('Note Query Handlers', () => {
         title: string;
         folderId: string;
         deleted: boolean;
+        pinned: boolean;
       }>('note:getMetadata', mockEvent, noteId);
-      expect(result).toMatchObject({
-        noteId: noteId,
+
+      expect(result).toEqual({
+        noteId,
         sdId: 'test-sd',
         title: 'Test Note',
         folderId: '',
+        createdAt: created,
+        modifiedAt: modified,
         deleted: false,
+        pinned: true,
       });
-      expect(result.createdAt).toBeDefined();
-      expect(result.modifiedAt).toBeDefined();
+
+      // ADR data-flow compliance: must NOT load CRDT for a metadata query
+      expect(mocks.crdtManager.getNoteDoc).not.toHaveBeenCalled();
+      expect(mocks.crdtManager.loadNote).not.toHaveBeenCalled();
     });
 
-    it('should prefer CRDT sdId over stale database sdId', async () => {
+    it('should use database sdId, not attempt to read from CRDT', async () => {
       const mockEvent = {} as any;
       const noteId = 'note-456';
       const mockNote = {
         id: noteId,
         title: 'Another Note',
-        sdId: 'old-stale-sd',
+        sdId: 'db-sd-id',
         folderId: 'folder-1',
         deleted: false,
         pinned: false,
@@ -183,24 +179,13 @@ describe('Note Query Handlers', () => {
         created: Date.now(),
         modified: Date.now(),
       };
-      const crdtMetadata = {
-        id: noteId,
-        sdId: 'correct-current-sd',
-        folderId: 'folder-1',
-        deleted: false,
-        pinned: false,
-        created: Date.now(),
-        modified: Date.now(),
-      };
-      const mockNoteDoc = createMockNoteDoc({
-        getMetadata: jest.fn().mockReturnValue(crdtMetadata),
-      });
       mocks.database.getNote.mockResolvedValue(mockNote);
-      mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
 
       const result = await invokeHandler<{ sdId: string }>('note:getMetadata', mockEvent, noteId);
 
-      expect(result.sdId).toBe('correct-current-sd');
+      expect(result.sdId).toBe('db-sd-id');
+      expect(mocks.crdtManager.getNoteDoc).not.toHaveBeenCalled();
+      expect(mocks.crdtManager.loadNote).not.toHaveBeenCalled();
     });
   });
 

@@ -58,35 +58,23 @@ export function unregisterNoteQueryHandlers(): void {
 
 function handleGetMetadata(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string): Promise<NoteMetadata> => {
-    const { crdtManager, database } = ctx;
+    const { database } = ctx;
 
     const note = await database.getNote(noteId);
     if (!note) {
       throw new Error(`Note ${noteId} not found`);
     }
 
-    const noteDoc = crdtManager.getNoteDoc(noteId);
-    let crdtMetadata: import('@notecove/shared').NoteMetadata | null = null;
-
-    if (noteDoc) {
-      crdtMetadata = noteDoc.getMetadata();
-    } else {
-      await crdtManager.loadNote(noteId, note.sdId);
-      const loadedNoteDoc = crdtManager.getNoteDoc(noteId);
-      if (loadedNoteDoc) {
-        crdtMetadata = loadedNoteDoc.getMetadata();
-      }
-    }
-
+    // ADR data-flow: read from DB only — never load CRDT for a metadata query
     return {
-      noteId: noteId,
-      sdId: crdtMetadata?.sdId ?? note.sdId,
+      noteId,
+      sdId: note.sdId,
       title: note.title,
-      folderId: crdtMetadata?.folderId ?? note.folderId ?? '',
-      createdAt: crdtMetadata?.created ?? note.created,
-      modifiedAt: crdtMetadata?.modified ?? note.modified,
+      folderId: note.folderId ?? '',
+      createdAt: note.created,
+      modifiedAt: note.modified,
       deleted: note.deleted,
-      pinned: crdtMetadata?.pinned ?? note.pinned ?? false,
+      pinned: note.pinned,
     };
   };
 }
