@@ -39,7 +39,7 @@ notecove-admin crdt-health --json /path/to/sd
 | Check                         | Category     | What It Detects                                                      |
 | ----------------------------- | ------------ | -------------------------------------------------------------------- |
 | SD validation                 | `structure`  | Missing SD_ID/SD_VERSION, missing directories                        |
-| Singleton CRDT loading        | `singleton`  | Entry counts for folders/projects/smart-folders, sdId consistency    |
+| Singleton CRDT loading        | `singleton`  | Entry counts for folders/projects/virtual-folders, sdId consistency  |
 | Storage structure             | `structure`  | Invalid Base32 IDs, incorrect sharding, broken attachment metadata   |
 | Entity enumeration            | `content`    | Note/task counts on disk vs deletion logs                            |
 | Content validity              | `content`    | Empty content notes, notes without folder assignment                 |
@@ -114,7 +114,7 @@ notecove-admin crdt-health --json /path/to/sd
 2. Focus on `ERROR` level: `notecove-admin crdt-health --level ERROR /path/to/sd`
 3. Check `structure` findings for invalid IDs and sharding errors
 4. Check `snapshot` findings for destructive full-state entries
-5. For individual log inspection: `npx tsx packages/shared/tools/dump-crdtlog.ts <log-file>`
+5. For individual log inspection: `npx ts-node packages/shared/tools/dump-crdtlog.ts <log-file>`
 
 ### "Project/task states seem broken"
 
@@ -139,7 +139,8 @@ Each SD has an `SD_ID` file at its root that identifies it.
 2. Preview the restore: `notecove-admin crdt-restore /path/to/sd --before "2026-03-10T14:30:00Z" --output /tmp/restored --dry-run`
 3. For a single note: `notecove-admin crdt-restore /path/to/sd --before <timestamp> --note <noteId> --output /tmp/restored`
 4. For a single task: `notecove-admin crdt-restore /path/to/sd --before <timestamp> --task <taskId> --output /tmp/restored`
-5. For a singleton (folders/projects): `notecove-admin crdt-restore /path/to/sd --before <timestamp> --type folders --output /tmp/restored`
+5. For a singleton (folders/projects/virtual-folders): `notecove-admin crdt-restore /path/to/sd --before <timestamp> --type folders --output /tmp/restored`
+   - Also valid: `--type projects` or `--type virtual-folders`
 6. For the entire SD: `notecove-admin crdt-restore /path/to/sd --before <timestamp> --output /tmp/restored`
 7. Optionally quarantine excluded records: add `--quarantine /tmp/quarantine`
 8. The output directory mirrors the SD structure with `.snapshot.zst` files that can be copied back into the SD
