@@ -410,6 +410,10 @@ If a CLI handler writes SQL only and skips CRDT, the change will appear locally 
 | `POST /cli/tasks/:taskId/blockers`              | `noteDoc.addBlocker(blockerId)`       | `taskRepo.addBlockingTask(...)`    |
 | `DELETE /cli/tasks/:taskId/blockers/:blockerId` | `noteDoc.removeBlocker(blockerId)`    | `taskRepo.removeBlockingTask(...)` |
 | `POST /cli/tasks/:taskId/discovered-from`       | `noteDoc.addDiscoveredFrom(sourceId)` | `taskRepo.addDiscoveredFrom(...)`  |
+| `POST /cli/tasks/:taskId/comments`              | `noteDoc.addCommentThread(...)`       | `db.upsertCommentThread(...)`      |
+| `POST /cli/tasks/:taskId/comments/:threadId/replies` | `noteDoc.addReply(threadId, ...)`| `db.upsertCommentReply(...)`       |
+| `POST /cli/notes/:noteId/comments`              | `noteDoc.addCommentThread(...)`       | `db.upsertCommentThread(...)`      |
+| `POST /cli/notes/:noteId/comments/:threadId/replies` | `noteDoc.addReply(threadId, ...)` | `db.upsertCommentReply(...)`      |
 
 **Implementation:** Use the `withTaskCrdt(ctx, task, fn)` helper exported from `task-handlers.ts`. It handles ref-counted load/unload and lazy initialization for legacy tasks.
 
