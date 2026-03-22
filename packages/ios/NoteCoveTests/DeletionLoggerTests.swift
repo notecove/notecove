@@ -39,7 +39,10 @@ final class DeletionLoggerTests: XCTestCase {
     func testRecordNoteDeletion() throws {
         let noteId = "test-note-id"
         let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
-        let vectorClock = ["instance-1": 5, "instance-2": 3]
+        let vectorClock: [String: VectorClockEntry] = [
+            "instance-1": VectorClockEntry(sequence: 5, offset: 1024, file: "instance-1.log"),
+            "instance-2": VectorClockEntry(sequence: 3, offset: 512, file: "instance-2.log"),
+        ]
 
         deletionLogger.recordDeletion(
             itemType: "note",
@@ -62,7 +65,9 @@ final class DeletionLoggerTests: XCTestCase {
     func testRecordTaskDeletion() throws {
         let taskId = "test-task-id"
         let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
-        let vectorClock = ["instance-1": 10]
+        let vectorClock: [String: VectorClockEntry] = [
+            "instance-1": VectorClockEntry(sequence: 10, offset: 2048, file: "instance-1.log"),
+        ]
 
         deletionLogger.recordDeletion(
             itemType: "task",
@@ -82,7 +87,11 @@ final class DeletionLoggerTests: XCTestCase {
     func testRecordFolderDeletion() throws {
         let folderId = "test-folder-id"
         let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
-        let vectorClock = ["instance-1": 7, "instance-2": 2, "instance-3": 5]
+        let vectorClock: [String: VectorClockEntry] = [
+            "instance-1": VectorClockEntry(sequence: 7, offset: 512, file: "instance-1.log"),
+            "instance-2": VectorClockEntry(sequence: 2, offset: 256, file: "instance-2.log"),
+            "instance-3": VectorClockEntry(sequence: 5, offset: 384, file: "instance-3.log"),
+        ]
 
         deletionLogger.recordDeletion(
             itemType: "folder",
@@ -103,7 +112,9 @@ final class DeletionLoggerTests: XCTestCase {
     func testRecordProjectDeletion() throws {
         let projectId = "test-project-id"
         let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
-        let vectorClock = ["instance-1": 15]
+        let vectorClock: [String: VectorClockEntry] = [
+            "instance-1": VectorClockEntry(sequence: 15, offset: 4096, file: "instance-1.log"),
+        ]
 
         deletionLogger.recordDeletion(
             itemType: "project",
@@ -130,21 +141,21 @@ final class DeletionLoggerTests: XCTestCase {
             itemType: "note",
             itemId: "note-1",
             timestamp: timestamp,
-            vectorClock: ["instance-1": 1]
+            vectorClock: ["instance-1": VectorClockEntry(sequence: 1, offset: 100, file: "instance-1.log")]
         )
 
         deletionLogger.recordDeletion(
             itemType: "note",
             itemId: "note-2",
             timestamp: timestamp + 1000,
-            vectorClock: ["instance-1": 2]
+            vectorClock: ["instance-1": VectorClockEntry(sequence: 2, offset: 200, file: "instance-1.log")]
         )
 
         deletionLogger.recordDeletion(
             itemType: "task",
             itemId: "task-1",
             timestamp: timestamp + 2000,
-            vectorClock: ["instance-1": 3]
+            vectorClock: ["instance-1": VectorClockEntry(sequence: 3, offset: 300, file: "instance-1.log")]
         )
 
         let deletions = deletionLogger.readDeletions()
@@ -159,7 +170,8 @@ final class DeletionLoggerTests: XCTestCase {
     // MARK: - Vector Clock Tests
 
     func testVectorClockWithSingleInstance() throws {
-        let vectorClock = ["instance-1": 42]
+        let entry = VectorClockEntry(sequence: 42, offset: 8192, file: "instance-1.1234567890.crdtlog")
+        let vectorClock: [String: VectorClockEntry] = ["instance-1": entry]
 
         deletionLogger.recordDeletion(
             itemType: "note",
@@ -172,14 +184,16 @@ final class DeletionLoggerTests: XCTestCase {
         let deletion = deletions.first!
 
         XCTAssertEqual(deletion.vectorClock.count, 1)
-        XCTAssertEqual(deletion.vectorClock["instance-1"], 42)
+        XCTAssertEqual(deletion.vectorClock["instance-1"]?.sequence, 42)
+        XCTAssertEqual(deletion.vectorClock["instance-1"]?.offset, 8192)
+        XCTAssertEqual(deletion.vectorClock["instance-1"]?.file, "instance-1.1234567890.crdtlog")
     }
 
     func testVectorClockWithMultipleInstances() throws {
-        let vectorClock = [
-            "instance-1": 10,
-            "instance-2": 5,
-            "instance-3": 8
+        let vectorClock: [String: VectorClockEntry] = [
+            "instance-1": VectorClockEntry(sequence: 10, offset: 1000, file: "instance-1.log"),
+            "instance-2": VectorClockEntry(sequence: 5, offset: 500, file: "instance-2.log"),
+            "instance-3": VectorClockEntry(sequence: 8, offset: 800, file: "instance-3.log"),
         ]
 
         deletionLogger.recordDeletion(
@@ -193,13 +207,13 @@ final class DeletionLoggerTests: XCTestCase {
         let deletion = deletions.first!
 
         XCTAssertEqual(deletion.vectorClock.count, 3)
-        XCTAssertEqual(deletion.vectorClock["instance-1"], 10)
-        XCTAssertEqual(deletion.vectorClock["instance-2"], 5)
-        XCTAssertEqual(deletion.vectorClock["instance-3"], 8)
+        XCTAssertEqual(deletion.vectorClock["instance-1"]?.sequence, 10)
+        XCTAssertEqual(deletion.vectorClock["instance-2"]?.sequence, 5)
+        XCTAssertEqual(deletion.vectorClock["instance-3"]?.sequence, 8)
     }
 
     func testVectorClockWithEmptyMap() throws {
-        let vectorClock: [String: Int] = [:]
+        let vectorClock: [String: VectorClockEntry] = [:]
 
         deletionLogger.recordDeletion(
             itemType: "note",
@@ -221,7 +235,10 @@ final class DeletionLoggerTests: XCTestCase {
             itemType: "note",
             itemId: "test-note",
             timestamp: 1234567890,
-            vectorClock: ["instance-1": 5, "instance-2": 3]
+            vectorClock: [
+                "instance-1": VectorClockEntry(sequence: 5, offset: 1024, file: "instance-1.log"),
+                "instance-2": VectorClockEntry(sequence: 3, offset: 512, file: "instance-2.log"),
+            ]
         )
 
         let encoder = JSONEncoder()
@@ -236,12 +253,16 @@ final class DeletionLoggerTests: XCTestCase {
     }
 
     func testDeletionLogEntryDecoding() throws {
+        // Test JSONL format with the correct nested VC structure
         let jsonString = """
         {
             "itemType": "task",
             "itemId": "test-task-id",
             "timestamp": 1234567890,
-            "vectorClock": {"instance-1": 10, "instance-2": 7}
+            "vectorClock": {
+                "instance-1": {"sequence": 10, "offset": 2048, "file": "instance-1.log"},
+                "instance-2": {"sequence": 7, "offset": 1024, "file": "instance-2.log"}
+            }
         }
         """
 
@@ -252,8 +273,8 @@ final class DeletionLoggerTests: XCTestCase {
         XCTAssertEqual(entry.itemType, "task")
         XCTAssertEqual(entry.itemId, "test-task-id")
         XCTAssertEqual(entry.timestamp, 1234567890)
-        XCTAssertEqual(entry.vectorClock["instance-1"], 10)
-        XCTAssertEqual(entry.vectorClock["instance-2"], 7)
+        XCTAssertEqual(entry.vectorClock["instance-1"]?.sequence, 10)
+        XCTAssertEqual(entry.vectorClock["instance-2"]?.sequence, 7)
     }
 
     // MARK: - Read All Deletions Tests
@@ -263,5 +284,34 @@ final class DeletionLoggerTests: XCTestCase {
         // For now, verify readAllDeletions doesn't crash
         let allDeletions = deletionLogger.readAllDeletions()
         XCTAssertNotNil(allDeletions)
+    }
+
+    // MARK: - Nested Vector Clock Format (Regression Tests)
+    // These tests verify correct parsing of the desktop-format nested VC JSON:
+    // {"instanceId": {"sequence": N, "offset": M, "file": "..."}}
+    // Bug: DeletionLogEntry.vectorClock was [String: Int], causing silent parse failure.
+
+    func testParsesNestedVectorClockFromLogLine() throws {
+        // A deletion log line written by desktop (or correct iOS) with nested VC JSON
+        let vcJson = "{\"macbook-abc123\":{\"sequence\":42,\"offset\":8192,\"file\":\"macbook-abc123.1702234567890.crdtlog\"}}"
+        let line = "note|test-note-id|1702234567890|\(vcJson)"
+
+        let entry = DeletionLogEntry.fromPipeDelimited(line)
+
+        XCTAssertNotNil(entry, "Should parse log line with nested VC JSON")
+        XCTAssertEqual(entry?.itemType, "note")
+        XCTAssertEqual(entry?.itemId, "test-note-id")
+        XCTAssertFalse(entry?.vectorClock.isEmpty ?? true, "Vector clock should not be empty after parsing nested VC JSON")
+    }
+
+    func testParsesMultiInstanceNestedVectorClock() throws {
+        // Two instances in the vector clock
+        let vcJson = "{\"macbook-abc\":{\"sequence\":17,\"offset\":2048,\"file\":\"macbook-abc.123.crdtlog\"},\"iphone-xyz\":{\"sequence\":5,\"offset\":1024,\"file\":\"iphone-xyz.456.crdtlog\"}}"
+        let line = "task|test-task-id|1702234600000|\(vcJson)"
+
+        let entry = DeletionLogEntry.fromPipeDelimited(line)
+
+        XCTAssertNotNil(entry, "Should parse log line with multi-instance nested VC JSON")
+        XCTAssertEqual(entry?.vectorClock.count, 2, "Should have two VC entries")
     }
 }

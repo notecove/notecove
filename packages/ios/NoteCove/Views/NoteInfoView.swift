@@ -27,13 +27,6 @@ struct NoteInfoData: Identifiable {
     let pinned: Bool
 }
 
-/// Vector clock entry (matches desktop format)
-struct VectorClockEntry {
-    let sequence: Int
-    let offset: Int
-    let file: String
-}
-
 /// Note Info View - displays comprehensive information about a note
 /// Matches desktop's NoteInfoWindow component
 struct NoteInfoView: View {

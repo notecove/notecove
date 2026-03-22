@@ -180,11 +180,17 @@ extension CRDTManager {
         }
 
         // Get vector clock BEFORE deleting (while note may still be loaded)
-        var vectorClock: [String: Int] = [:]
+        // VC format from JS bridge: {"instanceId": {"sequence": N, "offset": M, "file": "..."}}
+        var vectorClock: [String: VectorClockEntry] = [:]
         if let vcJson = getVectorClock(noteId: noteId),
            let vcData = vcJson.data(using: .utf8),
-           let parsed = try? JSONDecoder().decode([String: Int].self, from: vcData) {
-            vectorClock = parsed
+           let raw = try? JSONSerialization.jsonObject(with: vcData) as? [String: [String: Any]] {
+            for (instanceId, entry) in raw {
+                guard let sequence = entry["sequence"] as? Int,
+                      let offset = entry["offset"] as? Int,
+                      let file = entry["file"] as? String else { continue }
+                vectorClock[instanceId] = VectorClockEntry(sequence: sequence, offset: offset, file: file)
+            }
         }
 
         // Determine item type (check if this is a task)

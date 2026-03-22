@@ -27,10 +27,13 @@ struct DeletionLogEntry: Codable {
     let itemType: String
     let itemId: String
     let timestamp: Int64
-    let vectorClock: [String: Int]
+    let vectorClock: [String: VectorClockEntry]
 
     /// Parse a pipe-delimited deletion log line
     /// Format: itemtype|itemid|timestamp|vectorclock
+    ///
+    /// The vector clock JSON uses the nested format matching the desktop bridge:
+    /// {"instanceId": {"sequence": N, "offset": M, "file": "..."}}
     static func fromPipeDelimited(_ line: String) -> DeletionLogEntry? {
         let parts = line.split(separator: "|", omittingEmptySubsequences: false)
         guard parts.count == 4 else { return nil }
@@ -39,11 +42,19 @@ struct DeletionLogEntry: Codable {
         let itemId = String(parts[1])
         guard let timestamp = Int64(parts[2]) else { return nil }
 
-        // Parse vector clock JSON
+        // Parse vector clock JSON: nested {instanceId: {sequence, offset, file}}
         let vcJson = String(parts[3])
         guard let vcData = vcJson.data(using: .utf8),
-              let vectorClock = try? JSONDecoder().decode([String: Int].self, from: vcData) else {
+              let raw = try? JSONSerialization.jsonObject(with: vcData) as? [String: [String: Any]] else {
             return nil
+        }
+
+        var vectorClock: [String: VectorClockEntry] = [:]
+        for (instanceId, entry) in raw {
+            guard let sequence = entry["sequence"] as? Int,
+                  let offset = entry["offset"] as? Int,
+                  let file = entry["file"] as? String else { continue }
+            vectorClock[instanceId] = VectorClockEntry(sequence: sequence, offset: offset, file: file)
         }
 
         return DeletionLogEntry(
@@ -56,7 +67,17 @@ struct DeletionLogEntry: Codable {
 
     /// Serialize to pipe-delimited format
     func toPipeDelimited() -> String? {
-        guard let vcData = try? JSONEncoder().encode(vectorClock),
+        // Encode vector clock as nested JSON: {instanceId: {sequence, offset, file}}
+        var rawClock: [String: [String: Any]] = [:]
+        for (instanceId, entry) in vectorClock {
+            rawClock[instanceId] = [
+                "sequence": entry.sequence,
+                "offset": entry.offset,
+                "file": entry.file,
+            ]
+        }
+
+        guard let vcData = try? JSONSerialization.data(withJSONObject: rawClock),
               let vcJson = String(data: vcData, encoding: .utf8) else {
             return nil
         }
@@ -101,7 +122,7 @@ class DeletionLogger {
     ///   - itemId: The item ID that was deleted
     ///   - timestamp: The deletion timestamp (milliseconds since epoch)
     ///   - vectorClock: The vector clock at the time of deletion
-    func recordDeletion(itemType: String, itemId: String, timestamp: Int64, vectorClock: [String: Int]) {
+    func recordDeletion(itemType: String, itemId: String, timestamp: Int64, vectorClock: [String: VectorClockEntry]) {
         guard !profileId.isEmpty, !instanceId.isEmpty else {
             print("[DeletionLogger] Not configured, skipping deletion recording")
             return
