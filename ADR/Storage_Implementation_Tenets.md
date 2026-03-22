@@ -145,6 +145,7 @@ Implementation approach:
 2. The format of the activity log entries is `{type}|{type_id}|{seq_no}` where type is one of: `note`, `task`, `folder`, `project`, `virtual-folder`, `media-note`, `media-task`. In cases of a single shared data structure, such as `folder`, `project`, or `virtual-folder`, the `{type_id}` will be `0`. For multiple shared data structures such as `task` or `note`, the `{type_id}` is the id of the item. The `{seq_no}` is the CRDT sequence number.
 
    **Media entries** (`media-note`, `media-task`) use a variant format: `{type}|{parent_item_id}|{attachment_id}` where the third field is the attachment ID (a string), not a sequence number. These entries signal that a media attachment was added to a note or task, and are used to trigger media sync — they are not replayed as CRDT operations.
+
 3. You should append to the latest activity log for your profile and instance until it rolls over.
 4. Activity logs should hold 100,000 entries. When you hit 100,000 entries, compact the file.
 5. To compact the file, for each `{item_id}`, write a new file, that starts with retain the line with highest `sequence_no`, and follow the general algorithm below:
@@ -175,11 +176,11 @@ Then, delete the prior activity file upon completion.
 
 The activity log format has evolved over time. Three distinct formats exist in the wild and all readers **must** handle all three. This is **known variance** — not a bug.
 
-| Era | Format | Example |
-|-----|--------|---------|
-| Current | `itemtype\|itemid\|sequence` | `note\|abc123\|42` |
-| Phase 0 (legacy) | `noteId\|profileId\|sequence` | `abc123\|profile456\|42` |
-| Original (oldest) | `noteId\|profileId_sequence` | `abc123\|profile456_42` |
+| Era               | Format                        | Example                  |
+| ----------------- | ----------------------------- | ------------------------ |
+| Current           | `itemtype\|itemid\|sequence`  | `note\|abc123\|42`       |
+| Phase 0 (legacy)  | `noteId\|profileId\|sequence` | `abc123\|profile456\|42` |
+| Original (oldest) | `noteId\|profileId_sequence`  | `abc123\|profile456_42`  |
 
 **Detection algorithm:** Check whether the first `|`-delimited field is a known item type keyword (`note`, `task`, `folder`, `project`, `virtual-folder`, `media-note`, `media-task`). If yes, the line is in the current format. If no, assume the first field is a note ID and apply legacy parsing.
 

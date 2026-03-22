@@ -13,7 +13,7 @@ import { resolveAccessScope, ResolvedAccessScope } from '../cli-auth/cli-scope-r
 import { validateAndResolveScope } from '../cli-auth/cli-scope-validation.js';
 import type { HandlerContext } from '../ipc/handlers/types';
 import type { NoteDoc } from '@shared/crdt';
-import { withTaskCrdt } from '../ipc/handlers/task-handlers.js';
+import { withTaskCrdt, initializeTaskCrdt } from '../ipc/handlers/task-handlers.js';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
@@ -454,101 +454,84 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (content !== undefined) input.content = content;
       if (assigneeId !== undefined) input.assigneeId = assigneeId;
 
-      // Use the same logic as the IPC handler - create in database
-      const task = await taskRepo.createTask(input);
+      // Phase 1: Validate input and resolve all defaults (no DB writes yet)
+      const prepared = await taskRepo.prepareTaskCreation(input);
 
-      // Load the note through CRDT manager to initialize
-      await crdtManager.loadNote(task.id, task.sdId, true);
+      // Phase 2: Initialize CRDT before SQL (CRDT is source of truth for sync).
+      // For rich content formats (markdown/json), we bypass initializeTaskCrdt's plain-text
+      // path and write the content fragment directly after the metadata init.
+      if (content && (contentFormat === 'markdown' || contentFormat === 'json')) {
+        // Load CRDT, init metadata, write rich content, then unload
+        await crdtManager.loadNote(prepared.id, prepared.sdId, true);
 
-      const noteDoc = crdtManager.getNoteDoc(task.id);
-      const doc = crdtManager.getDocument(task.id);
-      if (noteDoc && doc) {
-        noteDoc.initializeNote({
-          id: task.id,
-          created: task.created,
-          modified: task.modified,
-          sdId: task.sdId,
-          folderId: task.folderId,
-          deleted: false,
-          pinned: false,
-          isTask: true,
-          title: task.title,
-          projectId: task.projectId,
-          stateId: task.stateId,
-          priority: task.priority,
-          typeId: task.typeId,
-          parentTaskId: task.parentTaskId,
-          boardPositions: null,
-          listPosition: task.listPosition,
-          folderListPosition: task.folderListPosition ?? null,
-          assigneeId: task.assigneeId,
-        });
+        const noteDoc = crdtManager.getNoteDoc(prepared.id);
+        const doc = crdtManager.getDocument(prepared.id);
+        if (noteDoc && doc) {
+          noteDoc.initializeNote({
+            id: prepared.id,
+            created: prepared.created,
+            modified: prepared.modified,
+            sdId: prepared.sdId,
+            folderId: prepared.folderId,
+            deleted: false,
+            pinned: false,
+            isTask: true,
+            title: prepared.title,
+            projectId: prepared.projectId,
+            stateId: prepared.stateId,
+            priority: prepared.priority,
+            typeId: prepared.typeId,
+            parentTaskId: prepared.parentTaskId,
+            boardPositions: null,
+            listPosition: prepared.listPosition,
+            folderListPosition: null,
+            assigneeId: prepared.assigneeId,
+          });
 
-        // Add content to CRDT (title is stored as metadata, NOT in content)
-        // This prevents title duplication when viewing tasks
-        if (content) {
           const contentFragment = doc.getXmlFragment('content');
-
-          switch (contentFormat) {
-            case 'markdown': {
-              // Parse markdown to ProseMirror JSON and convert to Y.js
-              const prosemirrorDoc = markdownToProsemirror(content);
-              prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
-              break;
+          if (contentFormat === 'markdown') {
+            const prosemirrorDoc = markdownToProsemirror(content);
+            prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+          } else {
+            // json
+            let prosemirrorDoc: ProseMirrorNode;
+            try {
+              prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
+            } catch {
+              await crdtManager.unloadNote(prepared.id);
+              reply.code(400).send({ error: 'Invalid JSON content' });
+              return;
             }
-
-            case 'json': {
-              // Parse JSON and convert to Y.js
-              let prosemirrorDoc: ProseMirrorNode;
-              try {
-                prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
-              } catch {
-                await crdtManager.unloadNote(task.id);
-                reply.code(400).send({ error: 'Invalid JSON content' });
-                return;
-              }
-              prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
-              break;
-            }
-
-            case 'text':
-            default: {
-              // Plain text: insert into existing first paragraph
-              doc.transact(() => {
-                if (contentFragment.length > 0) {
-                  const firstElement = contentFragment.get(0);
-                  if (firstElement instanceof Y.XmlElement) {
-                    const textNode = new Y.XmlText();
-                    textNode.insert(0, content);
-                    firstElement.insert(0, [textNode]);
-                  }
-                }
-              }, 'user');
-              break;
-            }
+            prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
           }
-          // Update SQL cache with content extracted from CRDT
+
+          // Update prepared contentText/contentPreview from CRDT for accurate SQL cache
           const fullText = extractTextFromFragment(contentFragment);
-          const preview = fullText.substring(0, 200);
-          await (database as SqliteDatabase)
-            .getAdapter()
-            .exec('UPDATE notes SET content_text = ?, content_preview = ? WHERE id = ?', [
-              fullText,
-              preview,
-              task.id,
-            ]);
-
-          // Sync tags, links, and task-links. Non-fatal.
-          try {
-            await syncNoteIndexes(database, task.id, fullText);
-          } catch (err) {
-            console.error(`[CLI Server] Failed to sync note indexes for task ${task.id}:`, err);
-          }
+          prepared.contentText = fullText;
+          prepared.contentPreview = fullText.substring(0, 200);
+        } else {
+          handlerContext.logger.error(
+            `[CLI Server] Failed to get NoteDoc/Document for ${prepared.id} after loading`
+          );
         }
+
+        await crdtManager.unloadNote(prepared.id);
+      } else {
+        // Plain text or no content: use shared helper
+        await initializeTaskCrdt(handlerContext, prepared);
       }
 
-      // Unload the note
-      await crdtManager.unloadNote(task.id);
+      // Phase 3: Write SQL record — CRDT is already on disk at this point
+      const task = await taskRepo.insertPreparedTask(prepared);
+
+      // Sync tags, links, and task-links for content. Non-fatal.
+      if (content) {
+        try {
+          await syncNoteIndexes(database, task.id, prepared.contentText);
+        } catch (err) {
+          console.error(`[CLI Server] Failed to sync note indexes for task ${task.id}:`, err);
+        }
+      }
 
       // Broadcast event
       broadcastToAll('task:created', {

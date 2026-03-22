@@ -385,6 +385,23 @@ No separate ADR warranted — this is an implementation detail of the existing I
 
 In addition to Electron IPC, NoteCove exposes an HTTP server on a Unix socket for the `notecove` CLI tool. The socket path is derived from `instanceId` via `getSocketPath(instanceId)`.
 
+### Task Creation Tenet: CRDT Before SQL
+
+**Task creation MUST initialize CRDT before writing the SQL record.** Both the IPC handler (`task:create`) and the CLI `POST /cli/tasks` endpoint follow a three-phase pattern:
+
+1. **Prepare** — validate input and resolve all defaults (project lookup, state resolution, ID generation, list position calculation) via `taskRepo.prepareTaskCreation(input)`. No writes happen in this phase.
+2. **CRDT init** — initialize the task's CRDT document using the prepared data via `initializeTaskCrdt(ctx, prepared)` (IPC) or inline (CLI rich-content formats). This persists the CRDT file to disk before any SQL is written.
+3. **SQL insert** — write the database record via `taskRepo.insertPreparedTask(prepared)`.
+
+**Rationale:** CRDT is the source of truth for sync. If the SQL insert fails after CRDT initialization, the CRDT file on disk will eventually be discovered by the file watcher and re-indexed — the creation is self-healing. If CRDT were written after SQL, a CRDT init failure would leave a DB record that appears in the UI but never replicates to other instances or iOS.
+
+**List position consistency:** The list position (fractional index) is computed during the prepare phase so that CRDT and SQL receive the same value. Previously, the IPC handler passed `null` for `listPosition` in the CRDT while SQL had the computed value — this discrepancy is now eliminated.
+
+**Key files:**
+
+- `task-handlers.ts` — `handleCreateTask` and `initializeTaskCrdt` helper (shared with CLI server)
+- `task-repository.ts` — `prepareTaskCreation`, `insertPreparedTask`, and the `PreparedTaskCreation` type
+
 ### CLI Mutation Tenet: CRDT Before SQL
 
 **All CLI task mutations MUST write to CRDT before SQL.** The CLI server endpoints that mutate task data must follow the same write order as the IPC handlers:
@@ -403,17 +420,17 @@ If a CLI handler writes SQL only and skips CRDT, the change will appear locally 
 
 **Affected endpoints:**
 
-| Endpoint                                        | CRDT mutation                         | SQL mutation                       |
-| ----------------------------------------------- | ------------------------------------- | ---------------------------------- |
-| `PATCH /cli/tasks/:taskId`                      | `noteDoc.updateMetadata(...)`         | `taskRepo.updateTask(...)`         |
-| `DELETE /cli/tasks/:taskId`                     | `noteDoc.markDeleted()`               | `taskRepo.deleteTask(...)`         |
-| `POST /cli/tasks/:taskId/blockers`              | `noteDoc.addBlocker(blockerId)`       | `taskRepo.addBlockingTask(...)`    |
-| `DELETE /cli/tasks/:taskId/blockers/:blockerId` | `noteDoc.removeBlocker(blockerId)`    | `taskRepo.removeBlockingTask(...)` |
-| `POST /cli/tasks/:taskId/discovered-from`       | `noteDoc.addDiscoveredFrom(sourceId)` | `taskRepo.addDiscoveredFrom(...)`  |
-| `POST /cli/tasks/:taskId/comments`              | `noteDoc.addCommentThread(...)`       | `db.upsertCommentThread(...)`      |
-| `POST /cli/tasks/:taskId/comments/:threadId/replies` | `noteDoc.addReply(threadId, ...)`| `db.upsertCommentReply(...)`       |
-| `POST /cli/notes/:noteId/comments`              | `noteDoc.addCommentThread(...)`       | `db.upsertCommentThread(...)`      |
-| `POST /cli/notes/:noteId/comments/:threadId/replies` | `noteDoc.addReply(threadId, ...)` | `db.upsertCommentReply(...)`      |
+| Endpoint                                             | CRDT mutation                         | SQL mutation                       |
+| ---------------------------------------------------- | ------------------------------------- | ---------------------------------- |
+| `PATCH /cli/tasks/:taskId`                           | `noteDoc.updateMetadata(...)`         | `taskRepo.updateTask(...)`         |
+| `DELETE /cli/tasks/:taskId`                          | `noteDoc.markDeleted()`               | `taskRepo.deleteTask(...)`         |
+| `POST /cli/tasks/:taskId/blockers`                   | `noteDoc.addBlocker(blockerId)`       | `taskRepo.addBlockingTask(...)`    |
+| `DELETE /cli/tasks/:taskId/blockers/:blockerId`      | `noteDoc.removeBlocker(blockerId)`    | `taskRepo.removeBlockingTask(...)` |
+| `POST /cli/tasks/:taskId/discovered-from`            | `noteDoc.addDiscoveredFrom(sourceId)` | `taskRepo.addDiscoveredFrom(...)`  |
+| `POST /cli/tasks/:taskId/comments`                   | `noteDoc.addCommentThread(...)`       | `db.upsertCommentThread(...)`      |
+| `POST /cli/tasks/:taskId/comments/:threadId/replies` | `noteDoc.addReply(threadId, ...)`     | `db.upsertCommentReply(...)`       |
+| `POST /cli/notes/:noteId/comments`                   | `noteDoc.addCommentThread(...)`       | `db.upsertCommentThread(...)`      |
+| `POST /cli/notes/:noteId/comments/:threadId/replies` | `noteDoc.addReply(threadId, ...)`     | `db.upsertCommentReply(...)`       |
 
 **Implementation:** Use the `withTaskCrdt(ctx, task, fn)` helper exported from `task-handlers.ts`. It handles ref-counted load/unload and lazy initialization for legacy tasks.
 

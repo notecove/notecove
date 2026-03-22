@@ -19,7 +19,7 @@ import type { NoteDoc } from '@shared/crdt';
 import { SyncDirectoryStructure } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
 import * as Y from 'yjs';
-import type { TaskCache, TaskFilter } from '../../database/task-repository';
+import type { TaskCache, TaskFilter, PreparedTaskCreation } from '../../database/task-repository';
 import type { SqliteDatabase } from '../../database';
 import { getShardedPath } from '@notecove/shared';
 import { TaskDeletionService } from '../../services/task-deletion-service.js';
@@ -190,14 +190,14 @@ export function unregisterTaskHandlers(): void {
 
 function handleCreateTask(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, input: CreateTaskInput): Promise<TaskCache> => {
-    const { broadcastToAll, crdtManager } = ctx;
+    const { broadcastToAll } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
-    // Create task records in database
-    const task = await taskRepo.createTask(input);
+    // Phase 1: Validate input and resolve all defaults (no DB writes yet)
+    const prepared = await taskRepo.prepareTaskCreation(input);
 
-    // Create all task subdirectories upfront to prevent iCloud sync conflicts
-    const sd = await ctx.database.getStorageDir(task.sdId);
+    // Phase 2: Create task subdirectories upfront to prevent iCloud sync conflicts
+    const sd = await ctx.database.getStorageDir(prepared.sdId);
     if (sd) {
       const fsAdapter = new NodeFileSystemAdapter();
       const sdStructure = new SyncDirectoryStructure(fsAdapter, {
@@ -205,62 +205,14 @@ function handleCreateTask(ctx: HandlerContext) {
         path: sd.path,
         label: sd.name,
       });
-      await sdStructure.initializeTask(task.id);
+      await sdStructure.initializeTask(prepared.id);
     }
 
-    // Load the note through CRDT manager to initialize CRDT
-    // Tasks share the same note ID for their content storage
-    // Pass isTask=true to ensure correct storage path
-    await crdtManager.loadNote(task.id, task.sdId, true);
+    // Phase 3: Initialize CRDT before SQL (CRDT is source of truth for sync)
+    await initializeTaskCrdt(ctx, prepared);
 
-    const noteDoc = crdtManager.getNoteDoc(task.id);
-    const doc = crdtManager.getDocument(task.id);
-    if (noteDoc && doc) {
-      noteDoc.initializeNote({
-        id: task.id,
-        created: task.created,
-        modified: task.modified,
-        sdId: task.sdId,
-        folderId: task.folderId,
-        deleted: false,
-        pinned: false,
-        // Task fields
-        isTask: true,
-        title: task.title, // Store title in metadata for tasks
-        projectId: task.projectId,
-        stateId: task.stateId,
-        priority: task.priority,
-        typeId: task.typeId,
-        parentTaskId: task.parentTaskId,
-        boardPositions: null,
-        listPosition: null,
-        folderListPosition: null,
-
-        assigneeId: null,
-      });
-
-      // If content was provided, add it to the CRDT content
-      // Note: Title is stored as metadata, NOT in the CRDT content fragment
-      // This prevents title duplication when viewing tasks
-      if (input.content) {
-        doc.transact(() => {
-          const content = doc.getXmlFragment('content');
-          if (content.length > 0) {
-            const firstElement = content.get(0);
-            if (firstElement instanceof Y.XmlElement) {
-              const textNode = new Y.XmlText();
-              textNode.insert(0, input.content!);
-              firstElement.insert(0, [textNode]);
-            }
-          }
-        }, 'user');
-      }
-    } else {
-      ctx.logger.error(`[Task] Failed to get NoteDoc/Document for ${task.id} after loading`);
-    }
-
-    // Unload the note since we're done initializing
-    await crdtManager.unloadNote(task.id);
+    // Phase 4: Write SQL record — CRDT is already on disk at this point
+    const task = await taskRepo.insertPreparedTask(prepared);
 
     broadcastToAll('task:created', {
       task,
@@ -278,6 +230,65 @@ function handleCreateTask(ctx: HandlerContext) {
 
     return task;
   };
+}
+
+/**
+ * Initialize a task's CRDT document from prepared creation data.
+ * Shared between the IPC handler and CLI server task creation endpoint.
+ */
+export async function initializeTaskCrdt(
+  ctx: Pick<HandlerContext, 'crdtManager' | 'logger'>,
+  prepared: PreparedTaskCreation
+): Promise<void> {
+  const { crdtManager } = ctx;
+
+  await crdtManager.loadNote(prepared.id, prepared.sdId, true);
+
+  const noteDoc = crdtManager.getNoteDoc(prepared.id);
+  const doc = crdtManager.getDocument(prepared.id);
+  if (noteDoc && doc) {
+    noteDoc.initializeNote({
+      id: prepared.id,
+      created: prepared.created,
+      modified: prepared.modified,
+      sdId: prepared.sdId,
+      folderId: prepared.folderId,
+      deleted: false,
+      pinned: false,
+      isTask: true,
+      title: prepared.title,
+      projectId: prepared.projectId,
+      stateId: prepared.stateId,
+      priority: prepared.priority,
+      typeId: prepared.typeId,
+      parentTaskId: prepared.parentTaskId,
+      boardPositions: null,
+      listPosition: prepared.listPosition,
+      folderListPosition: null,
+      assigneeId: prepared.assigneeId,
+    });
+
+    // If content was provided, add it to the CRDT content.
+    // Title is stored as metadata, NOT in the content fragment — this prevents
+    // title duplication when viewing tasks.
+    if (prepared.content) {
+      doc.transact(() => {
+        const content = doc.getXmlFragment('content');
+        if (content.length > 0) {
+          const firstElement = content.get(0);
+          if (firstElement instanceof Y.XmlElement) {
+            const textNode = new Y.XmlText();
+            textNode.insert(0, prepared.content!);
+            firstElement.insert(0, [textNode]);
+          }
+        }
+      }, 'user');
+    }
+  } else {
+    ctx.logger.error(`[Task] Failed to get NoteDoc/Document for ${prepared.id} after loading`);
+  }
+
+  await crdtManager.unloadNote(prepared.id);
 }
 
 function handleGetTask(ctx: HandlerContext) {

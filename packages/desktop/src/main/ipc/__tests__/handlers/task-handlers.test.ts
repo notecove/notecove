@@ -112,11 +112,31 @@ describe('Task Handlers (Phase 5)', () => {
         hasUncompletedBlockers: false,
       };
 
+      const mockPrepared = {
+        id: 'task-123',
+        sdId,
+        folderId,
+        stateId: 'backlog',
+        priority: 3,
+        title: 'Test Task',
+        projectId,
+        typeId: null,
+        parentTaskId: null,
+        assigneeId: null,
+        content: undefined,
+        contentPreview: '',
+        contentText: '',
+        listPosition: 'a0',
+        created: mockTask.created,
+        modified: mockTask.modified,
+      };
+
       const mockNoteDoc = createMockNoteDoc();
       mockNoteDoc.initializeNote = jest.fn();
 
       mocks.database.getTaskRepository.mockReturnValue({
-        createTask: jest.fn().mockResolvedValue(mockTask),
+        prepareTaskCreation: jest.fn().mockResolvedValue(mockPrepared),
+        insertPreparedTask: jest.fn().mockResolvedValue(mockTask),
         getTask: jest.fn().mockResolvedValue(mockTask),
       } as any);
 
@@ -392,6 +412,25 @@ describe('Task Handlers (Phase 5)', () => {
         hasUncompletedBlockers: false,
       };
 
+      const mockPreparedNoContent = {
+        id: 'task-no-title-dupe',
+        sdId,
+        folderId,
+        stateId: 'backlog',
+        priority: 3,
+        title: 'Test Task Title',
+        projectId,
+        typeId: null,
+        parentTaskId: null,
+        assigneeId: null,
+        content: undefined,
+        contentPreview: '',
+        contentText: '',
+        listPosition: 'a0',
+        created: mockTask.created,
+        modified: mockTask.modified,
+      };
+
       const mockNoteDoc = createMockNoteDoc();
       mockNoteDoc.initializeNote = jest.fn();
 
@@ -403,7 +442,8 @@ describe('Task Handlers (Phase 5)', () => {
       };
 
       mocks.database.getTaskRepository.mockReturnValue({
-        createTask: jest.fn().mockResolvedValue(mockTask),
+        prepareTaskCreation: jest.fn().mockResolvedValue(mockPreparedNoContent),
+        insertPreparedTask: jest.fn().mockResolvedValue(mockTask),
         getTask: jest.fn().mockResolvedValue(mockTask),
       } as any);
 
@@ -455,6 +495,25 @@ describe('Task Handlers (Phase 5)', () => {
         hasUncompletedBlockers: false,
       };
 
+      const mockPreparedWithContent = {
+        id: 'task-with-content',
+        sdId,
+        folderId,
+        stateId: 'backlog',
+        priority: 3,
+        title: 'Test Task Title',
+        projectId,
+        typeId: null,
+        parentTaskId: null,
+        assigneeId: null,
+        content: 'This is the task description',
+        contentPreview: 'This is the task description',
+        contentText: 'This is the task description',
+        listPosition: 'a0',
+        created: mockTask.created,
+        modified: mockTask.modified,
+      };
+
       const mockNoteDoc = createMockNoteDoc();
       mockNoteDoc.initializeNote = jest.fn();
 
@@ -479,7 +538,8 @@ describe('Task Handlers (Phase 5)', () => {
       };
 
       mocks.database.getTaskRepository.mockReturnValue({
-        createTask: jest.fn().mockResolvedValue(mockTask),
+        prepareTaskCreation: jest.fn().mockResolvedValue(mockPreparedWithContent),
+        insertPreparedTask: jest.fn().mockResolvedValue(mockTask),
         getTask: jest.fn().mockResolvedValue(mockTask),
       } as any);
 
@@ -501,6 +561,109 @@ describe('Task Handlers (Phase 5)', () => {
       const insertedNode = insertedNodes[0];
       expect(insertedNode.toString()).toBe('This is the task description');
       expect(insertedNode.toString()).not.toBe('Test Task Title');
+    });
+  });
+
+  describe('Phase 5.5: CRDT-before-SQL ordering on task creation', () => {
+    it('should initialize CRDT before inserting SQL record when creating a task', async () => {
+      const mockEvent = {} as any;
+      const sdId = 'test-sd';
+      const projectId = 'test-project';
+      const folderId = 'test-folder';
+
+      const input: CreateTaskInput = {
+        sdId,
+        projectId,
+        folderId,
+        stateId: 'backlog',
+        title: 'CRDT Order Test Task',
+      };
+
+      const taskId = 'task-crdt-order-test';
+      const mockPrepared = {
+        id: taskId,
+        sdId,
+        folderId,
+        stateId: 'backlog',
+        priority: 3,
+        title: 'CRDT Order Test Task',
+        projectId,
+        typeId: null,
+        parentTaskId: null,
+        assigneeId: null,
+        content: undefined,
+        contentPreview: '',
+        contentText: '',
+        listPosition: 'a0',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      const mockTask = {
+        id: taskId,
+        sdId,
+        projectId,
+        folderId,
+        stateId: 'backlog',
+        title: 'CRDT Order Test Task',
+        created: mockPrepared.created,
+        modified: mockPrepared.modified,
+        priority: 'medium' as const,
+        deleted: false,
+        typeId: null,
+        color: null,
+        parentTaskId: null,
+        slug: '1',
+        slugPrefix: 'TEST',
+        contentPreview: '',
+        contentText: '',
+        hasUncompletedBlockers: false,
+      };
+
+      const callOrder: string[] = [];
+
+      const mockNoteDoc = createMockNoteDoc();
+      mockNoteDoc.initializeNote = jest.fn();
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        prepareTaskCreation: jest.fn().mockImplementation(async () => {
+          callOrder.push('prepareTaskCreation');
+          return mockPrepared;
+        }),
+        insertPreparedTask: jest.fn().mockImplementation(async () => {
+          callOrder.push('insertPreparedTask');
+          return mockTask;
+        }),
+        getTask: jest.fn().mockResolvedValue(mockTask),
+      } as any);
+
+      mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      mocks.crdtManager.loadNote.mockImplementation(async () => {
+        callOrder.push('crdtManager.loadNote');
+        return {} as any;
+      });
+      mocks.crdtManager.unloadNote.mockImplementation(async () => {
+        callOrder.push('crdtManager.unloadNote');
+      });
+
+      const result = await invokeHandler('task:create', mockEvent, input);
+
+      expect(result).toEqual(mockTask);
+
+      // Verify all three phases ran
+      expect(callOrder).toContain('prepareTaskCreation');
+      expect(callOrder).toContain('crdtManager.loadNote');
+      expect(callOrder).toContain('insertPreparedTask');
+
+      // Core invariant: CRDT must be initialized before SQL insert
+      expect(callOrder.indexOf('crdtManager.loadNote')).toBeLessThan(
+        callOrder.indexOf('insertPreparedTask')
+      );
+
+      // CRDT must also be unloaded before SQL insert (persists CRDT to disk first)
+      expect(callOrder.indexOf('crdtManager.unloadNote')).toBeLessThan(
+        callOrder.indexOf('insertPreparedTask')
+      );
     });
   });
 });

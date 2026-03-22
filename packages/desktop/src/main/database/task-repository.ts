@@ -178,14 +178,42 @@ function buildFts5Query(query: string): string {
     .join(' ');
 }
 
+/**
+ * Resolved task data ready for CRDT initialization and SQL insertion.
+ * Returned by prepareTaskCreation(); consumed by initializeNote() and insertPreparedTask().
+ */
+export interface PreparedTaskCreation {
+  id: string;
+  sdId: string;
+  folderId: string | null;
+  stateId: string;
+  priority: TaskPriority;
+  title: string;
+  projectId: string;
+  typeId: string | null;
+  parentTaskId: string | null;
+  assigneeId: string | null;
+  content: string | undefined;
+  contentPreview: string;
+  contentText: string;
+  listPosition: string;
+  created: number;
+  modified: number;
+}
+
 export class TaskRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
 
   /**
-   * Create a new task
+   * Validate input and resolve all defaults for a new task without writing to the database.
+   *
+   * Returns a PreparedTaskCreation with the pre-generated ID, resolved sdId/folderId/stateId,
+   * and computed timestamps. Callers use this to initialize the CRDT before calling
+   * insertPreparedTask() to write to SQL — ensuring CRDT-before-SQL ordering at creation time,
+   * consistent with the mutation tenet.
    */
-  async createTask(input: CreateTaskInput): Promise<TaskCache> {
-    const noteId = generateBase32Id();
+  async prepareTaskCreation(input: CreateTaskInput): Promise<PreparedTaskCreation> {
+    const id = generateBase32Id();
     const now = Date.now();
 
     // Get project to validate and get defaults
@@ -255,68 +283,106 @@ export class TaskRepository {
       }
     }
 
+    // Compute list position now so CRDT and SQL receive the same value
+    const lastTask = await this.adapter.get<{ list_position: string | null }>(
+      `SELECT list_position FROM tasks WHERE project_id = ? ORDER BY created DESC LIMIT 1`,
+      [input.projectId]
+    );
+    const listPosition = generateKeyBetween(lastTask?.list_position ?? null, null);
+
     const folderId = input.folderId ?? project.default_folder_id;
     const priority = input.priority ?? DEFAULT_PRIORITY;
-
-    // Extract content preview from initial content
     const contentText = input.content ?? '';
     const contentPreview = contentText ? extractSnippet(contentText, 200, false) : '';
 
-    // Insert note record (sdId comes from the project)
+    return {
+      id,
+      sdId: project.sd_id,
+      folderId,
+      stateId: initialState,
+      priority,
+      title: input.title,
+      projectId: input.projectId,
+      typeId: input.typeId ?? null,
+      parentTaskId: input.parentTaskId ?? null,
+      assigneeId: input.assigneeId ?? null,
+      content: input.content,
+      contentPreview,
+      contentText,
+      listPosition,
+      created: now,
+      modified: now,
+    };
+  }
+
+  /**
+   * Write a prepared task to the database (SQL only — CRDT must already be initialized).
+   *
+   * Call prepareTaskCreation() first, initialize the CRDT with the returned data,
+   * then call this method. This maintains CRDT-before-SQL ordering at creation time.
+   */
+  async insertPreparedTask(prepared: PreparedTaskCreation): Promise<TaskCache> {
+    // Insert note record
     await this.adapter.exec(
       `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text)
        VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
-      [noteId, input.title, project.sd_id, folderId, now, now, contentPreview, contentText]
+      [
+        prepared.id,
+        prepared.title,
+        prepared.sdId,
+        prepared.folderId,
+        prepared.created,
+        prepared.modified,
+        prepared.contentPreview,
+        prepared.contentText,
+      ]
     );
 
-    // Get the last task position for this project to append after it
-    const lastTask = await this.adapter.get<{
-      position: string | null;
-      list_position: string | null;
-    }>(
-      `SELECT position, list_position FROM tasks WHERE project_id = ? ORDER BY created DESC LIMIT 1`,
-      [input.projectId]
-    );
-
-    // Generate fractional index positions for new task
-    // Position is for Kanban (null initially), list_position is for list view
-    const initialPosition = null; // Kanban position set when first added to board
-    const initialListPosition = generateKeyBetween(lastTask?.list_position ?? null, null);
-
-    // Insert task record
+    // Insert task record (Kanban position is null until first added to board)
     await this.adapter.exec(
       `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, parent_task_id, position, list_position, folder_list_position, assignee_id, created, modified)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        noteId,
-        input.projectId,
-        initialState,
-        priority,
-        input.typeId ?? null,
-        input.parentTaskId ?? null,
-        initialPosition,
-        initialListPosition,
-        null, // folder_list_position - set when manually sorted in folder view
-        input.assigneeId ?? null,
-        now,
-        now,
+        prepared.id,
+        prepared.projectId,
+        prepared.stateId,
+        prepared.priority,
+        prepared.typeId,
+        prepared.parentTaskId,
+        null,
+        prepared.listPosition,
+        null,
+        prepared.assigneeId,
+        prepared.created,
+        prepared.modified,
       ]
     );
 
     // Update FTS with transformations for hashtags and slash commands.
     // Delete first to prevent duplicate FTS entries.
-    await this.adapter.exec('DELETE FROM tasks_fts WHERE note_id = ?', [noteId]);
+    await this.adapter.exec('DELETE FROM tasks_fts WHERE note_id = ?', [prepared.id]);
     await this.adapter.exec('INSERT INTO tasks_fts(note_id, title, content) VALUES (?, ?, ?)', [
-      noteId,
-      transformForFts(input.title),
-      transformForFts(input.content ?? ''),
+      prepared.id,
+      transformForFts(prepared.title),
+      transformForFts(prepared.contentText),
     ]);
 
-    const task = await this.getTask(noteId);
+    const task = await this.getTask(prepared.id);
     if (!task) {
       throw new Error('Failed to create task');
     }
     return task;
+  }
+
+  /**
+   * Create a new task (convenience wrapper: prepare + insert in one call).
+   *
+   * For handlers that need CRDT-before-SQL ordering, use prepareTaskCreation() +
+   * insertPreparedTask() directly instead.
+   */
+  async createTask(input: CreateTaskInput): Promise<TaskCache> {
+    const prepared = await this.prepareTaskCreation(input);
+    return this.insertPreparedTask(prepared);
   }
 
   /**

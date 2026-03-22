@@ -480,9 +480,33 @@ function buildCreateMockContext() {
   };
 
   const createdTask = makeTask({ id: TASK_ID_NEW, projectId: PROJECT_ID });
+  const preparedTask = {
+    id: TASK_ID_NEW,
+    sdId: 'sd-1',
+    folderId: 'folder-1',
+    stateId: 'state-todo',
+    priority: 3,
+    title: 'My Task',
+    projectId: PROJECT_ID,
+    typeId: null,
+    parentTaskId: null,
+    assigneeId: null,
+    content: undefined as string | undefined,
+    contentPreview: '',
+    contentText: '',
+    listPosition: 'a0',
+    created: 1000,
+    modified: 1000,
+  };
   const taskRepo = {
     getTask: jest.fn().mockResolvedValue(createdTask),
-    createTask: jest.fn().mockResolvedValue(createdTask),
+    prepareTaskCreation: jest.fn().mockImplementation(async (input: { content?: string }) => ({
+      ...preparedTask,
+      content: input.content,
+      contentText: input.content ?? '',
+      contentPreview: input.content ? input.content.substring(0, 200) : '',
+    })),
+    insertPreparedTask: jest.fn().mockResolvedValue(createdTask),
     updateTask: jest.fn().mockResolvedValue(createdTask),
     deleteTask: jest.fn().mockResolvedValue(undefined),
     addBlockingTask: jest.fn().mockResolvedValue(undefined),
@@ -534,8 +558,8 @@ describe('POST /cli/tasks — SQL cache update', () => {
     jest.clearAllMocks();
   });
 
-  it('updates content_text and content_preview in SQL when content is provided', async () => {
-    const { ctx, execMock } = buildCreateMockContext();
+  it('passes content_text to insertPreparedTask when content is provided', async () => {
+    const { ctx } = buildCreateMockContext();
     setCLIServerContext(ctx);
 
     const res = await server.inject({
@@ -551,9 +575,10 @@ describe('POST /cli/tasks — SQL cache update', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    const sqlCalls = execMock.mock.calls.map((c: unknown[]) => c[0] as string);
-    const contentUpdate = sqlCalls.find((sql) => sql.includes('content_text'));
-    expect(contentUpdate).toBeDefined();
+    const taskRepo = (ctx.database as any).getTaskRepository();
+    const insertCall = taskRepo.insertPreparedTask.mock.calls[0][0];
+    // Content was extracted from CRDT and stored in the prepared object for SQL insert
+    expect(insertCall.contentText).toBeTruthy();
   });
 
   it('calls syncNoteIndexes when content is provided', async () => {
@@ -580,8 +605,8 @@ describe('POST /cli/tasks — SQL cache update', () => {
     );
   });
 
-  it('does not update content_text when no content is provided', async () => {
-    const { ctx, execMock } = buildCreateMockContext();
+  it('does not call syncNoteIndexes when no content is provided', async () => {
+    const { ctx } = buildCreateMockContext();
     setCLIServerContext(ctx);
 
     const res = await server.inject({
@@ -592,8 +617,6 @@ describe('POST /cli/tasks — SQL cache update', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    const sqlCalls = execMock.mock.calls.map((c: unknown[]) => c[0] as string);
-    expect(sqlCalls.find((sql) => sql.includes('content_text'))).toBeUndefined();
     expect(syncNoteIndexes).not.toHaveBeenCalled();
   });
 });
