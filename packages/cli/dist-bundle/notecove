@@ -1,8 +1,18 @@
 #!/bin/bash
 # NoteCove CLI - https://notecove.com
-# Self-discovering runner: finds node even when it's not in PATH.
+# Self-discovering runner: uses the bundled Electron runtime (no Node.js install required).
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLIPATH="$DIR/cli.cjs"
+
+_nc_find_electron() {
+  # macOS
+  local MAC_BIN="/Applications/NoteCove.app/Contents/MacOS/NoteCove"
+  [ -x "$MAC_BIN" ] && echo "$MAC_BIN" && return
+  # Linux (deb/rpm)
+  for p in /opt/NoteCove/notecove /usr/bin/notecove-desktop; do
+    [ -x "$p" ] && echo "$p" && return
+  done
+}
 
 _nc_find_node() {
   # 1. Already in PATH (terminal usage)
@@ -27,10 +37,17 @@ _nc_find_node() {
   done
 }
 
-NODE="$(_nc_find_node)"
-if [ -z "$NODE" ]; then
-  echo "notecove: cannot find node. Install from https://nodejs.org or use nvm/fnm." >&2
-  exit 1
+ELECTRON="$(_nc_find_electron)"
+if [ -n "$ELECTRON" ]; then
+  exec env ELECTRON_RUN_AS_NODE=1 "$ELECTRON" "$CLIPATH" "$@"
 fi
 
-exec "$NODE" "$CLIPATH" "$@"
+NODE="$(_nc_find_node)"
+if [ -n "$NODE" ]; then
+  exec "$NODE" "$CLIPATH" "$@"
+fi
+
+echo "notecove: NoteCove app not found and no Node.js available." >&2
+echo "  Install NoteCove from https://notecove.com" >&2
+echo "  Or install Node.js from https://nodejs.org" >&2
+exit 1

@@ -49,10 +49,16 @@
       "filter": ["**/*"]
     },
     {
-      // CLI bundle - bundled JavaScript that runs with Node.js
+      // CLI bundle - bundled JavaScript, uses Electron binary as runtime (no Node.js required)
       "from": "../cli/dist-bundle",
       "to": "cli",
       "filter": ["cli.cjs", "notecove"]
+    },
+    {
+      // Admin CLI bundle - CRDT diagnostics tool, uses Electron binary as runtime
+      "from": "../admin-cli/dist-bundle",
+      "to": "admin-cli",
+      "filter": ["admin-cli.cjs", "notecove-admin"]
     },
   ],
   "mac": {

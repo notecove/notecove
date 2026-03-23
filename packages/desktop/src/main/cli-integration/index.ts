@@ -10,6 +10,8 @@ export {
   START_MARKER,
   END_MARKER,
   getCliPathForPlatform,
+  getCliDirForPlatform,
+  getElectronBinaryPathForPlatform,
   generateBashZshConfig,
   generateFishConfig,
   generatePowerShellConfig,

@@ -92,13 +92,20 @@ jest.mock('../../../cli-integration/shell-detection', () => ({
 const mockGenerateBashZshConfig = jest.fn().mockReturnValue('# bash/zsh config');
 const mockGenerateFishConfig = jest.fn().mockReturnValue('# fish config');
 const mockGeneratePowerShellConfig = jest.fn().mockReturnValue('# powershell config');
-const mockGetCliPathForPlatform = jest.fn().mockReturnValue('/usr/local/bin/notecove');
+const mockGetCliPathForPlatform = jest.fn().mockReturnValue('/mock/cli/cli.cjs');
+const mockGetCliDirForPlatform = jest.fn().mockReturnValue('/mock/cli');
+const mockGetElectronBinaryPathForPlatform = jest
+  .fn()
+  .mockReturnValue('/mock/NoteCove.app/Contents/MacOS/NoteCove');
 
 jest.mock('../../../cli-integration/shell-config', () => ({
   generateBashZshConfig: (...args: unknown[]) => mockGenerateBashZshConfig(...args),
   generateFishConfig: (...args: unknown[]) => mockGenerateFishConfig(...args),
   generatePowerShellConfig: (...args: unknown[]) => mockGeneratePowerShellConfig(...args),
   getCliPathForPlatform: (...args: unknown[]) => mockGetCliPathForPlatform(...args),
+  getCliDirForPlatform: (...args: unknown[]) => mockGetCliDirForPlatform(...args),
+  getElectronBinaryPathForPlatform: (...args: unknown[]) =>
+    mockGetElectronBinaryPathForPlatform(...args),
 }));
 
 // Mock shell modifier
@@ -142,7 +149,7 @@ describe('CLI Integration Handlers', () => {
 
       expect(result.installed).toBe(true);
       expect(result.shells).toHaveLength(2);
-      expect(result.cliPath).toBe('/usr/local/bin/notecove');
+      expect(result.cliPath).toBe('/mock/cli/cli.cjs');
       expect(result.cliExists).toBe(true);
       expect(result.version).toBe('1.2.3');
     });
@@ -241,22 +248,25 @@ describe('CLI Integration Handlers', () => {
       const result = await invokeHandler<any>('cli:getConfig', mockEvent, 'bash');
 
       expect(result.config).toBe('# bash/zsh config');
-      expect(result.cliPath).toBe('/usr/local/bin/notecove');
-      expect(mockGenerateBashZshConfig).toHaveBeenCalledWith('/usr/local/bin/notecove');
+      expect(result.cliPath).toBe('/mock/cli/cli.cjs');
+      expect(mockGenerateBashZshConfig).toHaveBeenCalledWith('/mock/cli');
     });
 
     it('returns config preview for fish', async () => {
       const result = await invokeHandler<any>('cli:getConfig', mockEvent, 'fish');
 
       expect(result.config).toBe('# fish config');
-      expect(mockGenerateFishConfig).toHaveBeenCalledWith('/usr/local/bin/notecove');
+      expect(mockGenerateFishConfig).toHaveBeenCalledWith('/mock/cli');
     });
 
     it('returns config preview for powershell', async () => {
       const result = await invokeHandler<any>('cli:getConfig', mockEvent, 'powershell');
 
       expect(result.config).toBe('# powershell config');
-      expect(mockGeneratePowerShellConfig).toHaveBeenCalledWith('/usr/local/bin/notecove');
+      expect(mockGeneratePowerShellConfig).toHaveBeenCalledWith(
+        '/mock/cli/cli.cjs',
+        '/mock/NoteCove.app/Contents/MacOS/NoteCove'
+      );
     });
   });
 });

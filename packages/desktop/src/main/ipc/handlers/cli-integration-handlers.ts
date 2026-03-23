@@ -20,6 +20,8 @@ import {
   generateFishConfig,
   generatePowerShellConfig,
   getCliPathForPlatform,
+  getCliDirForPlatform,
+  getElectronBinaryPathForPlatform,
 } from '../../cli-integration/shell-config';
 import {
   installCliConfig,
@@ -108,15 +110,18 @@ function getBundledCliPath(): string {
 /**
  * Generate shell config for a given shell type
  */
-function generateConfigForShell(shell: ShellType, cliPath: string): string {
+function generateConfigForShell(shell: ShellType): string {
+  const cliDir = getCliDirForPlatform(process.platform);
+  const cliPath = getCliPathForPlatform(process.platform);
+  const electronBinaryPath = getElectronBinaryPathForPlatform(process.platform);
   switch (shell) {
     case ShellType.Bash:
     case ShellType.Zsh:
-      return generateBashZshConfig(cliPath);
+      return generateBashZshConfig(cliDir);
     case ShellType.Fish:
-      return generateFishConfig(cliPath);
+      return generateFishConfig(cliDir);
     case ShellType.PowerShell:
-      return generatePowerShellConfig(cliPath);
+      return generatePowerShellConfig(cliPath, electronBinaryPath);
     default:
       throw new Error(`Unsupported shell: ${shell as string}`);
   }
@@ -190,7 +195,6 @@ function handleGetShells() {
  */
 function handleInstall() {
   return async (_event: IpcMainInvokeEvent, shells: ShellType[]): Promise<MultiInstallResult> => {
-    const cliPath = getCliPathForPlatform(process.platform);
     const results: MultiInstallResult['results'] = [];
 
     for (const shell of shells) {
@@ -205,7 +209,7 @@ function handleInstall() {
         continue;
       }
 
-      const config = generateConfigForShell(shell, cliPath);
+      const config = generateConfigForShell(shell);
       const result: InstallResult = await installCliConfig(configPath, config);
 
       const shellResult: MultiInstallResult['results'][number] = {
@@ -275,7 +279,7 @@ function handleUninstall() {
 function handleGetConfig() {
   return (_event: IpcMainInvokeEvent, shell: ShellType): { config: string; cliPath: string } => {
     const cliPath = getCliPathForPlatform(process.platform);
-    const config = generateConfigForShell(shell, cliPath);
+    const config = generateConfigForShell(shell);
 
     return { config, cliPath };
   };

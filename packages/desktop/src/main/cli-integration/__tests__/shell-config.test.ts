@@ -2,7 +2,6 @@
  * Shell Config Generation Tests
  *
  * Tests for generating shell configuration snippets for CLI integration.
- * Following TDD - these tests are written before the implementation.
  */
 
 import {
@@ -12,6 +11,8 @@ import {
   START_MARKER,
   END_MARKER,
   getCliPathForPlatform,
+  getCliDirForPlatform,
+  getElectronBinaryPathForPlatform,
 } from '../shell-config';
 
 describe('Shell Config Generation', () => {
@@ -26,17 +27,17 @@ describe('Shell Config Generation', () => {
   });
 
   describe('getCliPathForPlatform', () => {
-    it('returns macOS path for darwin', () => {
+    it('returns macOS cli.cjs path for darwin', () => {
       const path = getCliPathForPlatform('darwin');
       expect(path).toBe('/Applications/NoteCove.app/Contents/Resources/cli/cli.cjs');
     });
 
-    it('returns Linux path for linux', () => {
+    it('returns Linux cli.cjs path for linux', () => {
       const path = getCliPathForPlatform('linux');
       expect(path).toBe('/opt/NoteCove/resources/cli/cli.cjs');
     });
 
-    it('returns Windows path for win32', () => {
+    it('returns Windows cli.cjs path for win32', () => {
       const path = getCliPathForPlatform('win32');
       expect(path).toContain('Programs\\NoteCove\\resources\\cli\\cli.cjs');
     });
@@ -47,13 +48,52 @@ describe('Shell Config Generation', () => {
     });
   });
 
-  describe('generateBashZshConfig', () => {
-    it('generates valid bash/zsh function', () => {
-      const config = generateBashZshConfig('/path/to/cli');
-      expect(config).toContain('notecove()');
-      expect(config).toContain('/path/to/cli');
+  describe('getCliDirForPlatform', () => {
+    it('returns macOS cli directory for darwin', () => {
+      const dir = getCliDirForPlatform('darwin');
+      expect(dir).toBe('/Applications/NoteCove.app/Contents/Resources/cli');
     });
 
+    it('returns Linux cli directory for linux', () => {
+      const dir = getCliDirForPlatform('linux');
+      expect(dir).toBe('/opt/NoteCove/resources/cli');
+    });
+
+    it('returns Windows cli directory for win32', () => {
+      const dir = getCliDirForPlatform('win32');
+      expect(dir).toContain('Programs\\NoteCove\\resources\\cli');
+    });
+
+    it('returns fallback path for unknown platform', () => {
+      const dir = getCliDirForPlatform('freebsd' as NodeJS.Platform);
+      expect(dir).toBeTruthy();
+    });
+  });
+
+  describe('getElectronBinaryPathForPlatform', () => {
+    it('returns macOS NoteCove binary path for darwin', () => {
+      const path = getElectronBinaryPathForPlatform('darwin');
+      expect(path).toBe('/Applications/NoteCove.app/Contents/MacOS/NoteCove');
+    });
+
+    it('returns Linux binary path for linux', () => {
+      const path = getElectronBinaryPathForPlatform('linux');
+      expect(path).toBeTruthy();
+      expect(path).toContain('NoteCove');
+    });
+
+    it('returns Windows binary path for win32', () => {
+      const path = getElectronBinaryPathForPlatform('win32');
+      expect(path).toContain('NoteCove.exe');
+    });
+
+    it('returns fallback path for unknown platform', () => {
+      const path = getElectronBinaryPathForPlatform('freebsd' as NodeJS.Platform);
+      expect(path).toBeTruthy();
+    });
+  });
+
+  describe('generateBashZshConfig', () => {
     it('includes start and end markers', () => {
       const config = generateBashZshConfig('/path/to/cli');
       expect(config).toContain(START_MARKER);
@@ -70,26 +110,21 @@ describe('Shell Config Generation', () => {
       expect(config.trim().endsWith(END_MARKER)).toBe(true);
     });
 
-    it('includes Node.js check', () => {
+    it('adds cliDir to PATH', () => {
       const config = generateBashZshConfig('/path/to/cli');
-      expect(config).toContain('command -v node');
-      expect(config).toContain('Node.js');
+      expect(config).toContain('export PATH');
+      expect(config).toContain('/path/to/cli');
     });
 
-    it('includes CLI path existence check', () => {
+    it('does not define a shell function', () => {
       const config = generateBashZshConfig('/path/to/cli');
-      expect(config).toContain('-f');
-      expect(config).toContain('NoteCove CLI not found');
+      expect(config).not.toContain('notecove()');
+      expect(config).not.toContain('function notecove');
     });
 
-    it('passes arguments through', () => {
+    it('does not require node to be in PATH', () => {
       const config = generateBashZshConfig('/path/to/cli');
-      expect(config).toContain('"$@"');
-    });
-
-    it('uses node to run the CLI', () => {
-      const config = generateBashZshConfig('/path/to/cli');
-      expect(config).toContain('node');
+      expect(config).not.toContain('command -v node');
     });
 
     it('includes NoteCove website comment', () => {
@@ -99,92 +134,101 @@ describe('Shell Config Generation', () => {
   });
 
   describe('generateFishConfig', () => {
-    it('generates valid fish function', () => {
-      const config = generateFishConfig('/path/to/cli');
-      expect(config).toContain('function notecove');
-      expect(config).toContain('/path/to/cli');
-    });
-
     it('includes start and end markers', () => {
       const config = generateFishConfig('/path/to/cli');
       expect(config).toContain(START_MARKER);
       expect(config).toContain(END_MARKER);
     });
 
-    it('includes Node.js check', () => {
+    it('starts with start marker', () => {
       const config = generateFishConfig('/path/to/cli');
-      expect(config).toContain('command -v node');
-      expect(config).toContain('Node.js');
+      expect(config.trim().startsWith(START_MARKER)).toBe(true);
     });
 
-    it('uses fish syntax for variable', () => {
+    it('ends with end marker', () => {
       const config = generateFishConfig('/path/to/cli');
-      expect(config).toContain('set -l cli_path');
+      expect(config.trim().endsWith(END_MARKER)).toBe(true);
     });
 
-    it('uses fish syntax for arguments', () => {
+    it('uses fish_add_path with cliDir', () => {
       const config = generateFishConfig('/path/to/cli');
-      expect(config).toContain('$argv');
+      expect(config).toContain('fish_add_path');
+      expect(config).toContain('/path/to/cli');
     });
 
-    it('ends function with end keyword', () => {
+    it('does not define a fish function', () => {
       const config = generateFishConfig('/path/to/cli');
-      expect(config).toMatch(/^end$/m);
+      expect(config).not.toContain('function notecove');
+    });
+
+    it('does not require node', () => {
+      const config = generateFishConfig('/path/to/cli');
+      expect(config).not.toContain('command -v node');
+    });
+
+    it('includes NoteCove website comment', () => {
+      const config = generateFishConfig('/path/to/cli');
+      expect(config).toContain('https://notecove.com');
     });
   });
 
   describe('generatePowerShellConfig', () => {
     it('generates valid PowerShell function', () => {
-      const config = generatePowerShellConfig('C:\\path\\to\\cli');
+      const config = generatePowerShellConfig(
+        'C:\\path\\to\\cli.cjs',
+        'C:\\path\\to\\NoteCove.exe'
+      );
       expect(config).toContain('function notecove');
-      expect(config).toContain('C:\\path\\to\\cli');
+      expect(config).toContain('C:\\path\\to\\cli.cjs');
     });
 
     it('includes start and end markers', () => {
-      const config = generatePowerShellConfig('C:\\path\\to\\cli');
+      const config = generatePowerShellConfig(
+        'C:\\path\\to\\cli.cjs',
+        'C:\\path\\to\\NoteCove.exe'
+      );
       expect(config).toContain(START_MARKER);
       expect(config).toContain(END_MARKER);
     });
 
-    it('includes Node.js check', () => {
-      const config = generatePowerShellConfig('C:\\path\\to\\cli');
-      expect(config).toContain('Get-Command node');
-      expect(config).toContain('Node.js');
+    it('uses Electron binary with ELECTRON_RUN_AS_NODE', () => {
+      const config = generatePowerShellConfig(
+        'C:\\path\\to\\cli.cjs',
+        'C:\\path\\to\\NoteCove.exe'
+      );
+      expect(config).toContain('ELECTRON_RUN_AS_NODE');
+      expect(config).toContain('C:\\path\\to\\NoteCove.exe');
     });
 
-    it('uses PowerShell syntax for path test', () => {
-      const config = generatePowerShellConfig('C:\\path\\to\\cli');
-      expect(config).toContain('Test-Path');
+    it('falls back to node if Electron binary not found', () => {
+      const config = generatePowerShellConfig(
+        'C:\\path\\to\\cli.cjs',
+        'C:\\path\\to\\NoteCove.exe'
+      );
+      expect(config).toContain('node');
     });
 
     it('passes arguments using splatting', () => {
-      const config = generatePowerShellConfig('C:\\path\\to\\cli');
+      const config = generatePowerShellConfig(
+        'C:\\path\\to\\cli.cjs',
+        'C:\\path\\to\\NoteCove.exe'
+      );
       expect(config).toContain('@args');
     });
 
     it('uses Write-Error for errors', () => {
-      const config = generatePowerShellConfig('C:\\path\\to\\cli');
+      const config = generatePowerShellConfig(
+        'C:\\path\\to\\cli.cjs',
+        'C:\\path\\to\\NoteCove.exe'
+      );
       expect(config).toContain('Write-Error');
     });
-  });
 
-  describe('config validity', () => {
-    it('bash config has matching braces', () => {
-      const config = generateBashZshConfig('/path/to/cli');
-      const openBraces = (config.match(/{/g) || []).length;
-      const closeBraces = (config.match(/}/g) || []).length;
-      expect(openBraces).toBe(closeBraces);
-    });
-
-    it('fish config has matching function/end', () => {
-      const config = generateFishConfig('/path/to/cli');
-      const functions = (config.match(/^function /gm) || []).length;
-      const ends = (config.match(/^end$/gm) || []).length;
-      expect(functions).toBe(ends);
-    });
-
-    it('powershell config has matching braces', () => {
-      const config = generatePowerShellConfig('C:\\path\\to\\cli');
+    it('has matching braces', () => {
+      const config = generatePowerShellConfig(
+        'C:\\path\\to\\cli.cjs',
+        'C:\\path\\to\\NoteCove.exe'
+      );
       const openBraces = (config.match(/{/g) || []).length;
       const closeBraces = (config.match(/}/g) || []).length;
       expect(openBraces).toBe(closeBraces);
