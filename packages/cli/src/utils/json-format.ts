@@ -244,6 +244,7 @@ export const AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
   stdinInput.description         string    explanation of --content-file - stdin convention
   stdinInput.supportedCommands   string[]  commands that accept --content-file -
   stdinInput.examples            string[]  example pipeline invocations
+  stdinInput.heredocHint         string    tip encouraging heredoc syntax to avoid mktemp/write/rm cycle
 
   pagination.callout                                    string    advice on checking result count and paginating
   pagination.commandsWithLimits                         Array     commands with default limits

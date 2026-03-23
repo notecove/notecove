@@ -158,6 +158,46 @@ describe('agent-instructions', () => {
     });
   });
 
+  describe('stdinInput heredocHint', () => {
+    it('stdinInput.heredocHint is defined and truthy', () => {
+      const data = buildAgentInstructions();
+      expect(data.stdinInput.heredocHint).toBeTruthy();
+    });
+
+    it('heredocHint contains the word "heredoc"', () => {
+      const data = buildAgentInstructions();
+      expect(data.stdinInput.heredocHint).toMatch(/heredoc/i);
+    });
+
+    it("heredocHint contains << 'EOF' syntax", () => {
+      const data = buildAgentInstructions();
+      expect(data.stdinInput.heredocHint).toContain("<< 'EOF'");
+    });
+
+    it('default human-readable output includes heredoc hint', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync([], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      expect(output).toMatch(/heredoc/i);
+    });
+
+    it('--json output includes stdinInput.heredocHint', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync(['--json'], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      const parsed = JSON.parse(output) as { stdinInput?: { heredocHint?: string } };
+      expect(parsed.stdinInput?.heredocHint).toBeTruthy();
+    });
+  });
+
   describe('noteFormats', () => {
     it('buildAgentInstructions includes noteFormats section', () => {
       const data = buildAgentInstructions();

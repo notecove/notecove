@@ -25,6 +25,7 @@ export interface AgentInstructionsData {
     description: string;
     supportedCommands: string[];
     examples: string[];
+    heredocHint: string;
   };
   pagination: {
     callout: string;
@@ -97,6 +98,13 @@ export function buildAgentInstructions(): AgentInstructionsData {
         '# Delete without prompt when piped (isTTY is false automatically):',
         'echo | notecove note delete <id>',
       ],
+      heredocHint:
+        'Prefer heredoc syntax when content is self-contained — it avoids the mktemp → write → rm ' +
+        'cycle (typically 2–3 extra tool calls):\n' +
+        "  notecove note create --folder <id> --content-file - --format markdown --json << 'EOF'\n" +
+        '  # My Note\n' +
+        '  Content here.\n' +
+        '  EOF',
     },
     pagination: {
       callout:
@@ -173,6 +181,8 @@ function renderHumanReadable(data: AgentInstructionsData): string {
   for (const ex of data.stdinInput.examples) {
     lines.push(`    ${ex}`);
   }
+  lines.push('');
+  lines.push(`  Tip: ${data.stdinInput.heredocHint}`);
 
   lines.push('');
   lines.push('## Pagination');
