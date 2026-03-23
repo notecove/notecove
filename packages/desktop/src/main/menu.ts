@@ -322,15 +322,24 @@ export function createMenu(deps: MenuDependencies): void {
               const result = await showProfilePicker({
                 isDevBuild,
                 appDataDir,
+                forceShow: true,
               });
 
               if (result.profileId && result.profileId !== selectedProfileId) {
-                // User selected a different profile - restart the app with it
+                // User selected a different profile - restart the app with it.
+                // Use app.quit() (not app.exit()) so the will-quit lifecycle handler
+                // runs and properly releases the profile lock and closes the database
+                // before the new instance starts.
                 console.log(`[Profile] Switching to profile: ${result.profileId}`);
+                // Clear ELECTRON_RENDERER_URL so the relaunched process loads the renderer
+                // from disk (dist-electron/renderer/) rather than from the Vite dev server.
+                // In electron-vite dev mode, the dev server exits when the current process
+                // exits, so the relaunched process must not try to connect to it.
+                process.env['ELECTRON_RENDERER_URL'] = '';
                 app.relaunch({
                   args: process.argv.slice(1).concat([`--profile-id=${result.profileId}`]),
                 });
-                app.exit(0);
+                app.quit();
               }
             })();
           },
@@ -803,7 +812,10 @@ export function createMenu(deps: MenuDependencies): void {
                 await windowStateManager.clearState();
                 console.log('[WindowState] Cleared saved states for fresh start');
               }
-              // Relaunch the app with --fresh flag to skip any residual state
+              // Relaunch the app with --fresh flag to skip any residual state.
+              // Clear ELECTRON_RENDERER_URL so the relaunched process uses loadFile
+              // (the Vite dev server exits when this process does).
+              process.env['ELECTRON_RENDERER_URL'] = '';
               app.relaunch({ args: [...process.argv.slice(1), '--fresh'] });
               app.quit();
             })();

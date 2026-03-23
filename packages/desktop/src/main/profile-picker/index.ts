@@ -77,6 +77,12 @@ export interface ProfilePickerOptions {
   isDevBuild: boolean;
   /** Path to the app data directory */
   appDataDir: string;
+  /**
+   * When true, always show the picker even if skipPicker is set.
+   * Used by "Switch Profile..." so the user can explicitly switch even
+   * if they previously chose "Don't ask again".
+   */
+  forceShow?: boolean;
 }
 
 let pickerWindow: BrowserWindow | null = null;
@@ -166,11 +172,9 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
       if (profile) {
         profile.lastUsed = Date.now();
 
-        // Only allow skipPicker in production builds
-        if (!options.isDevBuild && skipPicker) {
-          config.skipPicker = true;
-          config.defaultProfileId = profileId;
-        }
+        // Persist skipPicker preference — handles both setting and clearing.
+        config.skipPicker = skipPicker;
+        config.defaultProfileId = skipPicker ? profileId : null;
 
         await storage.saveProfiles(config);
       }
@@ -437,11 +441,11 @@ export async function showProfilePicker(
   const storage = initProfileStorage(options.appDataDir);
   const config = await storage.loadProfiles();
 
-  // In production, check if user wants to skip picker
-  if (!options.isDevBuild && config.skipPicker && config.defaultProfileId) {
+  // Check if user wants to skip picker (but not when explicitly switching)
+  if (!options.forceShow && config.skipPicker && config.defaultProfileId) {
     // Verify the default profile still exists
     const defaultProfile = config.profiles.find((p) => p.id === config.defaultProfileId);
-    if (defaultProfile && !defaultProfile.isDev) {
+    if (defaultProfile) {
       // Update lastUsed and return
       defaultProfile.lastUsed = Date.now();
       await storage.saveProfiles(config);
@@ -538,19 +542,13 @@ export async function showProfilePicker(
  * @returns Whether to show the picker
  */
 export async function shouldShowProfilePicker(options: ProfilePickerOptions): Promise<boolean> {
-  // Dev builds always show picker
-  if (options.isDevBuild) {
-    return true;
-  }
-
   // Check if skipPicker is set
   const storage = initProfileStorage(options.appDataDir);
   const config = await storage.loadProfiles();
 
   if (config.skipPicker && config.defaultProfileId) {
-    // Verify the profile exists and is not a dev profile
     const profile = config.profiles.find((p) => p.id === config.defaultProfileId);
-    if (profile && !profile.isDev) {
+    if (profile) {
       return false;
     }
   }

@@ -603,24 +603,25 @@ void app.whenReady().then(async () => {
       }
     }
 
-    // Track initialization data from wizard (username/handle only)
-    // Note: initialStoragePath removed - SD is created during profile creation
-    let initialUsername: string | undefined;
-    let initialHandle: string | undefined;
-
     // Set transition flag to prevent app.quit() when profile picker closes on Linux/Windows
     setStartupTransition(true);
 
     const profileResult = await selectProfile(cliArgs, isTestMode);
-    if (profileResult) {
-      selectedProfileId = profileResult.profileId;
-      selectedProfileName = profileResult.profileName;
-      setSelectedProfileMode(profileResult.profileMode);
-      profileLock = profileResult.profileLock;
-      // Capture initialization data from wizard
-      initialUsername = profileResult.initialUsername;
-      initialHandle = profileResult.initialHandle;
+    if (!profileResult) {
+      // User cancelled profile selection or profile lock failed; app.quit() was already
+      // called inside selectProfile(). Return here to prevent the startup sequence from
+      // continuing and creating a stuck splash window.
+      return;
     }
+
+    selectedProfileId = profileResult.profileId;
+    selectedProfileName = profileResult.profileName;
+    setSelectedProfileMode(profileResult.profileMode);
+    profileLock = profileResult.profileLock;
+    // Capture initialization data from wizard (username/handle only)
+    // Note: initialStoragePath removed - SD is created during profile creation
+    const initialUsername = profileResult.initialUsername;
+    const initialHandle = profileResult.initialHandle;
 
     // Initialize startup progress tracker and splash window (after profile selection)
     const isTestOrE2E =
@@ -723,7 +724,7 @@ void app.whenReady().then(async () => {
     const fsAdapter = new NodeFileSystemAdapter();
 
     // Initialize SD marker for dev/prod safety checks
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     sdMarker = new SDMarker(fsAdapter as any);
     const isDevBuild = !app.isPackaged;
     const currentSDType: SDType = isDevBuild ? 'dev' : 'prod';
@@ -1034,7 +1035,7 @@ void app.whenReady().then(async () => {
     // This enables the Stale Sync UI to show meaningful device/user names
     const platform = process.platform as 'darwin' | 'win32' | 'linux';
     profilePresenceManager = new ProfilePresenceManager(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       fsAdapter as any,
       database,
       {
@@ -1050,7 +1051,7 @@ void app.whenReady().then(async () => {
     // Initialize ProfilePresenceReader for reading and caching presence files from SDs
     // This is used to show meaningful device names for sync operations
     profilePresenceReader = new ProfilePresenceReader(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       fsAdapter as any,
       database
     );
@@ -1157,7 +1158,6 @@ void app.whenReady().then(async () => {
         const perSd: SyncStatus['perSd'] = [];
         let totalPending = 0;
 
-        /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
         for (const [sdId, activitySync] of (
           sdWatcherManager?.getActivitySyncs() ?? new Map()
         ).entries()) {
@@ -1173,7 +1173,6 @@ void app.whenReady().then(async () => {
             pendingNoteIds: noteIds,
           });
         }
-        /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
 
         return {
           pendingCount: totalPending,
@@ -1608,10 +1607,19 @@ void app.whenReady().then(async () => {
         console.log(`[Init] Background: discovered ${count} new item(s) across all SDs`);
         startupTracker.updateDetail('loading', `${count} found`);
       }
-      // Wait for renderer to signal ready before closing splash
-      // This ensures the app has finished initial load and is usable
+      // Wait for renderer to signal ready before closing splash.
+      // Time out after 30s as a safety net for cases where the renderer
+      // fails to load (e.g. dev server gone after app.relaunch()).
       if (rendererReadyPromise !== null) {
-        await rendererReadyPromise;
+        await Promise.race([
+          rendererReadyPromise,
+          new Promise<void>((resolve) =>
+            setTimeout(() => {
+              console.warn('[Init] Renderer ready timeout — closing splash without signal');
+              resolve();
+            }, 30_000)
+          ),
+        ]);
       }
 
       // Close splash — user-visible startup is done

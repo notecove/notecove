@@ -345,10 +345,71 @@ test.describe('Profile Picker - Scroll and Keyboard', () => {
   }, 60000);
 });
 
+test.describe('Profile Picker - Cancel / Quit', () => {
+  test.afterEach(async () => {
+    await cleanup();
+  });
+
+  test('should exit app cleanly when picker is closed without selecting a profile', async () => {
+    await launchAppWithProfilePicker();
+    await pickerPage.waitForSelector('text=Select Profile', { timeout: 15000 });
+
+    // Close the picker window without selecting a profile (simulates clicking the X button)
+    const exitPromise = new Promise<boolean>((resolve) => {
+      electronApp.process().once('exit', () => resolve(true));
+    });
+    await pickerPage.close();
+
+    // App should call app.quit() and exit cleanly, not hang with a splash screen
+    const exited = await Promise.race([
+      exitPromise,
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 8000)),
+    ]);
+
+    expect(exited).toBe(true);
+  }, 30000);
+});
+
 test.describe("Profile Picker - Don't Ask Again", () => {
   test.afterEach(async () => {
     await cleanup();
   });
+
+  test('should show picker when Switch Profile is triggered from menu', async () => {
+    await launchAppWithProfilePicker();
+    await pickerPage.waitForSelector('text=Select Profile', { timeout: 15000 });
+
+    // Select the auto-created Development profile and launch the main app
+    const devProfile = await pickerPage.locator('[data-testid^="profile-item-"]').first();
+    await devProfile.click();
+    const openButton = await pickerPage.locator('button:has-text("Launch")');
+    await openButton.click();
+
+    const mainPage = await electronApp.waitForEvent('window', { timeout: 15000 });
+    await mainPage.waitForSelector('text=Folders', { timeout: 15000 });
+
+    // Trigger "Switch Profile..." from the File menu
+    const pickerWindowPromise = electronApp.waitForEvent('window', { timeout: 10000 });
+    await electronApp.evaluate(({ Menu }) => {
+      const menu = Menu.getApplicationMenu();
+      if (!menu) throw new Error('No application menu');
+      const fileMenu = menu.items.find((item) => item.label === 'File');
+      if (!fileMenu?.submenu) throw new Error('File menu not found');
+      const switchItem = fileMenu.submenu.items.find((item) => item.label === 'Switch Profile...');
+      if (!switchItem) throw new Error('Switch Profile menu item not found');
+      if (switchItem.click) {
+        switchItem.click(
+          {} as Electron.KeyboardEvent,
+          undefined as unknown as Electron.BrowserWindow,
+          undefined as unknown as Electron.MenuItem
+        );
+      }
+    });
+
+    // The profile picker window should appear
+    const pickerWindow = await pickerWindowPromise;
+    await pickerWindow.waitForSelector('text=Select Profile', { timeout: 10000 });
+  }, 60000);
 
   test('should remember "Don\'t ask again" preference', async () => {
     await launchAppWithProfilePicker();

@@ -53,6 +53,9 @@ export function ProfilePicker(): React.ReactElement {
 
         setProfiles(filteredProfiles);
         setIsDevBuild(data.isDevBuild);
+        // Pre-initialize "Don't ask again" to reflect the persisted preference so the
+        // user can see and change it in the Switch Profile dialog.
+        setSkipPicker(data.skipPicker);
 
         // Pre-select the default or most recently used profile
         // In dev builds, only consider dev profiles for pre-selection to prevent
@@ -87,6 +90,8 @@ export function ProfilePicker(): React.ReactElement {
 
   // Track whether initial load has completed (for scroll-into-view)
   const initialLoadDone = useRef(false);
+  // Track profile IDs that need to be scrolled into view (newly created via wizard)
+  const scrollToProfileId = useRef<string | null>(null);
 
   // Scroll the pre-selected profile into view after initial load
   useEffect(() => {
@@ -99,6 +104,18 @@ export function ProfilePicker(): React.ReactElement {
       element?.scrollIntoView?.({ block: 'nearest' });
     });
   }, [loading, selectedId]);
+
+  // Scroll newly created profiles into view after the wizard closes
+  useEffect(() => {
+    if (showWizard || !scrollToProfileId.current) return;
+    const id = scrollToProfileId.current;
+    scrollToProfileId.current = null;
+
+    requestAnimationFrame(() => {
+      const element = document.querySelector(`[data-testid="profile-item-${id}"]`);
+      element?.scrollIntoView?.({ block: 'nearest' });
+    });
+  }, [showWizard]);
 
   // Handle profile selection
   const handleSelect = useCallback(async (): Promise<void> => {
@@ -129,6 +146,7 @@ export function ProfilePicker(): React.ReactElement {
   const handleWizardComplete = (newProfile: Profile): void => {
     setProfiles((prev) => [...prev, newProfile]);
     setSelectedId(newProfile.id);
+    scrollToProfileId.current = newProfile.id;
     setShowWizard(false);
   };
 
@@ -337,8 +355,8 @@ export function ProfilePicker(): React.ReactElement {
           + New Profile
         </button>
 
-        {/* Don't ask again checkbox (production only) */}
-        {!isDevBuild && profiles.length > 0 && (
+        {/* Don't ask again checkbox */}
+        {profiles.length > 0 && (
           <label style={styles.checkbox}>
             <input
               type="checkbox"
