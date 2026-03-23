@@ -39,8 +39,10 @@ class TestDataSetup {
         } else {
             log("No active directory, registering test storage...")
             #if targetEnvironment(simulator)
-            let macOSTestStoragePath = "/tmp/notecove-test-storage"
-            let testStorageURL = URL(fileURLWithPath: macOSTestStoragePath)
+            // Use Documents directory so the desktop E2E test can locate the SD via
+            // `xcrun simctl get_app_container <udid> <bundle> data`.
+            let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let testStorageURL = documentsURL.appendingPathComponent("notecove-test-storage")
 
             // Create directories if needed
             try? FileManager.default.createDirectory(at: testStorageURL, withIntermediateDirectories: true)
@@ -77,6 +79,19 @@ class TestDataSetup {
         log("About to call createTestFolders with sdId: \(storageDir.id)")
         try await createTestFolders(sdId: storageDir.id)
         log("createTestFolders completed successfully")
+
+        // Write completion marker so the desktop E2E test can verify setup finished.
+        // Marker path: <SD>/.e2e/test-data-complete.json
+        if let sdURL = storageDir.url {
+            let e2eDir = sdURL.appendingPathComponent(".e2e")
+            let markerURL = e2eDir.appendingPathComponent("test-data-complete.json")
+            try? FileManager.default.createDirectory(at: e2eDir, withIntermediateDirectories: true)
+            let markerContent = "{\"completed\":true,\"sdId\":\"\(storageDir.id)\",\"timestamp\":\"\(Date())\"}"
+            try? markerContent.write(to: markerURL, atomically: true, encoding: .utf8)
+            log("✅ Wrote test-data-complete.json marker to \(markerURL.path)")
+        } else {
+            log("⚠️ Could not write marker: storageDir.url is nil")
+        }
     }
 
     /// Create test projects with tasks

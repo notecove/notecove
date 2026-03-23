@@ -148,8 +148,10 @@ class AppState: ObservableObject {
         NSLog("[AppState] registerTestStorageDirectorySync called")
 
         #if targetEnvironment(simulator)
-        let macOSTestStoragePath = "/tmp/notecove-test-storage"
-        let testStorageURL = URL(fileURLWithPath: macOSTestStoragePath)
+        // Use the app's Documents directory so the desktop E2E test can locate the
+        // SD via `xcrun simctl get_app_container <udid> <bundle> data`.
+        let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let testStorageURL = documentsURL.appendingPathComponent("notecove-test-storage")
 
         NSLog("[AppState] Creating test storage directories...")
         // Create directories synchronously

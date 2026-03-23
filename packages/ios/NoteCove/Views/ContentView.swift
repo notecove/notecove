@@ -30,6 +30,10 @@ struct ContentView: View {
     @State private var isProjectMaximized = false  // Maximize project task list state (not persisted)
     @State private var taskLinkDestination: TaskLinkDestination?  // Task to show when a task link is tapped
 
+    // Test-only: direct navigation to first project's TaskListView (--navigate-to-projects)
+    @State private var testNavProject: Project?
+    private let isNavigateToProjectsMode = CommandLine.arguments.contains("--navigate-to-projects")
+
     var body: some View {
         Group {
             if appState.needsLegalAcceptance && appState.hasCompletedOnboarding {
@@ -43,6 +47,8 @@ struct ContentView: View {
                 // No storage directories configured - show onboarding/error UI
                 // Skip this check in test mode (test data setup happens async)
                 accessErrorView
+            } else if isNavigateToProjectsMode {
+                testNavigationView
             } else {
                 mainNavigationView
                     .overlay {
@@ -113,6 +119,41 @@ struct ContentView: View {
                     NSLog("❌ [ContentView] Incremental sync failed: %@", error.localizedDescription)
                     print("[ContentView] Incremental sync failed: \(error)")
                 }
+            }
+        }
+    }
+
+    // MARK: - Test Navigation View (--navigate-to-projects)
+
+    /// Standalone view used only in XCUITest mode with --navigate-to-projects.
+    /// Bypasses NavigationSplitView and shows TaskListView for the first project.
+    @ViewBuilder private var testNavigationView: some View {
+        if let project = testNavProject {
+            NavigationStack {
+                TaskListView(project: project, isProjectMaximized: .constant(false))
+            }
+        } else {
+            ProgressView("Setting up test data...")
+                .onAppear { pollForTestProject() }
+        }
+    }
+
+    /// Poll the DB every 0.5s until the first project appears (created by TestDataSetup).
+    private func pollForTestProject() {
+        Task {
+            while testNavProject == nil {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard let sdId = StorageDirectoryManager.shared.activeDirectory?.id,
+                      let records = try? DatabaseManager.shared.getProjects(sdId: sdId),
+                      let record = records.first else { continue }
+                var project = Project(from: record)
+                if let states = try? DatabaseManager.shared.getProjectStates(projectId: project.id) {
+                    project.states = states
+                }
+                if let types = try? DatabaseManager.shared.getProjectTypes(projectId: project.id) {
+                    project.types = types
+                }
+                await MainActor.run { testNavProject = project }
             }
         }
     }

@@ -326,7 +326,19 @@ test.describe.serial('deletion sync - vector clocks', () => {
     instance2 = inst2b.app;
     window2 = inst2b.window;
 
-    await waitForEditorReady(window2, { timeout: 60000 });
+    // After restart, the deleted note is gone so no note may be selected and the
+    // editor won't necessarily be visible. Instead, wait for the app to initialize
+    // by polling via IPC until sd.list() responds, which indicates the main process
+    // is ready to handle queries.
+    await expect(async () => {
+      const sds = await window2.evaluate(async () => {
+        const api = window as unknown as {
+          electronAPI: { sd: { list: () => Promise<{ id: string }[]> } };
+        };
+        return api.electronAPI.sd.list();
+      });
+      expect(sds.length).toBeGreaterThan(0);
+    }).toPass({ timeout: 60000 });
 
     console.log('[Deletion Sync Test] Instance 2 restarted');
 

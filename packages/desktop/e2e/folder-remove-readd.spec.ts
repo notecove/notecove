@@ -256,9 +256,16 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
   });
 
   test('notes survive SD remove and re-add in same instance', async ({ launchInstance }) => {
-    const { app, window } = await launchInstance({
+    // Use a proper UUID as SD ID so migrateAndGetSdId preserves it on re-add.
+    // Without TEST_SD_ID the app creates a 'test-sd-<hash>' ID that fails UUID
+    // validation in SdUuidManager.readUuid(), causing a new random UUID to be
+    // generated on re-add and the folder/note data to be invisible under the new ID.
+    const stableSdId = randomUUID();
+
+    const { window } = await launchInstance({
       name: 'remove-readd-notes-01',
       storageDir: sharedStorageDir,
+      env: { TEST_SD_ID: stableSdId },
     });
 
     await waitForEditorReady(window, { timeout: 30000 });

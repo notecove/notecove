@@ -222,10 +222,14 @@ test.describe('cross-machine sync - move conflict', () => {
     console.log('[MoveConflict] Folder B created:', folderBName);
 
     // Move note to Folder B (this creates the conflict - note is currently in Folder A!)
-    // First click on Folder A to see the note that was moved there
-    await folderNodeASynced.click();
+    // Use "All Notes" view to find the note rather than clicking on Folder A.
+    // Folder A may temporarily disappear from the sidebar after Folder B creation
+    // triggers a DB-based folder list refresh (Folder A from Instance 1's CRDT files
+    // may not yet be committed to DB). "All Notes" always shows notes from all folders.
+    const allNotesNode2Again = window2.locator('[aria-label="All Notes/Tasks"]').first();
+    await allNotesNode2Again.click();
     await expect(window2.locator('[data-testid="notes-list"] li').first()).toBeVisible({
-      timeout: 5000,
+      timeout: 10000,
     });
 
     const notesList2 = window2.locator('[data-testid="notes-list"]');
