@@ -938,6 +938,9 @@ struct TipTapWebView: UIViewRepresentable {
                         print("[TipTapWebView] Auto-save CRDT completed for task \(noteId)")
                     } else {
                         try NoteDataBridge.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+                        // Keep JSContext bridge ydoc in sync so saveSnapshotAndUpdateMetadata
+                        // reads correct title/content when the user navigates away.
+                        NoteDataBridge.shared.applyNoteUpdateToBridge(noteId: noteId, updateBase64: updateBase64)
                         print("[TipTapWebView] Auto-save CRDT completed for note \(noteId)")
                     }
                 } catch {

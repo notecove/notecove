@@ -36,6 +36,10 @@ final class NoteDataBridge {
         try CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
     }
 
+    func applyNoteUpdateToBridge(noteId: String, updateBase64: String) {
+        CRDTManager.shared.applyNoteUpdateToBridge(noteId: noteId, updateBase64: updateBase64)
+    }
+
     // MARK: - Note Actions
 
     func togglePinNote(noteId: String, sdId: String) async throws {

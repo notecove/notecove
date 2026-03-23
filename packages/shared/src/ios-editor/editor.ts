@@ -136,10 +136,15 @@ function performAutoSave(): void {
 
     const updateBase64 = uint8ArrayToBase64(update);
 
+    // Extract title from the first block node so Swift can update the notes list
+    // without waiting for saveSnapshotAndUpdateMetadata on navigation.
+    const title = editor.state.doc.firstChild?.textContent?.trim() || undefined;
+
     // Send to Swift for persistence
     postToSwift('autoSave', {
       noteId: currentNoteId,
       updateBase64,
+      ...(title ? { title } : {}),
     });
   } catch (error) {
     console.error('[NoteCoveEditor] Auto-save failed:', error);

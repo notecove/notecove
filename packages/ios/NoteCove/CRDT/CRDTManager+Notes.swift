@@ -164,6 +164,21 @@ extension CRDTManager {
         return html
     }
 
+    /// Apply a Yjs update directly to the bridge's in-memory note document.
+    /// This keeps the JSContext bridge ydoc in sync with WKWebView editor changes so that
+    /// saveSnapshotAndUpdateMetadata reads the correct state when the user navigates away.
+    /// - Parameters:
+    ///   - noteId: The note ID (must be open in bridge)
+    ///   - updateBase64: The Yjs update as base64 string
+    func applyNoteUpdateToBridge(noteId: String, updateBase64: String) {
+        guard isInitialized, let bridge = bridge else { return }
+        bridge.invokeMethod("applyUpdate", withArguments: [noteId, updateBase64])
+        if let exception = jsContext?.exception {
+            print("[CRDTManager] applyNoteUpdateToBridge: JS error for note \(noteId): \(exception)")
+            jsContext?.exception = nil
+        }
+    }
+
     /// Save a CRDT update to disk as a new log file
     /// - Parameters:
     ///   - noteId: The note ID
