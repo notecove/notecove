@@ -823,7 +823,7 @@ export function createMenu(deps: MenuDependencies): void {
         {
           label: 'Report Issue',
           click: () => {
-            void shell.openExternal('https://github.com/drewcsillag/notecove/issues/new');
+            void shell.openExternal('https://github.com/notecove/notecove/issues/new');
           },
         },
         { type: 'separator' as const },
