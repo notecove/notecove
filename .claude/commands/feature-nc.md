@@ -70,9 +70,7 @@ allowed-tools:
 
 - The user may edit notes directly in Notecove (inline text edits or comments on selected text)
 - Before acting on ANY note you created earlier, **always re-read it first**:
-  - `notecove note show {noteId} --format markdown` — to see the current content (including any inline edits the user made)
-  - `notecove note show {noteId} --json` — to see comments attached to the note (the JSON response includes comments as well as the note content in XML format)
-- Comments are attached to specific text selections and are NOT visible in the markdown output — you MUST use `--json` to see them
+  - `notecove note show {noteId} --format markdown-with-comments` — returns markdown content AND comment threads in a single call (inline edits + comments with line numbers, author, and replies)
 - Treat both inline edits and comments as user feedback that must be addressed
 - **Responding to comments**: When you find comments on a note or task, respond as a reply to that comment thread:
   - For note comments: `notecove note comments reply {noteId} {threadId} "your response"`
@@ -164,9 +162,7 @@ For each suggested strategy, reference the relevant doc in `ADR/testing/` for im
 - Do NOT assume any requirements or scope beyond explicitly described details
 - Do NOT implement anything yet - just explore, plan, and ask questions
 - This phase is iterative: when the user says they've answered, re-read the Questions note:
-  - `notecove note show {questionsNoteId} --format markdown` — to see inline answers the user typed into the note
-  - `notecove note show {questionsNoteId} --json` — to see any comments the user attached to specific text
-  - Process BOTH inline edits and comments as answers
+  - `notecove note show {questionsNoteId} --format markdown-with-comments` — returns content AND comment threads in one call; process both inline edits and comments as answers
 - You may create additional "Questions {N}: {topic}" notes for follow-up questions
 - Continue until all ambiguities are resolved
 
@@ -299,8 +295,7 @@ For complex features with multiple phases, create a "Plan Phase {N}: {phase name
 
 Before critiquing, re-read the Plan note to pick up any user feedback:
 
-- `notecove note show {planNoteId} --format markdown` — check for inline edits
-- `notecove note show {planNoteId} --json` — check for comments on selected text
+- `notecove note show {planNoteId} --format markdown-with-comments` — returns markdown content AND comment threads in one call; check for both inline edits and comments
 
 Address any user feedback found before proceeding with your own critique.
 
@@ -393,8 +388,9 @@ When updating website documentation, remember that features are **platform-speci
 - `notecove note create --folder {folderId} --content-file {path} --format markdown --json` — create note (title from first `#` heading)
 - `notecove note edit {noteId} --content-file {path} --format markdown` — replace note content
 - `notecove note edit {noteId} --append-file {path} --format markdown` — append to note
-- `notecove note show {noteId} --format markdown` — read note content as markdown (shows inline edits but NOT comments)
-- `notecove note show {noteId} --json` — read note as JSON (includes comments and content as XML; use this to see user comments on selected text)
+- `notecove note show {noteId} --format markdown-with-comments` — read note content AND comment threads in one call (preferred for re-reading notes with potential user feedback)
+- `notecove note show {noteId} --format markdown` — read note content as markdown only (no comments)
+- `notecove note show {noteId} --json` — read note as JSON (includes comments and content as XML; use only when you need the raw ProseMirror structure)
 
 **Open operations:**
 
