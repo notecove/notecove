@@ -2,7 +2,7 @@
  * Main App Component
  */
 
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CssBaseline, ThemeProvider, Box } from '@mui/material';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -50,6 +50,9 @@ import { ImportDialog } from './components/ImportDialog';
 import { CLIAuthDialog } from './components/CLIAuthDialog';
 import { ProjectWindow } from './components/ProjectWindow';
 import { UpdateNotification } from './components/UpdateNotification';
+import { WhatsNewDialog } from './components/WhatsNewDialog';
+import { getChangelogsSince, type ChangelogEntry } from './utils/version';
+import allChangelogs from '../../changelogs.json';
 import { useWindowState } from './hooks/useWindowState';
 import { useProject } from './hooks/useTasks';
 import { useAppMetadata } from './hooks/useAppMetadata';
@@ -193,6 +196,78 @@ function App(): React.ReactElement | null {
     setImportDialogOpen,
     setSelectedNoteId,
   });
+
+  // What's New dialog — shown once per version upgrade (not on fresh install)
+  const [whatsNewEntries, setWhatsNewEntries] = useState<ChangelogEntry[]>([]);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+
+  useEffect(() => {
+    // Only check in the main window (skip special windows)
+    if (
+      syncStatusMode ||
+      noteInfoMode ||
+      storageInspectorMode ||
+      sdPickerMode ||
+      aboutMode ||
+      printPreviewMode ||
+      projectWindowMode
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const checkVersion = async (): Promise<void> => {
+      try {
+        const [appInfo, lastSeenVersion] = await Promise.all([
+          window.electronAPI.app.getInfo(),
+          window.electronAPI.config.getLastSeenVersion(),
+        ]);
+
+        if (cancelled) return;
+
+        const currentVersion = appInfo.version;
+
+        // Don't show on fresh install (no prior version recorded)
+        if (!lastSeenVersion) {
+          // Record current version so subsequent upgrades work correctly
+          await window.electronAPI.config.markVersionSeen(currentVersion);
+          return;
+        }
+
+        const entries = getChangelogsSince(allChangelogs as ChangelogEntry[], lastSeenVersion);
+        if (entries.length > 0) {
+          setWhatsNewEntries(entries);
+          setWhatsNewOpen(true);
+        }
+      } catch {
+        // Non-critical — silently skip if config is unavailable
+      }
+    };
+
+    void checkVersion();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    syncStatusMode,
+    noteInfoMode,
+    storageInspectorMode,
+    sdPickerMode,
+    aboutMode,
+    printPreviewMode,
+    projectWindowMode,
+  ]);
+
+  const handleWhatsNewClose = useCallback(async () => {
+    setWhatsNewOpen(false);
+    try {
+      const appInfo = await window.electronAPI.app.getInfo();
+      await window.electronAPI.config.markVersionSeen(appInfo.version);
+    } catch {
+      // Non-critical
+    }
+  }, []);
 
   // Signal to main process when app is ready (for splash screen timing)
   // We signal ready when panel sizes are loaded (indicates DB is accessible and UI can render)
@@ -590,6 +665,13 @@ function App(): React.ReactElement | null {
                         </Box>
                         <BottomStatusbar />
                         <UpdateNotification />
+                        <WhatsNewDialog
+                          open={whatsNewOpen}
+                          entries={whatsNewEntries}
+                          onClose={() => {
+                            void handleWhatsNewClose();
+                          }}
+                        />
                       </Box>
                       {settingsOpen && (
                         <SettingsDialog

@@ -402,6 +402,8 @@ declare global {
       config: {
         getDatabasePath: () => Promise<string>;
         setDatabasePath: (path: string) => Promise<void>;
+        getLastSeenVersion: () => Promise<string | undefined>;
+        markVersionSeen: (version: string) => Promise<void>;
       };
 
       webServer: {

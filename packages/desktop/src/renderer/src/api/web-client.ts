@@ -760,6 +760,8 @@ export const webClient: typeof window.electronAPI = {
   config: {
     getDatabasePath: browserNotAvailable('config.getDatabasePath'),
     setDatabasePath: browserNotAvailable('config.setDatabasePath'),
+    getLastSeenVersion: browserNotAvailable('config.getLastSeenVersion'),
+    markVersionSeen: browserNotAvailable('config.markVersionSeen'),
   },
 
   telemetry: {

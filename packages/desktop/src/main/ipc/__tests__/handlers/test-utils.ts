@@ -173,6 +173,8 @@ export interface MockDatabase {
 }
 
 export interface MockConfigManager {
+  get: jest.Mock;
+  set: jest.Mock;
   getDatabasePath: jest.Mock;
   setDatabasePath: jest.Mock;
   getFeatureFlags: jest.Mock;
@@ -492,6 +494,8 @@ export function createMockDatabase(): MockDatabase {
  */
 export function createMockConfigManager(): MockConfigManager {
   return {
+    get: jest.fn().mockResolvedValue(undefined),
+    set: jest.fn().mockResolvedValue(undefined),
     getDatabasePath: jest.fn().mockResolvedValue('/test/path/notecove.db'),
     setDatabasePath: jest.fn().mockResolvedValue(undefined),
     getFeatureFlags: jest.fn().mockResolvedValue({

@@ -182,6 +182,37 @@ describe('Misc Handlers', () => {
     });
   });
 
+  describe('config:getLastSeenVersion', () => {
+    it('should return lastSeenVersion from config', async () => {
+      const mockEvent = {} as any;
+      mocks.configManager.get.mockResolvedValue('0.3.9');
+
+      const result = await invokeHandler('config:getLastSeenVersion', mockEvent);
+
+      expect(result).toBe('0.3.9');
+      expect(mocks.configManager.get).toHaveBeenCalledWith('lastSeenVersion');
+    });
+
+    it('should return undefined when lastSeenVersion is not set', async () => {
+      const mockEvent = {} as any;
+      mocks.configManager.get.mockResolvedValue(undefined);
+
+      const result = await invokeHandler('config:getLastSeenVersion', mockEvent);
+
+      expect(result).toBeUndefined();
+    });
+  });
+
+  describe('config:markVersionSeen', () => {
+    it('should write the given version to config', async () => {
+      const mockEvent = {} as any;
+
+      await invokeHandler('config:markVersionSeen', mockEvent, '0.3.10');
+
+      expect(mocks.configManager.set).toHaveBeenCalledWith('lastSeenVersion', '0.3.10');
+    });
+  });
+
   describe('tag:getAll', () => {
     it('should return all tags', async () => {
       const mockEvent = {} as any;

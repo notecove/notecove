@@ -154,6 +154,8 @@ export const browserApiStub: typeof window.electronAPI = {
   config: {
     getDatabasePath: notImplemented('config.getDatabasePath'),
     setDatabasePath: notImplemented('config.setDatabasePath'),
+    getLastSeenVersion: notImplemented('config.getLastSeenVersion'),
+    markVersionSeen: notImplemented('config.markVersionSeen'),
   },
 
   telemetry: {

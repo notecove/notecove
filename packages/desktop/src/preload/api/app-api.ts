@@ -16,6 +16,10 @@ export const configApi = {
     ipcRenderer.invoke('config:getDatabasePath') as Promise<string>,
   setDatabasePath: (path: string): Promise<void> =>
     ipcRenderer.invoke('config:setDatabasePath', path) as Promise<void>,
+  getLastSeenVersion: (): Promise<string | undefined> =>
+    ipcRenderer.invoke('config:getLastSeenVersion') as Promise<string | undefined>,
+  markVersionSeen: (version: string): Promise<void> =>
+    ipcRenderer.invoke('config:markVersionSeen', version) as Promise<void>,
 };
 
 export const telemetryApi = {

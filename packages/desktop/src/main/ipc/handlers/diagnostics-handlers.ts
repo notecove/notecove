@@ -22,6 +22,8 @@ export function registerDiagnosticsHandlers(ctx: HandlerContext): void {
   // Config operations
   ipcMain.handle('config:getDatabasePath', handleGetDatabasePath(ctx));
   ipcMain.handle('config:setDatabasePath', handleSetDatabasePath(ctx));
+  ipcMain.handle('config:getLastSeenVersion', handleGetLastSeenVersion(ctx));
+  ipcMain.handle('config:markVersionSeen', handleMarkVersionSeen(ctx));
 
   // Diagnostics operations
   ipcMain.handle('diagnostics:getDuplicateNotes', handleGetDuplicateNotes(ctx));
@@ -46,6 +48,8 @@ export function registerDiagnosticsHandlers(ctx: HandlerContext): void {
 export function unregisterDiagnosticsHandlers(): void {
   ipcMain.removeHandler('config:getDatabasePath');
   ipcMain.removeHandler('config:setDatabasePath');
+  ipcMain.removeHandler('config:getLastSeenVersion');
+  ipcMain.removeHandler('config:markVersionSeen');
 
   ipcMain.removeHandler('diagnostics:getDuplicateNotes');
   ipcMain.removeHandler('diagnostics:getOrphanedCRDTFiles');
@@ -74,6 +78,18 @@ function handleGetDatabasePath(ctx: HandlerContext) {
 function handleSetDatabasePath(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, path: string): Promise<void> => {
     await ctx.configManager.setDatabasePath(path);
+  };
+}
+
+function handleGetLastSeenVersion(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent): Promise<string | undefined> => {
+    return await ctx.configManager.get('lastSeenVersion');
+  };
+}
+
+function handleMarkVersionSeen(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, version: string): Promise<void> => {
+    await ctx.configManager.set('lastSeenVersion', version);
   };
 }
 

@@ -37,6 +37,8 @@ module.exports = {
     // Mock CSS imports from react-pdf
     '^react-pdf/dist/Page/AnnotationLayer\\.css$': '<rootDir>/src/__mocks__/empty.css',
     '^react-pdf/dist/Page/TextLayer\\.css$': '<rootDir>/src/__mocks__/empty.css',
+    '^react-markdown$': '<rootDir>/src/__mocks__/react-markdown.tsx',
+    '^remark-gfm$': '<rootDir>/src/__mocks__/remark-gfm.ts',
     // Mock Vite ?url asset imports (not supported in Jest)
     '^pdfjs-dist/build/pdf\\.worker\\.min\\.mjs\\?url$':
       '<rootDir>/src/__mocks__/pdf-worker-url.ts',

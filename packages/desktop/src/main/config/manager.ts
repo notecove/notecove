@@ -33,6 +33,7 @@ export interface AppConfig {
   webServer?: WebServerConfig;
   featureFlags?: Partial<FeatureFlagConfig>;
   acceptedTermsVersion?: string; // Version of legal terms user has accepted (e.g., "1.0.0")
+  lastSeenVersion?: string; // Last app version the user has seen the What's New dialog for
 }
 
 export class ConfigManager {
