@@ -5,7 +5,7 @@
  * Integrates with TipTap's SearchAndReplace extension.
  */
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   Box,
   TextField,
@@ -48,6 +48,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   searchTerm,
   onSearchTermChange,
 }) => {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [replaceTerm, setReplaceTerm] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [currentMatch, setCurrentMatch] = useState(0);
@@ -186,6 +187,18 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
     };
   }, [editor]);
 
+  // Focus the search input when cmd-f is pressed while the panel is already open
+  useEffect(() => {
+    const handleFocusSearchInput = (): void => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    };
+    window.addEventListener('notecove:focusSearchInput', handleFocusSearchInput);
+    return () => {
+      window.removeEventListener('notecove:focusSearchInput', handleFocusSearchInput);
+    };
+  }, []);
+
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
       if (event.key === 'Enter') {
@@ -227,6 +240,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
           autoFocus
           fullWidth
           sx={{ flex: 1 }}
+          inputRef={inputRef}
           InputProps={{
             endAdornment: searchTerm && (
               <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>

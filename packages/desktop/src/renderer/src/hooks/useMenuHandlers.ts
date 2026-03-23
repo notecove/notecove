@@ -17,6 +17,7 @@ export interface MenuHandlerDeps {
   setCliDialogOpen: Dispatch<SetStateAction<boolean>>;
   setCliDialogMode: Dispatch<SetStateAction<'install' | 'uninstall' | 'status'>>;
   setHistoryPanelOpen: Dispatch<SetStateAction<boolean>>;
+  searchPanelOpen: boolean;
   setSearchPanelOpen: Dispatch<SetStateAction<boolean>>;
   setShowLeftSidebar: Dispatch<SetStateAction<boolean>>;
   setShowNotesListPanel: Dispatch<SetStateAction<boolean>>;
@@ -35,6 +36,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setCliDialogOpen,
     setCliDialogMode,
     setHistoryPanelOpen,
+    searchPanelOpen,
     setSearchPanelOpen,
     setShowLeftSidebar,
     setShowNotesListPanel,
@@ -76,7 +78,12 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       if (event.key.toLowerCase() === 'f' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         if (selectedNoteId || selectedTaskId) {
-          setSearchPanelOpen(true);
+          if (searchPanelOpen) {
+            // Panel already visible — focus the search input
+            window.dispatchEvent(new CustomEvent('notecove:focusSearchInput'));
+          } else {
+            setSearchPanelOpen(true);
+          }
         }
       }
     };
@@ -86,7 +93,14 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     return () => {
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
     };
-  }, [selectedNoteId, selectedTaskId, setSettingsOpen, setHistoryPanelOpen, setSearchPanelOpen]);
+  }, [
+    selectedNoteId,
+    selectedTaskId,
+    setSettingsOpen,
+    setHistoryPanelOpen,
+    searchPanelOpen,
+    setSearchPanelOpen,
+  ]);
 
   // Listen for menu command to open Settings
   useEffect(() => {

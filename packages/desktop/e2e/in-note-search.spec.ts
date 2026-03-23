@@ -16,6 +16,38 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('In-Note Search Panel - Basic Functionality', () => {
+  test('should focus search input when cmd-f pressed while panel already open', async ({
+    page,
+  }) => {
+    const createButton = page.getByTitle('Create note');
+    await createButton.click();
+    await waitForEditorReady(page);
+
+    const editor = page.locator('.ProseMirror');
+    await editor.click();
+    await editor.type('Hello World');
+
+    // Open search panel via test helper
+    await page.evaluate(() => {
+      (window as any).__test_setSearchPanelOpen(true);
+    });
+
+    const searchInput = page.locator('input[placeholder*="Find in note" i]');
+    await expect(searchInput).toBeVisible({ timeout: 5000 });
+
+    // Move focus away by clicking the editor
+    await editor.click();
+    await expect(searchInput).not.toBeFocused();
+
+    // Dispatch the focus event (simulates what cmd-f does when panel is already open)
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('notecove:focusSearchInput'));
+    });
+
+    // Input should now be focused
+    await expect(searchInput).toBeFocused({ timeout: 2000 });
+  });
+
   test('should open search panel and not crash', async ({ page }) => {
     // Create a note first
     const createButton = page.getByTitle('Create note');

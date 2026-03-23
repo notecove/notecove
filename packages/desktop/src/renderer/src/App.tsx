@@ -189,6 +189,7 @@ function App(): React.ReactElement | null {
     setCliDialogOpen,
     setCliDialogMode,
     setHistoryPanelOpen,
+    searchPanelOpen,
     setSearchPanelOpen,
     setShowLeftSidebar,
     setShowNotesListPanel,
