@@ -592,6 +592,12 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
+        // Guard: JS bridge functions return "ERROR:..." strings on failure instead of throwing.
+        // Catch early here so the error context includes the task ID.
+        if updateBase64.hasPrefix("ERROR:") {
+            throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
+        }
+
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")

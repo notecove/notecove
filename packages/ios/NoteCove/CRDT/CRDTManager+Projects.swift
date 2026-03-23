@@ -126,6 +126,18 @@ extension CRDTManager {
             log("Bridge test - generateNoteId returned nil")
         }
 
+        // Ensure the ProjectsDoc is open for this SD before calling createProject.
+        // The JS createProject returns "ERROR:ProjectsDoc for SD xxx is not open"
+        // if createProjectsDoc hasn't been called yet — calling it here is idempotent
+        // (a no-op if already open) and prevents a silent data loss race condition
+        // where the user creates a project before fullSync has initialized the doc.
+        log("Ensuring ProjectsDoc is open for sdId=\(sdId)")
+        bridge.invokeMethod("createProjectsDoc", withArguments: [sdId])
+        if let exception = jsContext?.exception {
+            log("createProjectsDoc exception (non-fatal): \(exception.toString() ?? "unknown")")
+            jsContext?.exception = nil
+        }
+
         // Call bridge method
         log("Calling bridge.createProject for sdId=\(sdId)")
         NSLog("[CRDTManager+Projects] Calling bridge.createProject")
@@ -172,6 +184,16 @@ extension CRDTManager {
         guard let updateBase64 = updateBase64Opt, !updateBase64.isEmpty, updateBase64 != "undefined" else {
             log("ERROR: Result.toString() returned nil/empty/undefined")
             throw CRDTError.parseError("createProject did not return valid string")
+        }
+
+        // The JS bridge returns "ERROR:..." strings when it encounters an error condition
+        // rather than throwing a JS exception. Detect these and surface them as Swift errors
+        // so the caller sees a real failure instead of saving corrupt data to disk.
+        if updateBase64.hasPrefix("ERROR:") {
+            let msg = String(updateBase64.dropFirst("ERROR:".count))
+            log("ERROR: JS returned error string: \(msg)")
+            NSLog("[CRDTManager+Projects] JS createProject error: %@", msg)
+            throw CRDTError.javaScriptError(msg)
         }
 
         log("Got update from bridge, length: \(updateBase64.count)")
@@ -261,6 +283,10 @@ extension CRDTManager {
             "columns": columnsArray
         ]]
 
+        // Ensure the ProjectsDoc is open (idempotent — no-op if already open)
+        bridge.invokeMethod("createProjectsDoc", withArguments: [sdId])
+        jsContext?.exception = nil
+
         guard let result = bridge.invokeMethod(
             "createProject",
             withArguments: [sdId, projectId, name, slugPrefix, description as Any, defaultFolderId as Any, statesArray, typesArray, boardsArray]
@@ -276,6 +302,10 @@ extension CRDTManager {
 
         guard let updateBase64 = result.toString(), !updateBase64.isEmpty, updateBase64 != "undefined" else {
             throw CRDTError.parseError("createProject did not return valid string")
+        }
+
+        if updateBase64.hasPrefix("ERROR:") {
+            throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
         }
 
         try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
@@ -1098,6 +1128,12 @@ extension CRDTManager {
 
         guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
+        }
+
+        // Guard: JS bridge functions return "ERROR:..." strings on failure instead of throwing.
+        // Catch early here so the error context includes the SD ID.
+        if updateBase64.hasPrefix("ERROR:") {
+            throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
         }
 
         guard let activeDir = storageManager.activeDirectory,

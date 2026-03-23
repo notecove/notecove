@@ -337,6 +337,12 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
+        // Guard: JS bridge functions return "ERROR:..." strings on failure instead of throwing.
+        // Catch early here so the error context includes the call site.
+        if updateBase64.hasPrefix("ERROR:") {
+            throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
+        }
+
         let profileId = ProfileID.shared.id
         let instanceId = InstanceID.shared.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)

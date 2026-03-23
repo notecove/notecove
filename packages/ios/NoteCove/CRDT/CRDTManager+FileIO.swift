@@ -322,10 +322,20 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
+        // Guard: JS bridge functions return "ERROR:..." strings on failure instead of throwing.
+        // Reject such values here — the last line of defense before corrupt data reaches disk.
+        if updateBase64.hasPrefix("ERROR:") {
+            throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
+        }
+
         // Create just the record (no header)
         guard let recordResult = bridge.invokeMethod("createLogRecordFromUpdate", withArguments: [updateBase64, timestamp, sequence]),
               let recordBase64 = recordResult.toString() else {
             throw CRDTError.javaScriptError("Failed to create log record")
+        }
+
+        if recordBase64.hasPrefix("ERROR:") {
+            throw CRDTError.javaScriptError(String(recordBase64.dropFirst("ERROR:".count)))
         }
 
         guard let recordData = Data(base64Encoded: recordBase64) else {
@@ -347,14 +357,28 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
+        // Guard: JS bridge functions return "ERROR:..." strings on failure instead of throwing.
+        // Reject such values here — the last line of defense before corrupt data reaches disk.
+        if updateBase64.hasPrefix("ERROR:") {
+            throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
+        }
+
         guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
               let filename = filenameResult.toString() else {
             throw CRDTError.javaScriptError("Failed to generate folder log filename")
         }
 
+        if filename.hasPrefix("ERROR:") {
+            throw CRDTError.javaScriptError(String(filename.dropFirst("ERROR:".count)))
+        }
+
         guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [updateBase64, timestamp, sequence]),
               let logDataBase64 = logDataResult.toString() else {
             throw CRDTError.javaScriptError("Failed to create folder log file")
+        }
+
+        if logDataBase64.hasPrefix("ERROR:") {
+            throw CRDTError.javaScriptError(String(logDataBase64.dropFirst("ERROR:".count)))
         }
 
         guard let logData = Data(base64Encoded: logDataBase64) else {

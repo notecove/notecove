@@ -110,10 +110,67 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
         selectedAction = .createNew
     }
 
+    /// Creates a local test storage directory in the app's Documents folder without
+    /// presenting a UIDocumentPickerViewController.
+    ///
+    /// Only used when `--test-onboarding-local-sd` launch argument is present.
+    /// Registers the directory via `StorageDirectoryManager.registerTestDirectory`
+    /// so the app treats it as a configured SD without requiring security-scoped access.
+    private func createLocalTestStorageDirectory() async {
+        isProcessing = true
+
+        guard let documentsURL = FileManager.default.urls(
+            for: .documentDirectory, in: .userDomainMask
+        ).first else {
+            errorMessage = "Could not locate Documents directory"
+            isProcessing = false
+            return
+        }
+
+        let testSDURL = documentsURL.appendingPathComponent("NoteCove-UITestSD")
+
+        do {
+            // Create required subdirectories
+            let subdirs = ["notes", "folders", "activity", "media", "profiles", "tasks", "projects"]
+            for subdir in subdirs {
+                try FileManager.default.createDirectory(
+                    at: testSDURL.appendingPathComponent(subdir),
+                    withIntermediateDirectories: true
+                )
+            }
+
+            // Register with a stable, unique ID per-run
+            let sdId = "uitest-\(UUID().uuidString)"
+            StorageDirectoryManager.shared.registerTestDirectory(
+                at: testSDURL,
+                id: sdId,
+                name: "NoteCove"
+            )
+
+            NSLog("[FolderPickerHandler] Created local test SD at: \(testSDURL.path)")
+            isComplete = true
+            isProcessing = false
+        } catch {
+            NSLog("[FolderPickerHandler] Failed to create test SD: \(error)")
+            errorMessage = error.localizedDescription
+            isProcessing = false
+        }
+    }
+
     func presentPicker(forAction action: OnboardingAction, location: StorageLocation) {
         selectedAction = action
         selectedLocation = location
         errorMessage = nil
+
+        // UI-test bypass: when --test-onboarding-local-sd is set, skip the document
+        // picker and auto-create a local SD in the app's Documents directory.
+        // This lets tests drive the full onboarding UI without system picker interaction.
+        if CommandLine.arguments.contains("--test-onboarding-local-sd") {
+            Task { @MainActor in
+                await self.createLocalTestStorageDirectory()
+            }
+            return
+        }
 
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let rootVC = windowScene.windows.first?.rootViewController else {

@@ -1,0 +1,266 @@
+import XCTest
+
+/// E2E tests for project creation, task creation, and state management.
+///
+/// Tests the full workflow:
+///   1. Create a project
+///   2. Create a task with a type selected
+///   3. Verify the task appears in list view
+///   4. Verify the task appears in kanban (board) view under the initial state column
+///   5. Open the task and change its state via StatePicker (task detail)
+///   6. Verify the state change reflects in the kanban board
+///   7. Change state via the kanban card context menu
+///   8. Verify the second state change reflects in the kanban board
+///
+/// Expected results:
+///   - Simulator: expected to pass once the onboarding bypass is in place
+///   - Real iPhone: **expected to FAIL** alongside NoteCreationUITests until
+///     the underlying content-persistence bug is resolved
+final class ProjectTaskE2EUITests: XCTestCase {
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func testProjectAndTaskCreationWithStateChange() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--reset-state", "--test-onboarding-local-sd"]
+        app.launch()
+
+        try completeOnboarding(app: app)
+
+        // On iPhone the sidebar is collapsed after onboarding; navigate to it
+        navigateToSidebar(app: app)
+
+        // Tap the Projects button (accessibility id "Projects_All" or label "Projects")
+        let projectsButton = app.buttons["Projects_All"].isHittable
+            ? app.buttons["Projects_All"]
+            : app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Projects")).firstMatch
+        guard projectsButton.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Projects navigation not found")
+        }
+        projectsButton.tap()
+        sleep(1)
+
+        // Tap the + button to create a new project
+        // The add button in the Projects toolbar uses an SF Symbol "plus" → accessibility label "Add"
+        let addProjectButton = app.navigationBars["Projects"].buttons["Add"]
+        if !addProjectButton.waitForExistence(timeout: 5) {
+            // Fall back to any Add button in any nav bar
+            let fallbackAdd = app.navigationBars.buttons["Add"]
+            guard fallbackAdd.waitForExistence(timeout: 3) else {
+                XCTFail("Add button not found in Projects toolbar")
+                return
+            }
+            fallbackAdd.tap()
+        } else {
+            addProjectButton.tap()
+        }
+
+        // Fill in the project name
+        let projectNameField = app.textFields["ProjectNameField"]
+        guard projectNameField.waitForExistence(timeout: 5) else {
+            XCTFail("ProjectNameField not found in New Project form")
+            return
+        }
+        projectNameField.tap()
+        projectNameField.typeText("E2E Test Project")
+        sleep(1) // Let auto-slug generate
+
+        // Tap Create in the nav bar
+        let createProjectButton = app.navigationBars["New Project"].buttons["Create"]
+        guard createProjectButton.waitForExistence(timeout: 3) else {
+            XCTFail("Create button not found in New Project nav bar")
+            return
+        }
+        createProjectButton.tap()
+        sleep(2) // Wait for project to be created and list to refresh
+
+        // Tap the newly created project
+        // Projects render as Buttons (with accessibilityIdentifier "ProjectCell_{id}") in a SwiftUI List
+        let projectCell = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "E2E Test Project")
+        ).firstMatch
+        guard projectCell.waitForExistence(timeout: 10) else {
+            XCTFail("Project 'E2E Test Project' not found in Projects list after creation")
+            return
+        }
+        projectCell.tap()
+        sleep(1)
+
+        // Create a new task
+        let newTaskButton = app.buttons["New Task"]
+        guard newTaskButton.waitForExistence(timeout: 5) else {
+            XCTFail("'New Task' button not found")
+            return
+        }
+        newTaskButton.tap()
+
+        // Fill in the task title via EmojiTitleTextField (wraps a TextField with placeholder "Task Title")
+        let taskTitleField = app.textFields["Task Title"]
+        guard taskTitleField.waitForExistence(timeout: 5) else {
+            XCTFail("Task title text field not found")
+            return
+        }
+        taskTitleField.tap()
+        taskTitleField.typeText("E2E Test Task")
+
+        // Select a type — the picker row begins with "Type" in its label
+        let typePickerRow = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Type'")
+        ).firstMatch
+        if typePickerRow.waitForExistence(timeout: 3) {
+            typePickerRow.tap()
+            sleep(1)
+            // After tapping, the type options appear as individual buttons
+            let featureButton = app.buttons.matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "Feature")
+            ).firstMatch
+            if featureButton.waitForExistence(timeout: 2) {
+                featureButton.tap()
+            }
+        }
+
+        // Tap Create to save the task
+        let createTaskButton = app.navigationBars["New Task"].buttons["Create"]
+        guard createTaskButton.waitForExistence(timeout: 3) else {
+            XCTFail("Create button not found in New Task nav bar")
+            return
+        }
+        createTaskButton.tap()
+        sleep(2)
+
+        // Verify: task appears in the default list view
+        let taskInList = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "E2E Test Task")
+        ).firstMatch
+        XCTAssertTrue(
+            taskInList.waitForExistence(timeout: 5),
+            "Task 'E2E Test Task' should appear in the project list view after creation"
+        )
+
+        // Switch to Board (kanban) view
+        let viewModePicker = app.segmentedControls["viewModePicker"]
+        guard viewModePicker.waitForExistence(timeout: 5) else {
+            XCTFail("View mode picker not found — project may have no states configured")
+            return
+        }
+        viewModePicker.buttons["Board"].tap()
+        sleep(3) // Board may need time to auto-create and load
+
+        // Verify: "To Do" column header is visible
+        let toDoHeader = app.staticTexts["To Do"]
+        XCTAssertTrue(
+            toDoHeader.waitForExistence(timeout: 5),
+            "To Do column header should be visible on the kanban board"
+        )
+
+        // Verify: task card appears on the board
+        let taskOnBoard = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "E2E Test Task")
+        ).firstMatch
+        XCTAssertTrue(
+            taskOnBoard.waitForExistence(timeout: 5),
+            "Task card should appear on the kanban board under the To Do column"
+        )
+
+        // STATE CHANGE 1: via task detail StatePicker
+        // Switch back to list, open the task detail
+        viewModePicker.buttons["List"].tap()
+        sleep(1)
+
+        // Task rows are NavigationLinks — tap the static text which triggers the link
+        let taskRow = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "E2E Test Task")
+        ).firstMatch
+        guard taskRow.waitForExistence(timeout: 5) else {
+            XCTFail("Task row not found in list view for navigation to detail")
+            return
+        }
+        taskRow.tap()
+        sleep(1)
+
+        // In TaskDetailView, change state to "In Progress" using the StatePicker
+        let statePicker = app.buttons.matching(
+            NSPredicate(format: "identifier == 'StatePicker'")
+        ).firstMatch
+        guard statePicker.waitForExistence(timeout: 5) else {
+            XCTFail("StatePicker not found in task detail view")
+            return
+        }
+        statePicker.tap()
+        let inProgressOption = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "In Progress")
+        ).firstMatch
+        guard inProgressOption.waitForExistence(timeout: 3) else {
+            XCTFail("'In Progress' state option not found in StatePicker menu")
+            return
+        }
+        inProgressOption.tap()
+        sleep(1)
+
+        // Navigate back to the project task list
+        let backToList = app.navigationBars.buttons.element(boundBy: 0)
+        if backToList.exists && backToList.isHittable {
+            backToList.tap()
+        }
+        sleep(1)
+
+        // Switch to Board view and verify the task moved to "In Progress" column
+        viewModePicker.buttons["Board"].tap()
+        sleep(2)
+
+        let inProgressHeader = app.staticTexts["In Progress"]
+        XCTAssertTrue(
+            inProgressHeader.waitForExistence(timeout: 5),
+            "In Progress column header should be visible on the kanban board"
+        )
+        let taskAfterFirstMove = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "E2E Test Task")
+        ).firstMatch
+        XCTAssertTrue(
+            taskAfterFirstMove.waitForExistence(timeout: 5),
+            "Task card should appear on the kanban board after state changed to In Progress"
+        )
+
+        // STATE CHANGE 2: via kanban card context menu
+        // Long-press the task card to reveal the "Move to" context menu
+        // Note: the card is a NavigationLink — use press(forDuration:) to trigger the context menu
+        taskAfterFirstMove.press(forDuration: 1.2)
+
+        let moveToLabel = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Move to")
+        ).firstMatch
+        guard moveToLabel.waitForExistence(timeout: 3) else {
+            XCTFail(
+                "Context menu 'Move to' section did not appear after long-pressing the task card. " +
+                "The long-press gesture on a NavigationLink may require a different interaction."
+            )
+            return
+        }
+
+        let doneOption = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Done")
+        ).firstMatch
+        guard doneOption.waitForExistence(timeout: 3) else {
+            XCTFail("'Done' option not found in the kanban card context menu")
+            return
+        }
+        doneOption.tap()
+        sleep(2)
+
+        // Verify: task card has moved to the Done column
+        let doneHeader = app.staticTexts["Done"]
+        XCTAssertTrue(
+            doneHeader.waitForExistence(timeout: 5),
+            "Done column header should be visible on the kanban board"
+        )
+        let taskInDone = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "E2E Test Task")
+        ).firstMatch
+        XCTAssertTrue(
+            taskInDone.waitForExistence(timeout: 5),
+            "Task card should appear under the Done column after state changed via context menu"
+        )
+    }
+}

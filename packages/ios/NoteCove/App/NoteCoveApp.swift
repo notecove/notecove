@@ -105,6 +105,15 @@ class AppState: ObservableObject {
             UserDefaults.standard.removeObject(forKey: "hasCompletedOnboarding")
             UserDefaults.standard.removeObject(forKey: "activeStorageDirectoryId")
             LegalAcceptanceManager.shared.resetAcceptance()
+
+            // Remove stale test SD directory so each run starts with a clean slate
+            if CommandLine.arguments.contains("--test-onboarding-local-sd"),
+               let documentsURL = FileManager.default.urls(
+                   for: .documentDirectory, in: .userDomainMask
+               ).first {
+                let testSDURL = documentsURL.appendingPathComponent("NoteCove-UITestSD")
+                try? FileManager.default.removeItem(at: testSDURL)
+            }
         }
 
         if shouldCreateTestData {

@@ -2007,6 +2007,9 @@
 		65693164DA324B0B932B790C /* FolderMoveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDDC03935DE04DEB995055E1 /* FolderMoveUITests.swift */; };
 		C5D6E7F8A9B0C1D2E3F40002 /* TypePickerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5D6E7F8A9B0C1D2E3F40001 /* TypePickerUITests.swift */; };
 		A1B2C3D4E5F6071829A0B001 /* CrossPlatformSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829A0B000 /* CrossPlatformSyncTests.swift */; };
+		F2A3B4C5D6E7F8091A2B3C4D /* OnboardingUITestHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2C3D4E5F6071829A0B1C2E /* OnboardingUITestHelper.swift */; };
+		3C4D5E6F7081923A4B5C6D7F /* NoteCreationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D5E6F70819293A4B5C6D7E8 /* NoteCreationUITests.swift */; };
+		5E6F70819293A4B5C6D7E8F9 /* ProjectTaskE2EUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F70819293A4B5C6D7E8F901 /* ProjectTaskE2EUITests.swift */; };
 		87C903FAC17E9DEFA36D5A8B /* emoji_u1f385_1f3ff.svg in Resources */ = {isa = PBXBuildFile; fileRef = E1EB22F34177F52D921A87B9 /* emoji_u1f385_1f3ff.svg */; };
 		87CB2BD0A81CADE8CEF11F19 /* emoji_u1f646_1f3fe_200d_2640.svg in Resources */ = {isa = PBXBuildFile; fileRef = 1D311C12465E72CAD12AE773 /* emoji_u1f646_1f3fe_200d_2640.svg */; };
 		87D776293C739B8FE7E6A127 /* ProjectsSyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 842845B17CAA14162FB305E7 /* ProjectsSyncManager.swift */; };
@@ -5610,6 +5613,9 @@
 		EDDC03935DE04DEB995055E1 /* FolderMoveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderMoveUITests.swift; sourceTree = "<group>"; };
 		C5D6E7F8A9B0C1D2E3F40001 /* TypePickerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypePickerUITests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829A0B000 /* CrossPlatformSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrossPlatformSyncTests.swift; sourceTree = "<group>"; };
+		1B2C3D4E5F6071829A0B1C2E /* OnboardingUITestHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingUITestHelper.swift; sourceTree = "<group>"; };
+		4D5E6F70819293A4B5C6D7E8 /* NoteCreationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCreationUITests.swift; sourceTree = "<group>"; };
+		6F70819293A4B5C6D7E8F901 /* ProjectTaskE2EUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectTaskE2EUITests.swift; sourceTree = "<group>"; };
 		7BA503648D6EA003EE27DD76 /* emoji_u264f.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = emoji_u264f.svg; sourceTree = "<group>"; };
 		7BA53A199E6D68EF8DE47161 /* CRDTManager+Deletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+Deletion.swift"; sourceTree = "<group>"; };
 		7BC45A07000136E93DB83CD8 /* DeletionLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeletionLogger.swift; sourceTree = "<group>"; };
@@ -11386,6 +11392,9 @@
 				EDDC03935DE04DEB995055E1 /* FolderMoveUITests.swift */,
 				C5D6E7F8A9B0C1D2E3F40001 /* TypePickerUITests.swift */,
 				A1B2C3D4E5F6071829A0B000 /* CrossPlatformSyncTests.swift */,
+				1B2C3D4E5F6071829A0B1C2E /* OnboardingUITestHelper.swift */,
+				4D5E6F70819293A4B5C6D7E8 /* NoteCreationUITests.swift */,
+				6F70819293A4B5C6D7E8F901 /* ProjectTaskE2EUITests.swift */,
 			);
 			path = NoteCoveUITests;
 			sourceTree = "<group>";
@@ -15509,6 +15518,9 @@
 				65693164DA324B0B932B790C /* FolderMoveUITests.swift in Sources */,
 				C5D6E7F8A9B0C1D2E3F40002 /* TypePickerUITests.swift in Sources */,
 				A1B2C3D4E5F6071829A0B001 /* CrossPlatformSyncTests.swift in Sources */,
+				F2A3B4C5D6E7F8091A2B3C4D /* OnboardingUITestHelper.swift in Sources */,
+				3C4D5E6F7081923A4B5C6D7F /* NoteCreationUITests.swift in Sources */,
+				5E6F70819293A4B5C6D7E8F9 /* ProjectTaskE2EUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
