@@ -32,6 +32,7 @@ describe('registerBasicIPCHandlers', () => {
     appDataDir: '/tmp/test',
     webServerManager: null,
     createMenu: jest.fn(),
+    buildInfo: { isNightly: false as const },
   };
 
   beforeEach(() => {
@@ -99,6 +100,33 @@ describe('registerBasicIPCHandlers', () => {
       const handler = openExternalHandler![1] as (event: unknown, url: string) => Promise<void>;
       await expect(handler({}, 'not-a-url')).rejects.toThrow();
       expect(shell.openExternal).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('app:getInfo', () => {
+    function getAppInfoHandler() {
+      const handlers = (ipcMain.handle as jest.Mock).mock.calls;
+      const entry = handlers.find((call: unknown[]) => call[0] === 'app:getInfo');
+      return entry![1] as (event: unknown) => Promise<Record<string, unknown>>;
+    }
+
+    it('should not include commit or buildDate when buildInfo.isNightly is false', async () => {
+      registerBasicIPCHandlers({ ...mockDeps, buildInfo: { isNightly: false } });
+      const handler = getAppInfoHandler();
+      const result = await handler({});
+      expect(result).not.toHaveProperty('commit');
+      expect(result).not.toHaveProperty('buildDate');
+    });
+
+    it('should include commit and buildDate when buildInfo.isNightly is true', async () => {
+      registerBasicIPCHandlers({
+        ...mockDeps,
+        buildInfo: { isNightly: true, commit: 'abc1234', date: '2026-03-23' },
+      });
+      const handler = getAppInfoHandler();
+      const result = await handler({});
+      expect(result['commit']).toBe('abc1234');
+      expect(result['buildDate']).toBe('2026-03-23');
     });
   });
 

@@ -11,9 +11,9 @@
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
-    "predev": "tsx scripts/generate-changelogs.ts",
+    "predev": "node ../../tools/gen-build-info.js && tsx scripts/generate-changelogs.ts",
     "dev": "electron-vite dev",
-    "prebuild": "pnpm --filter @notecove/shared copy:emoji-data-desktop && tsx scripts/generate-changelogs.ts",
+    "prebuild": "node ../../tools/gen-build-info.js && pnpm --filter @notecove/shared copy:emoji-data-desktop && tsx scripts/generate-changelogs.ts",
     "build": "electron-vite build",
     "build:browser": "vite build --config vite.browser.config.ts && mv dist-browser/index-browser.html dist-browser/index.html",
     "build:cli": "pnpm --filter @notecove/cli build:bundle",

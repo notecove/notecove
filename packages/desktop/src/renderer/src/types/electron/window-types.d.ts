@@ -13,6 +13,10 @@ export interface AppInfo {
   profileId: string | null;
   profileName: string | null;
   instanceId: string;
+  /** Git short SHA, present only on nightly/dev builds */
+  commit?: string;
+  /** Build date as YYYY-MM-DD, present only on nightly/dev builds */
+  buildDate?: string;
 }
 
 /**

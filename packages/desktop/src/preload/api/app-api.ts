@@ -75,6 +75,8 @@ export const appApi = {
     profileId: string | null;
     profileName: string | null;
     instanceId: string;
+    commit?: string;
+    buildDate?: string;
   }> => ipcRenderer.invoke('app:getInfo'),
   /**
    * Signal that the renderer has finished initial load and is ready to be shown.

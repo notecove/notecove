@@ -10,6 +10,8 @@ import * as path from 'path';
 import type { WebServerManager } from './web-server/manager';
 import { getProfileStorage } from './profile-picker';
 
+export type BuildInfo = { isNightly: false } | { isNightly: true; commit: string; date: string };
+
 export interface IPCSetupDependencies {
   selectedProfileId: string | null;
   instanceId: string;
@@ -18,6 +20,7 @@ export interface IPCSetupDependencies {
   appDataDir: string;
   webServerManager: WebServerManager | null;
   createMenu: () => void;
+  buildInfo: BuildInfo;
   /** Returns all registered storage directory paths. Used for path validation. */
   getAllStorageDirPaths?: () => Promise<string[]> | string[];
 }
@@ -34,6 +37,7 @@ export function registerBasicIPCHandlers(deps: IPCSetupDependencies): void {
     appDataDir,
     webServerManager,
     createMenu,
+    buildInfo,
   } = deps;
 
   // Register profile debug IPC handler for DevTools inspection
@@ -59,6 +63,7 @@ export function registerBasicIPCHandlers(deps: IPCSetupDependencies): void {
       profileId: selectedProfileId,
       profileName: currentProfile?.name ?? null,
       instanceId,
+      ...(buildInfo.isNightly ? { commit: buildInfo.commit, buildDate: buildInfo.date } : {}),
     };
   });
 

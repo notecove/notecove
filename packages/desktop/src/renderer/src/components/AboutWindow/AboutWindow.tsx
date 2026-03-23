@@ -14,14 +14,7 @@
 import React, { useState, useEffect } from 'react';
 import { Box, Typography, CircularProgress } from '@mui/material';
 import { normalizeUuid, isFullUuid, isCompactUuid } from '@notecove/shared';
-
-interface AppInfo {
-  version: string;
-  isDevBuild: boolean;
-  profileId: string | null;
-  profileName: string | null;
-  instanceId: string;
-}
+import type { AppInfo } from '../../types/electron/window-types';
 
 /**
  * Convert a UUID to compact format, handling both old and new formats.
@@ -94,12 +87,18 @@ export const AboutWindow: React.FC = () => {
         <Typography
           variant="body2"
           sx={{
-            mb: 2,
+            mb: appInfo.commit && appInfo.buildDate ? 0.5 : 2,
             color: 'warning.main',
             fontWeight: 'medium',
           }}
         >
           Development Build
+        </Typography>
+      )}
+
+      {appInfo?.commit && appInfo.buildDate && (
+        <Typography variant="caption" color="text.disabled" sx={{ mb: 2, fontFamily: 'monospace' }}>
+          Build {appInfo.commit} · {appInfo.buildDate}
         </Typography>
       )}
 

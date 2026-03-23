@@ -43,6 +43,7 @@ describe('AboutWindow', () => {
       isDevBuild: false,
       profileId: 'test-profile-id',
       profileName: 'Test Profile',
+      instanceId: 'test-instance-id',
     });
   });
 
@@ -130,6 +131,7 @@ describe('AboutWindow', () => {
       isDevBuild: false,
       profileId: null,
       profileName: null,
+      instanceId: 'test-instance-id',
     });
 
     render(<AboutWindow />);
@@ -138,5 +140,32 @@ describe('AboutWindow', () => {
       expect(screen.getByText('NoteCove')).toBeInTheDocument();
     });
     expect(screen.queryByText('Profile:')).not.toBeInTheDocument();
+  });
+
+  it('should display build info line when commit and buildDate are present', async () => {
+    mockElectronAPI.app.getInfo.mockResolvedValue({
+      version: '1.2.3',
+      isDevBuild: true,
+      profileId: null,
+      profileName: null,
+      instanceId: 'test-instance-id',
+      commit: 'abc1234',
+      buildDate: '2026-03-23',
+    });
+
+    render(<AboutWindow />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Build abc1234 · 2026-03-23')).toBeInTheDocument();
+    });
+  });
+
+  it('should not display build info line when commit and buildDate are absent', async () => {
+    render(<AboutWindow />);
+
+    await waitFor(() => {
+      expect(screen.getByText('NoteCove')).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Build [a-f0-9]+ · \d{4}-\d{2}-\d{2}/)).not.toBeInTheDocument();
   });
 });
