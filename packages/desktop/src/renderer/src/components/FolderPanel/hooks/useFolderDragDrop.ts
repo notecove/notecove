@@ -45,7 +45,7 @@ export function useFolderDragDrop({
   foldersBySd,
   isMultiSDMode,
   sdId,
-  activeSdId,
+  activeSdId: _activeSdId,
   setTreeData,
   setSds,
   onRefresh,
@@ -287,7 +287,17 @@ export function useFolderDragDrop({
 
       try {
         if (isReorderOperation) {
-          await window.electronAPI.folder.reorder(targetSdId, String(dragSourceId), relativeIndex);
+          // relativeIndex is the insertion position in the full sibling list (including special
+          // nodes "All Notes" and "Recently Deleted"). reorderFolder expects an index among user
+          // folders only. At root and SD-root levels, "All Notes" is always the first child, so
+          // we subtract 1. Nested folder parents have no special nodes, so no adjustment needed.
+          const hasSpecialNodes = currentParentStr === '0' || currentParentStr.startsWith('sd:');
+          const userFolderIndex = hasSpecialNodes ? relativeIndex - 1 : relativeIndex;
+          await window.electronAPI.folder.reorder(
+            targetSdId,
+            String(dragSourceId),
+            userFolderIndex
+          );
         } else {
           let newParentId: string | null = null;
 
@@ -335,7 +345,6 @@ export function useFolderDragDrop({
       foldersBySd,
       isMultiSDMode,
       sdId,
-      activeSdId,
       setTreeData,
       setSds,
       onRefresh,

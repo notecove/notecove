@@ -1,7 +1,8 @@
 /**
  * useFolderDragDrop Hook Tests
  *
- * Tests scroll position preservation during drag-drop operations.
+ * Tests scroll position preservation during drag-drop operations,
+ * and correct index translation for reorder operations.
  */
 
 import { renderHook, act } from '@testing-library/react';
@@ -185,6 +186,199 @@ describe('useFolderDragDrop', () => {
       expect(opts.savedScrollPosition.current).toBe(300);
       expect(opts.setTreeData).toHaveBeenCalledWith(newTree);
       expect(mockFolderMove).toHaveBeenCalledWith('sd-1', 'folder-2', 'folder-1');
+    });
+  });
+
+  describe('reorder index translation (off-by-one fix)', () => {
+    // The tree library provides relativeIndex as position in the FULL sibling list,
+    // including special nodes ("All Notes", "Recently Deleted").
+    // reorderFolder expects an index among user folders only.
+    // At root level: [all-notes(0), folderA(1), folderB(2), folderC(3), recently-deleted(4)]
+    // So the correct user-folder index = relativeIndex - 1.
+
+    it('root-level single-SD: subtracts 1 from relativeIndex when calling reorder', async () => {
+      const opts = defaultOptions();
+      // Tree: [all-notes, folder-1(Work), folder-2(Personal), recently-deleted]
+      // Drag folder-2 between all-notes and folder-1 → relativeIndex=1 → user index=0
+      const newTree = [
+        makeNode('all-notes', 0, 'All Notes/Tasks', { isSpecial: true }),
+        makeNode('folder-2', 0, 'Personal', { order: 1 }),
+        makeNode('folder-1', 0, 'Work', { order: 0 }),
+        makeNode('recently-deleted', 0, 'Recently Deleted', { isSpecial: true }),
+      ];
+
+      const dropOptions = {
+        dragSourceId: 'folder-2',
+        dropTargetId: 0,
+        dragSource: newTree[1]!,
+        relativeIndex: 1, // position 1 in [all-notes, folder-1, folder-2, recently-deleted]
+        monitor: {} as DropOptions['monitor'],
+      } as DropOptions;
+
+      const { result } = renderHook(() => useFolderDragDrop(opts));
+      await act(async () => {
+        await result.current.handleDrop(newTree, dropOptions);
+      });
+
+      // Should be called with 0 (1 - 1), not 1
+      expect(mockFolderReorder).toHaveBeenCalledWith('sd-1', 'folder-2', 0);
+    });
+
+    it('root-level single-SD: subtracts 1 from relativeIndex for middle position', async () => {
+      const opts = {
+        ...defaultOptions(),
+        treeData: [
+          makeNode('all-notes', 0, 'All Notes/Tasks', { isSpecial: true }),
+          makeNode('folder-1', 0, 'Work', { order: 0, sdId: 'sd-1' }),
+          makeNode('folder-2', 0, 'Personal', { order: 1, sdId: 'sd-1' }),
+          makeNode('folder-3', 0, 'Archive', { order: 2, sdId: 'sd-1' }),
+          makeNode('recently-deleted', 0, 'Recently Deleted', { isSpecial: true }),
+        ],
+        folders: [
+          { id: 'folder-1', name: 'Work', parentId: null, sdId: 'sd-1', order: 0, deleted: false },
+          {
+            id: 'folder-2',
+            name: 'Personal',
+            parentId: null,
+            sdId: 'sd-1',
+            order: 1,
+            deleted: false,
+          },
+          {
+            id: 'folder-3',
+            name: 'Archive',
+            parentId: null,
+            sdId: 'sd-1',
+            order: 2,
+            deleted: false,
+          },
+        ],
+      };
+
+      // Drag folder-3 between folder-1 and folder-2: relativeIndex=2 → user index=1
+      const newTree = [...opts.treeData];
+      const dropOptions = {
+        dragSourceId: 'folder-3',
+        dropTargetId: 0,
+        dragSource: newTree[3]!,
+        relativeIndex: 2, // position 2 in [all-notes, folder-1, folder-2, folder-3, recently-deleted]
+        monitor: {} as DropOptions['monitor'],
+      } as DropOptions;
+
+      const { result } = renderHook(() => useFolderDragDrop(opts));
+      await act(async () => {
+        await result.current.handleDrop(newTree, dropOptions);
+      });
+
+      // Should be called with 1 (2 - 1), not 2
+      expect(mockFolderReorder).toHaveBeenCalledWith('sd-1', 'folder-3', 1);
+    });
+
+    it('nested folder reorder: does NOT subtract 1 (no special nodes in nested parents)', async () => {
+      // folder-1 is a parent; folder-child-1 and folder-child-2 are its children
+      // Children: [folder-child-1(0), folder-child-2(1)] — no special nodes
+      const opts = {
+        ...defaultOptions(),
+        treeData: [
+          makeNode('all-notes', 0, 'All Notes/Tasks', { isSpecial: true }),
+          makeNode('folder-1', 0, 'Work', { order: 0, sdId: 'sd-1' }),
+          makeNode('folder-child-1', 'folder-1', 'Projects', { order: 0, sdId: 'sd-1' }),
+          makeNode('folder-child-2', 'folder-1', 'Notes', { order: 1, sdId: 'sd-1' }),
+          makeNode('recently-deleted', 0, 'Recently Deleted', { isSpecial: true }),
+        ],
+        folders: [
+          { id: 'folder-1', name: 'Work', parentId: null, sdId: 'sd-1', order: 0, deleted: false },
+          {
+            id: 'folder-child-1',
+            name: 'Projects',
+            parentId: 'folder-1',
+            sdId: 'sd-1',
+            order: 0,
+            deleted: false,
+          },
+          {
+            id: 'folder-child-2',
+            name: 'Notes',
+            parentId: 'folder-1',
+            sdId: 'sd-1',
+            order: 1,
+            deleted: false,
+          },
+        ],
+      };
+
+      // Drag folder-child-2 to position 0 within folder-1: relativeIndex=0 → user index=0 (no adjustment)
+      const newTree = [...opts.treeData];
+      const dropOptions = {
+        dragSourceId: 'folder-child-2',
+        dropTargetId: 'folder-1',
+        dragSource: newTree[3]!,
+        relativeIndex: 0,
+        monitor: {} as DropOptions['monitor'],
+      } as DropOptions;
+
+      const { result } = renderHook(() => useFolderDragDrop(opts));
+      await act(async () => {
+        await result.current.handleDrop(newTree, dropOptions);
+      });
+
+      // Should be called with 0 (no adjustment for nested folders)
+      expect(mockFolderReorder).toHaveBeenCalledWith('sd-1', 'folder-child-2', 0);
+    });
+
+    it('multi-SD root: subtracts 1 from relativeIndex', async () => {
+      // In multi-SD mode, SD root children are: [all-notes:sd-1, folder-1, folder-2, recently-deleted:sd-1]
+      const sdFolders = [
+        { id: 'folder-1', name: 'Work', parentId: null, sdId: 'sd-1', order: 0, deleted: false },
+        {
+          id: 'folder-2',
+          name: 'Personal',
+          parentId: null,
+          sdId: 'sd-1',
+          order: 1,
+          deleted: false,
+        },
+      ];
+      const opts = {
+        ...defaultOptions(),
+        isMultiSDMode: true,
+        sds: [{ id: 'sd-1', name: 'My SD', path: '/sd1', created: 0, isActive: true }],
+        foldersBySd: new Map([['sd-1', sdFolders]]),
+        treeData: [
+          makeNode('sd-spacer-top', 0, '', { isSDSpacer: true }),
+          makeNode('sd:sd-1', 0, 'My SD', { isSD: true, sdId: 'sd-1' }),
+          makeNode('all-notes:sd-1', 'sd:sd-1', 'All Notes/Tasks', {
+            isSpecial: true,
+            sdId: 'sd-1',
+          }),
+          makeNode('folder-1', 'sd:sd-1', 'Work', { order: 0, sdId: 'sd-1' }),
+          makeNode('folder-2', 'sd:sd-1', 'Personal', { order: 1, sdId: 'sd-1' }),
+          makeNode('recently-deleted:sd-1', 'sd:sd-1', 'Recently Deleted', {
+            isSpecial: true,
+            sdId: 'sd-1',
+          }),
+          makeNode('sd-spacer-bottom', 0, '', { isSDSpacer: true }),
+        ],
+        folders: sdFolders,
+      };
+
+      // Drag folder-2 to relativeIndex=1 within sd:sd-1 → user index=0
+      const newTree = [...opts.treeData];
+      const dropOptions = {
+        dragSourceId: 'folder-2',
+        dropTargetId: 'sd:sd-1',
+        dragSource: newTree[4]!,
+        relativeIndex: 1, // position 1 among [all-notes:sd-1, folder-1, folder-2, recently-deleted:sd-1]
+        monitor: {} as DropOptions['monitor'],
+      } as DropOptions;
+
+      const { result } = renderHook(() => useFolderDragDrop(opts));
+      await act(async () => {
+        await result.current.handleDrop(newTree, dropOptions);
+      });
+
+      // Should be called with 0 (1 - 1), not 1
+      expect(mockFolderReorder).toHaveBeenCalledWith('sd-1', 'folder-2', 0);
     });
   });
 });
