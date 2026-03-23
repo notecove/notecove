@@ -273,6 +273,22 @@ export class APIClient {
     );
   }
 
+  async resolveNoteComment(noteId: string, threadId: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>(
+      'PATCH',
+      `/cli/notes/${noteId}/comments/${threadId}`,
+      { resolved: true }
+    );
+  }
+
+  async reopenNoteComment(noteId: string, threadId: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>(
+      'PATCH',
+      `/cli/notes/${noteId}/comments/${threadId}`,
+      { resolved: false }
+    );
+  }
+
   async getChildTasks(taskId: string): Promise<TaskResponse[]> {
     return this.request<TaskResponse[]>('GET', `/cli/tasks/${taskId}/children`);
   }

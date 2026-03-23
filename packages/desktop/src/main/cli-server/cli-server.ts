@@ -3382,6 +3382,113 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Resolve or reopen a comment thread on a note
+  fastify.patch<{
+    Params: { noteId: string; threadId: string };
+    Body: { resolved: boolean };
+  }>('/cli/notes/:noteId/comments/:threadId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { noteId, threadId } = request.params;
+    const { resolved } = request.body;
+
+    if (typeof resolved !== 'boolean') {
+      reply.code(400).send({ error: "'resolved' must be a boolean" });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, broadcastToAll, profileId } = handlerContext;
+      const db = database as SqliteDatabase;
+      const noteRepo = db.getNoteRepository();
+      const taskRepo = db.getTaskRepository();
+
+      const note = await noteRepo.getNote(noteId);
+      if (!note) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+
+      const task = await taskRepo.getTask(noteId);
+      if (task) {
+        reply.code(404).send({ error: 'Note not found (this is a task, use /cli/tasks)' });
+        return;
+      }
+
+      if (!isNoteAuthorized(request, note)) {
+        reply.code(403).send({ error: 'Not authorized for this note' });
+        return;
+      }
+
+      await crdtManager.loadNote(noteId, note.sdId, false);
+      const noteDoc = crdtManager.getNoteDoc(noteId);
+
+      if (!noteDoc) {
+        await crdtManager.unloadNote(noteId);
+        reply.code(500).send({ error: 'Failed to load note document' });
+        return;
+      }
+
+      const thread = noteDoc.getCommentThread(threadId);
+      if (!thread) {
+        await crdtManager.unloadNote(noteId);
+        reply.code(404).send({ error: 'Comment thread not found' });
+        return;
+      }
+
+      const updates: { resolved: boolean; resolvedBy?: string; resolvedAt?: number } = {
+        resolved,
+      };
+      if (resolved) {
+        updates.resolvedBy = profileId;
+        updates.resolvedAt = Date.now();
+      }
+
+      noteDoc.updateCommentThread(threadId, updates);
+
+      const updatedThread = noteDoc.getCommentThread(threadId);
+      if (updatedThread) {
+        await db.upsertCommentThread({
+          id: updatedThread.id,
+          noteId: updatedThread.noteId,
+          anchorStart: updatedThread.anchorStart,
+          anchorEnd: updatedThread.anchorEnd,
+          originalText: updatedThread.originalText,
+          authorId: updatedThread.authorId,
+          authorName: updatedThread.authorName,
+          authorHandle: updatedThread.authorHandle,
+          content: updatedThread.content,
+          created: updatedThread.created,
+          modified: updatedThread.modified,
+          resolved: updatedThread.resolved,
+          resolvedBy: updatedThread.resolvedBy ?? null,
+          resolvedAt: updatedThread.resolvedAt ?? null,
+        });
+      }
+
+      await crdtManager.unloadNote(noteId);
+
+      broadcastToAll('comment:threadUpdated', noteId, threadId);
+
+      return {
+        success: true,
+        thread: updatedThread,
+      };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
   // Search notes and tasks
   fastify.get<{
     Querystring: {

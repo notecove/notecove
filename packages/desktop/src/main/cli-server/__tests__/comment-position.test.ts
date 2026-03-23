@@ -135,7 +135,7 @@ describe('buildCommentBlock', () => {
       replies: [],
     };
     const block = buildCommentBlock([thread]);
-    expect(block).toContain('**Thread abcdef12**');
+    expect(block).toContain('**Thread abcdef1234567890**');
     expect(block).toContain('line 3');
     expect(block).toContain('"some text"');
     expect(block).toContain('- Drew: This needs revisiting');

@@ -6,6 +6,10 @@ interface NoteCommentsOptions {
   json?: boolean;
 }
 
+interface ResolveCommentOptions {
+  json?: boolean;
+}
+
 export const noteCommentsCommand = new Command('comments').description('Manage comments on a note');
 
 // List comments subcommand
@@ -142,3 +146,67 @@ noteCommentsCommand
       }
     }
   );
+
+// Resolve comment thread subcommand
+noteCommentsCommand
+  .command('resolve')
+  .description('Mark a comment thread as resolved')
+  .argument('<note-id>', 'Note ID (full or prefix)')
+  .argument('<thread-id>', 'Comment thread ID to resolve')
+  .option('--json', 'Output as JSON')
+  .action(async (noteId: string, threadId: string, options: ResolveCommentOptions) => {
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
+
+    try {
+      const result = await client.resolveNoteComment(noteId, threadId);
+
+      if (options.json) {
+        console.log(JSON.stringify(result, null, 2));
+        return;
+      }
+
+      if (result.success) {
+        console.log(chalk.green('Thread resolved'));
+      } else {
+        console.error(chalk.red('Failed to resolve thread'));
+        process.exit(1);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(chalk.red('Failed to resolve thread:'), message);
+      process.exit(1);
+    }
+  });
+
+// Reopen comment thread subcommand
+noteCommentsCommand
+  .command('reopen')
+  .description('Reopen a resolved comment thread')
+  .argument('<note-id>', 'Note ID (full or prefix)')
+  .argument('<thread-id>', 'Comment thread ID to reopen')
+  .option('--json', 'Output as JSON')
+  .action(async (noteId: string, threadId: string, options: ResolveCommentOptions) => {
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
+
+    try {
+      const result = await client.reopenNoteComment(noteId, threadId);
+
+      if (options.json) {
+        console.log(JSON.stringify(result, null, 2));
+        return;
+      }
+
+      if (result.success) {
+        console.log(chalk.green('Thread reopened'));
+      } else {
+        console.error(chalk.red('Failed to reopen thread'));
+        process.exit(1);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(chalk.red('Failed to reopen thread:'), message);
+      process.exit(1);
+    }
+  });

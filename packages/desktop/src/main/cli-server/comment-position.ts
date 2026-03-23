@@ -157,9 +157,8 @@ export function buildCommentBlock(threads: ResolvedThread[]): string {
   const lines: string[] = ['---', '## Comments', ''];
 
   for (const thread of threads) {
-    // Thread header: ID prefix + optional [Resolved] + position/anchor
-    const shortId = thread.id.replace(/-/g, '').slice(0, 8);
-    let header = `**Thread ${shortId}**`;
+    // Thread header: full ID + optional [Resolved] + position/anchor
+    let header = `**Thread ${thread.id}**`;
 
     if (thread.resolved) {
       header += ' [Resolved]';
