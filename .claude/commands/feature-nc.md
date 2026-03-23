@@ -94,8 +94,13 @@ Your task is NOT to implement yet, but to fully understand and prepare.
 - Determine exactly how this feature integrates, including dependencies, structure, edge cases (within reason), and constraints
 - Clearly identify anything unclear or ambiguous in the description or current implementation
 - Write all questions or ambiguities as a Notecove note (do NOT repeat questions in the chat — only put them in the note):
-  - Write content to a temp file (via `mktemp`), starting with `# Questions 1: {topic}`
-  - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
+  - Create the note via heredoc stdin, starting with `# Questions 1: {topic}`:
+    ```bash
+    notecove note create --folder {slugFolderId} --content-file - --format markdown --json << 'EOF'
+    # Questions 1: {topic}
+    ...
+    EOF
+    ```
   - Save the note ID in case the note needs to be edited later
   - Run `notecove open {noteId}` to open the note for the user
 
@@ -210,7 +215,13 @@ After creating all tasks, compose the Plan note content:
 - Start with `# Plan: {feature description}`
 - For each task, include a task link using the format `[[T:taskId|Step title]]` — this renders as a clickable chip in Notecove that shows the task's current state color (grey for Todo, green for Done)
   - To get `taskId`: take the `id` from JSON output (e.g., `CLAU-7td:85ffaxwcs6naswax37va3g1`), strip the `CLAU-` prefix, remove the colon → `7td85ffaxwcs6naswax37va3g1`
-- Write content to a temp file (via `mktemp`) and create the note: `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
+- Create the note via heredoc stdin:
+  ```bash
+  notecove note create --folder {slugFolderId} --content-file - --format markdown --json << 'EOF'
+  # Plan: {feature description}
+  ...
+  EOF
+  ```
 - Save the Plan note ID for later editing
 - Run `notecove open {planNoteId}` to open the plan note for the user
 
@@ -283,7 +294,13 @@ For complex features with multiple phases, create a "Plan Phase {N}: {phase name
 **Plan Maintenance:**
 
 - **Every step** must end with a sub-step to update the Plan note and task states
-- Update the Plan note via `notecove note edit {planNoteId} --content-file {tempFile} --format markdown`
+- Update the Plan note via heredoc stdin:
+  ```bash
+  notecove note edit {planNoteId} --content-file - --format markdown << 'EOF'
+  # Plan: {feature description}
+  ...updated content...
+  EOF
+  ```
 - Update task states via `notecove task change {slug} --state {state} --project CLAU`
 - Available states: `Todo`, `Doing`, `Done`, `Deferred`
 
@@ -333,7 +350,7 @@ If violations are found that aren't addressed by the plan, add tasks to fix them
 **Additional requirements:**
 
 - If this phase generates questions, create a "Plan Questions {N}: {topic}" note in the `Claude/{slug}` folder
-- If plan changes are needed, update the Plan note via `notecove note edit {planNoteId} --content-file {tempFile} --format markdown`
+- If plan changes are needed, update the Plan note via heredoc stdin: `notecove note edit {planNoteId} --content-file - --format markdown << 'EOF' ... EOF`
 - If tasks need to be added, removed, or reordered, update them via `notecove task create` / `notecove task change` / `notecove task delete`
 
 **⏸ CHECKPOINT**: When plan is finalized, say "Plan finalized. Say 'continue' for Phase 4"
@@ -352,7 +369,7 @@ Now implement precisely as planned, in full.
 - As you complete each step:
   - Update the task state: `notecove task change {slug} --state Doing --project CLAU` when starting a step
   - Update the task state: `notecove task change {slug} --state Done --project CLAU` when completing a step
-  - Note any deviations from the original plan in the Plan note (update via `notecove note edit {planNoteId} --content-file {tempFile} --format markdown`)
+  - Note any deviations from the original plan in the Plan note (update via heredoc stdin: `notecove note edit {planNoteId} --content-file - --format markdown << 'EOF' ... EOF`)
 - Follow TDD: write failing tests first, then implement to make them pass
 - Run ci-runner before any commits
 

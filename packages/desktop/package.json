@@ -19,6 +19,7 @@
     "build:cli": "pnpm --filter @notecove/cli build:bundle",
     "build:all": "pnpm build && pnpm build:browser && pnpm build:cli && electron-builder --mac --win --linux",
     "build:mac": "pnpm build && pnpm build:browser && pnpm build:cli && electron-builder --mac",
+    "build:mac:arm": "pnpm build && pnpm build:browser && pnpm build:cli && electron-builder --mac --config electron-builder.arm64.json5",
     "build:win": "pnpm build && pnpm build:browser && pnpm build:cli && electron-builder --win",
     "build:linux": "pnpm build && pnpm build:browser && pnpm build:cli && electron-builder --linux",
     "preview": "electron-vite preview",
