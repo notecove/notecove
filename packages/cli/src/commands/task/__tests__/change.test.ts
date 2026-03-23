@@ -358,7 +358,8 @@ describe('task change command', () => {
       expect(mockClient.updateTaskContent).toHaveBeenCalledWith(
         'task-id-abc123',
         '# Updated content from file',
-        'text'
+        'text',
+        undefined
       );
     });
 
@@ -371,7 +372,8 @@ describe('task change command', () => {
       expect(mockClient.updateTaskContent).toHaveBeenCalledWith(
         'task-id-abc123',
         'Content from stdin',
-        'text'
+        'text',
+        undefined
       );
     });
 
@@ -392,7 +394,26 @@ describe('task change command', () => {
       expect(mockClient.updateTaskContent).toHaveBeenCalledWith(
         'task-id-abc123',
         '# Markdown',
-        'markdown'
+        'markdown',
+        undefined
+      );
+    });
+
+    it('should pass replace:true when --replace flag is set', async () => {
+      await changeCommand.parseAsync([
+        'node',
+        'test',
+        'TEST-abc',
+        '--content',
+        'New content',
+        '--replace',
+      ]);
+
+      expect(mockClient.updateTaskContent).toHaveBeenCalledWith(
+        'task-id-abc123',
+        'New content',
+        'text',
+        true
       );
     });
 

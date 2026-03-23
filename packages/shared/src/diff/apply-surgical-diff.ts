@@ -123,6 +123,37 @@ function applyChildrenDiff(
 }
 
 /**
+ * Apply a set of new ProseMirror nodes to a Y.XmlFragment surgically.
+ *
+ * Only mutates the Yjs nodes corresponding to changed content blocks. Unchanged
+ * nodes (and their Y.XmlText children) retain their CRDT identities, so
+ * Y.RelativePosition comment anchors on unchanged content continue to resolve.
+ *
+ * Use this when you already have the desired new content as ProseMirrorNode[].
+ * Prefer this over applySurgicalDiff when replacing via --content/--content-file,
+ * as it skips the unified diff round-trip.
+ *
+ * @param fragment The Y.XmlFragment to mutate (must be part of a Y.Doc)
+ * @param newNodes The desired new top-level ProseMirror nodes
+ */
+export function applySurgicalContentUpdate(
+  fragment: Y.XmlFragment,
+  newNodes: ProseMirrorNode[]
+): void {
+  const doc = fragment.doc;
+  if (!doc) {
+    throw new Error('Y.XmlFragment must be part of a Y.Doc');
+  }
+
+  const currentJson = xmlFragmentToJson(fragment);
+  const oldNodes = currentJson.content ?? [];
+
+  doc.transact(() => {
+    applyChildrenDiff(fragment, oldNodes, newNodes);
+  }, 'user');
+}
+
+/**
  * Apply a unified diff to a Y.XmlFragment surgically.
  *
  * Only mutates the Yjs nodes corresponding to changed content blocks. Unchanged

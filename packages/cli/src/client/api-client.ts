@@ -122,11 +122,13 @@ export class APIClient {
   async updateTaskContent(
     taskId: string,
     content: string,
-    format: 'text' | 'markdown' | 'json' = 'text'
+    format: 'text' | 'markdown' | 'json' = 'text',
+    replace?: boolean
   ): Promise<{ success: boolean }> {
     return this.request<{ success: boolean }>('PUT', `/cli/tasks/${taskId}/content`, {
       content,
       format,
+      replace,
     });
   }
 
@@ -413,6 +415,7 @@ export class APIClient {
       appendContent?: string;
       diffContent?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
+      replace?: boolean;
     }
   ): Promise<unknown> {
     return this.request<unknown>('PATCH', `/cli/notes/${noteId}`, updates);

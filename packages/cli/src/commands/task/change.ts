@@ -22,6 +22,7 @@ interface ChangeTaskOptions {
   content?: string;
   contentFile?: string;
   contentFormat?: ContentFormat;
+  replace?: boolean;
   parent?: string | false;
   block?: string[];
   unblock?: string[];
@@ -53,6 +54,10 @@ export function createChangeCommand() {
       '--content-format <format>',
       'Content format: text (plain), markdown (with formatting), json (ProseMirror structure)',
       'text'
+    )
+    .option(
+      '--replace',
+      'Force full content replacement instead of surgical diff (useful when you want to discard all comment anchors)'
     )
     .option('--parent <slug>', 'Set parent task')
     .option('--no-parent', 'Remove parent task')
@@ -241,10 +246,10 @@ export function createChangeCommand() {
             }
             const fileContent = await readContentFromPath(options.contentFile);
             const contentFormat = options.contentFormat || 'text';
-            await client.updateTaskContent(taskId, fileContent, contentFormat);
+            await client.updateTaskContent(taskId, fileContent, contentFormat, options.replace);
           } else if (options.content !== undefined) {
             const contentFormat = options.contentFormat || 'text';
-            await client.updateTaskContent(taskId, options.content, contentFormat);
+            await client.updateTaskContent(taskId, options.content, contentFormat, options.replace);
           }
 
           // Handle blocking relationships

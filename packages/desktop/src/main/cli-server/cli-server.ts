@@ -31,6 +31,7 @@ import {
   appendProsemirrorJsonToYXmlFragment,
   DiffApplyError,
   applySurgicalDiff,
+  applySurgicalContentUpdate,
   generateBase32Id,
   extractTitleFromFragment,
   type ProseMirrorNode,
@@ -913,7 +914,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Update task content
   fastify.put<{
     Params: { taskId: string };
-    Body: { content: string; format?: 'text' | 'markdown' | 'json' };
+    Body: { content: string; format?: 'text' | 'markdown' | 'json'; replace?: boolean };
   }>('/cli/tasks/:taskId/content', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -921,7 +922,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { taskId } = request.params;
-    const { content, format = 'text' } = request.body;
+    const { content, format = 'text', replace = false } = request.body;
 
     if (content === undefined || typeof content !== 'string') {
       reply.code(400).send({ error: 'Content is required' });
@@ -955,61 +956,40 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      // Update the content in CRDT based on format
+      // Parse new content to ProseMirror nodes (outside transaction)
       const contentFragment = doc.getXmlFragment('content');
+      let taskNewNodes: ProseMirrorNode[];
 
-      switch (format) {
-        case 'markdown': {
-          // Parse markdown to ProseMirror JSON and convert to Y.js
-          const prosemirrorDoc = markdownToProsemirror(content);
-          prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
-          break;
+      if (format === 'markdown') {
+        taskNewNodes = markdownToProsemirror(content).content ?? [];
+      } else if (format === 'json') {
+        let prosemirrorDoc: ProseMirrorNode;
+        try {
+          prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
+        } catch {
+          await crdtManager.unloadNote(taskId);
+          reply.code(400).send({ error: 'Invalid JSON content' });
+          return;
         }
-
-        case 'json': {
-          // Parse JSON and convert to Y.js
-          let prosemirrorDoc: ProseMirrorNode;
-          try {
-            prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
-          } catch {
-            await crdtManager.unloadNote(taskId);
-            reply.code(400).send({ error: 'Invalid JSON content' });
-            return;
-          }
-          prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
-          break;
+        taskNewNodes = prosemirrorDoc.content ?? [];
+      } else {
+        // text: one paragraph per non-empty line (preserves existing task text behaviour)
+        if (content.trim().length > 0) {
+          taskNewNodes = content.split('\n').map((line) => ({
+            type: 'paragraph',
+            content: line.length > 0 ? [{ type: 'text', text: line }] : [],
+          }));
+        } else {
+          taskNewNodes = [{ type: 'paragraph' }];
         }
+      }
 
-        case 'text':
-        default: {
-          // Plain text: split by lines and create paragraphs
-          doc.transact(() => {
-            // Clear existing content
-            while (contentFragment.length > 0) {
-              contentFragment.delete(0, 1);
-            }
-
-            // Add new content if provided
-            if (content.trim().length > 0) {
-              // Split content by lines and create paragraphs
-              const lines = content.split('\n');
-              for (const line of lines) {
-                const paragraph = new Y.XmlElement('paragraph');
-                if (line.length > 0) {
-                  const textNode = new Y.XmlText();
-                  textNode.insert(0, line);
-                  paragraph.insert(0, [textNode]);
-                }
-                contentFragment.push([paragraph]);
-              }
-            } else {
-              // Add empty paragraph
-              const paragraph = new Y.XmlElement('paragraph');
-              contentFragment.push([paragraph]);
-            }
-          }, 'user');
-          break;
-        }
+      if (replace) {
+        // Full replacement: clear and re-insert
+        prosemirrorJsonToYXmlFragment({ type: 'doc', content: taskNewNodes }, contentFragment);
+      } else {
+        // Surgical update: preserve unchanged block identities and comment anchors
+        applySurgicalContentUpdate(contentFragment, taskNewNodes);
       }
 
       const fullText = extractTextFromFragment(contentFragment);
@@ -2841,6 +2821,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       appendContent?: string;
       diffContent?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
+      replace?: boolean;
     };
   }>('/cli/notes/:noteId', async (request, reply) => {
     if (!handlerContext) {
@@ -2857,6 +2838,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       appendContent,
       diffContent,
       contentFormat = 'markdown',
+      replace = false,
     } = request.body;
 
     // Validate mutually exclusive content fields
@@ -2940,9 +2922,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           const contentFragment = doc.getXmlFragment('content');
 
           if (content !== undefined) {
-            // Parse JSON content first if needed (outside transaction)
-            let prosemirrorDoc: ProseMirrorNode | undefined;
+            // Parse new content to ProseMirror nodes (outside transaction)
+            let newNodes: ProseMirrorNode[];
             if (contentFormat === 'json') {
+              let prosemirrorDoc: ProseMirrorNode;
               try {
                 prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
               } catch {
@@ -2950,40 +2933,24 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
                 reply.code(400).send({ error: 'Invalid JSON content' });
                 return;
               }
+              newNodes = prosemirrorDoc.content ?? [];
+            } else if (contentFormat === 'markdown') {
+              newNodes = markdownToProsemirror(content).content ?? [];
+            } else {
+              // text: single paragraph containing the full content string
+              const textContent: ProseMirrorNode[] =
+                content.length > 0 ? [{ type: 'text', text: content }] : [];
+              newNodes = [{ type: 'paragraph', content: textContent }];
             }
 
-            // Replace content
-            doc.transact(() => {
-              // Clear existing content
-              contentFragment.delete(0, contentFragment.length);
-
-              // Add new content based on format
-              switch (contentFormat) {
-                case 'markdown': {
-                  const pmDoc = markdownToProsemirror(content);
-                  prosemirrorJsonToYXmlFragment(pmDoc, contentFragment);
-                  break;
-                }
-
-                case 'json': {
-                  if (prosemirrorDoc) {
-                    prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
-                  }
-                  break;
-                }
-
-                case 'text':
-                default: {
-                  // Create paragraph with text
-                  const paragraph = new Y.XmlElement('paragraph');
-                  const textNode = new Y.XmlText();
-                  textNode.insert(0, content);
-                  paragraph.insert(0, [textNode]);
-                  contentFragment.insert(0, [paragraph]);
-                  break;
-                }
-              }
-            }, 'user');
+            if (replace) {
+              // Full replacement: clear existing content and insert new nodes
+              prosemirrorJsonToYXmlFragment({ type: 'doc', content: newNodes }, contentFragment);
+            } else {
+              // Surgical update: only mutate changed blocks, preserving CRDT
+              // identities on unchanged blocks so comment anchors survive
+              applySurgicalContentUpdate(contentFragment, newNodes);
+            }
           } else if (appendContent !== undefined) {
             // Append content
             switch (contentFormat) {

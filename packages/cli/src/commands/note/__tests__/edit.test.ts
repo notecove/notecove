@@ -96,6 +96,7 @@ describe('note edit command', () => {
       content: undefined,
       appendContent: undefined,
       contentFormat: 'markdown',
+      replace: undefined,
     });
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('updated successfully'));
   });
@@ -118,6 +119,36 @@ describe('note edit command', () => {
       content: 'New content',
       appendContent: undefined,
       contentFormat: 'markdown',
+      replace: undefined,
+    });
+  });
+
+  it('should pass replace:true when --replace flag is set', async () => {
+    const mockNote = {
+      id: 'note-replace',
+      title: 'Note Title',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    mockClient.updateNote!.mockResolvedValue(mockNote);
+
+    await editCommand.parseAsync([
+      'node',
+      'test',
+      'note-replace',
+      '--content',
+      'New content',
+      '--replace',
+    ]);
+
+    expect(mockClient.updateNote).toHaveBeenCalledWith('note-replace', {
+      title: undefined,
+      content: 'New content',
+      appendContent: undefined,
+      contentFormat: 'markdown',
+      replace: true,
     });
   });
 
@@ -143,6 +174,7 @@ describe('note edit command', () => {
       content: '# New Content\n\nReplacement text',
       appendContent: undefined,
       contentFormat: 'markdown',
+      replace: undefined,
     });
   });
 
@@ -164,6 +196,7 @@ describe('note edit command', () => {
       content: undefined,
       appendContent: 'Additional content',
       contentFormat: 'markdown',
+      replace: undefined,
     });
   });
 
@@ -189,6 +222,7 @@ describe('note edit command', () => {
       content: undefined,
       appendContent: 'Content to append',
       contentFormat: 'markdown',
+      replace: undefined,
     });
   });
 
@@ -218,6 +252,7 @@ describe('note edit command', () => {
       content: 'Plain text',
       appendContent: undefined,
       contentFormat: 'text',
+      replace: undefined,
     });
   });
 
@@ -247,6 +282,7 @@ describe('note edit command', () => {
       content: 'New content',
       appendContent: undefined,
       contentFormat: 'markdown',
+      replace: undefined,
     });
   });
 
@@ -412,6 +448,7 @@ describe('note edit command', () => {
         appendContent: undefined,
         diffContent,
         contentFormat: 'markdown',
+        replace: undefined,
       });
     });
 

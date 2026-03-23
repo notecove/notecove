@@ -15,6 +15,7 @@ interface EditNoteOptions {
   appendFile?: string;
   diffFile?: string;
   format?: string;
+  replace?: boolean;
   json?: boolean;
 }
 
@@ -36,6 +37,10 @@ export function createEditCommand() {
       '--format <format>',
       'Content format: text, markdown, json (ignored with --diff-file)',
       'markdown'
+    )
+    .option(
+      '--replace',
+      'Force full content replacement instead of surgical diff (useful when you want to discard all comment anchors)'
     )
     .option('--json', 'Output as JSON')
     .action(async (id: string, options: EditNoteOptions) => {
@@ -117,6 +122,7 @@ export function createEditCommand() {
           appendContent,
           diffContent,
           contentFormat,
+          replace: options.replace,
         })) as NoteCache;
 
         if (options.json) {
