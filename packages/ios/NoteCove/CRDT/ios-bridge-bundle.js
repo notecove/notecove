@@ -11214,20 +11214,45 @@ ${err2.toString()}`);
     notecoveVideo: "[video]",
     oembedUnfurl: "[embed]"
   };
+  var BLOCK_NODE_NAMES = /* @__PURE__ */ new Set([
+    "paragraph",
+    "heading",
+    "codeBlock",
+    "blockquote",
+    "bulletList",
+    "orderedList",
+    "listItem",
+    "taskList",
+    "taskItem",
+    "horizontalRule"
+  ]);
   function extractTextFromElement2(element2) {
     const placeholder = ATTACHMENT_PLACEHOLDERS[element2.nodeName];
     if (placeholder) {
       return placeholder;
     }
-    let text2 = "";
+    const blocks = [];
+    let inlineAccumulator = "";
     element2.forEach((child) => {
       if (child instanceof YXmlText) {
-        text2 += extractPlainTextFromXmlText2(child);
+        inlineAccumulator += extractPlainTextFromXmlText2(child);
       } else if (child instanceof YXmlElement) {
-        text2 += extractTextFromElement2(child);
+        const childText = extractTextFromElement2(child);
+        if (BLOCK_NODE_NAMES.has(child.nodeName)) {
+          if (inlineAccumulator) {
+            blocks.push(inlineAccumulator);
+            inlineAccumulator = "";
+          }
+          blocks.push(childText);
+        } else {
+          inlineAccumulator += childText;
+        }
       }
     });
-    return text2;
+    if (inlineAccumulator) {
+      blocks.push(inlineAccumulator);
+    }
+    return blocks.join("\n");
   }
   function extractSnippet(text2, maxLength = 200, skipTitle = true) {
     const lines = text2.split("\n");

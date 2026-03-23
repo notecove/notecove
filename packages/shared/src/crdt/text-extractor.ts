@@ -58,11 +58,33 @@ const ATTACHMENT_PLACEHOLDERS: Record<string, string> = {
 };
 
 /**
+ * Block-level node names that should be separated by newlines from their siblings.
+ *
+ * When one of these nodes appears as a child of another element, its extracted text
+ * is kept as a separate segment (joined with '\n') rather than concatenated inline.
+ * Inline nodes (bold, italic, link, etc.) are NOT in this set and are concatenated.
+ */
+const BLOCK_NODE_NAMES = new Set([
+  'paragraph',
+  'heading',
+  'codeBlock',
+  'blockquote',
+  'bulletList',
+  'orderedList',
+  'listItem',
+  'taskList',
+  'taskItem',
+  'horizontalRule',
+]);
+
+/**
  * Extract all text from a Yjs XmlElement recursively.
  *
- * Concatenates text from all child nodes without adding separators,
- * preserving the natural flow of inline content. Atom nodes (attachments,
- * embeds) emit placeholder text so content detection treats them as non-empty.
+ * Block-level child elements (paragraphs, list items, etc.) are separated by
+ * newlines. Inline child elements (bold, italic, links, etc.) are concatenated
+ * without separators, preserving the natural flow of inline content. Atom nodes
+ * (attachments, embeds) emit placeholder text so content detection treats them
+ * as non-empty.
  *
  * @param element - The Y.XmlElement to extract text from
  * @returns Plain text content
@@ -73,17 +95,31 @@ function extractTextFromElement(element: Y.XmlElement): string {
     return placeholder;
   }
 
-  let text = '';
+  const blocks: string[] = [];
+  let inlineAccumulator = '';
 
   element.forEach((child) => {
     if (child instanceof Y.XmlText) {
-      text += extractPlainTextFromXmlText(child);
+      inlineAccumulator += extractPlainTextFromXmlText(child);
     } else if (child instanceof Y.XmlElement) {
-      text += extractTextFromElement(child);
+      const childText = extractTextFromElement(child);
+      if (BLOCK_NODE_NAMES.has(child.nodeName)) {
+        if (inlineAccumulator) {
+          blocks.push(inlineAccumulator);
+          inlineAccumulator = '';
+        }
+        blocks.push(childText);
+      } else {
+        inlineAccumulator += childText;
+      }
     }
   });
 
-  return text;
+  if (inlineAccumulator) {
+    blocks.push(inlineAccumulator);
+  }
+
+  return blocks.join('\n');
 }
 
 /**

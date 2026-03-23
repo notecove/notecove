@@ -110,6 +110,109 @@ describe('extractTextFromFragment', () => {
     expect(text).toBe('First\n\nThird');
   });
 
+  it('should separate bullet list items with newlines', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    const bulletList = new Y.XmlElement('bulletList');
+
+    const li1 = new Y.XmlElement('listItem');
+    const p1 = new Y.XmlElement('paragraph');
+    p1.insert(0, [new Y.XmlText('First item')]);
+    li1.insert(0, [p1]);
+
+    const li2 = new Y.XmlElement('listItem');
+    const p2 = new Y.XmlElement('paragraph');
+    p2.insert(0, [new Y.XmlText('Second item')]);
+    li2.insert(0, [p2]);
+
+    const li3 = new Y.XmlElement('listItem');
+    const p3 = new Y.XmlElement('paragraph');
+    p3.insert(0, [new Y.XmlText('Third item')]);
+    li3.insert(0, [p3]);
+
+    bulletList.insert(0, [li1, li2, li3]);
+    fragment.insert(0, [bulletList]);
+
+    const text = extractTextFromFragment(fragment);
+    expect(text).toBe('First item\nSecond item\nThird item');
+  });
+
+  it('should separate ordered list items with newlines', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    const orderedList = new Y.XmlElement('orderedList');
+
+    const li1 = new Y.XmlElement('listItem');
+    const p1 = new Y.XmlElement('paragraph');
+    p1.insert(0, [new Y.XmlText('Step one')]);
+    li1.insert(0, [p1]);
+
+    const li2 = new Y.XmlElement('listItem');
+    const p2 = new Y.XmlElement('paragraph');
+    p2.insert(0, [new Y.XmlText('Step two')]);
+    li2.insert(0, [p2]);
+
+    orderedList.insert(0, [li1, li2]);
+    fragment.insert(0, [orderedList]);
+
+    const text = extractTextFromFragment(fragment);
+    expect(text).toBe('Step one\nStep two');
+  });
+
+  it('should not include next list item text in tags from previous item', () => {
+    // Regression test: bullet list where a tag appears at the end of one item
+    // followed by a time-like string at the start of the next item.
+    // Bug: "10:30-11:00 — Drew #monthly" + "11:30-11:55 ..." produced "#monthly11"
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    const bulletList = new Y.XmlElement('bulletList');
+
+    const items = [
+      '10:00-10:30 — hold',
+      '10:30-11:00 — Drew #monthly',
+      '11:30-11:55 — Drew / Tobias #monthly',
+      '12:00-13:00 — Lunch',
+    ];
+
+    items.forEach((text) => {
+      const li = new Y.XmlElement('listItem');
+      const p = new Y.XmlElement('paragraph');
+      p.insert(0, [new Y.XmlText(text)]);
+      li.insert(0, [p]);
+      bulletList.insert(bulletList.length, [li]);
+    });
+
+    fragment.insert(0, [bulletList]);
+
+    const fullText = extractTextFromFragment(fragment);
+    // Each item must be on its own line — no cross-item concatenation
+    expect(fullText).toBe(
+      '10:00-10:30 — hold\n10:30-11:00 — Drew #monthly\n11:30-11:55 — Drew / Tobias #monthly\n12:00-13:00 — Lunch'
+    );
+    // Tags must not bleed into adjacent items
+    expect(fullText).not.toContain('#monthly11');
+    expect(fullText).not.toContain('#monthly12');
+  });
+
+  it('should separate blockquote paragraphs with newlines', () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('test');
+
+    const blockquote = new Y.XmlElement('blockquote');
+    const p1 = new Y.XmlElement('paragraph');
+    p1.insert(0, [new Y.XmlText('Quoted line one')]);
+    const p2 = new Y.XmlElement('paragraph');
+    p2.insert(0, [new Y.XmlText('Quoted line two')]);
+    blockquote.insert(0, [p1, p2]);
+    fragment.insert(0, [blockquote]);
+
+    const text = extractTextFromFragment(fragment);
+    expect(text).toBe('Quoted line one\nQuoted line two');
+  });
+
   it('should handle task list items', () => {
     const doc = new Y.Doc();
     const fragment = doc.getXmlFragment('test');
