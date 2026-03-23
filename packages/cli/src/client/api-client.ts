@@ -389,7 +389,7 @@ export class APIClient {
 
   async getNote(
     noteId: string,
-    format: 'text' | 'markdown' | 'json' = 'markdown'
+    format: 'text' | 'markdown' | 'json' | 'markdown-with-comments' = 'markdown'
   ): Promise<unknown> {
     return this.request<unknown>('GET', `/cli/notes/${noteId}?format=${format}`);
   }

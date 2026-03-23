@@ -4,7 +4,7 @@ import chalk from 'chalk';
 import type { NoteCache } from '@notecove/shared';
 import { NOTE_SHOW_FORMAT } from '../../utils/json-format.js';
 
-type ContentFormat = 'text' | 'markdown' | 'json';
+type ContentFormat = 'text' | 'markdown' | 'json' | 'markdown-with-comments';
 
 interface ShowNoteOptions {
   json?: boolean;
@@ -19,7 +19,7 @@ export const showCommand = new Command('show')
   .option('--json-format', 'Describe the --json output schema and exit')
   .option(
     '--format <format>',
-    'Content format: text (plain), markdown (with formatting), json (raw structure)',
+    'Content format: text (plain), markdown (with formatting), json (raw structure), markdown-with-comments (markdown + comment threads in one call)',
     'markdown'
   )
   .action(async (id: string | undefined, options: ShowNoteOptions) => {

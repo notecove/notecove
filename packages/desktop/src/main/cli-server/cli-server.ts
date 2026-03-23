@@ -38,6 +38,12 @@ import {
 } from '@notecove/shared';
 import { FolderTreeDoc } from '@shared/crdt';
 import { syncNoteIndexes } from '../sync-note-indexes.js';
+import {
+  resolveAnchorToCharOffset,
+  charOffsetToLineInfo,
+  buildCommentBlock,
+  type ResolvedThread,
+} from './comment-position.js';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {
@@ -2460,7 +2466,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Get note by ID (includes content by default)
   fastify.get<{
     Params: { noteId: string };
-    Querystring: { format?: 'text' | 'markdown' | 'json' };
+    Querystring: { format?: 'text' | 'markdown' | 'json' | 'markdown-with-comments' };
   }>('/cli/notes/:noteId', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -2514,6 +2520,68 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             case 'json': {
               // Serialize the entire Y.doc
               contentJson = doc.toJSON();
+              break;
+            }
+            case 'markdown-with-comments': {
+              const contentFragment = doc.getXmlFragment('content');
+              const jsonContent = xmlFragmentToJson(contentFragment);
+              const markdown = prosemirrorToMarkdown(jsonContent);
+              const plainText = extractTextFromFragment(contentFragment);
+
+              // Fetch comment threads with replies
+              const db = database as SqliteDatabase;
+              const rawThreads = await db.getCommentThreadsForNote(noteId);
+              const threadsWithReplies = await Promise.all(
+                rawThreads.map(async (thread: CommentThreadCache) => {
+                  const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
+                  return { ...thread, replies };
+                })
+              );
+
+              // Resolve each thread's anchor to line/col
+              const resolved: ResolvedThread[] = threadsWithReplies.map(
+                (thread: CommentThreadCache & { replies: CommentReplyCache[] }) => {
+                  const startOffset = resolveAnchorToCharOffset(
+                    thread.anchorStart,
+                    contentFragment,
+                    doc
+                  );
+                  const endOffset = resolveAnchorToCharOffset(
+                    thread.anchorEnd,
+                    contentFragment,
+                    doc
+                  );
+
+                  let line: number | null = null;
+                  let col: number | null = null;
+                  let endCol: number | null = null;
+
+                  if (startOffset !== null) {
+                    const startInfo = charOffsetToLineInfo(plainText, startOffset);
+                    line = startInfo.line;
+                    col = startInfo.col;
+                    if (endOffset !== null) {
+                      const endInfo = charOffsetToLineInfo(plainText, endOffset);
+                      endCol = endInfo.col;
+                    }
+                  }
+
+                  return {
+                    id: thread.id,
+                    authorName: thread.authorName,
+                    content: thread.content,
+                    originalText: thread.originalText,
+                    resolved: thread.resolved,
+                    line,
+                    col,
+                    endCol,
+                    replies: thread.replies,
+                  };
+                }
+              );
+
+              const commentBlock = buildCommentBlock(resolved);
+              content = commentBlock ? `${markdown}\n\n${commentBlock}` : markdown;
               break;
             }
             case 'markdown': {

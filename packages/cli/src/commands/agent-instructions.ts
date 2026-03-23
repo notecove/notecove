@@ -31,6 +31,9 @@ export interface AgentInstructionsData {
     commandsWithLimits: Array<{ command: string; defaultLimit: number }>;
     noLimitCommands: string[];
   };
+  noteFormats: {
+    markdownWithComments: string;
+  };
 }
 
 /**
@@ -107,6 +110,13 @@ export function buildAgentInstructions(): AgentInstructionsData {
       ],
       noLimitCommands: ['folder list', 'project list', 'sd list'],
     },
+    noteFormats: {
+      markdownWithComments:
+        'Use --format markdown-with-comments to get note content AND comment threads ' +
+        'in a single call. This replaces the two-call pattern of fetching markdown then ' +
+        'JSON separately. The response content field contains the note markdown followed ' +
+        'by a "## Comments" section with each thread: author, text, line number, and replies.',
+    },
   };
 }
 
@@ -175,6 +185,11 @@ function renderHumanReadable(data: AgentInstructionsData): string {
   lines.push(`  Commands with no limit: ${data.pagination.noLimitCommands.join(', ')}`);
   lines.push('');
   lines.push(`  ${data.pagination.callout}`);
+
+  lines.push('');
+  lines.push('## Note formats');
+  lines.push('');
+  lines.push(`  ${data.noteFormats.markdownWithComments}`);
 
   return lines.join('\n');
 }

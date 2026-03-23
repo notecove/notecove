@@ -206,4 +206,62 @@ describe('note show command', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Note not found');
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
+
+  it('should call getNote with markdown-with-comments format', async () => {
+    showCommand.setOptionValue('json', undefined);
+    showCommand.setOptionValue('format', 'markdown');
+
+    const mockNote = {
+      id: 'note-mwc-1',
+      title: 'Note With Comments',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      pinned: false,
+      content:
+        '# Note With Comments\n\nSome content.\n\n---\n## Comments\n\n**Thread abc123** (on: "Some content")\n- Drew: Great point\n',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync([
+      'node',
+      'test',
+      'note-mwc-1',
+      '--format',
+      'markdown-with-comments',
+    ]);
+
+    expect(mockClient.getNote).toHaveBeenCalledWith('note-mwc-1', 'markdown-with-comments');
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Note With Comments'));
+  });
+
+  it('should display comment block content from markdown-with-comments response', async () => {
+    showCommand.setOptionValue('json', undefined);
+    showCommand.setOptionValue('format', 'markdown');
+
+    const mockNote = {
+      id: 'note-mwc-2',
+      title: 'Reviewed Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      pinned: false,
+      content:
+        'Note body here.\n\n---\n## Comments\n\n**Thread abc123** (line 1, chars 1-4: "Note")\n- Drew: This needs work\n',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync([
+      'node',
+      'test',
+      'note-mwc-2',
+      '--format',
+      'markdown-with-comments',
+    ]);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('## Comments'));
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Drew: This needs work'));
+  });
 });

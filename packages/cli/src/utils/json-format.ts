@@ -135,19 +135,25 @@ export const NOTE_SHOW_FORMAT = `Returns: NoteDetail (single object, richer than
   title           string
   folderId        string
   sdId            string
-  contentText     string   full plain-text body (use this for reading content)
+  content         string   rendered content (format depends on --format flag)
   contentJson     object   raw ProseMirror structure (only present with --format json)
   pinned          boolean
   created         number   unix ms timestamp
   modified        number   unix ms timestamp
-  comments        CommentThread[]   comments attached to the note
 
-CommentThread:
-  id        string   thread ID (use for reply commands)
-  content   string
-  author    string
-  created   number
-  replies   CommentThread[]`;
+--format values:
+  markdown (default)        markdown text
+  markdown-with-comments    markdown + comment threads appended as a readable block;
+                            use this when you need both content and reviews in one call
+  text                      plain text
+  json                      raw ProseMirror tree (use --json flag instead for full object)
+
+When using --format markdown-with-comments, the content field contains:
+  1. The note's markdown body
+  2. A separator and "## Comments" section with each thread:
+     **Thread <id>** [Resolved?] (line N, chars S–E: "anchored text")
+     - AuthorName: comment text
+       - ReplyAuthor: reply text`;
 
 export const NOTE_CREATE_FORMAT = `Returns: NoteSummary (the newly created note)
 

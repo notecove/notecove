@@ -157,4 +157,47 @@ describe('agent-instructions', () => {
       expect(AGENT_HINT).toContain('agent-instructions');
     });
   });
+
+  describe('noteFormats', () => {
+    it('buildAgentInstructions includes noteFormats section', () => {
+      const data = buildAgentInstructions();
+      expect(data.noteFormats).toBeDefined();
+    });
+
+    it('noteFormats documents markdown-with-comments as recommended format for content+reviews', () => {
+      const data = buildAgentInstructions();
+      expect(data.noteFormats.markdownWithComments).toBeTruthy();
+      expect(data.noteFormats.markdownWithComments).toContain('markdown-with-comments');
+    });
+
+    it('noteFormats explains it replaces the two-call pattern', () => {
+      const data = buildAgentInstructions();
+      expect(data.noteFormats.markdownWithComments).toMatch(
+        /one call|single call|replaces|two.call/i
+      );
+    });
+
+    it('default human-readable output includes markdown-with-comments format reference', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync([], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      expect(output).toContain('markdown-with-comments');
+    });
+
+    it('--json output includes noteFormats field', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync(['--json'], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      const parsed = JSON.parse(output) as { noteFormats?: unknown };
+      expect(parsed).toHaveProperty('noteFormats');
+    });
+  });
 });
