@@ -69,6 +69,7 @@ export const getCodeBlockStyles = (isDarkMode: boolean): Record<string, CSSObjec
     '& pre': {
       backgroundColor: colors.background,
       color: colors.foreground,
+      border: isDarkMode ? 'none' : '1px solid #e1e4e8',
       padding: 2,
       borderRadius: 1,
       overflow: 'auto',

@@ -149,6 +149,7 @@ export const CodeBlockComponent: React.FC<NodeViewProps> = ({ node, updateAttrib
         sx={{
           backgroundColor: colors.background,
           color: colors.foreground,
+          border: isDarkMode ? 'none' : `1px solid ${colors.dropdownBorder}`,
           padding: 2,
           paddingTop: 4, // Extra top padding for dropdown
           borderRadius: 1,
