@@ -129,6 +129,17 @@ describe('resolveSlugOrExit', () => {
       expect(taskId).toBe(TASK_1_ID);
       expect(mockClient.getTask).toHaveBeenCalledWith(TASK_1_ID);
     });
+
+    it('resolves a full 26-char slug WITHOUT colon separator via getTask', async () => {
+      mockClient.getTask.mockResolvedValueOnce({ id: TASK_1_ID });
+      const taskId = await resolveSlugOrExit(
+        mockClient as unknown as APIClient,
+        `NOTE-abcd0000000000000000000000`,
+        'NOTE'
+      );
+      expect(taskId).toBe(TASK_1_ID);
+      expect(mockClient.getTask).toHaveBeenCalledWith(TASK_1_ID);
+    });
   });
 
   describe('raw task ID fallback', () => {
@@ -255,6 +266,26 @@ describe('tryResolveSlug', () => {
     mockClient.getTask.mockResolvedValueOnce({ id: TASK_1_ID });
     const result = await tryResolveSlug(mockClient as unknown as APIClient, TASK_1_ID);
     expect(result).toEqual({ taskId: TASK_1_ID });
+  });
+
+  it('returns { taskId } for a full 26-char slug with colon separator', async () => {
+    mockClient.getTask.mockResolvedValueOnce({ id: TASK_1_ID });
+    const result = await tryResolveSlug(
+      mockClient as unknown as APIClient,
+      `NOTE-abcd:0000000000000000000000`
+    );
+    expect(result).toEqual({ taskId: TASK_1_ID });
+    expect(mockClient.getTask).toHaveBeenCalledWith(TASK_1_ID);
+  });
+
+  it('returns { taskId } for a full 26-char slug WITHOUT colon separator', async () => {
+    mockClient.getTask.mockResolvedValueOnce({ id: TASK_1_ID });
+    const result = await tryResolveSlug(
+      mockClient as unknown as APIClient,
+      `NOTE-abcd0000000000000000000000`
+    );
+    expect(result).toEqual({ taskId: TASK_1_ID });
+    expect(mockClient.getTask).toHaveBeenCalledWith(TASK_1_ID);
   });
 
   it('returns { error } when task not found', async () => {
