@@ -1,13 +1,23 @@
-import { noteCommentsCommand } from '../comments';
+import { createNoteCommentsCommand } from '../comments';
 import * as utils from '../../../utils/index';
+import * as contentSource from '../../../utils/content-source';
 import { Command } from 'commander';
 import { createMockAPIClient } from '../../../__tests__/test-utils';
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
 
 // Mock dependencies
 jest.mock('../../../utils/index', () => ({
   getConfigOrFail: jest.fn(),
   getClient: jest.fn(),
 }));
+
+jest.mock('../../../utils/content-source', () => {
+  const actual = jest.requireActual('../../../utils/content-source');
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+  return { readContentFromPath: jest.fn(actual.readContentFromPath) };
+});
 
 describe('note comments command', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -16,11 +26,10 @@ describe('note comments command', () => {
   let consoleErrorSpy: jest.SpyInstance;
   let processExitSpy: jest.SpyInstance;
 
-  // Create a fresh parent command wrapping noteCommentsCommand for each test
-  // so commander state doesn't leak between tests
+  // Create a fresh command tree for each test so commander state doesn't leak between tests
   function createTestCommand(): Command {
     const parent = new Command('note');
-    parent.addCommand(noteCommentsCommand);
+    parent.addCommand(createNoteCommentsCommand());
     return parent;
   }
 
@@ -168,6 +177,16 @@ describe('note comments command', () => {
   });
 
   describe('add', () => {
+    let tempDir: string;
+
+    beforeEach(() => {
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'comments-test-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    });
+
     it('should add a comment to a note', async () => {
       mockClient.createNoteComment.mockResolvedValue({
         success: true,
@@ -181,6 +200,174 @@ describe('note comments command', () => {
       expect(mockClient.createNoteComment).toHaveBeenCalledWith('note-123', 'My comment');
       expect(consoleLogSpy).toHaveBeenCalledWith(
         expect.stringContaining('Comment added successfully')
+      );
+    });
+
+    it('should add a comment using --content flag', async () => {
+      mockClient.createNoteComment.mockResolvedValue({
+        success: true,
+        threadId: 'new-thread-1',
+        thread: {},
+      });
+
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'add',
+        'note-123',
+        '--content',
+        'Content flag comment',
+      ]);
+
+      expect(mockClient.createNoteComment).toHaveBeenCalledWith('note-123', 'Content flag comment');
+    });
+
+    it('should add a comment using --content-file flag', async () => {
+      const testFile = path.join(tempDir, 'comment.txt');
+      fs.writeFileSync(testFile, 'Comment from file');
+
+      mockClient.createNoteComment.mockResolvedValue({
+        success: true,
+        threadId: 'new-thread-1',
+        thread: {},
+      });
+
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'add',
+        'note-123',
+        '--content-file',
+        testFile,
+      ]);
+
+      expect(mockClient.createNoteComment).toHaveBeenCalledWith('note-123', 'Comment from file');
+    });
+
+    it('should read from stdin when --content-file is -', async () => {
+      mockClient.createNoteComment.mockResolvedValue({
+        success: true,
+        threadId: 'stdin-thread',
+        thread: {},
+      });
+
+      (contentSource.readContentFromPath as jest.Mock).mockResolvedValueOnce('Stdin comment');
+
+      const cmd = createTestCommand();
+      await cmd.parseAsync(['node', 'test', 'comments', 'add', 'note-123', '--content-file', '-']);
+
+      expect(contentSource.readContentFromPath).toHaveBeenCalledWith('-');
+      expect(mockClient.createNoteComment).toHaveBeenCalledWith('note-123', 'Stdin comment');
+    });
+
+    it('should error when both positional arg and --content flag are given', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'add',
+          'note-123',
+          'positional',
+          '--content',
+          'flag',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringContaining('one source')
+      );
+    });
+
+    it('should pass mark params to createNoteComment', async () => {
+      mockClient.createNoteComment.mockResolvedValue({
+        success: true,
+        threadId: 'mark-thread',
+        thread: {},
+      });
+
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'add',
+        'note-123',
+        'Comment on selection',
+        '--mark-line',
+        '2',
+        '--mark-col-start',
+        '3',
+        '--mark-col-end',
+        '10',
+      ]);
+
+      expect(mockClient.createNoteComment).toHaveBeenCalledWith(
+        'note-123',
+        'Comment on selection',
+        { markLine: 2, markColStart: 3, markColEnd: 10 }
+      );
+    });
+
+    it('should pass markText to createNoteComment when provided', async () => {
+      mockClient.createNoteComment.mockResolvedValue({
+        success: true,
+        threadId: 'mark-thread',
+        thread: {},
+      });
+
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'add',
+        'note-123',
+        'Comment',
+        '--mark-line',
+        '1',
+        '--mark-col-start',
+        '1',
+        '--mark-col-end',
+        '6',
+        '--mark-text',
+        'Hello',
+      ]);
+
+      expect(mockClient.createNoteComment).toHaveBeenCalledWith('note-123', 'Comment', {
+        markLine: 1,
+        markColStart: 1,
+        markColEnd: 6,
+        markText: 'Hello',
+      });
+    });
+
+    it('should error when mark params are incomplete (markLine missing)', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'add',
+          'note-123',
+          'Comment',
+          '--mark-col-start',
+          '1',
+          '--mark-col-end',
+          '6',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringContaining('--mark-line, --mark-col-start, and --mark-col-end')
       );
     });
 

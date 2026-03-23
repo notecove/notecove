@@ -4,6 +4,8 @@
  * Unit tests for comment-position utilities:
  * - resolveAnchorToCharOffset: Uint8Array anchor → char offset in plain text
  * - charOffsetToLineInfo: char offset → {line, col}
+ * - lineColToCharOffset: {line, col} → char offset (inverse of charOffsetToLineInfo)
+ * - charOffsetToRelativeAnchor: char offset → Uint8Array RelativePosition anchor
  * - buildCommentBlock: resolved threads → markdown comment block
  */
 
@@ -18,6 +20,8 @@ import { markdownToProsemirror, prosemirrorJsonToYXmlFragment } from '@notecove/
 import {
   resolveAnchorToCharOffset,
   charOffsetToLineInfo,
+  lineColToCharOffset,
+  charOffsetToRelativeAnchor,
   buildCommentBlock,
   type ResolvedThread,
 } from '../comment-position.js';
@@ -37,6 +41,35 @@ function buildDoc(markdownContent: string): { doc: Y.Doc; fragment: Y.XmlFragmen
   const fragment = doc.getXmlFragment('content');
   const json = markdownToProsemirror(markdownContent);
   prosemirrorJsonToYXmlFragment(json, fragment);
+  return { doc, fragment };
+}
+
+/**
+ * Build a Yjs document that matches TipTap's runtime structure:
+ * each block element (heading, paragraph) has an XmlText child even when empty.
+ * This is different from prosemirrorJsonToYXmlFragment which omits XmlText for
+ * empty paragraphs — TipTap always maintains a cursor-bearing XmlText.
+ */
+function buildDocTipTapStyle(blocks: Array<{ type: string; text: string }>): {
+  doc: Y.Doc;
+  fragment: Y.XmlFragment;
+} {
+  const doc = new Y.Doc();
+  const fragment = doc.getXmlFragment('content');
+
+  doc.transact(() => {
+    const elements = blocks.map(({ type, text }) => {
+      const el = new Y.XmlElement(type);
+      const xmlText = new Y.XmlText();
+      if (text) {
+        xmlText.insert(0, text);
+      }
+      el.insert(0, [xmlText]);
+      return el;
+    });
+    fragment.insert(0, elements);
+  });
+
   return { doc, fragment };
 }
 
@@ -215,5 +248,145 @@ describe('buildCommentBlock', () => {
     };
     const block = buildCommentBlock([thread]);
     expect(block.startsWith('---\n## Comments')).toBe(true);
+  });
+});
+
+// ─── lineColToCharOffset ──────────────────────────────────────────────────────
+
+describe('lineColToCharOffset', () => {
+  it('returns 0 for line 1, col 1', () => {
+    expect(lineColToCharOffset('Hello world', 1, 1)).toBe(0);
+  });
+
+  it('returns correct offset within first line', () => {
+    // col 7 = 1-indexed position 7 = 0-indexed offset 6
+    expect(lineColToCharOffset('Hello world', 1, 7)).toBe(6);
+  });
+
+  it('returns correct offset at start of second line', () => {
+    // "First\n" = 6 chars, so start of line 2 = offset 6
+    expect(lineColToCharOffset('First\nSecond', 2, 1)).toBe(6);
+  });
+
+  it('returns correct offset mid second line', () => {
+    // line 2, col 4 = offset 6 + 3 = 9
+    expect(lineColToCharOffset('First\nSecond', 2, 4)).toBe(9);
+  });
+
+  it('is the inverse of charOffsetToLineInfo', () => {
+    const text = 'Line1\nLine2\nLine3';
+    for (const offset of [0, 3, 5, 6, 9, 11, 12, 16]) {
+      const { line, col } = charOffsetToLineInfo(text, offset);
+      expect(lineColToCharOffset(text, line, col)).toBe(offset);
+    }
+  });
+
+  it('handles single-line document', () => {
+    expect(lineColToCharOffset('Hello', 1, 3)).toBe(2);
+  });
+});
+
+// ─── charOffsetToRelativeAnchor ───────────────────────────────────────────────
+
+describe('charOffsetToRelativeAnchor', () => {
+  it('returns non-empty Uint8Array with magic byte prefix for valid offset', () => {
+    const { doc, fragment } = buildDoc('Hello world');
+    const anchor = charOffsetToRelativeAnchor(0, fragment, doc);
+    expect(anchor.length).toBeGreaterThan(1);
+    expect(anchor[0]).toBe(0xca);
+  });
+
+  it('round-trips with resolveAnchorToCharOffset — start of paragraph', () => {
+    const { doc, fragment } = buildDoc('Hello world');
+    const anchor = charOffsetToRelativeAnchor(0, fragment, doc);
+    expect(resolveAnchorToCharOffset(anchor, fragment, doc)).toBe(0);
+  });
+
+  it('round-trips with resolveAnchorToCharOffset — mid-word', () => {
+    const { doc, fragment } = buildDoc('Hello world');
+    const anchor = charOffsetToRelativeAnchor(6, fragment, doc);
+    expect(resolveAnchorToCharOffset(anchor, fragment, doc)).toBe(6);
+  });
+
+  it('round-trips across paragraph boundary (multi-paragraph doc)', () => {
+    const { doc, fragment } = buildDoc('First\n\nSecond');
+    // "First\nSecond" in plain text — offset 6 = start of "Second"
+    const anchor = charOffsetToRelativeAnchor(6, fragment, doc);
+    expect(resolveAnchorToCharOffset(anchor, fragment, doc)).toBe(6);
+  });
+
+  it('round-trips for last character in first paragraph', () => {
+    const { doc, fragment } = buildDoc('First\n\nSecond');
+    // "First" has length 5, so last char is at offset 4
+    const anchor = charOffsetToRelativeAnchor(4, fragment, doc);
+    expect(resolveAnchorToCharOffset(anchor, fragment, doc)).toBe(4);
+  });
+
+  it('round-trips for mid-second-paragraph offset', () => {
+    const { doc, fragment } = buildDoc('First\n\nSecond');
+    // "First\nSecond" → offset 9 = "con" start in "Second"
+    const anchor = charOffsetToRelativeAnchor(9, fragment, doc);
+    expect(resolveAnchorToCharOffset(anchor, fragment, doc)).toBe(9);
+  });
+
+  it('handles document with empty paragraph', () => {
+    // Markdown with empty paragraph between text
+    const { doc, fragment } = buildDoc('Before\n\n\n\nAfter');
+    // "Before\nAfter" in plain text (empty paragraphs render as empty lines)
+    // offset 7 = start of "After"
+    const anchor = charOffsetToRelativeAnchor(7, fragment, doc);
+    expect(anchor.length).toBeGreaterThan(0);
+  });
+
+  it('returns empty Uint8Array for offset beyond end of document', () => {
+    const { doc, fragment } = buildDoc('Hello');
+    const anchor = charOffsetToRelativeAnchor(9999, fragment, doc);
+    expect(anchor.length).toBe(0);
+  });
+
+  it('round-trips for heading + 4 empty paragraphs + content (TipTap document structure)', () => {
+    // Replicates the user scenario: a note with heading, 4 empty paragraphs, and content.
+    // In TipTap, empty paragraphs always have an XmlText child (for cursor positioning).
+    const { doc, fragment } = buildDocTipTapStyle([
+      { type: 'heading', text: 'Lets try this again' },
+      { type: 'paragraph', text: '' },
+      { type: 'paragraph', text: '' },
+      { type: 'paragraph', text: '' },
+      { type: 'paragraph', text: '' },
+      { type: 'paragraph', text: 'hopefully -> this <- should be marked' },
+    ]);
+
+    // Plain text: "Lets try this again\n\n\n\n\nhopefully -> this <- should be marked"
+    // Line 6, col 6 = char offset 29 within the content paragraph ('u' of "hopefully")
+    // Line 6, col 11 = char offset 34 ('-' of first ' -> ')
+    const startOffset = lineColToCharOffset(
+      'Lets try this again\n\n\n\n\nhopefully -> this <- should be marked',
+      6,
+      6
+    );
+    const endOffset = lineColToCharOffset(
+      'Lets try this again\n\n\n\n\nhopefully -> this <- should be marked',
+      6,
+      11
+    );
+    expect(startOffset).toBe(29);
+    expect(endOffset).toBe(34);
+
+    const anchorStart = charOffsetToRelativeAnchor(startOffset, fragment, doc);
+    const anchorEnd = charOffsetToRelativeAnchor(endOffset, fragment, doc);
+
+    // Anchors must be non-empty and have the magic byte prefix
+    expect(anchorStart.length).toBeGreaterThan(1);
+    expect(anchorStart[0]).toBe(0xca);
+    expect(anchorEnd.length).toBeGreaterThan(1);
+    expect(anchorEnd[0]).toBe(0xca);
+
+    // Both anchors must pass isValidAnchor's >= 4 byte check (used by CommentPanel)
+    expect(anchorStart.length).toBeGreaterThanOrEqual(4);
+    expect(anchorEnd.length).toBeGreaterThanOrEqual(4);
+
+    // Round-trip check
+    expect(resolveAnchorToCharOffset(anchorStart, fragment, doc)).toBe(29);
+    expect(resolveAnchorToCharOffset(anchorEnd, fragment, doc)).toBe(34);
   });
 });

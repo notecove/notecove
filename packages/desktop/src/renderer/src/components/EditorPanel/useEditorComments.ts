@@ -9,7 +9,11 @@ import { useEffect, useState, useCallback } from 'react';
 import type { Editor } from '@tiptap/react';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- comment anchors need Yjs types
 import * as Y from 'yjs';
-import { absolutePositionToRelativePosition, ySyncPluginKey } from 'y-prosemirror';
+import {
+  absolutePositionToRelativePosition,
+  relativePositionToAbsolutePosition,
+  ySyncPluginKey,
+} from '@tiptap/y-tiptap';
 import { encodeRelativeAnchor, encodeLegacyAnchor } from '../../utils/comment-anchors';
 
 /**
@@ -64,6 +68,7 @@ export interface UseEditorCommentsReturn {
  *
  * @param noteId - ID of the current note
  * @param editor - TipTap editor instance
+ * @param yDoc - Yjs document backing the editor (used for anchor resolution)
  * @param userProfile - User profile for comment authorship
  * @param callbacks - Callbacks for comment interactions
  * @returns Comment state and handlers
@@ -71,6 +76,7 @@ export interface UseEditorCommentsReturn {
 export function useEditorComments(
   noteId: string | null,
   editor: Editor | null,
+  yDoc: Y.Doc | null,
   userProfile: UserProfile | null,
   callbacks: CommentCallbacks
 ): UseEditorCommentsReturn {
@@ -275,10 +281,54 @@ export function useEditorComments(
     };
     void loadCommentCount();
 
+    // Apply a comment mark for an externally created thread (e.g. CLI-created).
+    // Uses a direct transaction to avoid changing the user's current selection.
+    const applyMarkForThread = async (threadId: string) => {
+      if (!editor || !yDoc) return;
+
+      // Get the mapping from the sync plugin (needed for RelativePosition → ProseMirror pos).
+      // Must use @tiptap/y-tiptap's ySyncPluginKey — TipTap uses that package internally, not y-prosemirror.
+      const syncState = ySyncPluginKey.getState(editor.state);
+      const mapping = syncState?.binding?.mapping;
+      if (!mapping) return;
+
+      const yXmlFragment = yDoc.getXmlFragment('content');
+
+      const threads = await window.electronAPI.comment.getThreads(noteId);
+      const thread = threads.find((t) => t.id === threadId);
+      if (!thread?.anchorStart || !thread?.anchorEnd) return;
+
+      const RELATIVE_POSITION_MAGIC = 0xca;
+      if (
+        thread.anchorStart[0] !== RELATIVE_POSITION_MAGIC ||
+        thread.anchorEnd[0] !== RELATIVE_POSITION_MAGIC
+      )
+        return;
+
+      try {
+        const relStart = Y.decodeRelativePosition(thread.anchorStart.slice(1));
+        const relEnd = Y.decodeRelativePosition(thread.anchorEnd.slice(1));
+
+        const from = relativePositionToAbsolutePosition(yDoc, yXmlFragment, relStart, mapping);
+        const to = relativePositionToAbsolutePosition(yDoc, yXmlFragment, relEnd, mapping);
+
+        if (from === null || to === null) return;
+
+        const { state } = editor;
+        const markType = state.schema.marks['commentMark'];
+        if (!markType) return;
+        const mark = markType.create({ threadId });
+        editor.view.dispatch(state.tr.addMark(from, to, mark));
+      } catch {
+        // Ignore decode failures (e.g. corrupt anchor data)
+      }
+    };
+
     // Subscribe to thread changes
-    const unsubAdded = window.electronAPI.comment.onThreadAdded((addedNoteId) => {
+    const unsubAdded = window.electronAPI.comment.onThreadAdded((addedNoteId, threadId) => {
       if (addedNoteId === noteId) {
         void loadCommentCount();
+        void applyMarkForThread(threadId);
       }
     });
     const unsubUpdated = window.electronAPI.comment.onThreadUpdated((updatedNoteId) => {
@@ -301,7 +351,7 @@ export function useEditorComments(
       unsubUpdated();
       unsubDeleted();
     };
-  }, [noteId, editor]);
+  }, [noteId, editor, yDoc]);
 
   return {
     openCommentCount,

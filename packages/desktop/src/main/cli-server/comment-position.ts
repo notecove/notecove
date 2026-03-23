@@ -146,6 +146,109 @@ export function charOffsetToLineInfo(text: string, offset: number): { line: numb
 }
 
 /**
+ * Convert a 1-indexed {line, col} to a 0-indexed character offset.
+ * This is the inverse of charOffsetToLineInfo.
+ *
+ * @param text - The full plain text of the document
+ * @param line - 1-indexed line number
+ * @param col - 1-indexed column number
+ */
+export function lineColToCharOffset(text: string, line: number, col: number): number {
+  const lines = text.split('\n');
+  let offset = 0;
+  for (let i = 0; i < line - 1; i++) {
+    offset += (lines[i] ?? '').length + 1; // +1 for the '\n'
+  }
+  offset += col - 1;
+  return offset;
+}
+
+/**
+ * Convert a 0-indexed character offset in the plain-text representation to a
+ * RelativePosition anchor Uint8Array (with 0xCA magic prefix).
+ *
+ * Uses the same character-counting convention as resolveAnchorToCharOffset:
+ * top-level block elements are joined by '\n'.
+ *
+ * Returns an empty Uint8Array if the offset cannot be resolved (out of range
+ * or the document has no text content).
+ */
+export function charOffsetToRelativeAnchor(
+  charOffset: number,
+  fragment: Y.XmlFragment,
+  ydoc: Y.Doc
+): Uint8Array {
+  // Suppress unused-variable warning — ydoc kept for API symmetry with resolveAnchorToCharOffset
+  void ydoc;
+
+  let remaining = charOffset;
+  let result: Uint8Array | null = null;
+
+  function getTextLength(xmlText: Y.XmlText): number {
+    const delta = xmlText.toDelta() as Array<{ insert?: string | object }>;
+    return delta.reduce(
+      (sum, op) => sum + (typeof op.insert === 'string' ? op.insert.length : 0),
+      0
+    );
+  }
+
+  function encodeAnchor(relPos: Y.RelativePosition): Uint8Array {
+    const encoded = Y.encodeRelativePosition(relPos);
+    const anchor = new Uint8Array(1 + encoded.length);
+    anchor[0] = RELATIVE_POSITION_MAGIC;
+    anchor.set(encoded, 1);
+    return anchor;
+  }
+
+  function walkElement(el: Y.XmlElement): boolean {
+    let found = false;
+    el.forEach((child) => {
+      if (found) return;
+      if (child instanceof Y.XmlText) {
+        const len = getTextLength(child);
+        if (remaining <= len) {
+          result = encodeAnchor(Y.createRelativePositionFromTypeIndex(child, remaining));
+          found = true;
+        } else {
+          remaining -= len;
+        }
+      } else if (child instanceof Y.XmlElement) {
+        found = walkElement(child);
+      }
+    });
+    return found;
+  }
+
+  let isFirst = true;
+  fragment.forEach((node) => {
+    if (result !== null) return;
+
+    if (!isFirst) {
+      // Each top-level element boundary contributes one '\n' in the plain text.
+      // If remaining > 0, consume it; if remaining === 0 we are at the boundary
+      // and fall through so the anchor lands at the start of this element.
+      if (remaining > 0) {
+        remaining -= 1;
+      }
+    }
+    isFirst = false;
+
+    if (node instanceof Y.XmlText) {
+      const len = getTextLength(node);
+      if (remaining <= len) {
+        result = encodeAnchor(Y.createRelativePositionFromTypeIndex(node, remaining));
+      } else {
+        remaining -= len;
+      }
+    } else if (node instanceof Y.XmlElement) {
+      walkElement(node);
+    }
+  });
+
+  return result ?? new Uint8Array(0);
+}
+
+/**
  * Render an array of resolved comment threads as a markdown comment block.
  *
  * Returns an empty string if there are no threads.

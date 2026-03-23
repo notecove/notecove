@@ -924,7 +924,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     [onCommentClick, onAddComment]
   );
   const { openCommentCount, overlapPopover, closeOverlapPopover, handleCommentButtonClick } =
-    useEditorComments(noteId, editor, userProfile, commentCallbacks);
+    useEditorComments(noteId, editor, yDoc, userProfile, commentCallbacks);
 
   // Handle context menu (right-click)
   const {

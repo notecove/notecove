@@ -252,12 +252,18 @@ export class APIClient {
 
   async createNoteComment(
     noteId: string,
-    content: string
+    content: string,
+    markParams?: {
+      markLine: number;
+      markColStart: number;
+      markColEnd: number;
+      markText?: string;
+    }
   ): Promise<{ success: boolean; threadId: string; thread: CommentThreadResponse }> {
     return this.request<{ success: boolean; threadId: string; thread: CommentThreadResponse }>(
       'POST',
       `/cli/notes/${noteId}/comments`,
-      { content }
+      { content, ...markParams }
     );
   }
 

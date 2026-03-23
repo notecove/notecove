@@ -42,6 +42,8 @@ import { syncNoteIndexes } from '../sync-note-indexes.js';
 import {
   resolveAnchorToCharOffset,
   charOffsetToLineInfo,
+  lineColToCharOffset,
+  charOffsetToRelativeAnchor,
   buildCommentBlock,
   type ResolvedThread,
 } from './comment-position.js';
@@ -3166,7 +3168,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Create a comment on a note
   fastify.post<{
     Params: { noteId: string };
-    Body: { content: string };
+    Body: {
+      content: string;
+      markLine?: number;
+      markColStart?: number;
+      markColEnd?: number;
+      markText?: string;
+    };
   }>('/cli/notes/:noteId/comments', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -3174,10 +3182,21 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { noteId } = request.params;
-    const { content } = request.body;
+    const { content, markLine, markColStart, markColEnd, markText } = request.body;
 
     if (!content || typeof content !== 'string' || content.trim().length === 0) {
       reply.code(400).send({ error: 'Comment content is required' });
+      return;
+    }
+
+    // If any mark param is provided, all three must be present
+    const markParamCount = [markLine, markColStart, markColEnd].filter(
+      (v) => v !== undefined && v !== null
+    ).length;
+    if (markParamCount > 0 && markParamCount < 3) {
+      reply
+        .code(400)
+        .send({ error: 'markLine, markColStart, and markColEnd must all be provided together' });
       return;
     }
 
@@ -3221,12 +3240,50 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
+      // Build content mark anchors if mark params were provided
+      let anchorStart: Uint8Array = new Uint8Array(0);
+      let anchorEnd: Uint8Array = new Uint8Array(0);
+      let originalText = '';
+
+      const hasMarkParams =
+        markLine !== undefined && markColStart !== undefined && markColEnd !== undefined;
+
+      if (hasMarkParams) {
+        const fragment = noteDoc.content;
+        const ydoc = noteDoc.doc;
+        const plainText = extractTextFromFragment(fragment);
+
+        const startOffset = lineColToCharOffset(plainText, markLine, markColStart);
+        const endOffset = lineColToCharOffset(plainText, markLine, markColEnd);
+
+        anchorStart = charOffsetToRelativeAnchor(startOffset, fragment, ydoc);
+        anchorEnd = charOffsetToRelativeAnchor(endOffset, fragment, ydoc);
+        originalText = plainText.slice(startOffset, endOffset);
+
+        if (anchorStart.length === 0 || anchorEnd.length === 0) {
+          const lineCount = plainText.split('\n').length;
+          await crdtManager.unloadNote(noteId);
+          reply.code(400).send({
+            error: `mark position (line ${markLine}, col ${markColStart}–${markColEnd}) is out of range — note has ${lineCount} line(s) in plain text. Use \`notecove note show --format text\` to see line numbers compatible with --mark-line.`,
+          });
+          return;
+        }
+
+        if (markText !== undefined && markText !== originalText) {
+          await crdtManager.unloadNote(noteId);
+          reply.code(400).send({
+            error: `markText mismatch: expected "${originalText}" but got "${markText}"`,
+          });
+          return;
+        }
+      }
+
       const now = Date.now();
       const threadData = {
         noteId,
-        anchorStart: new Uint8Array(0),
-        anchorEnd: new Uint8Array(0),
-        originalText: '',
+        anchorStart,
+        anchorEnd,
+        originalText,
         authorId: profileId,
         authorName: username,
         authorHandle: handle,
