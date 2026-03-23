@@ -8,18 +8,20 @@ import {
   resolveDateKeyword,
   DATE_PATTERN,
   findDateMatches,
+  TIMESTAMP_PATTERN,
+  findTimestampMatches,
 } from '../mention-utils';
 import { format, subDays, addDays } from 'date-fns';
 
 describe('mention-utils', () => {
   describe('DATE_KEYWORDS', () => {
-    it('should have 4 date keywords', () => {
-      expect(DATE_KEYWORDS).toHaveLength(4);
+    it('should have 8 date keywords', () => {
+      expect(DATE_KEYWORDS).toHaveLength(8);
     });
 
     it('should have correct keyword ids', () => {
       const ids = DATE_KEYWORDS.map((k) => k.id);
-      expect(ids).toEqual(['today', 'yesterday', 'tomorrow', 'date']);
+      expect(ids).toEqual(['today', 'yesterday', 'tomorrow', 'date', 'ts', 'dt', 'uts', 'udt']);
     });
 
     it('should have type "date" for all keywords', () => {
@@ -32,7 +34,7 @@ describe('mention-utils', () => {
   describe('getDateKeywords', () => {
     it('should return all keywords for empty query', () => {
       const result = getDateKeywords('');
-      expect(result).toHaveLength(4);
+      expect(result).toHaveLength(8);
     });
 
     it('should filter keywords by query (case insensitive)', () => {
@@ -168,6 +170,83 @@ describe('mention-utils', () => {
       const result = findDateMatches(text);
       expect(result).toHaveLength(3);
       expect(result.map((m) => m.date)).toEqual(['2025-01-15', '2025-02-01', '2025-03-31']);
+    });
+
+    it('should not match the date portion of a datetime string', () => {
+      expect(findDateMatches('2026-03-23T14:35:42')).toHaveLength(0);
+    });
+  });
+
+  describe('resolveDateKeyword (timestamp keywords)', () => {
+    it('should resolve "ts" to local time HH:mm:ss', () => {
+      expect(resolveDateKeyword('ts')).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+      expect(resolveDateKeyword('TS')).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+    });
+
+    it('should resolve "dt" to local datetime YYYY-MM-DDTHH:mm:ss', () => {
+      expect(resolveDateKeyword('dt')).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
+    });
+
+    it('should resolve "uts" to UTC time HH:mm:ss', () => {
+      expect(resolveDateKeyword('uts')).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+    });
+
+    it('should resolve "udt" to UTC datetime YYYY-MM-DDTHH:mm:ss', () => {
+      expect(resolveDateKeyword('udt')).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
+    });
+  });
+
+  describe('TIMESTAMP_PATTERN', () => {
+    it('should match HH:mm:ss time strings', () => {
+      expect('14:35:42'.match(TIMESTAMP_PATTERN)).toBeTruthy();
+      expect('00:00:00'.match(TIMESTAMP_PATTERN)).toBeTruthy();
+      expect('23:59:59'.match(TIMESTAMP_PATTERN)).toBeTruthy();
+    });
+
+    it('should match YYYY-MM-DDTHH:mm:ss datetime strings', () => {
+      expect('2026-03-23T14:35:42'.match(TIMESTAMP_PATTERN)).toBeTruthy();
+    });
+
+    it('should not match invalid hours', () => {
+      expect('24:00:00'.match(TIMESTAMP_PATTERN)).toBeNull();
+      expect('25:00:00'.match(TIMESTAMP_PATTERN)).toBeNull();
+    });
+
+    it('should not match invalid minutes or seconds', () => {
+      expect('14:60:00'.match(TIMESTAMP_PATTERN)).toBeNull();
+      expect('14:35:60'.match(TIMESTAMP_PATTERN)).toBeNull();
+    });
+
+    it('should not match plain dates', () => {
+      expect('2026-03-23'.match(TIMESTAMP_PATTERN)).toBeNull();
+    });
+  });
+
+  describe('findTimestampMatches', () => {
+    it('should find time-only timestamps', () => {
+      const result = findTimestampMatches('Logged at 14:35:42');
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual({ index: 10, timestamp: '14:35:42' });
+    });
+
+    it('should find datetime timestamps', () => {
+      const result = findTimestampMatches('Created: 2026-03-23T14:35:42');
+      expect(result).toHaveLength(1);
+      expect(result[0]).toEqual({ index: 9, timestamp: '2026-03-23T14:35:42' });
+    });
+
+    it('should not double-match time inside a datetime string', () => {
+      const result = findTimestampMatches('2026-03-23T14:35:42');
+      expect(result).toHaveLength(1);
+      expect(result[0]?.timestamp).toBe('2026-03-23T14:35:42');
+    });
+
+    it('should not match plain dates', () => {
+      expect(findTimestampMatches('2026-03-23')).toHaveLength(0);
+    });
+
+    it('should return empty array when no timestamps found', () => {
+      expect(findTimestampMatches('No timestamps here')).toHaveLength(0);
     });
   });
 });

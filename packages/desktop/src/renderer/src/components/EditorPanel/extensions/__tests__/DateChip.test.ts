@@ -4,7 +4,7 @@
  * Tests for date pattern detection and decoration.
  */
 
-import { findDateMatches, DATE_PATTERN } from '../DateChip';
+import { findDateMatches, DATE_PATTERN, findTimestampMatches } from '../DateChip';
 
 describe('DateChip utilities', () => {
   describe('DATE_PATTERN', () => {
@@ -56,6 +56,62 @@ describe('DateChip utilities', () => {
       const matches = findDateMatches(text);
       expect(matches).toHaveLength(1);
       expect(matches[0]).toEqual({ index: 12, date: '2025-12-19' });
+    });
+
+    it('should not match the date portion of a datetime string', () => {
+      // 2026-03-23T14:35:42 — the date part has no word boundary before T
+      const matches = findDateMatches('2026-03-23T14:35:42');
+      expect(matches).toHaveLength(0);
+    });
+  });
+
+  describe('findTimestampMatches', () => {
+    it('should match a time-only string HH:mm:ss', () => {
+      const matches = findTimestampMatches('14:35:42');
+      expect(matches).toHaveLength(1);
+      expect(matches[0]).toEqual({ index: 0, timestamp: '14:35:42' });
+    });
+
+    it('should match a datetime string YYYY-MM-DDTHH:mm:ss', () => {
+      const matches = findTimestampMatches('2026-03-23T14:35:42');
+      expect(matches).toHaveLength(1);
+      expect(matches[0]).toEqual({ index: 0, timestamp: '2026-03-23T14:35:42' });
+    });
+
+    it('should not match a time with invalid hours', () => {
+      expect(findTimestampMatches('25:00:00')).toHaveLength(0);
+      expect(findTimestampMatches('24:00:00')).toHaveLength(0);
+    });
+
+    it('should not match a time with invalid minutes', () => {
+      expect(findTimestampMatches('14:60:00')).toHaveLength(0);
+    });
+
+    it('should not match a time with invalid seconds', () => {
+      expect(findTimestampMatches('14:35:60')).toHaveLength(0);
+    });
+
+    it('should not match a date-only string', () => {
+      // Dates are handled by findDateMatches, not findTimestampMatches
+      expect(findTimestampMatches('2026-03-23')).toHaveLength(0);
+    });
+
+    it('should not match the time portion inside a datetime string separately', () => {
+      // The time '14:35:42' is inside '2026-03-23T14:35:42' — should match as one datetime, not two
+      const matches = findTimestampMatches('2026-03-23T14:35:42');
+      expect(matches).toHaveLength(1);
+      expect(matches[0]?.timestamp).toBe('2026-03-23T14:35:42');
+    });
+
+    it('should find multiple timestamps in text', () => {
+      const matches = findTimestampMatches('Start: 09:00:00 End: 17:30:00');
+      expect(matches).toHaveLength(2);
+      expect(matches[0]?.timestamp).toBe('09:00:00');
+      expect(matches[1]?.timestamp).toBe('17:30:00');
+    });
+
+    it('should return empty array for text without timestamps', () => {
+      expect(findTimestampMatches('No timestamps here')).toHaveLength(0);
     });
   });
 });

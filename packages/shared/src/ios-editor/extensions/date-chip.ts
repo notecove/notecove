@@ -9,7 +9,7 @@ import { Extension } from '@tiptap/core';
 import { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { findDateMatches } from '../../mention-utils.js';
+import { findDateMatches, findTimestampMatches } from '../../mention-utils.js';
 import { postToSwift } from '../swift-bridge.js';
 
 // Date picker request tracking (shared with mention extension)
@@ -83,7 +83,7 @@ export function handleDatePickerResult(requestId: string, selectedDate: string):
 }
 
 /**
- * Find and decorate date patterns in the document
+ * Find and decorate date and timestamp patterns in the document
  */
 function findAndDecorateDates(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = [];
@@ -94,19 +94,29 @@ function findAndDecorateDates(doc: ProseMirrorNode): DecorationSet {
     }
 
     const text = node.text;
-    const matches = findDateMatches(text);
 
-    for (const match of matches) {
+    for (const match of findDateMatches(text)) {
       const from = pos + match.index;
       const to = from + match.date.length;
 
-      // Create widget decoration for the date chip
-      const decoration = Decoration.inline(from, to, {
-        class: 'date-chip',
-        'data-date': match.date,
-      });
+      decorations.push(
+        Decoration.inline(from, to, {
+          class: 'date-chip',
+          'data-date': match.date,
+        })
+      );
+    }
 
-      decorations.push(decoration);
+    for (const match of findTimestampMatches(text)) {
+      const from = pos + match.index;
+      const to = from + match.timestamp.length;
+
+      decorations.push(
+        Decoration.inline(from, to, {
+          class: 'timestamp-chip',
+          'data-timestamp': match.timestamp,
+        })
+      );
     }
   });
 

@@ -12,10 +12,15 @@ import { Extension } from '@tiptap/react';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { DATE_PATTERN, findDateMatches } from '@notecove/shared/mention-utils';
+import {
+  DATE_PATTERN,
+  findDateMatches,
+  TIMESTAMP_PATTERN,
+  findTimestampMatches,
+} from '@notecove/shared/mention-utils';
 
-// Re-export for backward compatibility
-export { DATE_PATTERN, findDateMatches };
+// Re-export for use in tests and other extensions
+export { DATE_PATTERN, findDateMatches, TIMESTAMP_PATTERN, findTimestampMatches };
 
 export interface DateChipOptions {
   HTMLAttributes: Record<string, unknown>;
@@ -82,7 +87,7 @@ export const DateChip = Extension.create<DateChipOptions>({
 });
 
 /**
- * Find all dates in the document and create decorations for them
+ * Find all dates and timestamps in the document and create decorations for them
  */
 function findDates(doc: PMNode): DecorationSet {
   const decorations: Decoration[] = [];
@@ -92,16 +97,15 @@ function findDates(doc: PMNode): DecorationSet {
       return;
     }
 
-    // Skip text nodes that are inside links (dates in URLs should not be chips)
+    // Skip text nodes that are inside links (dates/timestamps in URLs should not be chips)
     const hasLinkMark = node.marks.some((mark) => mark.type.name === 'link');
     if (hasLinkMark) {
       return;
     }
 
     const text = node.text;
-    const matches = findDateMatches(text);
 
-    for (const match of matches) {
+    for (const match of findDateMatches(text)) {
       const from = pos + match.index;
       const to = from + match.date.length;
 
@@ -114,6 +118,19 @@ function findDates(doc: PMNode): DecorationSet {
           role: 'button',
           'aria-label': `Date: ${match.date}`,
           tabindex: '0',
+        })
+      );
+    }
+
+    for (const match of findTimestampMatches(text)) {
+      const from = pos + match.index;
+      const to = from + match.timestamp.length;
+
+      decorations.push(
+        Decoration.inline(from, to, {
+          class: 'timestamp-chip',
+          'data-timestamp': match.timestamp,
+          'aria-label': `Timestamp: ${match.timestamp}`,
         })
       );
     }

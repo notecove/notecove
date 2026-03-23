@@ -143,6 +143,18 @@ export function getTipTapEditorStyles(
             theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.1)',
         },
       },
+      // Timestamp chip styling (HH:mm:ss and YYYY-MM-DDTHH:mm:ss — not clickable)
+      '& .timestamp-chip': {
+        backgroundColor:
+          theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
+        color: theme.palette.text.primary,
+        padding: '2px 6px',
+        borderRadius: '4px',
+        // Inherit font styles to allow marks (bold, italic, underline, strike) to show through
+        fontWeight: 'inherit',
+        fontStyle: 'inherit',
+        textDecoration: 'inherit',
+      },
       // Mention chip styling (user @mentions)
       // Inherits font-weight, font-style, text-decoration from parent to support marks (bold, italic, etc.)
       '& .mention-chip': {
