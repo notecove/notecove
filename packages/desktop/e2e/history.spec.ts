@@ -101,7 +101,7 @@ test.describe('Note History', () => {
     const testConfigPath = `${storageDir}/test-config.json`;
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+      JSON.stringify({ featureFlags: {} }, null, 2)
     );
 
     const { window } = await launchInstance({
@@ -132,7 +132,7 @@ test.describe('Note History', () => {
     const testConfigPath = `${storageDir}/test-config.json`;
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+      JSON.stringify({ featureFlags: {} }, null, 2)
     );
 
     const { window } = await launchInstance({
@@ -160,7 +160,7 @@ test.describe('Note History', () => {
     const testConfigPath = `${storageDir}/test-config.json`;
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+      JSON.stringify({ featureFlags: {} }, null, 2)
     );
 
     const { window } = await launchInstance({
@@ -188,7 +188,7 @@ test.describe('Note History', () => {
     const testConfigPath = `${storageDir}/test-config.json`;
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+      JSON.stringify({ featureFlags: {} }, null, 2)
     );
 
     const { window } = await launchInstance({
@@ -232,7 +232,7 @@ test.describe('Note History', () => {
     const testConfigPath = `${storageDir}/test-config.json`;
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+      JSON.stringify({ featureFlags: {} }, null, 2)
     );
 
     const { window } = await launchInstance({
@@ -263,7 +263,7 @@ test.describe('Note History', () => {
     const testConfigPath = `${storageDir}/test-config.json`;
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+      JSON.stringify({ featureFlags: {} }, null, 2)
     );
 
     const { window } = await launchInstance({
@@ -296,7 +296,7 @@ test.describe('Note History', () => {
     const testConfigPath = `${storageDir}/test-config.json`;
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+      JSON.stringify({ featureFlags: {} }, null, 2)
     );
 
     const { window } = await launchInstance({
@@ -324,7 +324,7 @@ test.describe('Note History', () => {
     const testConfigPath = `${storageDir}/test-config.json`;
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify({ featureFlags: { viewHistory: true } }, null, 2)
+      JSON.stringify({ featureFlags: {} }, null, 2)
     );
 
     const { window } = await launchInstance({

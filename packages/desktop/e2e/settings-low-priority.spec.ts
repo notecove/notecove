@@ -22,7 +22,7 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     await fs.writeFile(
       testConfigPath,
       JSON.stringify(
-        { featureFlags: { telemetry: true, viewHistory: true, webServer: true } },
+        { featureFlags: { telemetry: true, webServer: true } },
         null,
         2
       )
@@ -101,7 +101,7 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     await fs.writeFile(
       testConfigPath,
       JSON.stringify(
-        { featureFlags: { telemetry: true, viewHistory: true, webServer: true } },
+        { featureFlags: { telemetry: true, webServer: true } },
         null,
         2
       )

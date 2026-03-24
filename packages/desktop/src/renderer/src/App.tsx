@@ -31,6 +31,7 @@ import {
 import { CheckboxSettingsProvider, CheckboxSettingsSync } from './contexts/CheckboxSettingsContext';
 import { FontSettingsProvider } from './contexts/FontSettingsContext';
 import { SpellcheckSettingsProvider } from './contexts/SpellcheckSettingsContext';
+import { WordCountSettingsProvider } from './contexts/WordCountSettingsContext';
 import { ProfileModeProvider } from './contexts/ProfileModeContext';
 import { StorageDirectoryProvider } from './contexts/StorageDirectoryContext';
 import { SDInitProgressDialog } from './components/SDInitProgress/SDInitProgressDialog';
@@ -601,6 +602,7 @@ function App(): React.ReactElement | null {
         <CssBaseline />
         <FontSettingsProvider>
           <SpellcheckSettingsProvider>
+            <WordCountSettingsProvider>
             <CheckboxSettingsProvider>
               <CheckboxSettingsSync />
               <DndProvider backend={HTML5Backend}>
@@ -656,6 +658,7 @@ function App(): React.ReactElement | null {
                 </Box>
               </DndProvider>
             </CheckboxSettingsProvider>
+            </WordCountSettingsProvider>
           </SpellcheckSettingsProvider>
         </FontSettingsProvider>
       </ThemeProvider>
@@ -690,6 +693,7 @@ function App(): React.ReactElement | null {
         <LinkDisplayPreferenceSync />
         <FontSettingsProvider>
           <SpellcheckSettingsProvider>
+            <WordCountSettingsProvider>
             <CheckboxSettingsProvider>
               <CheckboxSettingsSync />
               <ProfileModeProvider>
@@ -902,6 +906,7 @@ function App(): React.ReactElement | null {
                 </FeatureFlagsProvider>
               </ProfileModeProvider>
             </CheckboxSettingsProvider>
+            </WordCountSettingsProvider>
           </SpellcheckSettingsProvider>
         </FontSettingsProvider>
       </LinkDisplayPreferenceProvider>
