@@ -30,12 +30,11 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import LabelOutlinedIcon from '@mui/icons-material/LabelOutlined';
 import CompareArrowsIcon from '@mui/icons-material/CompareArrows';
 import { format } from 'date-fns';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- History pane decodes Yjs updates for display
 import * as Y from 'yjs';
-import { xmlFragmentToJson, prosemirrorToMarkdown } from '@notecove/shared';
+import { xmlFragmentToJson } from '@notecove/shared';
 import { HistoryBranchView } from './HistoryBranchView';
+import { HistoryDocRenderer, type JSONContent } from './HistoryDocRenderer';
 
 interface ParallelBranch {
   instanceId: string;
@@ -76,10 +75,9 @@ interface HistoryPreviewPaneProps {
   onShowDiff?: (currentTimestamp: number) => void;
 }
 
-function docToMarkdown(doc: Y.Doc): string {
+function docToJson(doc: Y.Doc): JSONContent {
   const fragment = doc.getXmlFragment('content');
-  const pmJson = xmlFragmentToJson(fragment);
-  return prosemirrorToMarkdown(pmJson);
+  return xmlFragmentToJson(fragment) as JSONContent;
 }
 
 export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
@@ -94,7 +92,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
   onShowDiff,
 }) => {
   const [selectedUpdateIndex, setSelectedUpdateIndex] = useState(session.updates.length - 1);
-  const [currentMarkdown, setCurrentMarkdown] = useState('');
+  const [currentDoc, setCurrentDoc] = useState<JSONContent | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -151,7 +149,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
       }
       const update = session.updates[selectedUpdateIndex];
       if (!update) {
-        setCurrentMarkdown('');
+        setCurrentDoc(null);
         return;
       }
       setLoading(true);
@@ -162,7 +160,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
         });
         const tempDoc = new Y.Doc();
         Y.applyUpdate(tempDoc, fullState);
-        setCurrentMarkdown(docToMarkdown(tempDoc));
+        setCurrentDoc(docToJson(tempDoc));
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load preview');
       } finally {
@@ -335,45 +333,9 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
               <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}>
                 <CircularProgress size={24} />
               </Box>
-            ) : currentMarkdown ? (
+            ) : currentDoc ? (
               <Paper variant="outlined" sx={{ p: 2, minHeight: '100%', boxSizing: 'border-box' }}>
-                <Box
-                  sx={{
-                    '& h1': { fontSize: '1.5rem', fontWeight: 700, mb: 1, mt: 0 },
-                    '& h2': { fontSize: '1.25rem', fontWeight: 700, mb: 0.75, mt: 1.5 },
-                    '& h3': { fontSize: '1.1rem', fontWeight: 600, mb: 0.5, mt: 1 },
-                    '& h4,& h5,& h6': { fontWeight: 600, mb: 0.5, mt: 1 },
-                    '& p': { mb: 1, mt: 0, lineHeight: 1.6 },
-                    '& ul,& ol': { pl: 2.5, mb: 1 },
-                    '& li': { mb: 0.25 },
-                    '& strong': { fontWeight: 700 },
-                    '& em': { fontStyle: 'italic' },
-                    '& code': {
-                      fontFamily: 'monospace',
-                      bgcolor: 'action.hover',
-                      px: 0.5,
-                      borderRadius: 0.5,
-                      fontSize: '0.85em',
-                    },
-                    '& pre': {
-                      bgcolor: 'action.hover',
-                      p: 1.5,
-                      borderRadius: 1,
-                      overflow: 'auto',
-                      mb: 1,
-                    },
-                    '& blockquote': {
-                      borderLeft: '3px solid',
-                      borderColor: 'divider',
-                      pl: 1.5,
-                      ml: 0,
-                      color: 'text.secondary',
-                    },
-                    '& input[type="checkbox"]': { mr: 0.5 },
-                  }}
-                >
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{currentMarkdown}</ReactMarkdown>
-                </Box>
+                <HistoryDocRenderer doc={currentDoc} noteId={noteId} />
               </Paper>
             ) : (
               <Typography
