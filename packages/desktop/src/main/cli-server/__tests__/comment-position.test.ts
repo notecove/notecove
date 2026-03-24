@@ -73,6 +73,76 @@ function buildDocTipTapStyle(blocks: Array<{ type: string; text: string }>): {
   return { doc, fragment };
 }
 
+/**
+ * Build a Yjs document with a top-level bulletList element.
+ * Each item is a listItem > paragraph > XmlText chain (TipTap structure).
+ */
+function buildDocWithBulletList(items: string[]): { doc: Y.Doc; fragment: Y.XmlFragment } {
+  const doc = new Y.Doc();
+  const fragment = doc.getXmlFragment('content');
+
+  doc.transact(() => {
+    const bulletList = new Y.XmlElement('bulletList');
+    for (const text of items) {
+      const listItem = new Y.XmlElement('listItem');
+      const para = new Y.XmlElement('paragraph');
+      const xmlText = new Y.XmlText();
+      xmlText.insert(0, text);
+      para.insert(0, [xmlText]);
+      listItem.insert(0, [para]);
+      bulletList.insert(bulletList.length, [listItem]);
+    }
+    fragment.insert(0, [bulletList]);
+  });
+
+  return { doc, fragment };
+}
+
+/**
+ * Build a Yjs document with a top-level blockquote containing multiple paragraphs.
+ */
+function buildDocWithBlockquote(paragraphs: string[]): { doc: Y.Doc; fragment: Y.XmlFragment } {
+  const doc = new Y.Doc();
+  const fragment = doc.getXmlFragment('content');
+
+  doc.transact(() => {
+    const blockquote = new Y.XmlElement('blockquote');
+    for (const text of paragraphs) {
+      const para = new Y.XmlElement('paragraph');
+      const xmlText = new Y.XmlText();
+      xmlText.insert(0, text);
+      para.insert(0, [xmlText]);
+      blockquote.insert(blockquote.length, [para]);
+    }
+    fragment.insert(0, [blockquote]);
+  });
+
+  return { doc, fragment };
+}
+
+/**
+ * Build a Yjs document with an attachment atom followed by a paragraph.
+ * The attachment is a top-level element with no XmlText children.
+ */
+function buildDocWithAttachmentThenParagraph(
+  attachmentNodeName: string,
+  paragraphText: string
+): { doc: Y.Doc; fragment: Y.XmlFragment } {
+  const doc = new Y.Doc();
+  const fragment = doc.getXmlFragment('content');
+
+  doc.transact(() => {
+    const attachment = new Y.XmlElement(attachmentNodeName);
+    const para = new Y.XmlElement('paragraph');
+    const xmlText = new Y.XmlText();
+    xmlText.insert(0, paragraphText);
+    para.insert(0, [xmlText]);
+    fragment.insert(0, [attachment, para]);
+  });
+
+  return { doc, fragment };
+}
+
 // ─── resolveAnchorToCharOffset ────────────────────────────────────────────────
 
 describe('resolveAnchorToCharOffset', () => {
@@ -118,6 +188,28 @@ describe('resolveAnchorToCharOffset', () => {
     const { doc, fragment } = buildDoc('Hello');
     const corrupt = new Uint8Array([0xca, 0xff, 0xfe, 0x00]); // magic byte but bad payload
     expect(resolveAnchorToCharOffset(corrupt, fragment, doc)).toBeNull();
+  });
+
+  it('returns correct offset for anchor in second bullet list item (accounts for \\n separator)', () => {
+    // Plain text: "item 1\nitem 2" — anchor at position 0 of second listItem's XmlText
+    // should resolve to offset 7 (6 chars + 1 '\n')
+    const { doc, fragment } = buildDocWithBulletList(['item 1', 'item 2']);
+    const bulletList = fragment.get(0) as Y.XmlElement;
+    const listItem2 = bulletList.get(1) as Y.XmlElement;
+    const para = listItem2.get(0) as Y.XmlElement;
+    const xmlText = para.get(0) as Y.XmlText;
+    const anchor = encodeRelativeAnchor(Y.createRelativePositionFromTypeIndex(xmlText, 0));
+    expect(resolveAnchorToCharOffset(anchor, fragment, doc)).toBe(7);
+  });
+
+  it('returns correct offset for anchor in second paragraph of a blockquote', () => {
+    // Plain text: "para1\npara2" — anchor at position 0 of second paragraph's XmlText = offset 6
+    const { doc, fragment } = buildDocWithBlockquote(['para1', 'para2']);
+    const blockquote = fragment.get(0) as Y.XmlElement;
+    const para2 = blockquote.get(1) as Y.XmlElement;
+    const xmlText = para2.get(0) as Y.XmlText;
+    const anchor = encodeRelativeAnchor(Y.createRelativePositionFromTypeIndex(xmlText, 0));
+    expect(resolveAnchorToCharOffset(anchor, fragment, doc)).toBe(6);
   });
 });
 
@@ -342,6 +434,34 @@ describe('charOffsetToRelativeAnchor', () => {
     const { doc, fragment } = buildDoc('Hello');
     const anchor = charOffsetToRelativeAnchor(9999, fragment, doc);
     expect(anchor.length).toBe(0);
+  });
+
+  it('round-trips into second item of a bullet list (accounts for \\n between list items)', () => {
+    // Plain text: "item 1\nitem 2" — offset 7 = start of "item 2"
+    const { doc, fragment } = buildDocWithBulletList(['item 1', 'item 2']);
+    const anchor = charOffsetToRelativeAnchor(7, fragment, doc);
+    expect(resolveAnchorToCharOffset(anchor, fragment, doc)).toBe(7);
+  });
+
+  it('round-trips into third item of a bullet list (cumulative \\n separators)', () => {
+    // Plain text: "a\nb\nc" — offset 4 = start of "c"
+    const { doc, fragment } = buildDocWithBulletList(['a', 'b', 'c']);
+    const anchor = charOffsetToRelativeAnchor(4, fragment, doc);
+    expect(resolveAnchorToCharOffset(anchor, fragment, doc)).toBe(4);
+  });
+
+  it('round-trips into second paragraph of a blockquote (\\n between block children)', () => {
+    // Plain text: "para1\npara2" — offset 6 = start of "para2"
+    const { doc, fragment } = buildDocWithBlockquote(['para1', 'para2']);
+    const anchor = charOffsetToRelativeAnchor(6, fragment, doc);
+    expect(resolveAnchorToCharOffset(anchor, fragment, doc)).toBe(6);
+  });
+
+  it('round-trips into paragraph that follows a top-level image attachment', () => {
+    // Plain text: "[image]\nHello" — offset 8 = start of "Hello"
+    const { doc, fragment } = buildDocWithAttachmentThenParagraph('notecoveImage', 'Hello');
+    const anchor = charOffsetToRelativeAnchor(8, fragment, doc);
+    expect(resolveAnchorToCharOffset(anchor, fragment, doc)).toBe(8);
   });
 
   it('round-trips for heading + 4 empty paragraphs + content (TipTap document structure)', () => {

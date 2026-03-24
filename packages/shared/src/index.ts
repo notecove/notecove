@@ -35,6 +35,8 @@ export {
   extractTextFromFragment,
   extractSnippet,
   extractTextAndSnippet,
+  BLOCK_NODE_NAMES,
+  ATTACHMENT_PLACEHOLDERS,
   type UpdateOrigin,
   UPDATE_ORIGINS,
 } from './crdt/index.js';

@@ -13,6 +13,7 @@
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- needs Yjs types for main process
 import * as Y from 'yjs';
 import type { CommentReplyCache } from '@notecove/shared';
+import { BLOCK_NODE_NAMES, ATTACHMENT_PLACEHOLDERS } from '@notecove/shared';
 
 /** Magic byte that distinguishes RelativePosition anchors from legacy 4-byte anchors. */
 const RELATIVE_POSITION_MAGIC = 0xca;
@@ -94,9 +95,27 @@ function resolveYjsPositionToCharOffset(
 
   function walkElement(el: Y.XmlElement): void {
     if (found) return;
+
+    // Attachment atoms: add placeholder length and return (no XmlText to anchor in)
+    const placeholder = ATTACHMENT_PLACEHOLDERS[el.nodeName];
+    if (placeholder) {
+      globalOffset += placeholder.length;
+      return;
+    }
+
+    // Mirror extractTextFromElement's block-boundary logic:
+    // '\n' is inserted between segments (block elements or inline chunks).
+    let hadContent = false;
+    let prevWasBlock = false;
+
     el.forEach((child) => {
       if (found) return;
       if (child instanceof Y.XmlText) {
+        if (prevWasBlock) {
+          globalOffset += 1; // '\n' separator before inline segment after block
+          prevWasBlock = false;
+        }
+        hadContent = true;
         if ((child as unknown as Y.AbstractType<unknown>) === targetType) {
           globalOffset += targetIndex;
           found = true;
@@ -104,7 +123,19 @@ function resolveYjsPositionToCharOffset(
         }
         globalOffset += getTextLength(child);
       } else if (child instanceof Y.XmlElement) {
-        walkElement(child);
+        if (BLOCK_NODE_NAMES.has(child.nodeName)) {
+          if (hadContent) globalOffset += 1; // '\n' separator before block segment
+          hadContent = true;
+          prevWasBlock = true;
+          walkElement(child);
+        } else {
+          if (prevWasBlock) {
+            globalOffset += 1; // '\n' separator before inline segment after block
+            prevWasBlock = false;
+          }
+          hadContent = true;
+          walkElement(child);
+        }
       }
     });
   }
@@ -201,10 +232,27 @@ export function charOffsetToRelativeAnchor(
   }
 
   function walkElement(el: Y.XmlElement): boolean {
+    // Attachment atoms: consume placeholder length (can't anchor inside)
+    const placeholder = ATTACHMENT_PLACEHOLDERS[el.nodeName];
+    if (placeholder) {
+      remaining -= placeholder.length;
+      return false;
+    }
+
+    // Mirror extractTextFromElement's block-boundary logic:
+    // '\n' is inserted between segments (block elements or inline chunks).
+    let hadContent = false;
+    let prevWasBlock = false;
     let found = false;
+
     el.forEach((child) => {
       if (found) return;
       if (child instanceof Y.XmlText) {
+        if (prevWasBlock) {
+          if (remaining > 0) remaining -= 1; // '\n' separator before inline after block
+          prevWasBlock = false;
+        }
+        hadContent = true;
         const len = getTextLength(child);
         if (remaining <= len) {
           result = encodeAnchor(Y.createRelativePositionFromTypeIndex(child, remaining));
@@ -213,9 +261,24 @@ export function charOffsetToRelativeAnchor(
           remaining -= len;
         }
       } else if (child instanceof Y.XmlElement) {
-        found = walkElement(child);
+        if (BLOCK_NODE_NAMES.has(child.nodeName)) {
+          if (hadContent) {
+            if (remaining > 0) remaining -= 1; // '\n' separator before block segment
+          }
+          hadContent = true;
+          prevWasBlock = true;
+          found = walkElement(child);
+        } else {
+          if (prevWasBlock) {
+            if (remaining > 0) remaining -= 1; // '\n' separator before inline after block
+            prevWasBlock = false;
+          }
+          hadContent = true;
+          found = walkElement(child);
+        }
       }
     });
+
     return found;
   }
 

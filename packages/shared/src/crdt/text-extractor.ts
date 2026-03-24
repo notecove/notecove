@@ -50,7 +50,7 @@ export function extractTextFromFragment(fragment: Y.XmlFragment): string {
 }
 
 /** Atom node types that should emit placeholder text for content detection. */
-const ATTACHMENT_PLACEHOLDERS: Record<string, string> = {
+export const ATTACHMENT_PLACEHOLDERS: Record<string, string> = {
   notecoveImage: '[image]',
   notecovePdf: '[pdf]',
   notecoveVideo: '[video]',
@@ -64,7 +64,7 @@ const ATTACHMENT_PLACEHOLDERS: Record<string, string> = {
  * is kept as a separate segment (joined with '\n') rather than concatenated inline.
  * Inline nodes (bold, italic, link, etc.) are NOT in this set and are concatenated.
  */
-const BLOCK_NODE_NAMES = new Set([
+export const BLOCK_NODE_NAMES = new Set([
   'paragraph',
   'heading',
   'codeBlock',
