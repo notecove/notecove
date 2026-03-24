@@ -368,6 +368,30 @@ test.describe('Profile Picker - Cancel / Quit', () => {
 
     expect(exited).toBe(true);
   }, 30000);
+
+  test('should exit app cleanly when Cancel button is clicked', async () => {
+    await launchAppWithProfilePicker();
+    await pickerPage.waitForSelector('text=Select Profile', { timeout: 15000 });
+
+    // Set up exit listener before clicking Cancel
+    const exitPromise = new Promise<boolean>((resolve) => {
+      electronApp.process().once('exit', () => resolve(true));
+    });
+
+    // Click the Cancel button in the profile picker UI (not the window X button)
+    // This triggers the profile-picker:cancel IPC which should cause the app to exit
+    const cancelButton = pickerPage.locator('button:has-text("Cancel")').first();
+    await expect(cancelButton).toBeVisible({ timeout: 5000 });
+    await cancelButton.click();
+
+    // App should exit cleanly, not hang with a splash screen
+    const exited = await Promise.race([
+      exitPromise,
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 8000)),
+    ]);
+
+    expect(exited).toBe(true);
+  }, 30000);
 });
 
 test.describe("Profile Picker - Don't Ask Again", () => {

@@ -250,10 +250,13 @@ export async function selectProfile(
     });
 
     if (result.profileId === null) {
-      // User cancelled - quit the app
-      console.log('[Profile] User cancelled profile selection, quitting...');
-      app.quit();
-      return null;
+      // User cancelled - exit immediately. No resources have been initialized at this
+      // point (no DB, no lock, no CRDT), so app.exit(0) is safe and more reliable
+      // than app.quit() which goes through async lifecycle events and can race with
+      // the splash window timer, leaving the app stuck showing the splash screen.
+      console.log('[Profile] User cancelled profile selection, exiting...');
+      app.exit(0);
+      return null; // unreachable; satisfies TypeScript
     }
 
     selectedProfileId = result.profileId;
