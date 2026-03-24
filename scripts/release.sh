@@ -86,6 +86,10 @@ pnpm build:browser
 echo "  Building CLI bundle..."
 pnpm build:cli
 
+echo "  Building MCP package (.mcpb)..."
+cd "$REPO_ROOT"
+node packages/cli/dist-bundle/cli.cjs mcp --package
+cd packages/desktop
 echo ""
 
 # Step 4: Package for macOS
@@ -98,8 +102,15 @@ echo "Packaging for Linux..."
 pnpm exec electron-builder --linux --publish never
 echo ""
 
-# Done
+# Move MCP package into release artifacts dir
 RELEASE_DIR="$REPO_ROOT/packages/desktop/release/$NEW_VERSION"
+if [ -f "$REPO_ROOT/notecove-mcp.mcpb" ]; then
+  mv "$REPO_ROOT/notecove-mcp.mcpb" "$RELEASE_DIR/notecove-mcp.mcpb"
+  echo "MCP package: $RELEASE_DIR/notecove-mcp.mcpb"
+  echo ""
+fi
+
+# Done
 echo "=== Release build complete ==="
 echo ""
 echo "Artifacts in: $RELEASE_DIR"
