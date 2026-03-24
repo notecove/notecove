@@ -230,6 +230,44 @@ describe('findRemoteCli', () => {
     const result = await findRemoteCli('user@host', []);
     expect(result?.path).toBe('/usr/local/bin/notecove');
   });
+
+  it('uses bash -l -c for the which command so login-shell PATH is searched', async () => {
+    mockSpawn.mockReturnValueOnce(createMockProc('/usr/local/bin/notecove\n', 0));
+    await findRemoteCli('user@host', []);
+    const args: string[] = mockSpawn.mock.calls[0][1];
+    const remoteCmd = args[args.length - 1];
+    expect(remoteCmd).toMatch(/bash\s+-l\s+-c/);
+  });
+
+  it('uses bash -l -c for the probe command so login-shell PATH is searched', async () => {
+    mockSpawn.mockReturnValueOnce(createMockProc('MISSING\n', 0)); // which: not found
+    mockSpawn.mockReturnValueOnce(createMockProc('/home/user/.local/bin/notecove\n', 0));
+    await findRemoteCli('user@host', []);
+    const probeArgs: string[] = mockSpawn.mock.calls[1][1];
+    const probeCmd = probeArgs[probeArgs.length - 1];
+    expect(probeCmd).toMatch(/bash\s+-l\s+-c/);
+  });
+
+  it('returns inPath: true when notecove found via login-shell which (not just PATH)', async () => {
+    // Simulates: which fails without bash -l, but succeeds with it (NVM-installed notecove)
+    mockSpawn.mockReturnValueOnce(
+      createMockProc('/home/user/.nvm/versions/node/v20.0.0/bin/notecove\n', 0)
+    );
+    const result = await findRemoteCli('user@host', []);
+    expect(result).toEqual({
+      path: '/home/user/.nvm/versions/node/v20.0.0/bin/notecove',
+      inPath: true,
+    });
+  });
+
+  it('ignores profile script stdout noise and parses last non-empty line', async () => {
+    // Some profiles echo messages to stdout (e.g. "Now using node v20")
+    mockSpawn.mockReturnValueOnce(
+      createMockProc('Now using node v20.0.0\n/usr/local/bin/notecove\n', 0)
+    );
+    const result = await findRemoteCli('user@host', []);
+    expect(result?.path).toBe('/usr/local/bin/notecove');
+  });
 });
 
 // ─── checkRemoteNodeVersion ──────────────────────────────────────────────────
@@ -266,6 +304,14 @@ describe('checkRemoteNodeVersion', () => {
       expect.arrayContaining(['-i', '~/.ssh/key']),
       expect.anything()
     );
+  });
+
+  it('uses bash -l -c so login-shell PATH (NVM etc.) is available', async () => {
+    mockSpawn.mockReturnValueOnce(createMockProc('v20.0.0\n', 0));
+    await checkRemoteNodeVersion('user@host', []);
+    const args: string[] = mockSpawn.mock.calls[0][1];
+    const remoteCmd = args[args.length - 1];
+    expect(remoteCmd).toMatch(/bash\s+-l\s+-c/);
   });
 });
 
@@ -492,6 +538,25 @@ describe('checkOrInstallRemoteCli', () => {
     await expect(checkOrInstallRemoteCli(baseOpts)).resolves.toBeUndefined();
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('--install-cli'));
     expect(mockQuestion).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it('skips node check and proceeds to install when force is true', async () => {
+    mockSpawn.mockReturnValueOnce(createMockProc('MISSING\n', 0)); // which
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // probe: not found
+    // No node check spawn — force skips it
+    // installRemoteCli: mkdir, scp×2, chmod+symlink, verify
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0));
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0));
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0));
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0));
+    mockSpawn.mockReturnValueOnce(createMockProc('0.3.0\n', 0));
+
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await checkOrInstallRemoteCli({ ...baseOpts, installCli: true, force: true });
+    // 2 (find) + 5 (install) = 7, no node check call
+    expect(mockSpawn).toHaveBeenCalledTimes(7);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('--force'));
     warnSpy.mockRestore();
   });
 

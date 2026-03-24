@@ -222,7 +222,7 @@ async function runPrintOnly(): Promise<void> {
 
 async function runSSHMode(
   sshHost: string,
-  options: { sshOpts?: string; installCli?: boolean }
+  options: { sshOpts?: string; installCli?: boolean; force?: boolean }
 ): Promise<void> {
   const { config } = getConfigOrFail();
   const instance = await findLocalInstance(config.profileId);
@@ -260,6 +260,7 @@ async function runSSHMode(
         installCli: options.installCli ?? false,
         localVersion: CLI_VERSION,
         localBundleDir,
+        force: options.force,
       });
     } catch (err) {
       console.error(
@@ -399,21 +400,31 @@ export const serveCommand = new Command('serve')
   .option('--ssh <user@host>', 'Remote host to connect to (automated SSH mode)')
   .option('--ssh-opts <opts>', 'Extra SSH options (e.g. "-i ~/.ssh/mykey -p 2222")')
   .option('--install-cli', 'Auto-install/upgrade the notecove CLI on the remote (no prompt)')
-  .action(async (options: { ssh?: string; sshOpts?: string; installCli?: boolean }) => {
-    try {
-      if (options.installCli && !options.ssh) {
-        console.warn(chalk.yellow('note: --install-cli has no effect without --ssh'));
+  .option(
+    '--force',
+    'Skip the remote Node.js version check and attempt install unconditionally (use with --install-cli)'
+  )
+  .action(
+    async (options: { ssh?: string; sshOpts?: string; installCli?: boolean; force?: boolean }) => {
+      try {
+        if (options.installCli && !options.ssh) {
+          console.warn(chalk.yellow('note: --install-cli has no effect without --ssh'));
+        }
+        if (options.force && !options.installCli) {
+          console.warn(chalk.yellow('note: --force has no effect without --install-cli'));
+        }
+        if (options.ssh) {
+          await runSSHMode(options.ssh, {
+            sshOpts: options.sshOpts,
+            installCli: options.installCli,
+            force: options.force,
+          });
+        } else {
+          await runPrintOnly();
+        }
+      } catch (err) {
+        console.error(chalk.red(`Error: ${err instanceof Error ? err.message : String(err)}`));
+        process.exit(1);
       }
-      if (options.ssh) {
-        await runSSHMode(options.ssh, {
-          sshOpts: options.sshOpts,
-          installCli: options.installCli,
-        });
-      } else {
-        await runPrintOnly();
-      }
-    } catch (err) {
-      console.error(chalk.red(`Error: ${err instanceof Error ? err.message : String(err)}`));
-      process.exit(1);
     }
-  });
+  );

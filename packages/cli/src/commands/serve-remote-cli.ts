@@ -42,6 +42,12 @@ export interface CheckOrInstallOptions {
   localVersion: string;
   /** Directory containing the local CLI bundle files */
   localBundleDir: string;
+  /**
+   * Skip the remote Node.js version check and attempt installation unconditionally.
+   * Useful when node is installed but not detectable via bash -l (e.g. custom shell setups).
+   * Has no effect without --install-cli.
+   */
+  force?: boolean;
 }
 
 // ─── Common locations to probe when notecove isn't on PATH ───────────────────
@@ -169,29 +175,46 @@ function scpCopy(localPath: string, remoteDest: string, scpOpts: string[]): Prom
  * First tries `which notecove`. If not in PATH, probes common install locations.
  * Returns the found path and whether it's on PATH, or null if not found anywhere.
  */
+/**
+ * Return the last non-empty line of output.
+ * Guards against profile scripts (e.g. NVM) that echo messages to stdout
+ * before the actual command output.
+ */
+function lastLine(output: string): string {
+  return (
+    output
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .at(-1) ?? ''
+  );
+}
+
 export async function findRemoteCli(
   sshHost: string,
   extraSSHOpts: string[]
 ): Promise<RemoteCliInfo | null> {
-  // Step 1: check PATH
+  // Step 1: check PATH via a login shell so NVM/nodenv-managed paths are included.
+  // bash -l sources /etc/profile and ~/.bash_profile, which is where these tools
+  // add themselves to PATH. A bare non-interactive SSH session does not source them.
   const whichOutput = await sshExec(
     sshHost,
     extraSSHOpts,
-    'which notecove 2>/dev/null || echo MISSING'
+    "bash -l -c 'which notecove 2>/dev/null || echo MISSING'"
   );
-  const whichResult = whichOutput.trim();
+  const whichResult = lastLine(whichOutput);
   if (whichResult && whichResult !== 'MISSING') {
     return { path: whichResult, inPath: true };
   }
 
-  // Step 2: probe common locations
+  // Step 2: probe common locations via login shell.
   // Use a for loop with unquoted tilde so bash expands ~ on the remote.
   // Double-quoted ~ is NOT expanded by bash.
   const locList = COMMON_CLI_LOCATIONS.join(' ');
   // The `; true` ensures the command exits 0 even when no location matches
-  const probeCmd = `for p in ${locList}; do [ -x "$p" ] && echo "$p" && break; done; true`;
+  const probeCmd = `bash -l -c 'for p in ${locList}; do [ -x "$p" ] && echo "$p" && break; done; true'`;
   const probeOutput = await sshExec(sshHost, extraSSHOpts, probeCmd);
-  const probePath = probeOutput.trim();
+  const probePath = lastLine(probeOutput);
   if (probePath) {
     return { path: probePath, inPath: false };
   }
@@ -212,7 +235,11 @@ export async function checkRemoteNodeVersion(
 ): Promise<string> {
   let output: string;
   try {
-    output = await sshExec(sshHost, extraSSHOpts, 'node --version 2>/dev/null || echo MISSING');
+    output = await sshExec(
+      sshHost,
+      extraSSHOpts,
+      "bash -l -c 'node --version 2>/dev/null || echo MISSING'"
+    );
   } catch {
     throw new Error(
       'Node.js is not installed on the remote host. Install Node.js 18+ to use notecove.'
@@ -299,7 +326,7 @@ export async function installRemoteCli(opts: InstallRemoteCliOptions): Promise<v
  * | No    | —        | true          | Install automatically             |
  */
 export async function checkOrInstallRemoteCli(opts: CheckOrInstallOptions): Promise<void> {
-  const { sshHost, extraSSHOpts, installCli, localVersion, localBundleDir } = opts;
+  const { sshHost, extraSSHOpts, installCli, localVersion, localBundleDir, force } = opts;
 
   const remoteCliInfo = await findRemoteCli(sshHost, extraSSHOpts);
 
@@ -353,7 +380,7 @@ export async function checkOrInstallRemoteCli(opts: CheckOrInstallOptions): Prom
 
   // notecove not found on remote
   if (installCli) {
-    await _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion);
+    await _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion, force);
     return;
   }
 
@@ -367,7 +394,7 @@ export async function checkOrInstallRemoteCli(opts: CheckOrInstallOptions): Prom
   // Interactive prompt
   const answer = await askQuestion(chalk.cyan(`notecove not found on remote — install it? [y/N] `));
   if (answer.toLowerCase() === 'y' || answer.toLowerCase() === 'yes') {
-    await _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion);
+    await _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion, force);
   } else {
     console.warn(
       chalk.yellow(
@@ -381,10 +408,15 @@ async function _installWithNodeCheck(
   sshHost: string,
   extraSSHOpts: string[],
   localBundleDir: string,
-  localVersion: string
+  localVersion: string,
+  force?: boolean
 ): Promise<void> {
-  console.log(chalk.blue(`Checking Node.js on remote…`));
-  await checkRemoteNodeVersion(sshHost, extraSSHOpts);
+  if (force) {
+    console.warn(chalk.yellow(`⚠ Skipping Node.js check (--force). Attempting install anyway…`));
+  } else {
+    console.log(chalk.blue(`Checking Node.js on remote…`));
+    await checkRemoteNodeVersion(sshHost, extraSSHOpts);
+  }
   console.log(chalk.blue(`Installing notecove ${localVersion} on remote…`));
   await installRemoteCli({ sshHost, extraSSHOpts, localBundleDir });
   console.log(chalk.green(`✓ notecove ${localVersion} installed successfully.`));
