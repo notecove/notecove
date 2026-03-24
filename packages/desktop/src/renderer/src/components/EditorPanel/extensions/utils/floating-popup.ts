@@ -94,6 +94,12 @@ export function createFloatingPopup(options: FloatingPopupOptions): FloatingPopu
 
   let isVisible = false;
 
+  // Recompute position whenever the popup's dimensions change (e.g., after async React render)
+  const resizeObserver = new ResizeObserver(() => {
+    void updatePosition();
+  });
+  resizeObserver.observe(wrapper);
+
   // Click outside handler
   const handleClickOutside = (event: MouseEvent): void => {
     if (!isVisible || !onClickOutside) return;
@@ -143,6 +149,7 @@ export function createFloatingPopup(options: FloatingPopupOptions): FloatingPopu
 
   const destroy = (): void => {
     document.removeEventListener('mousedown', handleClickOutside);
+    resizeObserver.disconnect();
     hide();
     wrapper.remove();
   };

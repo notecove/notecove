@@ -3,6 +3,13 @@
  * Runs before all tests to configure the test environment
  */
 
+// Polyfill ResizeObserver for jsdom environment (not natively available)
+global.ResizeObserver = class ResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 // Polyfill TextEncoder/TextDecoder for jsdom environment
 const { TextEncoder, TextDecoder } = require('util');
 global.TextEncoder = TextEncoder;
