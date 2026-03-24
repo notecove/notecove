@@ -97,10 +97,9 @@ echo "Packaging for macOS..."
 pnpm exec electron-builder --mac --publish never
 echo ""
 
-# Step 5: Package for Linux
-echo "Packaging for Linux..."
-pnpm exec electron-builder --linux --publish never
-echo ""
+# Step 5: Linux build skipped — cross-compiled native modules (better-sqlite3 etc.)
+# are unlikely to work correctly when built on macOS for Linux.
+# Build Linux separately on a Linux host when needed.
 
 # Move MCP package into release artifacts dir
 RELEASE_DIR="$REPO_ROOT/packages/desktop/release/$NEW_VERSION"
