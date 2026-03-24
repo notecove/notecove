@@ -229,6 +229,8 @@ const mockElectronAPI = {
       isDevBuild: false,
       profileName: null,
     }),
+    signalReady: jest.fn(),
+    onShowTip: jest.fn().mockReturnValue(() => {}),
   },
   windowState: {
     getSavedState: jest.fn().mockResolvedValue(null),

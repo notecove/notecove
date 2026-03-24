@@ -827,6 +827,18 @@ export function createMenu(deps: MenuDependencies): void {
       label: 'Help',
       submenu: [
         {
+          label: 'Show Tip',
+          click: () => {
+            const focusedWindow = BrowserWindow.getFocusedWindow();
+            if (focusedWindow) {
+              focusedWindow.webContents.send('didjaKnow:showTip');
+            } else if (mainWindow) {
+              mainWindow.webContents.send('didjaKnow:showTip');
+            }
+          },
+        },
+        { type: 'separator' as const },
+        {
           label: 'Documentation',
           click: () => {
             void shell.openExternal('https://notecove.io/docs/guide/getting-started/');

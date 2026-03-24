@@ -903,6 +903,10 @@ export const webClient: typeof window.electronAPI = {
     signalReady: () => {
       // No-op in web client — splash coordination is Electron-only
     },
+    onShowTip: () => {
+      // No-op in web client — Help menu is Electron-only
+      return () => {};
+    },
   },
 
   webServer: {

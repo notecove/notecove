@@ -85,4 +85,18 @@ export const appApi = {
   signalReady: (): void => {
     ipcRenderer.send('app:rendererReady');
   },
+
+  /**
+   * Listen for the main process requesting the Did You Know? dialog to be shown
+   * (triggered by Help > Show Tip menu item). Returns a cleanup function.
+   */
+  onShowTip: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('didjaKnow:showTip', listener);
+    return () => {
+      ipcRenderer.removeListener('didjaKnow:showTip', listener);
+    };
+  },
 };

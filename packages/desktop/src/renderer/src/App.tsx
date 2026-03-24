@@ -53,6 +53,9 @@ import { UpdateNotification } from './components/UpdateNotification';
 import { WhatsNewDialog } from './components/WhatsNewDialog';
 import { getChangelogsSince, type ChangelogEntry } from './utils/version';
 import allChangelogs from '../../changelogs.json';
+import { DidYouKnowDialog } from './components/DidYouKnow/DidYouKnowDialog';
+import { TIPS } from './components/DidYouKnow/tips';
+import { createTipOrder } from './components/DidYouKnow/tipOrder';
 import { useWindowState } from './hooks/useWindowState';
 import { useProject } from './hooks/useTasks';
 import { useAppMetadata } from './hooks/useAppMetadata';
@@ -63,6 +66,9 @@ import { useProgressDialogs } from './hooks/useProgressDialogs';
 import { useSelectionState } from './hooks/useSelectionState';
 import { useTheme } from './hooks/useTheme';
 import { useWindowMode } from './hooks/useWindowMode';
+
+const DIDJA_KNOW_DISABLED_KEY = 'didjaKnow:disabled';
+const DIDJA_KNOW_ORDER_KEY = 'didjaKnow:order';
 
 function App(): React.ReactElement | null {
   // Get windowId for per-window panel state
@@ -265,6 +271,128 @@ function App(): React.ReactElement | null {
     try {
       const appInfo = await window.electronAPI.app.getInfo();
       await window.electronAPI.config.markVersionSeen(appInfo.version);
+    } catch {
+      // Non-critical
+    }
+  }, []);
+
+  // Did You Know? dialog — shown once per startup (skipped when WhatsNew is showing)
+  const [didjaKnowOpen, setDidjaKnowOpen] = useState(false);
+  const [didjaKnowTipIndex, setDidjaKnowTipIndex] = useState(0);
+  const didjaKnowOrderRef = useRef<ReturnType<typeof createTipOrder> | null>(null);
+
+  useEffect(() => {
+    // Only in the main window
+    if (
+      syncStatusMode ||
+      noteInfoMode ||
+      storageInspectorMode ||
+      sdPickerMode ||
+      aboutMode ||
+      printPreviewMode ||
+      projectWindowMode
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const checkTip = async (): Promise<void> => {
+      try {
+        const [disabled, serialized] = await Promise.all([
+          window.electronAPI.appState.get(DIDJA_KNOW_DISABLED_KEY),
+          window.electronAPI.appState.get(DIDJA_KNOW_ORDER_KEY),
+        ]);
+
+        if (cancelled) return;
+        if (disabled === 'true') return;
+        // Don't show if WhatsNew is already open (avoid dialog stacking)
+        if (whatsNewOpen) return;
+
+        const order = createTipOrder(TIPS.length, serialized);
+        didjaKnowOrderRef.current = order;
+        setDidjaKnowTipIndex(order.getCurrentIndex());
+        setDidjaKnowOpen(true);
+      } catch {
+        // Non-critical — silently skip
+      }
+    };
+
+    void checkTip();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    syncStatusMode,
+    noteInfoMode,
+    storageInspectorMode,
+    sdPickerMode,
+    aboutMode,
+    printPreviewMode,
+    projectWindowMode,
+    whatsNewOpen,
+  ]);
+
+  // Listen for "Show Tip" from the Help menu
+  useEffect(() => {
+    if (
+      syncStatusMode ||
+      noteInfoMode ||
+      storageInspectorMode ||
+      sdPickerMode ||
+      aboutMode ||
+      printPreviewMode ||
+      projectWindowMode
+    ) {
+      return;
+    }
+
+    const cleanup = window.electronAPI.app.onShowTip(() => {
+      // Re-show with the current tip (do not advance — that happens on "Got it")
+      // Guard: order may not be initialized yet if tips were disabled on startup
+      if (didjaKnowOrderRef.current) {
+        setDidjaKnowTipIndex(didjaKnowOrderRef.current.getCurrentIndex());
+        setDidjaKnowOpen(true);
+      }
+    });
+
+    return cleanup;
+  }, [
+    syncStatusMode,
+    noteInfoMode,
+    storageInspectorMode,
+    sdPickerMode,
+    aboutMode,
+    printPreviewMode,
+    projectWindowMode,
+  ]);
+
+  const advanceTip = useCallback(async () => {
+    const order = didjaKnowOrderRef.current;
+    if (!order) return;
+    order.advance();
+    setDidjaKnowTipIndex(order.getCurrentIndex());
+    try {
+      await window.electronAPI.appState.set(DIDJA_KNOW_ORDER_KEY, order.serialize());
+    } catch {
+      // Non-critical
+    }
+  }, []);
+
+  const handleDidjaKnowClose = useCallback(async () => {
+    setDidjaKnowOpen(false);
+    await advanceTip();
+  }, [advanceTip]);
+
+  const handleDidjaKnowNext = useCallback(async () => {
+    // Advance and stay open — dialog re-renders with the new tip
+    await advanceTip();
+  }, [advanceTip]);
+
+  const handleDidjaKnowDisable = useCallback(async () => {
+    setDidjaKnowOpen(false);
+    try {
+      await window.electronAPI.appState.set(DIDJA_KNOW_DISABLED_KEY, 'true');
     } catch {
       // Non-critical
     }
@@ -673,6 +801,24 @@ function App(): React.ReactElement | null {
                             void handleWhatsNewClose();
                           }}
                         />
+                        {(() => {
+                          const currentTip = TIPS[didjaKnowTipIndex];
+                          return currentTip ? (
+                            <DidYouKnowDialog
+                              open={didjaKnowOpen}
+                              tip={currentTip}
+                              onClose={() => {
+                                void handleDidjaKnowClose();
+                              }}
+                              onDisable={() => {
+                                void handleDidjaKnowDisable();
+                              }}
+                              onNext={() => {
+                                void handleDidjaKnowNext();
+                              }}
+                            />
+                          ) : null;
+                        })()}
                       </Box>
                       {settingsOpen && (
                         <SettingsDialog

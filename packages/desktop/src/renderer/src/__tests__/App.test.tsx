@@ -320,6 +320,8 @@ const mockElectronAPI = {
       profileId: null,
       profileName: null,
     }),
+    signalReady: jest.fn(),
+    onShowTip: jest.fn().mockReturnValue(() => {}),
   },
   theme: {
     set: jest.fn().mockResolvedValue(undefined),

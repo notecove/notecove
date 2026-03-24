@@ -271,6 +271,10 @@ export const browserApiStub: typeof window.electronAPI = {
     signalReady: () => {
       // No-op in browser stub — splash coordination is Electron-only
     },
+    onShowTip: () => {
+      // No-op in browser stub — Help menu is Electron-only
+      return () => {};
+    },
   },
 
   webServer: {
