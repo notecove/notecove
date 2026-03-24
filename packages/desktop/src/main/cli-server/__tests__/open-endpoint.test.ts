@@ -196,6 +196,43 @@ describe('POST /cli/open — type checking', () => {
     expect(createWindowFn).toHaveBeenCalledWith(expect.objectContaining({ taskId: TASK_ID }));
   });
 
+  it('calls createWindowFn with minimal:true when taskId body field is used', async () => {
+    const { ctx, createWindowFn } = buildMockContext({
+      noteExists: false,
+      taskExists: true,
+    });
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/open',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ taskId: TASK_ID }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(createWindowFn).toHaveBeenCalledWith(expect.objectContaining({ minimal: true }));
+  });
+
+  it('calls createWindowFn with minimal:true when noteId smart-routes to a task', async () => {
+    const { ctx, createWindowFn } = buildMockContext({
+      noteExists: false,
+      taskExists: true,
+      taskId: NOTE_ID,
+    });
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/open',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ noteId: NOTE_ID }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(createWindowFn).toHaveBeenCalledWith(expect.objectContaining({ minimal: true }));
+  });
+
   it('returns 404 when taskId not found', async () => {
     const { ctx } = buildMockContext({ noteExists: false, taskExists: false });
     setCLIServerContext(ctx);

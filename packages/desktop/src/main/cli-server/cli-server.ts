@@ -3725,7 +3725,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           return;
         }
         if (createWindowFn) {
-          createWindowFn({ taskId });
+          createWindowFn({ minimal: true, taskId });
         }
         return { success: true };
       }
@@ -3755,7 +3755,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
         // Smart-route: open task in task detail view
         if (createWindowFn) {
-          createWindowFn({ taskId: noteId! });
+          createWindowFn({ minimal: true, taskId: noteId! });
         }
       } else {
         if (!isNoteAuthorized(request, note)) {
