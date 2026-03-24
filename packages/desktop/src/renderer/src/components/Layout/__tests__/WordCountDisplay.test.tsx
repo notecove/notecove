@@ -230,6 +230,112 @@ describe('WordCountDisplay', () => {
     });
   });
 
+  describe('folder word count live updates via note.onUpdated', () => {
+    it('refreshes folder word count when note.onUpdated fires for the current note', async () => {
+      let capturedCallback: ((noteId: string, update: Uint8Array) => void) | null = null;
+      mockOnUpdated.mockImplementation((cb) => {
+        capturedCallback = cb;
+        return cleanupFn;
+      });
+
+      renderDisplay({ noteId: 'note-1', sdId: 'sd-1', folderId: 'folder-1', isProjectView: false });
+
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      await waitFor(() => {
+        expect(screen.getByText(/150/)).toBeInTheDocument();
+      });
+
+      mockGetFolderWordCount.mockResolvedValue(300);
+
+      await act(async () => {
+        capturedCallback!('note-1', new Uint8Array());
+        jest.runAllTimers();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/300/)).toBeInTheDocument();
+      });
+    });
+
+    it('refreshes folder word count when note.onUpdated fires for a DIFFERENT note', async () => {
+      let capturedCallback: ((noteId: string, update: Uint8Array) => void) | null = null;
+      mockOnUpdated.mockImplementation((cb) => {
+        capturedCallback = cb;
+        return cleanupFn;
+      });
+
+      renderDisplay({ noteId: 'note-1', sdId: 'sd-1', folderId: 'folder-1', isProjectView: false });
+
+      await act(async () => {
+        jest.runAllTimers();
+      });
+      await waitFor(() => {
+        expect(screen.getByText(/150/)).toBeInTheDocument();
+      });
+
+      mockGetFolderWordCount.mockResolvedValue(350);
+
+      // Fire update for note-2 (a DIFFERENT note in the same folder)
+      await act(async () => {
+        capturedCallback!('note-2', new Uint8Array());
+        jest.runAllTimers();
+      });
+
+      await waitFor(() => {
+        expect(mockGetFolderWordCount).toHaveBeenCalledWith('sd-1', 'folder-1', false);
+        expect(screen.getByText(/350/)).toBeInTheDocument();
+      });
+    });
+
+    it('does NOT refresh folder word count from note.onUpdated when isProjectView', async () => {
+      let capturedCallback: ((noteId: string, update: Uint8Array) => void) | null = null;
+      mockOnUpdated.mockImplementation((cb) => {
+        capturedCallback = cb;
+        return cleanupFn;
+      });
+
+      renderDisplay({ noteId: 'note-1', sdId: 'sd-1', folderId: 'folder-1', isProjectView: true });
+
+      await act(async () => {
+        jest.runAllTimers();
+      });
+
+      const folderCallCount = mockGetFolderWordCount.mock.calls.length;
+
+      await act(async () => {
+        capturedCallback!('note-2', new Uint8Array());
+        jest.runAllTimers();
+      });
+
+      expect(mockGetFolderWordCount).toHaveBeenCalledTimes(folderCallCount);
+    });
+
+    it('does NOT refresh folder word count from note.onUpdated when folderId is null', async () => {
+      let capturedCallback: ((noteId: string, update: Uint8Array) => void) | null = null;
+      mockOnUpdated.mockImplementation((cb) => {
+        capturedCallback = cb;
+        return cleanupFn;
+      });
+
+      renderDisplay({ noteId: 'note-1', sdId: 'sd-1', folderId: null, isProjectView: false });
+
+      await act(async () => {
+        jest.runAllTimers();
+      });
+
+      const folderCallCount = mockGetFolderWordCount.mock.calls.length;
+
+      await act(async () => {
+        capturedCallback!('note-2', new Uint8Array());
+        jest.runAllTimers();
+      });
+
+      expect(mockGetFolderWordCount).toHaveBeenCalledTimes(folderCallCount);
+    });
+  });
+
   describe('folder word count', () => {
     it('shows folder word count in normal view (not project view)', async () => {
       renderDisplay({ isProjectView: false });

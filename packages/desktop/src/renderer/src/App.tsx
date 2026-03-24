@@ -13,6 +13,7 @@ import { getPresetById } from './themePresets';
 import './i18n';
 import { ThreePanelLayout } from './components/Layout/ThreePanelLayout';
 import { BottomStatusbar } from './components/Layout/BottomStatusbar';
+import { WordCountDisplay } from './components/Layout/WordCountDisplay';
 import { LeftSidebar } from './components/LeftSidebar/LeftSidebar';
 import { NotesListPanel } from './components/NotesListPanel/NotesListPanel';
 import { NoteDragLayer } from './components/NotesListPanel/NoteDragLayer';
@@ -796,7 +797,14 @@ function App(): React.ReactElement | null {
                             middlePaneCollapsed={middlePaneCollapsed}
                           />
                         </Box>
-                        <BottomStatusbar />
+                        <BottomStatusbar>
+                          <WordCountDisplay
+                            noteId={selectedNoteId}
+                            sdId={selectedNoteSdId ?? null}
+                            folderId={selectedNoteFolderId ?? null}
+                            isProjectView={projectWindowMode}
+                          />
+                        </BottomStatusbar>
                         <UpdateNotification />
                         <WhatsNewDialog
                           open={whatsNewOpen}

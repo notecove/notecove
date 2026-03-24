@@ -33,6 +33,7 @@ export const WordCountDisplay: React.FC<WordCountDisplayProps> = ({
   const [noteWordCount, setNoteWordCount] = useState<number | null>(null);
   const [folderWordCount, setFolderWordCount] = useState<number | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const folderDebounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Fetch note word count on mount and when noteId changes
   useEffect(() => {
@@ -61,22 +62,40 @@ export const WordCountDisplay: React.FC<WordCountDisplayProps> = ({
     };
   }, [showWordCount, noteId]);
 
-  // Subscribe to live note updates (debounced)
+  // Subscribe to live note updates (debounced).
+  // Refreshes note word count when the current note changes.
+  // Also refreshes folder word count when ANY note updates — this handles both
+  // local typing and remote instance edits syncing in via note:updated broadcast.
   useEffect(() => {
     if (!showWordCount || !noteId) return;
 
     const handleNoteUpdated = (updatedNoteId: string, _update: Uint8Array): void => {
-      if (updatedNoteId !== noteId) return;
-
-      if (debounceTimer.current !== null) {
-        clearTimeout(debounceTimer.current);
+      // Refresh note word count only for the current note
+      if (updatedNoteId === noteId) {
+        if (debounceTimer.current !== null) {
+          clearTimeout(debounceTimer.current);
+        }
+        debounceTimer.current = setTimeout(() => {
+          void window.electronAPI.note.getInfo(noteId).then((info) => {
+            if (info) setNoteWordCount(info.wordCount);
+          });
+        }, DEBOUNCE_MS);
       }
 
-      debounceTimer.current = setTimeout(() => {
-        void window.electronAPI.note.getInfo(noteId).then((info) => {
-          if (info) setNoteWordCount(info.wordCount);
-        });
-      }, DEBOUNCE_MS);
+      // Refresh folder word count for any note update — the changed note might
+      // be in our folder (local edit or remote sync from another instance)
+      if (sdId && folderId && !isProjectView) {
+        if (folderDebounceTimer.current !== null) {
+          clearTimeout(folderDebounceTimer.current);
+        }
+        folderDebounceTimer.current = setTimeout(() => {
+          void window.electronAPI.note
+            .getFolderWordCount(sdId, folderId, includeSubfolders)
+            .then((count) => {
+              setFolderWordCount(count);
+            });
+        }, DEBOUNCE_MS);
+      }
     };
 
     const cleanup = window.electronAPI.note.onUpdated(handleNoteUpdated);
@@ -87,8 +106,12 @@ export const WordCountDisplay: React.FC<WordCountDisplayProps> = ({
         clearTimeout(debounceTimer.current);
         debounceTimer.current = null;
       }
+      if (folderDebounceTimer.current !== null) {
+        clearTimeout(folderDebounceTimer.current);
+        folderDebounceTimer.current = null;
+      }
     };
-  }, [showWordCount, noteId]);
+  }, [showWordCount, noteId, sdId, folderId, isProjectView, includeSubfolders]);
 
   // Fetch folder word count when relevant
   useEffect(() => {
