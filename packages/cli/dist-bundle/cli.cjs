@@ -75205,7 +75205,11 @@ async function buildMcpbPackage(opts) {
 }
 function findBundlePath() {
   const start = process.argv[1] ?? process.execPath;
-  let dir = import_path8.default.dirname(import_path8.default.resolve(start));
+  const resolved = import_path8.default.resolve(start);
+  if (import_path8.default.basename(resolved) === "cli.cjs" && import_fs6.default.existsSync(resolved)) {
+    return resolved;
+  }
+  let dir = import_path8.default.dirname(resolved);
   while (dir !== import_path8.default.parse(dir).root) {
     const candidate = import_path8.default.join(dir, "dist-bundle", "cli.cjs");
     if (import_fs6.default.existsSync(candidate)) return candidate;

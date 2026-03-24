@@ -155,7 +155,16 @@ export async function buildMcpbPackage(opts: BuildMcpbOptions): Promise<void> {
  */
 export function findBundlePath(): string {
   const start = process.argv[1] ?? process.execPath;
-  let dir = path.dirname(path.resolve(start));
+  const resolved = path.resolve(start);
+
+  // If we're already running as cli.cjs (e.g. installed via the notecove wrapper
+  // which does: exec electron "$DIR/cli.cjs" "$@"), return our own path directly.
+  if (path.basename(resolved) === 'cli.cjs' && fs.existsSync(resolved)) {
+    return resolved;
+  }
+
+  // Dev/source usage: walk up looking for dist-bundle/cli.cjs
+  let dir = path.dirname(resolved);
   while (dir !== path.parse(dir).root) {
     const candidate = path.join(dir, 'dist-bundle', 'cli.cjs');
     if (fs.existsSync(candidate)) return candidate;
