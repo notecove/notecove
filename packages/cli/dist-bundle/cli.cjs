@@ -46872,12 +46872,10 @@ md.core.ruler.after("linkify", "filter-md-autolinks", (state) => {
 var FeatureFlag;
 (function(FeatureFlag2) {
   FeatureFlag2["Telemetry"] = "telemetry";
-  FeatureFlag2["ViewHistory"] = "viewHistory";
   FeatureFlag2["WebServer"] = "webServer";
 })(FeatureFlag || (FeatureFlag = {}));
 var DEFAULT_FEATURE_FLAGS = {
   [FeatureFlag.Telemetry]: false,
-  [FeatureFlag.ViewHistory]: false,
   [FeatureFlag.WebServer]: false
 };
 var FEATURE_FLAG_METADATA = {
@@ -46885,11 +46883,6 @@ var FEATURE_FLAG_METADATA = {
     name: "Telemetry",
     description: "Enable metrics collection and telemetry settings",
     requiresRestart: false
-  },
-  [FeatureFlag.ViewHistory]: {
-    name: "View History",
-    description: "Enable note history panel and revision viewing",
-    requiresRestart: true
   },
   [FeatureFlag.WebServer]: {
     name: "Web Server",
