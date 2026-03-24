@@ -38087,10 +38087,11 @@ var APIClient = class {
   async updateTask(taskId, updates) {
     return this.request("PATCH", `/cli/tasks/${taskId}`, updates);
   }
-  async updateTaskContent(taskId, content, format2 = "text") {
+  async updateTaskContent(taskId, content, format2 = "text", replace2) {
     return this.request("PUT", `/cli/tasks/${taskId}/content`, {
       content,
-      format: format2
+      format: format2,
+      replace: replace2
     });
   }
   async deleteTask(taskId) {
@@ -38165,11 +38166,11 @@ var APIClient = class {
   async getNoteComments(noteId) {
     return this.request("GET", `/cli/notes/${noteId}/comments`);
   }
-  async createNoteComment(noteId, content) {
+  async createNoteComment(noteId, content, markParams) {
     return this.request(
       "POST",
       `/cli/notes/${noteId}/comments`,
-      { content }
+      { content, ...markParams }
     );
   }
   async replyToNoteComment(noteId, threadId, content) {
@@ -38177,6 +38178,20 @@ var APIClient = class {
       "POST",
       `/cli/notes/${noteId}/comments/${threadId}/replies`,
       { content }
+    );
+  }
+  async resolveNoteComment(noteId, threadId) {
+    return this.request(
+      "PATCH",
+      `/cli/notes/${noteId}/comments/${threadId}`,
+      { resolved: true }
+    );
+  }
+  async reopenNoteComment(noteId, threadId) {
+    return this.request(
+      "PATCH",
+      `/cli/notes/${noteId}/comments/${threadId}`,
+      { resolved: false }
     );
   }
   async getChildTasks(taskId) {
@@ -38313,6 +38328,31 @@ var APIClient = class {
   }
   async reindexIndexes() {
     return this.request("POST", "/cli/tools/reindex-indexes");
+  }
+  // Note history operations
+  async getNoteHistorySessions(noteId) {
+    return this.request("GET", `/cli/notes/${noteId}/history/sessions`);
+  }
+  async getNoteHistoryDiff(noteId, from, to) {
+    return this.request("GET", `/cli/notes/${noteId}/history/diff?from=${from}&to=${to}`);
+  }
+  async getNoteHistoryTags(noteId) {
+    return this.request("GET", `/cli/notes/${noteId}/history/tags`);
+  }
+  async createNoteHistoryTag(noteId, name, at) {
+    return this.request("POST", `/cli/notes/${noteId}/history/tags`, {
+      name,
+      ...at !== void 0 && { at }
+    });
+  }
+  async deleteNoteHistoryTag(noteId, tagId) {
+    return this.request("DELETE", `/cli/notes/${noteId}/history/tags/${tagId}`);
+  }
+  async restoreNoteAtTimestamp(noteId, at) {
+    return this.request("POST", `/cli/notes/${noteId}/history/restore`, { at });
+  }
+  async duplicateNoteAtTimestamp(noteId, at, suffix) {
+    return this.request("POST", `/cli/notes/${noteId}/history/duplicate`, { at, suffix });
   }
 };
 
@@ -47376,6 +47416,7 @@ var AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
   stdinInput.description         string    explanation of --content-file - stdin convention
   stdinInput.supportedCommands   string[]  commands that accept --content-file -
   stdinInput.examples            string[]  example pipeline invocations
+  stdinInput.heredocHint         string    tip encouraging heredoc syntax to avoid mktemp/write/rm cycle
 
   pagination.callout                                    string    advice on checking result count and paginating
   pagination.commandsWithLimits                         Array     commands with default limits
@@ -47791,6 +47832,9 @@ function createChangeCommand() {
     "--content-format <format>",
     "Content format: text (plain), markdown (with formatting), json (ProseMirror structure)",
     "text"
+  ).option(
+    "--replace",
+    "Force full content replacement instead of surgical diff (useful when you want to discard all comment anchors)"
   ).option("--parent <slug>", "Set parent task").option("--no-parent", "Remove parent task").option("--block <slug>", "Add blocking task (can use multiple times)", collect3, []).option("--unblock <slug>", "Remove blocking task (can use multiple times)", collect3, []).option("--discovered-from <slug>", "Add discovered-from relationship").option("--move-to-project <prefix>", "Move task to a different project by slug prefix").option(
     "--move-to-default-folder",
     "Use target project's default folder (default: keep current folder)"
@@ -47920,10 +47964,10 @@ function createChangeCommand() {
           }
           const fileContent = await readContentFromPath(options.contentFile);
           const contentFormat = options.contentFormat || "text";
-          await client.updateTaskContent(taskId, fileContent, contentFormat);
+          await client.updateTaskContent(taskId, fileContent, contentFormat, options.replace);
         } else if (options.content !== void 0) {
           const contentFormat = options.contentFormat || "text";
-          await client.updateTaskContent(taskId, options.content, contentFormat);
+          await client.updateTaskContent(taskId, options.content, contentFormat, options.replace);
         }
         if (options.block && options.block.length > 0) {
           const blockerIds = await resolveSlugsOrExit(client, options.block, projectSlug);
@@ -48471,6 +48515,9 @@ function createEditCommand() {
     "--format <format>",
     "Content format: text, markdown, json (ignored with --diff-file)",
     "markdown"
+  ).option(
+    "--replace",
+    "Force full content replacement instead of surgical diff (useful when you want to discard all comment anchors)"
   ).option("--json", "Output as JSON").action(async (id, options) => {
     const { config: config3 } = getConfigOrFail();
     const client = await getClient(config3);
@@ -48535,7 +48582,8 @@ function createEditCommand() {
         content,
         appendContent,
         diffContent,
-        contentFormat
+        contentFormat,
+        replace: options.replace
       });
       if (options.json) {
         console.log(JSON.stringify(note, null, 2));
@@ -48754,100 +48802,193 @@ var pinCommand = createPinCommand();
 var unpinCommand = createUnpinCommand();
 
 // src/commands/note/comments.ts
-var noteCommentsCommand = new Command("comments").description("Manage comments on a note");
-noteCommentsCommand.command("list").description("List comments on a note").argument("<note-id>", "Note ID (full or prefix)").option("--json", "Output as JSON").action(async (noteId, options) => {
-  const { config: config3 } = getConfigOrFail();
-  const client = await getClient(config3);
-  try {
-    const comments = await client.getNoteComments(noteId);
-    if (options.json) {
-      console.log(JSON.stringify(comments, null, 2));
-      return;
-    }
-    if (comments.length === 0) {
-      console.log(source_default.yellow("No comments found"));
-      return;
-    }
-    console.log(source_default.bold(`
-Comments on note ${source_default.cyan(noteId)} (${comments.length}):
-`));
-    for (const thread of comments) {
-      const resolvedLabel = thread.resolved ? source_default.green("[Resolved]") : "";
-      const date5 = new Date(thread.created).toLocaleString();
-      console.log(source_default.gray(`Thread ID: ${thread.id}`));
-      console.log(
-        source_default.bold(`${thread.authorName}`) + source_default.gray(` (@${thread.authorHandle})`) + ` ${resolvedLabel}`
-      );
-      console.log(source_default.gray(`  ${date5}`));
-      if (thread.originalText) {
-        console.log(source_default.gray(`  Re: "${thread.originalText}"`));
-      }
-      console.log(`  ${thread.content}`);
-      if (thread.replies && thread.replies.length > 0) {
-        for (const reply of thread.replies) {
-          const replyDate = new Date(reply.created).toLocaleString();
-          console.log();
-          console.log(
-            source_default.gray("  \u21B3 ") + source_default.bold(reply.authorName) + source_default.gray(` (@${reply.authorHandle})`)
-          );
-          console.log(source_default.gray(`    ${replyDate}`));
-          console.log(`    ${reply.content}`);
-        }
-      }
-      console.log();
-    }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(source_default.red("Failed to get comments:"), message);
-    process.exit(1);
-  }
-});
-noteCommentsCommand.command("add").description("Add a comment to a note").argument("<note-id>", "Note ID (full or prefix)").argument("<content>", "Comment content").option("--json", "Output as JSON").action(async (noteId, content, options) => {
-  const { config: config3 } = getConfigOrFail();
-  const client = await getClient(config3);
-  try {
-    const result = await client.createNoteComment(noteId, content);
-    if (options.json) {
-      console.log(JSON.stringify(result, null, 2));
-      return;
-    }
-    if (result.success) {
-      console.log(source_default.green("Comment added successfully"));
-      console.log(source_default.gray(`Thread ID: ${result.threadId}`));
-    } else {
-      console.error(source_default.red("Failed to add comment"));
-      process.exit(1);
-    }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(source_default.red("Failed to add comment:"), message);
-    process.exit(1);
-  }
-});
-noteCommentsCommand.command("reply").description("Reply to a comment on a note").argument("<note-id>", "Note ID (full or prefix)").argument("<thread-id>", "Comment thread ID to reply to").argument("<content>", "Reply content").option("--json", "Output as JSON").action(
-  async (noteId, threadId, content, options) => {
+function createNoteCommentsCommand() {
+  const cmd = new Command("comments").description("Manage comments on a note");
+  cmd.command("list").description("List comments on a note").argument("<note-id>", "Note ID (full or prefix)").option("--json", "Output as JSON").action(async (noteId, options) => {
     const { config: config3 } = getConfigOrFail();
     const client = await getClient(config3);
     try {
-      const result = await client.replyToNoteComment(noteId, threadId, content);
+      const comments = await client.getNoteComments(noteId);
+      if (options.json) {
+        console.log(JSON.stringify(comments, null, 2));
+        return;
+      }
+      if (comments.length === 0) {
+        console.log(source_default.yellow("No comments found"));
+        return;
+      }
+      console.log(source_default.bold(`
+Comments on note ${source_default.cyan(noteId)} (${comments.length}):
+`));
+      for (const thread of comments) {
+        const resolvedLabel = thread.resolved ? source_default.green("[Resolved]") : "";
+        const date5 = new Date(thread.created).toLocaleString();
+        console.log(source_default.gray(`Thread ID: ${thread.id}`));
+        console.log(
+          source_default.bold(`${thread.authorName}`) + source_default.gray(` (@${thread.authorHandle})`) + ` ${resolvedLabel}`
+        );
+        console.log(source_default.gray(`  ${date5}`));
+        if (thread.originalText) {
+          console.log(source_default.gray(`  Re: "${thread.originalText}"`));
+        }
+        console.log(`  ${thread.content}`);
+        if (thread.replies && thread.replies.length > 0) {
+          for (const reply of thread.replies) {
+            const replyDate = new Date(reply.created).toLocaleString();
+            console.log();
+            console.log(
+              source_default.gray("  \u21B3 ") + source_default.bold(reply.authorName) + source_default.gray(` (@${reply.authorHandle})`)
+            );
+            console.log(source_default.gray(`    ${replyDate}`));
+            console.log(`    ${reply.content}`);
+          }
+        }
+        console.log();
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red("Failed to get comments:"), message);
+      process.exit(1);
+    }
+  });
+  cmd.command("add").description("Add a comment to a note").argument("<note-id>", "Note ID (full or prefix)").argument("[content]", "Comment content (alternative: --content or --content-file)").option("--content <text>", "Comment content").option("--content-file <path>", 'Read comment content from file ("-" for stdin)').option(
+    "--mark-line <n>",
+    "Line number (1-indexed) of the text selection to anchor the comment (use `note show --format text` to see correct line numbers)"
+  ).option("--mark-col-start <n>", "Start column (1-indexed) of the text selection").option("--mark-col-end <n>", "End column (1-indexed, exclusive) of the text selection").option("--mark-text <text>", "Expected text at the selection (validated against document)").option("--json", "Output as JSON").action(
+    async (noteId, positionalContent, options) => {
+      const { config: config3 } = getConfigOrFail();
+      const client = await getClient(config3);
+      try {
+        const contentSources = [positionalContent, options.content, options.contentFile].filter(
+          (v) => v !== void 0
+        );
+        if (contentSources.length > 1) {
+          console.error(
+            source_default.red("Error:"),
+            "Specify content from only one source: positional argument, --content, or --content-file"
+          );
+          process.exit(1);
+        }
+        let content;
+        if (options.contentFile !== void 0) {
+          content = await readContentFromPath(options.contentFile);
+        } else if (options.content !== void 0) {
+          content = options.content;
+        } else if (positionalContent !== void 0) {
+          content = positionalContent;
+        } else {
+          console.error(source_default.red("Error:"), "Comment content is required");
+          process.exit(1);
+          return;
+        }
+        const markLine = options.markLine !== void 0 ? parseInt(options.markLine, 10) : void 0;
+        const markColStart = options.markColStart !== void 0 ? parseInt(options.markColStart, 10) : void 0;
+        const markColEnd = options.markColEnd !== void 0 ? parseInt(options.markColEnd, 10) : void 0;
+        const markParamCount = [markLine, markColStart, markColEnd].filter(
+          (v) => v !== void 0
+        ).length;
+        if (markParamCount > 0 && markParamCount < 3) {
+          console.error(
+            source_default.red("Error:"),
+            "--mark-line, --mark-col-start, and --mark-col-end must all be provided together"
+          );
+          process.exit(1);
+          return;
+        }
+        const markParams = markLine !== void 0 && markColStart !== void 0 && markColEnd !== void 0 ? {
+          markLine,
+          markColStart,
+          markColEnd,
+          ...options.markText !== void 0 ? { markText: options.markText } : {}
+        } : void 0;
+        const result = markParams !== void 0 ? await client.createNoteComment(noteId, content, markParams) : await client.createNoteComment(noteId, content);
+        if (options.json) {
+          console.log(JSON.stringify(result, null, 2));
+          return;
+        }
+        if (result.success) {
+          console.log(source_default.green("Comment added successfully"));
+          console.log(source_default.gray(`Thread ID: ${result.threadId}`));
+        } else {
+          console.error(source_default.red("Failed to add comment"));
+          process.exit(1);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(source_default.red("Failed to add comment:"), message);
+        process.exit(1);
+      }
+    }
+  );
+  cmd.command("reply").description("Reply to a comment on a note").argument("<note-id>", "Note ID (full or prefix)").argument("<thread-id>", "Comment thread ID to reply to").argument("<content>", "Reply content").option("--json", "Output as JSON").action(
+    async (noteId, threadId, content, options) => {
+      const { config: config3 } = getConfigOrFail();
+      const client = await getClient(config3);
+      try {
+        const result = await client.replyToNoteComment(noteId, threadId, content);
+        if (options.json) {
+          console.log(JSON.stringify(result, null, 2));
+          return;
+        }
+        if (result.success) {
+          console.log(source_default.green("Reply added successfully"));
+          console.log(source_default.gray(`Reply ID: ${result.replyId}`));
+        } else {
+          console.error(source_default.red("Failed to add reply"));
+          process.exit(1);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(source_default.red("Failed to add reply:"), message);
+        process.exit(1);
+      }
+    }
+  );
+  cmd.command("resolve").description("Mark a comment thread as resolved").argument("<note-id>", "Note ID (full or prefix)").argument("<thread-id>", "Comment thread ID to resolve").option("--json", "Output as JSON").action(async (noteId, threadId, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    try {
+      const result = await client.resolveNoteComment(noteId, threadId);
       if (options.json) {
         console.log(JSON.stringify(result, null, 2));
         return;
       }
       if (result.success) {
-        console.log(source_default.green("Reply added successfully"));
-        console.log(source_default.gray(`Reply ID: ${result.replyId}`));
+        console.log(source_default.green("Thread resolved"));
       } else {
-        console.error(source_default.red("Failed to add reply"));
+        console.error(source_default.red("Failed to resolve thread"));
         process.exit(1);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      console.error(source_default.red("Failed to add reply:"), message);
+      console.error(source_default.red("Failed to resolve thread:"), message);
       process.exit(1);
     }
-  }
-);
+  });
+  cmd.command("reopen").description("Reopen a resolved comment thread").argument("<note-id>", "Note ID (full or prefix)").argument("<thread-id>", "Comment thread ID to reopen").option("--json", "Output as JSON").action(async (noteId, threadId, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    try {
+      const result = await client.reopenNoteComment(noteId, threadId);
+      if (options.json) {
+        console.log(JSON.stringify(result, null, 2));
+        return;
+      }
+      if (result.success) {
+        console.log(source_default.green("Thread reopened"));
+      } else {
+        console.error(source_default.red("Failed to reopen thread"));
+        process.exit(1);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red("Failed to reopen thread:"), message);
+      process.exit(1);
+    }
+  });
+  return cmd;
+}
+var noteCommentsCommand = createNoteCommentsCommand();
 
 // src/commands/note/index.ts
 var noteCommand = new Command("note").description("Note operations").addCommand(listCommand2).addCommand(showCommand2).addCommand(createCommand3).addCommand(editCommand).addCommand(deleteCommand2).addCommand(openCommand2).addCommand(editorCommand).addCommand(pinCommand).addCommand(unpinCommand).addCommand(noteCommentsCommand);
@@ -49697,20 +49838,23 @@ function scpCopy(localPath, remoteDest, scpOpts) {
     proc.on("error", reject);
   });
 }
+function lastLine(output2) {
+  return output2.split("\n").map((l) => l.trim()).filter(Boolean).at(-1) ?? "";
+}
 async function findRemoteCli(sshHost, extraSSHOpts) {
   const whichOutput = await sshExec(
     sshHost,
     extraSSHOpts,
-    "which notecove 2>/dev/null || echo MISSING"
+    "bash -l -c 'which notecove 2>/dev/null || echo MISSING'"
   );
-  const whichResult = whichOutput.trim();
+  const whichResult = lastLine(whichOutput);
   if (whichResult && whichResult !== "MISSING") {
     return { path: whichResult, inPath: true };
   }
   const locList = COMMON_CLI_LOCATIONS.join(" ");
-  const probeCmd = `for p in ${locList}; do [ -x "$p" ] && echo "$p" && break; done; true`;
+  const probeCmd = `bash -l -c 'for p in ${locList}; do [ -x "$p" ] && echo "$p" && break; done; true'`;
   const probeOutput = await sshExec(sshHost, extraSSHOpts, probeCmd);
-  const probePath = probeOutput.trim();
+  const probePath = lastLine(probeOutput);
   if (probePath) {
     return { path: probePath, inPath: false };
   }
@@ -49719,7 +49863,11 @@ async function findRemoteCli(sshHost, extraSSHOpts) {
 async function checkRemoteNodeVersion(sshHost, extraSSHOpts) {
   let output2;
   try {
-    output2 = await sshExec(sshHost, extraSSHOpts, "node --version 2>/dev/null || echo MISSING");
+    output2 = await sshExec(
+      sshHost,
+      extraSSHOpts,
+      "bash -l -c 'node --version 2>/dev/null || echo MISSING'"
+    );
   } catch {
     throw new Error(
       "Node.js is not installed on the remote host. Install Node.js 18+ to use notecove."
@@ -49759,7 +49907,7 @@ async function installRemoteCli(opts) {
   }
 }
 async function checkOrInstallRemoteCli(opts) {
-  const { sshHost, extraSSHOpts, installCli, localVersion, localBundleDir } = opts;
+  const { sshHost, extraSSHOpts, installCli, localVersion, localBundleDir, force } = opts;
   const remoteCliInfo = await findRemoteCli(sshHost, extraSSHOpts);
   if (remoteCliInfo) {
     if (!remoteCliInfo.inPath) {
@@ -49802,7 +49950,7 @@ async function checkOrInstallRemoteCli(opts) {
     return;
   }
   if (installCli) {
-    await _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion);
+    await _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion, force);
     return;
   }
   if (!process.stdin.isTTY) {
@@ -49813,7 +49961,7 @@ async function checkOrInstallRemoteCli(opts) {
   }
   const answer = await askQuestion(source_default.cyan(`notecove not found on remote \u2014 install it? [y/N] `));
   if (answer.toLowerCase() === "y" || answer.toLowerCase() === "yes") {
-    await _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion);
+    await _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion, force);
   } else {
     console.warn(
       source_default.yellow(
@@ -49822,9 +49970,13 @@ async function checkOrInstallRemoteCli(opts) {
     );
   }
 }
-async function _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion) {
-  console.log(source_default.blue(`Checking Node.js on remote\u2026`));
-  await checkRemoteNodeVersion(sshHost, extraSSHOpts);
+async function _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion, force) {
+  if (force) {
+    console.warn(source_default.yellow(`\u26A0 Skipping Node.js check (--force). Attempting install anyway\u2026`));
+  } else {
+    console.log(source_default.blue(`Checking Node.js on remote\u2026`));
+    await checkRemoteNodeVersion(sshHost, extraSSHOpts);
+  }
   console.log(source_default.blue(`Installing notecove ${localVersion} on remote\u2026`));
   await installRemoteCli({ sshHost, extraSSHOpts, localBundleDir });
   console.log(source_default.green(`\u2713 notecove ${localVersion} installed successfully.`));
@@ -49843,7 +49995,7 @@ function askQuestion(prompt) {
 }
 
 // src/version.ts
-var CLI_VERSION = "0.3.10";
+var CLI_VERSION = "0.3.11";
 
 // src/commands/serve.ts
 function getRemotePaths(platform, instanceId, homeDir = "~") {
@@ -50006,7 +50158,8 @@ async function runSSHMode(sshHost, options) {
         extraSSHOpts,
         installCli: options.installCli ?? false,
         localVersion: CLI_VERSION,
-        localBundleDir
+        localBundleDir,
+        force: options.force
       });
     } catch (err) {
       console.error(
@@ -50113,24 +50266,33 @@ Profile "${instance.profileName}" is now available on ${sshHost}.`));
 }
 var serveCommand = new Command("serve").description(
   "Project a local Notecove profile to a remote machine via SSH Unix socket forwarding"
-).option("--ssh <user@host>", "Remote host to connect to (automated SSH mode)").option("--ssh-opts <opts>", 'Extra SSH options (e.g. "-i ~/.ssh/mykey -p 2222")').option("--install-cli", "Auto-install/upgrade the notecove CLI on the remote (no prompt)").action(async (options) => {
-  try {
-    if (options.installCli && !options.ssh) {
-      console.warn(source_default.yellow("note: --install-cli has no effect without --ssh"));
+).option("--ssh <user@host>", "Remote host to connect to (automated SSH mode)").option("--ssh-opts <opts>", 'Extra SSH options (e.g. "-i ~/.ssh/mykey -p 2222")').option("--install-cli", "Auto-install/upgrade the notecove CLI on the remote (no prompt)").option(
+  "--force",
+  "Skip the remote Node.js version check and attempt install unconditionally (use with --install-cli)"
+).action(
+  async (options) => {
+    try {
+      if (options.installCli && !options.ssh) {
+        console.warn(source_default.yellow("note: --install-cli has no effect without --ssh"));
+      }
+      if (options.force && !options.installCli) {
+        console.warn(source_default.yellow("note: --force has no effect without --install-cli"));
+      }
+      if (options.ssh) {
+        await runSSHMode(options.ssh, {
+          sshOpts: options.sshOpts,
+          installCli: options.installCli,
+          force: options.force
+        });
+      } else {
+        await runPrintOnly();
+      }
+    } catch (err) {
+      console.error(source_default.red(`Error: ${err instanceof Error ? err.message : String(err)}`));
+      process.exit(1);
     }
-    if (options.ssh) {
-      await runSSHMode(options.ssh, {
-        sshOpts: options.sshOpts,
-        installCli: options.installCli
-      });
-    } else {
-      await runPrintOnly();
-    }
-  } catch (err) {
-    console.error(source_default.red(`Error: ${err instanceof Error ? err.message : String(err)}`));
-    process.exit(1);
   }
-});
+);
 
 // ../../node_modules/.pnpm/@modelcontextprotocol+sdk@1.27.1_zod@4.3.6/node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
 var import_node_process2 = __toESM(require("node:process"), 1);
@@ -75213,7 +75375,8 @@ function buildAgentInstructions() {
         "git diff HEAD | notecove note edit <id> --diff-file -",
         "# Delete without prompt when piped (isTTY is false automatically):",
         "echo | notecove note delete <id>"
-      ]
+      ],
+      heredocHint: "Prefer heredoc syntax when content is self-contained \u2014 it avoids the mktemp \u2192 write \u2192 rm cycle (typically 2\u20133 extra tool calls):\n  notecove note create --folder <id> --content-file - --format markdown --json << 'EOF'\n  # My Note\n  Content here.\n  EOF"
     },
     pagination: {
       callout: "Always check result count. If it equals the limit, there may be more results \u2014 paginate using --limit and --offset (--offset is records to skip: --offset 50 --limit 50 gets records 51-100).",
@@ -75272,6 +75435,8 @@ function renderHumanReadable(data) {
   for (const ex of data.stdinInput.examples) {
     lines.push(`    ${ex}`);
   }
+  lines.push("");
+  lines.push(`  Tip: ${data.stdinInput.heredocHint}`);
   lines.push("");
   lines.push("## Pagination");
   lines.push("");

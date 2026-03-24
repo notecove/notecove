@@ -1,17 +1,7 @@
 #!/bin/bash
 # NoteCove CLI - https://notecove.com
 # Self-discovering runner: uses the bundled Electron runtime (no Node.js install required).
-# Resolve symlinks to find the real directory containing cli.cjs.
-# BASH_SOURCE[0] may be a symlink (e.g. ~/.local/bin/notecove → ~/.local/lib/notecove/notecove),
-# so we follow the chain before computing DIR.
-_nc_src="${BASH_SOURCE[0]}"
-while [ -L "$_nc_src" ]; do
-  _nc_dir="$(cd -P "$(dirname "$_nc_src")" && pwd)"
-  _nc_src="$(readlink "$_nc_src")"
-  [[ "$_nc_src" != /* ]] && _nc_src="$_nc_dir/$_nc_src"
-done
-DIR="$(cd -P "$(dirname "$_nc_src")" && pwd)"
-unset _nc_src _nc_dir
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLIPATH="$DIR/cli.cjs"
 
 _nc_find_electron() {
