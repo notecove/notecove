@@ -380,6 +380,42 @@ describe('useSelectionState — initialNoteId not overwritten by saved note', ()
   });
 });
 
+describe('useSelectionState — auto-select blocked in minimal mode', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSdOnUpdated.mockReturnValue(() => {});
+    mockTaskOnDeleted.mockReturnValue(() => {});
+    mockNoteOnDeleted.mockReturnValue(() => {});
+    mockNoteOnPermanentDeleted.mockReturnValue(() => {});
+    mockSdList.mockResolvedValue([]);
+    mockNoteGetMetadata.mockRejectedValue(new Error('not found'));
+  });
+
+  it('does not load saved note from appState when minimalMode=true', async () => {
+    // Simulate pool window: a saved note exists in appState, but this is a minimal
+    // window opened via CLI — it should NOT load the saved main-window note.
+    mockAppStateGet.mockResolvedValue('saved-note-from-main-window');
+    mockNoteGetInfo.mockResolvedValue({ id: 'saved-note-from-main-window', title: 'Main Note' });
+
+    const { result } = renderHook(() =>
+      useSelectionState({
+        ...defaultConfig,
+        minimalMode: true,
+        initialNoteId: null, // pool window: noteId not yet arrived
+      })
+    );
+
+    // Wait for any async effects to settle
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    // selectedNoteId must remain null — auto-select must not fire
+    expect(result.current.selectedNoteId).toBeNull();
+    expect(mockNoteGetInfo).not.toHaveBeenCalled();
+  });
+});
+
 describe('useSelectionState — initialTaskId opens task detail', () => {
   beforeEach(() => {
     jest.clearAllMocks();

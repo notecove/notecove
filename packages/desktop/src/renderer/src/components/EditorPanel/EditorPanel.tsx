@@ -41,7 +41,7 @@ interface EditorPanelProps {
   /** Note folder ID for breadcrumb */
   noteFolderId?: string | null;
   /** Note SD ID for breadcrumb */
-  noteSdId?: string | undefined;
+  noteSdId?: string | null | undefined;
   /** Callback when a task link is clicked (to open the task) */
   onTaskClick?: ((taskId: string) => void) | undefined;
 }

@@ -608,4 +608,59 @@ export class APIClient {
   async reindexIndexes(): Promise<{ success: boolean; count: number }> {
     return this.request('POST', '/cli/tools/reindex-indexes');
   }
+
+  // Note history operations
+  async getNoteHistorySessions(noteId: string): Promise<
+    Array<{
+      id: string;
+      startTime: number;
+      endTime: number;
+      tags: Array<{ name: string }>;
+      updateCount: number;
+      instanceIds: string[];
+    }>
+  > {
+    return this.request('GET', `/cli/notes/${noteId}/history/sessions`);
+  }
+
+  async getNoteHistoryDiff(
+    noteId: string,
+    from: number,
+    to: number
+  ): Promise<{ hunks: Array<{ type: 'insert' | 'delete' | 'context'; text: string }> }> {
+    return this.request('GET', `/cli/notes/${noteId}/history/diff?from=${from}&to=${to}`);
+  }
+
+  async getNoteHistoryTags(
+    noteId: string
+  ): Promise<Array<{ id: string; name: string; createdAt: number }>> {
+    return this.request('GET', `/cli/notes/${noteId}/history/tags`);
+  }
+
+  async createNoteHistoryTag(
+    noteId: string,
+    name: string,
+    at?: number
+  ): Promise<{ id: string; name: string }> {
+    return this.request('POST', `/cli/notes/${noteId}/history/tags`, {
+      name,
+      ...(at !== undefined && { at }),
+    });
+  }
+
+  async deleteNoteHistoryTag(noteId: string, tagId: string): Promise<{ success: boolean }> {
+    return this.request('DELETE', `/cli/notes/${noteId}/history/tags/${tagId}`);
+  }
+
+  async restoreNoteAtTimestamp(noteId: string, at: number): Promise<{ success: boolean }> {
+    return this.request('POST', `/cli/notes/${noteId}/history/restore`, { at });
+  }
+
+  async duplicateNoteAtTimestamp(
+    noteId: string,
+    at: number,
+    suffix: string
+  ): Promise<{ id: string }> {
+    return this.request('POST', `/cli/notes/${noteId}/history/duplicate`, { at, suffix });
+  }
 }

@@ -16,8 +16,8 @@ export interface AppMetadataState {
   setSelectedNoteTitle: (title: string | null) => void;
   selectedNoteFolderId: string | null;
   setSelectedNoteFolderId: (folderId: string | null) => void;
-  selectedNoteSdId: string | undefined;
-  setSelectedNoteSdId: (sdId: string | undefined) => void;
+  selectedNoteSdId: string | null | undefined;
+  setSelectedNoteSdId: (sdId: string | null | undefined) => void;
 }
 
 export function useAppMetadata(
@@ -31,7 +31,7 @@ export function useAppMetadata(
   } | null>(null);
   const [selectedNoteTitle, setSelectedNoteTitle] = useState<string | null>(null);
   const [selectedNoteFolderId, setSelectedNoteFolderId] = useState<string | null>(null);
-  const [selectedNoteSdId, setSelectedNoteSdId] = useState<string | undefined>(undefined);
+  const [selectedNoteSdId, setSelectedNoteSdId] = useState<string | null | undefined>(undefined);
 
   // Load app info for window title on mount
   useEffect(() => {
@@ -100,7 +100,7 @@ export function useAppMetadata(
         console.error('[App] Failed to fetch note metadata:', error);
         setSelectedNoteTitle(null);
         setSelectedNoteFolderId(null);
-        setSelectedNoteSdId(undefined);
+        setSelectedNoteSdId(null);
       }
     };
     void fetchNoteMetadata();

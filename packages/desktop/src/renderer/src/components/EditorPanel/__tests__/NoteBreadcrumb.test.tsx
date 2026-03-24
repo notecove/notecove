@@ -150,4 +150,36 @@ describe('NoteBreadcrumb', () => {
       });
     });
   });
+
+  describe('when noteSdId is null (metadata load failed)', () => {
+    it('does not show skeleton — null means load completed, not loading', () => {
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: null,
+        noteFolderId: null,
+        noteTitle: 'My Note',
+      });
+      expect(screen.queryByTestId('breadcrumb-skeleton')).not.toBeInTheDocument();
+    });
+
+    it('still renders the breadcrumb container (not null)', () => {
+      const { container } = renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: null,
+        noteTitle: 'My Note',
+      });
+      expect(container.firstChild).not.toBeNull();
+    });
+
+    it('shows note title even without SD info', async () => {
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: null,
+        noteTitle: 'My Note',
+      });
+      await waitFor(() => {
+        expect(screen.getByText('My Note')).toBeInTheDocument();
+      });
+    });
+  });
 });

@@ -18,7 +18,7 @@ interface NoteBreadcrumbProps {
   noteId: string | null;
   noteTitle?: string | null | undefined;
   noteFolderId?: string | null | undefined;
-  noteSdId?: string | undefined;
+  noteSdId?: string | null | undefined;
 }
 
 interface FolderInfo {
