@@ -184,6 +184,47 @@ test.describe('History Full-Window Overlay', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('History Diff View', () => {
+  // Helper: within the selected session, move the scrubber to the earliest update,
+  // mark it as the compare anchor, then move to the most recent update and show diff.
+  // Requires the session to have at least 2 updates (createNote + editNote each flush 1).
+  async function openDiffView(window: Page): Promise<void> {
+    // Wait for the preview pane to render (session is auto-selected on load)
+    const detailPane = window.locator('[data-testid="history-detail-pane"]');
+    await expect(detailPane).toBeVisible({ timeout: 10000 });
+
+    // The scrubber starts at the most recent update (max).
+    // The position counter "N/total" below the slider reflects the actual React state.
+    const sliderRoot = window.locator('.MuiSlider-root');
+    await expect(sliderRoot).toBeVisible({ timeout: 10000 });
+
+    // Find the position counter text (e.g. "34/34 · 10:36:22 AM") to track slider state
+    const positionText = detailPane.locator('p, span').filter({ hasText: /^\d+\/\d+/ });
+
+    // Move to the earliest update: click the far-left edge of the slider track
+    const sliderBox = await sliderRoot.boundingBox();
+    if (!sliderBox) throw new Error('Slider not found');
+    // Click at 2px from the left edge to land on min value (index 0)
+    await sliderRoot.click({ position: { x: 2, y: Math.floor(sliderBox.height / 2) } });
+    await expect(positionText).toContainText(/^1\//, { timeout: 5000 });
+
+    // Mark the earliest update as the compare anchor
+    const diffModeBtn = window.locator('[data-testid="history-diff-mode-btn"]');
+    await expect(diffModeBtn).toBeVisible({ timeout: 5000 });
+    await diffModeBtn.click();
+
+    // Move to the most recent update: click the far-right edge of the slider track
+    await sliderRoot.click({
+      position: { x: sliderBox.width - 2, y: Math.floor(sliderBox.height / 2) },
+    });
+    // Wait for position to move away from "1/N"
+    await expect(positionText).not.toContainText(/^1\//, { timeout: 5000 });
+
+    // Show diff between anchor and current position
+    const showDiffBtn = window.locator('[data-testid="history-show-diff-btn"]');
+    await expect(showDiffBtn).toBeVisible({ timeout: 5000 });
+    await showDiffBtn.click();
+  }
+
   test('shows diff view when two sessions are selected for comparison', async ({
     launchInstance,
     storageDir,
@@ -194,11 +235,7 @@ test.describe('History Diff View', () => {
     await editNote(window, 'Added more content here');
 
     await openHistoryOverlay(window);
-
-    // Click the "Compare" / "Diff" button to enter diff mode
-    const diffModeBtn = window.locator('[data-testid="history-diff-mode-btn"]');
-    await expect(diffModeBtn).toBeVisible({ timeout: 5000 });
-    await diffModeBtn.click();
+    await openDiffView(window);
 
     // Should show diff view panel
     const diffView = window.locator('[data-testid="history-diff-view"]');
@@ -212,8 +249,7 @@ test.describe('History Diff View', () => {
     await editNote(window, 'Some changes here');
 
     await openHistoryOverlay(window);
-    const diffModeBtn = window.locator('[data-testid="history-diff-mode-btn"]');
-    await diffModeBtn.click();
+    await openDiffView(window);
 
     // Side-by-side panes should be visible
     const paneA = window.locator('[data-testid="history-diff-pane-a"]');
@@ -229,8 +265,7 @@ test.describe('History Diff View', () => {
     await editNote(window, 'Changed content');
 
     await openHistoryOverlay(window);
-    const diffModeBtn = window.locator('[data-testid="history-diff-mode-btn"]');
-    await diffModeBtn.click();
+    await openDiffView(window);
 
     // Toggle to inline mode
     const toggleBtn = window.locator('[data-testid="history-diff-inline-toggle"]');
@@ -392,10 +427,15 @@ test.describe('Rollback and Duplicate from History', () => {
     await openHistoryOverlay(window);
     await selectSession(window, 0);
 
-    // Click the Restore button
+    // Click the Restore button (opens confirmation dialog)
     const restoreBtn = window.locator('[data-testid="history-restore-btn"]');
     await expect(restoreBtn).toBeVisible({ timeout: 10000 });
     await restoreBtn.click();
+
+    // Confirm the restore in the dialog
+    const confirmDialog = window.locator('[role="dialog"]');
+    await expect(confirmDialog).toBeVisible({ timeout: 5000 });
+    await confirmDialog.getByRole('button', { name: 'Restore' }).click();
 
     // After restore, the overlay should close
     await expect(window.locator('[data-testid="history-overlay"]')).not.toBeVisible({

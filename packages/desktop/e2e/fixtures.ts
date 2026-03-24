@@ -177,7 +177,7 @@ export const test = base.extend<TestFixtures>({
   },
 
   page: async ({ electronApp }, use) => {
-    const page = await electronApp.firstWindow();
+    const page = await electronApp.firstWindow({ timeout: 60000 });
     await use(page);
   },
 

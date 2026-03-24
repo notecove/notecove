@@ -124,7 +124,7 @@ test.describe('iOS Editor - @Mention Extension', () => {
 
     // Check for date keyword items
     const items = popup.locator('.at-suggestion-item');
-    await expect(items).toHaveCount(4); // Today, Yesterday, Tomorrow, Date...
+    await expect(items).toHaveCount(8); // Today, Yesterday, Tomorrow, Date..., Timestamp, Date & Time, UTC Timestamp, UTC Date & Time
   });
 
   test('should filter keywords by query', async ({ page }) => {

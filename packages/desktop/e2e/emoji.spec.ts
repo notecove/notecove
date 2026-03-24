@@ -214,8 +214,8 @@ test.describe('Emoji', () => {
     await page.keyboard.type(':thu');
 
     // Check if autocomplete appears
-    // The autocomplete is rendered via @floating-ui with role="tooltip"
-    const autocomplete = page.locator('[role="tooltip"]');
+    // The autocomplete is rendered via @floating-ui with role="listbox"
+    const autocomplete = page.locator('[role="listbox"]');
     await expect(autocomplete).toBeVisible({ timeout: 5000 });
 
     console.log('[Test] Emoji autocomplete test passed');
@@ -236,7 +236,7 @@ test.describe('Emoji', () => {
     // Type colon and partial emoji name (search for thumbs)
     await page.keyboard.type(':thu');
     // Wait for autocomplete dropdown to appear
-    await expect(page.locator('[role="tooltip"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('[role="listbox"]')).toBeVisible({ timeout: 5000 });
 
     // Press Enter to select the first autocomplete suggestion
     await page.keyboard.press('Enter');

@@ -6,7 +6,7 @@
  */
 
 import React, { useCallback, useEffect, useState, useRef } from 'react';
-import { Alert, Box, Drawer, useTheme } from '@mui/material';
+import { Alert, Box, useTheme } from '@mui/material';
 import {
   Panel,
   PanelGroup,
@@ -14,7 +14,7 @@ import {
   ImperativePanelHandle,
 } from 'react-resizable-panels';
 import { TipTapEditor } from './TipTapEditor';
-import { HistoryPanel } from '../HistoryPanel/HistoryPanel';
+import { HistoryView } from '../HistoryView/HistoryView';
 import { CommentPanel } from '../CommentPanel';
 import { NoteBreadcrumb } from './NoteBreadcrumb';
 
@@ -276,31 +276,14 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
         </Panel>
       </PanelGroup>
 
-      {/* History Panel Drawer - kept as drawer since it's modal */}
-      <Drawer
-        anchor="right"
-        open={showHistoryPanel}
-        onClose={onHistoryPanelClose}
-        variant="temporary"
-        sx={{
-          '& .MuiDrawer-paper': {
-            width: 600,
-            maxWidth: '90vw',
-          },
-        }}
-      >
-        {showHistoryPanel && selectedNoteId && (
-          <HistoryPanel
-            selectedNoteId={selectedNoteId}
-            onClose={
-              onHistoryPanelClose ??
-              (() => {
-                // Empty fallback
-              })
-            }
-          />
-        )}
-      </Drawer>
+      {/* History full-window overlay */}
+      {showHistoryPanel && selectedNoteId && (
+        <HistoryView
+          noteId={selectedNoteId}
+          noteTitle={noteTitle ?? ''}
+          onClose={onHistoryPanelClose ?? (() => {})}
+        />
+      )}
     </Box>
   );
 };

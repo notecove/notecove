@@ -608,20 +608,24 @@ void app.whenReady().then(async () => {
 
     const profileResult = await selectProfile(cliArgs, isTestMode);
     if (!profileResult) {
-      // User cancelled profile selection or profile lock failed; app.quit() was already
-      // called inside selectProfile(). Return here to prevent the startup sequence from
-      // continuing and creating a stuck splash window.
-      return;
+      if (!isTestMode) {
+        // User cancelled profile selection or profile lock failed; app.quit() was already
+        // called inside selectProfile(). Return here to prevent the startup sequence from
+        // continuing and creating a stuck splash window.
+        return;
+      }
+      // Test mode without --profile arg: continue startup without a named profile.
+      // initializeDatabase falls back to the test userData directory.
+    } else {
+      selectedProfileId = profileResult.profileId;
+      selectedProfileName = profileResult.profileName;
+      setSelectedProfileMode(profileResult.profileMode);
+      profileLock = profileResult.profileLock;
     }
-
-    selectedProfileId = profileResult.profileId;
-    selectedProfileName = profileResult.profileName;
-    setSelectedProfileMode(profileResult.profileMode);
-    profileLock = profileResult.profileLock;
     // Capture initialization data from wizard (username/handle only)
     // Note: initialStoragePath removed - SD is created during profile creation
-    const initialUsername = profileResult.initialUsername;
-    const initialHandle = profileResult.initialHandle;
+    const initialUsername = profileResult?.initialUsername;
+    const initialHandle = profileResult?.initialHandle;
 
     // Initialize startup progress tracker and splash window (after profile selection)
     const isTestOrE2E =
