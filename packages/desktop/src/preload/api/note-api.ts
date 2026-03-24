@@ -356,6 +356,33 @@ export const historyApi = {
     ipcRenderer.invoke('history:reconstructAt', noteId, point),
   getSessionPreview: (noteId: string, sessionId: string) =>
     ipcRenderer.invoke('history:getSessionPreview', noteId, sessionId),
+  createTag: (noteId: string, name: string, stateVector: Uint8Array, historyTimestamp?: number) =>
+    ipcRenderer.invoke('history:createTag', noteId, name, stateVector, historyTimestamp),
+  getTags: (noteId: string) => ipcRenderer.invoke('history:getTags', noteId),
+  updateTag: (noteId: string, tagId: string, name: string) =>
+    ipcRenderer.invoke('history:updateTag', noteId, tagId, name),
+  deleteTag: (noteId: string, tagId: string) =>
+    ipcRenderer.invoke('history:deleteTag', noteId, tagId),
+  computeDiff: (noteId: string, pointA: { timestamp: number }, pointB: { timestamp: number }) =>
+    ipcRenderer.invoke('history:computeDiff', noteId, pointA, pointB),
+  duplicateAtPoint: (
+    noteId: string,
+    point: { timestamp: number },
+    titleSuffix: string
+  ): Promise<string> =>
+    ipcRenderer.invoke('history:duplicateAtPoint', noteId, point, titleSuffix) as Promise<string>,
+  resolveInstanceIds: (noteId: string, instanceIds: string[]): Promise<Record<string, string>> =>
+    ipcRenderer.invoke('history:resolveInstanceIds', noteId, instanceIds) as Promise<
+      Record<string, string>
+    >,
+  getFullStateAt: (noteId: string, point: { timestamp: number }): Promise<Uint8Array> =>
+    ipcRenderer.invoke('history:getFullStateAt', noteId, point) as Promise<Uint8Array>,
+  /**
+   * Restore note content to its state at the given timestamp.
+   * Applies the restoration as a transaction on the live doc — no return value needed.
+   */
+  restoreAt: (noteId: string, point: { timestamp: number }): Promise<void> =>
+    ipcRenderer.invoke('history:restoreAt', noteId, point) as Promise<void>,
 };
 
 export const tagApi = {

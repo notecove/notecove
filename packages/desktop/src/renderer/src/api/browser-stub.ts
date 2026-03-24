@@ -76,6 +76,15 @@ export const browserApiStub: typeof window.electronAPI = {
     getStats: notImplemented('history.getStats'),
     reconstructAt: notImplemented('history.reconstructAt'),
     getSessionPreview: notImplemented('history.getSessionPreview'),
+    createTag: notImplemented('history.createTag'),
+    getTags: notImplemented('history.getTags'),
+    updateTag: notImplemented('history.updateTag'),
+    deleteTag: notImplemented('history.deleteTag'),
+    computeDiff: notImplemented('history.computeDiff'),
+    duplicateAtPoint: notImplemented('history.duplicateAtPoint'),
+    resolveInstanceIds: notImplemented('history.resolveInstanceIds'),
+    getFullStateAt: notImplemented('history.getFullStateAt'),
+    restoreAt: notImplemented('history.restoreAt'),
   },
 
   tag: {

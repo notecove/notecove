@@ -189,6 +189,7 @@ export interface MockAppendLogManager {
   loadNote: jest.Mock;
   loadTask: jest.Mock;
   getSDPath: jest.Mock;
+  getInstanceId: jest.Mock;
 }
 
 export interface MockDiagnosticsManager {
@@ -519,6 +520,7 @@ export function createMockAppendLogManager(): MockAppendLogManager {
     loadNote: jest.fn(),
     loadTask: jest.fn(),
     getSDPath: jest.fn().mockReturnValue('/mock/sd/path'),
+    getInstanceId: jest.fn().mockReturnValue('mock-instance-id'),
   };
 }
 

@@ -73,21 +73,40 @@ jest.mock('../../../database/oembed-repository', () => ({
 
 // Mock TimelineBuilder
 const mockBuildTimeline = jest.fn();
+const mockAnnotateSessionsWithTags = jest.fn();
 jest.mock('@notecove/shared/history', () => ({
   TimelineBuilder: jest.fn().mockImplementation(() => ({
     buildTimeline: mockBuildTimeline,
+    annotateSessionsWithTags: mockAnnotateSessionsWithTags,
+  })),
+  computeTextDiff: jest.fn(),
+}));
+
+// Mock RevisionTagsDoc
+const mockGetTagsForTimeline = jest.fn().mockReturnValue([]);
+jest.mock('@shared/crdt', () => ({
+  RevisionTagsDoc: jest.fn().mockImplementation(() => ({
+    getTags: mockGetTagsForTimeline,
   })),
 }));
 
 // Mock Yjs
+const mockMap = {
+  set: jest.fn(),
+  get: jest.fn(),
+  forEach: jest.fn(),
+};
 const mockYDoc = {
-  getXmlFragment: jest.fn().mockReturnValue({
-    forEach: jest.fn(),
-  }),
+  getXmlFragment: jest.fn().mockReturnValue({ forEach: jest.fn() }),
+  getMap: jest.fn().mockReturnValue(mockMap),
 };
 
 jest.mock('yjs', () => ({
   Doc: jest.fn().mockImplementation(() => mockYDoc),
+  Map: jest.fn().mockImplementation(() => ({
+    set: jest.fn(),
+    get: jest.fn(),
+  })),
   applyUpdate: jest.fn(),
   encodeStateAsUpdate: jest.fn().mockReturnValue(new Uint8Array([1, 2, 3])),
   encodeStateVector: jest.fn().mockReturnValue(new Uint8Array([4, 5, 6])),
@@ -146,6 +165,27 @@ describe('History Handlers', () => {
       expect(mocks.database.getNote).toHaveBeenCalledWith('note-1');
       expect(mocks.appendLogManager.getSDPath).toHaveBeenCalledWith('sd-1');
       expect(result).toEqual(sessions);
+    });
+
+    it('annotates sessions with tags from the note CRDT doc', async () => {
+      const sessions = [
+        {
+          id: 'session-1',
+          startTime: 1000,
+          endTime: 2000,
+          updateCount: 1,
+          instanceIds: ['inst-1'],
+          updates: [],
+        },
+      ];
+      mockBuildTimeline.mockResolvedValue(sessions);
+      const tags = [{ id: 'tag-1', name: 'v1', stateVector: new Uint8Array([1]), createdAt: 1500 }];
+      mockGetTagsForTimeline.mockReturnValue(tags);
+
+      await invokeHandler('history:getTimeline', mockEvent, 'note-1');
+
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith('note-1', 'sd-1');
+      expect(mockAnnotateSessionsWithTags).toHaveBeenCalledWith(sessions, tags);
     });
 
     it('throws when note is not found', async () => {
@@ -238,6 +278,17 @@ describe('History Handlers', () => {
       expect(Y.applyUpdate).toHaveBeenCalledWith(expect.anything(), new Uint8Array([20]));
       expect(Y.encodeStateAsUpdate).toHaveBeenCalled();
       expect(result).toEqual(new Uint8Array([1, 2, 3]));
+    });
+
+    it('writes a restore history entry to the reconstructed doc', async () => {
+      mockBuildTimeline.mockResolvedValue([]);
+
+      await invokeHandler('history:reconstructAt', mockEvent, 'note-1', { timestamp: 1000 });
+
+      // getMap('restoreHistory') should have been called on the reconstructed doc
+      expect(mockYDoc.getMap).toHaveBeenCalledWith('restoreHistory');
+      // A new restore entry should have been set on the map
+      expect(mockMap.set).toHaveBeenCalled();
     });
   });
 

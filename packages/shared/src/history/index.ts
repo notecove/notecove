@@ -11,6 +11,8 @@ export {
   type ActivitySession,
   type HistoryUpdate,
   type SessionConfig,
+  type ParallelBranch,
+  type BranchGroup,
   DEFAULT_SESSION_CONFIG,
 } from './timeline-builder.js';
 
@@ -20,3 +22,5 @@ export {
   type ReconstructionPoint,
   type Keyframe,
 } from './state-reconstructor.js';
+
+export { computeTextDiff, type DiffHunk, type DiffResult } from './diff.js';

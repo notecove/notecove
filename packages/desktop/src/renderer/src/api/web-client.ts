@@ -491,6 +491,15 @@ export const webClient: typeof window.electronAPI = {
     },
     reconstructAt: browserNotAvailable('history.reconstructAt'),
     getSessionPreview: browserNotAvailable('history.getSessionPreview'),
+    createTag: browserNotAvailable('history.createTag'),
+    getTags: browserNotAvailable('history.getTags'),
+    updateTag: browserNotAvailable('history.updateTag'),
+    deleteTag: browserNotAvailable('history.deleteTag'),
+    computeDiff: browserNotAvailable('history.computeDiff'),
+    duplicateAtPoint: browserNotAvailable('history.duplicateAtPoint'),
+    resolveInstanceIds: browserNotAvailable('history.resolveInstanceIds'),
+    getFullStateAt: browserNotAvailable('history.getFullStateAt'),
+    restoreAt: browserNotAvailable('history.restoreAt'),
   },
 
   tag: {

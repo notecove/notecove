@@ -28,6 +28,8 @@ export type {
   NoteSyncEvent,
   HistorySession,
   HistoryStats,
+  RevisionTag,
+  HistoryDiffResult,
   LinkAutocompleteResult,
   NoteHeading,
   FolderListItem,
@@ -129,6 +131,8 @@ import type {
   NoteSyncEvent,
   HistorySession,
   HistoryStats,
+  RevisionTag,
+  HistoryDiffResult,
   LinkAutocompleteResult,
   NoteHeading,
   FolderListItem,
@@ -306,6 +310,43 @@ declare global {
           noteId: string,
           sessionId: string
         ) => Promise<{ firstPreview: string; lastPreview: string }>;
+        createTag: (
+          noteId: string,
+          name: string,
+          stateVector: Uint8Array,
+          historyTimestamp?: number
+        ) => Promise<string>;
+        getTags: (noteId: string) => Promise<RevisionTag[]>;
+        updateTag: (noteId: string, tagId: string, name: string) => Promise<void>;
+        deleteTag: (noteId: string, tagId: string) => Promise<void>;
+        computeDiff: (
+          noteId: string,
+          pointA: { timestamp: number },
+          pointB: { timestamp: number }
+        ) => Promise<HistoryDiffResult>;
+        duplicateAtPoint: (
+          noteId: string,
+          point: { timestamp: number },
+          titleSuffix: string
+        ) => Promise<string>;
+        /**
+         * Resolve instance IDs to human-readable device labels.
+         * Returns a map of instanceId → label (hostname or truncated ID).
+         */
+        resolveInstanceIds: (
+          noteId: string,
+          instanceIds: string[]
+        ) => Promise<Record<string, string>>;
+        /**
+         * Returns the complete Yjs state snapshot at a given timestamp.
+         * Safe to apply to a blank Y.Doc for display purposes.
+         */
+        getFullStateAt: (noteId: string, point: { timestamp: number }) => Promise<Uint8Array>;
+        /**
+         * Restore note content to its state at the given timestamp.
+         * Applies the change as a transaction on the live doc; no return value needed.
+         */
+        restoreAt: (noteId: string, point: { timestamp: number }) => Promise<void>;
       };
 
       tag: {

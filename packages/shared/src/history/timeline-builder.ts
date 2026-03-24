@@ -8,6 +8,7 @@
 
 import type { FileSystemAdapter } from '../storage/types.js';
 import { LogReader } from '../storage/log-reader.js';
+import type { RevisionTag } from '../crdt/revision-tags-doc.js';
 
 /**
  * Single update in note history with metadata
@@ -20,6 +21,27 @@ export interface HistoryUpdate {
 }
 
 /**
+ * A single parallel branch within a BranchGroup — one instance's contribution
+ * during a concurrent edit period.
+ */
+export interface ParallelBranch {
+  instanceId: string;
+  startTime: number;
+  endTime: number;
+  updates: HistoryUpdate[];
+}
+
+/**
+ * A group of parallel branches — multiple instances that were editing concurrently
+ * (without having synced each other's changes) during the same time window.
+ */
+export interface BranchGroup {
+  /** Timestamp of the first update from the later-starting instance */
+  divergeTime: number;
+  branches: ParallelBranch[];
+}
+
+/**
  * Activity session - grouped set of updates
  */
 export interface ActivitySession {
@@ -29,6 +51,9 @@ export interface ActivitySession {
   updateCount: number;
   instanceIds: string[]; // All instances that contributed to this session
   updates: HistoryUpdate[];
+  tags: RevisionTag[]; // Revision tags anchored to this session
+  /** Parallel branches detected within this session (concurrent edits from multiple instances) */
+  parallelBranches?: ParallelBranch[];
 }
 
 /**
@@ -77,6 +102,16 @@ export class TimelineBuilder {
 
     // 3. Group into sessions based on time gaps and update count
     const sessions = this.groupIntoSessions(updates);
+
+    // 4. Annotate each session with parallel branch info.
+    // Sessions are already bounded by idle gaps, so each has at most one
+    // concurrent-edit period — take the first group's branches.
+    for (const session of sessions) {
+      const branchGroups = this.detectParallelBranches(session.updates);
+      if (branchGroups.length > 0) {
+        session.parallelBranches = branchGroups[0]?.branches;
+      }
+    }
 
     return sessions;
   }
@@ -152,6 +187,7 @@ export class TimelineBuilder {
           updateCount: 1,
           instanceIds: [update.instanceId],
           updates: [update],
+          tags: [],
         };
       } else if (currentSession) {
         // Add to current session
@@ -172,6 +208,162 @@ export class TimelineBuilder {
     }
 
     return sessions;
+  }
+
+  /**
+   * Detect parallel branch groups in a sorted update stream.
+   *
+   * Two instances are considered to be on "parallel branches" when they both
+   * have updates within the same idle-threshold window (i.e., neither went idle
+   * before the other started). The divergeTime is the timestamp of the first
+   * update from the later-starting instance during the overlap.
+   *
+   * @param updates - Updates sorted by timestamp (chronological)
+   * @returns Array of BranchGroup (empty when no concurrent editing detected)
+   */
+  detectParallelBranches(updates: HistoryUpdate[]): BranchGroup[] {
+    if (updates.length === 0) return [];
+
+    // Track the last-seen timestamp for each instance
+    const lastSeen = new Map<string, number>();
+    // Track all updates per instance
+    const byInstance = new Map<string, HistoryUpdate[]>();
+
+    // Walk updates in chronological order; build per-instance lists and figure
+    // out which time windows have overlapping activity.
+    //
+    // A "window" is active while at least one instance has had an update within
+    // idleThresholdMs. We collect windows as [startTime, endTime] intervals
+    // where multiple instances contributed.
+
+    interface Window {
+      start: number;
+      end: number;
+      instancesActive: Set<string>;
+      /** first timestamp where a second instance joined */
+      divergeTime: number | null;
+    }
+
+    let currentWindow: Window | null = null;
+    const completedWindows: Window[] = [];
+
+    for (const u of updates) {
+      const prev = byInstance.get(u.instanceId);
+      if (!prev) {
+        byInstance.set(u.instanceId, [u]);
+      } else {
+        prev.push(u);
+      }
+
+      const prevSeen = lastSeen.get(u.instanceId);
+      lastSeen.set(u.instanceId, u.timestamp);
+
+      if (!currentWindow) {
+        // Start a new tracking window
+        currentWindow = {
+          start: u.timestamp,
+          end: u.timestamp,
+          instancesActive: new Set([u.instanceId]),
+          divergeTime: null,
+        };
+        continue;
+      }
+
+      // Is this update within the idle threshold of the window's end?
+      const gapFromWindowEnd = u.timestamp - currentWindow.end;
+      if (gapFromWindowEnd > this.config.idleThresholdMs) {
+        // The window has gone idle — close it and start a new one
+        completedWindows.push(currentWindow);
+        currentWindow = {
+          start: u.timestamp,
+          end: u.timestamp,
+          instancesActive: new Set([u.instanceId]),
+          divergeTime: null,
+        };
+        continue;
+      }
+
+      // Still within the same window — extend it
+      currentWindow.end = Math.max(currentWindow.end, u.timestamp);
+
+      if (!currentWindow.instancesActive.has(u.instanceId)) {
+        // A new instance just joined this window — this is the diverge point
+        currentWindow.instancesActive.add(u.instanceId);
+        if (currentWindow.divergeTime === null) {
+          currentWindow.divergeTime = u.timestamp;
+        }
+      }
+
+      // If this instance was idle within this window (gap from its own last update
+      // exceeds threshold), it re-entered — treat as same window since the window
+      // overall hasn't closed yet (another instance kept it alive).
+      void prevSeen;
+    }
+
+    if (currentWindow) {
+      completedWindows.push(currentWindow);
+    }
+
+    // Only windows with 2+ instances are parallel branch groups
+    const branchGroups: BranchGroup[] = [];
+
+    for (const win of completedWindows) {
+      if (win.instancesActive.size < 2 || win.divergeTime === null) continue;
+
+      const branches: ParallelBranch[] = [];
+      for (const instanceId of win.instancesActive) {
+        const instUpdates = (byInstance.get(instanceId) ?? []).filter(
+          (u) => u.timestamp >= win.start && u.timestamp <= win.end
+        );
+        if (instUpdates.length === 0) continue;
+        branches.push({
+          instanceId,
+          startTime: instUpdates[0].timestamp,
+          endTime: instUpdates[instUpdates.length - 1].timestamp,
+          updates: instUpdates,
+        });
+      }
+
+      branchGroups.push({
+        divergeTime: win.divergeTime,
+        branches,
+      });
+    }
+
+    return branchGroups;
+  }
+
+  /**
+   * Annotate sessions in-place with revision tags.
+   *
+   * Each tag is assigned to the session that was active when the tag was created,
+   * determined by comparing tag.createdAt against session time ranges. If the tag
+   * falls between sessions (e.g. created slightly after a session ended), it is
+   * assigned to the nearest preceding session. If the tag predates all sessions it
+   * is assigned to the first session. Tags after all sessions go to the last session.
+   *
+   * @param sessions - Sessions to annotate (mutated in-place)
+   * @param tags - Revision tags to assign
+   */
+  annotateSessionsWithTags(sessions: ActivitySession[], tags: RevisionTag[]): void {
+    if (sessions.length === 0 || tags.length === 0) return;
+
+    for (const tag of tags) {
+      // Use historyTimestamp (the historical point being tagged) if set; otherwise
+      // fall back to createdAt (when the tag was created, for legacy tags).
+      const tagTime = tag.historyTimestamp ?? tag.createdAt;
+
+      // Find the session that contains tagTime
+      let assigned: ActivitySession | undefined = sessions[0];
+      for (const session of sessions) {
+        if (tagTime >= session.startTime) {
+          assigned = session;
+        }
+        // Stop once we've passed the tag's time
+        if (session.startTime > tagTime) break;
+      }
+      if (assigned) assigned.tags.push(tag);
+    }
   }
 
   /**

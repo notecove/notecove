@@ -66,12 +66,17 @@ export function extractTextContent(doc: Y.Doc): string {
   // Recursively extract text from XML fragment
   const extractFromNode = (node: Y.XmlElement | Y.XmlText): void => {
     if (node instanceof Y.XmlText) {
-      text += node.toString();
+      // Use toDelta() to get plain text without formatting XML tags (e.g. <commentMark...>)
+      const delta = node.toDelta() as Array<{ insert?: string | object }>;
+      text += delta.map((op) => (typeof op.insert === 'string' ? op.insert : '')).join('');
     } else if (node instanceof Y.XmlElement) {
-      // Add space between block elements
-      if (node.nodeName && ['paragraph', 'heading', 'listItem'].includes(node.nodeName)) {
-        if (text.length > 0 && !text.endsWith(' ')) {
-          text += ' ';
+      // Add newline between block elements for readability
+      if (
+        node.nodeName &&
+        ['paragraph', 'heading', 'listItem', 'blockquote'].includes(node.nodeName)
+      ) {
+        if (text.length > 0 && !text.endsWith('\n')) {
+          text += '\n';
         }
       }
 

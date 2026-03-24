@@ -12,9 +12,12 @@ import {
   type ActivitySession,
   type ReconstructionPoint,
   TimelineBuilder,
+  computeTextDiff,
+  type DiffResult,
 } from '@notecove/shared/history';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
-import { getShardedPath } from '@notecove/shared';
+import { getShardedPath, generateBase32Id, LogWriter } from '@notecove/shared';
+import { RevisionTagsDoc, type RevisionTag } from '@shared/crdt';
 
 /**
  * Get the logs directory path for a note (using sharded structure).
@@ -32,7 +35,16 @@ export function registerHistoryHandlers(ctx: HandlerContext): void {
   ipcMain.handle('history:getTimeline', handleGetTimeline(ctx));
   ipcMain.handle('history:getStats', handleGetHistoryStats(ctx));
   ipcMain.handle('history:reconstructAt', handleReconstructAt(ctx));
+  ipcMain.handle('history:restoreAt', handleRestoreAt(ctx));
   ipcMain.handle('history:getSessionPreview', handleGetSessionPreview(ctx));
+  ipcMain.handle('history:createTag', handleCreateTag(ctx));
+  ipcMain.handle('history:getTags', handleGetTags(ctx));
+  ipcMain.handle('history:updateTag', handleUpdateTag(ctx));
+  ipcMain.handle('history:deleteTag', handleDeleteTag(ctx));
+  ipcMain.handle('history:computeDiff', handleComputeDiff(ctx));
+  ipcMain.handle('history:duplicateAtPoint', handleDuplicateAtPoint(ctx));
+  ipcMain.handle('history:resolveInstanceIds', handleResolveInstanceIds(ctx));
+  ipcMain.handle('history:getFullStateAt', handleGetFullStateAt(ctx));
 }
 
 /**
@@ -42,7 +54,16 @@ export function unregisterHistoryHandlers(): void {
   ipcMain.removeHandler('history:getTimeline');
   ipcMain.removeHandler('history:getStats');
   ipcMain.removeHandler('history:reconstructAt');
+  ipcMain.removeHandler('history:restoreAt');
   ipcMain.removeHandler('history:getSessionPreview');
+  ipcMain.removeHandler('history:createTag');
+  ipcMain.removeHandler('history:getTags');
+  ipcMain.removeHandler('history:updateTag');
+  ipcMain.removeHandler('history:deleteTag');
+  ipcMain.removeHandler('history:computeDiff');
+  ipcMain.removeHandler('history:duplicateAtPoint');
+  ipcMain.removeHandler('history:resolveInstanceIds');
+  ipcMain.removeHandler('history:getFullStateAt');
 }
 
 // =============================================================================
@@ -51,7 +72,7 @@ export function unregisterHistoryHandlers(): void {
 
 function handleGetTimeline(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string): Promise<ActivitySession[]> => {
-    const { database, storageManager } = ctx;
+    const { database, storageManager, crdtManager } = ctx;
 
     // Get note metadata to find which SD it belongs to
     const note = await database.getNote(noteId);
@@ -69,6 +90,36 @@ function handleGetTimeline(ctx: HandlerContext) {
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
     const sessions = await timelineBuilder.buildTimeline(logsDir);
+
+    // Annotate sessions with revision tags from the CRDT doc
+    await crdtManager.loadNote(noteId, note.sdId);
+    const noteDoc = crdtManager.getNoteDoc(noteId);
+    if (noteDoc) {
+      const tagsDoc = new RevisionTagsDoc(noteDoc);
+      const tags = tagsDoc.getTags();
+      timelineBuilder.annotateSessionsWithTags(sessions, tags);
+    }
+
+    // Filter each session's updates to content-only (exclude metadata-only updates
+    // such as the `modified` timestamp write that follows every content edit).
+    // We apply updates cumulatively so cross-session parent references resolve correctly.
+    const filterDoc = new Y.Doc();
+    for (const session of sessions) {
+      if (session.updates.length === 0) continue;
+      const contentUpdates: (typeof session.updates)[number][] = [];
+      for (const update of session.updates) {
+        const contentBefore = JSON.stringify(filterDoc.getXmlFragment('content').toJSON());
+        Y.applyUpdate(filterDoc, update.data);
+        const contentAfter = JSON.stringify(filterDoc.getXmlFragment('content').toJSON());
+        if (contentBefore !== contentAfter) {
+          contentUpdates.push(update);
+        }
+      }
+      if (contentUpdates.length > 0) {
+        session.updates = contentUpdates;
+        session.updateCount = contentUpdates.length;
+      }
+    }
 
     console.log(`[History] Found ${sessions.length} sessions for note ${noteId}`);
 
@@ -157,6 +208,15 @@ function handleReconstructAt(ctx: HandlerContext) {
         }
       }
     }
+
+    // Record restore history in the reconstructed doc so it syncs with the update.
+    // Stores an auditable entry: when the restore was performed and what state was restored to.
+    const restoreHistory = doc.getMap('restoreHistory');
+    const restoreEntry = new Y.Map<unknown>();
+    restoreEntry.set('timestamp', Date.now());
+    restoreEntry.set('toTimestamp', point.timestamp);
+    restoreEntry.set('stateVector', Y.encodeStateVector(doc));
+    restoreHistory.set(generateBase32Id(), restoreEntry);
 
     // Produce an incremental update relative to the current note's state.
     // A full-state snapshot (Y.encodeStateAsUpdate with no stateVector) contains
@@ -257,5 +317,400 @@ function handleGetSessionPreview(ctx: HandlerContext) {
       firstPreview: extractPreview(firstDoc),
       lastPreview: extractPreview(lastDoc),
     };
+  };
+}
+
+// =============================================================================
+// Revision Tag Handlers
+// =============================================================================
+
+/**
+ * Load or get the note's CRDT doc and return a RevisionTagsDoc for it.
+ * Ensures the note exists before accessing tags.
+ */
+async function getTagsDoc(
+  ctx: HandlerContext,
+  noteId: string
+): Promise<{ tagsDoc: RevisionTagsDoc }> {
+  const { database, crdtManager } = ctx;
+
+  const note = await database.getNote(noteId);
+  if (!note) {
+    throw new Error(`Note not found: ${noteId}`);
+  }
+
+  await crdtManager.loadNote(noteId, note.sdId);
+  const noteDoc = crdtManager.getNoteDoc(noteId);
+  if (!noteDoc) {
+    throw new Error(`Failed to load CRDT doc for note: ${noteId}`);
+  }
+
+  return { tagsDoc: new RevisionTagsDoc(noteDoc) };
+}
+
+function handleCreateTag(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    name: string,
+    stateVector: Uint8Array,
+    historyTimestamp?: number
+  ): Promise<string> => {
+    const { tagsDoc } = await getTagsDoc(ctx, noteId);
+    return tagsDoc.createTag(name, stateVector, historyTimestamp);
+  };
+}
+
+function handleGetTags(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, noteId: string): Promise<RevisionTag[]> => {
+    const { tagsDoc } = await getTagsDoc(ctx, noteId);
+    return tagsDoc.getTags();
+  };
+}
+
+function handleUpdateTag(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    tagId: string,
+    name: string
+  ): Promise<void> => {
+    const { tagsDoc } = await getTagsDoc(ctx, noteId);
+    tagsDoc.updateTagName(tagId, name);
+  };
+}
+
+function handleDeleteTag(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, noteId: string, tagId: string): Promise<void> => {
+    const { tagsDoc } = await getTagsDoc(ctx, noteId);
+    tagsDoc.deleteTag(tagId);
+  };
+}
+
+// =============================================================================
+// Diff and Duplicate-at-Point Handlers
+// =============================================================================
+
+function handleComputeDiff(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    pointA: ReconstructionPoint,
+    pointB: ReconstructionPoint
+  ): Promise<DiffResult> => {
+    const { database, storageManager } = ctx;
+
+    const note = await database.getNote(noteId);
+    if (!note) {
+      throw new Error(`Note not found: ${noteId}`);
+    }
+
+    const sdPath = storageManager.getSDPath(note.sdId);
+    const logsDir = getNoteLogsDir(sdPath, noteId);
+
+    const fsAdapter = new NodeFileSystemAdapter();
+    const timelineBuilder = new TimelineBuilder(fsAdapter);
+    const sessions = await timelineBuilder.buildTimeline(logsDir);
+
+    // Reconstruct doc state at pointA
+    const docA = new Y.Doc();
+    for (const session of sessions) {
+      for (const update of session.updates) {
+        if (update.timestamp <= pointA.timestamp) {
+          Y.applyUpdate(docA, update.data);
+        }
+      }
+    }
+
+    // Reconstruct doc state at pointB
+    const docB = new Y.Doc();
+    for (const session of sessions) {
+      for (const update of session.updates) {
+        if (update.timestamp <= pointB.timestamp) {
+          Y.applyUpdate(docB, update.data);
+        }
+      }
+    }
+
+    return computeTextDiff(docA, docB);
+  };
+}
+
+function handleResolveInstanceIds(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    instanceIds: string[]
+  ): Promise<Record<string, string>> => {
+    const { database } = ctx;
+
+    const note = await database.getNote(noteId);
+    if (!note) {
+      throw new Error(`Note not found: ${noteId}`);
+    }
+
+    const result: Record<string, string> = {};
+    for (const instanceId of instanceIds) {
+      try {
+        const presence = await database.getProfilePresenceCacheByInstanceId(instanceId, note.sdId);
+        result[instanceId] = presence?.hostname ?? instanceId.slice(0, 8);
+      } catch {
+        result[instanceId] = instanceId.slice(0, 8);
+      }
+    }
+    return result;
+  };
+}
+
+function handleDuplicateAtPoint(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    point: ReconstructionPoint,
+    titleSuffix: string
+  ): Promise<string> => {
+    const { database, storageManager, crdtManager, broadcastToAll } = ctx;
+
+    const note = await database.getNote(noteId);
+    if (!note) {
+      throw new Error(`Note not found: ${noteId}`);
+    }
+
+    const sdPath = storageManager.getSDPath(note.sdId);
+    const logsDir = getNoteLogsDir(sdPath, noteId);
+
+    const fsAdapter = new NodeFileSystemAdapter();
+    const timelineBuilder = new TimelineBuilder(fsAdapter);
+    const sessions = await timelineBuilder.buildTimeline(logsDir);
+
+    // Load source note to ensure it's tracked by the CRDT manager
+    await crdtManager.loadNote(noteId, note.sdId);
+
+    // Reconstruct doc state up to the given point (same approach as handleReconstructAt)
+    const reconstructedDoc = new Y.Doc();
+    for (const session of sessions) {
+      for (const update of session.updates) {
+        if (update.timestamp <= point.timestamp) {
+          Y.applyUpdate(reconstructedDoc, update.data);
+        }
+      }
+    }
+
+    const newNoteId = generateBase32Id();
+
+    // Load new note doc and apply the reconstructed state
+    await crdtManager.loadNote(newNoteId, note.sdId);
+    const newDoc = crdtManager.getDocument(newNoteId);
+    if (newDoc) {
+      Y.applyUpdate(newDoc, Y.encodeStateAsUpdate(reconstructedDoc));
+
+      // Prepend the copy marker to the first heading in the document so it's
+      // visually distinct from the original inside the editor.
+      const contentFragment = newDoc.getXmlFragment('content');
+      if (contentFragment.length > 0) {
+        const firstElement = contentFragment.get(0);
+        if (firstElement instanceof Y.XmlElement) {
+          const firstText = firstElement.get(0);
+          if (firstText instanceof Y.XmlText) {
+            const prefix = titleSuffix.trim();
+            if (prefix && !String(firstText.toString()).startsWith(prefix)) {
+              firstText.insert(0, prefix + ' ');
+            }
+          }
+        }
+      }
+    }
+
+    const now = Date.now();
+    const prefix = titleSuffix.trim();
+    const newTitle = prefix ? `${prefix} ${note.title}` : note.title;
+
+    await database.upsertNote({
+      id: newNoteId,
+      title: newTitle,
+      sdId: note.sdId,
+      folderId: note.folderId,
+      created: now,
+      modified: now,
+      deleted: false,
+      pinned: false,
+      contentPreview: note.contentPreview ?? '',
+      contentText: note.contentText ?? '',
+      headingsJson: note.headingsJson ?? null,
+    });
+
+    // Seed the new note's history log with all source updates up to the duplication point.
+    // This gives the duplicated note a full history showing how it evolved up to the copy.
+    const newLogsDir = getNoteLogsDir(sdPath, newNoteId);
+    const seedWriter = new LogWriter(
+      newLogsDir,
+      ctx.profileId,
+      ctx.storageManager.getInstanceId(),
+      fsAdapter
+    );
+    let seedSeq = 1;
+    for (const session of sessions) {
+      for (const update of session.updates) {
+        if (update.timestamp <= point.timestamp) {
+          await seedWriter.appendRecord(update.timestamp, seedSeq++, update.data);
+        }
+      }
+    }
+    await seedWriter.finalize();
+
+    broadcastToAll('note:created', {
+      sdId: note.sdId,
+      noteId: newNoteId,
+      folderId: note.folderId,
+    });
+
+    return newNoteId;
+  };
+}
+
+// =============================================================================
+// Clone Helpers for Transaction-based Restore
+// =============================================================================
+
+/**
+ * Deep-clone a single XmlText or XmlElement node from one Y.Doc into a new node
+ * suitable for insertion into a different Y.Doc.  Uses toDelta/applyDelta for text
+ * and recursive attribute/children copying for elements.
+ */
+function cloneXmlNode(node: Y.XmlText | Y.XmlElement): Y.XmlText | Y.XmlElement {
+  if (node instanceof Y.XmlText) {
+    const newText = new Y.XmlText();
+    const delta = node.toDelta() as { insert: string; attributes?: Record<string, unknown> }[];
+    if (delta.length > 0) {
+      newText.applyDelta(delta);
+    }
+    return newText;
+  } else {
+    const newElem = new Y.XmlElement(node.nodeName);
+    const attrs = node.getAttributes() as Record<string, string>;
+    for (const [key, val] of Object.entries(attrs)) {
+      newElem.setAttribute(key, val);
+    }
+    const children = collectClonedChildren(node);
+    if (children.length > 0) {
+      newElem.insert(0, children);
+    }
+    return newElem;
+  }
+}
+
+function collectClonedChildren(node: Y.XmlFragment | Y.XmlElement): (Y.XmlText | Y.XmlElement)[] {
+  const children: (Y.XmlText | Y.XmlElement)[] = [];
+  node.forEach((child) => {
+    if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
+      children.push(cloneXmlNode(child));
+    }
+  });
+  return children;
+}
+
+/**
+ * Restore a note to its content at a given timestamp by applying a transaction
+ * directly to the live Yjs document.
+ *
+ * This approach avoids the fundamental flaw in reconstructAt+applyUpdate:
+ * because the current doc is a CRDT superset of historical state,
+ * Y.encodeStateAsUpdate(historical, currentSV) always returns empty.
+ *
+ * Instead, we clear the content XmlFragment and replace it with a deep clone
+ * of the historical content.  The doc.on('update') listener in CRDTManager then
+ * fires automatically, writing the change to disk and broadcasting it to the
+ * renderer — no manual applyUpdate call needed on the renderer side.
+ */
+function handleRestoreAt(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    point: { timestamp: number }
+  ): Promise<void> => {
+    const { database, storageManager, crdtManager } = ctx;
+
+    const note = await database.getNote(noteId);
+    if (!note) {
+      throw new Error(`Note not found: ${noteId}`);
+    }
+
+    const sdPath = storageManager.getSDPath(note.sdId);
+    const logsDir = getNoteLogsDir(sdPath, noteId);
+
+    const fsAdapter = new NodeFileSystemAdapter();
+    const timelineBuilder = new TimelineBuilder(fsAdapter);
+    const sessions = await timelineBuilder.buildTimeline(logsDir);
+
+    // Reconstruct the historical doc state (all updates, not just content ones)
+    const historicalDoc = new Y.Doc();
+    for (const session of sessions) {
+      for (const update of session.updates) {
+        if (update.timestamp <= point.timestamp) {
+          Y.applyUpdate(historicalDoc, update.data);
+        }
+      }
+    }
+
+    // Ensure the live doc is loaded before we access it
+    await crdtManager.loadNote(noteId, note.sdId);
+    const currentDoc = crdtManager.getDocument(noteId);
+    if (!currentDoc) {
+      throw new Error(`Failed to load live doc for note: ${noteId}`);
+    }
+
+    // Clone historical content children into the live doc via a transaction.
+    // The transaction fires doc.on('update'), which CRDTManager picks up to
+    // write the change to disk and broadcast it to the renderer.
+    const historicalContent = historicalDoc.getXmlFragment('content');
+    const clonedChildren = collectClonedChildren(historicalContent);
+
+    currentDoc.transact(() => {
+      const liveContent = currentDoc.getXmlFragment('content');
+      if (liveContent.length > 0) {
+        liveContent.delete(0, liveContent.length);
+      }
+      if (clonedChildren.length > 0) {
+        liveContent.insert(0, clonedChildren);
+      }
+    });
+  };
+}
+
+/**
+ * Returns the complete Yjs state snapshot at a given timestamp.
+ * Unlike reconstructAt (which produces an incremental diff for applying to the live doc),
+ * this always returns the full encoded state — safe to apply to a blank Y.Doc for display.
+ */
+function handleGetFullStateAt(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    point: { timestamp: number }
+  ): Promise<Uint8Array> => {
+    const { database, storageManager } = ctx;
+
+    const note = await database.getNote(noteId);
+    if (!note) {
+      throw new Error(`Note not found: ${noteId}`);
+    }
+
+    const sdPath = storageManager.getSDPath(note.sdId);
+    const logsDir = getNoteLogsDir(sdPath, noteId);
+
+    const fsAdapter = new NodeFileSystemAdapter();
+    const timelineBuilder = new TimelineBuilder(fsAdapter);
+    const sessions = await timelineBuilder.buildTimeline(logsDir);
+
+    const doc = new Y.Doc();
+    for (const session of sessions) {
+      for (const update of session.updates) {
+        if (update.timestamp <= point.timestamp) {
+          Y.applyUpdate(doc, update.data);
+        }
+      }
+    }
+
+    return Y.encodeStateAsUpdate(doc);
   };
 }
