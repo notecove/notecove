@@ -18,6 +18,10 @@ const mockOnPresentationSlideChanged = jest.fn().mockReturnValue(() => {});
 const mockMediaGetByRef = jest.fn().mockResolvedValue(null);
 const mockThumbnailGetDataUrl = jest.fn().mockResolvedValue(null);
 const mockImageGetDataUrl = jest.fn().mockResolvedValue(null);
+const mockTaskGet = jest.fn().mockResolvedValue(null);
+const mockNoteGetMetadata = jest.fn().mockResolvedValue(null);
+const mockOembedUnfurl = jest.fn().mockResolvedValue({ success: false });
+const mockOembedGetFavicon = jest.fn().mockResolvedValue(null);
 
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
@@ -37,6 +41,16 @@ Object.defineProperty(window, 'electronAPI', {
     },
     image: {
       getDataUrl: mockImageGetDataUrl,
+    },
+    task: {
+      get: mockTaskGet,
+    },
+    note: {
+      getMetadata: mockNoteGetMetadata,
+    },
+    oembed: {
+      unfurl: mockOembedUnfurl,
+      getFavicon: mockOembedGetFavicon,
     },
   },
 });
@@ -74,6 +88,10 @@ describe('PresentationWindow', () => {
     mockMediaGetByRef.mockResolvedValue(null);
     mockThumbnailGetDataUrl.mockResolvedValue(null);
     mockImageGetDataUrl.mockResolvedValue(null);
+    mockTaskGet.mockResolvedValue(null);
+    mockNoteGetMetadata.mockResolvedValue(null);
+    mockOembedUnfurl.mockResolvedValue({ success: false });
+    mockOembedGetFavicon.mockResolvedValue(null);
   });
 
   it('shows loading state initially', () => {
@@ -221,6 +239,141 @@ describe('PresentationWindow', () => {
     expect(img).toBeInTheDocument();
     expect(img).toHaveAttribute('src', dataUrl);
     expect(mockMediaGetByRef).toHaveBeenCalledWith('sd-1', 'img-1');
+  });
+
+  it('pre-fetches task data and renders task chip with live title', async () => {
+    const taskId = 'abcdefghijklmnopqrstuvwxyz'; // 26-char base32
+    mockTaskGet.mockResolvedValue({
+      id: taskId,
+      title: 'Live Task Title',
+      stateColor: '#22c55e',
+      stateName: 'Done',
+    });
+
+    const content: JSONContent = {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [{ type: 'text', text: 'Task Slide' }],
+        },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: `[[T:${taskId}|Old Title]]` }],
+        },
+      ],
+    };
+    mockGetNotesForExport.mockResolvedValue([makeNote(content)]);
+
+    render(<PresentationWindow noteId="note-1" />);
+    await waitFor(() => expect(screen.getByText('Task Slide')).toBeInTheDocument());
+
+    // task.get should have been called with the taskId
+    expect(mockTaskGet).toHaveBeenCalledWith(taskId);
+    // The chip should show the live title, not the embedded one
+    expect(screen.getByText('Live Task Title')).toBeInTheDocument();
+  });
+
+  it('pre-fetches note metadata and renders note chip with live title', async () => {
+    const noteId = 'abcdefghijklmnopqrstuvwxyz'; // 26-char base32
+    mockNoteGetMetadata.mockResolvedValue({ title: 'Live Note Title' });
+
+    const content: JSONContent = {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [{ type: 'text', text: 'Note Link Slide' }],
+        },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: `[[${noteId}|Old Note]]` }],
+        },
+      ],
+    };
+    mockGetNotesForExport.mockResolvedValue([makeNote(content)]);
+
+    const { container } = render(<PresentationWindow noteId="note-1" />);
+    await waitFor(() => expect(screen.getByText('Note Link Slide')).toBeInTheDocument());
+
+    // note.getMetadata should have been called
+    expect(mockNoteGetMetadata).toHaveBeenCalledWith(noteId);
+    // The chip should show the live title
+    const chip = container.querySelector('span');
+    expect(chip?.textContent).toContain('Live Note Title');
+  });
+
+  it('pre-fetches oEmbed title for link chips and shows page title', async () => {
+    const url = 'https://github.com/owner/repo';
+    mockOembedUnfurl.mockResolvedValue({
+      success: true,
+      data: { type: 'link', version: '1.0', title: 'My GitHub Repo' },
+    });
+
+    const content: JSONContent = {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [{ type: 'text', text: 'Link Slide' }],
+        },
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: url,
+              marks: [{ type: 'link', attrs: { href: url, displayMode: 'chip' } }],
+            },
+          ],
+        },
+      ],
+    };
+    mockGetNotesForExport.mockResolvedValue([makeNote(content)]);
+
+    render(<PresentationWindow noteId="note-1" />);
+    await waitFor(() => expect(screen.getByText('Link Slide')).toBeInTheDocument());
+
+    expect(mockOembedUnfurl).toHaveBeenCalledWith(url);
+    expect(screen.getByText('My GitHub Repo')).toBeInTheDocument();
+  });
+
+  it('pre-fetches favicon for link chips and shows it in the chip', async () => {
+    const url = 'https://github.com/owner/repo';
+    mockOembedGetFavicon.mockResolvedValue('data:image/png;base64,favicondata');
+
+    const content: JSONContent = {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [{ type: 'text', text: 'Favicon Slide' }],
+        },
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: url,
+              marks: [{ type: 'link', attrs: { href: url, displayMode: 'chip' } }],
+            },
+          ],
+        },
+      ],
+    };
+    mockGetNotesForExport.mockResolvedValue([makeNote(content)]);
+
+    const { container } = render(<PresentationWindow noteId="note-1" />);
+    await waitFor(() => expect(screen.getByText('Favicon Slide')).toBeInTheDocument());
+
+    expect(mockOembedGetFavicon).toHaveBeenCalledWith('github.com');
+    const img = container.querySelector('a img');
+    expect(img).toBeInTheDocument();
+    expect(img).toHaveAttribute('src', 'data:image/png;base64,favicondata');
   });
 
   it('updates slide counter label on navigation', async () => {

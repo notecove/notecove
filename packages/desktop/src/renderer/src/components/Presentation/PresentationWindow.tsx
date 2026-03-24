@@ -15,8 +15,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Box, Typography, CircularProgress } from '@mui/material';
 import type { JSONContent } from '@tiptap/core';
+import { TASK_LINK_PATTERN, LINK_WITH_HEADING_PATTERN } from '@notecove/shared';
 import { parsePresentation, type Slide } from '../../utils/presentationParser';
-import { SlideContentRenderer } from './SlideContentRenderer';
+import { SlideContentRenderer, type TaskLinkData } from './SlideContentRenderer';
 
 /**
  * Walk a JSONContent tree and collect all notecoveImage nodes.
@@ -70,6 +71,135 @@ async function preloadImages(slides: Slide[]): Promise<Map<string, string>> {
   return map;
 }
 
+/**
+ * Walk slide body nodes and collect all task IDs and note IDs referenced
+ * via [[T:id|title]] and [[id|title]] patterns in text nodes.
+ */
+function collectLinkIds(slides: Slide[]): { taskIds: Set<string>; noteIds: Set<string> } {
+  const taskIds = new Set<string>();
+  const noteIds = new Set<string>();
+  const taskRe = new RegExp(TASK_LINK_PATTERN.source, 'gi');
+  const noteRe = new RegExp(LINK_WITH_HEADING_PATTERN.source, 'gi');
+
+  const walk = (nodes: JSONContent[]): void => {
+    for (const node of nodes) {
+      if (node.type === 'text' && node.text) {
+        const text = node.text;
+        for (const m of text.matchAll(taskRe)) {
+          if (m[1]) taskIds.add(m[1]);
+        }
+        for (const m of text.matchAll(noteRe)) {
+          if (m[1]) noteIds.add(m[1]);
+        }
+      }
+      if (node.content) walk(node.content);
+    }
+  };
+
+  walk(slides.flatMap((s) => s.bodyNodes));
+  return { taskIds, noteIds };
+}
+
+/**
+ * Pre-fetch live task data and note titles for all link chips in the presentation.
+ */
+async function preloadTasksAndNotes(
+  slides: Slide[]
+): Promise<{ taskData: Map<string, TaskLinkData>; noteTitles: Map<string, string> }> {
+  const { taskIds, noteIds } = collectLinkIds(slides);
+  const taskData = new Map<string, TaskLinkData>();
+  const noteTitles = new Map<string, string>();
+
+  await Promise.allSettled([
+    ...Array.from(taskIds).map(async (id) => {
+      try {
+        const task = await window.electronAPI.task.get(id);
+        if (task) taskData.set(id, { title: task.title, stateColor: task.stateColor });
+      } catch {
+        // unavailable — renderer will fall back to embedded title
+      }
+    }),
+    ...Array.from(noteIds).map(async (id) => {
+      try {
+        const meta = await window.electronAPI.note.getMetadata(id);
+        if (meta?.title) noteTitles.set(id, meta.title);
+      } catch {
+        // unavailable — renderer will fall back to embedded title
+      }
+    }),
+  ]);
+
+  return { taskData, noteTitles };
+}
+
+/**
+ * Walk slide body nodes and collect all chip/auto link URLs from text marks.
+ */
+function collectLinkUrls(slides: Slide[]): Set<string> {
+  const urls = new Set<string>();
+  const walk = (nodes: JSONContent[]): void => {
+    for (const node of nodes) {
+      if (node.type === 'text' && node.marks) {
+        for (const mark of node.marks) {
+          if (mark.type === 'link') {
+            const href = mark.attrs?.['href'] as string | undefined;
+            const displayMode = mark.attrs?.['displayMode'] as string | undefined;
+            if (href && displayMode !== 'link') urls.add(href);
+          }
+        }
+      }
+      if (node.content) walk(node.content);
+    }
+  };
+  walk(slides.flatMap((s) => s.bodyNodes));
+  return urls;
+}
+
+/**
+ * Pre-fetch oEmbed page titles and site favicons for all chip links in the presentation.
+ * Returns titles keyed by URL and favicons keyed by domain.
+ */
+async function preloadLinkMetadata(
+  slides: Slide[]
+): Promise<{ titles: Map<string, string>; favicons: Map<string, string> }> {
+  const urls = collectLinkUrls(slides);
+  const titles = new Map<string, string>();
+  const favicons = new Map<string, string>();
+
+  // Deduplicate domains for favicon fetches
+  const domains = new Set<string>();
+  for (const url of urls) {
+    try {
+      domains.add(new URL(url).hostname.replace(/^www\./, ''));
+    } catch {
+      // skip malformed URLs
+    }
+  }
+
+  await Promise.allSettled([
+    ...Array.from(urls).map(async (url) => {
+      try {
+        const result = await window.electronAPI.oembed.unfurl(url);
+        if (result.success && result.data?.title) {
+          titles.set(url, result.data.title);
+        }
+      } catch {
+        // no title available — chip will show domain
+      }
+    }),
+    ...Array.from(domains).map(async (domain) => {
+      try {
+        const dataUrl = await window.electronAPI.oembed.getFavicon(domain);
+        if (dataUrl) favicons.set(domain, dataUrl);
+      } catch {
+        // favicon unavailable
+      }
+    }),
+  ]);
+
+  return { titles, favicons };
+}
+
 export interface PresentationWindowProps {
   noteId: string;
 }
@@ -82,6 +212,10 @@ export function PresentationWindow({ noteId }: PresentationWindowProps): React.R
   const [showEscToast, setShowEscToast] = useState(true);
   const [animDir, setAnimDir] = useState<'forward' | 'backward' | null>(null);
   const [imageDataUrls, setImageDataUrls] = useState<Map<string, string>>(new Map());
+  const [taskData, setTaskData] = useState<Map<string, TaskLinkData>>(new Map());
+  const [noteTitles, setNoteTitles] = useState<Map<string, string>>(new Map());
+  const [linkTitles, setLinkTitles] = useState<Map<string, string>>(new Map());
+  const [linkFavicons, setLinkFavicons] = useState<Map<string, string>>(new Map());
   const escToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Load note and parse slides
@@ -96,9 +230,17 @@ export function PresentationWindow({ noteId }: PresentationWindowProps): React.R
         }
         const content = notes[0].content as JSONContent;
         const parsed = parsePresentation(content);
-        const images = await preloadImages(parsed);
+        const [images, links, linkMeta] = await Promise.all([
+          preloadImages(parsed),
+          preloadTasksAndNotes(parsed),
+          preloadLinkMetadata(parsed),
+        ]);
         setSlides(parsed);
         setImageDataUrls(images);
+        setTaskData(links.taskData);
+        setNoteTitles(links.noteTitles);
+        setLinkTitles(linkMeta.titles);
+        setLinkFavicons(linkMeta.favicons);
         setCurrentIndex(0);
         // Broadcast initial slide to speaker notes window
         void window.electronAPI.window.presentationSlideChanged(noteId, 0);
@@ -274,7 +416,16 @@ export function PresentationWindow({ noteId }: PresentationWindowProps): React.R
             {slide.title}
           </Typography>
         )}
-        {slide && <SlideContentRenderer nodes={slide.bodyNodes} imageDataUrls={imageDataUrls} />}
+        {slide && (
+          <SlideContentRenderer
+            nodes={slide.bodyNodes}
+            imageDataUrls={imageDataUrls}
+            taskData={taskData}
+            noteTitles={noteTitles}
+            linkTitles={linkTitles}
+            linkFavicons={linkFavicons}
+          />
+        )}
       </Box>
 
       {/* Slide counter */}

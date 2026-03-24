@@ -7,58 +7,10 @@
 import type { JSONContent } from '@tiptap/core';
 import { LINK_PATTERN } from '@notecove/shared';
 import { all, createLowlight } from 'lowlight';
+import { hastToHtml } from '../../utils/hast-to-html';
 
 // Create lowlight instance with all languages
 const lowlight = createLowlight(all);
-
-/**
- * Convert a hast tree to HTML string
- * Simple implementation to avoid adding hast-util-to-html dependency
- */
-function hastToHtml(node: {
-  type: string;
-  value?: string;
-  tagName?: string;
-  properties?: Record<string, unknown>;
-  children?: unknown[];
-}): string {
-  if (node.type === 'text') {
-    return escapeHtml(node.value ?? '');
-  }
-  if (node.type === 'element' && node.tagName) {
-    const props = node.properties ?? {};
-    const className = props['className'] as string[] | undefined;
-    const classAttr = className ? ` class="${className.join(' ')}"` : '';
-    const children = (node.children ?? [])
-      .map((child) =>
-        hastToHtml(
-          child as {
-            type: string;
-            value?: string;
-            tagName?: string;
-            properties?: Record<string, unknown>;
-            children?: unknown[];
-          }
-        )
-      )
-      .join('');
-    return `<${node.tagName}${classAttr}>${children}</${node.tagName}>`;
-  }
-  if (node.type === 'root' && node.children) {
-    return (
-      node.children as {
-        type: string;
-        value?: string;
-        tagName?: string;
-        properties?: Record<string, unknown>;
-        children?: unknown[];
-      }[]
-    )
-      .map(hastToHtml)
-      .join('');
-  }
-  return '';
-}
 
 /**
  * Date pattern for YYYY-MM-DD dates (matches DateChip.ts)
