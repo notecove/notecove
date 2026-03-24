@@ -307,7 +307,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
 
   // Auto-enter edit mode for newly created threads (empty content)
   useEffect(() => {
-    if (!selectedThreadId || editingThreadId) return;
+    if (!selectedThreadId || editingThreadId === selectedThreadId) return;
 
     // Find the selected thread
     const selectedThread = threads.find((t) => t.id === selectedThreadId);

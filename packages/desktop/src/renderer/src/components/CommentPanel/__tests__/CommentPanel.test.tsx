@@ -2,7 +2,7 @@
  * CommentPanel Component Tests
  */
 
-import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { CommentPanel } from '../CommentPanel';
 
@@ -70,6 +70,8 @@ describe('CommentPanel', () => {
     mockGetThreads.mockResolvedValue([]);
     mockGetReplies.mockResolvedValue([]);
     mockGetReactions.mockResolvedValue([]);
+    // jsdom does not implement scrollIntoView
+    Element.prototype.scrollIntoView = jest.fn();
   });
 
   it('should render empty state when no noteId is provided', async () => {
@@ -588,6 +590,78 @@ describe('CommentPanel', () => {
         expect(screen.queryByText('Delete Comment')).not.toBeInTheDocument();
       });
       expect(mockDeleteThread).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Auto-enter edit mode', () => {
+    it('should open edit textbox for new comment even when editingThreadId is stale from a closed panel', async () => {
+      const threadA = {
+        id: 'thread-a',
+        noteId: 'test-note',
+        authorId: 'test-profile-id',
+        authorName: 'You',
+        content: '',
+        originalText: 'selected text A',
+        anchorStart: new Uint8Array([0, 0, 0, 1]),
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: false,
+      };
+      const threadB = {
+        id: 'thread-b',
+        noteId: 'test-note',
+        authorId: 'test-profile-id',
+        authorName: 'You',
+        content: '',
+        originalText: 'selected text B',
+        anchorStart: new Uint8Array([0, 0, 0, 2]),
+        created: Date.now() + 1,
+        modified: Date.now() + 1,
+        resolved: false,
+      };
+
+      // Capture the onThreadAdded IPC callback so we can fire it manually
+      let threadAddedCallback: ((noteId: string, threadId: string) => void) | null = null;
+      (mockOnThreadAdded as jest.Mock).mockImplementation(
+        (cb: (noteId: string, threadId: string) => void) => {
+          threadAddedCallback = cb;
+          return jest.fn();
+        }
+      );
+
+      // Step 1: Render with thread A selected (first comment — empty, owned by current user)
+      mockGetThreads.mockResolvedValue([threadA]);
+      const { rerender } = render(
+        <CommentPanel noteId="test-note" onClose={mockOnClose} selectedThreadId="thread-a" />
+      );
+
+      // Auto-enter edit mode fires for thread A (editingThreadId = "thread-a")
+      await waitFor(() => {
+        expect(screen.getByRole('textbox')).toBeInTheDocument();
+      });
+
+      // Step 2: Simulate panel close — selectedThreadId becomes null
+      // editingThreadId remains "thread-a" (stale) — this is the bug condition
+      rerender(<CommentPanel noteId="test-note" onClose={mockOnClose} selectedThreadId={null} />);
+
+      // Step 3: New comment created — threads updated, selectedThreadId → "thread-b"
+      mockGetThreads.mockResolvedValue([threadA, threadB]);
+      rerender(
+        <CommentPanel noteId="test-note" onClose={mockOnClose} selectedThreadId="thread-b" />
+      );
+
+      // Trigger loadThreads via the IPC onThreadAdded event (as the main process would)
+      act(() => {
+        threadAddedCallback?.('test-note', 'thread-b');
+      });
+
+      // Step 4: The edit textbox should appear for thread B, not be blocked by stale editingThreadId
+      await waitFor(() => {
+        const threadBQuote = screen.getByText(/selected text B/);
+        const threadBSection = threadBQuote.closest('[class*="MuiPaper-root"]');
+        expect(threadBSection).not.toBeNull();
+        expect(within(threadBSection as HTMLElement).getByRole('textbox')).toBeInTheDocument();
+      });
     });
   });
 });
