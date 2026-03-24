@@ -26,8 +26,7 @@ import {
   Delete as DeleteIcon,
   KeyboardArrowUp as UpIcon,
   KeyboardArrowDown as DownIcon,
-  ExpandMore as ExpandIcon,
-  ExpandLess as CollapseIcon,
+  Tune as ConfigIcon,
   DragIndicator as DragIcon,
 } from '@mui/icons-material';
 import { useState } from 'react';
@@ -170,7 +169,7 @@ export function CustomColumnConfig({ columns, onChange, states, types }: CustomC
                 secondaryAction={
                   <Box sx={{ display: 'flex', gap: 0.5 }}>
                     <IconButton size="small" onClick={() => handleToggleExpanded(column.id)}>
-                      {expandedColumnId === column.id ? <CollapseIcon /> : <ExpandIcon />}
+                      <ConfigIcon fontSize="small" />
                     </IconButton>
                     <IconButton
                       size="small"
