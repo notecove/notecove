@@ -44,4 +44,40 @@ final class AddStorageViewTests: XCTestCase {
             "Cloud concept description should mention syncing or devices"
         )
     }
+
+    // MARK: - Device-aware subtitle and icon
+
+    func testStorageLocationLocalSubtitleIsDeviceAware() {
+        // The subtitle must reflect the actual device type, not always say "iPad".
+        let subtitle = StorageLocation.local.subtitle
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertTrue(
+                subtitle.localizedCaseInsensitiveContains("iPad"),
+                "Local subtitle should say 'iPad' on iPad, got: \(subtitle)"
+            )
+            XCTAssertFalse(
+                subtitle.localizedCaseInsensitiveContains("iPhone"),
+                "Local subtitle should not say 'iPhone' on iPad, got: \(subtitle)"
+            )
+        } else {
+            XCTAssertTrue(
+                subtitle.localizedCaseInsensitiveContains("iPhone"),
+                "Local subtitle should say 'iPhone' on iPhone, got: \(subtitle)"
+            )
+            XCTAssertFalse(
+                subtitle.localizedCaseInsensitiveContains("iPad"),
+                "Local subtitle should not say 'iPad' on iPhone, got: \(subtitle)"
+            )
+        }
+    }
+
+    func testStorageLocationLocalIconIsDeviceAware() {
+        // The SF Symbol icon must reflect the actual device type.
+        let icon = StorageLocation.local.icon
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertEqual(icon, "ipad", "Local icon should be 'ipad' on iPad")
+        } else {
+            XCTAssertEqual(icon, "iphone", "Local icon should be 'iphone' on iPhone")
+        }
+    }
 }

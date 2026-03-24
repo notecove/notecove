@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 /// Storage location type for onboarding
@@ -16,14 +17,18 @@ enum StorageLocation: String, CaseIterable {
     var subtitle: String {
         switch self {
         case .cloud: return "Syncs across all your devices"
-        case .local: return "Private to this iPad"
+        case .local:
+            return UIDevice.current.userInterfaceIdiom == .pad
+                ? "Private to this iPad"
+                : "Private to this iPhone"
         }
     }
 
     var icon: String {
         switch self {
         case .cloud: return "icloud"
-        case .local: return "ipad"
+        case .local:
+            return UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
         }
     }
 
