@@ -122,7 +122,16 @@ export function markdownToProsemirror(
   // Preprocess: Replace emoji shortcodes with Unicode characters
   const preprocessed = replaceEmojiShortcodes(markdown);
 
-  const tokens = md.parse(preprocessed, {});
+  // Preprocess: Escape all | inside task links to prevent markdown-it's table parser
+  // from treating them as column delimiters. This covers both the structural separator
+  // between ID and title, and any | characters within the title itself
+  // (e.g. "Fix bug | details"). GFM \| is restored as a literal | by markdown-it.
+  const escapedLinks = preprocessed.replace(
+    /\[\[[Tt]:[A-Za-z0-9_-]{22,26}\|[^\]]+(?:\][^\]])*\]\]/g,
+    (match) => match.replace(/\|/g, '\\|')
+  );
+
+  const tokens = md.parse(escapedLinks, {});
   const doc: ProseMirrorNode = {
     type: 'doc',
     content: convertTokens(tokens),

@@ -437,12 +437,19 @@ export function parseMarkdownTableRow(text: string): string[] | null {
     return null;
   }
 
-  // Split by pipe and filter
-  const parts = trimmed.split('|');
+  // Replace \| (escaped pipe, per GFM spec) with a placeholder so it isn't
+  // treated as a column delimiter during split. This preserves task links
+  // like [[T:id\|title]] and any other content using \| escape sequences.
+  const PIPE_PLACEHOLDER = '\x00PIPE\x00';
+  const escaped = trimmed.replace(/\\\|/g, PIPE_PLACEHOLDER);
 
-  // Remove empty first/last elements from leading/trailing pipes
+  // Split by pipe and filter
+  const parts = escaped.split('|');
+
+  // Remove empty first/last elements from leading/trailing pipes,
+  // and restore \| placeholders as literal | in each cell
   const cells = parts
-    .map((p) => p.trim())
+    .map((p) => p.trim().replace(new RegExp(PIPE_PLACEHOLDER, 'g'), '|'))
     .filter((p, i, arr) => {
       // Keep middle elements, skip empty first/last
       if (i === 0 && p === '') return false;

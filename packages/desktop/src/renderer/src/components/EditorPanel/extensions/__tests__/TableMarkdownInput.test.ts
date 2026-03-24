@@ -153,4 +153,16 @@ describe('Markdown Table Parsing Utilities', () => {
     expect(parseMarkdownAlignment('---:')).toBe('right');
     expect(parseMarkdownAlignment('---')).toBe('left'); // default
   });
+
+  describe('escaped pipe handling', () => {
+    it('should treat \\| as a literal pipe, not a cell delimiter', () => {
+      const result = parseMarkdownTableRow('| text with \\| pipe | col2 |');
+      expect(result).toEqual(['text with | pipe', 'col2']);
+    });
+
+    it('should handle task links with escaped pipes', () => {
+      const result = parseMarkdownTableRow('| [[T:abc123def456ghi789jk01lm\\|My Task]] | status |');
+      expect(result).toEqual(['[[T:abc123def456ghi789jk01lm|My Task]]', 'status']);
+    });
+  });
 });

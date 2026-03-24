@@ -404,6 +404,36 @@ describe('markdownToProsemirror', () => {
       // Right alignment
       expect(headerRow.content![1].attrs).toEqual({ textAlign: 'right' });
     });
+
+    it('should preserve task links in table cells', () => {
+      const taskId = 'abc123def456ghi789jk01lm'; // 24 chars
+      const markdown = `| Task | Status |\n|---|---|\n| [[T:${taskId}|My Task]] | done |`;
+      const result = markdownToProsemirror(markdown);
+      const table = result.content![0]!;
+      expect(table.type).toBe('table');
+      // Should have 2 rows: header + data
+      expect(table.content!.length).toBe(2);
+      const dataRow = table.content![1]!;
+      // Should have exactly 2 cells (task link pipe must not split the cell)
+      expect(dataRow.content!.length).toBe(2);
+      const firstCell = dataRow.content![0]!;
+      const cellText = firstCell.content![0]!.content![0]!.text;
+      expect(cellText).toBe(`[[T:${taskId}|My Task]]`);
+    });
+
+    it('should preserve task links with pipe in title inside table cells', () => {
+      const taskId = 'abc123def456ghi789jk01lm'; // 24 chars
+      const markdown = `| Task | Status |\n|---|---|\n| [[T:${taskId}|Fix bug | details]] | done |`;
+      const result = markdownToProsemirror(markdown);
+      const table = result.content![0]!;
+      expect(table.type).toBe('table');
+      const dataRow = table.content![1]!;
+      // Should have exactly 2 cells (both pipes inside the task link must not split the cell)
+      expect(dataRow.content!.length).toBe(2);
+      const firstCell = dataRow.content![0]!;
+      const cellText = firstCell.content![0]!.content![0]!.text;
+      expect(cellText).toBe(`[[T:${taskId}|Fix bug | details]]`);
+    });
   });
 });
 

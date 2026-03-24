@@ -42,3 +42,4 @@ export {
   extractTextAndSnippet,
 } from './text-extractor.js';
 export { type UpdateOrigin, UPDATE_ORIGINS } from './update-origin.js';
+export { RevisionTagsDoc, type RevisionTag } from './revision-tags-doc.js';
