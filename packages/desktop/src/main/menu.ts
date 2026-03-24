@@ -524,23 +524,18 @@ export function createMenu(deps: MenuDependencies): void {
                 }
               },
             },
-            // View History - only shown when viewHistory feature flag is enabled
-            ...(featureFlags?.viewHistory
-              ? [
-                  {
-                    label: 'View History',
-                    accelerator: 'CmdOrCtrl+Alt+H',
-                    click: () => {
-                      const focusedWindow = BrowserWindow.getFocusedWindow();
-                      if (focusedWindow) {
-                        focusedWindow.webContents.send('menu:viewHistory');
-                      } else if (mainWindow) {
-                        mainWindow.webContents.send('menu:viewHistory');
-                      }
-                    },
-                  },
-                ]
-              : []),
+            {
+              label: 'View History',
+              accelerator: 'CmdOrCtrl+Alt+H',
+              click: () => {
+                const focusedWindow = BrowserWindow.getFocusedWindow();
+                if (focusedWindow) {
+                  focusedWindow.webContents.send('menu:viewHistory');
+                } else if (mainWindow) {
+                  mainWindow.webContents.send('menu:viewHistory');
+                }
+              },
+            },
             { type: 'separator' as const },
             {
               label: 'Sync Status',

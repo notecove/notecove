@@ -13,9 +13,6 @@ export enum FeatureFlag {
   /** Telemetry/metrics collection and settings tab */
   Telemetry = 'telemetry',
 
-  /** View History panel and menu item */
-  ViewHistory = 'viewHistory',
-
   /** Web server for browser access */
   WebServer = 'webServer',
 }
@@ -33,7 +30,6 @@ export type FeatureFlagConfig = {
  */
 export const DEFAULT_FEATURE_FLAGS: FeatureFlagConfig = {
   [FeatureFlag.Telemetry]: false,
-  [FeatureFlag.ViewHistory]: false,
   [FeatureFlag.WebServer]: false,
 };
 
@@ -54,11 +50,6 @@ export const FEATURE_FLAG_METADATA: Record<FeatureFlag, FeatureFlagMetadata> = {
     name: 'Telemetry',
     description: 'Enable metrics collection and telemetry settings',
     requiresRestart: false,
-  },
-  [FeatureFlag.ViewHistory]: {
-    name: 'View History',
-    description: 'Enable note history panel and revision viewing',
-    requiresRestart: true,
   },
   [FeatureFlag.WebServer]: {
     name: 'Web Server',

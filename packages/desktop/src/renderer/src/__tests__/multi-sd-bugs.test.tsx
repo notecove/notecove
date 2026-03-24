@@ -144,11 +144,6 @@ const mockElectronAPI = {
         metadata: { name: 'Telemetry', description: '', requiresRestart: false },
       },
       {
-        flag: 'viewHistory',
-        enabled: false,
-        metadata: { name: 'View History', description: '', requiresRestart: true },
-      },
-      {
         flag: 'webServer',
         enabled: false,
         metadata: { name: 'Web Server', description: '', requiresRestart: true },

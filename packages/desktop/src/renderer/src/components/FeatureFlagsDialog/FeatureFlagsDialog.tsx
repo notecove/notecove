@@ -25,7 +25,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import ScienceIcon from '@mui/icons-material/Science';
 
 interface FeatureFlagInfo {
-  flag: 'telemetry' | 'viewHistory' | 'webServer';
+  flag: 'telemetry' | 'webServer';
   enabled: boolean;
   metadata: {
     name: string;

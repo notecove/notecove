@@ -87,7 +87,6 @@ describe('Feature Flag Handlers', () => {
     it('should return all feature flags with metadata', async () => {
       const mockFlags = {
         telemetry: true,
-        viewHistory: false,
         webServer: true,
       };
       mockConfigManager.getFeatureFlags.mockResolvedValue(mockFlags);
@@ -105,11 +104,6 @@ describe('Feature Flag Handlers', () => {
           metadata: FEATURE_FLAG_METADATA[FeatureFlag.Telemetry],
         },
         {
-          flag: FeatureFlag.ViewHistory,
-          enabled: false,
-          metadata: FEATURE_FLAG_METADATA[FeatureFlag.ViewHistory],
-        },
-        {
           flag: FeatureFlag.WebServer,
           enabled: true,
           metadata: FEATURE_FLAG_METADATA[FeatureFlag.WebServer],
@@ -120,7 +114,6 @@ describe('Feature Flag Handlers', () => {
     it('should return default values when no flags configured', async () => {
       mockConfigManager.getFeatureFlags.mockResolvedValue({
         telemetry: false,
-        viewHistory: false,
         webServer: false,
       });
 
@@ -128,11 +121,10 @@ describe('Feature Flag Handlers', () => {
       const mockEvent = createMockEvent();
       const result = await handler!(mockEvent);
 
-      expect(result).toHaveLength(3);
+      expect(result).toHaveLength(2);
       expect(result).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ flag: FeatureFlag.Telemetry, enabled: false }),
-          expect.objectContaining({ flag: FeatureFlag.ViewHistory, enabled: false }),
           expect.objectContaining({ flag: FeatureFlag.WebServer, enabled: false }),
         ])
       );
@@ -186,8 +178,8 @@ describe('Feature Flag Handlers', () => {
       const handler = registeredHandlers.get('featureFlags:set');
       const mockEvent = createMockEvent();
 
-      // ViewHistory requires restart
-      const result = await handler!(mockEvent, FeatureFlag.ViewHistory, true);
+      // WebServer requires restart
+      const result = await handler!(mockEvent, FeatureFlag.WebServer, true);
       expect(result).toEqual({
         success: true,
         requiresRestart: true,

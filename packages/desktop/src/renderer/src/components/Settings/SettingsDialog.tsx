@@ -77,7 +77,7 @@ interface TabConfig {
   label: string;
   electronOnly: boolean;
   /** Feature flag required for this tab (if any) */
-  featureFlag?: 'telemetry' | 'viewHistory' | 'webServer';
+  featureFlag?: 'telemetry' | 'webServer';
   /** Hide this tab in paranoid profile mode */
   hideInParanoidMode?: boolean;
   component: React.ReactNode;

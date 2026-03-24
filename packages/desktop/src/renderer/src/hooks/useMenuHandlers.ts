@@ -57,17 +57,9 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       // Note: Cmd+Y is reserved for redo in the editor
       if (event.key === 'h' && event.altKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        // Check feature flag before toggling
-        void (async () => {
-          const enabled = await window.electronAPI.featureFlags.get('viewHistory');
-          if (!enabled) {
-            console.log('[Keyboard] View History feature is disabled');
-            return;
-          }
-          if (selectedNoteId) {
-            setHistoryPanelOpen((prev) => !prev);
-          }
-        })();
+        if (selectedNoteId) {
+          setHistoryPanelOpen((prev) => !prev);
+        }
       }
       // Check for Shift+Cmd+F (macOS) or Shift+Ctrl+F (Windows/Linux) to focus notes search
       if (event.key.toLowerCase() === 'f' && event.shiftKey && (event.metaKey || event.ctrlKey)) {
@@ -186,20 +178,13 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       }
     });
 
-    // View History (respects feature flag)
+    // View History
     const cleanupViewHistory = window.electronAPI.menu.onViewHistory(() => {
-      void (async () => {
-        const enabled = await window.electronAPI.featureFlags.get('viewHistory');
-        if (!enabled) {
-          console.log('[Menu] View History feature is disabled');
-          return;
-        }
-        if (selectedNoteId) {
-          setHistoryPanelOpen(true);
-        } else {
-          console.log('[Menu] No note selected for View History');
-        }
-      })();
+      if (selectedNoteId) {
+        setHistoryPanelOpen(true);
+      } else {
+        console.log('[Menu] No note selected for View History');
+      }
     });
 
     // Export Selected Notes
@@ -343,13 +328,6 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       }
     });
 
-    // Subscribe to feature flag changes - close history panel if viewHistory is disabled
-    const cleanupFlagChanges = window.electronAPI.featureFlags.onChange(({ flag, enabled }) => {
-      if (flag === 'viewHistory' && !enabled) {
-        console.log('[FeatureFlags] viewHistory disabled, closing history panel');
-        setHistoryPanelOpen(false);
-      }
-    });
 
     return () => {
       cleanupNewNote();
@@ -375,7 +353,6 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupCliStatus();
       cleanupPrint();
       cleanupPresent();
-      cleanupFlagChanges();
     };
   }, [
     selectedNoteId,

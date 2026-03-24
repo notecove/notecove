@@ -501,7 +501,6 @@ export function createMockConfigManager(): MockConfigManager {
     setDatabasePath: jest.fn().mockResolvedValue(undefined),
     getFeatureFlags: jest.fn().mockResolvedValue({
       telemetry: false,
-      viewHistory: false,
       webServer: false,
     }),
     getFeatureFlag: jest.fn().mockResolvedValue(false),

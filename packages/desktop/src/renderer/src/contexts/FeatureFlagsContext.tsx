@@ -7,11 +7,10 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 
-type FeatureFlagName = 'telemetry' | 'viewHistory' | 'webServer';
+type FeatureFlagName = 'telemetry' | 'webServer';
 
 interface FeatureFlagsState {
   telemetry: boolean;
-  viewHistory: boolean;
   webServer: boolean;
   loading: boolean;
 }
@@ -25,7 +24,6 @@ interface FeatureFlagsContextValue extends FeatureFlagsState {
 
 const defaultState: FeatureFlagsState = {
   telemetry: false,
-  viewHistory: false,
   webServer: false,
   loading: true,
 };
