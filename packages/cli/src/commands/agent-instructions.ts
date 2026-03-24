@@ -35,6 +35,11 @@ export interface AgentInstructionsData {
   noteFormats: {
     markdownWithComments: string;
   };
+  inlineComments: {
+    lineCountingWorkflow: string;
+    flags: Array<{ flag: string; description: string }>;
+    markTextTip: string;
+  };
 }
 
 /**
@@ -125,6 +130,36 @@ export function buildAgentInstructions(): AgentInstructionsData {
         'JSON separately. The response content field contains the note markdown followed ' +
         'by a "## Comments" section with each thread: author, text, line number, and replies.',
     },
+    inlineComments: {
+      lineCountingWorkflow:
+        'To anchor a comment to a text range, first run `note show --format text` to get ' +
+        'correct line numbers. Lines are 1-indexed from the first line of content ' +
+        '(the metadata header shown in CLI output does not count).',
+      flags: [
+        {
+          flag: '--mark-line <n>',
+          description: 'Line number (1-indexed, from content start)',
+        },
+        {
+          flag: '--mark-col-start <n>',
+          description: 'Start column (1-indexed)',
+        },
+        {
+          flag: '--mark-col-end <n>',
+          description: 'End column (1-indexed, exclusive)',
+        },
+        {
+          flag: '--mark-text <text>',
+          description:
+            'Expected text at the selection — validated against the document. ' +
+            'Use this to catch off-by-one errors.',
+        },
+      ],
+      markTextTip:
+        'Always pass --mark-text with the exact string you expect at the selection. ' +
+        'The server validates it against the document and rejects the request if it ' +
+        "doesn't match, catching line/column miscalculations before the comment is stored.",
+    },
   };
 }
 
@@ -200,6 +235,18 @@ function renderHumanReadable(data: AgentInstructionsData): string {
   lines.push('## Note formats');
   lines.push('');
   lines.push(`  ${data.noteFormats.markdownWithComments}`);
+
+  lines.push('');
+  lines.push('## Inline comments');
+  lines.push('');
+  lines.push(`  ${data.inlineComments.lineCountingWorkflow}`);
+  lines.push('');
+  lines.push('  Flags:');
+  for (const { flag, description } of data.inlineComments.flags) {
+    lines.push(`    ${flag}  — ${description}`);
+  }
+  lines.push('');
+  lines.push(`  Tip: ${data.inlineComments.markTextTip}`);
 
   return lines.join('\n');
 }

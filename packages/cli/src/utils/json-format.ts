@@ -250,4 +250,12 @@ export const AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
   pagination.commandsWithLimits                         Array     commands with default limits
   pagination.commandsWithLimits[].command               string    command name (e.g. "note list")
   pagination.commandsWithLimits[].defaultLimit          number    default result limit (e.g. 50)
-  pagination.noLimitCommands                            string[]  commands with no limit (return all records)`;
+  pagination.noLimitCommands                            string[]  commands with no limit (return all records)
+
+  noteFormats.markdownWithComments   string    explanation of --format markdown-with-comments (content + comments in one call)
+
+  inlineComments.lineCountingWorkflow   string    how to use note show --format text to get 1-indexed line numbers for --mark-* flags
+  inlineComments.flags                  Array     descriptions of all four --mark-* flags
+  inlineComments.flags[].flag           string    flag name and argument (e.g. "--mark-line <n>")
+  inlineComments.flags[].description    string    what the flag does
+  inlineComments.markTextTip            string    advice on using --mark-text to validate selection and catch off-by-one errors`;

@@ -198,6 +198,84 @@ describe('agent-instructions', () => {
     });
   });
 
+  describe('inlineComments', () => {
+    it('buildAgentInstructions includes inlineComments section', () => {
+      const data = buildAgentInstructions();
+      expect(data.inlineComments).toBeDefined();
+    });
+
+    it('inlineComments documents --mark-line flag', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.inlineComments);
+      expect(text).toContain('--mark-line');
+    });
+
+    it('inlineComments documents --mark-col-start and --mark-col-end flags', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.inlineComments);
+      expect(text).toContain('--mark-col-start');
+      expect(text).toContain('--mark-col-end');
+    });
+
+    it('inlineComments notes that --mark-col-end is exclusive', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.inlineComments);
+      expect(text).toMatch(/exclusive/i);
+    });
+
+    it('inlineComments documents --mark-text flag', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.inlineComments);
+      expect(text).toContain('--mark-text');
+    });
+
+    it('inlineComments explains --format text line-counting workflow', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.inlineComments);
+      expect(text).toContain('--format text');
+    });
+
+    it('inlineComments explains lines are 1-indexed from content start', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.inlineComments);
+      expect(text).toMatch(/1-indexed|one.indexed/i);
+    });
+
+    it('default human-readable output includes Inline comments section', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync([], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      expect(output).toMatch(/inline comments/i);
+    });
+
+    it('default human-readable output includes --mark-line in inline comments section', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync([], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      expect(output).toContain('--mark-line');
+    });
+
+    it('--json output includes inlineComments field', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync(['--json'], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      const parsed = JSON.parse(output) as { inlineComments?: unknown };
+      expect(parsed).toHaveProperty('inlineComments');
+    });
+  });
+
   describe('noteFormats', () => {
     it('buildAgentInstructions includes noteFormats section', () => {
       const data = buildAgentInstructions();

@@ -152,7 +152,10 @@ describe('PDF Attachment IPC Handlers', () => {
      */
     function getPdfPathHandler() {
       registerAttachmentHandlers(mockContext, getActivityLogger);
-      const calls = (mockIpcMain.handle as jest.Mock).mock.calls as [string, (...args: unknown[]) => unknown][];
+      const calls = (mockIpcMain.handle as jest.Mock).mock.calls as [
+        string,
+        (...args: unknown[]) => unknown,
+      ][];
       const call = calls.find(([channel]) => channel === 'attachment:getPdfPath');
       if (!call) throw new Error('attachment:getPdfPath handler not registered');
       return call[1] as (
