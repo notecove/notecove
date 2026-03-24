@@ -80,6 +80,12 @@ export interface ImageNodeAttrs {
 export interface NotecoveImageOptions {
   /** HTML attributes to add to the wrapper element */
   HTMLAttributes: Record<string, unknown>;
+  /**
+   * Returns the current note ID so markdown image input rules can save images
+   * in Phase 12 format (media:downloadAndSaveForNote) instead of legacy format.
+   * When undefined or returns null, falls back to legacy image.downloadAndSave.
+   */
+  getNoteId: (() => string | null) | undefined;
 }
 
 // Extend TipTap's Commands interface
@@ -142,6 +148,7 @@ export const NotecoveImage = Node.create<NotecoveImageOptions>({
   addOptions() {
     return {
       HTMLAttributes: {},
+      getNoteId: undefined,
     };
   },
 
@@ -248,6 +255,7 @@ export const NotecoveImage = Node.create<NotecoveImageOptions>({
   addInputRules() {
     const editor = this.editor;
     const imageNodeType = this.type;
+    const getNoteId = this.options.getNoteId;
 
     // Input rule for markdown image syntax: ![alt](url) followed by space
     const markdownImageRule = new InputRule({
@@ -279,8 +287,15 @@ export const NotecoveImage = Node.create<NotecoveImageOptions>({
 
             debugLog('Downloading image from URL:', url);
 
-            // Download and save the image
-            const imageId = await window.electronAPI.image.downloadAndSave(sdId, url);
+            // Use Phase 12 media storage when a note ID is available;
+            // fall back to legacy image.downloadAndSave for URLs pasted outside a note context.
+            const noteId = getNoteId?.() ?? null;
+            let imageId: string;
+            if (noteId) {
+              imageId = await window.electronAPI.media.downloadAndSaveForNote(sdId, noteId, url);
+            } else {
+              imageId = await window.electronAPI.image.downloadAndSave(sdId, url);
+            }
 
             debugLog('Image downloaded successfully:', { imageId, altText });
 

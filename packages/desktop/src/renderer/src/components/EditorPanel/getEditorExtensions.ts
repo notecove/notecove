@@ -158,7 +158,9 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
       onCommentClick: callbacks.onCommentClick,
     }),
     // Add NotecoveImage extension for image display
-    NotecoveImage,
+    NotecoveImage.configure({
+      getNoteId: callbacks.getCurrentNoteId,
+    }),
     // Add NotecovePDF extension for PDF attachments
     NotecovePDF.configure({
       ...(callbacks.onPDFOpen && { onOpenViewer: callbacks.onPDFOpen }),

@@ -1203,6 +1203,7 @@ export const webClient: typeof window.electronAPI = {
     getByRef: browserNotAvailable('media.getByRef'),
     pickAndSaveForNote: browserNotAvailable('media.pickAndSaveForNote'),
     pickAndSaveForTask: browserNotAvailable('media.pickAndSaveForTask'),
+    downloadAndSaveForNote: browserNotAvailable('media.downloadAndSaveForNote'),
   },
 
   attachment: {

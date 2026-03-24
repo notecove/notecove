@@ -12,6 +12,7 @@
  */
 
 import { ipcMain, dialog, type IpcMainInvokeEvent } from 'electron';
+import * as fs from 'fs/promises';
 import type { HandlerContext } from './types';
 import {
   ImageStorage,
@@ -415,6 +416,11 @@ function handlePickAndAddPdf(
 
 /**
  * Get file path for a PDF attachment
+ *
+ * Falls back to disk-discovery when the attachment isn't in the local database
+ * (e.g., a PDF synced from another machine before the DB has been updated).
+ * If the file exists on disk, registers a minimal DB record so future lookups
+ * are fast and the attachment is queryable.
  */
 function handleGetPdfPath(ctx: HandlerContext) {
   return async (
@@ -432,13 +438,7 @@ function handleGetPdfPath(ctx: HandlerContext) {
       return null;
     }
 
-    // Check if attachment exists in database
-    const attachment = await database.getAttachment(attachmentId);
-    if (!attachment || attachment.type !== 'pdf') {
-      return null;
-    }
-
-    // Create storage path
+    // Create storage path (needed for both DB-hit and disk-fallback paths)
     const fsAdapter = new NodeFileSystemAdapter();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
@@ -451,9 +451,55 @@ function handleGetPdfPath(ctx: HandlerContext) {
     const attachmentsPath = fsAdapter.joinPath(itemPaths.root, 'attachments');
     const pdfPath = fsAdapter.joinPath(attachmentsPath, `${attachmentId}.pdf`);
 
-    // Check if file exists
-    const exists = await fsAdapter.exists(pdfPath);
-    return exists ? pdfPath : null;
+    // Check if attachment exists in database
+    const attachment = await database.getAttachment(attachmentId);
+    if (attachment) {
+      if (attachment.type !== 'pdf') {
+        return null;
+      }
+      // DB record exists — verify file is actually on disk
+      const exists = await fsAdapter.exists(pdfPath);
+      return exists ? pdfPath : null;
+    }
+
+    // Not in DB — check disk directly (handles PDFs synced from another machine)
+    const existsOnDisk = await fsAdapter.exists(pdfPath);
+    if (!existsOnDisk) {
+      return null;
+    }
+
+    // Register minimal record in DB so future lookups are instant
+    try {
+      const stats = await fs.stat(pdfPath);
+      await database.upsertAttachment({
+        id: attachmentId,
+        sdId,
+        filename: `${attachmentId}.pdf`,
+        mimeType: 'application/pdf',
+        type: 'pdf',
+        size: stats.size,
+        created: stats.ctimeMs,
+        deletedAt: null,
+        width: null,
+        height: null,
+        pageCount: null,
+        pdfTitle: null,
+        pdfAuthor: null,
+        duration: null,
+        codec: null,
+      });
+      console.log('[PDF] Disk-discovered and registered PDF attachment:', {
+        attachmentId,
+        itemType,
+        itemId,
+        sdId,
+      });
+    } catch (err) {
+      // Registration is best-effort; still return the path so the PDF can be viewed
+      console.warn('[PDF] Failed to register disk-discovered attachment:', attachmentId, err);
+    }
+
+    return pdfPath;
   };
 }
 

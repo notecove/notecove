@@ -367,6 +367,7 @@ export const browserApiStub: typeof window.electronAPI = {
     getByRef: notImplemented('media.getByRef'),
     pickAndSaveForNote: notImplemented('media.pickAndSaveForNote'),
     pickAndSaveForTask: notImplemented('media.pickAndSaveForTask'),
+    downloadAndSaveForNote: notImplemented('media.downloadAndSaveForNote'),
   },
 
   attachment: {

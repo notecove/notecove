@@ -23,9 +23,14 @@ jest.mock('../../../services/pdf-storage');
 // Mock NodeFileSystemAdapter
 jest.mock('../../../storage/node-fs-adapter');
 
+// Mock fs/promises for disk-discovery stat calls
+jest.mock('fs/promises');
+
 // Import after mocks are set up
 import { registerAttachmentHandlers, unregisterAttachmentHandlers } from '../attachment-handlers';
 import { ipcMain } from 'electron';
+import { NodeFileSystemAdapter } from '../../../storage/node-fs-adapter';
+import * as fsMock from 'fs/promises';
 
 const mockIpcMain = ipcMain as jest.Mocked<typeof ipcMain>;
 
@@ -40,6 +45,7 @@ describe('PDF Attachment IPC Handlers', () => {
     mockDatabase = {
       getStorageDir: jest.fn(),
       getAttachment: jest.fn(),
+      upsertAttachment: jest.fn(),
       markAttachmentDeleted: jest.fn(),
     } as unknown as jest.Mocked<Database>;
 
@@ -136,6 +142,141 @@ describe('PDF Attachment IPC Handlers', () => {
 
       // 6 legacy handlers + 8 PDF handlers + 6 video handlers + 1 test helper = 21 total
       expect(mockIpcMain.removeHandler).toHaveBeenCalledTimes(21);
+    });
+  });
+
+  describe('handleGetPdfPath — disk-discovery fallback', () => {
+    /**
+     * Extracts the registered handler for 'attachment:getPdfPath' from mock ipcMain.
+     * Registers all handlers and finds the one matching the given channel.
+     */
+    function getPdfPathHandler() {
+      registerAttachmentHandlers(mockContext, getActivityLogger);
+      const calls = (mockIpcMain.handle as jest.Mock).mock.calls as [string, (...args: unknown[]) => unknown][];
+      const call = calls.find(([channel]) => channel === 'attachment:getPdfPath');
+      if (!call) throw new Error('attachment:getPdfPath handler not registered');
+      return call[1] as (
+        event: null,
+        itemType: 'note' | 'task',
+        itemId: string,
+        sdId: string,
+        attachmentId: string
+      ) => Promise<string | null>;
+    }
+
+    const SD_ID = 'sd-test';
+    const NOTE_ID = 'noteabc123';
+    const ATTACHMENT_ID = 'att456';
+    const SD_PATH = '/sync/mysd';
+
+    // Helper to configure NodeFileSystemAdapter mock instance
+    function configureFsAdapter({
+      joinPathImpl,
+      existsResult,
+    }: {
+      joinPathImpl?: (...parts: string[]) => string;
+      existsResult: boolean;
+    }) {
+      const MockAdapter = NodeFileSystemAdapter as jest.MockedClass<typeof NodeFileSystemAdapter>;
+      const mockInstance = {
+        joinPath: jest.fn(joinPathImpl ?? ((...parts: string[]) => parts.join('/'))),
+        exists: jest.fn().mockResolvedValue(existsResult),
+        stat: jest.fn(),
+        readFile: jest.fn(),
+        writeFile: jest.fn(),
+        mkdir: jest.fn(),
+        readdir: jest.fn(),
+        unlink: jest.fn(),
+        rename: jest.fn(),
+      };
+      MockAdapter.mockImplementation(() => mockInstance as unknown as NodeFileSystemAdapter);
+      return mockInstance;
+    }
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      mockDatabase.getStorageDir.mockResolvedValue({
+        id: SD_ID,
+        path: SD_PATH,
+        name: 'Test SD',
+      } as never);
+    });
+
+    it('returns path when attachment is in DB and file exists on disk', async () => {
+      mockDatabase.getAttachment.mockResolvedValue({
+        id: ATTACHMENT_ID,
+        type: 'pdf',
+        sdId: SD_ID,
+      } as never);
+      configureFsAdapter({ existsResult: true });
+
+      const handler = getPdfPathHandler();
+      const result = await handler(null, 'note', NOTE_ID, SD_ID, ATTACHMENT_ID);
+
+      expect(result).not.toBeNull();
+      expect(result).toContain(ATTACHMENT_ID);
+    });
+
+    it('returns null when attachment is in DB but file does not exist on disk', async () => {
+      mockDatabase.getAttachment.mockResolvedValue({
+        id: ATTACHMENT_ID,
+        type: 'pdf',
+        sdId: SD_ID,
+      } as never);
+      configureFsAdapter({ existsResult: false });
+
+      const handler = getPdfPathHandler();
+      const result = await handler(null, 'note', NOTE_ID, SD_ID, ATTACHMENT_ID);
+
+      expect(result).toBeNull();
+    });
+
+    it('returns null when attachment is not in DB and not on disk', async () => {
+      mockDatabase.getAttachment.mockResolvedValue(null);
+      configureFsAdapter({ existsResult: false });
+
+      const handler = getPdfPathHandler();
+      const result = await handler(null, 'note', NOTE_ID, SD_ID, ATTACHMENT_ID);
+
+      expect(result).toBeNull();
+      expect(mockDatabase.upsertAttachment).not.toHaveBeenCalled();
+    });
+
+    it('disk-discovery: registers attachment in DB and returns path when file found on disk but not in DB', async () => {
+      // Regression test: PDFs synced from another machine exist on disk but have no local DB record.
+      // handleGetPdfPath must fall back to disk, register the attachment, and return the path.
+      mockDatabase.getAttachment.mockResolvedValue(null);
+      mockDatabase.upsertAttachment.mockResolvedValue(undefined);
+      configureFsAdapter({ existsResult: true });
+      (fsMock.stat as jest.Mock).mockResolvedValue({ size: 12345, ctimeMs: 1700000000000 });
+
+      const handler = getPdfPathHandler();
+      const result = await handler(null, 'note', NOTE_ID, SD_ID, ATTACHMENT_ID);
+
+      expect(result).not.toBeNull();
+      expect(result).toContain(ATTACHMENT_ID);
+      expect(mockDatabase.upsertAttachment).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: ATTACHMENT_ID,
+          sdId: SD_ID,
+          type: 'pdf',
+          mimeType: 'application/pdf',
+          deletedAt: null,
+        })
+      );
+    });
+
+    it('disk-discovery: still returns path even if DB registration fails', async () => {
+      mockDatabase.getAttachment.mockResolvedValue(null);
+      mockDatabase.upsertAttachment.mockRejectedValue(new Error('DB write failed'));
+      configureFsAdapter({ existsResult: true });
+      (fsMock.stat as jest.Mock).mockResolvedValue({ size: 12345, ctimeMs: 1700000000000 });
+
+      const handler = getPdfPathHandler();
+      const result = await handler(null, 'note', NOTE_ID, SD_ID, ATTACHMENT_ID);
+
+      // Should still return the path despite registration failure
+      expect(result).not.toBeNull();
     });
   });
 });

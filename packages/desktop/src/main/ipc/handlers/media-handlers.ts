@@ -14,7 +14,7 @@
  * @see packages/shared/src/storage/media-storage.ts
  */
 
-import { ipcMain, dialog, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, dialog, net, type IpcMainInvokeEvent } from 'electron';
 import * as fs from 'fs/promises';
 import type { HandlerContext } from './types';
 import {
@@ -70,6 +70,10 @@ export function registerMediaHandlers(
   ipcMain.handle('media:getByRef', handleMediaGetByRef(ctx));
   ipcMain.handle('media:pickAndSaveForNote', handleMediaPickAndSaveForNote(ctx, getActivityLogger));
   ipcMain.handle('media:pickAndSaveForTask', handleMediaPickAndSaveForTask(ctx, getActivityLogger));
+  ipcMain.handle(
+    'media:downloadAndSaveForNote',
+    handleMediaDownloadAndSaveForNote(ctx, getActivityLogger)
+  );
 }
 
 /**
@@ -89,6 +93,7 @@ export function unregisterMediaHandlers(): void {
   ipcMain.removeHandler('media:getByRef');
   ipcMain.removeHandler('media:pickAndSaveForNote');
   ipcMain.removeHandler('media:pickAndSaveForTask');
+  ipcMain.removeHandler('media:downloadAndSaveForNote');
 }
 
 /**
@@ -588,6 +593,107 @@ function handleMediaPickAndSaveForNote(
   };
 }
 
+/**
+ * Download an image from a URL and save it as Phase 12 media for a note.
+ * Used by the TipTap Image extension's markdown input rule (![](url)) so that
+ * URL-pasted images are stored in Phase 12 format (like drag/picker images),
+ * instead of the legacy hash-based image table.
+ *
+ * Supports both http(s):// and file:// URLs.
+ * Returns the mediaRef string ("notes_{noteId}_{attachmentId}") on success.
+ */
+export function handleMediaDownloadAndSaveForNote(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    noteId: string,
+    url: string
+  ): Promise<string> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      throw new Error(`Storage directory not found: ${sdId}`);
+    }
+
+    let imageData: Uint8Array;
+    let mimeType: string | null = null;
+    let filename: string = 'image';
+
+    // Handle file:// URLs by reading from local filesystem
+    if (url.startsWith('file://')) {
+      const filePath = url.replace('file://', '');
+      try {
+        const data = await fs.readFile(filePath);
+        imageData = new Uint8Array(data);
+        const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
+        mimeType = getMimeTypeFromExtension(ext);
+        filename = filePath.split('/').pop() ?? `image.${ext}`;
+      } catch {
+        throw new Error(`Failed to read local file: ${filePath}`);
+      }
+    } else {
+      // Download from URL using Electron net module
+      const response = await new Promise<{ data: Buffer; contentType: string | null }>(
+        (resolve, reject) => {
+          const request = net.request(url);
+          const chunks: Buffer[] = [];
+          let contentType: string | null = null;
+
+          request.on('response', (res) => {
+            contentType = res.headers['content-type']?.toString() ?? null;
+            res.on('data', (chunk) => chunks.push(chunk));
+            res.on('end', () => resolve({ data: Buffer.concat(chunks), contentType }));
+            res.on('error', reject);
+          });
+
+          request.on('error', reject);
+          request.end();
+        }
+      );
+
+      imageData = new Uint8Array(response.data);
+
+      if (response.contentType) {
+        mimeType = response.contentType.split(';')[0]?.trim() ?? null;
+      }
+
+      if (!mimeType) {
+        const ext = url.split('.').pop()?.split('?')[0]?.toLowerCase() ?? '';
+        mimeType = getMimeTypeFromExtension(ext);
+      }
+
+      // Use the last path segment of the URL as the filename
+      const urlPath = url.split('?')[0] ?? '';
+      filename = urlPath.split('/').pop() ?? 'image';
+    }
+
+    if (!mimeType || !isSupportedMimeType(mimeType)) {
+      throw new Error(`Unsupported image type: ${mimeType ?? 'unknown'}`);
+    }
+
+    const saveResult = await storage.mediaStorage.saveMedia(
+      'note',
+      noteId,
+      imageData,
+      mimeType,
+      filename
+    );
+
+    const mediaRef = createMediaRef('note', noteId, saveResult.attachmentId);
+
+    if (getActivityLogger) {
+      const logger = getActivityLogger(sdId);
+      if (logger) {
+        await logger.recordMediaActivity('media-note', noteId, saveResult.attachmentId);
+      }
+    }
+
+    console.log(`[Media] Downloaded and saved for note: ${mediaRef}`);
+    return mediaRef;
+  };
+}
 /**
  * Handle opening file picker and saving images for a task
  * Returns array of mediaRefs (e.g., ["tasks_abc123_0", "tasks_abc123_1"])

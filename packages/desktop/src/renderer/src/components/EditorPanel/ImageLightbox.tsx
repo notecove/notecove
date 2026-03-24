@@ -71,7 +71,9 @@ export function ImageLightbox(): React.JSX.Element | null {
     };
   }, []);
 
-  // Load image when currentImage changes
+  // Load image when currentImage changes.
+  // Tries Phase 12 media API first (handles mediaRef IDs like "notes_{noteId}_{attachmentId}"),
+  // then falls back to legacy image API for hash-based IDs.
   useEffect(() => {
     if (!currentImage) {
       setImageUrl(null);
@@ -81,6 +83,17 @@ export function ImageLightbox(): React.JSX.Element | null {
     setIsLoading(true);
     void (async () => {
       try {
+        // Phase 12: try media.getByRef first (returns null for legacy IDs)
+        const mediaResult = await window.electronAPI.media.getByRef(
+          currentImage.sdId,
+          currentImage.imageId
+        );
+        if (mediaResult) {
+          setImageUrl(mediaResult.dataUrl);
+          return;
+        }
+
+        // Legacy fallback: hash-based image IDs
         const url = await window.electronAPI.image.getDataUrl(
           currentImage.sdId,
           currentImage.imageId

@@ -264,4 +264,14 @@ export const mediaApi = {
    */
   pickAndSaveForTask: (sdId: string, taskId: string): Promise<string[]> =>
     ipcRenderer.invoke('media:pickAndSaveForTask', sdId, taskId) as Promise<string[]>,
+
+  /**
+   * Download image from URL and save as Phase 12 media for a note
+   * @param sdId Storage directory ID
+   * @param noteId Note ID
+   * @param url Image URL (http/https or file://)
+   * @returns mediaRef string ("notes_{noteId}_{attachmentId}")
+   */
+  downloadAndSaveForNote: (sdId: string, noteId: string, url: string): Promise<string> =>
+    ipcRenderer.invoke('media:downloadAndSaveForNote', sdId, noteId, url) as Promise<string>,
 };

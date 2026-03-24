@@ -868,6 +868,7 @@ declare global {
         getByRef: (sdId: string, mediaRef: string) => Promise<MediaRefResult | null>;
         pickAndSaveForNote: (sdId: string, noteId: string) => Promise<string[]>;
         pickAndSaveForTask: (sdId: string, taskId: string) => Promise<string[]>;
+        downloadAndSaveForNote: (sdId: string, noteId: string, url: string) => Promise<string>;
       };
 
       attachment: {

@@ -520,10 +520,25 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
           }
         }
 
-        // Resolve each image and replace in HTML
+        // Resolve each image and replace in HTML.
+        // Try Phase 12 media API first (handles mediaRef IDs like "notes_{noteId}_{attachmentId}"),
+        // then fall back through thumbnail and legacy image API for hash-based IDs.
         for (const { imageId, sdId } of imagesToResolve) {
           try {
-            const dataUrl = await window.electronAPI.image.getDataUrl(sdId, imageId);
+            let dataUrl: string | null = null;
+
+            // Phase 12: try media.getByRef first (returns null for legacy IDs)
+            const mediaResult = await window.electronAPI.media.getByRef(sdId, imageId);
+            if (mediaResult) {
+              dataUrl = mediaResult.dataUrl;
+            } else {
+              // Legacy: try thumbnail, then full image
+              dataUrl = await window.electronAPI.thumbnail.getDataUrl(sdId, imageId);
+              if (!dataUrl) {
+                dataUrl = await window.electronAPI.image.getDataUrl(sdId, imageId);
+              }
+            }
+
             if (dataUrl) {
               // Replace the empty src with the data URL
               html = html.replace(
