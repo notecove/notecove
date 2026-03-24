@@ -23,13 +23,26 @@ import type { SuggestionOptions } from '@tiptap/suggestion';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
 import { getChangedRanges, isFullDocumentReload } from './utils/transaction-ranges';
 
+interface HashtagStorage {
+  /** True once the user has made a local document change (typed something).
+   * Used to suppress the autocomplete when cursor is restored to a #tag position
+   * on initial load (e.g. via useEditorStateRestoration), without user intent to edit. */
+  userHasTypedSinceLoad: boolean;
+}
+
 export interface HashtagOptions {
   HTMLAttributes: Record<string, unknown>;
   suggestion: Omit<SuggestionOptions, 'editor'>;
 }
 
-export const Hashtag = Extension.create<HashtagOptions>({
+export const Hashtag = Extension.create<HashtagOptions, HashtagStorage>({
   name: 'hashtag',
+
+  addStorage() {
+    return {
+      userHasTypedSinceLoad: false,
+    };
+  },
 
   addOptions() {
     return {
@@ -43,6 +56,11 @@ export const Hashtag = Extension.create<HashtagOptions>({
           editor.chain().focus().deleteRange(range).insertContent(`#${tagName} `).run();
         },
         items: async ({ query }) => {
+          // Don't show suggestions for empty queries (nothing typed after #)
+          if (!query || query.length === 0) {
+            return [];
+          }
+
           try {
             // Fetch all tags from database
             const allTags = await window.electronAPI.tag.getAll();
@@ -112,6 +130,12 @@ export const Hashtag = Extension.create<HashtagOptions>({
   },
 
   addProseMirrorPlugins() {
+    // Closure variable tracking whether the user has made a local document change.
+    // This is set inside the decoration plugin's state.apply (which runs BEFORE the
+    // Suggestion plugin's state.apply in ProseMirror's plugin ordering), ensuring
+    // that allow() sees the updated value on the same transaction.
+    let userHasTypedSinceLoad = false;
+
     return [
       // Decoration plugin for styling existing hashtags
       new Plugin({
@@ -120,7 +144,21 @@ export const Hashtag = Extension.create<HashtagOptions>({
           init(_, { doc }) {
             return findHashtags(doc);
           },
-          apply(transaction, oldState) {
+          apply: (transaction, oldState) => {
+            // Track user typing before the Suggestion plugin's allow() check.
+            // y-prosemirror sets getMeta('y-sync$') = { isChangeOrigin: true } on all
+            // Yjs-driven transactions (initial load, remote sync, etc.). Any transaction
+            // WITHOUT this meta AND with docChanged is a local user edit.
+            const ySyncMeta = transaction.getMeta('y-sync$') as
+              | { isChangeOrigin?: boolean }
+              | undefined;
+            const isYjsTransaction = ySyncMeta?.isChangeOrigin === true;
+            if (transaction.docChanged && !isYjsTransaction) {
+              userHasTypedSinceLoad = true;
+              // Keep storage in sync for external introspection (e.g., tests)
+              this.storage.userHasTypedSinceLoad = true;
+            }
+
             // No document change - just return old state
             if (!transaction.docChanged) {
               return oldState;
@@ -145,10 +183,13 @@ export const Hashtag = Extension.create<HashtagOptions>({
           },
         },
       }),
-      // Suggestion plugin for autocomplete
+      // Suggestion plugin for autocomplete.
+      // allow() uses the closure variable (not storage) so it reads the value
+      // set earlier in this same transaction by the decoration plugin above.
       Suggestion({
         editor: this.editor,
         ...this.options.suggestion,
+        allow: () => userHasTypedSinceLoad,
       }),
     ];
   },
