@@ -44,6 +44,8 @@ module.exports = {
       '<rootDir>/src/__mocks__/pdf-worker-url.ts',
     // Mock Vite HMR cleanup (uses import.meta.hot which Jest can't parse)
     '.*/hmr-cleanup$': '<rootDir>/src/__mocks__/empty-module.ts',
+    // Mock generated changelogs.json (generated at build time, not in source control)
+    '.*changelogs\\.json$': '<rootDir>/src/__mocks__/changelogs.json',
   },
   transformIgnorePatterns: [
     '/node_modules/(?!(@minoru/react-dnd-treeview|react-dnd|dnd-core|@react-dnd|uuid))',

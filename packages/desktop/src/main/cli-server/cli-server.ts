@@ -4260,6 +4260,113 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   );
 
+  // Move folder to a new parent (or root)
+  fastify.post<{ Params: { id: string }; Body: { newParentId: string | null } }>(
+    '/cli/folders/:id/move',
+    async (request, reply) => {
+      if (!handlerContext) {
+        reply.code(503).send({ error: 'Server not ready' });
+        return;
+      }
+
+      if (!hasNotesAccess(request)) {
+        reply.code(403).send({ error: 'Notes access not authorized' });
+        return;
+      }
+
+      try {
+        const { database, broadcastToAll } = handlerContext;
+        const { id: folderId } = request.params;
+        const { newParentId } = request.body;
+
+        const result = await findFolderSD(folderId);
+        if (!result) {
+          reply.code(404).send({ error: `Folder ${folderId} not found` });
+          return;
+        }
+
+        const { sdId: foundSdId, folderTree } = result;
+
+        if (!isSdAuthorized(request, foundSdId)) {
+          reply.code(403).send({ error: 'Not authorized for this storage directory' });
+          return;
+        }
+
+        // Prevent cross-SD moves
+        if (newParentId !== null) {
+          const parentResult = await findFolderSD(newParentId);
+          if (!parentResult) {
+            reply.code(404).send({ error: `Parent folder ${newParentId} not found` });
+            return;
+          }
+          if (parentResult.sdId !== foundSdId) {
+            reply.code(400).send({ error: 'Cannot move folder to a different storage directory' });
+            return;
+          }
+        }
+
+        // Prevent circular reference (folder becoming its own descendant)
+        if (newParentId !== null) {
+          const isDescendant = (ancestorId: string, descendantId: string): boolean => {
+            let current = folderTree.getFolder(descendantId);
+            while (current) {
+              if (current.id === ancestorId) return true;
+              if (current.parentId === null) break;
+              current = folderTree.getFolder(current.parentId);
+            }
+            return false;
+          };
+
+          if (isDescendant(folderId, newParentId)) {
+            reply.code(400).send({ error: 'Cannot move folder to be its own descendant' });
+            return;
+          }
+        }
+
+        // Check for name conflicts in the target parent
+        const folder = folderTree.getFolder(folderId)!;
+        const targetSiblings =
+          newParentId === null
+            ? folderTree.getRootFolders()
+            : folderTree.getChildFolders(newParentId);
+        const nameConflict = targetSiblings.some(
+          (f) => f.id !== folderId && f.name.toLowerCase() === folder.name.toLowerCase()
+        );
+        if (nameConflict) {
+          reply.code(409).send({
+            error: `A folder named "${folder.name}" already exists in the target location`,
+          });
+          return;
+        }
+
+        // Calculate new order (append to end of siblings)
+        const maxOrder = targetSiblings
+          .filter((f) => f.id !== folderId)
+          .reduce((max, f) => Math.max(max, f.order), -1);
+        const newOrder = maxOrder + 1;
+
+        // Update CRDT
+        folderTree.updateFolder(folderId, { parentId: newParentId, order: newOrder });
+
+        // Update SQLite cache
+        await database.upsertFolder({ ...folder, parentId: newParentId, order: newOrder });
+
+        broadcastToAll('folder:updated', { sdId: foundSdId, operation: 'move', folderId });
+
+        return {
+          folder: {
+            ...folderTree.getFolder(folderId)!,
+            path: await computeFolderPathFromDB(folderId),
+          },
+        };
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        reply.code(500).send({ error: message });
+        return;
+      }
+    }
+  );
+
   // Reindex all note indexes (tags, links, task-links) from content_text
   fastify.post('/cli/tools/reindex-indexes', async (_request, reply) => {
     if (!handlerContext) {

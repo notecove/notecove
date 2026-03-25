@@ -598,6 +598,21 @@ export class APIClient {
     return this.request('PATCH', `/cli/folders/${id}`, { name });
   }
 
+  async moveFolder(
+    id: string,
+    newParentId: string | null
+  ): Promise<{
+    folder: {
+      id: string;
+      name: string;
+      parentId: string | null;
+      sdId: string;
+      path: string;
+    };
+  }> {
+    return this.request('POST', `/cli/folders/${id}/move`, { newParentId });
+  }
+
   async deleteFolder(id: string, options?: { recursive?: boolean }): Promise<{ success: boolean }> {
     const params = new URLSearchParams();
     if (options?.recursive) params.set('recursive', 'true');
