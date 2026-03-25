@@ -113,9 +113,11 @@ export function buildAgentInstructions(): AgentInstructionsData {
     },
     pagination: {
       callout:
-        'Always check result count. If it equals the limit, there may be more results — ' +
-        'paginate using --limit and --offset (--offset is records to skip: ' +
-        '--offset 50 --limit 50 gets records 51-100).',
+        'IMPORTANT: These commands default to 50 results and silently truncate — if result count ' +
+        'equals the limit, you are seeing a partial view. An agent that stops at 50 will miss ' +
+        'everything beyond. Always paginate with --offset when exhaustively processing ' +
+        '(bulk-delete, audit, scan). Pattern: --offset 0 --limit 50, then --offset 50 --limit 50, ' +
+        'until result count < limit.',
       commandsWithLimits: [
         { command: 'note list', defaultLimit: 50 },
         { command: 'task list', defaultLimit: 50 },

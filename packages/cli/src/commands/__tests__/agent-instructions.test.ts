@@ -72,6 +72,18 @@ describe('agent-instructions', () => {
       expect(data.pagination.callout).toBeTruthy();
       expect(data.pagination.callout).toContain('limit');
     });
+
+    it('pagination callout warns explicitly about silent truncation', () => {
+      const data = buildAgentInstructions();
+      // Must warn that agents will silently miss results past the limit
+      expect(data.pagination.callout).toMatch(/silently|miss|partial/i);
+    });
+
+    it('pagination callout describes the pagination pattern', () => {
+      const data = buildAgentInstructions();
+      // Should describe how to paginate (--offset pattern)
+      expect(data.pagination.callout).toMatch(/--offset|pattern|paginate/i);
+    });
   });
 
   describe('command invocation', () => {

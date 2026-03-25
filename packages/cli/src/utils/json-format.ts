@@ -23,7 +23,10 @@ export const TASK_LIST_FORMAT = `Returns: TaskSummary[]
   projectSlugPrefix       string   e.g. "NOTE"
   folderId                string?
   created                 number   unix ms timestamp
-  modified                number   unix ms timestamp`;
+  modified                number   unix ms timestamp
+
+Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
+      Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
 
 export const TASK_SHOW_FORMAT = `Returns: TaskDetail (single object, richer than list)
 
@@ -127,7 +130,10 @@ export const NOTE_LIST_FORMAT = `Returns: NoteSummary[]
   contentPreview  string   first ~200 chars of body
   pinned          boolean
   created         number   unix ms timestamp
-  modified        number   unix ms timestamp`;
+  modified        number   unix ms timestamp
+
+Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
+      Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
 
 export const NOTE_SHOW_FORMAT = `Returns: NoteDetail (single object, richer than list)
 
@@ -183,7 +189,9 @@ export const SEARCH_FORMAT = `Returns: SearchResult[]
   snippet  string   matching excerpt with context
   score    number   relevance score (higher = more relevant)
 
-Note: use note show <id> or task show <slug> to get full content after searching.`;
+Note: use note show <id> or task show <slug> to get full content after searching.
+Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
+      Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
 
 export const PROJECT_LIST_FORMAT = `Returns: ProjectSummary[]
 

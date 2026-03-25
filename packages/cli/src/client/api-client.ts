@@ -458,6 +458,7 @@ export class APIClient {
       type?: 'all' | 'notes' | 'tasks';
       folderId?: string;
       limit?: number;
+      offset?: number;
     }
   ): Promise<
     Array<{
@@ -475,6 +476,8 @@ export class APIClient {
     if (options?.type) params.set('type', options.type);
     if (options?.folderId) params.set('folder', options.folderId);
     if (options?.limit !== undefined) params.set('limit', String(options.limit));
+    if (options?.offset !== undefined && options.offset > 0)
+      params.set('offset', String(options.offset));
 
     const queryString = params.toString();
     const response = await this.request<{

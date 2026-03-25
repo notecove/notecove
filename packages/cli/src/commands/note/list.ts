@@ -14,7 +14,7 @@ interface ListNoteOptions {
 
 export function createListCommand() {
   return new Command('list')
-    .description('List notes')
+    .description('List notes (default limit: 50; use --limit / --offset to paginate)')
     .option('--folder <id>', 'Filter by folder ID')
     .option('--limit <n>', 'Limit number of results', (val) => parseInt(val, 10), 50)
     .option('--offset <n>', 'Offset for pagination', (val) => parseInt(val, 10), 0)
@@ -61,6 +61,15 @@ export function createListCommand() {
           console.log(`${id} ${chalk.bold(note.title)} ${chalk.gray(`(${modified})`)}${preview}`);
         }
         console.log();
+
+        if (notes.length >= (options.limit ?? 50)) {
+          const nextOffset = (options.offset ?? 0) + notes.length;
+          console.log(
+            chalk.yellow(
+              `⚠  Showing ${notes.length} results (limit reached). Use --offset ${nextOffset} --limit ${options.limit ?? 50} to get the next page, or increase --limit.`
+            )
+          );
+        }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(chalk.red('Failed to list notes:'), message);

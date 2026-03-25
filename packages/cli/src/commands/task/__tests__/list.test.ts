@@ -200,4 +200,80 @@ describe('task list command', () => {
 
     expect(mockClient.listTasks).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 }));
   });
+
+  it('should include pagination note in --json-format output', async () => {
+    listCommand.setOptionValue('jsonFormat', true);
+
+    await listCommand.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).toMatch(/paginate|--offset/i);
+    listCommand.setOptionValue('jsonFormat', undefined);
+  });
+
+  it('command description should mention default limit', () => {
+    expect(listCommand.description()).toMatch(/limit.*50|50.*limit/i);
+  });
+
+  it('should show truncation warning when results equal the limit', async () => {
+    const fiftyTasks = Array.from({ length: 50 }, (_, i) => ({
+      id: `task-${i}`,
+      title: `Task ${i}`,
+      slug: { full: `TEST-${i}:abc`, short: `TEST-${i}` },
+      stateColor: '#22C55E',
+      priority: 3,
+      blockerCount: 0,
+    }));
+    mockClient.listTasks.mockResolvedValue(fiftyTasks);
+
+    await listCommand.parseAsync(['node', 'test']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).toMatch(/limit reached|--offset/i);
+  });
+
+  it('should not show truncation warning when results are fewer than the limit', async () => {
+    const fewTasks = Array.from({ length: 5 }, (_, i) => ({
+      id: `task-${i}`,
+      title: `Task ${i}`,
+      slug: { full: `TEST-${i}:abc`, short: `TEST-${i}` },
+      stateColor: '#22C55E',
+      priority: 3,
+      blockerCount: 0,
+    }));
+    mockClient.listTasks.mockResolvedValue(fewTasks);
+
+    await listCommand.parseAsync(['node', 'test']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).not.toMatch(/limit reached/i);
+  });
+
+  it('truncation warning should suggest correct next-page offset', async () => {
+    const fiftyTasks = Array.from({ length: 50 }, (_, i) => ({
+      id: `task-${i}`,
+      title: `Task ${i}`,
+      slug: { full: `TEST-${i}:abc`, short: `TEST-${i}` },
+      stateColor: '#22C55E',
+      priority: 3,
+      blockerCount: 0,
+    }));
+    mockClient.listTasks.mockResolvedValue(fiftyTasks);
+    listCommand.setOptionValue('offset', 50);
+
+    await listCommand.parseAsync(['node', 'test', '--offset', '50']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    // next offset = currentOffset(50) + results.length(50) = 100
+    expect(output).toContain('100');
+    listCommand.setOptionValue('offset', 0);
+  });
 });

@@ -1,4 +1,4 @@
-import { searchCommand } from '../search.js';
+import { searchCommand, createSearchCommand } from '../search.js';
 import * as utils from '../../utils/index.js';
 import type { APIClient } from '../../client/api-client.js';
 
@@ -74,6 +74,7 @@ describe('search command', () => {
     expect(mockClient.search).toHaveBeenCalledWith('test', {
       type: 'tasks',
       limit: 50,
+      offset: 0,
     });
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('[Task]'));
   });
@@ -129,6 +130,91 @@ describe('search command', () => {
       type: 'tasks',
       folderId: 'folder-abc',
       limit: 25,
+      offset: 0,
     });
+  });
+
+  it('should include pagination note in --json-format output', async () => {
+    const cmd = createSearchCommand();
+    await cmd.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).toMatch(/paginate|--offset/i);
+  });
+
+  it('command description should mention default limit', () => {
+    const cmd = createSearchCommand();
+    expect(cmd.description()).toMatch(/limit.*50|50.*limit/i);
+  });
+
+  it('should pass --offset to client.search', async () => {
+    const cmd = createSearchCommand();
+    mockClient.search.mockResolvedValue([]);
+
+    await cmd.parseAsync(['node', 'test', 'query', '--offset', '50']);
+
+    expect(mockClient.search).toHaveBeenCalledWith(
+      'query',
+      expect.objectContaining({ offset: 50 })
+    );
+  });
+
+  it('should default offset to 0', async () => {
+    const cmd = createSearchCommand();
+    mockClient.search.mockResolvedValue([]);
+
+    await cmd.parseAsync(['node', 'test', 'query']);
+
+    expect(mockClient.search).toHaveBeenCalledWith('query', expect.objectContaining({ offset: 0 }));
+  });
+
+  it('should show truncation warning when results equal the limit', async () => {
+    const cmd = createSearchCommand();
+    const oneResult = [
+      {
+        id: 'result-0',
+        type: 'note' as const,
+        title: 'Result 0',
+        snippet: 'snippet',
+        folderId: null,
+        modified: Date.now(),
+        sdId: 'sd-1',
+      },
+    ];
+    mockClient.search.mockResolvedValue(oneResult);
+
+    // Use --limit 1 so 1 result == limit, triggering the warning
+    await cmd.parseAsync(['node', 'test', 'query', '--limit', '1']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).toMatch(/limit reached|--offset/i);
+  });
+
+  it('should not show truncation warning when results are fewer than the limit', async () => {
+    const cmd = createSearchCommand();
+    const oneResult = [
+      {
+        id: 'result-0',
+        type: 'note' as const,
+        title: 'Result 0',
+        snippet: 'snippet',
+        folderId: null,
+        modified: Date.now(),
+        sdId: 'sd-1',
+      },
+    ];
+    mockClient.search.mockResolvedValue(oneResult);
+
+    // Use --limit 2 so 1 result < limit, no warning
+    await cmd.parseAsync(['node', 'test', 'query', '--limit', '2']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).not.toMatch(/limit reached/i);
   });
 });

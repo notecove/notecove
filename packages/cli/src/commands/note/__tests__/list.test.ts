@@ -139,4 +139,51 @@ describe('note list command', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Network error');
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
+
+  it('should include pagination note in --json-format output', async () => {
+    await listCommand.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).toMatch(/paginate|--offset/i);
+  });
+
+  it('command description should mention default limit', () => {
+    expect(listCommand.description()).toMatch(/limit.*50|50.*limit/i);
+  });
+
+  it('should show truncation warning when results equal the limit', async () => {
+    const fiftyNotes = Array.from({ length: 50 }, (_, i) => ({
+      id: `note-${i}`,
+      title: `Note ${i}`,
+      modified: Date.now(),
+      contentPreview: 'preview',
+    }));
+    mockClient.listNotes!.mockResolvedValue({ notes: fiftyNotes });
+
+    await listCommand.parseAsync(['node', 'test']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).toMatch(/limit reached|--offset/i);
+  });
+
+  it('should not show truncation warning when results are fewer than the limit', async () => {
+    const fewNotes = Array.from({ length: 5 }, (_, i) => ({
+      id: `note-${i}`,
+      title: `Note ${i}`,
+      modified: Date.now(),
+      contentPreview: 'preview',
+    }));
+    mockClient.listNotes!.mockResolvedValue({ notes: fewNotes });
+
+    await listCommand.parseAsync(['node', 'test']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).not.toMatch(/limit reached/i);
+  });
 });

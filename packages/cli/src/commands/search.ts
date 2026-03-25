@@ -7,6 +7,7 @@ interface SearchOptions {
   type?: 'all' | 'notes' | 'tasks';
   folder?: string;
   limit?: number;
+  offset?: number;
   json?: boolean;
   jsonFormat?: boolean;
 }
@@ -17,11 +18,17 @@ interface SearchOptions {
  */
 export function createSearchCommand(): Command {
   return new Command('search')
-    .description('Search notes and tasks')
+    .description('Search notes and tasks (default limit: 50; use --limit / --offset to paginate)')
     .argument('[query]', 'Search query')
     .option('--type <type>', 'Type to search (all|notes|tasks)', 'all')
     .option('--folder <id>', 'Filter by folder ID')
     .option('--limit <n>', 'Limit number of results', (val) => parseInt(val, 10), 50)
+    .option(
+      '--offset <n>',
+      'Number of records to skip (for pagination; e.g. --offset 50 --limit 50 gets records 51-100)',
+      (val) => parseInt(val, 10),
+      0
+    )
     .option('--json', 'Output as JSON')
     .option('--json-format', 'Describe the --json output schema and exit')
     .action(async (query: string | undefined, options: SearchOptions) => {
@@ -41,6 +48,7 @@ export function createSearchCommand(): Command {
           type: options.type,
           folderId: options.folder,
           limit: options.limit,
+          offset: options.offset,
         });
 
         if (options.json) {
@@ -81,6 +89,15 @@ export function createSearchCommand(): Command {
 
         // Summary
         console.log(chalk.dim(`\nShowing ${results.length} result(s)`));
+
+        if (results.length >= (options.limit ?? 50)) {
+          const nextOffset = (options.offset ?? 0) + results.length;
+          console.log(
+            chalk.yellow(
+              `⚠  Showing ${results.length} results (limit reached). Use --offset ${nextOffset} --limit ${options.limit ?? 50} to get the next page, or increase --limit.`
+            )
+          );
+        }
       } catch (error: unknown) {
         console.error(
           chalk.red('Failed to search:'),

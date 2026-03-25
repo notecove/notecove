@@ -3576,6 +3576,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       type?: 'all' | 'notes' | 'tasks';
       folder?: string;
       limit?: string;
+      offset?: string;
     };
   }>('/cli/search', async (request, reply) => {
     if (!handlerContext) {
@@ -3583,8 +3584,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const { q: query, type = 'all', folder: folderId, limit: limitStr } = request.query;
+    const {
+      q: query,
+      type = 'all',
+      folder: folderId,
+      limit: limitStr,
+      offset: offsetStr,
+    } = request.query;
     const limit = limitStr ? parseInt(limitStr, 10) : 50;
+    const offset = offsetStr ? parseInt(offsetStr, 10) : 0;
 
     if (!query || query.trim() === '') {
       reply.code(400).send({ error: 'Query parameter "q" is required' });
@@ -3593,6 +3601,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     if (isNaN(limit) || limit < 1 || limit > 1000) {
       reply.code(400).send({ error: 'Limit must be between 1 and 1000' });
+      return;
+    }
+
+    if (isNaN(offset) || offset < 0 || offset > 10000) {
+      reply.code(400).send({ error: 'Offset must be between 0 and 10000' });
       return;
     }
 
@@ -3611,9 +3624,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         sdId: string;
       }> = [];
 
+      // Fetch enough records to support offset after authorization filtering.
+      // Authorization filtering happens post-query, so we fetch limit+offset records
+      // from the DB, apply the filter, then slice [offset:offset+limit].
+      const dbFetchLimit = limit + offset;
+
       if (type === 'all') {
         // Search both notes and tasks
-        const unifiedResults = await db.searchUnified(query, limit);
+        const unifiedResults = await db.searchUnified(query, dbFetchLimit);
 
         // Filter by scope: tasks by project, notes by SD
         const authorizedResults = unifiedResults.filter((r) => {
@@ -3624,7 +3642,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           return isNoteAuthorized(request, { sdId: r.sdId, folderId: r.folderId });
         });
 
-        results = authorizedResults.map((r) => ({
+        results = authorizedResults.slice(offset, offset + limit).map((r) => ({
           id: r.type === 'note' ? r.noteId : r.taskId,
           type: r.type,
           title: r.title,
@@ -3641,14 +3659,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
 
         // Search only notes
-        const noteResults = await db.searchNotes(query, limit);
+        const noteResults = await db.searchNotes(query, dbFetchLimit);
 
-        // Filter by scope
+        // Filter by scope, then apply offset
         const authorizedResults = noteResults.filter((r) =>
           isNoteAuthorized(request, { sdId: r.sdId, folderId: r.folderId })
         );
 
-        results = authorizedResults.map((r) => ({
+        results = authorizedResults.slice(offset, offset + limit).map((r) => ({
           id: r.noteId,
           type: 'note' as const,
           title: r.title,
@@ -3660,13 +3678,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       } else if (type === 'tasks') {
         // Search only tasks
         const taskRepo = db.getTaskRepository();
-        const taskResults = await taskRepo.searchTasksWithSnippet(query, limit);
+        const taskResults = await taskRepo.searchTasksWithSnippet(query, dbFetchLimit);
 
         results = taskResults
           .filter((r) => {
             if (r.type !== 'task') return false;
             return isProjectAuthorized(request, r.projectId);
           })
+          .slice(offset, offset + limit)
           .map((r) => {
             // UnifiedSearchResult is a union type - narrow to task type
             if (r.type !== 'task') throw new Error('Expected task result');

@@ -17,7 +17,7 @@ function collect(value: string, previous: string[]): string[] {
 }
 
 export const listCommand = new Command('list')
-  .description('List tasks')
+  .description('List tasks (default limit: 50; use --limit / --offset to paginate)')
   .option('--project <slug>', 'Filter by project slug prefix')
   .option('--state <state>', 'Filter by state name')
   .option('--priority <n>', 'Filter by priority (1-5)', parseInt)
@@ -93,6 +93,15 @@ export const listCommand = new Command('list')
         );
       }
       console.log();
+
+      if (tasks.length >= (options.limit ?? 50)) {
+        const nextOffset = (options.offset ?? 0) + tasks.length;
+        console.log(
+          chalk.yellow(
+            `⚠  Showing ${tasks.length} results (limit reached). Use --offset ${nextOffset} --limit ${options.limit ?? 50} to get the next page, or increase --limit.`
+          )
+        );
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(chalk.red('Failed to list tasks:'), message);
