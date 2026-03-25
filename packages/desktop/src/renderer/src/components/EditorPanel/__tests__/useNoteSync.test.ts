@@ -16,6 +16,7 @@ import { flushPromises } from '../../../__tests__/test-utils';
 jest.mock('../extensions/InterNoteLink', () => ({
   clearNoteTitleCache: jest.fn(),
   prefetchNoteTitles: jest.fn().mockResolvedValue(undefined),
+  getNoteDisplayTextForSearch: jest.fn((_, embeddedTitle: string) => embeddedTitle),
 }));
 
 // Mock electronAPI

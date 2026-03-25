@@ -11,6 +11,8 @@ import {
   normalizeUuid,
   resolveLinksBatched,
   resolveLinks,
+  TASK_LINK_PATTERN,
+  compactToUuid,
 } from '@notecove/shared';
 import { transformForFts } from './adapter';
 import { buildTagFilterSQL } from './tag-filter-sql';
@@ -79,7 +81,10 @@ export class NoteRepository {
         }
       };
       const resolvedTitle = await resolveLinks(note.title, linkResolver);
-      const resolvedContent = await resolveLinks(note.contentText, linkResolver);
+      const resolvedNoteLinks = await resolveLinks(note.contentText, linkResolver);
+
+      // Resolve [[T:taskId|...]] task links to "SLUG-xxx currentTitle" for FTS indexing
+      const resolvedContent = await this.resolveTaskLinksForFts(resolvedNoteLinks);
 
       // Apply FTS transformations for hashtags and slash commands
       const transformedTitle = transformForFts(resolvedTitle);
@@ -707,6 +712,56 @@ export class NoteRepository {
     } catch {
       return [];
     }
+  }
+
+  /**
+   * Resolve [[T:compactId|embeddedTitle]] task link syntax to "SLUG-xxx currentTitle"
+   * so task slugs and current titles are indexed in FTS for Cmd-Shift-F search.
+   * Falls back to embedded title if the task is not found in the database.
+   */
+  private async resolveTaskLinksForFts(content: string): Promise<string> {
+    if (!content) return content;
+
+    // Collect all unique compact task IDs in this content
+    const taskRegex = new RegExp(TASK_LINK_PATTERN.source, 'gi');
+    const matches = [...content.matchAll(taskRegex)];
+    if (matches.length === 0) return content;
+
+    const uniqueCompactIds = [...new Set(matches.map((m) => m[1] ?? ''))].filter(Boolean);
+
+    // Batch-resolve each compact ID to { title, slugPrefix }
+    const taskInfoMap = new Map<string, { title: string; slugPrefix: string }>();
+    for (const compactId of uniqueCompactIds) {
+      try {
+        const uuid = compactToUuid(compactId);
+        const row = await this.adapter.get<{ title: string; slug_prefix: string }>(
+          `SELECT n.title, p.slug_prefix
+           FROM notes n
+           JOIN tasks t ON t.note_id = n.id
+           JOIN projects p ON t.project_id = p.id
+           WHERE n.id = ?`,
+          [uuid]
+        );
+        if (row) {
+          taskInfoMap.set(compactId, { title: row.title, slugPrefix: row.slug_prefix });
+        }
+      } catch {
+        // Invalid compact ID or query error — skip, will fall back to embedded title
+      }
+    }
+
+    // Replace each [[T:compactId|embeddedTitle]] with resolved text or embedded title
+    return content.replace(
+      new RegExp(TASK_LINK_PATTERN.source, 'gi'),
+      (_match: string, compactId: string, embeddedTitle: string) => {
+        const info = taskInfoMap.get(compactId);
+        if (info) {
+          const slug = `${info.slugPrefix}-${compactId.substring(0, 3)}`;
+          return `${slug} ${info.title}`;
+        }
+        return embeddedTitle;
+      }
+    );
   }
 
   private mapNoteRow(row: {

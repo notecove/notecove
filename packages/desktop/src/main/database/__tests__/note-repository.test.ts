@@ -229,6 +229,154 @@ describe('NoteRepository', () => {
     });
   });
 
+  describe('upsertNote FTS task link resolution', () => {
+    const testProjectId = '550e8400-e29b-41d4-a716-446655440060';
+    const testTaskNoteId = '550e8400-e29b-41d4-a716-446655440050';
+    const testNoteWithLinkId = '550e8400-e29b-41d4-a716-446655440070';
+    let taskCompactId: string;
+
+    beforeEach(async () => {
+      taskCompactId = uuidToCompact(testTaskNoteId);
+
+      // Insert project
+      await adapter.exec(
+        'INSERT INTO projects (id, sd_id, name, slug_prefix, created, modified) VALUES (?, ?, ?, ?, ?, ?)',
+        [testProjectId, testSdId, 'Test Project', 'PROJ', Date.now(), Date.now()]
+      );
+
+      // Insert project state
+      await adapter.exec(
+        'INSERT INTO project_states (id, project_id, name, color, sort_order) VALUES (?, ?, ?, ?, ?)',
+        ['state1', testProjectId, 'Todo', 'blue', 0]
+      );
+
+      // Insert the task's note
+      await repository.upsertNote({
+        id: testTaskNoteId,
+        title: 'Current Task Title',
+        sdId: testSdId,
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Task content',
+        contentText: 'Task content',
+      });
+
+      // Insert task row
+      await adapter.exec(
+        'INSERT INTO tasks (note_id, project_id, state_id, created, modified) VALUES (?, ?, ?, ?, ?)',
+        [testTaskNoteId, testProjectId, 'state1', Date.now(), Date.now()]
+      );
+    });
+
+    it('should include task slug and current title in FTS content when task exists', async () => {
+      await repository.upsertNote({
+        id: testNoteWithLinkId,
+        title: 'Note with Task Link',
+        sdId: testSdId,
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: `Check out [[T:${taskCompactId}|Old Embedded Title]] for details.`,
+      });
+
+      // Query FTS content directly
+      const ftsRow = await adapter.get<{ content: string }>(
+        'SELECT content FROM notes_fts WHERE note_id = ?',
+        [testNoteWithLinkId]
+      );
+      expect(ftsRow).not.toBeNull();
+
+      // FTS content should contain the task slug (PROJ-xxx) and current title
+      const expectedSlug = `PROJ-${taskCompactId.substring(0, 3)}`;
+      expect(ftsRow!.content).toContain(expectedSlug);
+      expect(ftsRow!.content).toContain('Current Task Title');
+
+      // Should NOT contain the raw [[T:...]] syntax or old embedded title
+      expect(ftsRow!.content).not.toContain('[[T:');
+      expect(ftsRow!.content).not.toContain('Old Embedded Title');
+    });
+
+    it('should fall back to embedded title when task not found', async () => {
+      const unknownCompactId = uuidToCompact('550e8400-e29b-41d4-a716-446655440099');
+
+      await repository.upsertNote({
+        id: testNoteWithLinkId,
+        title: 'Note with Unknown Task Link',
+        sdId: testSdId,
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: `See [[T:${unknownCompactId}|Embedded Title Here]] for info.`,
+      });
+
+      const ftsRow = await adapter.get<{ content: string }>(
+        'SELECT content FROM notes_fts WHERE note_id = ?',
+        [testNoteWithLinkId]
+      );
+      expect(ftsRow).not.toBeNull();
+
+      // Should fall back to embedded title
+      expect(ftsRow!.content).toContain('Embedded Title Here');
+      expect(ftsRow!.content).not.toContain('[[T:');
+    });
+
+    it('should handle multiple task links in the same note', async () => {
+      // Add a second task
+      const testTaskNoteId2 = '550e8400-e29b-41d4-a716-446655440051';
+      const taskCompactId2 = uuidToCompact(testTaskNoteId2);
+
+      await repository.upsertNote({
+        id: testTaskNoteId2,
+        title: 'Second Task Title',
+        sdId: testSdId,
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+
+      await adapter.exec(
+        'INSERT INTO tasks (note_id, project_id, state_id, created, modified) VALUES (?, ?, ?, ?, ?)',
+        [testTaskNoteId2, testProjectId, 'state1', Date.now(), Date.now()]
+      );
+
+      await repository.upsertNote({
+        id: testNoteWithLinkId,
+        title: 'Note with Multiple Task Links',
+        sdId: testSdId,
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: `First: [[T:${taskCompactId}|Task One]] and second: [[T:${taskCompactId2}|Task Two]]`,
+      });
+
+      const ftsRow = await adapter.get<{ content: string }>(
+        'SELECT content FROM notes_fts WHERE note_id = ?',
+        [testNoteWithLinkId]
+      );
+      expect(ftsRow).not.toBeNull();
+
+      expect(ftsRow!.content).toContain('Current Task Title');
+      expect(ftsRow!.content).toContain('Second Task Title');
+      expect(ftsRow!.content).not.toContain('[[T:');
+    });
+  });
+
   describe('searchNotesExcludingTasks', () => {
     it('should find notes by slug pattern excluding tasks', async () => {
       const compactId = uuidToCompact(testNote1Id);

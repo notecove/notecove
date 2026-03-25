@@ -47,6 +47,19 @@ const pendingFetches = new Set<string>();
 const loadingCache = new Set<string>();
 
 /**
+ * Get display text for a task link for use in search.
+ * Returns "SLUG title" if the task is cached, otherwise falls back to the embedded title.
+ */
+export function getTaskDisplayText(taskId: string, embeddedTitle: string): string {
+  const task = taskCache.get(taskId);
+  if (task) {
+    const slug = `${task.projectSlugPrefix}-${taskId.substring(0, 3)}`;
+    return `${slug} ${task.title}`;
+  }
+  return embeddedTitle;
+}
+
+/**
  * Clear the task link cache.
  * Call this when switching notes or for testing.
  */

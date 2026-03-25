@@ -74,6 +74,14 @@ export function setPendingNoteSelection(
 }
 
 /**
+ * Get display text for a note link for use in search.
+ * Returns the current title from cache if available, otherwise falls back to the embedded title.
+ */
+export function getNoteDisplayTextForSearch(noteId: string, embeddedTitle: string): string {
+  return noteTitleCache.get(noteId) ?? embeddedTitle;
+}
+
+/**
  * Clear the title cache for a specific note ID
  * This should be called when a note's title changes
  */

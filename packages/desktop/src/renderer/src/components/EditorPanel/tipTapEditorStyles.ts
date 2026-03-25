@@ -347,6 +347,28 @@ export function getTipTapEditorStyles(
         lineHeight: 0,
         color: 'transparent',
       },
+      // Search result highlighting for task link chips
+      // Uses adjacent-sibling selector: hidden span gets link-search-result class,
+      // the chip widget immediately follows it in the DOM.
+      '& .task-link-hidden.link-search-result + .task-link': {
+        boxShadow:
+          theme.palette.mode === 'dark'
+            ? '0 0 0 2px rgba(255, 235, 59, 0.6)'
+            : '0 0 0 2px rgba(200, 180, 0, 0.7)',
+      },
+      '& .task-link-hidden.link-search-result-current + .task-link': {
+        boxShadow: `0 0 0 2px ${theme.palette.primary.main}`,
+      },
+      // Search result highlighting for note link chips (same approach as task links)
+      '& .inter-note-link-hidden.link-search-result + .inter-note-link': {
+        boxShadow:
+          theme.palette.mode === 'dark'
+            ? '0 0 0 2px rgba(255, 235, 59, 0.6)'
+            : '0 0 0 2px rgba(200, 180, 0, 0.7)',
+      },
+      '& .inter-note-link-hidden.link-search-result-current + .inter-note-link': {
+        boxShadow: `0 0 0 2px ${theme.palette.primary.main}`,
+      },
       // Heading target highlight - shown when navigating to a heading via link
       '& .heading-target-highlight': {
         backgroundColor:
