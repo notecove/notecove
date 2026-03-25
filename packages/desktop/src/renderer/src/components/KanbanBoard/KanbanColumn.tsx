@@ -49,6 +49,29 @@ interface KanbanColumnProps {
   fieldVisibility?: Required<TaskFieldVisibilityConfig>;
 }
 
+/**
+ * Pure predicate used by the column's useDrop hook (and unit-tested directly).
+ *
+ * Custom boards define columns via filter expressions, not state mappings, so
+ * cross-column drops have no clear semantics. They are banned; only within-
+ * column reordering (handled by DraggableTaskCard) is permitted.
+ */
+export function canDropTask(
+  item: TaskDragItem,
+  column: KanbanColumnConfig,
+  tasks: KanbanTask[],
+  isCustomBoard: boolean,
+  canAcceptTask: ((taskId: string, columnId: string) => boolean) | undefined
+): boolean {
+  if (tasks.some((t) => t.taskId === item.taskId)) {
+    return false;
+  }
+  if (isCustomBoard) {
+    return canAcceptTask ? canAcceptTask(item.taskId, column.id) : false;
+  }
+  return item.stateId !== column.stateId;
+}
+
 export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   column,
   tasks,
@@ -70,22 +93,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
       drop: (item: TaskDragItem) => {
         onTaskDrop(item.taskId, column.id, column.stateId ?? null);
       },
-      canDrop: (item: TaskDragItem) => {
-        // Don't allow dropping in the same column (check by tasks present)
-        const isInThisColumn = tasks.some((t) => t.taskId === item.taskId);
-        if (isInThisColumn) {
-          return false;
-        }
-
-        if (isCustomBoard) {
-          // For custom boards, use the canAcceptTask callback if provided
-          // Otherwise allow dropping in any column (position-based placement)
-          return canAcceptTask ? canAcceptTask(item.taskId, column.id) : true;
-        } else {
-          // For state-based boards, only allow if moving to different state
-          return item.stateId !== column.stateId;
-        }
-      },
+      canDrop: (item: TaskDragItem) =>
+        canDropTask(item, column, tasks, isCustomBoard, canAcceptTask),
       collect: (monitor) => ({
         isOver: monitor.isOver(),
         canDrop: monitor.canDrop(),

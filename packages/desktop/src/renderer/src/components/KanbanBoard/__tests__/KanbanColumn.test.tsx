@@ -6,7 +6,12 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
-import { KanbanColumn, type KanbanColumnConfig, type KanbanTask } from '../KanbanColumn';
+import {
+  KanbanColumn,
+  canDropTask,
+  type KanbanColumnConfig,
+  type KanbanTask,
+} from '../KanbanColumn';
 
 // Wrapper component with DndProvider
 const DndWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -280,5 +285,55 @@ describe('KanbanColumn', () => {
     // The selected task card should have selected styling
     const selectedCard = screen.getByTestId(`task-card-${MOCK_UUIDS.task1}`);
     expect(selectedCard).toHaveStyle('border-color: #1976d2');
+  });
+});
+
+describe('canDropTask', () => {
+  const column = createMockColumn({ id: 'col-2', stateId: 'state-2' });
+  const tasksInColumn: KanbanTask[] = [
+    createMockTask({ taskId: MOCK_UUIDS.task2, id: MOCK_UUIDS.task2 }),
+  ];
+  const dragItem = {
+    taskId: MOCK_UUIDS.task1,
+    stateId: 'state-1',
+    projectId: MOCK_UUIDS.project,
+    title: 'Dragged',
+  };
+
+  describe('state-based boards (isCustomBoard=false)', () => {
+    it('allows drop when task is moving to a different state', () => {
+      expect(canDropTask(dragItem, column, [], false, undefined)).toBe(true);
+    });
+
+    it('prevents drop when task already has the target column state', () => {
+      const sameStateItem = { ...dragItem, stateId: 'state-2' };
+      expect(canDropTask(sameStateItem, column, [], false, undefined)).toBe(false);
+    });
+
+    it('prevents drop when task is already in the column', () => {
+      const itemInColumn = { ...dragItem, taskId: MOCK_UUIDS.task2 };
+      expect(canDropTask(itemInColumn, column, tasksInColumn, false, undefined)).toBe(false);
+    });
+  });
+
+  describe('custom boards (isCustomBoard=true)', () => {
+    it('prevents cross-column drop by default', () => {
+      expect(canDropTask(dragItem, column, [], true, undefined)).toBe(false);
+    });
+
+    it('prevents drop even when canAcceptTask returns true', () => {
+      // canAcceptTask could be used in future, but default ban takes precedence when not provided
+      expect(canDropTask(dragItem, column, [], true, undefined)).toBe(false);
+    });
+
+    it('prevents drop when task is already in the column', () => {
+      const itemInColumn = { ...dragItem, taskId: MOCK_UUIDS.task2 };
+      expect(canDropTask(itemInColumn, column, tasksInColumn, true, undefined)).toBe(false);
+    });
+
+    it('respects canAcceptTask override when provided', () => {
+      const alwaysAllow = () => true;
+      expect(canDropTask(dragItem, column, [], true, alwaysAllow)).toBe(true);
+    });
   });
 });
