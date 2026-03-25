@@ -5,7 +5,7 @@
  * Phase 4: Kanban (Desktop)
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { useDrop } from 'react-dnd';
 import { Box, Typography, Paper } from '@mui/material';
 import { DraggableTaskCard, ItemTypes, type TaskDragItem } from './DraggableTaskCard';
@@ -98,6 +98,21 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   // Show drop indicator when dragging (even if not directly over)
   const showDropIndicator = isDragging && canDrop;
 
+  // Preserve the column's vertical scroll position across drag operations.
+  // The HTML5 drag backend can autoscroll the column while the user drags,
+  // leaving scrollTop at 0 after the drop. We save on dragstart (bubbles from
+  // the card) and restore on dragend (also bubbles from the drag source).
+  const taskListRef = useRef<HTMLDivElement>(null);
+  const savedScrollTop = useRef(0);
+  const handleDragStart = () => {
+    savedScrollTop.current = taskListRef.current?.scrollTop ?? 0;
+  };
+  const handleDragEnd = () => {
+    if (taskListRef.current) {
+      taskListRef.current.scrollTop = savedScrollTop.current;
+    }
+  };
+
   return (
     <Paper
       ref={drop}
@@ -164,6 +179,10 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
 
       {/* Task List */}
       <Box
+        ref={taskListRef}
+        data-testid="task-list-scroll-container"
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
         sx={{
           flex: 1,
           padding: 1,

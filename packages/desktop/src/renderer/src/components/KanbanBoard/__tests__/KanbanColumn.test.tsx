@@ -229,6 +229,42 @@ describe('KanbanColumn', () => {
     expect(selectedCard).toHaveStyle('border-color: #1976d2');
   });
 
+  it('restores task list scrollTop after drag-and-drop', () => {
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1, title: 'Drag Me' }),
+    ];
+
+    render(
+      <DndWrapper>
+        <KanbanColumn {...defaultProps} tasks={tasks} />
+      </DndWrapper>
+    );
+
+    const scrollContainer = screen.getByTestId('task-list-scroll-container');
+
+    // Simulate a pre-drag scroll position via a writable property
+    let scrollTopValue = 200;
+    Object.defineProperty(scrollContainer, 'scrollTop', {
+      get: () => scrollTopValue,
+      set: (val: number) => {
+        scrollTopValue = val;
+      },
+      configurable: true,
+    });
+
+    // Fire dragstart on a child card — should save the current scrollTop
+    const card = screen.getByText('Drag Me');
+    fireEvent.dragStart(card);
+
+    // Simulate browser autoscroll resetting the column to top
+    scrollTopValue = 0;
+
+    // Fire dragend — should restore scrollTop to the saved value
+    fireEvent.dragEnd(card);
+
+    expect(scrollTopValue).toBe(200);
+  });
+
   it('highlights selected task', () => {
     const tasks = [
       createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1, title: 'Selected Task' }),
