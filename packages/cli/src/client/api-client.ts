@@ -224,24 +224,26 @@ export class APIClient {
 
   async createComment(
     taskId: string,
-    content: string
+    content: string,
+    authorName?: string
   ): Promise<{ success: boolean; threadId: string; thread: CommentThreadResponse }> {
     return this.request<{ success: boolean; threadId: string; thread: CommentThreadResponse }>(
       'POST',
       `/cli/tasks/${taskId}/comments`,
-      { content }
+      { content, ...(authorName !== undefined ? { authorName } : {}) }
     );
   }
 
   async replyToComment(
     taskId: string,
     threadId: string,
-    content: string
+    content: string,
+    authorName?: string
   ): Promise<{ success: boolean; replyId: string }> {
     return this.request<{ success: boolean; replyId: string }>(
       'POST',
       `/cli/tasks/${taskId}/comments/${threadId}/replies`,
-      { content }
+      { content, ...(authorName !== undefined ? { authorName } : {}) }
     );
   }
 
@@ -258,24 +260,26 @@ export class APIClient {
       markColStart: number;
       markColEnd: number;
       markText?: string;
-    }
+    },
+    authorName?: string
   ): Promise<{ success: boolean; threadId: string; thread: CommentThreadResponse }> {
     return this.request<{ success: boolean; threadId: string; thread: CommentThreadResponse }>(
       'POST',
       `/cli/notes/${noteId}/comments`,
-      { content, ...markParams }
+      { content, ...markParams, ...(authorName !== undefined ? { authorName } : {}) }
     );
   }
 
   async replyToNoteComment(
     noteId: string,
     threadId: string,
-    content: string
+    content: string,
+    authorName?: string
   ): Promise<{ success: boolean; replyId: string }> {
     return this.request<{ success: boolean; replyId: string }>(
       'POST',
       `/cli/notes/${noteId}/comments/${threadId}/replies`,
-      { content }
+      { content, ...(authorName !== undefined ? { authorName } : {}) }
     );
   }
 

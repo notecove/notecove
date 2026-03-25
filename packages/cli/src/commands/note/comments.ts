@@ -15,6 +15,12 @@ interface NoteCommentsAddOptions {
   markColStart?: string;
   markColEnd?: string;
   markText?: string;
+  user?: string;
+}
+
+interface NoteCommentsReplyOptions {
+  json?: boolean;
+  user?: string;
 }
 
 export function createNoteCommentsCommand(): Command {
@@ -101,6 +107,7 @@ export function createNoteCommentsCommand(): Command {
     .option('--mark-col-start <n>', 'Start column (1-indexed) of the text selection')
     .option('--mark-col-end <n>', 'End column (1-indexed, exclusive) of the text selection')
     .option('--mark-text <text>', 'Expected text at the selection (validated against document)')
+    .option('--user <name>', 'Your display name for the comment author (required)')
     .option('--json', 'Output as JSON')
     .action(
       async (
@@ -167,10 +174,13 @@ export function createNoteCommentsCommand(): Command {
                 }
               : undefined;
 
-          const result =
-            markParams !== undefined
-              ? await client.createNoteComment(noteId, content, markParams)
-              : await client.createNoteComment(noteId, content);
+          if (!options.user) {
+            console.error(chalk.red('Error:'), '--user <name> is required');
+            process.exit(1);
+            return;
+          }
+
+          const result = await client.createNoteComment(noteId, content, markParams, options.user);
 
           if (options.json) {
             console.log(JSON.stringify(result, null, 2));
@@ -199,14 +209,26 @@ export function createNoteCommentsCommand(): Command {
     .argument('<note-id>', 'Note ID (full or prefix)')
     .argument('<thread-id>', 'Comment thread ID to reply to')
     .argument('<content>', 'Reply content')
+    .option('--user <name>', 'Your display name for the reply author (required)')
     .option('--json', 'Output as JSON')
     .action(
-      async (noteId: string, threadId: string, content: string, options: NoteCommentsOptions) => {
+      async (
+        noteId: string,
+        threadId: string,
+        content: string,
+        options: NoteCommentsReplyOptions
+      ) => {
         const { config } = getConfigOrFail();
         const client = await getClient(config);
 
+        if (!options.user) {
+          console.error(chalk.red('Error:'), '--user <name> is required');
+          process.exit(1);
+          return;
+        }
+
         try {
-          const result = await client.replyToNoteComment(noteId, threadId, content);
+          const result = await client.replyToNoteComment(noteId, threadId, content, options.user);
 
           if (options.json) {
             console.log(JSON.stringify(result, null, 2));

@@ -131,7 +131,9 @@ test.describe('CLI Note Comments', () => {
     expect(noteId).toBeTruthy();
 
     // Add a comment
-    const addResult = runCLIJSON(`note comments add ${noteId} "This is a test comment"`);
+    const addResult = runCLIJSON(
+      `note comments add ${noteId} "This is a test comment" --user "Test User"`
+    );
     expect(addResult.success).toBe(true);
     expect(addResult.threadId).toBeTruthy();
     const threadId = addResult.threadId;
@@ -152,11 +154,15 @@ test.describe('CLI Note Comments', () => {
     const noteId = noteResult.id;
 
     // Add a comment
-    const addResult = runCLIJSON(`note comments add ${noteId} "Original comment"`);
+    const addResult = runCLIJSON(
+      `note comments add ${noteId} "Original comment" --user "Test User"`
+    );
     const threadId = addResult.threadId;
 
     // Reply to the comment
-    const replyResult = runCLIJSON(`note comments reply ${noteId} ${threadId} "This is a reply"`);
+    const replyResult = runCLIJSON(
+      `note comments reply ${noteId} ${threadId} "This is a reply" --user "Test User"`
+    );
     expect(replyResult.success).toBe(true);
     expect(replyResult.replyId).toBeTruthy();
 
@@ -175,9 +181,9 @@ test.describe('CLI Note Comments', () => {
     const noteId = noteResult.id;
 
     // Add multiple comments
-    runCLIJSON(`note comments add ${noteId} "First comment"`);
-    runCLIJSON(`note comments add ${noteId} "Second comment"`);
-    runCLIJSON(`note comments add ${noteId} "Third comment"`);
+    runCLIJSON(`note comments add ${noteId} "First comment" --user "Test User"`);
+    runCLIJSON(`note comments add ${noteId} "Second comment" --user "Test User"`);
+    runCLIJSON(`note comments add ${noteId} "Third comment" --user "Test User"`);
 
     // List and verify all three
     const comments = runCLIJSON(`note comments list ${noteId}`);
@@ -197,7 +203,7 @@ test.describe('CLI Note Comments', () => {
     const noteId = noteResult.id;
 
     // Add a comment
-    runCLIJSON(`note comments add ${noteId} "Visible in show"`);
+    runCLIJSON(`note comments add ${noteId} "Visible in show" --user "Test User"`);
 
     // Get note with --json and verify comments are present in contentJson
     const noteShow = runCLIJSON(`note show ${noteId}`);

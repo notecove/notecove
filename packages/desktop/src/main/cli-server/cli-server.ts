@@ -127,6 +127,11 @@ function normalizeName(name: string): string {
     .trim();
 }
 
+/** Derive a short handle from a display name: lowercase, spaces → hyphens. */
+function deriveHandle(displayName: string): string {
+  return displayName.trim().toLowerCase().replace(/\s+/g, '-');
+}
+
 /**
  * Resolve a state value that could be an ID or a name.
  * Returns the state ID, or undefined if not found.
@@ -1352,7 +1357,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Create a comment on a task
   fastify.post<{
     Params: { taskId: string };
-    Body: { content: string };
+    Body: { content: string; authorName?: string };
   }>('/cli/tasks/:taskId/comments', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -1360,7 +1365,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { taskId } = request.params;
-    const { content } = request.body;
+    const { content, authorName: bodyAuthorName } = request.body;
 
     if (!content || typeof content !== 'string' || content.trim().length === 0) {
       reply.code(400).send({ error: 'Comment content is required' });
@@ -1384,9 +1389,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      // Get current user info for comment authorship
-      const username = (await db.getState('username')) ?? 'CLI User';
-      const handle = (await db.getState('user_handle')) ?? 'cli';
+      // Get current user info for comment authorship; body authorName takes precedence
+      const username = bodyAuthorName ?? (await db.getState('username')) ?? 'CLI User';
+      const handle = bodyAuthorName
+        ? deriveHandle(bodyAuthorName)
+        : ((await db.getState('user_handle')) ?? 'cli');
 
       // Load the task CRDT
       await crdtManager.loadNote(taskId, task.sdId, true);
@@ -1457,7 +1464,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Reply to a comment on a task
   fastify.post<{
     Params: { taskId: string; threadId: string };
-    Body: { content: string };
+    Body: { content: string; authorName?: string };
   }>('/cli/tasks/:taskId/comments/:threadId/replies', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -1465,7 +1472,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { taskId, threadId } = request.params;
-    const { content } = request.body;
+    const { content, authorName: bodyAuthorName } = request.body;
 
     if (!content || typeof content !== 'string' || content.trim().length === 0) {
       reply.code(400).send({ error: 'Reply content is required' });
@@ -1489,9 +1496,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      // Get current user info for reply authorship
-      const username = (await db.getState('username')) ?? 'CLI User';
-      const handle = (await db.getState('user_handle')) ?? 'cli';
+      // Get current user info for reply authorship; body authorName takes precedence
+      const username = bodyAuthorName ?? (await db.getState('username')) ?? 'CLI User';
+      const handle = bodyAuthorName
+        ? deriveHandle(bodyAuthorName)
+        : ((await db.getState('user_handle')) ?? 'cli');
 
       // Load the task CRDT
       await crdtManager.loadNote(taskId, task.sdId, true);
@@ -3174,6 +3183,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       markColStart?: number;
       markColEnd?: number;
       markText?: string;
+      authorName?: string;
     };
   }>('/cli/notes/:noteId/comments', async (request, reply) => {
     if (!handlerContext) {
@@ -3182,7 +3192,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { noteId } = request.params;
-    const { content, markLine, markColStart, markColEnd, markText } = request.body;
+    const {
+      content,
+      markLine,
+      markColStart,
+      markColEnd,
+      markText,
+      authorName: bodyAuthorName,
+    } = request.body;
 
     if (!content || typeof content !== 'string' || content.trim().length === 0) {
       reply.code(400).send({ error: 'Comment content is required' });
@@ -3228,8 +3245,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      const username = (await db.getState('username')) ?? 'CLI User';
-      const handle = (await db.getState('user_handle')) ?? 'cli';
+      // body authorName takes precedence over DB state
+      const username = bodyAuthorName ?? (await db.getState('username')) ?? 'CLI User';
+      const handle = bodyAuthorName
+        ? deriveHandle(bodyAuthorName)
+        : ((await db.getState('user_handle')) ?? 'cli');
 
       await crdtManager.loadNote(noteId, note.sdId, false);
       const noteDoc = crdtManager.getNoteDoc(noteId);
@@ -3334,7 +3354,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Reply to a comment on a note
   fastify.post<{
     Params: { noteId: string; threadId: string };
-    Body: { content: string };
+    Body: { content: string; authorName?: string };
   }>('/cli/notes/:noteId/comments/:threadId/replies', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -3342,7 +3362,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { noteId, threadId } = request.params;
-    const { content } = request.body;
+    const { content, authorName: bodyAuthorName } = request.body;
 
     if (!content || typeof content !== 'string' || content.trim().length === 0) {
       reply.code(400).send({ error: 'Reply content is required' });
@@ -3377,8 +3397,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      const username = (await db.getState('username')) ?? 'CLI User';
-      const handle = (await db.getState('user_handle')) ?? 'cli';
+      // body authorName takes precedence over DB state
+      const username = bodyAuthorName ?? (await db.getState('username')) ?? 'CLI User';
+      const handle = bodyAuthorName
+        ? deriveHandle(bodyAuthorName)
+        : ((await db.getState('user_handle')) ?? 'cli');
 
       await crdtManager.loadNote(noteId, note.sdId, false);
       const noteDoc = crdtManager.getNoteDoc(noteId);

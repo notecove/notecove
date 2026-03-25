@@ -195,11 +195,37 @@ describe('note comments command', () => {
       });
 
       const cmd = createTestCommand();
-      await cmd.parseAsync(['node', 'test', 'comments', 'add', 'note-123', 'My comment']);
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'add',
+        'note-123',
+        'My comment',
+        '--user',
+        'Drew',
+      ]);
 
-      expect(mockClient.createNoteComment).toHaveBeenCalledWith('note-123', 'My comment');
+      expect(mockClient.createNoteComment).toHaveBeenCalledWith(
+        'note-123',
+        'My comment',
+        undefined,
+        'Drew'
+      );
       expect(consoleLogSpy).toHaveBeenCalledWith(
         expect.stringContaining('Comment added successfully')
+      );
+    });
+
+    it('should error when --user flag is missing on add', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync(['node', 'test', 'comments', 'add', 'note-123', 'My comment'])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringContaining('--user')
       );
     });
 
@@ -219,9 +245,16 @@ describe('note comments command', () => {
         'note-123',
         '--content',
         'Content flag comment',
+        '--user',
+        'Drew',
       ]);
 
-      expect(mockClient.createNoteComment).toHaveBeenCalledWith('note-123', 'Content flag comment');
+      expect(mockClient.createNoteComment).toHaveBeenCalledWith(
+        'note-123',
+        'Content flag comment',
+        undefined,
+        'Drew'
+      );
     });
 
     it('should add a comment using --content-file flag', async () => {
@@ -243,9 +276,16 @@ describe('note comments command', () => {
         'note-123',
         '--content-file',
         testFile,
+        '--user',
+        'Drew',
       ]);
 
-      expect(mockClient.createNoteComment).toHaveBeenCalledWith('note-123', 'Comment from file');
+      expect(mockClient.createNoteComment).toHaveBeenCalledWith(
+        'note-123',
+        'Comment from file',
+        undefined,
+        'Drew'
+      );
     });
 
     it('should read from stdin when --content-file is -', async () => {
@@ -258,10 +298,25 @@ describe('note comments command', () => {
       (contentSource.readContentFromPath as jest.Mock).mockResolvedValueOnce('Stdin comment');
 
       const cmd = createTestCommand();
-      await cmd.parseAsync(['node', 'test', 'comments', 'add', 'note-123', '--content-file', '-']);
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'add',
+        'note-123',
+        '--content-file',
+        '-',
+        '--user',
+        'Drew',
+      ]);
 
       expect(contentSource.readContentFromPath).toHaveBeenCalledWith('-');
-      expect(mockClient.createNoteComment).toHaveBeenCalledWith('note-123', 'Stdin comment');
+      expect(mockClient.createNoteComment).toHaveBeenCalledWith(
+        'note-123',
+        'Stdin comment',
+        undefined,
+        'Drew'
+      );
     });
 
     it('should error when both positional arg and --content flag are given', async () => {
@@ -276,6 +331,8 @@ describe('note comments command', () => {
           'positional',
           '--content',
           'flag',
+          '--user',
+          'Drew',
         ])
       ).rejects.toThrow('process.exit called');
 
@@ -306,12 +363,15 @@ describe('note comments command', () => {
         '3',
         '--mark-col-end',
         '10',
+        '--user',
+        'Drew',
       ]);
 
       expect(mockClient.createNoteComment).toHaveBeenCalledWith(
         'note-123',
         'Comment on selection',
-        { markLine: 2, markColStart: 3, markColEnd: 10 }
+        { markLine: 2, markColStart: 3, markColEnd: 10 },
+        'Drew'
       );
     });
 
@@ -338,14 +398,21 @@ describe('note comments command', () => {
         '6',
         '--mark-text',
         'Hello',
+        '--user',
+        'Drew',
       ]);
 
-      expect(mockClient.createNoteComment).toHaveBeenCalledWith('note-123', 'Comment', {
-        markLine: 1,
-        markColStart: 1,
-        markColEnd: 6,
-        markText: 'Hello',
-      });
+      expect(mockClient.createNoteComment).toHaveBeenCalledWith(
+        'note-123',
+        'Comment',
+        {
+          markLine: 1,
+          markColStart: 1,
+          markColEnd: 6,
+          markText: 'Hello',
+        },
+        'Drew'
+      );
     });
 
     it('should error when mark params are incomplete (markLine missing)', async () => {
@@ -362,6 +429,8 @@ describe('note comments command', () => {
           '1',
           '--mark-col-end',
           '6',
+          '--user',
+          'Drew',
         ])
       ).rejects.toThrow('process.exit called');
 
@@ -380,7 +449,17 @@ describe('note comments command', () => {
       mockClient.createNoteComment.mockResolvedValue(result);
 
       const cmd = createTestCommand();
-      await cmd.parseAsync(['node', 'test', 'comments', 'add', 'note-123', 'My comment', '--json']);
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'add',
+        'note-123',
+        'My comment',
+        '--user',
+        'Drew',
+        '--json',
+      ]);
 
       expect(consoleLogSpy).toHaveBeenCalledWith(
         expect.stringContaining('"threadId": "new-thread-1"')
@@ -392,7 +471,16 @@ describe('note comments command', () => {
 
       const cmd = createTestCommand();
       await expect(
-        cmd.parseAsync(['node', 'test', 'comments', 'add', 'note-123', 'My comment'])
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'add',
+          'note-123',
+          'My comment',
+          '--user',
+          'Drew',
+        ])
       ).rejects.toThrow('process.exit called');
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Server error');
@@ -415,15 +503,30 @@ describe('note comments command', () => {
         'note-123',
         'thread-1',
         'My reply',
+        '--user',
+        'Drew',
       ]);
 
       expect(mockClient.replyToNoteComment).toHaveBeenCalledWith(
         'note-123',
         'thread-1',
-        'My reply'
+        'My reply',
+        'Drew'
       );
       expect(consoleLogSpy).toHaveBeenCalledWith(
         expect.stringContaining('Reply added successfully')
+      );
+    });
+
+    it('should error when --user flag is missing on reply', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync(['node', 'test', 'comments', 'reply', 'note-123', 'thread-1', 'My reply'])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringContaining('--user')
       );
     });
 
@@ -442,6 +545,8 @@ describe('note comments command', () => {
         'note-123',
         'thread-1',
         'My reply',
+        '--user',
+        'Drew',
         '--json',
       ]);
 
@@ -453,7 +558,17 @@ describe('note comments command', () => {
 
       const cmd = createTestCommand();
       await expect(
-        cmd.parseAsync(['node', 'test', 'comments', 'reply', 'note-123', 'thread-1', 'My reply'])
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'reply',
+          'note-123',
+          'thread-1',
+          'My reply',
+          '--user',
+          'Drew',
+        ])
       ).rejects.toThrow('process.exit called');
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Thread not found');
