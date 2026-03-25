@@ -12,6 +12,9 @@ import type { HandlerContext } from './types';
 import type { SqliteDatabase } from '../../database';
 import { setSDFolderIcon } from '../../sd-folder-icon';
 import { checkIsExistingSd } from '../../sd-id-migration';
+import { pinSDOffline } from '../../cloud-sync-pinner';
+import type { CloudSyncProvider } from '../../cloud-sync-detector';
+import { recordCloudSyncWarningDismissed } from '../../cloud-sync-warning-state';
 
 /**
  * Register all SD-related IPC handlers
@@ -28,6 +31,8 @@ export function registerSDHandlers(ctx: HandlerContext): void {
   ipcMain.handle('sd:getCloudStoragePaths', handleGetCloudStoragePaths(ctx));
   ipcMain.handle('sd:setFolderIcon', handleSetFolderIcon(ctx));
   ipcMain.handle('sd:checkExistingSd', handleCheckExistingSd(ctx));
+  ipcMain.handle('sd:pinCloudSync', handlePinCloudSync(ctx));
+  ipcMain.handle('sd:dismissCloudSyncWarning', handleDismissCloudSyncWarning(ctx));
 }
 
 /**
@@ -45,6 +50,8 @@ export function unregisterSDHandlers(): void {
   ipcMain.removeHandler('sd:getCloudStoragePaths');
   ipcMain.removeHandler('sd:setFolderIcon');
   ipcMain.removeHandler('sd:checkExistingSd');
+  ipcMain.removeHandler('sd:pinCloudSync');
+  ipcMain.removeHandler('sd:dismissCloudSyncWarning');
 }
 
 // =============================================================================
@@ -290,5 +297,36 @@ function handleGetCloudStoragePaths(ctx: HandlerContext) {
     }
 
     return existingPaths;
+  };
+}
+
+function handlePinCloudSync(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    { sdId, provider }: { sdId: string; provider: CloudSyncProvider }
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    needsManualAction?: boolean;
+    instructions?: string;
+  }> => {
+    const sd = await ctx.database.getStorageDir(sdId);
+    if (!sd) {
+      return { success: false, error: 'Storage directory not found' };
+    }
+    const result = await pinSDOffline(sd.path, provider);
+    // Record dismissal regardless of pin outcome
+    const config = await ctx.configManager.load();
+    const updated = recordCloudSyncWarningDismissed(sdId, config.cloudSyncWarnings);
+    await ctx.configManager.set('cloudSyncWarnings', updated);
+    return result;
+  };
+}
+
+function handleDismissCloudSyncWarning(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, { sdId }: { sdId: string }): Promise<void> => {
+    const config = await ctx.configManager.load();
+    const updated = recordCloudSyncWarningDismissed(sdId, config.cloudSyncWarnings);
+    await ctx.configManager.set('cloudSyncWarnings', updated);
   };
 }

@@ -130,6 +130,9 @@ export const browserApiStub: typeof window.electronAPI = {
     onInitProgress: stubEventSubscription,
     onInitComplete: stubEventSubscription,
     onInitError: stubEventSubscription,
+    onCloudSyncWarning: stubEventSubscription,
+    pinCloudSync: notImplemented('sd.pinCloudSync'),
+    dismissCloudSyncWarning: notImplemented('sd.dismissCloudSyncWarning'),
   },
 
   sync: {

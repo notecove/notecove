@@ -407,6 +407,24 @@ declare global {
         ) => () => void;
         onInitComplete: (callback: (data: { sdId: string }) => void) => () => void;
         onInitError: (callback: (data: { sdId: string; error: string }) => void) => () => void;
+        onCloudSyncWarning: (
+          callback: (data: {
+            sdId: string;
+            provider: 'icloud' | 'gdrive' | 'dropbox' | 'onedrive';
+            providerName: string;
+            canAutoPin: boolean;
+          }) => void
+        ) => () => void;
+        pinCloudSync: (data: {
+          sdId: string;
+          provider: 'icloud' | 'gdrive' | 'dropbox' | 'onedrive';
+        }) => Promise<{
+          success: boolean;
+          needsManualAction: boolean;
+          instructions?: string;
+          error?: string;
+        }>;
+        dismissCloudSyncWarning: (data: { sdId: string }) => Promise<void>;
       };
 
       sync: {

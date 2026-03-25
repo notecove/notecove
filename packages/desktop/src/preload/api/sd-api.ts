@@ -114,4 +114,39 @@ export const sdApi = {
       ipcRenderer.removeListener('sd:init-error', listener);
     };
   },
+  onCloudSyncWarning: (
+    callback: (data: {
+      sdId: string;
+      provider: 'icloud' | 'gdrive' | 'dropbox' | 'onedrive';
+      providerName: string;
+      canAutoPin: boolean;
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: {
+        sdId: string;
+        provider: 'icloud' | 'gdrive' | 'dropbox' | 'onedrive';
+        providerName: string;
+        canAutoPin: boolean;
+      }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('sd:cloud-sync-warning', listener);
+    return () => {
+      ipcRenderer.removeListener('sd:cloud-sync-warning', listener);
+    };
+  },
+  pinCloudSync: (data: {
+    sdId: string;
+    provider: 'icloud' | 'gdrive' | 'dropbox' | 'onedrive';
+  }): Promise<{
+    success: boolean;
+    needsManualAction: boolean;
+    instructions?: string;
+    error?: string;
+  }> => ipcRenderer.invoke('sd:pinCloudSync', data),
+  dismissCloudSyncWarning: (data: { sdId: string }): Promise<void> =>
+    ipcRenderer.invoke('sd:dismissCloudSyncWarning', data),
 };

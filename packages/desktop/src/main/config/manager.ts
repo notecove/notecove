@@ -34,6 +34,8 @@ export interface AppConfig {
   featureFlags?: Partial<FeatureFlagConfig>;
   acceptedTermsVersion?: string; // Version of legal terms user has accepted (e.g., "1.0.0")
   lastSeenVersion?: string; // Last app version the user has seen the What's New dialog for
+  /** Per-SD cloud sync warning dismissal timestamps (sdId -> ms epoch). Used to suppress re-showing for 7 days. */
+  cloudSyncWarnings?: Record<string, number>;
 }
 
 export class ConfigManager {

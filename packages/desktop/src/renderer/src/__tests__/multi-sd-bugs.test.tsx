@@ -89,6 +89,11 @@ const mockElectronAPI = {
     onInitError: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onCloudSyncWarning: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    pinCloudSync: jest.fn(),
+    dismissCloudSyncWarning: jest.fn(),
   },
   sync: {
     onProgress: jest.fn(() => () => {}),

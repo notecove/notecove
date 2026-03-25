@@ -81,7 +81,7 @@ import {
   setStartupTransition,
   type AppManagers,
 } from './app-lifecycle';
-import { createSDInitHandler } from './sd-init-handler';
+import { createSDInitHandler, checkCloudSyncAndWarn } from './sd-init-handler';
 import { AutoUpdateService } from './auto-update-service';
 import { registerUpdateHandlers, unregisterUpdateHandlers } from './ipc/handlers/update-handlers';
 import { StartupStageTracker } from './startup-stage-tracker';
@@ -1090,6 +1090,7 @@ void app.whenReady().then(async () => {
       currentSDType,
       sdMarker,
       profilePresenceManager,
+      configManager,
     });
 
     // Initialize DiagnosticsManager for advanced recovery diagnostics
@@ -1667,6 +1668,17 @@ void app.whenReady().then(async () => {
 
       // Broadcast that all initial syncs are complete
       safeBroadcast('sync:all-initial-syncs-complete');
+
+      // Check cloud sync status for all existing SDs.
+      // Run after the renderer is ready so sd:cloud-sync-warning broadcasts are received.
+      // Fire-and-forget; errors are non-fatal.
+      if (configManager) {
+        for (const sd of allStorageDirs) {
+          checkCloudSyncAndWarn(sd.id, sd.path, configManager).catch((err) => {
+            console.error(`[Init] Cloud sync check failed for existing SD ${sd.id}:`, err);
+          });
+        }
+      }
 
       // Start polling group for tier 2 persistent polling
       sdWatcherManager?.startPollingGroup();

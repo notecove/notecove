@@ -12,6 +12,7 @@ import { createAppTheme } from './theme';
 import { getPresetById } from './themePresets';
 import './i18n';
 import { ThreePanelLayout } from './components/Layout/ThreePanelLayout';
+import { CloudSyncWarningBanner } from './components/CloudSyncWarningBanner';
 import { BottomStatusbar } from './components/Layout/BottomStatusbar';
 import { WordCountDisplay } from './components/Layout/WordCountDisplay';
 import { LeftSidebar } from './components/LeftSidebar/LeftSidebar';
@@ -714,6 +715,7 @@ function App(): React.ReactElement | null {
                             overflow: 'hidden',
                           }}
                         >
+                          <CloudSyncWarningBanner />
                           <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
                             <ThreePanelLayout
                               leftPanel={

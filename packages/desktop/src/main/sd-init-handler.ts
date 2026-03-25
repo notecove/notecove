@@ -19,12 +19,23 @@ import {
   type SDType,
   type AppendLogManager,
 } from '@notecove/shared';
+import { dialog, shell } from 'electron';
 import type { CRDTManager } from './crdt';
 import type { SqliteDatabase } from './database';
 import type { SDWatcherManager } from './sd-watcher-manager';
 import type { ProfilePresenceManager } from './profile-presence-manager';
 import type { NodeFileSystemAdapter } from './storage/node-fs-adapter';
 import { safeBroadcast } from './safe-broadcast';
+import type { ConfigManager } from './config/manager';
+import { detectCloudSync, createDefaultDeps } from './cloud-sync-detector';
+import {
+  shouldWarnAboutCloudSync,
+  recordCloudSyncWarningDismissed,
+} from './cloud-sync-warning-state';
+import { pinSDOffline } from './cloud-sync-pinner';
+
+/** URL for the "Learn More" button on cloud sync warnings */
+const CLOUD_SYNC_LEARN_MORE_URL = 'https://notecove.app/docs/guide/cloud-sync-offline';
 
 /** Dependencies needed to initialize a new storage directory */
 export interface SDInitDeps {
@@ -38,6 +49,7 @@ export interface SDInitDeps {
   currentSDType: SDType;
   sdMarker: SDMarker | null;
   profilePresenceManager: ProfilePresenceManager | null;
+  configManager: ConfigManager;
 }
 
 /**
@@ -59,6 +71,7 @@ export function createSDInitHandler(
       currentSDType,
       sdMarker,
       profilePresenceManager,
+      configManager,
     } = deps;
 
     // Helper to broadcast progress to all windows
@@ -272,6 +285,12 @@ export function createSDInitHandler(
       safeBroadcast('sd:init-complete', { sdId });
 
       console.log(`[Init] ===== Successfully initialized new SD: ${sdId} =====`);
+
+      // Check if the SD lives in a cloud sync folder and warn the user if needed.
+      // Run after init-complete so the main window is ready to receive the broadcast.
+      checkCloudSyncAndWarn(sdId, sdPath, configManager).catch((err) => {
+        console.error(`[Init] Cloud sync check failed for ${sdId}:`, err);
+      });
     } catch (error) {
       console.error(`[Init] ERROR initializing new SD ${sdId}:`, error);
 
@@ -284,4 +303,62 @@ export function createSDInitHandler(
       throw error;
     }
   };
+}
+
+/**
+ * Checks whether the SD lives in a cloud sync folder and warns the user.
+ *
+ * - If eviction risk (iCloud + Optimize Mac Storage): shows a native Electron dialog.
+ * - Otherwise: broadcasts sd:cloud-sync-warning for the renderer to show a top banner.
+ *
+ * Skips the warning entirely if the user dismissed it within the last 7 days.
+ */
+export async function checkCloudSyncAndWarn(
+  sdId: string,
+  sdPath: string,
+  configManager: ConfigManager
+): Promise<void> {
+  const detection = await detectCloudSync(sdPath, createDefaultDeps());
+  if (!detection) return;
+
+  const config = await configManager.load();
+  if (!shouldWarnAboutCloudSync(sdId, config.cloudSyncWarnings)) return;
+
+  if (detection.isEvictionRisk) {
+    // Native blocking dialog for the high-urgency eviction case
+    const { response } = await dialog.showMessageBox({
+      type: 'warning',
+      title: 'NoteCove Data May Be Removed',
+      message: `Your NoteCove data is stored in ${detection.providerName}.`,
+      detail:
+        '"Optimize Mac Storage" is enabled on your Mac. This setting can silently remove local copies ' +
+        'of files, which would prevent NoteCove from reading or syncing your data.\n\n' +
+        'We recommend keeping your NoteCove files always available offline.',
+      buttons: ['Keep Downloaded', 'Later', 'Learn More'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+
+    if (response === 0) {
+      // Keep Downloaded — pin the SD and record dismissal
+      await pinSDOffline(sdPath, detection.provider);
+      const updated = recordCloudSyncWarningDismissed(sdId, config.cloudSyncWarnings);
+      await configManager.set('cloudSyncWarnings', updated);
+    } else if (response === 1) {
+      // Later — record dismissal (re-show in 7 days)
+      const updated = recordCloudSyncWarningDismissed(sdId, config.cloudSyncWarnings);
+      await configManager.set('cloudSyncWarnings', updated);
+    } else if (response === 2) {
+      // Learn More — open docs URL; do NOT record dismissal (show again on next open)
+      void shell.openExternal(CLOUD_SYNC_LEARN_MORE_URL);
+    }
+  } else {
+    // Non-urgent: broadcast to renderer for the top-of-window banner
+    safeBroadcast('sd:cloud-sync-warning', {
+      sdId,
+      provider: detection.provider,
+      providerName: detection.providerName,
+      canAutoPin: detection.canAutoPin,
+    });
+  }
 }

@@ -722,6 +722,9 @@ export const webClient: typeof window.electronAPI = {
     onInitProgress: noopSubscription,
     onInitComplete: noopSubscription,
     onInitError: noopSubscription,
+    onCloudSyncWarning: noopSubscription,
+    pinCloudSync: () => Promise.resolve({ success: false, needsManualAction: false }),
+    dismissCloudSyncWarning: async () => {},
   },
 
   sync: {
