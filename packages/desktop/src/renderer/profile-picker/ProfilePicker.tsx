@@ -25,6 +25,8 @@ export function ProfilePicker(): React.ReactElement {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isDevBuild, setIsDevBuild] = useState(false);
   const [skipPicker, setSkipPicker] = useState(false);
+  const [allowOpenAlongside, setAllowOpenAlongside] = useState(false);
+  const [openInNewWindow, setOpenInNewWindow] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showWizard, setShowWizard] = useState(false);
@@ -56,6 +58,7 @@ export function ProfilePicker(): React.ReactElement {
         // Pre-initialize "Don't ask again" to reflect the persisted preference so the
         // user can see and change it in the Switch Profile dialog.
         setSkipPicker(data.skipPicker);
+        setAllowOpenAlongside(data.allowOpenAlongside);
 
         // Pre-select the default or most recently used profile
         // In dev builds, only consider dev profiles for pre-selection to prevent
@@ -122,11 +125,11 @@ export function ProfilePicker(): React.ReactElement {
     if (!selectedId || !window.profilePickerAPI) return;
 
     try {
-      await window.profilePickerAPI.selectProfile(selectedId, skipPicker);
+      await window.profilePickerAPI.selectProfile(selectedId, skipPicker, openInNewWindow);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to select profile');
     }
-  }, [selectedId, skipPicker]);
+  }, [selectedId, skipPicker, openInNewWindow]);
 
   // Launch selected profile on Enter key press (when no overlays are active)
   useEffect(() => {
@@ -366,6 +369,20 @@ export function ProfilePicker(): React.ReactElement {
               }}
             />
             <span>Don&apos;t ask again (use this profile automatically)</span>
+          </label>
+        )}
+
+        {/* Open in new window checkbox — only shown when triggered via Switch Profile */}
+        {allowOpenAlongside && profiles.length > 0 && (
+          <label style={styles.checkbox}>
+            <input
+              type="checkbox"
+              checked={openInNewWindow}
+              onChange={(e) => {
+                setOpenInNewWindow(e.target.checked);
+              }}
+            />
+            <span>Open in new window (keep current profile running)</span>
           </label>
         )}
 

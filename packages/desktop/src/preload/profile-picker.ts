@@ -24,6 +24,7 @@ interface ProfilesData {
   defaultProfileId: string | null;
   skipPicker: boolean;
   isDevBuild: boolean;
+  allowOpenAlongside: boolean;
 }
 
 // Expose profile picker API to renderer
@@ -38,9 +39,19 @@ contextBridge.exposeInMainWorld('profilePickerAPI', {
    * Select a profile and close the picker
    * @param profileId - The profile to select
    * @param skipPicker - Whether to skip the picker next time (production only)
+   * @param openInNewWindow - Whether to open the profile in a new window alongside the current one
    */
-  selectProfile: (profileId: string, skipPicker: boolean): Promise<void> =>
-    ipcRenderer.invoke('profile-picker:selectProfile', profileId, skipPicker) as Promise<void>,
+  selectProfile: (
+    profileId: string,
+    skipPicker: boolean,
+    openInNewWindow: boolean
+  ): Promise<void> =>
+    ipcRenderer.invoke(
+      'profile-picker:selectProfile',
+      profileId,
+      skipPicker,
+      openInNewWindow
+    ) as Promise<void>,
 
   /**
    * Cancel profile selection and close the picker
@@ -136,7 +147,11 @@ interface WizardConfig {
 /** Profile picker API interface */
 interface ProfilePickerAPI {
   getProfiles: () => Promise<ProfilesData>;
-  selectProfile: (profileId: string, skipPicker: boolean) => Promise<void>;
+  selectProfile: (
+    profileId: string,
+    skipPicker: boolean,
+    openInNewWindow: boolean
+  ) => Promise<void>;
   cancel: () => Promise<void>;
   createProfile: (name: string) => Promise<Profile>;
   createProfileWithConfig: (config: WizardConfig) => Promise<Profile>;

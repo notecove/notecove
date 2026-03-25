@@ -14,6 +14,7 @@ import type { WindowStateManager } from './window-state-manager';
 import type { ProjectWindowManager } from './project-window-manager';
 import type { AutoUpdateService } from './auto-update-service';
 import { showProfilePicker } from './profile-picker';
+import { launchProfileAlongside, isProfileLocked } from './profile-launcher';
 import { getLegalUrls } from './legal-config';
 import { safeBroadcast } from './safe-broadcast';
 
@@ -314,7 +315,7 @@ export function createMenu(deps: MenuDependencies): void {
         {
           label: 'Switch Profile...',
           click: () => {
-            // Show profile picker and restart with new profile if selected
+            // Show profile picker and either spawn alongside or restart with new profile
             void (async () => {
               const appDataDir = app.getPath('userData');
               const isDevBuild = !app.isPackaged;
@@ -323,23 +324,39 @@ export function createMenu(deps: MenuDependencies): void {
                 isDevBuild,
                 appDataDir,
                 forceShow: true,
+                allowOpenAlongside: true,
               });
 
               if (result.profileId && result.profileId !== selectedProfileId) {
-                // User selected a different profile - restart the app with it.
-                // Use app.quit() (not app.exit()) so the will-quit lifecycle handler
-                // runs and properly releases the profile lock and closes the database
-                // before the new instance starts.
                 console.log(`[Profile] Switching to profile: ${result.profileId}`);
-                // Clear ELECTRON_RENDERER_URL so the relaunched process loads the renderer
-                // from disk (dist-electron/renderer/) rather than from the Vite dev server.
-                // In electron-vite dev mode, the dev server exits when the current process
-                // exits, so the relaunched process must not try to connect to it.
-                process.env['ELECTRON_RENDERER_URL'] = '';
-                app.relaunch({
-                  args: process.argv.slice(1).concat([`--profile-id=${result.profileId}`]),
-                });
-                app.quit();
+
+                if (result.openInNewWindow) {
+                  // User chose to open the selected profile alongside the current instance.
+                  // Check that the target profile isn't already running.
+                  const locked = await isProfileLocked(appDataDir, result.profileId);
+                  if (locked) {
+                    dialog.showErrorBox(
+                      'Profile Already Open',
+                      `The selected profile is already open in another window.`
+                    );
+                    return;
+                  }
+                  launchProfileAlongside(result.profileId);
+                } else {
+                  // User chose to replace the current instance.
+                  // Use app.quit() (not app.exit()) so the will-quit lifecycle handler
+                  // runs and properly releases the profile lock and closes the database
+                  // before the new instance starts.
+                  // Clear ELECTRON_RENDERER_URL so the relaunched process loads the renderer
+                  // from disk (dist-electron/renderer/) rather than from the Vite dev server.
+                  // In electron-vite dev mode, the dev server exits when the current process
+                  // exits, so the relaunched process must not try to connect to it.
+                  process.env['ELECTRON_RENDERER_URL'] = '';
+                  app.relaunch({
+                    args: process.argv.slice(1).concat([`--profile-id=${result.profileId}`]),
+                  });
+                  app.quit();
+                }
               }
             })();
           },

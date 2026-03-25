@@ -69,6 +69,8 @@ export interface ProfilePickerResult {
   mode: ProfileMode | null;
   /** Whether to skip picker in future (production only) */
   skipPicker: boolean;
+  /** Whether to open the selected profile in a new window alongside the current one */
+  openInNewWindow: boolean;
 }
 
 /** Options for showing the profile picker */
@@ -83,6 +85,11 @@ export interface ProfilePickerOptions {
    * if they previously chose "Don't ask again".
    */
   forceShow?: boolean;
+  /**
+   * When true, the picker shows an "Open in new window" checkbox.
+   * Only relevant when triggered via File > Switch Profile (not initial launch).
+   */
+  allowOpenAlongside?: boolean;
 }
 
 let pickerWindow: BrowserWindow | null = null;
@@ -158,13 +165,14 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
       defaultProfileId: config.defaultProfileId,
       skipPicker: config.skipPicker,
       isDevBuild: options.isDevBuild,
+      allowOpenAlongside: options.allowOpenAlongside ?? false,
     };
   });
 
   // Select a profile
   ipcMain.handle(
     'profile-picker:selectProfile',
-    async (_event, profileId: string, skipPicker: boolean) => {
+    async (_event, profileId: string, skipPicker: boolean, openInNewWindow: boolean = false) => {
       // Update lastUsed timestamp and save config
       const config = await storage.loadProfiles();
       const profile = config.profiles.find((p) => p.id === profileId);
@@ -184,7 +192,7 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
 
       // Resolve the promise with the selection
       if (resolveSelection) {
-        resolveSelection({ profileId, mode, skipPicker });
+        resolveSelection({ profileId, mode, skipPicker, openInNewWindow });
         resolveSelection = null;
       }
 
@@ -198,7 +206,7 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
   // Cancel selection (close window without selecting)
   ipcMain.handle('profile-picker:cancel', () => {
     if (resolveSelection) {
-      resolveSelection({ profileId: null, mode: null, skipPicker: false });
+      resolveSelection({ profileId: null, mode: null, skipPicker: false, openInNewWindow: false });
       resolveSelection = null;
     }
 
@@ -453,6 +461,7 @@ export async function showProfilePicker(
         profileId: config.defaultProfileId,
         mode: getProfileMode(defaultProfile),
         skipPicker: true,
+        openInNewWindow: false,
       };
     }
   }
@@ -519,7 +528,12 @@ export async function showProfilePicker(
 
       // If window was closed without selection, resolve with null
       if (resolveSelection) {
-        resolveSelection({ profileId: null, mode: null, skipPicker: false });
+        resolveSelection({
+          profileId: null,
+          mode: null,
+          skipPicker: false,
+          openInNewWindow: false,
+        });
         resolveSelection = null;
       }
     });

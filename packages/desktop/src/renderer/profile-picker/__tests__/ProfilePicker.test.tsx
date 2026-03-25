@@ -54,6 +54,7 @@ const createMockAPI = (overrides: Record<string, unknown> = {}): MockProfilePick
     defaultProfileId: null,
     skipPicker: false,
     isDevBuild: true,
+    allowOpenAlongside: false,
     ...overrides,
   }),
   selectProfile: jest.fn().mockResolvedValue(undefined),
