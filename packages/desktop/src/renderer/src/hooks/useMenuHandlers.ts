@@ -328,7 +328,6 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       }
     });
 
-
     return () => {
       cleanupNewNote();
       cleanupNewFolder();

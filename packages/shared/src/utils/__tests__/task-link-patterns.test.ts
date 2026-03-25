@@ -75,6 +75,30 @@ describe('TASK_LINK_PATTERN', () => {
     const matches = text.match(TASK_LINK_PATTERN);
     expect(matches).toBeNull();
   });
+
+  it('should match title with a single [bracket] pair', () => {
+    const text = `[[T:${BASE32_ID}|Fix [css] bug]]`;
+    const matches = text.match(TASK_LINK_PATTERN);
+    expect(matches).not.toBeNull();
+    expect(matches![0]).toBe(`[[T:${BASE32_ID}|Fix [css] bug]]`);
+  });
+
+  it('should match title with multiple [bracket] pairs', () => {
+    const text = `[[T:${BASE32_ID}|[feat] Fix [css] and [js] bugs]]`;
+    const matches = text.match(TASK_LINK_PATTERN);
+    expect(matches).not.toBeNull();
+    expect(matches![0]).toBe(`[[T:${BASE32_ID}|[feat] Fix [css] and [js] bugs]]`);
+  });
+
+  it('should match the exact failing case from bug report', () => {
+    const id = 'hkz61fg96nzckkc11tecrpb3cs';
+    const title =
+      'VIOLATION [task-crdt-structure] Priority direction inverted: code says 1=highest, ADR says 1=lowest';
+    const text = `[[T:${id}|${title}]]`;
+    const matches = text.match(TASK_LINK_PATTERN);
+    expect(matches).not.toBeNull();
+    expect(matches![0]).toBe(text);
+  });
 });
 
 describe('parseTaskLink', () => {
@@ -111,6 +135,29 @@ describe('parseTaskLink', () => {
     const result = parseTaskLink(`[[T:${BASE32_ID}|Task: "fix" <bugs> & more!]]`);
     expect(result).not.toBeNull();
     expect(result!.title).toBe('Task: "fix" <bugs> & more!');
+  });
+
+  it('should parse title containing a [bracket] pair', () => {
+    const result = parseTaskLink(`[[T:${BASE32_ID}|Fix [css] bug]]`);
+    expect(result).not.toBeNull();
+    expect(result!.taskId).toBe(BASE32_ID);
+    expect(result!.title).toBe('Fix [css] bug');
+  });
+
+  it('should parse title with multiple [bracket] pairs', () => {
+    const result = parseTaskLink(`[[T:${BASE32_ID}|[feat] Fix [css] and [js] bugs]]`);
+    expect(result).not.toBeNull();
+    expect(result!.title).toBe('[feat] Fix [css] and [js] bugs');
+  });
+
+  it('should parse the exact failing case from bug report', () => {
+    const id = 'hkz61fg96nzckkc11tecrpb3cs';
+    const title =
+      'VIOLATION [task-crdt-structure] Priority direction inverted: code says 1=highest, ADR says 1=lowest';
+    const result = parseTaskLink(`[[T:${id}|${title}]]`);
+    expect(result).not.toBeNull();
+    expect(result!.taskId).toBe(id);
+    expect(result!.title).toBe(title);
   });
 
   it('should preserve case of task ID', () => {
@@ -154,6 +201,17 @@ describe('isTaskLink', () => {
 
   it('should handle whitespace around the link', () => {
     expect(isTaskLink(`  [[T:${BASE32_ID}|My Task]]  `)).toBe(true);
+  });
+
+  it('should return true for title with [bracket] pair', () => {
+    expect(isTaskLink(`[[T:${BASE32_ID}|Fix [css] bug]]`)).toBe(true);
+  });
+
+  it('should return true for the exact failing case from bug report', () => {
+    const id = 'hkz61fg96nzckkc11tecrpb3cs';
+    const title =
+      'VIOLATION [task-crdt-structure] Priority direction inverted: code says 1=highest, ADR says 1=lowest';
+    expect(isTaskLink(`[[T:${id}|${title}]]`)).toBe(true);
   });
 });
 
@@ -209,5 +267,14 @@ describe('extractTaskLinks', () => {
   it('should handle null/undefined input', () => {
     expect(extractTaskLinks(null as unknown as string)).toEqual([]);
     expect(extractTaskLinks(undefined as unknown as string)).toEqual([]);
+  });
+
+  it('should extract task ID from link with [bracket] pair in title', () => {
+    const id = 'hkz61fg96nzckkc11tecrpb3cs';
+    const title =
+      'VIOLATION [task-crdt-structure] Priority direction inverted: code says 1=highest, ADR says 1=lowest';
+    const text = `See [[T:${id}|${title}]] for details`;
+    const result = extractTaskLinks(text);
+    expect(result).toEqual([id]);
   });
 });

@@ -21,11 +21,7 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     const testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${Date.now()}.json`);
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify(
-        { featureFlags: { telemetry: true, webServer: true } },
-        null,
-        2
-      )
+      JSON.stringify({ featureFlags: { telemetry: true, webServer: true } }, null, 2)
     );
 
     const { app, window } = await launchInstance({
@@ -100,11 +96,7 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     const testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${Date.now()}.json`);
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify(
-        { featureFlags: { telemetry: true, webServer: true } },
-        null,
-        2
-      )
+      JSON.stringify({ featureFlags: { telemetry: true, webServer: true } }, null, 2)
     );
 
     const { app, window } = await launchInstance({

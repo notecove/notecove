@@ -11171,7 +11171,7 @@ ${err2.toString()}`);
   }
 
   // src/utils/task-link-patterns.ts
-  var TASK_LINK_PATTERN = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]])*)\]\]/g;
+  var TASK_LINK_PATTERN = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]]+)*)\]\]/g;
 
   // src/utils/link-extractor.ts
   var ID_PATTERN = "(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})";

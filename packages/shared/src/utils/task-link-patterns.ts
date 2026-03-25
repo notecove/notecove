@@ -37,7 +37,7 @@ export interface ParsedTaskLink {
  * - Group 1: Task ID
  * - Group 2: Title text
  */
-export const TASK_LINK_PATTERN = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]])*)\]\]/g;
+export const TASK_LINK_PATTERN = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]]+)*)\]\]/g;
 
 /**
  * Parse a task link string into its components.
@@ -52,7 +52,7 @@ export function parseTaskLink(linkText: string): ParsedTaskLink | null {
   }
 
   // Create a non-global regex for single match
-  const regex = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]])*)\]\]/;
+  const regex = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]]+)*)\]\]/;
   const match = regex.exec(linkText);
 
   if (!match) {
@@ -82,7 +82,7 @@ export function isTaskLink(str: string): boolean {
     return false;
   }
 
-  const regex = /^\s*\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]])*)\]\]\s*$/;
+  const regex = /^\s*\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]]+)*)\]\]\s*$/;
   return regex.test(str);
 }
 

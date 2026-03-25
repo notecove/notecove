@@ -99,10 +99,7 @@ test.describe('Note History', () => {
 
   test('should open and close history panel', async ({ launchInstance, storageDir }) => {
     const testConfigPath = `${storageDir}/test-config.json`;
-    await fs.writeFile(
-      testConfigPath,
-      JSON.stringify({ featureFlags: {} }, null, 2)
-    );
+    await fs.writeFile(testConfigPath, JSON.stringify({ featureFlags: {} }, null, 2));
 
     const { window } = await launchInstance({
       storageDir,
@@ -130,10 +127,7 @@ test.describe('Note History', () => {
 
   test('should display session list', async ({ launchInstance, storageDir }) => {
     const testConfigPath = `${storageDir}/test-config.json`;
-    await fs.writeFile(
-      testConfigPath,
-      JSON.stringify({ featureFlags: {} }, null, 2)
-    );
+    await fs.writeFile(testConfigPath, JSON.stringify({ featureFlags: {} }, null, 2));
 
     const { window } = await launchInstance({
       storageDir,
@@ -158,10 +152,7 @@ test.describe('Note History', () => {
 
   test('should show preview when selecting a session', async ({ launchInstance, storageDir }) => {
     const testConfigPath = `${storageDir}/test-config.json`;
-    await fs.writeFile(
-      testConfigPath,
-      JSON.stringify({ featureFlags: {} }, null, 2)
-    );
+    await fs.writeFile(testConfigPath, JSON.stringify({ featureFlags: {} }, null, 2));
 
     const { window } = await launchInstance({
       storageDir,
@@ -186,10 +177,7 @@ test.describe('Note History', () => {
 
   test('should restore previous version', async ({ launchInstance, storageDir }) => {
     const testConfigPath = `${storageDir}/test-config.json`;
-    await fs.writeFile(
-      testConfigPath,
-      JSON.stringify({ featureFlags: {} }, null, 2)
-    );
+    await fs.writeFile(testConfigPath, JSON.stringify({ featureFlags: {} }, null, 2));
 
     const { window } = await launchInstance({
       storageDir,
@@ -230,10 +218,7 @@ test.describe('Note History', () => {
 
   test('should handle empty sessions gracefully', async ({ launchInstance, storageDir }) => {
     const testConfigPath = `${storageDir}/test-config.json`;
-    await fs.writeFile(
-      testConfigPath,
-      JSON.stringify({ featureFlags: {} }, null, 2)
-    );
+    await fs.writeFile(testConfigPath, JSON.stringify({ featureFlags: {} }, null, 2));
 
     const { window } = await launchInstance({
       storageDir,
@@ -261,10 +246,7 @@ test.describe('Note History', () => {
     storageDir,
   }) => {
     const testConfigPath = `${storageDir}/test-config.json`;
-    await fs.writeFile(
-      testConfigPath,
-      JSON.stringify({ featureFlags: {} }, null, 2)
-    );
+    await fs.writeFile(testConfigPath, JSON.stringify({ featureFlags: {} }, null, 2));
 
     const { window } = await launchInstance({
       storageDir,
@@ -294,10 +276,7 @@ test.describe('Note History', () => {
 
   test('should show session stats', async ({ launchInstance, storageDir }) => {
     const testConfigPath = `${storageDir}/test-config.json`;
-    await fs.writeFile(
-      testConfigPath,
-      JSON.stringify({ featureFlags: {} }, null, 2)
-    );
+    await fs.writeFile(testConfigPath, JSON.stringify({ featureFlags: {} }, null, 2));
 
     const { window } = await launchInstance({
       storageDir,
@@ -322,10 +301,7 @@ test.describe('Note History', () => {
     storageDir,
   }) => {
     const testConfigPath = `${storageDir}/test-config.json`;
-    await fs.writeFile(
-      testConfigPath,
-      JSON.stringify({ featureFlags: {} }, null, 2)
-    );
+    await fs.writeFile(testConfigPath, JSON.stringify({ featureFlags: {} }, null, 2));
 
     const { window } = await launchInstance({
       storageDir,

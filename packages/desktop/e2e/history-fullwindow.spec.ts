@@ -31,10 +31,7 @@ async function withHistoryEnabled(
   }>
 ): Promise<Page> {
   const testConfigPath = `${storageDir}/test-config.json`;
-  await fs.writeFile(
-    testConfigPath,
-    JSON.stringify({ featureFlags: {} }, null, 2)
-  );
+  await fs.writeFile(testConfigPath, JSON.stringify({ featureFlags: {} }, null, 2));
   const { window } = await launchInstance({
     storageDir,
     env: { TEST_CONFIG_PATH: testConfigPath },
