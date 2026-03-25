@@ -6,6 +6,23 @@ import type { NotecoveConfig, NotecoveConfigFile } from './types';
 
 const CONFIG_FILENAME = '.notecove';
 
+let _explicitConfigPath: string | undefined;
+
+/** Override the config file path used by findNotecoveConfig. Intended for the --config CLI option. */
+export function setExplicitConfigPath(p: string): void {
+  _explicitConfigPath = p;
+}
+
+/** Clear the explicit config path override, restoring auto-discovery. */
+export function resetExplicitConfigPath(): void {
+  _explicitConfigPath = undefined;
+}
+
+/** Return the explicit config path if one was set, otherwise undefined. */
+export function getExplicitConfigPath(): string | undefined {
+  return _explicitConfigPath;
+}
+
 /**
  * Derive projectSlugPrefix from scope for backward compatibility.
  */
@@ -54,6 +71,21 @@ function validateConfig(parsed: unknown, configPath: string): NotecoveConfigFile
  * @returns Config path and parsed content, or null if not found
  */
 export function findNotecoveConfig(): { path: string; config: NotecoveConfig } | null {
+  // Allow an explicit path override set via --config CLI option (highest priority).
+  if (_explicitConfigPath) {
+    try {
+      const content = fs.readFileSync(_explicitConfigPath, 'utf-8');
+      const parsed: unknown = JSON.parse(content);
+      const file = validateConfig(parsed, _explicitConfigPath);
+      return { path: _explicitConfigPath, config: hydrateConfig(file) };
+    } catch (err) {
+      if (err instanceof SyntaxError) {
+        throw new Error(`Invalid ${CONFIG_FILENAME} at ${_explicitConfigPath}: ${err.message}`);
+      }
+      throw err;
+    }
+  }
+
   // Allow an explicit path override (e.g. set via the DXT extension user_config).
   // Guard against Claude Desktop passing the literal placeholder when the user hasn't set the field.
   const explicit = process.env.NOTECOVE_CONFIG_PATH;

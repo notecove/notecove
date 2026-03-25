@@ -1,7 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { findNotecoveConfig, writeNotecoveConfig, getConfigOrFail } from '../notecove-file';
+import {
+  findNotecoveConfig,
+  writeNotecoveConfig,
+  getConfigOrFail,
+  setExplicitConfigPath,
+  resetExplicitConfigPath,
+} from '../notecove-file';
 import type { NotecoveConfigFile } from '../types';
 
 function makeConfigFile(overrides?: Partial<NotecoveConfigFile>): NotecoveConfigFile {
@@ -46,6 +52,9 @@ describe('notecove-file', () => {
   });
 
   afterEach(() => {
+    // Clear any explicit config path set during tests
+    resetExplicitConfigPath();
+
     // Restore original working directory
     process.chdir(originalCwd);
 
@@ -307,6 +316,113 @@ describe('notecove-file', () => {
 
       expect(() => getConfigOrFail()).toThrow('process.exit called with code 1');
       expect(exitCode).toBe(1);
+    });
+  });
+
+  describe('setExplicitConfigPath / resetExplicitConfigPath', () => {
+    let originalEnv: string | undefined;
+
+    beforeEach(() => {
+      originalEnv = process.env['NOTECOVE_CONFIG_PATH'];
+      delete process.env['NOTECOVE_CONFIG_PATH'];
+    });
+
+    afterEach(() => {
+      if (originalEnv !== undefined) {
+        process.env['NOTECOVE_CONFIG_PATH'] = originalEnv;
+      } else {
+        delete process.env['NOTECOVE_CONFIG_PATH'];
+      }
+    });
+
+    it('should read config from explicit path', () => {
+      const config = makeConfigFile({ profileId: 'explicit-profile' });
+      const configPath = path.join(tempDir, '.notecove');
+      writeNotecoveConfig(tempDir, config);
+
+      setExplicitConfigPath(configPath);
+      const result = findNotecoveConfig();
+
+      expect(result).not.toBeNull();
+      expect(result?.config.profileId).toBe('explicit-profile');
+      expect(result?.path).toBe(configPath);
+    });
+
+    it('should override CWD walk-up when explicit path is set', () => {
+      // Write a config in CWD
+      const cwdConfig = makeConfigFile({ profileId: 'cwd-profile' });
+      writeNotecoveConfig(tempDir, cwdConfig);
+      process.chdir(tempDir);
+
+      // Write a different config in a separate dir and set it explicitly
+      let otherDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notecove-other-'));
+      otherDir = fs.realpathSync(otherDir);
+      const explicitConfig = makeConfigFile({ profileId: 'explicit-profile' });
+      const explicitPath = path.join(otherDir, '.notecove');
+      writeNotecoveConfig(otherDir, explicitConfig);
+
+      try {
+        setExplicitConfigPath(explicitPath);
+        const result = findNotecoveConfig();
+
+        expect(result?.config.profileId).toBe('explicit-profile');
+        expect(result?.path).toBe(explicitPath);
+      } finally {
+        fs.rmSync(otherDir, { recursive: true, force: true });
+      }
+    });
+
+    it('should take priority over NOTECOVE_CONFIG_PATH env var', () => {
+      // Write config at env var path
+      const envConfig = makeConfigFile({ profileId: 'env-profile' });
+      writeNotecoveConfig(tempDir, envConfig);
+      process.env['NOTECOVE_CONFIG_PATH'] = path.join(tempDir, '.notecove');
+
+      // Write a different config and set it explicitly
+      let otherDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notecove-other-'));
+      otherDir = fs.realpathSync(otherDir);
+      const explicitConfig = makeConfigFile({ profileId: 'explicit-profile' });
+      const explicitPath = path.join(otherDir, '.notecove');
+      writeNotecoveConfig(otherDir, explicitConfig);
+
+      try {
+        setExplicitConfigPath(explicitPath);
+        const result = findNotecoveConfig();
+
+        expect(result?.config.profileId).toBe('explicit-profile');
+      } finally {
+        fs.rmSync(otherDir, { recursive: true, force: true });
+      }
+    });
+
+    it('should throw when explicit path file does not exist', () => {
+      setExplicitConfigPath(path.join(tempDir, 'nonexistent', '.notecove'));
+
+      expect(() => findNotecoveConfig()).toThrow();
+    });
+
+    it('should throw on invalid JSON at explicit path', () => {
+      const configPath = path.join(tempDir, '.notecove');
+      fs.writeFileSync(configPath, 'not valid json', 'utf-8');
+
+      setExplicitConfigPath(configPath);
+
+      expect(() => findNotecoveConfig()).toThrow(/Invalid .notecove/);
+    });
+
+    it('should restore auto-discovery after resetExplicitConfigPath', () => {
+      // Set explicit path pointing to nonexistent file
+      setExplicitConfigPath(path.join(tempDir, 'does-not-exist', '.notecove'));
+      resetExplicitConfigPath();
+
+      // Auto-discovery should work normally now
+      const config = makeConfigFile();
+      writeNotecoveConfig(tempDir, config);
+      process.chdir(tempDir);
+
+      const result = findNotecoveConfig();
+      expect(result).not.toBeNull();
+      expect(result?.config.profileId).toBe('test-profile');
     });
   });
 });
