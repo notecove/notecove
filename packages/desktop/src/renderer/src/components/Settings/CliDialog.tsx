@@ -1,7 +1,8 @@
 /**
  * CLI Integration Dialog
  *
- * Modal dialog for installing, uninstalling, and viewing CLI status.
+ * On macOS/Linux: simplified symlink-based install/uninstall UI.
+ * On Windows: shell-selection UI (unchanged).
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -27,7 +28,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
 import TerminalIcon from '@mui/icons-material/Terminal';
-import type { ShellInfo } from '../../types/electron';
+import WarningIcon from '@mui/icons-material/Warning';
 
 type ShellType = 'bash' | 'zsh' | 'fish' | 'powershell';
 
@@ -39,11 +40,14 @@ interface ShellInfo {
 }
 
 interface CliStatus {
+  platform: string;
   installed: boolean;
-  shells: ShellInfo[];
   cliPath: string;
   cliExists: boolean;
   version: string;
+  installPath?: string;
+  localBinInPath?: boolean;
+  shells?: ShellInfo[];
 }
 
 type DialogMode = 'install' | 'uninstall' | 'status';
@@ -65,9 +69,15 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
   const [loading, setLoading] = useState(true);
   const [operating, setOperating] = useState(false);
   const [status, setStatus] = useState<CliStatus | null>(null);
-  const [selectedShells, setSelectedShells] = useState<Set<ShellType>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const [results, setResults] = useState<
+  const [actionResult, setActionResult] = useState<{
+    success: boolean;
+    message: string;
+  } | null>(null);
+
+  // Windows-only state
+  const [selectedShells, setSelectedShells] = useState<Set<ShellType>>(new Set());
+  const [windowsResults, setWindowsResults] = useState<
     { shell: ShellType; success: boolean; error?: string }[] | null
   >(null);
   const [configPreview, setConfigPreview] = useState<{ config: string; shell: ShellType } | null>(
@@ -77,24 +87,25 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
   const loadStatus = useCallback(async () => {
     setLoading(true);
     setError(null);
-    setResults(null);
+    setActionResult(null);
+    setWindowsResults(null);
     try {
       const cliStatus = await window.electronAPI.cliIntegration.getStatus();
       setStatus(cliStatus);
 
-      // Pre-select shells based on mode
-      if (mode === 'install') {
-        // Select all available but not-yet-installed shells
-        const toInstall = cliStatus.shells
-          .filter((s: ShellInfo) => s.available && !s.installed)
-          .map((s: ShellInfo) => s.type);
-        setSelectedShells(new Set(toInstall));
-      } else if (mode === 'uninstall') {
-        // Select all installed shells
-        const toUninstall = cliStatus.shells
-          .filter((s: ShellInfo) => s.installed)
-          .map((s: ShellInfo) => s.type);
-        setSelectedShells(new Set(toUninstall));
+      // Windows: pre-select shells based on mode
+      if (cliStatus.platform === 'win32' && cliStatus.shells) {
+        if (mode === 'install') {
+          const toInstall = cliStatus.shells
+            .filter((s: ShellInfo) => s.available && !s.installed)
+            .map((s: ShellInfo) => s.type);
+          setSelectedShells(new Set(toInstall));
+        } else if (mode === 'uninstall') {
+          const toUninstall = cliStatus.shells
+            .filter((s: ShellInfo) => s.installed)
+            .map((s: ShellInfo) => s.type);
+          setSelectedShells(new Set(toUninstall));
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load CLI status');
@@ -106,9 +117,62 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
   useEffect(() => {
     if (open) {
       setConfigPreview(null);
+      setActionResult(null);
       void loadStatus();
     }
   }, [open, loadStatus]);
+
+  // -------------------------------------------------------------------------
+  // macOS/Linux actions
+  // -------------------------------------------------------------------------
+
+  const handleInstallUnix = async () => {
+    setOperating(true);
+    setError(null);
+    setActionResult(null);
+    try {
+      const result = await window.electronAPI.cliIntegration.install();
+      if (result.success) {
+        setActionResult({ success: true, message: 'CLI installed successfully.' });
+        void loadStatus();
+      } else {
+        setActionResult({ success: false, message: result.error ?? 'Install failed.' });
+      }
+    } catch (err) {
+      setActionResult({
+        success: false,
+        message: err instanceof Error ? err.message : 'Install failed.',
+      });
+    } finally {
+      setOperating(false);
+    }
+  };
+
+  const handleUninstallUnix = async () => {
+    setOperating(true);
+    setError(null);
+    setActionResult(null);
+    try {
+      const result = await window.electronAPI.cliIntegration.uninstall();
+      if (result.success) {
+        setActionResult({ success: true, message: 'CLI removed successfully.' });
+        void loadStatus();
+      } else {
+        setActionResult({ success: false, message: result.error ?? 'Uninstall failed.' });
+      }
+    } catch (err) {
+      setActionResult({
+        success: false,
+        message: err instanceof Error ? err.message : 'Uninstall failed.',
+      });
+    } finally {
+      setOperating(false);
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // Windows actions (unchanged)
+  // -------------------------------------------------------------------------
 
   const handleShellToggle = (shell: ShellType) => {
     setSelectedShells((prev) => {
@@ -122,17 +186,14 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
     });
   };
 
-  const handleInstall = async () => {
+  const handleInstallWindows = async () => {
     if (selectedShells.size === 0) return;
-
     setOperating(true);
     setError(null);
-    setResults(null);
-
+    setWindowsResults(null);
     try {
       const result = await window.electronAPI.cliIntegration.install(Array.from(selectedShells));
-      setResults(result.results);
-      // Reload status to reflect changes
+      setWindowsResults(result.results ?? []);
       void loadStatus();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Install failed');
@@ -141,17 +202,14 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
     }
   };
 
-  const handleUninstall = async () => {
+  const handleUninstallWindows = async () => {
     if (selectedShells.size === 0) return;
-
     setOperating(true);
     setError(null);
-    setResults(null);
-
+    setWindowsResults(null);
     try {
       const result = await window.electronAPI.cliIntegration.uninstall(Array.from(selectedShells));
-      setResults(result.results);
-      // Reload status to reflect changes
+      setWindowsResults(result.results ?? []);
       void loadStatus();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Uninstall failed');
@@ -180,22 +238,160 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
     }
   };
 
-  const renderContent = () => {
-    if (loading) {
+  // -------------------------------------------------------------------------
+  // Render helpers
+  // -------------------------------------------------------------------------
+
+  const renderLoading = () => (
+    <Box display="flex" justifyContent="center" py={4}>
+      <CircularProgress />
+    </Box>
+  );
+
+  const renderUnixContent = () => {
+    if (!status) return null;
+
+    if (!status.cliExists) {
       return (
-        <Box display="flex" justifyContent="center" py={4}>
-          <CircularProgress />
+        <Alert severity="warning">
+          CLI bundle not found. Please reinstall NoteCove to fix this issue.
+        </Alert>
+      );
+    }
+
+    if (mode === 'status') {
+      return (
+        <Box>
+          <Box mb={2}>
+            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+              Version
+            </Typography>
+            <Typography variant="body1">{status.version}</Typography>
+          </Box>
+
+          <Box mb={2}>
+            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+              Status
+            </Typography>
+            {status.installed ? (
+              <Chip icon={<CheckCircleIcon />} label="Installed" color="success" size="small" />
+            ) : (
+              <Typography variant="body2" color="text.secondary">
+                Not installed
+              </Typography>
+            )}
+          </Box>
+
+          {status.installPath && (
+            <Box mb={2}>
+              <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+                Install location
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', p: 1, borderRadius: 1 }}
+              >
+                {status.installPath}
+              </Typography>
+            </Box>
+          )}
+
+          {status.installPath && !status.localBinInPath && (
+            <Alert severity="warning" icon={<WarningIcon />}>
+              <Typography variant="body2">
+                <code>~/.local/bin</code> is not in your PATH. Add it to your shell profile to use
+                the <code>notecove</code> command:
+              </Typography>
+              <Box
+                component="pre"
+                sx={{
+                  fontFamily: 'monospace',
+                  fontSize: 11,
+                  bgcolor: 'action.hover',
+                  p: 1,
+                  borderRadius: 1,
+                  mt: 1,
+                  mb: 0,
+                }}
+              >
+                {'export PATH="$PATH:$HOME/.local/bin"'}
+              </Box>
+            </Alert>
+          )}
         </Box>
       );
     }
 
-    if (error) {
-      return <Alert severity="error">{error}</Alert>;
+    // Install / Uninstall mode
+    const isInstallMode = mode === 'install';
+
+    if (isInstallMode && status.installed) {
+      return <Alert severity="info">CLI is already installed at {status.installPath}.</Alert>;
     }
 
-    if (!status) {
-      return <Alert severity="warning">Unable to load CLI status</Alert>;
+    if (!isInstallMode && !status.installed) {
+      return <Alert severity="info">CLI is not currently installed.</Alert>;
     }
+
+    return (
+      <Box>
+        {isInstallMode ? (
+          <Box>
+            <Typography variant="body2" color="text.secondary" paragraph>
+              Installs a symlink at{' '}
+              <Box component="code" sx={{ fontFamily: 'monospace' }}>
+                {status.installPath}
+              </Box>{' '}
+              pointing to the bundled CLI.
+            </Typography>
+
+            {!status.localBinInPath && (
+              <Alert severity="warning" icon={<WarningIcon />} sx={{ mb: 2 }}>
+                <Typography variant="body2">
+                  <code>~/.local/bin</code> is not in your PATH. After installing, add it to your
+                  shell profile:
+                </Typography>
+                <Box
+                  component="pre"
+                  sx={{
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                    bgcolor: 'action.hover',
+                    p: 1,
+                    borderRadius: 1,
+                    mt: 1,
+                    mb: 0,
+                  }}
+                >
+                  {'export PATH="$PATH:$HOME/.local/bin"'}
+                </Box>
+              </Alert>
+            )}
+          </Box>
+        ) : (
+          <Typography variant="body2" color="text.secondary" paragraph>
+            Removes the symlink at{' '}
+            <Box component="code" sx={{ fontFamily: 'monospace' }}>
+              {status.installPath}
+            </Box>
+            .
+          </Typography>
+        )}
+
+        {actionResult && (
+          <Alert
+            severity={actionResult.success ? 'success' : 'error'}
+            icon={actionResult.success ? <CheckCircleIcon /> : <ErrorIcon />}
+          >
+            {actionResult.message}
+          </Alert>
+        )}
+      </Box>
+    );
+  };
+
+  const renderWindowsContent = () => {
+    if (!status?.shells) return null;
 
     if (!status.cliExists) {
       return (
@@ -309,7 +505,6 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
       );
     }
 
-    // Install or Uninstall mode
     const shellsToShow =
       mode === 'install'
         ? availableShells.filter((s) => !s.installed)
@@ -356,9 +551,9 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
           ))}
         </FormGroup>
 
-        {results && (
+        {windowsResults && (
           <Box mt={2}>
-            {results.map((r) => (
+            {windowsResults.map((r) => (
               <Alert
                 key={r.shell}
                 severity={r.success ? 'success' : 'error'}
@@ -374,7 +569,7 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
           </Box>
         )}
 
-        {mode === 'install' && selectedShells.size > 0 && !results && (
+        {mode === 'install' && selectedShells.size > 0 && !windowsResults && (
           <Box mt={2}>
             <Alert severity="info">
               <Typography variant="body2">
@@ -385,7 +580,7 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
           </Box>
         )}
 
-        {mode === 'uninstall' && selectedShells.size > 0 && !results && (
+        {mode === 'uninstall' && selectedShells.size > 0 && !windowsResults && (
           <Box mt={2}>
             <Alert severity="warning">
               <Typography variant="body2">
@@ -399,37 +594,91 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
     );
   };
 
+  const renderContent = () => {
+    if (loading) return renderLoading();
+    if (error) return <Alert severity="error">{error}</Alert>;
+    if (!status) return <Alert severity="warning">Unable to load CLI status</Alert>;
+
+    return status.platform === 'win32' ? renderWindowsContent() : renderUnixContent();
+  };
+
+  // -------------------------------------------------------------------------
+  // Dialog actions
+  // -------------------------------------------------------------------------
+
+  const isWindows = status?.platform === 'win32';
+
+  const renderActions = () => {
+    if (mode === 'status') {
+      return <Button onClick={onClose}>Close</Button>;
+    }
+
+    if (isWindows) {
+      return (
+        <>
+          <Button onClick={onClose} disabled={operating}>
+            {windowsResults ? 'Close' : 'Cancel'}
+          </Button>
+          {!windowsResults && (
+            <Button
+              variant="contained"
+              color={mode === 'install' ? 'primary' : 'error'}
+              onClick={() =>
+                void (mode === 'install' ? handleInstallWindows() : handleUninstallWindows())
+              }
+              disabled={operating || selectedShells.size === 0 || loading}
+            >
+              {operating ? (
+                <CircularProgress size={20} />
+              ) : mode === 'install' ? (
+                'Install'
+              ) : (
+                'Uninstall'
+              )}
+            </Button>
+          )}
+        </>
+      );
+    }
+
+    // macOS/Linux
+    const isDone = actionResult?.success === true;
+    return (
+      <>
+        <Button onClick={onClose} disabled={operating}>
+          {isDone ? 'Close' : 'Cancel'}
+        </Button>
+        {!isDone && (
+          <Button
+            variant="contained"
+            color={mode === 'install' ? 'primary' : 'error'}
+            onClick={() => void (mode === 'install' ? handleInstallUnix() : handleUninstallUnix())}
+            disabled={
+              operating ||
+              loading ||
+              !status?.cliExists ||
+              (mode === 'install' && !!status?.installed) ||
+              (mode === 'uninstall' && !status?.installed)
+            }
+          >
+            {operating ? (
+              <CircularProgress size={20} />
+            ) : mode === 'install' ? (
+              'Install'
+            ) : (
+              'Uninstall'
+            )}
+          </Button>
+        )}
+      </>
+    );
+  };
+
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{getTitle()}</DialogTitle>
       <DialogContent dividers>{renderContent()}</DialogContent>
-      <DialogActions>
-        {mode === 'status' ? (
-          <Button onClick={onClose}>Close</Button>
-        ) : (
-          <>
-            <Button onClick={onClose} disabled={operating}>
-              {results ? 'Close' : 'Cancel'}
-            </Button>
-            {!results && (
-              <Button
-                variant="contained"
-                color={mode === 'install' ? 'primary' : 'error'}
-                onClick={() => void (mode === 'install' ? handleInstall() : handleUninstall())}
-                disabled={operating || selectedShells.size === 0 || loading}
-              >
-                {operating ? (
-                  <CircularProgress size={20} />
-                ) : mode === 'install' ? (
-                  'Install'
-                ) : (
-                  'Uninstall'
-                )}
-              </Button>
-            )}
-          </>
-        )}
-      </DialogActions>
+      <DialogActions>{renderActions()}</DialogActions>
     </Dialog>
   );
 };

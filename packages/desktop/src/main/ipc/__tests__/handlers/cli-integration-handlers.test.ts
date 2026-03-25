@@ -1,9 +1,9 @@
 /**
  * CLI Integration Handlers Tests
  *
- * Tests for CLI shell integration IPC handlers.
- * Uses HandlerContext via IPCHandlers, but the handlers mostly delegate
- * to shell-detection, shell-config, and shell-modifier modules.
+ * Tests for CLI integration IPC handlers.
+ * On macOS/Linux: symlink-based install to ~/.local/bin.
+ * On Windows: shell-config-based install (not tested here as tests run on macOS/Linux).
  */
 
 import {
@@ -55,6 +55,9 @@ jest.mock('fs/promises', () => ({
   unlink: jest.fn().mockResolvedValue(undefined),
   mkdir: jest.fn().mockResolvedValue(undefined),
   access: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
+  lstat: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
+  readlink: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
+  symlink: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('fs', () => ({
@@ -73,53 +76,28 @@ jest.mock('../../../storage/node-fs-adapter', () => ({
   })),
 }));
 
-// Mock shell detection
-const mockGetAvailableShells = jest.fn();
-const mockGetShellConfigPath = jest.fn();
+// Mock symlink installer (used on macOS/Linux)
+const mockIsSymlinkInstalled = jest.fn().mockResolvedValue(false);
+const mockInstallSymlink = jest.fn().mockResolvedValue({ success: true, alreadyInstalled: false });
+const mockUninstallSymlink = jest.fn().mockResolvedValue({ success: true, wasInstalled: true });
+const mockIsLocalBinInPath = jest.fn().mockReturnValue(true);
 
-jest.mock('../../../cli-integration/shell-detection', () => ({
-  ShellType: {
-    Bash: 'bash',
-    Zsh: 'zsh',
-    Fish: 'fish',
-    PowerShell: 'powershell',
-  },
-  getAvailableShells: (...args: unknown[]) => mockGetAvailableShells(...args),
-  getShellConfigPath: (...args: unknown[]) => mockGetShellConfigPath(...args),
+jest.mock('../../../cli-integration/symlink-installer', () => ({
+  isSymlinkInstalled: (...args: unknown[]) => mockIsSymlinkInstalled(...args),
+  installSymlink: (...args: unknown[]) => mockInstallSymlink(...args),
+  uninstallSymlink: (...args: unknown[]) => mockUninstallSymlink(...args),
+  isLocalBinInPath: (...args: unknown[]) => mockIsLocalBinInPath(...args),
 }));
 
-// Mock shell config generators
-const mockGenerateBashZshConfig = jest.fn().mockReturnValue('# bash/zsh config');
-const mockGenerateFishConfig = jest.fn().mockReturnValue('# fish config');
-const mockGeneratePowerShellConfig = jest.fn().mockReturnValue('# powershell config');
-const mockGetCliPathForPlatform = jest.fn().mockReturnValue('/mock/cli/cli.cjs');
-const mockGetCliDirForPlatform = jest.fn().mockReturnValue('/mock/cli');
-const mockGetElectronBinaryPathForPlatform = jest
-  .fn()
-  .mockReturnValue('/mock/NoteCove.app/Contents/MacOS/NoteCove');
-
-jest.mock('../../../cli-integration/shell-config', () => ({
-  generateBashZshConfig: (...args: unknown[]) => mockGenerateBashZshConfig(...args),
-  generateFishConfig: (...args: unknown[]) => mockGenerateFishConfig(...args),
-  generatePowerShellConfig: (...args: unknown[]) => mockGeneratePowerShellConfig(...args),
-  getCliPathForPlatform: (...args: unknown[]) => mockGetCliPathForPlatform(...args),
-  getCliDirForPlatform: (...args: unknown[]) => mockGetCliDirForPlatform(...args),
-  getElectronBinaryPathForPlatform: (...args: unknown[]) =>
-    mockGetElectronBinaryPathForPlatform(...args),
-}));
-
-// Mock shell modifier
-const mockInstallCliConfig = jest.fn();
-const mockUninstallCliConfig = jest.fn();
-
-jest.mock('../../../cli-integration/shell-modifier', () => ({
-  installCliConfig: (...args: unknown[]) => mockInstallCliConfig(...args),
-  uninstallCliConfig: (...args: unknown[]) => mockUninstallCliConfig(...args),
+// Mock os.homedir so we get a stable path
+jest.mock('os', () => ({
+  ...jest.requireActual('os'),
+  homedir: jest.fn().mockReturnValue('/home/testuser'),
 }));
 
 import { IPCHandlers } from '../../handlers';
 
-describe('CLI Integration Handlers', () => {
+describe('CLI Integration Handlers (macOS/Linux — symlink path)', () => {
   let handlers: IPCHandlers;
   let mocks: AllMocks;
   const mockEvent = createMockEvent();
@@ -127,6 +105,11 @@ describe('CLI Integration Handlers', () => {
   beforeEach(async () => {
     resetUuidCounter();
     jest.clearAllMocks();
+    // Reset to defaults
+    mockIsSymlinkInstalled.mockResolvedValue(false);
+    mockInstallSymlink.mockResolvedValue({ success: true, alreadyInstalled: false });
+    mockUninstallSymlink.mockResolvedValue({ success: true, wasInstalled: true });
+    mockIsLocalBinInPath.mockReturnValue(true);
 
     mocks = createAllMocks();
     const realMocks = castMocksToReal(mocks);
@@ -139,134 +122,85 @@ describe('CLI Integration Handlers', () => {
   });
 
   describe('cli:getStatus', () => {
-    it('returns CLI status with shell info', async () => {
-      mockGetAvailableShells.mockResolvedValue([
-        { shell: 'bash', available: true, installed: true, configPath: '/home/.bashrc' },
-        { shell: 'zsh', available: true, installed: false, configPath: '/home/.zshrc' },
-      ]);
-
+    it('returns platform field', async () => {
       const result = await invokeHandler<any>('cli:getStatus', mockEvent);
+      expect(result.platform).toBe(process.platform);
+    });
 
+    it('returns installed=false when symlink does not exist', async () => {
+      mockIsSymlinkInstalled.mockResolvedValue(false);
+      const result = await invokeHandler<any>('cli:getStatus', mockEvent);
+      expect(result.installed).toBe(false);
+    });
+
+    it('returns installed=true when symlink exists', async () => {
+      mockIsSymlinkInstalled.mockResolvedValue(true);
+      const result = await invokeHandler<any>('cli:getStatus', mockEvent);
       expect(result.installed).toBe(true);
-      expect(result.shells).toHaveLength(2);
-      expect(result.cliPath).toBe('/mock/cli/cli.cjs');
-      expect(result.cliExists).toBe(true);
+    });
+
+    it('returns installPath pointing to ~/.local/bin/notecove', async () => {
+      const result = await invokeHandler<any>('cli:getStatus', mockEvent);
+      expect(result.installPath).toBe('/home/testuser/.local/bin/notecove');
+    });
+
+    it('returns localBinInPath from isLocalBinInPath', async () => {
+      mockIsLocalBinInPath.mockReturnValue(false);
+      const result = await invokeHandler<any>('cli:getStatus', mockEvent);
+      expect(result.localBinInPath).toBe(false);
+    });
+
+    it('returns version from app.getVersion()', async () => {
+      const result = await invokeHandler<any>('cli:getStatus', mockEvent);
       expect(result.version).toBe('1.2.3');
     });
 
-    it('returns installed=false when no shell has CLI installed', async () => {
-      mockGetAvailableShells.mockResolvedValue([
-        { shell: 'bash', available: true, installed: false, configPath: '/home/.bashrc' },
-      ]);
-
+    it('returns cliExists=true when bundled CLI exists on disk', async () => {
       const result = await invokeHandler<any>('cli:getStatus', mockEvent);
-
-      expect(result.installed).toBe(false);
-    });
-  });
-
-  describe('cli:getShells', () => {
-    it('returns available shells', async () => {
-      const shells = [
-        { shell: 'bash', available: true, installed: false, configPath: '/home/.bashrc' },
-      ];
-      mockGetAvailableShells.mockResolvedValue(shells);
-
-      const result = await invokeHandler('cli:getShells', mockEvent);
-
-      expect(result).toEqual(shells);
+      expect(result.cliExists).toBe(true); // fs.existsSync mocked to return true
     });
   });
 
   describe('cli:install', () => {
-    it('installs CLI in specified shells', async () => {
-      mockGetShellConfigPath.mockReturnValue('/home/.bashrc');
-      mockInstallCliConfig.mockResolvedValue({
-        success: true,
-        backupPath: '/home/.bashrc.bak',
-      });
+    it('calls installSymlink with the symlink path and bundled script path', async () => {
+      await invokeHandler<any>('cli:install', mockEvent);
+      expect(mockInstallSymlink).toHaveBeenCalledWith(
+        '/home/testuser/.local/bin/notecove',
+        expect.stringContaining('notecove') // bundled script path contains 'notecove'
+      );
+    });
 
-      const result = await invokeHandler<any>('cli:install', mockEvent, ['bash']);
-
+    it('returns success=true on success', async () => {
+      mockInstallSymlink.mockResolvedValue({ success: true });
+      const result = await invokeHandler<any>('cli:install', mockEvent);
       expect(result.success).toBe(true);
-      expect(result.results).toHaveLength(1);
-      expect(result.results[0].shell).toBe('bash');
-      expect(result.results[0].success).toBe(true);
-      expect(result.results[0].backupPath).toBe('/home/.bashrc.bak');
     });
 
-    it('handles per-shell errors independently', async () => {
-      mockGetShellConfigPath.mockReturnValueOnce('/home/.bashrc').mockReturnValueOnce(null);
-
-      mockInstallCliConfig.mockResolvedValue({ success: true });
-
-      const result = await invokeHandler<any>('cli:install', mockEvent, ['bash', 'fish']);
-
-      expect(result.success).toBe(true); // At least one succeeded
-      expect(result.results).toHaveLength(2);
-      expect(result.results[0].success).toBe(true);
-      expect(result.results[1].success).toBe(false);
-      expect(result.results[1].error).toContain('not available');
-    });
-
-    it('returns success=false when all shells fail', async () => {
-      mockGetShellConfigPath.mockReturnValue(null);
-
-      const result = await invokeHandler<any>('cli:install', mockEvent, ['bash']);
-
+    it('returns success=false and error on failure', async () => {
+      mockInstallSymlink.mockResolvedValue({ success: false, error: 'Permission denied' });
+      const result = await invokeHandler<any>('cli:install', mockEvent);
       expect(result.success).toBe(false);
+      expect(result.error).toBe('Permission denied');
     });
   });
 
   describe('cli:uninstall', () => {
-    it('uninstalls CLI from specified shells', async () => {
-      mockGetShellConfigPath.mockReturnValue('/home/.bashrc');
-      mockUninstallCliConfig.mockResolvedValue({
-        success: true,
-        wasInstalled: true,
-      });
+    it('calls uninstallSymlink with the symlink path', async () => {
+      await invokeHandler<any>('cli:uninstall', mockEvent);
+      expect(mockUninstallSymlink).toHaveBeenCalledWith('/home/testuser/.local/bin/notecove');
+    });
 
-      const result = await invokeHandler<any>('cli:uninstall', mockEvent, ['bash']);
-
+    it('returns success=true on success', async () => {
+      mockUninstallSymlink.mockResolvedValue({ success: true, wasInstalled: true });
+      const result = await invokeHandler<any>('cli:uninstall', mockEvent);
       expect(result.success).toBe(true);
-      expect(result.results[0].shell).toBe('bash');
-      expect(result.results[0].wasInstalled).toBe(true);
     });
 
-    it('handles unavailable shells', async () => {
-      mockGetShellConfigPath.mockReturnValue(null);
-
-      const result = await invokeHandler<any>('cli:uninstall', mockEvent, ['powershell']);
-
+    it('returns success=false and error on failure', async () => {
+      mockUninstallSymlink.mockResolvedValue({ success: false, error: 'Not a symlink' });
+      const result = await invokeHandler<any>('cli:uninstall', mockEvent);
       expect(result.success).toBe(false);
-      expect(result.results[0].error).toContain('not available');
-    });
-  });
-
-  describe('cli:getConfig', () => {
-    it('returns config preview for bash/zsh', async () => {
-      const result = await invokeHandler<any>('cli:getConfig', mockEvent, 'bash');
-
-      expect(result.config).toBe('# bash/zsh config');
-      expect(result.cliPath).toBe('/mock/cli/cli.cjs');
-      expect(mockGenerateBashZshConfig).toHaveBeenCalledWith('/mock/cli');
-    });
-
-    it('returns config preview for fish', async () => {
-      const result = await invokeHandler<any>('cli:getConfig', mockEvent, 'fish');
-
-      expect(result.config).toBe('# fish config');
-      expect(mockGenerateFishConfig).toHaveBeenCalledWith('/mock/cli');
-    });
-
-    it('returns config preview for powershell', async () => {
-      const result = await invokeHandler<any>('cli:getConfig', mockEvent, 'powershell');
-
-      expect(result.config).toBe('# powershell config');
-      expect(mockGeneratePowerShellConfig).toHaveBeenCalledWith(
-        '/mock/cli/cli.cjs',
-        '/mock/NoteCove.app/Contents/MacOS/NoteCove'
-      );
+      expect(result.error).toBe('Not a symlink');
     });
   });
 });

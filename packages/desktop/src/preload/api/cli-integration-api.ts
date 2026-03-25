@@ -19,39 +19,32 @@ export interface ShellInfo {
 
 /** CLI status */
 export interface CliStatus {
+  /** Current platform — 'darwin', 'linux', or 'win32' */
+  platform: string;
   installed: boolean;
-  shells: ShellInfo[];
   cliPath: string;
   cliExists: boolean;
   version: string;
+  /** macOS/Linux only: path where symlink is (or will be) created */
+  installPath?: string;
+  /** macOS/Linux only: whether ~/.local/bin is in PATH */
+  localBinInPath?: boolean;
+  /** Windows only */
+  shells?: ShellInfo[];
 }
 
-/** Install result for a single shell */
-export interface ShellInstallResult {
-  shell: ShellType;
+/** Generic install/uninstall result */
+export interface CliActionResult {
   success: boolean;
   error?: string;
-  backupPath?: string;
-}
-
-/** Install result for multiple shells */
-export interface MultiInstallResult {
-  success: boolean;
-  results: ShellInstallResult[];
-}
-
-/** Uninstall result for a single shell */
-export interface ShellUninstallResult {
-  shell: ShellType;
-  success: boolean;
-  error?: string;
-  wasInstalled?: boolean;
-}
-
-/** Uninstall result for multiple shells */
-export interface MultiUninstallResult {
-  success: boolean;
-  results: ShellUninstallResult[];
+  /** Windows only */
+  results?: {
+    shell: ShellType;
+    success: boolean;
+    error?: string;
+    backupPath?: string;
+    wasInstalled?: boolean;
+  }[];
 }
 
 export const cliIntegrationApi = {
@@ -61,25 +54,29 @@ export const cliIntegrationApi = {
   getStatus: (): Promise<CliStatus> => ipcRenderer.invoke('cli:getStatus') as Promise<CliStatus>,
 
   /**
-   * Get available shells for CLI installation
+   * Install the CLI.
+   * On macOS/Linux: installs a symlink to ~/.local/bin (no args needed).
+   * On Windows: installs into the specified shell config files.
+   */
+  install: (shells?: ShellType[]): Promise<CliActionResult> =>
+    ipcRenderer.invoke('cli:install', shells) as Promise<CliActionResult>,
+
+  /**
+   * Uninstall the CLI.
+   * On macOS/Linux: removes the symlink from ~/.local/bin (no args needed).
+   * On Windows: removes from the specified shell config files.
+   */
+  uninstall: (shells?: ShellType[]): Promise<CliActionResult> =>
+    ipcRenderer.invoke('cli:uninstall', shells) as Promise<CliActionResult>,
+
+  /**
+   * Get available shells (Windows only).
    */
   getShells: (): Promise<ShellInfo[]> =>
     ipcRenderer.invoke('cli:getShells') as Promise<ShellInfo[]>,
 
   /**
-   * Install CLI in specified shells
-   */
-  install: (shells: ShellType[]): Promise<MultiInstallResult> =>
-    ipcRenderer.invoke('cli:install', shells) as Promise<MultiInstallResult>,
-
-  /**
-   * Uninstall CLI from specified shells
-   */
-  uninstall: (shells: ShellType[]): Promise<MultiUninstallResult> =>
-    ipcRenderer.invoke('cli:uninstall', shells) as Promise<MultiUninstallResult>,
-
-  /**
-   * Get the shell config that would be installed (for preview)
+   * Get shell config preview (Windows only).
    */
   getConfig: (shell: ShellType): Promise<{ config: string; cliPath: string }> =>
     ipcRenderer.invoke('cli:getConfig', shell) as Promise<{ config: string; cliPath: string }>,

@@ -548,9 +548,13 @@ declare global {
 
       cliIntegration: {
         getStatus: () => Promise<CLIStatus>;
+        /** macOS/Linux: no args; Windows: pass shell types */
+        install: (shells?: ShellType[]) => Promise<CLIInstallResult>;
+        /** macOS/Linux: no args; Windows: pass shell types */
+        uninstall: (shells?: ShellType[]) => Promise<CLIUninstallResult>;
+        /** Windows only */
         getShells: () => Promise<ShellInfo[]>;
-        install: (shells: ShellType[]) => Promise<CLIInstallResult>;
-        uninstall: (shells: ShellType[]) => Promise<CLIUninstallResult>;
+        /** Windows only */
         getConfig: (shell: ShellType) => Promise<CLIConfig>;
       };
 

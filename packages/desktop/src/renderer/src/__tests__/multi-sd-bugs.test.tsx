@@ -173,15 +173,17 @@ const mockElectronAPI = {
   },
   cliIntegration: {
     getStatus: jest.fn().mockResolvedValue({
+      platform: 'darwin',
       installed: false,
-      shells: [],
       cliPath: '/test/path',
       cliExists: true,
       version: '1.0.0',
+      installPath: '/Users/test/.local/bin/notecove',
+      localBinInPath: true,
     }),
     getShells: jest.fn().mockResolvedValue([]),
-    install: jest.fn().mockResolvedValue({ success: true, results: [] }),
-    uninstall: jest.fn().mockResolvedValue({ success: true, results: [] }),
+    install: jest.fn().mockResolvedValue({ success: true }),
+    uninstall: jest.fn().mockResolvedValue({ success: true }),
     getConfig: jest.fn().mockResolvedValue({ config: '', cliPath: '' }),
   },
   comment: {

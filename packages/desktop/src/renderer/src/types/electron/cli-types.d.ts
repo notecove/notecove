@@ -21,21 +21,35 @@ export interface ShellInfo {
 
 /**
  * CLI status
+ *
+ * On macOS/Linux (symlink install): `platform` is 'darwin'|'linux', `installPath` and
+ * `localBinInPath` are present; `shells` is absent.
+ * On Windows (shell-config install): `platform` is 'win32', `shells` is present;
+ * `installPath` and `localBinInPath` are absent.
  */
 export interface CLIStatus {
+  /** Current platform — used by the dialog to select the appropriate UI */
+  platform: string;
   installed: boolean;
-  shells: ShellInfo[];
   cliPath: string;
   cliExists: boolean;
   version: string;
+  /** macOS/Linux only: path where symlink is (or will be) created */
+  installPath?: string;
+  /** macOS/Linux only: whether ~/.local/bin is in the user's PATH */
+  localBinInPath?: boolean;
+  /** Windows only */
+  shells?: ShellInfo[];
 }
 
 /**
- * CLI install result
+ * CLI install result — used on Windows (shell-config) and as a generic success wrapper
  */
 export interface CLIInstallResult {
   success: boolean;
-  results: {
+  error?: string;
+  /** Windows only */
+  results?: {
     shell: ShellType;
     success: boolean;
     error?: string;
@@ -48,7 +62,9 @@ export interface CLIInstallResult {
  */
 export interface CLIUninstallResult {
   success: boolean;
-  results: {
+  error?: string;
+  /** Windows only */
+  results?: {
     shell: ShellType;
     success: boolean;
     error?: string;

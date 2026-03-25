@@ -1,14 +1,25 @@
 /**
  * CLI Integration Handlers
  *
- * IPC handlers for managing CLI shell integration.
- * Allows installing/uninstalling CLI access from shell config files.
+ * IPC handlers for managing CLI installation.
+ *
+ * macOS/Linux: installs a symlink at ~/.local/bin/notecove pointing to the
+ * bundled notecove shell script. No shell config files are modified.
+ *
+ * Windows: keeps the existing shell-config approach (modifies PowerShell profile).
  */
 
 import { ipcMain, type IpcMainInvokeEvent, app } from 'electron';
 import { join } from 'path';
 import { existsSync } from 'fs';
+import { homedir } from 'os';
 import type { HandlerContext } from './types';
+import {
+  isSymlinkInstalled,
+  installSymlink,
+  uninstallSymlink,
+  isLocalBinInPath,
+} from '../../cli-integration/symlink-installer';
 import {
   ShellType,
   ShellInfo,
@@ -30,29 +41,40 @@ import {
   type UninstallResult,
 } from '../../cli-integration/shell-modifier';
 
-/**
- * CLI status information
- */
+// =============================================================================
+// Shared types
+// =============================================================================
+
 export interface CliStatus {
-  /** Whether CLI is installed in at least one shell */
+  platform: string;
   installed: boolean;
-  /** Available shells and their installation status */
-  shells: ShellInfo[];
-  /** Path to CLI bundle */
   cliPath: string;
-  /** Whether CLI bundle exists on disk */
   cliExists: boolean;
-  /** CLI version */
   version: string;
+  /** macOS/Linux only */
+  installPath?: string;
+  /** macOS/Linux only */
+  localBinInPath?: boolean;
+  /** Windows only */
+  shells?: ShellInfo[];
 }
 
-/**
- * Result of installing CLI in multiple shells
- */
-export interface MultiInstallResult {
-  /** Overall success (true if at least one shell succeeded) */
+export interface CliActionResult {
   success: boolean;
-  /** Results per shell */
+  error?: string;
+  /** Windows only */
+  results?: {
+    shell: ShellType;
+    success: boolean;
+    error?: string;
+    backupPath?: string;
+    wasInstalled?: boolean;
+  }[];
+}
+
+// Windows-only legacy types (kept for compatibility)
+export interface MultiInstallResult {
+  success: boolean;
   results: {
     shell: ShellType;
     success: boolean;
@@ -61,13 +83,8 @@ export interface MultiInstallResult {
   }[];
 }
 
-/**
- * Result of uninstalling CLI from multiple shells
- */
 export interface MultiUninstallResult {
-  /** Overall success (true if at least one shell succeeded) */
   success: boolean;
-  /** Results per shell */
   results: {
     shell: ShellType;
     success: boolean;
@@ -76,11 +93,12 @@ export interface MultiUninstallResult {
   }[];
 }
 
+// =============================================================================
+// Path helpers
+// =============================================================================
+
 /**
  * Check if app.getAppPath() returns dist-electron/main (vs package root).
- * This varies by launch method:
- * - Dev mode (`pnpm dev`): package root
- * - Test with explicit main path: dist-electron/main
  */
 function isAppPathInDistElectronMain(): boolean {
   const appPath = app.getAppPath();
@@ -88,28 +106,135 @@ function isAppPathInDistElectronMain(): boolean {
 }
 
 /**
- * Get the path to the bundled CLI
+ * Get the path to the bundled CLI bundle (cli.cjs).
  */
 function getBundledCliPath(): string {
-  // In production, the CLI is in the app's resources directory
   if (app.isPackaged) {
     return join(process.resourcesPath, 'cli', 'cli.cjs');
   }
-
-  // In development, the CLI is in the sibling cli package
   if (isAppPathInDistElectronMain()) {
-    // E2E tests with explicit main path
-    // app.getAppPath() = packages/desktop/dist-electron/main, go up 3 levels to packages/
     return join(app.getAppPath(), '..', '..', '..', 'cli', 'dist-bundle', 'cli.cjs');
+  }
+  return join(app.getAppPath(), '..', 'cli', 'dist-bundle', 'cli.cjs');
+}
+
+/**
+ * Get the path to the bundled notecove shell script (the executable wrapper).
+ * This is what gets symlinked into ~/.local/bin.
+ */
+function getBundledNotecoveScriptPath(): string {
+  if (app.isPackaged) {
+    return join(process.resourcesPath, 'cli', 'notecove');
+  }
+  if (isAppPathInDistElectronMain()) {
+    return join(app.getAppPath(), '..', '..', '..', 'cli', 'dist-bundle', 'notecove');
+  }
+  return join(app.getAppPath(), '..', 'cli', 'dist-bundle', 'notecove');
+}
+
+/**
+ * The path where the symlink will be created on macOS/Linux.
+ */
+function getSymlinkPath(): string {
+  return join(homedir(), '.local', 'bin', 'notecove');
+}
+
+// =============================================================================
+// Registration
+// =============================================================================
+
+/**
+ * Register all CLI integration IPC handlers
+ */
+export function registerCliIntegrationHandlers(_ctx: HandlerContext): void {
+  if (process.platform === 'win32') {
+    registerWindowsHandlers();
   } else {
-    // Dev mode: app.getAppPath() = packages/desktop, go up 1 level to packages/
-    return join(app.getAppPath(), '..', 'cli', 'dist-bundle', 'cli.cjs');
+    registerUnixHandlers();
   }
 }
 
 /**
- * Generate shell config for a given shell type
+ * Unregister all CLI integration IPC handlers
  */
+export function unregisterCliIntegrationHandlers(): void {
+  ipcMain.removeHandler('cli:getStatus');
+  ipcMain.removeHandler('cli:install');
+  ipcMain.removeHandler('cli:uninstall');
+  // Windows-only
+  ipcMain.removeHandler('cli:getShells');
+  ipcMain.removeHandler('cli:getConfig');
+}
+
+// =============================================================================
+// macOS/Linux — symlink approach
+// =============================================================================
+
+function registerUnixHandlers(): void {
+  ipcMain.handle('cli:getStatus', handleGetStatusUnix());
+  ipcMain.handle('cli:install', handleInstallUnix());
+  ipcMain.handle('cli:uninstall', handleUninstallUnix());
+}
+
+function handleGetStatusUnix() {
+  return async (_event: IpcMainInvokeEvent): Promise<CliStatus> => {
+    const symlinkPath = getSymlinkPath();
+    const scriptPath = getBundledNotecoveScriptPath();
+    const bundledCliPath = getBundledCliPath();
+
+    const cliExists = existsSync(bundledCliPath);
+    const installed = await isSymlinkInstalled(symlinkPath, scriptPath);
+    const home = homedir();
+    const localBinInPath = isLocalBinInPath(home, process.env['PATH'] ?? '');
+    const version = app.getVersion();
+
+    return {
+      platform: process.platform,
+      installed,
+      cliPath: scriptPath,
+      cliExists,
+      version,
+      installPath: symlinkPath,
+      localBinInPath,
+    };
+  };
+}
+
+function handleInstallUnix() {
+  return async (_event: IpcMainInvokeEvent): Promise<CliActionResult> => {
+    const symlinkPath = getSymlinkPath();
+    const scriptPath = getBundledNotecoveScriptPath();
+    const result = await installSymlink(symlinkPath, scriptPath);
+    return {
+      success: result.success,
+      ...(result.error ? { error: result.error } : {}),
+    };
+  };
+}
+
+function handleUninstallUnix() {
+  return async (_event: IpcMainInvokeEvent): Promise<CliActionResult> => {
+    const symlinkPath = getSymlinkPath();
+    const result = await uninstallSymlink(symlinkPath);
+    return {
+      success: result.success,
+      ...(result.error ? { error: result.error } : {}),
+    };
+  };
+}
+
+// =============================================================================
+// Windows — shell-config approach (unchanged)
+// =============================================================================
+
+function registerWindowsHandlers(): void {
+  ipcMain.handle('cli:getStatus', handleGetStatusWindows());
+  ipcMain.handle('cli:getShells', handleGetShells());
+  ipcMain.handle('cli:install', handleInstallWindows());
+  ipcMain.handle('cli:uninstall', handleUninstallWindows());
+  ipcMain.handle('cli:getConfig', handleGetConfig());
+}
+
 function generateConfigForShell(shell: ShellType): string {
   const cliDir = getCliDirForPlatform(process.platform);
   const cliPath = getCliPathForPlatform(process.platform);
@@ -127,51 +252,17 @@ function generateConfigForShell(shell: ShellType): string {
   }
 }
 
-/**
- * Register all CLI integration IPC handlers
- */
-export function registerCliIntegrationHandlers(_ctx: HandlerContext): void {
-  ipcMain.handle('cli:getStatus', handleGetStatus());
-  ipcMain.handle('cli:getShells', handleGetShells());
-  ipcMain.handle('cli:install', handleInstall());
-  ipcMain.handle('cli:uninstall', handleUninstall());
-  ipcMain.handle('cli:getConfig', handleGetConfig());
-}
-
-/**
- * Unregister all CLI integration IPC handlers
- */
-export function unregisterCliIntegrationHandlers(): void {
-  ipcMain.removeHandler('cli:getStatus');
-  ipcMain.removeHandler('cli:getShells');
-  ipcMain.removeHandler('cli:install');
-  ipcMain.removeHandler('cli:uninstall');
-  ipcMain.removeHandler('cli:getConfig');
-}
-
-// =============================================================================
-// Handler Factories
-// =============================================================================
-
-/**
- * Get CLI installation status
- */
-function handleGetStatus() {
+function handleGetStatusWindows() {
   return async (_event: IpcMainInvokeEvent): Promise<CliStatus> => {
     const shells = await getAvailableShells();
     const cliPath = getCliPathForPlatform(process.platform);
     const bundledPath = getBundledCliPath();
-
-    // Check if bundled CLI exists
     const cliExists = existsSync(bundledPath);
-
-    // Get version from package.json
     const version = app.getVersion();
-
-    // Check if installed in any shell
     const installed = shells.some((s) => s.installed);
 
     return {
+      platform: process.platform,
       installed,
       shells,
       cliPath,
@@ -181,19 +272,13 @@ function handleGetStatus() {
   };
 }
 
-/**
- * Get available shells for CLI installation
- */
 function handleGetShells() {
   return async (_event: IpcMainInvokeEvent): Promise<ShellInfo[]> => {
     return getAvailableShells();
   };
 }
 
-/**
- * Install CLI in specified shells
- */
-function handleInstall() {
+function handleInstallWindows() {
   return async (_event: IpcMainInvokeEvent, shells: ShellType[]): Promise<MultiInstallResult> => {
     const results: MultiInstallResult['results'] = [];
 
@@ -216,12 +301,8 @@ function handleInstall() {
         shell,
         success: result.success,
       };
-      if (result.error) {
-        shellResult.error = result.error;
-      }
-      if (result.backupPath) {
-        shellResult.backupPath = result.backupPath;
-      }
+      if (result.error) shellResult.error = result.error;
+      if (result.backupPath) shellResult.backupPath = result.backupPath;
       results.push(shellResult);
     }
 
@@ -232,10 +313,7 @@ function handleInstall() {
   };
 }
 
-/**
- * Uninstall CLI from specified shells
- */
-function handleUninstall() {
+function handleUninstallWindows() {
   return async (_event: IpcMainInvokeEvent, shells: ShellType[]): Promise<MultiUninstallResult> => {
     const results: MultiUninstallResult['results'] = [];
 
@@ -257,12 +335,8 @@ function handleUninstall() {
         shell,
         success: result.success,
       };
-      if (result.error) {
-        shellResult.error = result.error;
-      }
-      if (result.wasInstalled !== undefined) {
-        shellResult.wasInstalled = result.wasInstalled;
-      }
+      if (result.error) shellResult.error = result.error;
+      if (result.wasInstalled !== undefined) shellResult.wasInstalled = result.wasInstalled;
       results.push(shellResult);
     }
 
@@ -273,14 +347,10 @@ function handleUninstall() {
   };
 }
 
-/**
- * Get the shell config that would be installed (for preview)
- */
 function handleGetConfig() {
   return (_event: IpcMainInvokeEvent, shell: ShellType): { config: string; cliPath: string } => {
     const cliPath = getCliPathForPlatform(process.platform);
     const config = generateConfigForShell(shell);
-
     return { config, cliPath };
   };
 }
