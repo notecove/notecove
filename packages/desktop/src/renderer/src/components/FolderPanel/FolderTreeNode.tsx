@@ -14,6 +14,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import FolderIcon from '@mui/icons-material/Folder';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import StorageIcon from '@mui/icons-material/Storage';
+import DeleteIcon from '@mui/icons-material/Delete';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 
 // ============================================================================
@@ -142,7 +143,7 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
             : isSDNode && isActiveSD
               ? 'action.hover'
               : 'transparent',
-        borderLeft: isDropTarget ? 3 : isActiveSD && isSDNode ? 3 : 0,
+        borderLeft: 3,
         borderColor: isDropTarget
           ? 'primary.main'
           : isActiveSD && isSDNode
@@ -177,13 +178,13 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
             onToggle();
             onToggleExpand(node.id, !isExpanded);
           }}
-          sx={{ mr: 0.5, cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+          sx={{ mr: 0.5, cursor: 'pointer', display: 'flex', alignItems: 'center', flexShrink: 0 }}
         >
           {isExpanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
         </Box>
       )}
       {((!node.droppable && !isSDNode) || noExpand || !hasChildren) && (
-        <Box sx={{ width: 24, mr: 0.5 }} />
+        <Box sx={{ width: 24, mr: 0.5, flexShrink: 0 }} />
       )}
 
       {/* Icon */}
@@ -196,7 +197,9 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
           ) : (
             <FolderIcon fontSize="small" />
           )
-        ) : null}
+        ) : (
+          <DeleteIcon fontSize="small" color="action" />
+        )}
       </Box>
 
       {/* Text and active indicator */}
