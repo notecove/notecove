@@ -9,6 +9,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Typography } from '@mui/material';
 import { useWordCountSettings } from '../../contexts/WordCountSettingsContext';
+import { formatNumber, calculateReadingTime } from '../../utils/documentStats';
 
 export interface WordCountDisplayProps {
   /** ID of the currently selected note, or null if none */
@@ -29,7 +30,8 @@ export const WordCountDisplay: React.FC<WordCountDisplayProps> = ({
   folderId,
   isProjectView,
 }) => {
-  const { showWordCount, includeSubfolders } = useWordCountSettings();
+  const { showWordCount, includeSubfolders, showReadingTime, wpm, numberFormat } =
+    useWordCountSettings();
   const [noteWordCount, setNoteWordCount] = useState<number | null>(null);
   const [folderWordCount, setFolderWordCount] = useState<number | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -146,9 +148,16 @@ export const WordCountDisplay: React.FC<WordCountDisplayProps> = ({
 
   if (!showWordCount || !noteId || !sdId) return null;
 
-  const noteText = noteWordCount !== null ? `${noteWordCount} words` : '';
+  let noteText = '';
+  if (noteWordCount !== null) {
+    const formattedCount = formatNumber(noteWordCount, numberFormat);
+    const readingTimePart = showReadingTime ? ` · ${calculateReadingTime(noteWordCount, wpm)}` : '';
+    noteText = `${formattedCount} words${readingTimePart}`;
+  }
   const folderText =
-    !isProjectView && folderId && folderWordCount !== null ? ` | ${folderWordCount} in folder` : '';
+    !isProjectView && folderId && folderWordCount !== null
+      ? ` | ${formatNumber(folderWordCount, numberFormat)} in folder`
+      : '';
 
   if (!noteText) return null;
 

@@ -23,7 +23,7 @@ import {
 } from '@mui/material';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { useFontSettings } from '../../contexts/FontSettingsContext';
-import { useWordCountSettings } from '../../contexts/WordCountSettingsContext';
+import { useWordCountSettings, type NumberFormat } from '../../contexts/WordCountSettingsContext';
 import { useSpellcheckSettings } from '../../contexts/SpellcheckSettingsContext';
 import { FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
 import { THEME_PRESETS, type ThemePresetId } from '../../themePresets';
@@ -48,8 +48,14 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
   const {
     showWordCount,
     includeSubfolders,
+    showReadingTime,
+    wpm,
+    numberFormat,
     setShowWordCount,
     setIncludeSubfolders,
+    setShowReadingTime,
+    setWpm,
+    setNumberFormat,
     isLoading: wordCountLoading,
   } = useWordCountSettings();
 
@@ -90,6 +96,21 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
 
   const handleIncludeSubfoldersToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
     void setIncludeSubfolders(event.target.checked);
+  };
+
+  const handleShowReadingTimeToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
+    void setShowReadingTime(event.target.checked);
+  };
+
+  const handleWpmChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const value = parseInt(event.target.value, 10);
+    if (!isNaN(value) && value > 0) {
+      void setWpm(value);
+    }
+  };
+
+  const handleNumberFormatChange = (event: SelectChangeEvent<NumberFormat>) => {
+    void setNumberFormat(event.target.value as NumberFormat);
   };
 
   return (
@@ -314,6 +335,69 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
         <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
           Include notes from sub-folders when calculating the folder total word count
         </Typography>
+
+        <FormControlLabel
+          control={
+            <Switch
+              checked={showReadingTime}
+              onChange={handleShowReadingTimeToggle}
+              disabled={wordCountLoading}
+            />
+          }
+          label="Show reading time estimate"
+        />
+
+        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+          Show estimated reading time alongside word count (based on words per minute)
+        </Typography>
+
+        {showReadingTime && (
+          <Box sx={{ ml: 6, mt: 1 }}>
+            <FormControl size="small" sx={{ minWidth: 160 }}>
+              <Typography variant="caption" color="text.secondary" mb={0.5} display="block">
+                Reading speed (words per minute)
+              </Typography>
+              <input
+                type="number"
+                value={wpm}
+                onChange={handleWpmChange}
+                min={50}
+                max={1000}
+                aria-label="Reading speed (WPM)"
+                style={{
+                  padding: '4px 8px',
+                  borderRadius: 4,
+                  border: '1px solid rgba(128,128,128,0.4)',
+                  background: 'transparent',
+                  color: 'inherit',
+                  width: 80,
+                  fontSize: '0.875rem',
+                }}
+              />
+            </FormControl>
+          </Box>
+        )}
+
+        <Box sx={{ mt: 2 }}>
+          <FormControl size="small" fullWidth disabled={wordCountLoading}>
+            <InputLabel id="number-format-label">Number format</InputLabel>
+            <Select<NumberFormat>
+              labelId="number-format-label"
+              inputProps={{ 'aria-label': 'Number format' }}
+              value={numberFormat}
+              label="Number format"
+              onChange={handleNumberFormatChange}
+            >
+              <MenuItem value="system">System default</MenuItem>
+              <MenuItem value="commas">Commas (1,234)</MenuItem>
+              <MenuItem value="periods">Periods (1.234)</MenuItem>
+            </Select>
+          </FormControl>
+
+          <Typography variant="caption" color="text.secondary" display="block" mt={0.5}>
+            Thousands separator style for word counts and document statistics
+          </Typography>
+        </Box>
       </Box>
     </Box>
   );

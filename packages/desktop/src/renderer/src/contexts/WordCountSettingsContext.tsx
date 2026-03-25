@@ -8,20 +8,35 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { isElectron } from '../utils/platform';
+import { type NumberFormat } from '../utils/documentStats';
+
+export type { NumberFormat };
 
 export interface WordCountSettingsContextValue {
   showWordCount: boolean;
   includeSubfolders: boolean;
+  showReadingTime: boolean;
+  wpm: number;
+  numberFormat: NumberFormat;
   setShowWordCount: (value: boolean) => Promise<void>;
   setIncludeSubfolders: (value: boolean) => Promise<void>;
+  setShowReadingTime: (value: boolean) => Promise<void>;
+  setWpm: (value: number) => Promise<void>;
+  setNumberFormat: (value: NumberFormat) => Promise<void>;
   isLoading: boolean;
 }
 
 export const WordCountSettingsContext = createContext<WordCountSettingsContextValue>({
   showWordCount: false,
   includeSubfolders: false,
+  showReadingTime: false,
+  wpm: 200,
+  numberFormat: 'system',
   setShowWordCount: async () => {},
   setIncludeSubfolders: async () => {},
+  setShowReadingTime: async () => {},
+  setWpm: async () => {},
+  setNumberFormat: async () => {},
   isLoading: true,
 });
 
@@ -34,6 +49,9 @@ export const WordCountSettingsProvider: React.FC<WordCountSettingsProviderProps>
 }) => {
   const [showWordCount, setShowWordCountState] = useState(false);
   const [includeSubfolders, setIncludeSubfoldersState] = useState(false);
+  const [showReadingTime, setShowReadingTimeState] = useState(false);
+  const [wpm, setWpmState] = useState(200);
+  const [numberFormat, setNumberFormatState] = useState<NumberFormat>('system');
   const [isLoading, setIsLoading] = useState(true);
 
   const loadSettings = useCallback(async (): Promise<void> => {
@@ -43,14 +61,22 @@ export const WordCountSettingsProvider: React.FC<WordCountSettingsProviderProps>
     }
 
     try {
-      const [enabledVal, subfoldersVal] = await Promise.all([
-        window.electronAPI.appState.get('wordCountEnabled'),
-        window.electronAPI.appState.get('wordCountIncludeSubfolders'),
-      ]);
+      const [enabledVal, subfoldersVal, readingTimeVal, wpmVal, numberFormatVal] =
+        await Promise.all([
+          window.electronAPI.appState.get('wordCountEnabled'),
+          window.electronAPI.appState.get('wordCountIncludeSubfolders'),
+          window.electronAPI.appState.get('wordCountShowReadingTime'),
+          window.electronAPI.appState.get('wordCountWpm'),
+          window.electronAPI.appState.get('wordCountNumberFormat'),
+        ]);
 
-      // Default showWordCount to false; default includeSubfolders to false
       setShowWordCountState(enabledVal === 'true');
       setIncludeSubfoldersState(subfoldersVal === 'true');
+      setShowReadingTimeState(readingTimeVal === 'true');
+      setWpmState(wpmVal !== null ? parseInt(wpmVal, 10) || 200 : 200);
+      setNumberFormatState(
+        numberFormatVal === 'commas' || numberFormatVal === 'periods' ? numberFormatVal : 'system'
+      );
     } catch (err) {
       console.error('Failed to load word count settings:', err);
     } finally {
@@ -86,13 +112,55 @@ export const WordCountSettingsProvider: React.FC<WordCountSettingsProviderProps>
     }
   }, []);
 
+  const setShowReadingTime = useCallback(async (value: boolean): Promise<void> => {
+    setShowReadingTimeState(value);
+
+    if (!isElectron()) return;
+
+    try {
+      await window.electronAPI.appState.set('wordCountShowReadingTime', value ? 'true' : 'false');
+    } catch (err) {
+      console.error('Failed to save word count show reading time setting:', err);
+    }
+  }, []);
+
+  const setWpm = useCallback(async (value: number): Promise<void> => {
+    setWpmState(value);
+
+    if (!isElectron()) return;
+
+    try {
+      await window.electronAPI.appState.set('wordCountWpm', String(value));
+    } catch (err) {
+      console.error('Failed to save word count wpm setting:', err);
+    }
+  }, []);
+
+  const setNumberFormat = useCallback(async (value: NumberFormat): Promise<void> => {
+    setNumberFormatState(value);
+
+    if (!isElectron()) return;
+
+    try {
+      await window.electronAPI.appState.set('wordCountNumberFormat', value);
+    } catch (err) {
+      console.error('Failed to save word count number format setting:', err);
+    }
+  }, []);
+
   return (
     <WordCountSettingsContext.Provider
       value={{
         showWordCount,
         includeSubfolders,
+        showReadingTime,
+        wpm,
+        numberFormat,
         setShowWordCount,
         setIncludeSubfolders,
+        setShowReadingTime,
+        setWpm,
+        setNumberFormat,
         isLoading,
       }}
     >

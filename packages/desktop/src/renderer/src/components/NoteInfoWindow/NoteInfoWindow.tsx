@@ -6,7 +6,7 @@
  * Shows all information inline without accordion sections.
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useContext } from 'react';
 import {
   Box,
   Typography,
@@ -23,6 +23,8 @@ import {
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import { WordCountSettingsContext } from '../../contexts/WordCountSettingsContext';
+import { formatNumber, calculateReadingTime } from '../../utils/documentStats';
 
 interface NoteInfo {
   id: string;
@@ -157,6 +159,7 @@ const SyncEventItem = React.memo<{ event: SyncEvent }>(({ event }) => (
 SyncEventItem.displayName = 'SyncEventItem';
 
 export const NoteInfoWindow: React.FC<NoteInfoWindowProps> = ({ noteId }) => {
+  const { showReadingTime, wpm, numberFormat } = useContext(WordCountSettingsContext);
   const [noteInfo, setNoteInfo] = useState<NoteInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -372,20 +375,28 @@ export const NoteInfoWindow: React.FC<NoteInfoWindowProps> = ({ noteId }) => {
             <TableCell component="th" sx={{ fontWeight: 'bold', width: '30%' }}>
               Characters
             </TableCell>
-            <TableCell>{noteInfo.characterCount.toLocaleString()}</TableCell>
+            <TableCell>{formatNumber(noteInfo.characterCount, numberFormat)}</TableCell>
           </TableRow>
           <TableRow>
             <TableCell component="th" sx={{ fontWeight: 'bold' }}>
               Words
             </TableCell>
-            <TableCell>{noteInfo.wordCount.toLocaleString()}</TableCell>
+            <TableCell>{formatNumber(noteInfo.wordCount, numberFormat)}</TableCell>
           </TableRow>
           <TableRow>
             <TableCell component="th" sx={{ fontWeight: 'bold' }}>
               Paragraphs
             </TableCell>
-            <TableCell>{noteInfo.paragraphCount.toLocaleString()}</TableCell>
+            <TableCell>{formatNumber(noteInfo.paragraphCount, numberFormat)}</TableCell>
           </TableRow>
+          {showReadingTime && (
+            <TableRow>
+              <TableCell component="th" sx={{ fontWeight: 'bold' }}>
+                Reading Time
+              </TableCell>
+              <TableCell>{calculateReadingTime(noteInfo.wordCount, wpm)}</TableCell>
+            </TableRow>
+          )}
         </TableBody>
       </Table>
 

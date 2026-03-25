@@ -23,16 +23,23 @@ beforeEach(() => {
   mockElectronAPI.appState.get.mockImplementation((key: string) => {
     if (key === 'wordCountEnabled') return Promise.resolve('true');
     if (key === 'wordCountIncludeSubfolders') return Promise.resolve('false');
+    if (key === 'wordCountShowReadingTime') return Promise.resolve('false');
+    if (key === 'wordCountWpm') return Promise.resolve('200');
+    if (key === 'wordCountNumberFormat') return Promise.resolve('system');
     return Promise.resolve(null);
   });
 });
 
 function TestConsumer() {
-  const { showWordCount, includeSubfolders, isLoading } = useWordCountSettings();
+  const { showWordCount, includeSubfolders, showReadingTime, wpm, numberFormat, isLoading } =
+    useWordCountSettings();
   return (
     <div>
       <span data-testid="showWordCount">{String(showWordCount)}</span>
       <span data-testid="includeSubfolders">{String(includeSubfolders)}</span>
+      <span data-testid="showReadingTime">{String(showReadingTime)}</span>
+      <span data-testid="wpm">{String(wpm)}</span>
+      <span data-testid="numberFormat">{numberFormat}</span>
       <span data-testid="isLoading">{String(isLoading)}</span>
     </div>
   );
@@ -195,6 +202,188 @@ describe('WordCountSettingsContext', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('showWordCount')).toHaveTextContent('true');
+      });
+    });
+  });
+
+  describe('new fields: showReadingTime, wpm, numberFormat', () => {
+    it('should load showReadingTime from storage', async () => {
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'wordCountShowReadingTime') return Promise.resolve('true');
+        return Promise.resolve(null);
+      });
+
+      render(
+        <WordCountSettingsProvider>
+          <TestConsumer />
+        </WordCountSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('isLoading')).toHaveTextContent('false');
+      });
+
+      expect(screen.getByTestId('showReadingTime')).toHaveTextContent('true');
+    });
+
+    it('should default showReadingTime to false when not set', async () => {
+      mockElectronAPI.appState.get.mockResolvedValue(null);
+
+      render(
+        <WordCountSettingsProvider>
+          <TestConsumer />
+        </WordCountSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('isLoading')).toHaveTextContent('false');
+      });
+
+      expect(screen.getByTestId('showReadingTime')).toHaveTextContent('false');
+    });
+
+    it('should load wpm from storage', async () => {
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'wordCountWpm') return Promise.resolve('250');
+        return Promise.resolve(null);
+      });
+
+      render(
+        <WordCountSettingsProvider>
+          <TestConsumer />
+        </WordCountSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('isLoading')).toHaveTextContent('false');
+      });
+
+      expect(screen.getByTestId('wpm')).toHaveTextContent('250');
+    });
+
+    it('should default wpm to 200 when not set', async () => {
+      mockElectronAPI.appState.get.mockResolvedValue(null);
+
+      render(
+        <WordCountSettingsProvider>
+          <TestConsumer />
+        </WordCountSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('isLoading')).toHaveTextContent('false');
+      });
+
+      expect(screen.getByTestId('wpm')).toHaveTextContent('200');
+    });
+
+    it('should load numberFormat from storage', async () => {
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'wordCountNumberFormat') return Promise.resolve('commas');
+        return Promise.resolve(null);
+      });
+
+      render(
+        <WordCountSettingsProvider>
+          <TestConsumer />
+        </WordCountSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('isLoading')).toHaveTextContent('false');
+      });
+
+      expect(screen.getByTestId('numberFormat')).toHaveTextContent('commas');
+    });
+
+    it('should default numberFormat to system when not set', async () => {
+      mockElectronAPI.appState.get.mockResolvedValue(null);
+
+      render(
+        <WordCountSettingsProvider>
+          <TestConsumer />
+        </WordCountSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('isLoading')).toHaveTextContent('false');
+      });
+
+      expect(screen.getByTestId('numberFormat')).toHaveTextContent('system');
+    });
+
+    it('should save showReadingTime setting', async () => {
+      function SetterTest() {
+        const { setShowReadingTime } = useWordCountSettings();
+        return <button onClick={() => void setShowReadingTime(true)}>Toggle</button>;
+      }
+
+      render(
+        <WordCountSettingsProvider>
+          <SetterTest />
+        </WordCountSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.get).toHaveBeenCalled();
+      });
+
+      screen.getByText('Toggle').click();
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.set).toHaveBeenCalledWith(
+          'wordCountShowReadingTime',
+          'true'
+        );
+      });
+    });
+
+    it('should save wpm setting', async () => {
+      function SetterTest() {
+        const { setWpm } = useWordCountSettings();
+        return <button onClick={() => void setWpm(250)}>Set</button>;
+      }
+
+      render(
+        <WordCountSettingsProvider>
+          <SetterTest />
+        </WordCountSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.get).toHaveBeenCalled();
+      });
+
+      screen.getByText('Set').click();
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.set).toHaveBeenCalledWith('wordCountWpm', '250');
+      });
+    });
+
+    it('should save numberFormat setting', async () => {
+      function SetterTest() {
+        const { setNumberFormat } = useWordCountSettings();
+        return <button onClick={() => void setNumberFormat('periods')}>Set</button>;
+      }
+
+      render(
+        <WordCountSettingsProvider>
+          <SetterTest />
+        </WordCountSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.get).toHaveBeenCalled();
+      });
+
+      screen.getByText('Set').click();
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.set).toHaveBeenCalledWith(
+          'wordCountNumberFormat',
+          'periods'
+        );
       });
     });
   });

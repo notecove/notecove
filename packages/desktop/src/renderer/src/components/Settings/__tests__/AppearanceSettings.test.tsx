@@ -47,6 +47,9 @@ beforeEach(() => {
     if (key === 'checkboxNopeEnabled') return Promise.resolve('true');
     if (key === 'wordCountEnabled') return Promise.resolve('false');
     if (key === 'wordCountIncludeSubfolders') return Promise.resolve('false');
+    if (key === 'wordCountShowReadingTime') return Promise.resolve('false');
+    if (key === 'wordCountWpm') return Promise.resolve('200');
+    if (key === 'wordCountNumberFormat') return Promise.resolve('system');
     if (key === 'spellcheckEnabled') return Promise.resolve('true');
     return Promise.resolve(null);
   });
@@ -301,6 +304,86 @@ describe('AppearanceSettings', () => {
         expect(mockElectronAPI.appState.set).toHaveBeenCalledWith(
           'wordCountIncludeSubfolders',
           'true'
+        );
+      });
+    });
+
+    it('should render show reading time toggle', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Show reading time estimate')).toBeInTheDocument();
+      });
+    });
+
+    it('should show reading time toggle as unchecked by default', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Show reading time estimate')).not.toBeChecked();
+      });
+    });
+
+    it('should save reading time setting when toggled', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Show reading time estimate')).toBeInTheDocument();
+      });
+
+      const toggle = screen.getByLabelText('Show reading time estimate');
+      fireEvent.click(toggle);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.set).toHaveBeenCalledWith(
+          'wordCountShowReadingTime',
+          'true'
+        );
+      });
+    });
+
+    it('should render number format selector', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Number format')).toBeInTheDocument();
+      });
+    });
+
+    it('should save number format setting when changed', async () => {
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'wordCountEnabled') return Promise.resolve('true');
+        if (key === 'wordCountIncludeSubfolders') return Promise.resolve('false');
+        if (key === 'wordCountShowReadingTime') return Promise.resolve('false');
+        if (key === 'wordCountWpm') return Promise.resolve('200');
+        if (key === 'wordCountNumberFormat') return Promise.resolve('system');
+        if (key === 'checkboxStrikethrough') return Promise.resolve('true');
+        if (key === 'checkboxAutoReorder') return Promise.resolve('true');
+        if (key === 'checkboxNopeEnabled') return Promise.resolve('true');
+        if (key === 'spellcheckEnabled') return Promise.resolve('true');
+        return Promise.resolve(null);
+      });
+
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Number format')).toBeInTheDocument();
+      });
+
+      // Open the MUI Select dropdown
+      const selectButton = screen.getByRole('combobox', { name: /number format/i });
+      fireEvent.mouseDown(selectButton);
+
+      // Click the "Commas" option
+      await waitFor(() => {
+        expect(screen.getByRole('option', { name: /commas/i })).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByRole('option', { name: /commas/i }));
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.set).toHaveBeenCalledWith(
+          'wordCountNumberFormat',
+          'commas'
         );
       });
     });

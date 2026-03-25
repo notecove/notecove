@@ -8,6 +8,25 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { NoteInfoWindow } from '../NoteInfoWindow';
+import { WordCountSettingsContext } from '../../../contexts/WordCountSettingsContext';
+import type { WordCountSettingsContextValue } from '../../../contexts/WordCountSettingsContext';
+
+const makeWordCountContext = (
+  overrides: Partial<WordCountSettingsContextValue> = {}
+): WordCountSettingsContextValue => ({
+  showWordCount: false,
+  includeSubfolders: false,
+  showReadingTime: false,
+  wpm: 200,
+  numberFormat: 'system',
+  isLoading: false,
+  setShowWordCount: jest.fn(),
+  setIncludeSubfolders: jest.fn(),
+  setShowReadingTime: jest.fn(),
+  setWpm: jest.fn(),
+  setNumberFormat: jest.fn(),
+  ...overrides,
+});
 
 // Mock note info data
 const mockNoteInfo = {
@@ -210,6 +229,86 @@ describe('NoteInfoWindow', () => {
 
     await waitFor(() => {
       expect(mockGetInfo).toHaveBeenCalledWith('note-123');
+    });
+  });
+
+  describe('number formatting in Document Statistics', () => {
+    it('formats statistics with commas when numberFormat is commas', async () => {
+      render(
+        <WordCountSettingsContext.Provider value={makeWordCountContext({ numberFormat: 'commas' })}>
+          <NoteInfoWindow noteId="note-123" />
+        </WordCountSettingsContext.Provider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('1,500')).toBeInTheDocument();
+        expect(screen.getByText('250')).toBeInTheDocument();
+        expect(screen.getByText('10')).toBeInTheDocument();
+      });
+    });
+
+    it('formats statistics with periods when numberFormat is periods', async () => {
+      mockGetInfo.mockResolvedValue({ ...mockNoteInfo, characterCount: 12345 });
+
+      render(
+        <WordCountSettingsContext.Provider
+          value={makeWordCountContext({ numberFormat: 'periods' })}
+        >
+          <NoteInfoWindow noteId="note-123" />
+        </WordCountSettingsContext.Provider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('12.345')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('reading time in Document Statistics', () => {
+    it('shows Reading Time row when showReadingTime is true', async () => {
+      render(
+        <WordCountSettingsContext.Provider
+          value={makeWordCountContext({ showReadingTime: true, wpm: 200 })}
+        >
+          <NoteInfoWindow noteId="note-123" />
+        </WordCountSettingsContext.Provider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Reading Time')).toBeInTheDocument();
+        // 250 words / 200 wpm = 1.25 → ceil → 2 min read
+        expect(screen.getByText('2 min read')).toBeInTheDocument();
+      });
+    });
+
+    it('does NOT show Reading Time row when showReadingTime is false', async () => {
+      render(
+        <WordCountSettingsContext.Provider value={makeWordCountContext({ showReadingTime: false })}>
+          <NoteInfoWindow noteId="note-123" />
+        </WordCountSettingsContext.Provider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Document Statistics')).toBeInTheDocument();
+      });
+
+      expect(screen.queryByText('Reading Time')).not.toBeInTheDocument();
+    });
+
+    it('shows "< 1 min read" for short documents', async () => {
+      mockGetInfo.mockResolvedValue({ ...mockNoteInfo, wordCount: 50 });
+
+      render(
+        <WordCountSettingsContext.Provider
+          value={makeWordCountContext({ showReadingTime: true, wpm: 200 })}
+        >
+          <NoteInfoWindow noteId="note-123" />
+        </WordCountSettingsContext.Provider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('< 1 min read')).toBeInTheDocument();
+      });
     });
   });
 });

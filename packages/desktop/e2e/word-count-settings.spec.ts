@@ -95,4 +95,65 @@ test.describe('Word Count Settings', () => {
       timeout: 3000,
     });
   });
+
+  test('reading time toggle is present and functional', async ({ launchInstance, storageDir }) => {
+    const { window } = await launchInstance({ storageDir });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('.ProseMirror', { timeout: 15000 });
+
+    // Open Settings → Appearance tab
+    await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
+    await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
+    const appearanceTab = window.locator('button[role="tab"]', { hasText: 'Appearance' });
+    await appearanceTab.click();
+
+    // Reading time toggle should be present and enabled (not stuck in loading)
+    const readingTimeLabel = window.locator('text=Show reading time estimate');
+    await expect(readingTimeLabel).toBeVisible({ timeout: 5000 });
+
+    const readingTimeSwitch = window
+      .locator('.MuiFormControlLabel-root', { hasText: 'Show reading time estimate' })
+      .locator('.MuiSwitch-input');
+    await expect(readingTimeSwitch).not.toBeDisabled({ timeout: 5000 });
+
+    // Toggle reading time on
+    const isChecked = await readingTimeSwitch.isChecked();
+    if (!isChecked) {
+      await readingTimeSwitch.click({ force: true });
+      await window.waitForTimeout(300);
+    }
+
+    // WPM input should appear
+    await expect(window.locator('input[aria-label="Reading speed (WPM)"]')).toBeVisible({
+      timeout: 3000,
+    });
+
+    // Toggle reading time off — WPM input should hide
+    await readingTimeSwitch.click({ force: true });
+    await window.waitForTimeout(300);
+    await expect(window.locator('input[aria-label="Reading speed (WPM)"]')).not.toBeVisible({
+      timeout: 3000,
+    });
+  });
+
+  test('number format dropdown is present in settings', async ({ launchInstance, storageDir }) => {
+    const { window } = await launchInstance({ storageDir });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('.ProseMirror', { timeout: 15000 });
+
+    // Open Settings → Appearance tab
+    await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
+    await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
+    const appearanceTab = window.locator('button[role="tab"]', { hasText: 'Appearance' });
+    await appearanceTab.click();
+
+    // Number format selector should be visible
+    await expect(window.locator('text=Number format')).toBeVisible({ timeout: 5000 });
+
+    // Should default to "System default"
+    const select = window.locator('[role="combobox"]', { hasText: /system default/i });
+    await expect(select).toBeVisible({ timeout: 5000 });
+  });
 });

@@ -29,12 +29,27 @@ Object.defineProperty(window, 'electronAPI', {
 });
 
 // Helper to build context value
-const makeContextValue = (showWordCount = true, includeSubfolders = false, isLoading = false) => ({
+const makeContextValue = (
+  showWordCount = true,
+  includeSubfolders = false,
+  isLoading = false,
+  overrides: {
+    showReadingTime?: boolean;
+    wpm?: number;
+    numberFormat?: 'system' | 'commas' | 'periods';
+  } = {}
+) => ({
   showWordCount,
   includeSubfolders,
+  showReadingTime: overrides.showReadingTime ?? false,
+  wpm: overrides.wpm ?? 200,
+  numberFormat: overrides.numberFormat ?? 'system',
   isLoading,
   setShowWordCount: jest.fn(),
   setIncludeSubfolders: jest.fn(),
+  setShowReadingTime: jest.fn(),
+  setWpm: jest.fn(),
+  setNumberFormat: jest.fn(),
 });
 
 const renderDisplay = (
@@ -401,6 +416,102 @@ describe('WordCountDisplay', () => {
 
       await waitFor(() => {
         expect(mockGetFolderWordCount).toHaveBeenCalledWith('my-sd', 'my-folder', true);
+      });
+    });
+  });
+
+  describe('number formatting', () => {
+    it('formats word count with commas when numberFormat is commas', async () => {
+      mockGetInfo.mockResolvedValue({ wordCount: 1234 });
+
+      renderDisplay({}, makeContextValue(true, false, false, { numberFormat: 'commas' }));
+
+      await act(async () => {
+        jest.runAllTimers();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/1,234 words/)).toBeInTheDocument();
+      });
+    });
+
+    it('formats word count with periods when numberFormat is periods', async () => {
+      mockGetInfo.mockResolvedValue({ wordCount: 1234 });
+
+      renderDisplay({}, makeContextValue(true, false, false, { numberFormat: 'periods' }));
+
+      await act(async () => {
+        jest.runAllTimers();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/1\.234 words/)).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('reading time', () => {
+    it('shows reading time inline when showReadingTime is true', async () => {
+      mockGetInfo.mockResolvedValue({ wordCount: 400 });
+
+      renderDisplay({}, makeContextValue(true, false, false, { showReadingTime: true, wpm: 200 }));
+
+      await act(async () => {
+        jest.runAllTimers();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/400 words · 2 min read/)).toBeInTheDocument();
+      });
+    });
+
+    it('shows "< 1 min read" for short documents', async () => {
+      mockGetInfo.mockResolvedValue({ wordCount: 50 });
+
+      renderDisplay({}, makeContextValue(true, false, false, { showReadingTime: true, wpm: 200 }));
+
+      await act(async () => {
+        jest.runAllTimers();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/50 words · < 1 min read/)).toBeInTheDocument();
+      });
+    });
+
+    it('does NOT show reading time when showReadingTime is false', async () => {
+      mockGetInfo.mockResolvedValue({ wordCount: 400 });
+
+      renderDisplay({}, makeContextValue(true, false, false, { showReadingTime: false }));
+
+      await act(async () => {
+        jest.runAllTimers();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/400 words/)).toBeInTheDocument();
+        expect(screen.queryByText(/min read/)).not.toBeInTheDocument();
+      });
+    });
+
+    it('combines number formatting and reading time correctly', async () => {
+      mockGetInfo.mockResolvedValue({ wordCount: 1000 });
+
+      renderDisplay(
+        {},
+        makeContextValue(true, false, false, {
+          showReadingTime: true,
+          wpm: 200,
+          numberFormat: 'commas',
+        })
+      );
+
+      await act(async () => {
+        jest.runAllTimers();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/1,000 words · 5 min read/)).toBeInTheDocument();
       });
     });
   });
