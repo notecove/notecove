@@ -27,7 +27,8 @@ import {
   ArrowDropDown as ArrowDropDownIcon,
   Check as CheckIcon,
 } from '@mui/icons-material';
-import type { KanbanBoardConfig } from '@notecove/shared';
+import { countMatchingCriteria } from '@notecove/shared';
+import type { KanbanBoardConfig, KanbanColumnConfig } from '@notecove/shared';
 import { KanbanBoard, TaskDragLayer } from '../KanbanBoard';
 import { BoardSettingsDialog } from '../BoardSettings';
 import { TaskContextMenu } from '../NotesListPanel/NotesListPanelContextMenus';
@@ -181,6 +182,38 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
       columns,
     };
   }, [activeBoard, states]);
+
+  // Count only tasks that will actually appear in one of the active board's columns.
+  // This mirrors the assignment logic in KanbanBoard so the header count matches what's visible.
+  const visibleTaskCount = useMemo(() => {
+    const nonDeleted = tasks.filter((t) => t != null && !t.deleted);
+    if (!boardWithCurrentStates) return nonDeleted.length;
+
+    if (boardWithCurrentStates.boardType === 'state-based') {
+      const columnStateIds = new Set(
+        boardWithCurrentStates.columns.map((c) => c.stateId).filter(Boolean)
+      );
+      return nonDeleted.filter((t) => columnStateIds.has(t.stateId)).length;
+    }
+
+    // Custom board: count tasks that match at least one column's filter
+    const columns = boardWithCurrentStates.columns as KanbanColumnConfig[];
+    return nonDeleted.filter((t) => {
+      const state = states.find((s) => s.id === t.stateId);
+      const filterableTask = {
+        stateId: t.stateId,
+        typeId: t.typeId ?? null,
+        priority: t.priority,
+        hasUncompletedBlockers: t.hasUncompletedBlockers ?? false,
+        isTerminal: state?.isTerminal ?? false,
+        parentTaskId: t.parentTaskId,
+        childCount: t.childCount,
+        hasGrandchildren: t.hasGrandchildren,
+        hasGreatGrandchildren: t.hasGreatGrandchildren,
+      };
+      return columns.some((col) => countMatchingCriteria(filterableTask, col.filter) >= 0);
+    }).length;
+  }, [tasks, boardWithCurrentStates, states]);
 
   // Auto-create default board for existing projects that don't have one
   useEffect(() => {
@@ -541,11 +574,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
             </Box>
           )}
 
-          <Chip
-            label={`${tasks.filter((t) => t != null && !t.deleted).length} tasks`}
-            size="small"
-            variant="outlined"
-          />
+          <Chip label={`${visibleTaskCount} tasks`} size="small" variant="outlined" />
         </Box>
       </Box>
 

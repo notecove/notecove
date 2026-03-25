@@ -7,6 +7,7 @@ import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { ProjectKanbanView } from '../ProjectKanbanView';
+import type { TaskCache } from '../../../types/electron';
 
 // Wrapper component with DndProvider
 const DndWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -144,6 +145,65 @@ describe('ProjectKanbanView', () => {
           </DndWrapper>
         );
       }).not.toThrow();
+    });
+  });
+
+  describe('Task count chip', () => {
+    it('shows only column-visible task count, not all tasks', async () => {
+      // state-1 and state-2 are mapped to columns via boardWithCurrentStates.
+      // A task with a stateId not in states has no matching column and must NOT be counted.
+      const makeTask = (id: string, stateId: string): TaskCache => ({
+        id,
+        title: `Task ${id.slice(-4)}`,
+        sdId: '550e8400-e29b-41d4-a716-446655440099',
+        folderId: null,
+        created: 1000,
+        modified: 1000,
+        deleted: false,
+        pinned: false,
+        projectId: MOCK_PROJECT_ID,
+        stateId,
+        priority: 3 as const,
+        typeId: null,
+        parentTaskId: null,
+        position: null,
+        listPosition: null,
+        folderListPosition: null,
+        contentPreview: '',
+        stateName: 'State',
+        stateColor: '#888',
+        isTerminal: false,
+        typeName: null,
+        childCount: 0,
+        hasGrandchildren: false,
+        hasGreatGrandchildren: false,
+        hasUncompletedBlockers: false,
+        blockerCount: 0,
+        discoveredFromCount: 0,
+        commentCount: 0,
+        projectSlugPrefix: 'PROJ',
+        assigneeId: null,
+      });
+
+      const tasks = [
+        makeTask('550e8400-e29b-41d4-a716-446655440001', 'state-1'), // visible
+        makeTask('550e8400-e29b-41d4-a716-446655440002', 'state-1'), // visible
+        makeTask('550e8400-e29b-41d4-a716-446655440003', 'state-orphaned'), // NOT in any column
+      ];
+
+      mockUseProjectTasks.mockReturnValue({ tasks, loading: false } as any);
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      // Wait for async board position loading
+      await waitFor(() => {
+        // Should show 2 (the two tasks in state-1), NOT 3 (all tasks)
+        expect(screen.getByText('2 tasks')).toBeInTheDocument();
+      });
     });
   });
 
