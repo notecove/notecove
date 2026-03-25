@@ -29,6 +29,7 @@ export function ProfilePicker(): React.ReactElement {
   const [openInNewWindow, setOpenInNewWindow] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [lockedProfileIds, setLockedProfileIds] = useState<string[]>([]);
   const [showWizard, setShowWizard] = useState(false);
   const [deletingProfileId, setDeletingProfileId] = useState<string | null>(null);
   const [renamingProfileId, setRenamingProfileId] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export function ProfilePicker(): React.ReactElement {
         // user can see and change it in the Switch Profile dialog.
         setSkipPicker(data.skipPicker);
         setAllowOpenAlongside(data.allowOpenAlongside);
+        setLockedProfileIds(data.lockedProfileIds ?? []);
 
         // Pre-select the default or most recently used profile
         // In dev builds, only consider dev profiles for pre-selection to prevent
@@ -90,6 +92,21 @@ export function ProfilePicker(): React.ReactElement {
 
     void loadProfiles();
   }, []);
+
+  // Poll for locked profile updates every 2 seconds after initial load
+  useEffect(() => {
+    if (loading || !window.profilePickerAPI?.getLockedProfileIds) return;
+
+    const interval = setInterval(() => {
+      void window.profilePickerAPI!.getLockedProfileIds().then((ids) => {
+        setLockedProfileIds(ids);
+      });
+    }, 2000);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, [loading]);
 
   // Track whether initial load has completed (for scroll-into-view)
   const initialLoadDone = useRef(false);
@@ -311,6 +328,9 @@ export function ProfilePicker(): React.ReactElement {
                       <div style={styles.profileName}>
                         {profile.name}
                         {profile.isDev && <span style={styles.devBadge}>DEV</span>}
+                        {lockedProfileIds.includes(profile.id) && (
+                          <span style={styles.inUseBadge}>In Use</span>
+                        )}
                       </div>
                       <div style={styles.profileMeta}>
                         Last used: {formatDate(profile.lastUsed)}
@@ -391,7 +411,11 @@ export function ProfilePicker(): React.ReactElement {
           <button style={styles.buttonSecondary} onClick={() => void handleCancel()}>
             Cancel
           </button>
-          <button style={styles.button} onClick={() => void handleSelect()} disabled={!selectedId}>
+          <button
+            style={styles.button}
+            onClick={() => void handleSelect()}
+            disabled={!selectedId || lockedProfileIds.includes(selectedId)}
+          >
             Launch
           </button>
         </div>
@@ -540,6 +564,14 @@ const stylesData = {
   devBadge: {
     backgroundColor: '#fef3c7',
     color: '#92400e',
+    fontSize: '10px',
+    fontWeight: 600,
+    padding: '2px 6px',
+    borderRadius: '4px',
+  },
+  inUseBadge: {
+    backgroundColor: '#dcfce7',
+    color: '#166534',
     fontSize: '10px',
     fontWeight: 600,
     padding: '2px 6px',

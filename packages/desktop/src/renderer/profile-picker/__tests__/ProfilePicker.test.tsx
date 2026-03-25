@@ -5,7 +5,7 @@
  * the behavior in dev builds regarding production profiles.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ProfilePicker } from '../ProfilePicker';
 import {
@@ -46,6 +46,7 @@ interface MockProfilePickerAPI {
   createProfile: jest.Mock;
   deleteProfile: jest.Mock;
   renameProfile: jest.Mock;
+  getLockedProfileIds: jest.Mock;
 }
 
 const createMockAPI = (overrides: Record<string, unknown> = {}): MockProfilePickerAPI => ({
@@ -55,6 +56,7 @@ const createMockAPI = (overrides: Record<string, unknown> = {}): MockProfilePick
     skipPicker: false,
     isDevBuild: true,
     allowOpenAlongside: false,
+    lockedProfileIds: [],
     ...overrides,
   }),
   selectProfile: jest.fn().mockResolvedValue(undefined),
@@ -62,6 +64,7 @@ const createMockAPI = (overrides: Record<string, unknown> = {}): MockProfilePick
   createProfile: jest.fn(),
   deleteProfile: jest.fn(),
   renameProfile: jest.fn(),
+  getLockedProfileIds: jest.fn().mockResolvedValue([]),
 });
 
 describe('ProfilePicker', () => {
@@ -152,6 +155,123 @@ describe('ProfilePicker', () => {
 
       const prodProfileItem = screen.getByTestId('profile-item-prod-1');
       expect(prodProfileItem).not.toHaveStyle({ borderColor: '#0066cc' });
+    });
+  });
+
+  describe('in-use indicator', () => {
+    it('should show "In Use" badge on a locked profile', async () => {
+      const mockAPI = createMockAPI({
+        lockedProfileIds: ['dev-1'],
+      });
+      setWindowProfilePickerAPI(mockAPI);
+
+      render(<ProfilePicker />);
+
+      await waitFor(() => {
+        const dev1Item = screen.getByTestId('profile-item-dev-1');
+        expect(dev1Item).toHaveTextContent('In Use');
+      });
+
+      // dev-2 should NOT show the badge
+      const dev2Item = screen.getByTestId('profile-item-dev-2');
+      expect(dev2Item).not.toHaveTextContent('In Use');
+    });
+
+    it('should disable the Launch button when the selected profile is locked', async () => {
+      // dev-2 is pre-selected (most recent dev profile), make it locked
+      const mockAPI = createMockAPI({
+        lockedProfileIds: ['dev-2'],
+      });
+      setWindowProfilePickerAPI(mockAPI);
+
+      render(<ProfilePicker />);
+
+      await waitFor(() => {
+        const launchButton = screen.getByRole('button', { name: /launch/i });
+        expect(launchButton).toBeDisabled();
+      });
+    });
+
+    it('should enable the Launch button when the selected profile is not locked', async () => {
+      // dev-1 is locked but dev-2 (pre-selected) is not
+      const mockAPI = createMockAPI({
+        lockedProfileIds: ['dev-1'],
+      });
+      setWindowProfilePickerAPI(mockAPI);
+
+      render(<ProfilePicker />);
+
+      await waitFor(() => {
+        const launchButton = screen.getByRole('button', { name: /launch/i });
+        expect(launchButton).not.toBeDisabled();
+      });
+    });
+  });
+
+  describe('polling', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('should refresh locked profile ids every 2 seconds', async () => {
+      const mockAPI = createMockAPI({
+        lockedProfileIds: [],
+      });
+      // After first poll, dev-1 becomes locked
+      mockAPI.getLockedProfileIds.mockResolvedValueOnce(['dev-1']);
+      setWindowProfilePickerAPI(mockAPI);
+
+      render(<ProfilePicker />);
+
+      // Wait for initial load
+      await waitFor(() => {
+        expect(screen.getByTestId('profile-item-dev-1')).toBeInTheDocument();
+      });
+
+      // Initially not locked
+      expect(screen.getByTestId('profile-item-dev-1')).not.toHaveTextContent('In Use');
+
+      // Advance 2 seconds to trigger poll
+      await act(async () => {
+        jest.advanceTimersByTime(2000);
+        await Promise.resolve();
+      });
+
+      // Now dev-1 should show "In Use"
+      await waitFor(() => {
+        expect(screen.getByTestId('profile-item-dev-1')).toHaveTextContent('In Use');
+      });
+    });
+
+    it('should remove in-use badge when a profile becomes unlocked', async () => {
+      const mockAPI = createMockAPI({
+        lockedProfileIds: ['dev-1'],
+      });
+      // After first poll, dev-1 is no longer locked
+      mockAPI.getLockedProfileIds.mockResolvedValueOnce([]);
+      setWindowProfilePickerAPI(mockAPI);
+
+      render(<ProfilePicker />);
+
+      // Wait for initial load — dev-1 starts as locked
+      await waitFor(() => {
+        expect(screen.getByTestId('profile-item-dev-1')).toHaveTextContent('In Use');
+      });
+
+      // Advance 2 seconds to trigger poll
+      await act(async () => {
+        jest.advanceTimersByTime(2000);
+        await Promise.resolve();
+      });
+
+      // Badge should be gone now
+      await waitFor(() => {
+        expect(screen.getByTestId('profile-item-dev-1')).not.toHaveTextContent('In Use');
+      });
     });
   });
 

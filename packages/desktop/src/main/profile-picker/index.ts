@@ -19,6 +19,7 @@ import {
   generateBase32Id,
 } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../storage/node-fs-adapter';
+import { isProfileLocked } from '../profile-launcher';
 import { initializeProfileDatabase } from '../profile-database-init';
 import { setSDFolderIcon } from '../sd-folder-icon';
 import { checkIsExistingSd } from '../sd-id-migration';
@@ -160,12 +161,23 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
   // Get list of profiles
   ipcMain.handle('profile-picker:getProfiles', async () => {
     const config = await storage.loadProfiles();
+    const lockedProfileIds = (
+      await Promise.all(
+        config.profiles.map(async (p) => ({
+          id: p.id,
+          locked: await isProfileLocked(options.appDataDir, p.id),
+        }))
+      )
+    )
+      .filter((r) => r.locked)
+      .map((r) => r.id);
     return {
       profiles: config.profiles,
       defaultProfileId: config.defaultProfileId,
       skipPicker: config.skipPicker,
       isDevBuild: options.isDevBuild,
       allowOpenAlongside: options.allowOpenAlongside ?? false,
+      lockedProfileIds,
     };
   });
 
@@ -405,6 +417,18 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
     }
   );
 
+  // Get IDs of currently locked profiles (lightweight poll — no full config reload)
+  ipcMain.handle('profile-picker:getLockedProfileIds', async () => {
+    const config = await storage.loadProfiles();
+    const results = await Promise.all(
+      config.profiles.map(async (p) => ({
+        id: p.id,
+        locked: await isProfileLocked(options.appDataDir, p.id),
+      }))
+    );
+    return results.filter((r) => r.locked).map((r) => r.id);
+  });
+
   // Check whether a folder is an existing NoteCove Storage Space
   ipcMain.handle('profile-picker:checkExistingSd', async (_event, folderPath: string) => {
     return checkIsExistingSd(folderPath);
@@ -426,6 +450,7 @@ function unregisterIPCHandlers(): void {
   ipcMain.removeHandler('profile-picker:getDefaultStoragePath');
   ipcMain.removeHandler('profile-picker:getProfilesBasePath');
   ipcMain.removeHandler('profile-picker:selectStoragePath');
+  ipcMain.removeHandler('profile-picker:getLockedProfileIds');
   ipcMain.removeHandler('profile-picker:checkExistingSd');
 }
 

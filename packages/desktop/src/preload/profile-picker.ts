@@ -25,6 +25,7 @@ interface ProfilesData {
   skipPicker: boolean;
   isDevBuild: boolean;
   allowOpenAlongside: boolean;
+  lockedProfileIds: string[];
 }
 
 // Expose profile picker API to renderer
@@ -126,6 +127,13 @@ contextBridge.exposeInMainWorld('profilePickerAPI', {
     ipcRenderer.invoke('profile-picker:selectStoragePath', defaultPath) as Promise<string | null>,
 
   /**
+   * Get IDs of profiles currently locked by a live process (for polling)
+   * @returns Array of profile IDs that are currently in use
+   */
+  getLockedProfileIds: (): Promise<string[]> =>
+    ipcRenderer.invoke('profile-picker:getLockedProfileIds') as Promise<string[]>,
+
+  /**
    * Check whether a folder is an existing NoteCove Storage Space
    * @param folderPath - The folder path to check
    * @returns True if the folder contains an SD_ID file
@@ -161,6 +169,7 @@ interface ProfilePickerAPI {
   getDefaultStoragePath: () => Promise<string>;
   getProfilesBasePath: () => Promise<string>;
   selectStoragePath: (defaultPath?: string) => Promise<string | null>;
+  getLockedProfileIds: () => Promise<string[]>;
   checkExistingSd: (folderPath: string) => Promise<boolean>;
 }
 
