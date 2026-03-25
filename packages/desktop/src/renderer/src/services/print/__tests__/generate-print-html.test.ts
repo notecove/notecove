@@ -1807,4 +1807,64 @@ describe('generatePrintHtml', () => {
       });
     });
   });
+
+  describe('apostrophe handling', () => {
+    it('should render apostrophes as literal characters, not HTML entities', () => {
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: "It's a beautiful day" }],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      expect(html).toContain("It's a beautiful day");
+      expect(html).not.toContain('&#039;');
+    });
+
+    it('should render apostrophes in bold text without entity encoding', () => {
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: "don't",
+                marks: [{ type: 'bold' }],
+              },
+            ],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      expect(html).toContain("don't");
+      expect(html).not.toContain('&#039;');
+    });
+
+    it('should render apostrophes in heading text without entity encoding', () => {
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1 },
+            content: [{ type: 'text', text: "User's Guide" }],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      expect(html).toContain("User's Guide");
+      expect(html).not.toContain('&#039;');
+    });
+  });
 });
