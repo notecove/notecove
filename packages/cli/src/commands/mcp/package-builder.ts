@@ -113,12 +113,29 @@ export async function buildMcpbPackage(opts: BuildMcpbOptions): Promise<void> {
     author: {
       name: 'NoteCove',
     },
+    user_config: {
+      notecove_config_path: {
+        type: 'string',
+        required: false,
+        title: 'NoteCove config path',
+        description:
+          'Optional: full absolute path to your .notecove config file (e.g. /Users/you/work/.notecove). Leave blank to use the default (~/.config/notecove/.notecove). Note: ~ is not expanded here — use the full path.',
+      },
+    },
     server: {
       type: 'node',
       entry_point: entryFile,
       mcp_config: {
         command: 'node',
         args: ['${__dirname}/' + entryFile, 'mcp'],
+        env: {
+          // Passed as an env var rather than an arg so that Claude Desktop
+          // never ends up calling the CLI with '--config-path' and no value
+          // (which would cause Commander to exit with an error).
+          // The guard in findNotecoveConfig() handles the literal placeholder
+          // safely when the user hasn't filled in the field.
+          NOTECOVE_CONFIG_PATH: '${user_config.notecove_config_path}',
+        },
       },
     },
   };
@@ -176,12 +193,27 @@ export function findBundlePath(): string {
 }
 
 /**
- * Locate the app icon (packages/desktop/icons/icon.png) by walking up from the CLI
- * entry point to the repo root. Returns null if not found (icon is optional).
+ * Locate the app icon for inclusion in the .mcpb bundle.
+ *
+ * Resolution order:
+ * 1. icon.png adjacent to the CLI entry point (dist-bundle/icon.png when installed)
+ * 2. Walk up from the CLI entry point looking for packages/desktop/icons/icon.png
+ *    (works when running from the source repo during development)
+ *
+ * Returns null if not found (icon is optional).
  */
 export function findIconPath(): string | null {
   const start = process.argv[1] ?? process.execPath;
-  let dir = path.dirname(path.resolve(start));
+  const resolved = path.resolve(start);
+  const startDir = path.dirname(resolved);
+
+  // Check adjacent to the CLI entry point first — covers installed deployments
+  // where the CLI is bundled alongside an icon.png in the same directory.
+  const adjacent = path.join(startDir, 'icon.png');
+  if (fs.existsSync(adjacent)) return adjacent;
+
+  // Walk up looking for the dev repo layout: packages/desktop/icons/icon.png
+  let dir = startDir;
   while (dir !== path.parse(dir).root) {
     const candidate = path.join(dir, 'packages', 'desktop', 'icons', 'icon.png');
     if (fs.existsSync(candidate)) return candidate;

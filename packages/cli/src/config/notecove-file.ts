@@ -88,7 +88,7 @@ export function findNotecoveConfig(): { path: string; config: NotecoveConfig } |
 
   // Allow an explicit path override (e.g. set via the DXT extension user_config).
   // Guard against Claude Desktop passing the literal placeholder when the user hasn't set the field.
-  const explicit = process.env.NOTECOVE_CONFIG_PATH;
+  const explicit = process.env.NOTECOVE_CONFIG_PATH?.trim();
   if (explicit && !explicit.startsWith('${')) {
     try {
       const content = fs.readFileSync(explicit, 'utf-8');

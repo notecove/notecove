@@ -3,7 +3,78 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { buildPrintConfig } from '../print-config.js';
-import { buildMcpbPackage } from '../package-builder.js';
+import { buildMcpbPackage, findIconPath } from '../package-builder.js';
+import { applyConfigPath } from '../index.js';
+
+describe('findIconPath', () => {
+  let tmpDir: string;
+  let origArgv1: string | undefined;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'icon-test-'));
+    origArgv1 = process.argv[1];
+  });
+
+  afterEach(() => {
+    process.argv[1] = origArgv1!;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('returns icon.png when it exists adjacent to process.argv[1]', () => {
+    // Simulate installed CLI: icon.png sits next to cli.cjs, no repo structure above
+    const iconPath = path.join(tmpDir, 'icon.png');
+    fs.writeFileSync(iconPath, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    process.argv[1] = path.join(tmpDir, 'cli.cjs');
+
+    const result = findIconPath();
+    expect(result).toBe(iconPath);
+  });
+
+  it('returns null when no icon.png is found anywhere', () => {
+    // Point to a deep path with no icon.png anywhere in the tree
+    process.argv[1] = path.join(tmpDir, 'cli.cjs');
+
+    const result = findIconPath();
+    expect(result).toBeNull();
+  });
+});
+
+describe('applyConfigPath', () => {
+  let origConfigPath: string | undefined;
+
+  beforeEach(() => {
+    origConfigPath = process.env.NOTECOVE_CONFIG_PATH;
+    delete process.env.NOTECOVE_CONFIG_PATH;
+  });
+
+  afterEach(() => {
+    if (origConfigPath !== undefined) {
+      process.env.NOTECOVE_CONFIG_PATH = origConfigPath;
+    } else {
+      delete process.env.NOTECOVE_CONFIG_PATH;
+    }
+  });
+
+  it('sets NOTECOVE_CONFIG_PATH when a valid path is provided', () => {
+    applyConfigPath('/home/user/.config/notecove/.notecove');
+    expect(process.env.NOTECOVE_CONFIG_PATH).toBe('/home/user/.config/notecove/.notecove');
+  });
+
+  it('does not set NOTECOVE_CONFIG_PATH when value is empty string', () => {
+    applyConfigPath('');
+    expect(process.env.NOTECOVE_CONFIG_PATH).toBeUndefined();
+  });
+
+  it('does not set NOTECOVE_CONFIG_PATH when value is undefined', () => {
+    applyConfigPath(undefined);
+    expect(process.env.NOTECOVE_CONFIG_PATH).toBeUndefined();
+  });
+
+  it('does not set NOTECOVE_CONFIG_PATH when value is an unsubstituted placeholder', () => {
+    applyConfigPath('${user_config.notecove_config_path}');
+    expect(process.env.NOTECOVE_CONFIG_PATH).toBeUndefined();
+  });
+});
 
 describe('--print-config', () => {
   it('stdio mode: outputs valid JSON with command + args shape', () => {
@@ -97,6 +168,30 @@ describe('--package', () => {
         },
       },
     });
+  });
+
+  it('manifest.json includes user_config with notecove_config_path field', async () => {
+    const fakeBundlePath = path.join(tmpDir, 'cli.cjs');
+    fs.writeFileSync(fakeBundlePath, '// fake bundle');
+
+    const outPath = path.join(tmpDir, 'notecove-mcp.mcpb');
+    await buildMcpbPackage({ bundlePath: fakeBundlePath, outputPath: outPath });
+
+    const manifestJson = execFileSync('unzip', ['-p', outPath, 'manifest.json'], {
+      encoding: 'utf-8',
+    });
+    const manifest = JSON.parse(manifestJson) as {
+      user_config?: Record<string, { type: string; required: boolean }>;
+      server?: { mcp_config?: { args?: string[]; env?: Record<string, string> } };
+    };
+
+    expect(manifest.user_config).toBeDefined();
+    expect(manifest.user_config).toMatchObject({
+      notecove_config_path: { type: 'string', required: false },
+    });
+    expect(manifest.server?.mcp_config?.env?.NOTECOVE_CONFIG_PATH).toBe(
+      '${user_config.notecove_config_path}'
+    );
   });
 
   it('includes icon.png in zip when icon file is present', async () => {

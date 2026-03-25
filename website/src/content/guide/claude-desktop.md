@@ -115,7 +115,7 @@ Open a new conversation in Claude Desktop. Try asking:
 
 > "Create a task called 'Review PR' in the NOTE project"
 
-Claude will use the `notecove_cli` tool to run commands on your behalf and show you the results.
+Claude will use the `notecove` tool to run commands on your behalf and show you the results.
 
 ## Troubleshooting
 
@@ -124,6 +124,8 @@ Claude will use the `notecove_cli` tool to run commands on your behalf and show 
 **"Cannot find node"** — The extension uses a self-discovering node finder (checks nvm, fnm, Homebrew, system paths). If yours is in an unusual location, set `NOTECOVE_BIN` to the full path of your `notecove` script in your shell profile, then reinstall the extension.
 
 **Extension not connecting** — Try removing and reinstalling the `.mcpb`. You can build a fresh one any time with `notecove mcp --package`.
+
+**Using a custom config file location** — The extension settings in Claude Desktop include an optional **NoteCove config path** field. Enter the full path to your `.notecove` file (e.g. `/Users/you/work/.notecove`) if you want the extension to use a config other than the global default (`~/.config/notecove/.notecove`). Leave it blank to use the default. **Use a full absolute path** — `~` is not expanded here, so `/Users/you/work/.notecove` works but `~/work/.notecove` does not.
 
 ## Keeping it up to date
 

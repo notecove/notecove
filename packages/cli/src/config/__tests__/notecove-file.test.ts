@@ -296,6 +296,55 @@ describe('notecove-file', () => {
       expect(result?.config.scope.storage.mode).toBe('folder-scoped');
       expect(result?.config.scope.storage.folderAccess?.allowedFolderIds).toEqual(['f1', 'f2']);
     });
+
+    describe('NOTECOVE_CONFIG_PATH env override', () => {
+      let origEnv: string | undefined;
+
+      beforeEach(() => {
+        origEnv = process.env.NOTECOVE_CONFIG_PATH;
+        delete process.env.NOTECOVE_CONFIG_PATH;
+      });
+
+      afterEach(() => {
+        if (origEnv !== undefined) {
+          process.env.NOTECOVE_CONFIG_PATH = origEnv;
+        } else {
+          delete process.env.NOTECOVE_CONFIG_PATH;
+        }
+      });
+
+      it('loads config from NOTECOVE_CONFIG_PATH when set', () => {
+        const config = makeConfigFile();
+        const configPath = writeNotecoveConfig(tempDir, config);
+        process.env.NOTECOVE_CONFIG_PATH = configPath;
+
+        // Change to unrelated dir so walk-up would not find config
+        const otherDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-other-'));
+        process.chdir(otherDir);
+        try {
+          const result = findNotecoveConfig();
+          expect(result?.path).toBe(configPath);
+        } finally {
+          fs.rmSync(otherDir, { recursive: true, force: true });
+        }
+      });
+
+      it('trims trailing whitespace from NOTECOVE_CONFIG_PATH before using it as a file path', () => {
+        const config = makeConfigFile();
+        const configPath = writeNotecoveConfig(tempDir, config);
+        // Simulate Claude Desktop passing the value with a trailing newline
+        process.env.NOTECOVE_CONFIG_PATH = configPath + '\n';
+
+        const otherDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-other-'));
+        process.chdir(otherDir);
+        try {
+          const result = findNotecoveConfig();
+          expect(result?.path).toBe(configPath);
+        } finally {
+          fs.rmSync(otherDir, { recursive: true, force: true });
+        }
+      });
+    });
   });
 
   describe('getConfigOrFail', () => {

@@ -71,7 +71,7 @@ Run ["agent-instructions", "--json"] for the full link format reference.
   ["note", "comments", "reply", "<note-id>", "<thread-id>", "My reply"]`;
 
 /**
- * Creates and configures the MCP server with the notecove_cli passthrough tool.
+ * Creates and configures the MCP server with the notecove passthrough tool.
  * Returns the server ready to be connected to a transport.
  */
 export function createMcpServer(): McpServer {
@@ -81,7 +81,7 @@ export function createMcpServer(): McpServer {
   );
 
   server.registerTool(
-    'notecove_cli',
+    'notecove',
     {
       description: TOOL_DESCRIPTION,
       inputSchema: {

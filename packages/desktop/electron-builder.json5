@@ -52,7 +52,7 @@
       // CLI bundle - bundled JavaScript, uses Electron binary as runtime (no Node.js required)
       "from": "../cli/dist-bundle",
       "to": "cli",
-      "filter": ["cli.cjs", "notecove"]
+      "filter": ["cli.cjs", "notecove", "icon.png"]
     },
     {
       // Admin CLI bundle - CRDT diagnostics tool, uses Electron binary as runtime

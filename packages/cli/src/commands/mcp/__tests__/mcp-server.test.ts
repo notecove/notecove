@@ -7,7 +7,7 @@ type TextContent = { type: 'text'; text: string };
 /**
  * MCP server unit tests using InMemoryTransport.
  * No subprocess spawning, no PATH dependencies, no running NoteCove instance needed.
- * The notecove_cli tool handler is mocked via NOTECOVE_BIN env var.
+ * The notecove tool handler is mocked via NOTECOVE_BIN env var.
  */
 describe('MCP server', () => {
   let client: Client;
@@ -30,17 +30,17 @@ describe('MCP server', () => {
     await client.close();
   });
 
-  it('initializes and advertises the notecove_cli tool', async () => {
+  it('initializes and advertises the notecove tool', async () => {
     const { tools } = await client.listTools();
     expect(tools).toHaveLength(1);
-    expect(tools[0].name).toBe('notecove_cli');
+    expect(tools[0].name).toBe('notecove');
     expect(tools[0].description).toBeTruthy();
     expect(tools[0].inputSchema).toBeDefined();
   });
 
-  it('calls notecove_cli tool and returns output', async () => {
+  it('calls notecove tool and returns output', async () => {
     const result = await client.callTool({
-      name: 'notecove_cli',
+      name: 'notecove',
       arguments: { args: ['task', 'list', '--json'] },
     });
 
@@ -56,7 +56,7 @@ describe('MCP server', () => {
     process.env.NOTECOVE_BIN = '/nonexistent-binary-xyz';
 
     const result = await client.callTool({
-      name: 'notecove_cli',
+      name: 'notecove',
       arguments: { args: ['task', 'list'] },
     });
 

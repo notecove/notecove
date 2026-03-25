@@ -6,7 +6,7 @@
  */
 
 import * as esbuild from 'esbuild';
-import { writeFileSync, mkdirSync } from 'fs';
+import { writeFileSync, mkdirSync, copyFileSync, existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -120,8 +120,16 @@ exit 1
 
     writeFileSync(join(outdir, 'notecove'), runnerScript, { mode: 0o755 });
 
+    // Copy the app icon alongside the bundle so findIconPath() can locate it
+    // when the CLI is run from an installed location (not the source repo).
+    const iconSrc = join(__dirname, '..', '..', 'desktop', 'icons', 'icon.png');
+    if (existsSync(iconSrc)) {
+      copyFileSync(iconSrc, join(outdir, 'icon.png'));
+      console.log('  - dist-bundle/icon.png (app icon)');
+    }
+
     console.log('CLI bundled successfully to dist-bundle/');
-    console.log('  - dist-bundle/cli.mjs (bundled CLI)');
+    console.log('  - dist-bundle/cli.cjs (bundled CLI)');
     console.log('  - dist-bundle/notecove (runner script)');
   } catch (error) {
     console.error('Bundle failed:', error);
