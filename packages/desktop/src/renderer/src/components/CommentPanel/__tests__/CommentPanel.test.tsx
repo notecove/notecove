@@ -6,6 +6,35 @@ import { render, screen, waitFor, fireEvent, act, within } from '@testing-librar
 import '@testing-library/jest-dom';
 import { CommentPanel } from '../CommentPanel';
 
+// Mock CommentTextField with a plain textarea for test simplicity
+jest.mock('../CommentTextField', () => ({
+  CommentTextField: ({
+    value,
+    onChange,
+    placeholder,
+    autoFocus,
+    disabled,
+  }: {
+    value: string;
+    onChange: (v: string) => void;
+    placeholder?: string;
+    autoFocus?: boolean;
+    disabled?: boolean;
+    minRows?: number;
+    maxRows?: number;
+    size?: string;
+    sx?: object;
+  }) => (
+    <textarea
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      autoFocus={autoFocus}
+      disabled={disabled}
+    />
+  ),
+}));
+
 // Mock electronAPI
 const mockGetThreads = jest.fn();
 const mockGetReplies = jest.fn();

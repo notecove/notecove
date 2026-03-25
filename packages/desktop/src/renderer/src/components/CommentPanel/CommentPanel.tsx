@@ -12,7 +12,6 @@ import {
   Box,
   Typography,
   IconButton,
-  TextField,
   Button,
   Paper,
   Collapse,
@@ -39,8 +38,8 @@ import type { CommentThread, CommentReply, CommentReaction } from '@notecove/sha
 import { decodeAnchorPosition } from '../../utils/comment-anchors';
 import { ReactionPicker } from './ReactionPicker';
 import { ReactionDisplay } from './ReactionDisplay';
-import { MentionAutocomplete, type MentionUser } from './MentionAutocomplete';
 import { CommentContent } from './CommentContent';
+import { CommentTextField } from './CommentTextField';
 
 /**
  * User profile for comment authorship
@@ -98,20 +97,6 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   // Guard to initialize expanded state only on first load
   const hasInitializedExpandedRef = useRef(false);
-  // Mention state for reply input
-  const [replyMention, setReplyMention] = useState<{
-    active: boolean;
-    query: string;
-    startIndex: number;
-  } | null>(null);
-  const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
-  // Mention state for edit input
-  const [editMention, setEditMention] = useState<{
-    active: boolean;
-    query: string;
-    startIndex: number;
-  } | null>(null);
-  const editInputRef = useRef<HTMLTextAreaElement | null>(null);
   // Current user profile for comment authorship
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
 
@@ -432,90 +417,6 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
     }
   };
 
-  // Handle @ mention detection in reply text
-  const handleReplyTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value;
-    const cursor = e.target.selectionStart;
-    setReplyText(value);
-
-    // Check for @ trigger
-    const textBefore = value.slice(0, cursor);
-    const mentionRegex = /@(\w*)$/;
-    const match = mentionRegex.exec(textBefore);
-
-    if (match?.index !== undefined) {
-      setReplyMention({
-        active: true,
-        query: match[1] ?? '',
-        startIndex: match.index,
-      });
-    } else {
-      setReplyMention(null);
-    }
-  };
-
-  // Handle mention selection in reply
-  const handleReplyMentionSelect = (user: MentionUser) => {
-    if (!replyMention || !replyInputRef.current) return;
-
-    const before = replyText.slice(0, replyMention.startIndex);
-    const afterCursor = replyInputRef.current.selectionStart;
-    const after = replyText.slice(afterCursor);
-    const newText = `${before}${user.handle} ${after}`;
-
-    setReplyText(newText);
-    setReplyMention(null);
-
-    // Move cursor after inserted mention
-    const newPos = replyMention.startIndex + user.handle.length + 1;
-    requestAnimationFrame(() => {
-      replyInputRef.current?.setSelectionRange(newPos, newPos);
-      replyInputRef.current?.focus();
-    });
-  };
-
-  // Handle @ mention detection in edit text
-  const handleEditTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value;
-    const cursor = e.target.selectionStart;
-    setEditText(value);
-
-    // Check for @ trigger
-    const textBefore = value.slice(0, cursor);
-    const mentionRegex = /@(\w*)$/;
-    const match = mentionRegex.exec(textBefore);
-
-    if (match?.index !== undefined) {
-      setEditMention({
-        active: true,
-        query: match[1] ?? '',
-        startIndex: match.index,
-      });
-    } else {
-      setEditMention(null);
-    }
-  };
-
-  // Handle mention selection in edit
-  const handleEditMentionSelect = (user: MentionUser) => {
-    if (!editMention || !editInputRef.current) return;
-
-    const before = editText.slice(0, editMention.startIndex);
-    const afterCursor = editInputRef.current.selectionStart;
-    const after = editText.slice(afterCursor);
-    const newText = `${before}${user.handle} ${after}`;
-
-    setEditText(newText);
-    setEditMention(null);
-
-    // Move cursor after inserted mention
-    const newPos = editMention.startIndex + user.handle.length + 1;
-    requestAnimationFrame(() => {
-      editInputRef.current?.setSelectionRange(newPos, newPos);
-      editInputRef.current?.focus();
-    });
-  };
-
   const toggleExpanded = (threadId: string) => {
     setExpandedThreads((prev) => {
       const next = new Set(prev);
@@ -731,29 +632,16 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                 {/* Comment content */}
                 <Box sx={{ px: 1.5, py: 1 }}>
                   {editingThreadId === thread.id ? (
-                    <Box sx={{ position: 'relative' }}>
-                      <TextField
-                        size="small"
-                        fullWidth
-                        multiline
+                    <Box>
+                      <CommentTextField
+                        value={editText}
+                        onChange={setEditText}
+                        placeholder="Edit comment... (@ mention, :emoji:, [[ link)"
                         minRows={2}
                         maxRows={6}
-                        value={editText}
-                        onChange={handleEditTextChange}
-                        inputRef={editInputRef}
                         autoFocus
                         sx={{ mb: 1 }}
                       />
-                      {editMention?.active && (
-                        <MentionAutocomplete
-                          query={editMention.query}
-                          onSelect={handleEditMentionSelect}
-                          onClose={() => {
-                            setEditMention(null);
-                          }}
-                          anchorEl={editInputRef.current}
-                        />
-                      )}
                       <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
                         <Button size="small" onClick={handleCancelEdit}>
                           Cancel
@@ -880,37 +768,22 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                   }}
                 >
                   {replyingTo === thread.id ? (
-                    <Box sx={{ mt: 1, position: 'relative' }}>
-                      <TextField
-                        size="small"
-                        fullWidth
-                        multiline
+                    <Box sx={{ mt: 1 }}>
+                      <CommentTextField
+                        value={replyText}
+                        onChange={setReplyText}
+                        placeholder="Write a reply... (@ mention, :emoji:, [[ link)"
                         minRows={2}
                         maxRows={6}
-                        placeholder="Write a reply... (type @ to mention)"
-                        value={replyText}
-                        onChange={handleReplyTextChange}
-                        inputRef={replyInputRef}
                         autoFocus
                         sx={{ mb: 1 }}
                       />
-                      {replyMention?.active && (
-                        <MentionAutocomplete
-                          query={replyMention.query}
-                          onSelect={handleReplyMentionSelect}
-                          onClose={() => {
-                            setReplyMention(null);
-                          }}
-                          anchorEl={replyInputRef.current}
-                        />
-                      )}
                       <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
                         <Button
                           size="small"
                           onClick={() => {
                             setReplyingTo(null);
                             setReplyText('');
-                            setReplyMention(null);
                           }}
                         >
                           Cancel

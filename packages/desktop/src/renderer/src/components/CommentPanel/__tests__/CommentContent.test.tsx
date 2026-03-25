@@ -1,14 +1,49 @@
 /**
  * Tests for CommentContent component
  *
- * Tests that @-mentions are correctly parsed and styled.
+ * Tests that @-mentions, URLs, emoji shortcodes, note links, and task links
+ * are correctly parsed and rendered.
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
+import { getEmojiRegistry } from '@notecove/shared';
 import { CommentContent } from '../CommentContent';
+
+// Register test emojis before tests run
+beforeAll(() => {
+  const registry = getEmojiRegistry();
+  if (!registry.get('smile')) {
+    registry.register({
+      shortcode: 'smile',
+      unicode: '😊',
+      category: 'smileys',
+      tags: ['happy'],
+      name: 'Smiling Face',
+    });
+  }
+  if (!registry.get('blobwink')) {
+    registry.register({
+      shortcode: 'blobwink',
+      imageUrl: 'https://example.com/blobwink.svg',
+      category: 'blob-emoji',
+      tags: ['wink'],
+      name: 'Blob Wink',
+      animated: false,
+    });
+  }
+});
+
+// Mock electronAPI for URL click tests
+const mockOpenExternal = jest.fn();
+Object.defineProperty(window, 'electronAPI', {
+  value: {
+    shell: { openExternal: mockOpenExternal },
+  },
+  writable: true,
+});
 
 const theme = createTheme();
 
@@ -85,5 +120,140 @@ describe('CommentContent', () => {
     expect(screen.getByText('@alice')).toBeInTheDocument();
     expect(screen.getByText('@bob')).toBeInTheDocument();
     expect(screen.getByText('@charlie')).toBeInTheDocument();
+  });
+
+  // --- URL rendering ---
+
+  it('renders a URL as a clickable link', () => {
+    renderWithTheme(<CommentContent content="Check out https://example.com for more" />);
+    const link = screen.getByRole('link', { name: 'https://example.com' });
+    expect(link).toBeInTheDocument();
+    expect(link.tagName.toLowerCase()).toBe('a');
+  });
+
+  it('opens URL in external browser on click', () => {
+    mockOpenExternal.mockClear();
+    renderWithTheme(<CommentContent content="https://example.com" />);
+    const link = screen.getByRole('link');
+    fireEvent.click(link);
+    expect(mockOpenExternal).toHaveBeenCalledWith('https://example.com');
+  });
+
+  it('renders multiple URLs', () => {
+    renderWithTheme(<CommentContent content="See https://foo.com and https://bar.com" />);
+    expect(screen.getByRole('link', { name: 'https://foo.com' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'https://bar.com' })).toBeInTheDocument();
+  });
+
+  it('renders URL mixed with mention', () => {
+    const { container } = renderWithTheme(
+      <CommentContent content="@drew see https://example.com please" />
+    );
+    expect(screen.getByText('@drew')).toBeInTheDocument();
+    expect(screen.getByRole('link')).toBeInTheDocument();
+    expect(container.textContent).toContain('please');
+  });
+
+  // --- Emoji shortcode rendering ---
+
+  it('renders a known unicode emoji shortcode', () => {
+    const { container } = renderWithTheme(<CommentContent content="Hello :smile: world" />);
+    expect(container.textContent).toContain('😊');
+    expect(container.textContent).not.toContain(':smile:');
+  });
+
+  it('renders a known custom emoji shortcode as img', () => {
+    renderWithTheme(<CommentContent content="Hello :blobwink: world" />);
+    const img = screen.getByRole('img', { name: 'Blob Wink' });
+    expect(img).toBeInTheDocument();
+  });
+
+  it('leaves unknown emoji shortcodes as plain text', () => {
+    const { container } = renderWithTheme(
+      <CommentContent content="Hello :totally_unknown_xyz: world" />
+    );
+    expect(container.textContent).toContain(':totally_unknown_xyz:');
+  });
+
+  it('renders emoji mixed with mention', () => {
+    const { container } = renderWithTheme(<CommentContent content="@drew :smile: great work!" />);
+    expect(screen.getByText('@drew')).toBeInTheDocument();
+    expect(container.textContent).toContain('😊');
+  });
+
+  // --- Note link rendering ---
+
+  it('renders a note link as a chip showing the title', () => {
+    // 26-char base32 note ID
+    renderWithTheme(
+      <CommentContent content="See [[abcdefghijklmnopqrstuvwxyz|My Important Note]] for details" />
+    );
+    expect(screen.getByText('My Important Note')).toBeInTheDocument();
+    // The raw link syntax should not appear
+    const { container } = render(
+      <ThemeProvider theme={createTheme()}>
+        <CommentContent content="[[abcdefghijklmnopqrstuvwxyz|My Important Note]]" />
+      </ThemeProvider>
+    );
+    expect(container.textContent).not.toContain('abcdefghijklmnopqrstuvwxyz');
+  });
+
+  it('renders a note link with heading as a chip', () => {
+    renderWithTheme(
+      <CommentContent content="[[abcdefghijklmnopqrstuvwxyz#h_abcd1234|My Note#Section]]" />
+    );
+    expect(screen.getByText('My Note#Section')).toBeInTheDocument();
+  });
+
+  it('renders multiple note links', () => {
+    renderWithTheme(
+      <CommentContent content="Compare [[abcdefghijklmnopqrstuvwxyz|Note A]] and [[abcdefghijklmnopqrstuvwx12|Note B]]" />
+    );
+    expect(screen.getByText('Note A')).toBeInTheDocument();
+    expect(screen.getByText('Note B')).toBeInTheDocument();
+  });
+
+  // --- Task link rendering ---
+
+  it('renders a task link as a chip showing the title', () => {
+    // 26-char base32 task ID
+    renderWithTheme(
+      <CommentContent content="Blocked by [[T:abcdefghijklmnopqrstuvwxyz|Fix the login bug]]" />
+    );
+    expect(screen.getByText('Fix the login bug')).toBeInTheDocument();
+    const { container } = render(
+      <ThemeProvider theme={createTheme()}>
+        <CommentContent content="[[T:abcdefghijklmnopqrstuvwxyz|Fix the login bug]]" />
+      </ThemeProvider>
+    );
+    expect(container.textContent).not.toContain('abcdefghijklmnopqrstuvwxyz');
+  });
+
+  it('renders lowercase t: prefix task links', () => {
+    renderWithTheme(
+      <CommentContent content="[[t:abcdefghijklmnopqrstuvwxyz|Fix the login bug]]" />
+    );
+    expect(screen.getByText('Fix the login bug')).toBeInTheDocument();
+  });
+
+  it('renders multiple task links', () => {
+    renderWithTheme(
+      <CommentContent content="See [[T:abcdefghijklmnopqrstuvwxyz|Task A]] and [[T:abcdefghijklmnopqrstuvwx12|Task B]]" />
+    );
+    expect(screen.getByText('Task A')).toBeInTheDocument();
+    expect(screen.getByText('Task B')).toBeInTheDocument();
+  });
+
+  // --- Mixed rich content ---
+
+  it('renders a comment with all content types together', () => {
+    const { container } = renderWithTheme(
+      <CommentContent content="@drew see [[abcdefghijklmnopqrstuvwxyz|My Note]] and [[T:abcdefghijklmnopqrstuvwxyz|My Task]] :smile: https://example.com" />
+    );
+    expect(screen.getByText('@drew')).toBeInTheDocument();
+    expect(screen.getByText('My Note')).toBeInTheDocument();
+    expect(screen.getByText('My Task')).toBeInTheDocument();
+    expect(container.textContent).toContain('😊');
+    expect(screen.getByRole('link')).toBeInTheDocument();
   });
 });

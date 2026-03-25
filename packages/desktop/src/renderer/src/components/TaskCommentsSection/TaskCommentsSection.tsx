@@ -5,11 +5,10 @@
  * Simplified version of CommentPanel focused on document-level discussions.
  */
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Box,
   Typography,
-  TextField,
   Button,
   Paper,
   Collapse,
@@ -32,7 +31,7 @@ import {
 import { CommentContent } from '../CommentPanel/CommentContent';
 import { ReactionPicker } from '../CommentPanel/ReactionPicker';
 import { ReactionDisplay } from '../CommentPanel/ReactionDisplay';
-import { MentionAutocomplete, type MentionUser } from '../CommentPanel/MentionAutocomplete';
+import { CommentTextField } from '../CommentPanel/CommentTextField';
 import { useTaskComments, type ThreadWithDetails } from './useTaskComments';
 
 interface TaskCommentsSectionProps {
@@ -52,28 +51,16 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
     deleteComment,
   } = useTaskComments(taskId);
 
-  const [newComment, setNewComment] = useState('');
+  const [newCommentText, setNewCommentText] = useState('');
+
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
+
   const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-
-  // Mention autocomplete state
-  const [newCommentMention, setNewCommentMention] = useState<{
-    active: boolean;
-    query: string;
-    startIndex: number;
-  } | null>(null);
-  const newCommentRef = useRef<HTMLTextAreaElement | null>(null);
-
-  const [replyMention, setReplyMention] = useState<{
-    active: boolean;
-    query: string;
-    startIndex: number;
-  } | null>(null);
-  const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Format date for display
   const formatDate = (timestamp: number) => {
@@ -91,70 +78,11 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
     return date.toLocaleDateString();
   };
 
-  // Handle @ mention detection
-  const handleTextChangeWithMention = (
-    value: string,
-    cursor: number,
-    setMention: (m: { active: boolean; query: string; startIndex: number } | null) => void
-  ) => {
-    const textBefore = value.slice(0, cursor);
-    const mentionRegex = /@(\w*)$/;
-    const match = mentionRegex.exec(textBefore);
-
-    if (match?.index !== undefined) {
-      setMention({
-        active: true,
-        query: match[1] ?? '',
-        startIndex: match.index,
-      });
-    } else {
-      setMention(null);
-    }
-  };
-
-  const handleMentionSelect = (
-    user: MentionUser,
-    text: string,
-    setText: (t: string) => void,
-    mention: { startIndex: number } | null,
-    setMention: (m: null) => void,
-    inputRef: React.RefObject<HTMLTextAreaElement | null>
-  ) => {
-    if (!mention || !inputRef.current) return;
-
-    const before = text.slice(0, mention.startIndex);
-    const afterCursor = inputRef.current.selectionStart;
-    const after = text.slice(afterCursor);
-    const newText = `${before}${user.handle} ${after}`;
-
-    setText(newText);
-    setMention(null);
-
-    const newPos = mention.startIndex + user.handle.length + 1;
-    requestAnimationFrame(() => {
-      inputRef.current?.setSelectionRange(newPos, newPos);
-      inputRef.current?.focus();
-    });
-  };
-
-  const handleNewCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value;
-    setNewComment(value);
-    handleTextChangeWithMention(value, e.target.selectionStart, setNewCommentMention);
-  };
-
-  const handleReplyChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value;
-    setReplyText(value);
-    handleTextChangeWithMention(value, e.target.selectionStart, setReplyMention);
-  };
-
   const handleSubmitComment = async () => {
-    if (!newComment.trim()) return;
+    if (!newCommentText.trim()) return;
     try {
-      await addComment(newComment);
-      setNewComment('');
-      setNewCommentMention(null);
+      await addComment(newCommentText);
+      setNewCommentText('');
     } catch {
       // Error already logged in hook
     }
@@ -166,7 +94,6 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
       await addReply(threadId, replyText);
       setReplyText('');
       setReplyingTo(null);
-      setReplyMention(null);
     } catch {
       // Error already logged in hook
     }
@@ -236,44 +163,21 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
       </Typography>
 
       {/* New comment input */}
-      <Box sx={{ mb: 2, position: 'relative' }}>
-        <TextField
-          size="small"
-          fullWidth
-          multiline
+      <Box sx={{ mb: 2 }}>
+        <CommentTextField
+          value={newCommentText}
+          onChange={setNewCommentText}
+          placeholder="Add a comment... (@ mention, :emoji:, [[ link)"
           minRows={2}
           maxRows={6}
-          placeholder="Add a comment... (type @ to mention)"
-          value={newComment}
-          onChange={handleNewCommentChange}
-          inputRef={newCommentRef}
           sx={{ mb: 1 }}
         />
-        {newCommentMention?.active && (
-          <MentionAutocomplete
-            query={newCommentMention.query}
-            onSelect={(user) => {
-              handleMentionSelect(
-                user,
-                newComment,
-                setNewComment,
-                newCommentMention,
-                setNewCommentMention,
-                newCommentRef
-              );
-            }}
-            onClose={() => {
-              setNewCommentMention(null);
-            }}
-            anchorEl={newCommentRef.current}
-          />
-        )}
         <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
           <Button
             size="small"
             variant="contained"
             onClick={() => void handleSubmitComment()}
-            disabled={!newComment.trim()}
+            disabled={!newCommentText.trim()}
           >
             Comment
           </Button>
@@ -299,33 +203,18 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
             }}
             isReplying={replyingTo === thread.id}
             replyText={replyText}
+            onReplyTextChange={setReplyText}
             onStartReply={() => {
               setReplyingTo(thread.id);
             }}
             onCancelReply={() => {
               setReplyingTo(null);
               setReplyText('');
-              setReplyMention(null);
             }}
-            onReplyChange={handleReplyChange}
             onSubmitReply={() => void handleSubmitReply(thread.id)}
-            replyMention={replyMention}
-            replyInputRef={replyInputRef}
-            onReplyMentionSelect={(user) => {
-              handleMentionSelect(
-                user,
-                replyText,
-                setReplyText,
-                replyMention,
-                setReplyMention,
-                replyInputRef
-              );
-            }}
-            onCloseReplyMention={() => {
-              setReplyMention(null);
-            }}
             isEditing={editingId === thread.id}
             editText={editText}
+            onEditTextChange={setEditText}
             onStartEdit={() => {
               setEditingId(thread.id);
               setEditText(thread.content);
@@ -333,9 +222,6 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
             onCancelEdit={() => {
               setEditingId(null);
               setEditText('');
-            }}
-            onEditChange={(text) => {
-              setEditText(text);
             }}
             onSaveEdit={() => void handleSaveEdit(thread.id)}
             onDelete={() => {
@@ -385,19 +271,15 @@ interface CommentThreadProps {
   onToggleExpanded: () => void;
   isReplying: boolean;
   replyText: string;
+  onReplyTextChange: (text: string) => void;
   onStartReply: () => void;
   onCancelReply: () => void;
-  onReplyChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
   onSubmitReply: () => void;
-  replyMention: { active: boolean; query: string; startIndex: number } | null;
-  replyInputRef: React.RefObject<HTMLTextAreaElement | null>;
-  onReplyMentionSelect: (user: MentionUser) => void;
-  onCloseReplyMention: () => void;
   isEditing: boolean;
   editText: string;
+  onEditTextChange: (text: string) => void;
   onStartEdit: () => void;
   onCancelEdit: () => void;
-  onEditChange: (text: string) => void;
   onSaveEdit: () => void;
   onDelete: () => void;
 }
@@ -411,19 +293,15 @@ function CommentThread({
   onToggleExpanded,
   isReplying,
   replyText,
+  onReplyTextChange,
   onStartReply,
   onCancelReply,
-  onReplyChange,
   onSubmitReply,
-  replyMention,
-  replyInputRef,
-  onReplyMentionSelect,
-  onCloseReplyMention,
   isEditing,
   editText,
+  onEditTextChange,
   onStartEdit,
   onCancelEdit,
-  onEditChange,
   onSaveEdit,
   onDelete,
 }: CommentThreadProps) {
@@ -463,16 +341,12 @@ function CommentThread({
       <Box sx={{ px: 1.5, py: 1 }}>
         {isEditing ? (
           <Box>
-            <TextField
-              size="small"
-              fullWidth
-              multiline
+            <CommentTextField
+              value={editText}
+              onChange={onEditTextChange}
+              placeholder="Edit comment... (@ mention, :emoji:, [[ link)"
               minRows={2}
               maxRows={6}
-              value={editText}
-              onChange={(e) => {
-                onEditChange(e.target.value);
-              }}
               autoFocus
               sx={{ mb: 1 }}
             />
@@ -573,28 +447,16 @@ function CommentThread({
       {/* Reply input */}
       <Box sx={{ px: 1.5, pb: 1 }}>
         {isReplying ? (
-          <Box sx={{ mt: 1, position: 'relative' }}>
-            <TextField
-              size="small"
-              fullWidth
-              multiline
+          <Box sx={{ mt: 1 }}>
+            <CommentTextField
+              value={replyText}
+              onChange={onReplyTextChange}
+              placeholder="Write a reply... (@ mention, :emoji:, [[ link)"
               minRows={2}
               maxRows={6}
-              placeholder="Write a reply... (type @ to mention)"
-              value={replyText}
-              onChange={onReplyChange}
-              inputRef={replyInputRef}
               autoFocus
               sx={{ mb: 1 }}
             />
-            {replyMention?.active && (
-              <MentionAutocomplete
-                query={replyMention.query}
-                onSelect={onReplyMentionSelect}
-                onClose={onCloseReplyMention}
-                anchorEl={replyInputRef.current}
-              />
-            )}
             <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
               <Button size="small" onClick={onCancelReply}>
                 Cancel
