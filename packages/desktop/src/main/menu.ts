@@ -542,6 +542,7 @@ export function createMenu(deps: MenuDependencies): void {
               },
             },
             {
+              id: 'view-history',
               label: 'View History',
               accelerator: 'CmdOrCtrl+Alt+H',
               click: () => {

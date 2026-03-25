@@ -12,6 +12,8 @@ import ImageIcon from '@mui/icons-material/Image';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import LinkIcon from '@mui/icons-material/Link';
+import ArticleIcon from '@mui/icons-material/Article';
+import { TASK_LINK_PATTERN, LINK_WITH_HEADING_PATTERN } from '@notecove/shared';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -25,9 +27,68 @@ export interface JSONContent {
   marks?: { type: string; attrs?: Record<string, unknown> }[];
 }
 
+export interface TaskLinkData {
+  title: string;
+  stateColor: string;
+  stateName: string;
+  /** Short slug, e.g. "NOTE-abc" */
+  slug: string;
+}
+
 interface DocRendererProps {
   doc: JSONContent;
   noteId: string;
+  /** Live task data keyed by taskId (title + stateColor). Falls back to embedded title. */
+  taskData?: Map<string, TaskLinkData>;
+  /** Live note titles keyed by noteId. Falls back to embedded title. */
+  noteTitles?: Map<string, string>;
+}
+
+// ---------------------------------------------------------------------------
+// Link tokenizer (matches SlideContentRenderer pattern)
+// ---------------------------------------------------------------------------
+
+type TextToken =
+  | { type: 'text'; text: string }
+  | { type: 'taskLink'; id: string; title: string }
+  | { type: 'noteLink'; id: string; title: string };
+
+function tokenizeLinks(text: string): TextToken[] {
+  const tokens: TextToken[] = [];
+  let pos = 0;
+
+  const taskRe = new RegExp(TASK_LINK_PATTERN.source, 'gi');
+  const noteRe = new RegExp(LINK_WITH_HEADING_PATTERN.source, 'gi');
+
+  while (pos < text.length) {
+    taskRe.lastIndex = pos;
+    noteRe.lastIndex = pos;
+    const tm = taskRe.exec(text);
+    const nm = noteRe.exec(text);
+
+    const taskStart = tm !== null ? tm.index : text.length;
+    const noteStart = nm !== null ? nm.index : text.length;
+
+    if (taskStart === text.length && noteStart === text.length) {
+      tokens.push({ type: 'text', text: text.slice(pos) });
+      break;
+    }
+
+    if (taskStart <= noteStart && tm) {
+      if (tm.index > pos) tokens.push({ type: 'text', text: text.slice(pos, tm.index) });
+      tokens.push({ type: 'taskLink', id: tm[1] ?? '', title: tm[2] ?? '' });
+      pos = tm.index + tm[0].length;
+    } else if (nm) {
+      if (nm.index > pos) tokens.push({ type: 'text', text: text.slice(pos, nm.index) });
+      // LINK_WITH_HEADING_PATTERN groups: (1) noteId, (2) headingId, (3) title
+      tokens.push({ type: 'noteLink', id: nm[1] ?? '', title: nm[3] ?? '' });
+      pos = nm.index + nm[0].length;
+    } else {
+      break;
+    }
+  }
+
+  return tokens;
 }
 
 // ---------------------------------------------------------------------------
@@ -306,14 +367,13 @@ const HistoryUnfurl: React.FC<HistoryUnfurlProps> = ({
 // Text rendering with marks
 // ---------------------------------------------------------------------------
 
-function renderText(node: JSONContent, key: number): React.ReactNode {
-  const text = node.text ?? '';
-  if (!node.marks || node.marks.length === 0) {
-    return text;
-  }
-
-  let result: React.ReactNode = text;
-  for (const mark of node.marks) {
+function applyMarks(
+  content: React.ReactNode,
+  marks: { type: string; attrs?: Record<string, unknown> }[],
+  key: number
+): React.ReactNode {
+  let result = content;
+  for (const mark of marks) {
     switch (mark.type) {
       case 'bold':
         result = <strong key={key}>{result}</strong>;
@@ -367,23 +427,117 @@ function renderText(node: JSONContent, key: number): React.ReactNode {
   return result;
 }
 
+function renderText(
+  node: JSONContent,
+  key: number,
+  taskData: Map<string, TaskLinkData>,
+  noteTitles: Map<string, string>
+): React.ReactNode {
+  const rawText = node.text ?? '';
+  const marks = node.marks ?? [];
+
+  const tokens = tokenizeLinks(rawText);
+  const hasLinks = tokens.some((t) => t.type === 'taskLink' || t.type === 'noteLink');
+
+  if (!hasLinks) {
+    return applyMarks(rawText, marks, key);
+  }
+
+  return (
+    <React.Fragment key={key}>
+      {tokens.map((token, i) => {
+        const segKey = key * 1000 + i;
+        if (token.type === 'text') {
+          if (!token.text) return null;
+          return applyMarks(token.text, marks, segKey);
+        }
+        if (token.type === 'taskLink') {
+          const live = taskData.get(token.id);
+          const title = live?.title ?? token.title;
+          const stateColor = live?.stateColor ?? 'divider';
+          const stateName = live?.stateName;
+          const slug = live?.slug;
+          const label = slug && stateName ? `${slug} | ${stateName} | ${title}` : title;
+          return (
+            <Box
+              key={segKey}
+              component="span"
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: '2px 8px',
+                borderRadius: '4px',
+                border: '1px solid',
+                borderColor: stateColor,
+                bgcolor: (theme) =>
+                  theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)',
+                fontSize: '0.9em',
+                verticalAlign: 'middle',
+                whiteSpace: 'nowrap',
+                maxWidth: '400px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                color: 'text.primary',
+              }}
+            >
+              {label}
+            </Box>
+          );
+        }
+        if (token.type === 'noteLink') {
+          const title = noteTitles.get(token.id) ?? token.title;
+          return (
+            <Box
+              key={segKey}
+              component="span"
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.5,
+                bgcolor: 'action.hover',
+                borderRadius: 1,
+                px: 0.75,
+                py: 0.125,
+                fontSize: '0.9em',
+                verticalAlign: 'middle',
+              }}
+            >
+              <ArticleIcon sx={{ fontSize: '0.9em' }} />
+              {title}
+            </Box>
+          );
+        }
+        return null;
+      })}
+    </React.Fragment>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Node rendering
 // ---------------------------------------------------------------------------
 
-function renderNode(node: JSONContent, noteId: string, key: number): React.ReactNode {
+function renderNode(
+  node: JSONContent,
+  noteId: string,
+  key: number,
+  taskData: Map<string, TaskLinkData>,
+  noteTitles: Map<string, string>
+): React.ReactNode {
   switch (node.type) {
     case 'doc':
       return (
         <Box key={key} sx={markdownSx}>
-          {node.content?.map((child, i) => renderNode(child, noteId, i))}
+          {node.content?.map((child, i) => renderNode(child, noteId, i, taskData, noteTitles))}
         </Box>
       );
 
     case 'paragraph':
       return (
         <Box key={key} component="p" sx={{ mb: 1, mt: 0, lineHeight: 1.6 }}>
-          {node.content?.map((child, i) => renderNode(child, noteId, i)) ?? <br />}
+          {node.content?.map((child, i) => renderNode(child, noteId, i, taskData, noteTitles)) ?? (
+            <br />
+          )}
         </Box>
       );
 
@@ -401,7 +555,7 @@ function renderNode(node: JSONContent, noteId: string, key: number): React.React
           component={variant}
           sx={{ fontSize: sizes[variant], fontWeight: 700, mb: 0.75, mt: level === 1 ? 0 : 1.5 }}
         >
-          {node.content?.map((child, i) => renderNode(child, noteId, i))}
+          {node.content?.map((child, i) => renderNode(child, noteId, i, taskData, noteTitles))}
         </Box>
       );
     }
@@ -409,14 +563,14 @@ function renderNode(node: JSONContent, noteId: string, key: number): React.React
     case 'bulletList':
       return (
         <Box key={key} component="ul" sx={{ pl: 2.5, mb: 1 }}>
-          {node.content?.map((child, i) => renderNode(child, noteId, i))}
+          {node.content?.map((child, i) => renderNode(child, noteId, i, taskData, noteTitles))}
         </Box>
       );
 
     case 'orderedList':
       return (
         <Box key={key} component="ol" sx={{ pl: 2.5, mb: 1 }}>
-          {node.content?.map((child, i) => renderNode(child, noteId, i))}
+          {node.content?.map((child, i) => renderNode(child, noteId, i, taskData, noteTitles))}
         </Box>
       );
 
@@ -428,7 +582,7 @@ function renderNode(node: JSONContent, noteId: string, key: number): React.React
           {node.type === 'taskItem' && (
             <input type="checkbox" checked={checked ?? false} readOnly style={{ marginRight: 4 }} />
           )}
-          {node.content?.map((child, i) => renderNode(child, noteId, i))}
+          {node.content?.map((child, i) => renderNode(child, noteId, i, taskData, noteTitles))}
         </Box>
       );
     }
@@ -447,7 +601,7 @@ function renderNode(node: JSONContent, noteId: string, key: number): React.React
             mb: 1,
           }}
         >
-          {node.content?.map((child, i) => renderNode(child, noteId, i))}
+          {node.content?.map((child, i) => renderNode(child, noteId, i, taskData, noteTitles))}
         </Box>
       );
 
@@ -479,7 +633,9 @@ function renderNode(node: JSONContent, noteId: string, key: number): React.React
       return <br key={key} />;
 
     case 'text':
-      return <React.Fragment key={key}>{renderText(node, key)}</React.Fragment>;
+      return (
+        <React.Fragment key={key}>{renderText(node, key, taskData, noteTitles)}</React.Fragment>
+      );
 
     // ---------------------------------------------------------------------------
     // Notecove custom nodes
@@ -591,18 +747,28 @@ function renderNode(node: JSONContent, noteId: string, key: number): React.React
             '& td, & th': { border: '1px solid', borderColor: 'divider', px: 1, py: 0.5 },
           }}
         >
-          <tbody>{node.content?.map((child, i) => renderNode(child, noteId, i))}</tbody>
+          <tbody>
+            {node.content?.map((child, i) => renderNode(child, noteId, i, taskData, noteTitles))}
+          </tbody>
         </Box>
       );
     }
 
     case 'tableRow':
-      return <tr key={key}>{node.content?.map((child, i) => renderNode(child, noteId, i))}</tr>;
+      return (
+        <tr key={key}>
+          {node.content?.map((child, i) => renderNode(child, noteId, i, taskData, noteTitles))}
+        </tr>
+      );
 
     case 'tableCell':
     case 'tableHeader': {
       const Tag = node.type === 'tableHeader' ? 'th' : 'td';
-      return <Tag key={key}>{node.content?.map((child, i) => renderNode(child, noteId, i))}</Tag>;
+      return (
+        <Tag key={key}>
+          {node.content?.map((child, i) => renderNode(child, noteId, i, taskData, noteTitles))}
+        </Tag>
+      );
     }
 
     default:
@@ -610,7 +776,7 @@ function renderNode(node: JSONContent, noteId: string, key: number): React.React
       if (node.content && node.content.length > 0) {
         return (
           <React.Fragment key={key}>
-            {node.content.map((child, i) => renderNode(child, noteId, i))}
+            {node.content.map((child, i) => renderNode(child, noteId, i, taskData, noteTitles))}
           </React.Fragment>
         );
       }
@@ -622,10 +788,19 @@ function renderNode(node: JSONContent, noteId: string, key: number): React.React
 // Main export
 // ---------------------------------------------------------------------------
 
-export const HistoryDocRenderer: React.FC<DocRendererProps> = ({ doc, noteId }) => {
+export const HistoryDocRenderer: React.FC<DocRendererProps> = ({
+  doc,
+  noteId,
+  taskData = new Map(),
+  noteTitles = new Map(),
+}) => {
   if (!doc.content || doc.content.length === 0) {
     return null;
   }
 
-  return <Box sx={markdownSx}>{doc.content.map((node, i) => renderNode(node, noteId, i))}</Box>;
+  return (
+    <Box sx={markdownSx}>
+      {doc.content.map((node, i) => renderNode(node, noteId, i, taskData, noteTitles))}
+    </Box>
+  );
 };

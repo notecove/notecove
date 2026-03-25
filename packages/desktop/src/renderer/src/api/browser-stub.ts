@@ -215,6 +215,7 @@ export const browserApiStub: typeof window.electronAPI = {
     onCliInstall: stubEventSubscription,
     onCliUninstall: stubEventSubscription,
     onCliStatus: stubEventSubscription,
+    setEnabled: (_id: unknown, _enabled: unknown): void => {},
   },
 
   tools: {

@@ -368,4 +368,9 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setCliDialogOpen,
     setCliDialogMode,
   ]);
+
+  // Gray out "View History" in the native menu when a task (not a note) is selected.
+  useEffect(() => {
+    window.electronAPI.menu.setEnabled('view-history', selectedTaskId === null);
+  }, [selectedTaskId]);
 }

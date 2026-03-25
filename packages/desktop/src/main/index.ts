@@ -2,7 +2,7 @@
  * Electron Main Process
  */
 
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu } from 'electron';
 
 // Enable explicit GC control for memory-intensive operations (e.g., note discovery)
 // This makes global.gc() available, which prevents V8 major GC pauses (5-7s)
@@ -1367,6 +1367,13 @@ void app.whenReady().then(async () => {
     // Register IPC handler for opening sync status window
     ipcMain.handle('sync:openWindow', () => {
       createWindow({ syncStatus: true });
+    });
+
+    // Allow the renderer to enable/disable named menu items (e.g. graying out
+    // "View History" when a task rather than a note is focused).
+    ipcMain.on('menu:setEnabled', (_event, id: string, enabled: boolean) => {
+      const item = Menu.getApplicationMenu()?.getMenuItemById(id);
+      if (item) item.enabled = enabled;
     });
 
     // Helper to sync high-priority notes to polling group

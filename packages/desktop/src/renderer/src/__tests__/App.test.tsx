@@ -212,6 +212,7 @@ const mockElectronAPI = {
     onRepairFolderTree: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    setEnabled: jest.fn(),
   },
   featureFlags: {
     get: jest.fn().mockResolvedValue(false),

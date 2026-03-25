@@ -32,9 +32,9 @@ import CompareArrowsIcon from '@mui/icons-material/CompareArrows';
 import { format } from 'date-fns';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- History pane decodes Yjs updates for display
 import * as Y from 'yjs';
-import { xmlFragmentToJson } from '@notecove/shared';
+import { xmlFragmentToJson, TASK_LINK_PATTERN, LINK_WITH_HEADING_PATTERN } from '@notecove/shared';
 import { HistoryBranchView } from './HistoryBranchView';
-import { HistoryDocRenderer, type JSONContent } from './HistoryDocRenderer';
+import { HistoryDocRenderer, type JSONContent, type TaskLinkData } from './HistoryDocRenderer';
 
 interface ParallelBranch {
   instanceId: string;
@@ -80,6 +80,32 @@ function docToJson(doc: Y.Doc): JSONContent {
   return xmlFragmentToJson(fragment) as JSONContent;
 }
 
+/** Walk all text nodes in a JSONContent tree and collect task/note link IDs. */
+function extractLinksFromDoc(node: JSONContent): { taskIds: Set<string>; noteIds: Set<string> } {
+  const taskIds = new Set<string>();
+  const noteIds = new Set<string>();
+
+  function walk(n: JSONContent): void {
+    if (n.type === 'text' && n.text) {
+      const taskRe = new RegExp(TASK_LINK_PATTERN.source, 'gi');
+      const noteRe = new RegExp(LINK_WITH_HEADING_PATTERN.source, 'gi');
+      let m: RegExpExecArray | null;
+      while ((m = taskRe.exec(n.text)) !== null) {
+        if (m[1]) taskIds.add(m[1]);
+      }
+      while ((m = noteRe.exec(n.text)) !== null) {
+        if (m[1]) noteIds.add(m[1]);
+      }
+    }
+    if (n.content) {
+      for (const child of n.content) walk(child);
+    }
+  }
+
+  walk(node);
+  return { taskIds, noteIds };
+}
+
 export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
   session,
   noteId,
@@ -105,6 +131,14 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
   const previewScrollRef = useRef<HTMLDivElement>(null);
   // Save scroll position before loading new content so we can restore it afterwards
   const savedScrollTop = useRef(0);
+
+  // Session-scoped link data cache — persists across scrubber moves for the life of this pane.
+  const linkCache = useRef<{
+    tasks: Map<string, TaskLinkData>;
+    notes: Map<string, string>;
+  }>({ tasks: new Map(), notes: new Map() });
+  const [taskData, setTaskData] = useState<Map<string, TaskLinkData>>(new Map());
+  const [noteTitles, setNoteTitles] = useState<Map<string, string>>(new Map());
 
   // Reset slider when session changes; also reset saved scroll so we start at top
   useEffect(() => {
@@ -170,6 +204,57 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
 
     void loadPreview();
   }, [session.id, noteId, selectedUpdateIndex, session.updates]);
+
+  // Fetch live task/note title data for links in the current document.
+  // Results are cached in linkCache for the session; only uncached IDs are fetched.
+  useEffect(() => {
+    if (!currentDoc) return;
+
+    const { taskIds, noteIds } = extractLinksFromDoc(currentDoc);
+    const cache = linkCache.current;
+
+    const uncachedTaskIds = [...taskIds].filter((id) => !cache.tasks.has(id));
+    const uncachedNoteIds = [...noteIds].filter((id) => !cache.notes.has(id));
+
+    if (uncachedTaskIds.length === 0 && uncachedNoteIds.length === 0) {
+      // Everything already cached — update state from cache
+      setTaskData(new Map(cache.tasks));
+      setNoteTitles(new Map(cache.notes));
+      return;
+    }
+
+    void (async () => {
+      await Promise.all([
+        ...uncachedTaskIds.map(async (id) => {
+          try {
+            const task = await window.electronAPI.task.get(id);
+            if (task) {
+              cache.tasks.set(id, {
+                title: task.title,
+                stateColor: task.stateColor,
+                stateName: task.stateName,
+                slug: `${task.projectSlugPrefix}-${id.substring(0, 3)}`,
+              });
+            }
+          } catch {
+            // silently ignore — chip will fall back to embedded title
+          }
+        }),
+        ...uncachedNoteIds.map(async (id) => {
+          try {
+            const meta = await window.electronAPI.note.getMetadata(id);
+            if (meta?.title) {
+              cache.notes.set(id, meta.title);
+            }
+          } catch {
+            // silently ignore — chip will fall back to embedded title
+          }
+        }),
+      ]);
+      setTaskData(new Map(cache.tasks));
+      setNoteTitles(new Map(cache.notes));
+    })();
+  }, [currentDoc]);
 
   const handleRestore = useCallback(async () => {
     const update = session.updates[selectedUpdateIndex];
@@ -335,7 +420,12 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
               </Box>
             ) : currentDoc ? (
               <Paper variant="outlined" sx={{ p: 2, minHeight: '100%', boxSizing: 'border-box' }}>
-                <HistoryDocRenderer doc={currentDoc} noteId={noteId} />
+                <HistoryDocRenderer
+                  doc={currentDoc}
+                  noteId={noteId}
+                  taskData={taskData}
+                  noteTitles={noteTitles}
+                />
               </Paper>
             ) : (
               <Typography

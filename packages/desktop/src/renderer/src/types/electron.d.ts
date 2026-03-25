@@ -533,6 +533,8 @@ declare global {
         onCliInstall: (callback: () => void) => () => void;
         onCliUninstall: (callback: () => void) => () => void;
         onCliStatus: (callback: () => void) => () => void;
+        /** Enable or disable a named menu item by its id in the menu template. */
+        setEnabled: (id: string, enabled: boolean) => void;
       };
 
       tools: {

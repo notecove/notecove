@@ -838,6 +838,7 @@ export const webClient: typeof window.electronAPI = {
     onCliInstall: noopSubscription,
     onCliUninstall: noopSubscription,
     onCliStatus: noopSubscription,
+    setEnabled: (): void => {},
   },
 
   tools: {

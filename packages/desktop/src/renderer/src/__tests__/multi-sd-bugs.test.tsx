@@ -134,6 +134,7 @@ const mockElectronAPI = {
     onCliUninstall: jest.fn(() => () => {}),
     onCliStatus: jest.fn(() => () => {}),
     onRepairFolderTree: jest.fn(() => () => {}),
+    setEnabled: jest.fn(),
   },
   featureFlags: {
     get: jest.fn().mockResolvedValue(false),

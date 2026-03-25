@@ -481,6 +481,10 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:cliStatus', listener);
     };
   },
+  /** Enable or disable a named menu item (by its `id` in the menu template). */
+  setEnabled: (id: string, enabled: boolean): void => {
+    ipcRenderer.send('menu:setEnabled', id, enabled);
+  },
 };
 
 export const shutdownApi = {
