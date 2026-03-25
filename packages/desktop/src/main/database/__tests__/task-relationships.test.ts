@@ -313,6 +313,39 @@ describe('Task Relationships', () => {
       const sources = await repository.getDiscoveredFromTasks(task.id);
       expect(sources).toHaveLength(1);
     });
+
+    it('getExposedTasks returns tasks discovered from a given source', async () => {
+      const source = await createTestTask('Source Task');
+      const exposed1 = await createTestTask('Exposed Task 1');
+      const exposed2 = await createTestTask('Exposed Task 2');
+      await createTestTask('Unrelated Task'); // no relationship with source — should not appear
+
+      await repository.addDiscoveredFrom(exposed1.id, source.id);
+      await repository.addDiscoveredFrom(exposed2.id, source.id);
+
+      const exposedTasks = await repository.getExposedTasks(source.id);
+      expect(exposedTasks).toHaveLength(2);
+      const ids = exposedTasks.map((t) => t.id).sort();
+      expect(ids).toEqual([exposed1.id, exposed2.id].sort());
+    });
+
+    it('getExposedTasks returns empty array when nothing was discovered from a task', async () => {
+      const source = await createTestTask('Source Task');
+
+      const exposedTasks = await repository.getExposedTasks(source.id);
+      expect(exposedTasks).toHaveLength(0);
+    });
+
+    it('getExposedTasks does not include tasks from other sources', async () => {
+      const source1 = await createTestTask('Source 1');
+      const source2 = await createTestTask('Source 2');
+      const exposed = await createTestTask('Exposed Task');
+
+      await repository.addDiscoveredFrom(exposed.id, source1.id);
+
+      const exposedFromSource2 = await repository.getExposedTasks(source2.id);
+      expect(exposedFromSource2).toHaveLength(0);
+    });
   });
 
   describe('Batch getTasks', () => {

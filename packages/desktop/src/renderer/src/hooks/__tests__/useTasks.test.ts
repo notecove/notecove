@@ -5,7 +5,13 @@
  */
 
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useFolderTasks, useSearchTasks } from '../useTasks';
+import {
+  useFolderTasks,
+  useSearchTasks,
+  useDiscoveredFromTasks,
+  useExposedTasks,
+  useBlockedByTasks,
+} from '../useTasks';
 import type { TaskCache } from '../../types/electron';
 
 // Capture event callbacks for simulating IPC events
@@ -14,6 +20,15 @@ let onCreatedCallbacks: Array<(data: { projectId: string; task: TaskCache }) => 
 let onDeletedCallbacks: Array<(data: { taskId: string }) => void> = [];
 let onPinnedCallbacks: Array<(data: { taskId: string; pinned: boolean }) => void> = [];
 let onPermanentDeletedCallbacks: Array<(taskId: string) => void> = [];
+let onDiscoveredFromAddedCallbacks: Array<
+  (data: { taskId: string; sourceTaskId: string }) => void
+> = [];
+let onDiscoveredFromRemovedCallbacks: Array<
+  (data: { taskId: string; sourceTaskId: string }) => void
+> = [];
+let onBlockerAddedCallbacks: Array<(data: { taskId: string; blockerTaskId: string }) => void> = [];
+let onBlockerRemovedCallbacks: Array<(data: { taskId: string; blockerTaskId: string }) => void> =
+  [];
 
 const mockTaskList = jest.fn();
 const mockTaskSearch = jest.fn();
@@ -47,6 +62,38 @@ const mockOnPermanentDeleted = jest.fn().mockImplementation((cb) => {
     onPermanentDeletedCallbacks = onPermanentDeletedCallbacks.filter((c) => c !== cb);
   };
 });
+const mockOnDiscoveredFromAdded = jest.fn().mockImplementation((cb) => {
+  onDiscoveredFromAddedCallbacks.push(cb);
+  return () => {
+    onDiscoveredFromAddedCallbacks = onDiscoveredFromAddedCallbacks.filter((c) => c !== cb);
+  };
+});
+const mockOnDiscoveredFromRemoved = jest.fn().mockImplementation((cb) => {
+  onDiscoveredFromRemovedCallbacks.push(cb);
+  return () => {
+    onDiscoveredFromRemovedCallbacks = onDiscoveredFromRemovedCallbacks.filter((c) => c !== cb);
+  };
+});
+const mockOnBlockerAdded = jest.fn().mockImplementation((cb) => {
+  onBlockerAddedCallbacks.push(cb);
+  return () => {
+    onBlockerAddedCallbacks = onBlockerAddedCallbacks.filter((c) => c !== cb);
+  };
+});
+const mockOnBlockerRemoved = jest.fn().mockImplementation((cb) => {
+  onBlockerRemovedCallbacks.push(cb);
+  return () => {
+    onBlockerRemovedCallbacks = onBlockerRemovedCallbacks.filter((c) => c !== cb);
+  };
+});
+
+const mockGetDiscoveredFrom = jest.fn();
+const mockAddDiscoveredFrom = jest.fn();
+const mockRemoveDiscoveredFrom = jest.fn();
+const mockGetExposed = jest.fn();
+const mockGetBlockedBy = jest.fn();
+const mockAddBlocker = jest.fn();
+const mockRemoveBlocker = jest.fn();
 
 // Legacy single-callback accessor for useFolderTasks tests
 const getOnUpdatedCallback = () => onUpdatedCallbacks[0] ?? null;
@@ -62,6 +109,17 @@ Object.defineProperty(window, 'electronAPI', {
       onDeleted: mockOnDeleted,
       onPinned: mockOnPinned,
       onPermanentDeleted: mockOnPermanentDeleted,
+      onDiscoveredFromAdded: mockOnDiscoveredFromAdded,
+      onDiscoveredFromRemoved: mockOnDiscoveredFromRemoved,
+      onBlockerAdded: mockOnBlockerAdded,
+      onBlockerRemoved: mockOnBlockerRemoved,
+      getDiscoveredFrom: mockGetDiscoveredFrom,
+      addDiscoveredFrom: mockAddDiscoveredFrom,
+      removeDiscoveredFrom: mockRemoveDiscoveredFrom,
+      getExposed: mockGetExposed,
+      getBlockedBy: mockGetBlockedBy,
+      addBlocker: mockAddBlocker,
+      removeBlocker: mockRemoveBlocker,
     },
   },
 });
@@ -100,14 +158,22 @@ function createMockTask(overrides: Partial<TaskCache> = {}): TaskCache {
   };
 }
 
+function resetCallbacks() {
+  onUpdatedCallbacks = [];
+  onCreatedCallbacks = [];
+  onDeletedCallbacks = [];
+  onPinnedCallbacks = [];
+  onPermanentDeletedCallbacks = [];
+  onDiscoveredFromAddedCallbacks = [];
+  onDiscoveredFromRemovedCallbacks = [];
+  onBlockerAddedCallbacks = [];
+  onBlockerRemovedCallbacks = [];
+}
+
 describe('useFolderTasks', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    onUpdatedCallbacks = [];
-    onCreatedCallbacks = [];
-    onDeletedCallbacks = [];
-    onPinnedCallbacks = [];
-    onPermanentDeletedCallbacks = [];
+    resetCallbacks();
     mockTaskList.mockResolvedValue([]);
   });
 
@@ -247,11 +313,7 @@ describe('useSearchTasks', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
-    onUpdatedCallbacks = [];
-    onCreatedCallbacks = [];
-    onDeletedCallbacks = [];
-    onPinnedCallbacks = [];
-    onPermanentDeletedCallbacks = [];
+    resetCallbacks();
     mockTaskSearch.mockResolvedValue([]);
   });
 
@@ -428,5 +490,255 @@ describe('useSearchTasks', () => {
     expect(mockOnUpdated).not.toHaveBeenCalled();
     expect(mockOnCreated).not.toHaveBeenCalled();
     expect(mockOnDeleted).not.toHaveBeenCalled();
+  });
+});
+
+describe('useDiscoveredFromTasks', () => {
+  const TASK_ID = 'task-main';
+  const SOURCE_ID = 'task-source';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetCallbacks();
+    mockGetDiscoveredFrom.mockResolvedValue([]);
+    mockAddDiscoveredFrom.mockResolvedValue(undefined);
+    mockRemoveDiscoveredFrom.mockResolvedValue(undefined);
+  });
+
+  it('loads discovered-from tasks on mount', async () => {
+    const sourceTask = createMockTask({ id: SOURCE_ID });
+    mockGetDiscoveredFrom.mockResolvedValue([sourceTask]);
+
+    const { result } = renderHook(() => useDiscoveredFromTasks(TASK_ID));
+
+    await waitFor(() => {
+      expect(result.current.discoveredFrom).toEqual([sourceTask]);
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(mockGetDiscoveredFrom).toHaveBeenCalledWith(TASK_ID);
+  });
+
+  it('refreshes when onDiscoveredFromAdded fires for this task', async () => {
+    mockGetDiscoveredFrom.mockResolvedValue([]);
+    const { result } = renderHook(() => useDiscoveredFromTasks(TASK_ID));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    // Simulate a new source being added
+    const updatedSources = [createMockTask({ id: SOURCE_ID })];
+    mockGetDiscoveredFrom.mockResolvedValue(updatedSources);
+
+    act(() => {
+      for (const cb of onDiscoveredFromAddedCallbacks) {
+        cb({ taskId: TASK_ID, sourceTaskId: SOURCE_ID });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.discoveredFrom).toEqual(updatedSources);
+    });
+  });
+
+  it('does not refresh when onDiscoveredFromAdded fires for a different task', async () => {
+    const { result } = renderHook(() => useDiscoveredFromTasks(TASK_ID));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    const callCount = mockGetDiscoveredFrom.mock.calls.length;
+
+    act(() => {
+      for (const cb of onDiscoveredFromAddedCallbacks) {
+        cb({ taskId: 'other-task', sourceTaskId: SOURCE_ID });
+      }
+    });
+
+    expect(mockGetDiscoveredFrom).toHaveBeenCalledTimes(callCount);
+  });
+
+  it('refreshes when onDiscoveredFromRemoved fires for this task', async () => {
+    const sourceTask = createMockTask({ id: SOURCE_ID });
+    mockGetDiscoveredFrom.mockResolvedValue([sourceTask]);
+    const { result } = renderHook(() => useDiscoveredFromTasks(TASK_ID));
+
+    await waitFor(() => expect(result.current.discoveredFrom).toHaveLength(1));
+
+    mockGetDiscoveredFrom.mockResolvedValue([]);
+
+    act(() => {
+      for (const cb of onDiscoveredFromRemovedCallbacks) {
+        cb({ taskId: TASK_ID, sourceTaskId: SOURCE_ID });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.discoveredFrom).toHaveLength(0);
+    });
+  });
+
+  it('subscribes to onDiscoveredFromAdded and onDiscoveredFromRemoved', async () => {
+    renderHook(() => useDiscoveredFromTasks(TASK_ID));
+    await waitFor(() => expect(mockGetDiscoveredFrom).toHaveBeenCalled());
+
+    expect(mockOnDiscoveredFromAdded).toHaveBeenCalled();
+    expect(mockOnDiscoveredFromRemoved).toHaveBeenCalled();
+  });
+});
+
+describe('useExposedTasks', () => {
+  const TASK_ID = 'task-source';
+  const EXPOSED_ID = 'task-exposed';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetCallbacks();
+    mockGetExposed.mockResolvedValue([]);
+    mockAddDiscoveredFrom.mockResolvedValue(undefined);
+    mockRemoveDiscoveredFrom.mockResolvedValue(undefined);
+  });
+
+  it('loads exposed tasks on mount', async () => {
+    const exposedTask = createMockTask({ id: EXPOSED_ID });
+    mockGetExposed.mockResolvedValue([exposedTask]);
+
+    const { result } = renderHook(() => useExposedTasks(TASK_ID));
+
+    await waitFor(() => {
+      expect(result.current.exposedTasks).toEqual([exposedTask]);
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(mockGetExposed).toHaveBeenCalledWith(TASK_ID);
+  });
+
+  it('refreshes when onDiscoveredFromAdded fires with sourceTaskId === taskId', async () => {
+    mockGetExposed.mockResolvedValue([]);
+    const { result } = renderHook(() => useExposedTasks(TASK_ID));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    const newExposed = [createMockTask({ id: EXPOSED_ID })];
+    mockGetExposed.mockResolvedValue(newExposed);
+
+    act(() => {
+      for (const cb of onDiscoveredFromAddedCallbacks) {
+        cb({ taskId: EXPOSED_ID, sourceTaskId: TASK_ID });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.exposedTasks).toEqual(newExposed);
+    });
+  });
+
+  it('does not refresh when onDiscoveredFromAdded fires with different sourceTaskId', async () => {
+    const { result } = renderHook(() => useExposedTasks(TASK_ID));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    const callCount = mockGetExposed.mock.calls.length;
+
+    act(() => {
+      for (const cb of onDiscoveredFromAddedCallbacks) {
+        cb({ taskId: EXPOSED_ID, sourceTaskId: 'other-source' });
+      }
+    });
+
+    expect(mockGetExposed).toHaveBeenCalledTimes(callCount);
+  });
+
+  it('refreshes when onDiscoveredFromRemoved fires with sourceTaskId === taskId', async () => {
+    const exposedTask = createMockTask({ id: EXPOSED_ID });
+    mockGetExposed.mockResolvedValue([exposedTask]);
+    const { result } = renderHook(() => useExposedTasks(TASK_ID));
+
+    await waitFor(() => expect(result.current.exposedTasks).toHaveLength(1));
+
+    mockGetExposed.mockResolvedValue([]);
+
+    act(() => {
+      for (const cb of onDiscoveredFromRemovedCallbacks) {
+        cb({ taskId: EXPOSED_ID, sourceTaskId: TASK_ID });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.exposedTasks).toHaveLength(0);
+    });
+  });
+
+  it('addExposed calls addDiscoveredFrom(newTaskId, taskId) and reloads', async () => {
+    const { result } = renderHook(() => useExposedTasks(TASK_ID));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    const newExposed = [createMockTask({ id: EXPOSED_ID })];
+    mockGetExposed.mockResolvedValue(newExposed);
+
+    await act(async () => {
+      await result.current.addExposed(EXPOSED_ID);
+    });
+
+    expect(mockAddDiscoveredFrom).toHaveBeenCalledWith(EXPOSED_ID, TASK_ID);
+    expect(result.current.exposedTasks).toEqual(newExposed);
+  });
+
+  it('removeExposed calls removeDiscoveredFrom(taskId, sourceTaskId) and reloads', async () => {
+    const exposedTask = createMockTask({ id: EXPOSED_ID });
+    mockGetExposed.mockResolvedValue([exposedTask]);
+    const { result } = renderHook(() => useExposedTasks(TASK_ID));
+
+    await waitFor(() => expect(result.current.exposedTasks).toHaveLength(1));
+
+    mockGetExposed.mockResolvedValue([]);
+
+    await act(async () => {
+      await result.current.removeExposed(EXPOSED_ID);
+    });
+
+    expect(mockRemoveDiscoveredFrom).toHaveBeenCalledWith(EXPOSED_ID, TASK_ID);
+    expect(result.current.exposedTasks).toHaveLength(0);
+  });
+});
+
+describe('useBlockedByTasks mutations', () => {
+  const TASK_ID = 'task-blocker';
+  const BLOCKED_ID = 'task-blocked';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetCallbacks();
+    mockGetBlockedBy.mockResolvedValue([]);
+    mockAddBlocker.mockResolvedValue(undefined);
+    mockRemoveBlocker.mockResolvedValue(undefined);
+  });
+
+  it('addBlockedBy calls addBlocker(newTaskId, taskId) and reloads', async () => {
+    const { result } = renderHook(() => useBlockedByTasks(TASK_ID));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    const newBlocked = [createMockTask({ id: BLOCKED_ID })];
+    mockGetBlockedBy.mockResolvedValue(newBlocked);
+
+    await act(async () => {
+      await result.current.addBlockedBy(BLOCKED_ID);
+    });
+
+    expect(mockAddBlocker).toHaveBeenCalledWith(BLOCKED_ID, TASK_ID);
+    expect(result.current.blockedTasks).toEqual(newBlocked);
+  });
+
+  it('removeBlockedBy calls removeBlocker(taskId, blockerTaskId) and reloads', async () => {
+    const blockedTask = createMockTask({ id: BLOCKED_ID });
+    mockGetBlockedBy.mockResolvedValue([blockedTask]);
+    const { result } = renderHook(() => useBlockedByTasks(TASK_ID));
+
+    await waitFor(() => expect(result.current.blockedTasks).toHaveLength(1));
+
+    mockGetBlockedBy.mockResolvedValue([]);
+
+    await act(async () => {
+      await result.current.removeBlockedBy(BLOCKED_ID);
+    });
+
+    expect(mockRemoveBlocker).toHaveBeenCalledWith(BLOCKED_ID, TASK_ID);
+    expect(result.current.blockedTasks).toHaveLength(0);
   });
 });

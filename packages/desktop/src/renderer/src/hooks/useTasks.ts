@@ -794,7 +794,27 @@ export function useBlockedByTasks(taskId: string | null) {
     };
   }, [taskId, loadBlockedTasks]);
 
-  return { blockedTasks, loading, error };
+  // Adding: this task now blocks newTaskId (newTaskId is blocked by taskId)
+  const addBlockedBy = useCallback(
+    async (newTaskId: string) => {
+      if (!taskId) return;
+      await window.electronAPI.task.addBlocker(newTaskId, taskId);
+      await loadBlockedTasks();
+    },
+    [taskId, loadBlockedTasks]
+  );
+
+  // Removing: this task no longer blocks blockedTaskId
+  const removeBlockedBy = useCallback(
+    async (blockedTaskId: string) => {
+      if (!taskId) return;
+      await window.electronAPI.task.removeBlocker(blockedTaskId, taskId);
+      await loadBlockedTasks();
+    },
+    [taskId, loadBlockedTasks]
+  );
+
+  return { blockedTasks, loading, error, addBlockedBy, removeBlockedBy };
 }
 
 /**
@@ -888,6 +908,20 @@ export function useDiscoveredFromTasks(taskId: string | null) {
 
     void loadDiscoveredFrom();
 
+    // Refresh when a discovered-from relationship is added to this task
+    const cleanupAdded = window.electronAPI.task.onDiscoveredFromAdded((data) => {
+      if (data.taskId === taskId && isActive) {
+        void loadDiscoveredFrom();
+      }
+    });
+
+    // Refresh when a discovered-from relationship is removed from this task
+    const cleanupRemoved = window.electronAPI.task.onDiscoveredFromRemoved((data) => {
+      if (data.taskId === taskId && isActive) {
+        void loadDiscoveredFrom();
+      }
+    });
+
     // Refresh on task:updated (e.g. sync from another instance updated relationships)
     const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
       if (data.task.id === taskId && isActive) {
@@ -897,6 +931,8 @@ export function useDiscoveredFromTasks(taskId: string | null) {
 
     return () => {
       isActive = false;
+      cleanupAdded();
+      cleanupRemoved();
       cleanupUpdated();
     };
   }, [taskId, loadDiscoveredFrom]);
@@ -920,6 +956,94 @@ export function useDiscoveredFromTasks(taskId: string | null) {
   );
 
   return { discoveredFrom, loading, error, addDiscoveredFrom, removeDiscoveredFrom };
+}
+
+/**
+ * Hook to get tasks that were discovered from a given task (inverse of useDiscoveredFromTasks).
+ * Supports adding/removing from this side of the relationship.
+ */
+export function useExposedTasks(taskId: string | null) {
+  const [exposedTasks, setExposedTasks] = useState<TaskCache[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const loadExposed = useCallback(async () => {
+    if (!taskId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await window.electronAPI.task.getExposed(taskId);
+      setExposedTasks(data);
+    } catch (err) {
+      console.error(`[useExposedTasks] Failed to load exposed tasks for ${taskId}:`, err);
+      setError(err instanceof Error ? err : new Error('Failed to load exposed tasks'));
+    } finally {
+      setLoading(false);
+    }
+  }, [taskId]);
+
+  useEffect(() => {
+    if (!taskId) {
+      setExposedTasks([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+
+    void loadExposed();
+
+    // Refresh when a task is marked as discovered-from this task (we are the source)
+    const cleanupAdded = window.electronAPI.task.onDiscoveredFromAdded((data) => {
+      if (data.sourceTaskId === taskId && isActive) {
+        void loadExposed();
+      }
+    });
+
+    // Refresh when a task is no longer discovered from this task
+    const cleanupRemoved = window.electronAPI.task.onDiscoveredFromRemoved((data) => {
+      if (data.sourceTaskId === taskId && isActive) {
+        void loadExposed();
+      }
+    });
+
+    // Refresh on task:updated (e.g. sync from another instance updated relationships)
+    const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
+      if (data.task.id === taskId && isActive) {
+        void loadExposed();
+      }
+    });
+
+    return () => {
+      isActive = false;
+      cleanupAdded();
+      cleanupRemoved();
+      cleanupUpdated();
+    };
+  }, [taskId, loadExposed]);
+
+  // Adding: mark newTaskId as discovered from this task
+  const addExposed = useCallback(
+    async (newTaskId: string) => {
+      if (!taskId) return;
+      await window.electronAPI.task.addDiscoveredFrom(newTaskId, taskId);
+      await loadExposed();
+    },
+    [taskId, loadExposed]
+  );
+
+  // Removing: newTaskId is no longer discovered from this task
+  const removeExposed = useCallback(
+    async (exposedTaskId: string) => {
+      if (!taskId) return;
+      await window.electronAPI.task.removeDiscoveredFrom(exposedTaskId, taskId);
+      await loadExposed();
+    },
+    [taskId, loadExposed]
+  );
+
+  return { exposedTasks, loading, error, addExposed, removeExposed };
 }
 
 /**

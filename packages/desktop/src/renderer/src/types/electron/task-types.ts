@@ -108,6 +108,7 @@ export interface TaskAPI {
   addDiscoveredFrom: (taskId: string, sourceTaskId: string) => Promise<void>;
   removeDiscoveredFrom: (taskId: string, sourceTaskId: string) => Promise<void>;
   getDiscoveredFrom: (taskId: string) => Promise<TaskCache[]>;
+  getExposed: (sourceTaskId: string) => Promise<TaskCache[]>;
   setBoardPosition: (input: {
     taskId: string;
     projectId: string;
@@ -152,6 +153,12 @@ export interface TaskAPI {
   ) => () => void;
   onBlockerRemoved: (
     callback: (data: { taskId: string; blockerTaskId: string; task: TaskCache }) => void
+  ) => () => void;
+  onDiscoveredFromAdded: (
+    callback: (data: { taskId: string; sourceTaskId: string }) => void
+  ) => () => void;
+  onDiscoveredFromRemoved: (
+    callback: (data: { taskId: string; sourceTaskId: string }) => void
   ) => () => void;
   togglePin: (taskId: string) => Promise<void>;
   onPinned: (callback: (data: { taskId: string; pinned: boolean }) => void) => () => void;

@@ -142,6 +142,7 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
   ipcMain.handle('task:addDiscoveredFrom', handleAddDiscoveredFrom(ctx));
   ipcMain.handle('task:removeDiscoveredFrom', handleRemoveDiscoveredFrom(ctx));
   ipcMain.handle('task:getDiscoveredFrom', handleGetDiscoveredFrom(ctx));
+  ipcMain.handle('task:getExposed', handleGetExposed(ctx));
 
   // Board positions (for custom Kanban boards)
   ipcMain.handle('task:setBoardPosition', handleSetBoardPosition(ctx));
@@ -179,6 +180,7 @@ export function unregisterTaskHandlers(): void {
   ipcMain.removeHandler('task:addDiscoveredFrom');
   ipcMain.removeHandler('task:removeDiscoveredFrom');
   ipcMain.removeHandler('task:getDiscoveredFrom');
+  ipcMain.removeHandler('task:getExposed');
   ipcMain.removeHandler('task:setBoardPosition');
   ipcMain.removeHandler('task:removeBoardPosition');
   ipcMain.removeHandler('task:getBoardPositions');
@@ -1216,6 +1218,13 @@ function handleGetDiscoveredFrom(ctx: HandlerContext) {
     const taskRepo = getTaskRepo(ctx);
 
     return taskRepo.getDiscoveredFromTasks(taskId);
+  };
+}
+
+function handleGetExposed(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sourceTaskId: UUID): Promise<TaskCache[]> => {
+    const taskRepo = getTaskRepo(ctx);
+    return taskRepo.getExposedTasks(sourceTaskId);
   };
 }
 

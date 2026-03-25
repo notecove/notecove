@@ -15,7 +15,9 @@ import {
   useParentTask,
   useChildTasks,
   useBlockingTasks,
+  useBlockedByTasks,
   useDiscoveredFromTasks,
+  useExposedTasks,
 } from '../../hooks/useTasks';
 import { RelationshipGroup } from './RelationshipGroup';
 import { TaskLink } from './TaskLink';
@@ -29,15 +31,17 @@ interface TaskRelationshipsSectionProps {
   onTaskClick?: (taskId: string) => void;
 }
 
-type PickerMode = 'blocker' | 'discovered' | 'parent' | null;
+type PickerMode = 'blocker' | 'blocks' | 'discovered' | 'discovered-tasks' | 'parent' | null;
 
 export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationshipsSectionProps) {
   const { task } = useTask(taskId);
   const { parent } = useParentTask(taskId);
   const { children } = useChildTasks(taskId);
   const { blockers, addBlocker, removeBlocker } = useBlockingTasks(taskId);
+  const { blockedTasks, addBlockedBy, removeBlockedBy } = useBlockedByTasks(taskId);
   const { discoveredFrom, addDiscoveredFrom, removeDiscoveredFrom } =
     useDiscoveredFromTasks(taskId);
+  const { exposedTasks, addExposed, removeExposed } = useExposedTasks(taskId);
 
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
 
@@ -65,6 +69,18 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
     return Array.from(excluded);
   }, [taskId, discoveredFrom]);
 
+  const excludeFromBlocksPicker = useMemo(() => {
+    const excluded = new Set<string>([taskId]);
+    blockedTasks.forEach((b) => excluded.add(b.id));
+    return Array.from(excluded);
+  }, [taskId, blockedTasks]);
+
+  const excludeFromDiscoveredTasksPicker = useMemo(() => {
+    const excluded = new Set<string>([taskId]);
+    exposedTasks.forEach((e) => excluded.add(e.id));
+    return Array.from(excluded);
+  }, [taskId, exposedTasks]);
+
   const handleAddBlocker = useCallback(
     async (blockerTaskId: string) => {
       try {
@@ -85,6 +101,50 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
       }
     },
     [removeBlocker]
+  );
+
+  const handleAddBlockedBy = useCallback(
+    async (blockedTaskId: string) => {
+      try {
+        await addBlockedBy(blockedTaskId);
+      } catch (err) {
+        console.error('[TaskRelationshipsSection] Failed to add blocked task:', err);
+      }
+    },
+    [addBlockedBy]
+  );
+
+  const handleRemoveBlockedBy = useCallback(
+    async (blockedTaskId: string) => {
+      try {
+        await removeBlockedBy(blockedTaskId);
+      } catch (err) {
+        console.error('[TaskRelationshipsSection] Failed to remove blocked task:', err);
+      }
+    },
+    [removeBlockedBy]
+  );
+
+  const handleAddExposed = useCallback(
+    async (exposedTaskId: string) => {
+      try {
+        await addExposed(exposedTaskId);
+      } catch (err) {
+        console.error('[TaskRelationshipsSection] Failed to add discovered task:', err);
+      }
+    },
+    [addExposed]
+  );
+
+  const handleRemoveExposed = useCallback(
+    async (exposedTaskId: string) => {
+      try {
+        await removeExposed(exposedTaskId);
+      } catch (err) {
+        console.error('[TaskRelationshipsSection] Failed to remove discovered task:', err);
+      }
+    },
+    [removeExposed]
   );
 
   const handleAddDiscoveredFrom = useCallback(
@@ -251,6 +311,54 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
         ))}
       </RelationshipGroup>
 
+      {/* Blocks (inverse of Blocked By) */}
+      <RelationshipGroup
+        label="Blocks"
+        count={blockedTasks.length}
+        onAdd={() => {
+          setPickerMode('blocks');
+        }}
+        addTooltip="Add task this one blocks"
+        emptyMessage="Not blocking any tasks"
+      >
+        {blockedTasks.map((blocked) => (
+          <TaskLink
+            key={blocked.id}
+            task={blocked}
+            {...(onTaskClick && {
+              onClick: () => {
+                onTaskClick(blocked.id);
+              },
+            })}
+            onRemove={() => void handleRemoveBlockedBy(blocked.id)}
+          />
+        ))}
+      </RelationshipGroup>
+
+      {/* Discovered Tasks (inverse of Discovered From) */}
+      <RelationshipGroup
+        label="Discovered Tasks"
+        count={exposedTasks.length}
+        onAdd={() => {
+          setPickerMode('discovered-tasks');
+        }}
+        addTooltip="Add discovered task"
+        emptyMessage="No tasks discovered from this one"
+      >
+        {exposedTasks.map((exposed) => (
+          <TaskLink
+            key={exposed.id}
+            task={exposed}
+            {...(onTaskClick && {
+              onClick: () => {
+                onTaskClick(exposed.id);
+              },
+            })}
+            onRemove={() => void handleRemoveExposed(exposed.id)}
+          />
+        ))}
+      </RelationshipGroup>
+
       {/* Task Picker Dialog */}
       <TaskPickerDialog
         open={pickerMode !== null}
@@ -258,22 +366,34 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
         excludeTaskIds={
           pickerMode === 'blocker'
             ? excludeFromBlockerPicker
-            : pickerMode === 'parent'
-              ? excludeFromParentPicker
-              : excludeFromDiscoveredPicker
+            : pickerMode === 'blocks'
+              ? excludeFromBlocksPicker
+              : pickerMode === 'parent'
+                ? excludeFromParentPicker
+                : pickerMode === 'discovered-tasks'
+                  ? excludeFromDiscoveredTasksPicker
+                  : excludeFromDiscoveredPicker
         }
         title={
           pickerMode === 'blocker'
             ? 'Add Blocking Task'
-            : pickerMode === 'parent'
-              ? 'Set Parent Task'
-              : 'Add Discovered From'
+            : pickerMode === 'blocks'
+              ? 'Add Blocked Task'
+              : pickerMode === 'parent'
+                ? 'Set Parent Task'
+                : pickerMode === 'discovered-tasks'
+                  ? 'Add Discovered Task'
+                  : 'Add Discovered From'
         }
         onSelect={(selectedTaskId) => {
           if (pickerMode === 'blocker') {
             void handleAddBlocker(selectedTaskId);
+          } else if (pickerMode === 'blocks') {
+            void handleAddBlockedBy(selectedTaskId);
           } else if (pickerMode === 'parent') {
             void handleSetParent(selectedTaskId);
+          } else if (pickerMode === 'discovered-tasks') {
+            void handleAddExposed(selectedTaskId);
           } else {
             void handleAddDiscoveredFrom(selectedTaskId);
           }

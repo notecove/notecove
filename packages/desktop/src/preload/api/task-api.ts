@@ -155,6 +155,9 @@ export const taskApi = {
   getDiscoveredFrom: (taskId: UUID): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:getDiscoveredFrom', taskId) as Promise<TaskCache[]>,
 
+  getExposed: (sourceTaskId: UUID): Promise<TaskCache[]> =>
+    ipcRenderer.invoke('task:getExposed', sourceTaskId) as Promise<TaskCache[]>,
+
   // Board positions (for custom Kanban boards)
   setBoardPosition: (input: {
     taskId: UUID;
@@ -305,6 +308,36 @@ export const taskApi = {
     ipcRenderer.on('task:blockerRemoved', listener);
     return () => {
       ipcRenderer.removeListener('task:blockerRemoved', listener);
+    };
+  },
+
+  onDiscoveredFromAdded: (
+    callback: (data: { taskId: UUID; sourceTaskId: UUID }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { taskId: UUID; sourceTaskId: UUID }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('task:discoveredFromAdded', listener);
+    return () => {
+      ipcRenderer.removeListener('task:discoveredFromAdded', listener);
+    };
+  },
+
+  onDiscoveredFromRemoved: (
+    callback: (data: { taskId: UUID; sourceTaskId: UUID }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { taskId: UUID; sourceTaskId: UUID }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('task:discoveredFromRemoved', listener);
+    return () => {
+      ipcRenderer.removeListener('task:discoveredFromRemoved', listener);
     };
   },
 

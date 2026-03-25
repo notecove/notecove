@@ -1783,6 +1783,20 @@ export class TaskRepository {
   }
 
   /**
+   * Get tasks that were discovered from this task (inverse of getDiscoveredFromTasks)
+   */
+  async getExposedTasks(sourceTaskId: UUID): Promise<TaskCache[]> {
+    const rows = await this.adapter.all<TaskRow>(
+      this.buildTaskQuery(
+        `INNER JOIN task_relationships tr ON tr.task_id = t.note_id
+         WHERE tr.related_task_id = ? AND tr.relationship_type = 'discovered_from'`
+      ),
+      [sourceTaskId]
+    );
+    return rows.map((row) => this.mapTaskRow(row));
+  }
+
+  /**
    * Sync task relationships from CRDT to SQL database.
    * Used during cross-instance sync to ensure SQL matches CRDT state.
    * @param taskId The task whose relationships to sync

@@ -28,7 +28,9 @@ const mockUseTask = jest.fn();
 const mockUseParentTask = jest.fn();
 const mockUseChildTasks = jest.fn();
 const mockUseBlockingTasks = jest.fn();
+const mockUseBlockedByTasks = jest.fn();
 const mockUseDiscoveredFromTasks = jest.fn();
+const mockUseExposedTasks = jest.fn();
 const mockUseSearchTasks = jest.fn();
 const mockUseProjectTasks = jest.fn();
 
@@ -37,7 +39,9 @@ jest.mock('../../../hooks/useTasks', () => ({
   useParentTask: () => mockUseParentTask(),
   useChildTasks: () => mockUseChildTasks(),
   useBlockingTasks: () => mockUseBlockingTasks(),
+  useBlockedByTasks: () => mockUseBlockedByTasks(),
   useDiscoveredFromTasks: () => mockUseDiscoveredFromTasks(),
+  useExposedTasks: () => mockUseExposedTasks(),
   useSearchTasks: () => mockUseSearchTasks(),
   useProjectTasks: () => mockUseProjectTasks(),
 }));
@@ -257,6 +261,20 @@ describe('TaskRelationshipsSection', () => {
       addDiscoveredFrom: jest.fn(),
       removeDiscoveredFrom: jest.fn(),
     });
+    mockUseBlockedByTasks.mockReturnValue({
+      blockedTasks: [],
+      loading: false,
+      error: null,
+      addBlockedBy: jest.fn(),
+      removeBlockedBy: jest.fn(),
+    });
+    mockUseExposedTasks.mockReturnValue({
+      exposedTasks: [],
+      loading: false,
+      error: null,
+      addExposed: jest.fn(),
+      removeExposed: jest.fn(),
+    });
     mockUseSearchTasks.mockReturnValue({ tasks: [], loading: false, error: null });
     mockUseProjectTasks.mockReturnValue({ tasks: [], loading: false, error: null });
   });
@@ -362,5 +380,99 @@ describe('TaskRelationshipsSection', () => {
     const { container } = render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows Blocks section with tasks when this task blocks others', () => {
+    const BLOCKED_TASK_ID = 'fIo20vrMV2dTOAKvPoxyR1'; // 22 char compact UUID
+    const blockedTask = createMockTask({ id: BLOCKED_TASK_ID, title: 'Blocked By This Task' });
+    mockUseBlockedByTasks.mockReturnValue({
+      blockedTasks: [blockedTask],
+      loading: false,
+      error: null,
+      addBlockedBy: jest.fn(),
+      removeBlockedBy: jest.fn(),
+    });
+
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
+
+    expect(screen.getByText('Blocks')).toBeInTheDocument();
+    expect(screen.getByText('Blocked By This Task')).toBeInTheDocument();
+  });
+
+  it('shows Discovered Tasks section with tasks when this task exposed others', () => {
+    const EXPOSED_TASK_ID = 'gJp31wsNW3eUPBLwQpyzS2'; // 22 char compact UUID
+    const exposedTask = createMockTask({ id: EXPOSED_TASK_ID, title: 'Was Discovered From This' });
+    mockUseExposedTasks.mockReturnValue({
+      exposedTasks: [exposedTask],
+      loading: false,
+      error: null,
+      addExposed: jest.fn(),
+      removeExposed: jest.fn(),
+    });
+
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
+
+    expect(screen.getByText('Discovered Tasks')).toBeInTheDocument();
+    expect(screen.getByText('Was Discovered From This')).toBeInTheDocument();
+  });
+
+  it('opens picker when add Blocks clicked', () => {
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
+
+    fireEvent.click(screen.getByLabelText('Add task this one blocks'));
+
+    expect(screen.getByText('Add Blocked Task')).toBeInTheDocument();
+  });
+
+  it('opens picker when add Discovered Tasks clicked', () => {
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
+
+    fireEvent.click(screen.getByLabelText('Add discovered task'));
+
+    expect(screen.getByText('Add Discovered Task')).toBeInTheDocument();
+  });
+
+  it('removes a Blocks entry when remove clicked', async () => {
+    const BLOCKED_TASK_ID = 'fIo20vrMV2dTOAKvPoxyR1';
+    const removeBlockedBy = jest.fn();
+    const blockedTask = createMockTask({ id: BLOCKED_TASK_ID, title: 'Task Blocked By This' });
+    mockUseBlockedByTasks.mockReturnValue({
+      blockedTasks: [blockedTask],
+      loading: false,
+      error: null,
+      addBlockedBy: jest.fn(),
+      removeBlockedBy,
+    });
+
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
+
+    const removeButtons = screen.getAllByLabelText('Remove task link');
+    fireEvent.click(removeButtons[0]!);
+
+    await waitFor(() => {
+      expect(removeBlockedBy).toHaveBeenCalledWith(BLOCKED_TASK_ID);
+    });
+  });
+
+  it('removes a Discovered Tasks entry when remove clicked', async () => {
+    const EXPOSED_TASK_ID = 'gJp31wsNW3eUPBLwQpyzS2';
+    const removeExposed = jest.fn();
+    const exposedTask = createMockTask({ id: EXPOSED_TASK_ID, title: 'Exposed Task Title' });
+    mockUseExposedTasks.mockReturnValue({
+      exposedTasks: [exposedTask],
+      loading: false,
+      error: null,
+      addExposed: jest.fn(),
+      removeExposed,
+    });
+
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
+
+    const removeButtons = screen.getAllByLabelText('Remove task link');
+    fireEvent.click(removeButtons[0]!);
+
+    await waitFor(() => {
+      expect(removeExposed).toHaveBeenCalledWith(EXPOSED_TASK_ID);
+    });
   });
 });
