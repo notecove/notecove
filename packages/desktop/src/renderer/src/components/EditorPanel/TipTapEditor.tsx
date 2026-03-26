@@ -113,6 +113,9 @@ interface TipTapEditorProps {
   onTaskClick?: ((taskId: string) => void) | undefined;
   /** Called with the editor instance when the editor is ready (or null when destroyed) */
   onEditorReady?: (editor: Editor | null) => void;
+  /** When true, skip reporting this note to the window state manager (used in task editors
+   *  where the task is reported separately via reportCurrentTask) */
+  skipWindowStateReport?: boolean;
 }
 
 export const TipTapEditor: React.FC<TipTapEditorProps> = ({
@@ -134,6 +137,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   pendingHeadingId,
   onTaskClick,
   onEditorReady,
+  skipWindowStateReport = false,
 }) => {
   const theme = useTheme();
   const { strikethrough } = useCheckboxSettings();
@@ -871,7 +875,14 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   }, [editor, readOnly, isLoading]);
 
   // Handle scroll/cursor state restoration and persistence
-  useEditorStateRestoration(noteId, editor, isLoading, editorContainerRef, pendingHeadingId);
+  useEditorStateRestoration(
+    noteId,
+    editor,
+    isLoading,
+    editorContainerRef,
+    pendingHeadingId,
+    skipWindowStateReport
+  );
 
   // Scroll to heading when pendingHeadingId is set and note has finished loading
   useEffect(() => {

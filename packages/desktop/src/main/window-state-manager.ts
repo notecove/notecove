@@ -51,6 +51,7 @@ interface TrackedWindow {
     | 'presentation'
     | 'speakerNotes';
   noteId?: string | undefined;
+  taskId?: string | undefined;
   sdId?: string | undefined;
   projectId?: string | undefined;
   editorState?: EditorState | undefined;
@@ -178,8 +179,22 @@ export class WindowStateManager {
     const tracked = this.windows.get(windowId);
     if (tracked) {
       tracked.noteId = noteId;
+      tracked.taskId = undefined; // note and task are mutually exclusive
       tracked.sdId = sdId;
       console.log(`[WindowState] Updated window ${windowId} noteId=${noteId}`);
+    }
+  }
+
+  /**
+   * Update the task being displayed in a window (clears noteId — mutually exclusive)
+   */
+  updateTaskId(windowId: string, taskId: string, sdId?: string): void {
+    const tracked = this.windows.get(windowId);
+    if (tracked) {
+      tracked.taskId = taskId;
+      tracked.noteId = undefined; // task and note are mutually exclusive
+      tracked.sdId = sdId;
+      console.log(`[WindowState] Updated window ${windowId} taskId=${taskId}`);
     }
   }
 
@@ -351,6 +366,7 @@ export class WindowStateManager {
         id: tracked.windowId,
         type: tracked.type,
         noteId: tracked.noteId,
+        taskId: tracked.taskId,
         sdId: tracked.sdId,
         projectId: tracked.projectId,
         bounds: {

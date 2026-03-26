@@ -141,6 +141,7 @@ const mockElectronAPI = {
     onCliStatus: jest.fn(() => () => {}),
     onRepairFolderTree: jest.fn(() => () => {}),
     setEnabled: jest.fn(),
+    notifySelectionType: jest.fn(),
   },
   featureFlags: {
     get: jest.fn().mockResolvedValue(false),
@@ -233,6 +234,8 @@ const mockElectronAPI = {
   },
   windowState: {
     getSavedState: jest.fn().mockResolvedValue(null),
+    reportCurrentNote: jest.fn().mockResolvedValue(undefined),
+    reportCurrentTask: jest.fn().mockResolvedValue(undefined),
     reportPanelLayout: jest.fn().mockResolvedValue(undefined),
   },
   user: {

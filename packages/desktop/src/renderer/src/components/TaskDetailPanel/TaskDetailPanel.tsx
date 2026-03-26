@@ -23,6 +23,7 @@ import { TaskCommentsSection } from '../TaskCommentsSection';
 import { TaskRelationshipsSection } from '../TaskRelationshipsSection';
 import { TipTapEditor } from '../EditorPanel/TipTapEditor';
 import { SearchPanel } from '../EditorPanel/SearchPanel';
+import { HistoryView } from '../HistoryView/HistoryView';
 
 interface TaskDetailPanelProps {
   /** ID of the task to display */
@@ -37,6 +38,10 @@ interface TaskDetailPanelProps {
   showSearchPanel?: boolean;
   /** Callback when the search panel should close */
   onSearchPanelClose?: () => void;
+  /** Whether to show the full-window history overlay */
+  showHistoryPanel?: boolean;
+  /** Callback when the history overlay should close */
+  onHistoryPanelClose?: () => void;
 }
 
 export function TaskDetailPanel({
@@ -46,6 +51,8 @@ export function TaskDetailPanel({
   onNavigateToNote,
   showSearchPanel = false,
   onSearchPanelClose,
+  showHistoryPanel = false,
+  onHistoryPanelClose,
 }: TaskDetailPanelProps) {
   // Search term state managed locally (matching EditorPanel's pattern)
   const [searchTerm, setSearchTerm] = useState('');
@@ -189,6 +196,7 @@ export function TaskDetailPanel({
             {...(onNavigateToNote && { onNavigateToNote })}
             onEditorReady={handleEditorReady}
             hideCommentButtons={true}
+            skipWindowStateReport={true}
           />
         </Box>
 
@@ -211,6 +219,16 @@ export function TaskDetailPanel({
           onClose={onSearchPanelClose}
           searchTerm={searchTerm}
           onSearchTermChange={setSearchTerm}
+        />
+      )}
+
+      {/* History full-window overlay */}
+      {showHistoryPanel && (
+        <HistoryView
+          noteId={taskId}
+          noteTitle={task.title}
+          onClose={onHistoryPanelClose ?? (() => {})}
+          isTask={true}
         />
       )}
     </Box>

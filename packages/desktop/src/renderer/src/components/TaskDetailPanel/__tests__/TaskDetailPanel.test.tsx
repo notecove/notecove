@@ -44,6 +44,10 @@ jest.mock('../../EditorPanel/TipTapEditor', () => ({
   },
 }));
 
+jest.mock('../../HistoryView/HistoryView', () => ({
+  HistoryView: () => <div data-testid="history-overlay" />,
+}));
+
 jest.mock('../TaskBreadcrumb', () => ({
   TaskBreadcrumb: () => <div data-testid="task-breadcrumb" />,
 }));
@@ -225,6 +229,24 @@ describe('TaskDetailPanel', () => {
 
       render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
       expect(screen.queryByTestId('task-comments')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('history panel', () => {
+    it('renders history overlay when showHistoryPanel=true', () => {
+      render(
+        <TaskDetailPanel
+          taskId={MOCK_TASK_ID}
+          showHistoryPanel={true}
+          onHistoryPanelClose={jest.fn()}
+        />
+      );
+      expect(screen.getByTestId('history-overlay')).toBeInTheDocument();
+    });
+
+    it('does not render history overlay when showHistoryPanel=false', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      expect(screen.queryByTestId('history-overlay')).not.toBeInTheDocument();
     });
   });
 });

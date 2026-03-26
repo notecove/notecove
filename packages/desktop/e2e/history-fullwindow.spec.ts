@@ -37,6 +37,19 @@ async function withHistoryEnabled(
     env: { TEST_CONFIG_PATH: testConfigPath },
   });
   await waitForAppReady(window);
+
+  // Disable the "Did you know?" tip dialog so it can't block UI interactions.
+  // If it already appeared before we could disable it, dismiss it now.
+  await window.evaluate(async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (window as any).electronAPI.appState.set('didjaKnow:disabled', 'true');
+  });
+  const tipDialog = window.locator('[aria-label="Did you know?"]');
+  if (await tipDialog.isVisible({ timeout: 500 }).catch(() => false)) {
+    await window.keyboard.press('Escape');
+    await tipDialog.waitFor({ state: 'hidden', timeout: 3000 });
+  }
+
   return window;
 }
 
@@ -468,5 +481,341 @@ test.describe('Rollback and Duplicate from History', () => {
     const notesList = window.locator('[data-testid="note-list-item"]');
     const count = await notesList.count();
     expect(count).toBeGreaterThanOrEqual(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Task history tests
+// ---------------------------------------------------------------------------
+
+test.describe('Task History', () => {
+  test('View History opens the overlay for a task', async ({ launchInstance, storageDir }) => {
+    const window = await withHistoryEnabled(storageDir, launchInstance);
+
+    // Create a project and task via the API
+    const sdId = await window.evaluate(() =>
+      (
+        window as unknown as {
+          electronAPI: { sd: { list: () => Promise<{ id: string }[]> } };
+        }
+      ).electronAPI.sd
+        .list()
+        .then((sds: { id: string }[]) => sds[0]?.id)
+    );
+
+    const projectId = await window.evaluate(
+      async ({ sdId }) => {
+        const api = window as unknown as {
+          electronAPI: {
+            project: {
+              create: (input: {
+                name: string;
+                slugPrefix: string;
+                sdId: string;
+              }) => Promise<{ id: string }>;
+            };
+          };
+        };
+        const project = await api.electronAPI.project.create({
+          name: 'History Test Project',
+          slugPrefix: 'htst',
+          sdId,
+        });
+        return project.id;
+      },
+      { sdId }
+    );
+
+    await window.evaluate(
+      async ({ projectId }) => {
+        await (
+          window as unknown as {
+            electronAPI: {
+              task: { create: (input: { projectId: string; title: string }) => Promise<unknown> };
+            };
+          }
+        ).electronAPI.task.create({ projectId, title: 'Task With History' });
+      },
+      { projectId }
+    );
+
+    // Navigate to the task
+    const allButton = window.locator('button[value="all"]');
+    if (await allButton.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await allButton.click();
+    }
+
+    await window.locator('text=Task With History').first().click();
+
+    // Type in the task editor to generate some CRDT history
+    const editor = window.locator('#right-panel .ProseMirror');
+    await editor.click();
+    await window.keyboard.type('First version of task description');
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
+
+    // Open history overlay with keyboard shortcut
+    await window.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+h' : 'Control+Alt+h');
+
+    // History overlay should be visible
+    await expect(window.locator('[data-testid="history-overlay"]')).toBeVisible({ timeout: 5000 });
+  });
+
+  test('history overlay for task does not show Duplicate button', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const window = await withHistoryEnabled(storageDir, launchInstance);
+
+    const sdId = await window.evaluate(() =>
+      (
+        window as unknown as {
+          electronAPI: { sd: { list: () => Promise<{ id: string }[]> } };
+        }
+      ).electronAPI.sd
+        .list()
+        .then((sds: { id: string }[]) => sds[0]?.id)
+    );
+
+    const projectId = await window.evaluate(
+      async ({ sdId }) => {
+        const api = window as unknown as {
+          electronAPI: {
+            project: {
+              create: (input: {
+                name: string;
+                slugPrefix: string;
+                sdId: string;
+              }) => Promise<{ id: string }>;
+            };
+          };
+        };
+        const project = await api.electronAPI.project.create({
+          name: 'Dup Button Test Project',
+          slugPrefix: 'dupb',
+          sdId,
+        });
+        return project.id;
+      },
+      { sdId }
+    );
+
+    await window.evaluate(
+      async ({ projectId }) => {
+        await (
+          window as unknown as {
+            electronAPI: {
+              task: { create: (input: { projectId: string; title: string }) => Promise<unknown> };
+            };
+          }
+        ).electronAPI.task.create({ projectId, title: 'Task No Dup Button' });
+      },
+      { projectId }
+    );
+
+    const allButton = window.locator('button[value="all"]');
+    if (await allButton.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await allButton.click();
+    }
+
+    await window.locator('text=Task No Dup Button').first().click();
+
+    // Type to generate history
+    const editor = window.locator('#right-panel .ProseMirror');
+    await editor.click();
+    await window.keyboard.type('Task description content');
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
+
+    await window.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+h' : 'Control+Alt+h');
+    await expect(window.locator('[data-testid="history-overlay"]')).toBeVisible({ timeout: 5000 });
+
+    await selectSession(window, 0);
+
+    // Duplicate button should NOT be visible for tasks
+    await expect(window.locator('[data-testid="history-duplicate-btn"]')).not.toBeVisible();
+  });
+
+  test('scrubber shows content and metadata changes in chronological order', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const window = await withHistoryEnabled(storageDir, launchInstance);
+
+    // Create project (with a custom type), then create task — all in one evaluate to save round-trips
+    const setup = await window.evaluate(async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = (window as any).electronAPI;
+      const sds: { id: string }[] = await api.sd.list();
+      const sdId = sds[0]?.id as string;
+
+      const project: { id: string } = await api.project.create({
+        name: 'Scrubber Meta Test',
+        slugPrefix: 'scmt',
+        sdId,
+      });
+
+      const states: { id: string; name: string }[] = await api.project.getStates(project.id);
+      // Use the second state (or first if only one) as the target state change
+      const targetState = (states[1] ?? states[0]) as { id: string; name: string };
+
+      const addedType: { id: string; name: string } = await api.project.addType(project.id, {
+        id: 'feature-type',
+        name: 'Feature',
+      });
+
+      const task: { id: string } = await api.task.create({
+        projectId: project.id,
+        title: 'Metadata Scrubber Task',
+      });
+
+      return {
+        taskId: task.id as string,
+        stateId: targetState.id,
+        stateName: targetState.name,
+        typeId: addedType.id,
+      };
+    });
+
+    const { taskId, stateId, stateName, typeId } = setup;
+
+    // Navigate to the task
+    const allButton = window.locator('button[value="all"]');
+    if (await allButton.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await allButton.click();
+    }
+    await window.locator('text=Metadata Scrubber Task').first().click();
+
+    // Wait for the task description editor to finish loading.
+    // TipTapEditor starts with isLoading=true (contenteditable="false") and only
+    // becomes contenteditable="true" after the CRDT document has been loaded from
+    // the main process. Typing before this completes would be silently dropped.
+    const editor = window.locator('#right-panel .ProseMirror[contenteditable="true"]');
+    await expect(editor).toBeVisible({ timeout: 15000 });
+
+    // Phase 1: type initial content
+    await editor.click();
+    await window.keyboard.type('Hello');
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
+
+    // Phase 2: change state (interleaved with typing)
+    await window.evaluate(
+      async ({ taskId, stateId }) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await (window as any).electronAPI.task.updateState(taskId, stateId);
+      },
+      { taskId, stateId }
+    );
+    await window.waitForTimeout(CRDT_SYNC_BARRIER);
+
+    // Phase 3: type more
+    await editor.click();
+    await window.keyboard.press('End');
+    await window.keyboard.type(' world');
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
+
+    // Phase 4: change priority to Medium (3)
+    await window.evaluate(
+      async ({ taskId }: { taskId: string }) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await (window as any).electronAPI.task.updatePriority(taskId, 3);
+      },
+      { taskId }
+    );
+    await window.waitForTimeout(CRDT_SYNC_BARRIER);
+
+    // Phase 5: change type (before last typing so the type is in CRDT state at rightmost position)
+    await window.evaluate(
+      async ({ taskId, typeId }) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await (window as any).electronAPI.task.update(taskId, { typeId });
+      },
+      { taskId, typeId }
+    );
+    await window.waitForTimeout(CRDT_SYNC_BARRIER);
+
+    // Phase 6: type more (last content update — CRDT state now includes type)
+    await editor.click();
+    await window.keyboard.press('End');
+    await window.keyboard.type(' done');
+    await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
+
+    // Open history
+    await window.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+h' : 'Control+Alt+h');
+    await expect(window.locator('[data-testid="history-overlay"]')).toBeVisible({ timeout: 5000 });
+
+    // Session must be present in the list
+    await expect(window.locator('[data-testid="history-session-item"]').first()).toBeVisible({
+      timeout: 10000,
+    });
+
+    const detailPane = window.locator('[data-testid="history-detail-pane"]');
+    await expect(detailPane).toBeVisible({ timeout: 10000 });
+
+    const sliderRoot = window.locator('.MuiSlider-root');
+    await expect(sliderRoot).toBeVisible({ timeout: 10000 });
+    const sliderBox = await sliderRoot.boundingBox();
+    if (!sliderBox) throw new Error('Slider not found');
+
+    // The position counter below the slider: "N/total · timestamp"
+    const positionText = detailPane.locator('p, span').filter({ hasText: /^\d+\/\d+/ });
+
+    // Wait for initial load (slider defaults to rightmost/last update)
+    await expect(detailPane.locator('[role="progressbar"]')).not.toBeVisible({ timeout: 10000 });
+
+    // ── RIGHTMOST (default): all content + all metadata chips ──────────────
+
+    const contentArea = detailPane.locator('[data-testid="history-preview-content"]');
+    await expect(contentArea).toBeVisible({ timeout: 10000 });
+
+    const endText = await contentArea.textContent();
+    expect(endText).toContain('Hello');
+    expect(endText).toContain('world');
+    expect(endText).toContain('done');
+
+    await expect(detailPane.locator('[data-testid="history-meta-state"]')).toBeVisible({
+      timeout: 5000,
+    });
+    await expect(detailPane.locator('[data-testid="history-meta-state"]')).toContainText(stateName);
+
+    await expect(detailPane.locator('[data-testid="history-meta-priority"]')).toBeVisible({
+      timeout: 5000,
+    });
+    await expect(detailPane.locator('[data-testid="history-meta-priority"]')).toContainText(
+      'Medium'
+    );
+
+    await expect(detailPane.locator('[data-testid="history-meta-type"]')).toBeVisible({
+      timeout: 5000,
+    });
+    await expect(detailPane.locator('[data-testid="history-meta-type"]')).toContainText('Feature');
+
+    // ── LEFTMOST: only the first keystroke — no later content or metadata ──
+
+    // Click at 2 px from the left edge of the slider track to land on update index 0
+    await sliderRoot.click({ position: { x: 2, y: Math.floor(sliderBox.height / 2) } });
+    await expect(positionText).toContainText(/^1\//, { timeout: 5000 });
+
+    // Wait for preview to reload
+    await expect(detailPane.locator('[role="progressbar"]')).not.toBeVisible({ timeout: 10000 });
+
+    // At update 1, only the first character of "Hello" has been written.
+    // Content added AFTER the first flush must not appear yet.
+    const startText = await contentArea.textContent();
+    expect(startText).not.toContain('world');
+    expect(startText).not.toContain('done');
+
+    // initializeTaskCrdt writes the initial state and priority into the tasks/ CRDT at creation
+    // time, so both chips ARE visible at position 1. However:
+    //   - the state shows the *initial* default (states[0]), NOT the "Doing" state from Phase 2
+    //   - priority shows Medium (the default), NOT changed yet (Phase 4 is after position 1)
+    //   - type was NOT set at creation (only set in Phase 5), so it should not be visible
+    await expect(detailPane.locator('[data-testid="history-meta-state"]')).toBeVisible();
+    await expect(detailPane.locator('[data-testid="history-meta-state"]')).not.toContainText(
+      stateName
+    );
+    await expect(detailPane.locator('[data-testid="history-meta-priority"]')).toBeVisible();
+    await expect(detailPane.locator('[data-testid="history-meta-priority"]')).toContainText(
+      'Medium'
+    );
+    await expect(detailPane.locator('[data-testid="history-meta-type"]')).not.toBeVisible();
   });
 });

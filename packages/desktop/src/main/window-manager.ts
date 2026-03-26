@@ -488,11 +488,19 @@ export async function restoreWindows(
         isFullScreen: validatedState.isFullScreen,
         savedWindowId: state.id, // Preserve windowId for panel layout restoration
       };
-      if (validatedNoteId !== undefined) {
-        windowOpts.noteId = validatedNoteId;
-      }
-      if (validatedSdId !== undefined) {
-        windowOpts.sdId = validatedSdId;
+      if (state.taskId) {
+        // Task was selected — restore as task (not note)
+        windowOpts.taskId = state.taskId;
+        if (state.sdId) {
+          windowOpts.sdId = state.sdId;
+        }
+      } else {
+        if (validatedNoteId !== undefined) {
+          windowOpts.noteId = validatedNoteId;
+        }
+        if (validatedSdId !== undefined) {
+          windowOpts.sdId = validatedSdId;
+        }
       }
       if (state.type === 'projectWindow' && state.projectId) {
         // Validate project still exists before restoring (SD may have been removed)

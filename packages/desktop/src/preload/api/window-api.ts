@@ -26,6 +26,13 @@ export const windowStateApi = {
     ipcRenderer.invoke('windowState:reportCurrentNote', windowId, noteId, sdId) as Promise<void>,
 
   /**
+   * Report the current task being viewed in this window.
+   * Called when user selects a task. Clears any previous noteId (mutually exclusive).
+   */
+  reportCurrentTask: (windowId: string, taskId: string, sdId?: string): Promise<void> =>
+    ipcRenderer.invoke('windowState:reportCurrentTask', windowId, taskId, sdId) as Promise<void>,
+
+  /**
    * Report the current editor state (scroll/cursor position).
    * Called periodically (debounced) and on beforeunload.
    */
@@ -484,6 +491,14 @@ export const menuApi = {
   /** Enable or disable a named menu item (by its `id` in the menu template). */
   setEnabled: (id: string, enabled: boolean): void => {
     ipcRenderer.send('menu:setEnabled', id, enabled);
+  },
+  /**
+   * Notify the main process of the currently selected item type so it can
+   * update the "View History" menu label to "View Note History" or
+   * "View Task History" accordingly.
+   */
+  notifySelectionType: (type: 'note' | 'task' | null): void => {
+    ipcRenderer.send('menu:notifySelectionType', type);
   },
 };
 

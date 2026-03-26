@@ -219,6 +219,7 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
     setEnabled: jest.fn(),
+    notifySelectionType: jest.fn(),
   },
   featureFlags: {
     get: jest.fn().mockResolvedValue(false),
@@ -358,6 +359,7 @@ const mockElectronAPI = {
   },
   windowState: {
     reportCurrentNote: jest.fn().mockResolvedValue(undefined),
+    reportCurrentTask: jest.fn().mockResolvedValue(undefined),
     reportEditorState: jest.fn().mockResolvedValue(undefined),
     reportPanelLayout: jest.fn().mockResolvedValue(undefined),
     getSavedState: jest.fn().mockResolvedValue(null),

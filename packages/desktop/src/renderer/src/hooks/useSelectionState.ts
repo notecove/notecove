@@ -191,6 +191,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   useEffect(() => {
     if (IS_PROJECT_WINDOW || projectWindowMode || IS_MINIMAL_WINDOW || minimalMode) return;
     if (initialNoteId) return; // Don't overwrite note opened via CLI/URL parameter
+    if (initialTaskId) return; // Don't overwrite task opened via URL parameter
 
     let cancelled = false;
     const loadSavedNote = async (): Promise<void> => {
@@ -216,7 +217,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     return () => {
       cancelled = true;
     };
-  }, [projectWindowMode, initialNoteId]);
+  }, [projectWindowMode, initialNoteId, initialTaskId]);
 
   // Refs to track current values for event handlers (avoids stale closure issues)
   const selectedNoteIdRef = useRef(selectedNoteId);

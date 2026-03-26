@@ -249,6 +249,7 @@ export interface WindowState {
     | 'presentation'
     | 'speakerNotes';
   noteId?: string | undefined; // For minimal windows, or current note in main
+  taskId?: string | undefined; // Current task in main (mutually exclusive with noteId)
   sdId?: string | undefined; // Storage Directory ID for the note
   projectId?: string | undefined; // For project windows
   bounds: WindowBounds;

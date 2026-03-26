@@ -153,10 +153,13 @@ describe('History Tag Handlers', () => {
 
     it('throws when note is not found', async () => {
       mocks.database.getNote.mockResolvedValue(null);
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+      });
 
       await expect(
         invokeHandler('history:createTag', mockEvent, 'nonexistent', 'tag', new Uint8Array())
-      ).rejects.toThrow('Note not found: nonexistent');
+      ).rejects.toThrow('Note or task not found: nonexistent');
     });
 
     it('loads the note CRDT doc to access revisionTags map', async () => {
@@ -165,7 +168,7 @@ describe('History Tag Handlers', () => {
       await invokeHandler('history:createTag', mockEvent, noteId, 'v1', new Uint8Array([1]));
 
       // The crdtManager must have been used to load and get the note doc
-      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith(noteId, sdId);
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith(noteId, sdId, false);
       expect(mocks.crdtManager.getNoteDoc).toHaveBeenCalledWith(noteId);
     });
   });
@@ -193,9 +196,12 @@ describe('History Tag Handlers', () => {
 
     it('throws when note is not found', async () => {
       mocks.database.getNote.mockResolvedValue(null);
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+      });
 
       await expect(invokeHandler('history:getTags', mockEvent, 'nonexistent')).rejects.toThrow(
-        'Note not found: nonexistent'
+        'Note or task not found: nonexistent'
       );
     });
   });
@@ -209,10 +215,13 @@ describe('History Tag Handlers', () => {
 
     it('throws when note is not found', async () => {
       mocks.database.getNote.mockResolvedValue(null);
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+      });
 
       await expect(
         invokeHandler('history:updateTag', mockEvent, 'nonexistent', 'tag-123', 'name')
-      ).rejects.toThrow('Note not found: nonexistent');
+      ).rejects.toThrow('Note or task not found: nonexistent');
     });
 
     it('propagates error when tag does not exist', async () => {
@@ -235,10 +244,13 @@ describe('History Tag Handlers', () => {
 
     it('throws when note is not found', async () => {
       mocks.database.getNote.mockResolvedValue(null);
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+      });
 
       await expect(
         invokeHandler('history:deleteTag', mockEvent, 'nonexistent', 'tag-123')
-      ).rejects.toThrow('Note not found: nonexistent');
+      ).rejects.toThrow('Note or task not found: nonexistent');
     });
 
     it('propagates error when tag does not exist', async () => {

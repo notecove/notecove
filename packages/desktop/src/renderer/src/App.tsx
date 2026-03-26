@@ -75,7 +75,7 @@ const DIDJA_KNOW_ORDER_KEY = 'didjaKnow:order';
 
 function App(): React.ReactElement | null {
   // Get windowId for per-window panel state
-  const { windowId } = useWindowState();
+  const { windowId, reportCurrentTask } = useWindowState();
 
   // Window mode detection (minimal, sync status, note info, etc.)
   const {
@@ -206,6 +206,21 @@ function App(): React.ReactElement | null {
     setImportDialogOpen,
     setSelectedNoteId,
   });
+
+  // Keep the "View History" menu label in sync with the current selection type
+  // so it reads "View Note History" or "View Task History" as appropriate.
+  useEffect(() => {
+    const type = selectedTaskId ? 'task' : selectedNoteId ? 'note' : null;
+    window.electronAPI.menu.notifySelectionType(type);
+  }, [selectedNoteId, selectedTaskId]);
+
+  // Report task selection to window state for session restoration.
+  // (Note selection is reported separately by EditorPanel via useEditorStateRestoration.)
+  useEffect(() => {
+    if (selectedTaskId) {
+      reportCurrentTask(selectedTaskId);
+    }
+  }, [selectedTaskId, reportCurrentTask]);
 
   // What's New dialog — shown once per version upgrade (not on fresh install)
   const [whatsNewEntries, setWhatsNewEntries] = useState<ChangelogEntry[]>([]);
@@ -630,6 +645,10 @@ function App(): React.ReactElement | null {
                         onSearchPanelClose={() => {
                           setSearchPanelOpen(false);
                         }}
+                        showHistoryPanel={historyPanelOpen}
+                        onHistoryPanelClose={() => {
+                          setHistoryPanelOpen(false);
+                        }}
                       />
                     ) : (
                       <EditorPanel
@@ -773,6 +792,10 @@ function App(): React.ReactElement | null {
                                     showSearchPanel={searchPanelOpen}
                                     onSearchPanelClose={() => {
                                       setSearchPanelOpen(false);
+                                    }}
+                                    showHistoryPanel={historyPanelOpen}
+                                    onHistoryPanelClose={() => {
+                                      setHistoryPanelOpen(false);
                                     }}
                                   />
                                 ) : (

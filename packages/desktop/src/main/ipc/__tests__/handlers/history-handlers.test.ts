@@ -184,15 +184,18 @@ describe('History Handlers', () => {
 
       await invokeHandler('history:getTimeline', mockEvent, 'note-1');
 
-      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith('note-1', 'sd-1');
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith('note-1', 'sd-1', false);
       expect(mockAnnotateSessionsWithTags).toHaveBeenCalledWith(sessions, tags);
     });
 
     it('throws when note is not found', async () => {
       mocks.database.getNote.mockResolvedValue(null);
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+      });
 
       await expect(invokeHandler('history:getTimeline', mockEvent, 'nonexistent')).rejects.toThrow(
-        'Note not found: nonexistent'
+        'Note or task not found: nonexistent'
       );
     });
   });
@@ -329,6 +332,40 @@ describe('History Handlers', () => {
       expect(result).toHaveProperty('lastPreview');
       expect(typeof result.firstPreview).toBe('string');
       expect(typeof result.lastPreview).toBe('string');
+    });
+  });
+
+  describe('task history support', () => {
+    const taskId = 'task-abc';
+    const taskSdId = 'sd-task';
+
+    beforeEach(() => {
+      // Note lookup returns null — this is a task, not a note
+      mocks.database.getNote.mockResolvedValue(null);
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue({ id: taskId, sdId: taskSdId, title: 'My Task' }),
+      });
+      mockBuildTimeline.mockResolvedValue([]);
+    });
+
+    it('history:getTimeline resolves for a task ID', async () => {
+      await expect(invokeHandler('history:getTimeline', mockEvent, taskId)).resolves.not.toThrow();
+      expect(mocks.appendLogManager.getSDPath).toHaveBeenCalledWith(taskSdId);
+    });
+
+    it('history:getStats resolves for a task ID', async () => {
+      const result = await invokeHandler<any>('history:getStats', mockEvent, taskId);
+      expect(result.totalSessions).toBe(0);
+      expect(mocks.appendLogManager.getSDPath).toHaveBeenCalledWith(taskSdId);
+    });
+
+    it('history:getTimeline throws when neither note nor task is found', async () => {
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+      });
+      await expect(invokeHandler('history:getTimeline', mockEvent, 'nonexistent')).rejects.toThrow(
+        'Note or task not found: nonexistent'
+      );
     });
   });
 });

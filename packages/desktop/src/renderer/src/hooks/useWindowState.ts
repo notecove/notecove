@@ -42,6 +42,9 @@ interface UseWindowStateReturn {
   /** Report that the user navigated to a new note */
   reportCurrentNote: (noteId: string, sdId?: string) => void;
 
+  /** Report that the user selected a task */
+  reportCurrentTask: (taskId: string, sdId?: string) => void;
+
   /** Report scroll position change (debounced) */
   reportScrollPosition: (scrollTop: number) => void;
 
@@ -128,6 +131,19 @@ export function useWindowState(): UseWindowStateReturn {
 
       console.log(`[useWindowState] Reporting current note: ${noteId} (sd: ${sdId ?? 'none'})`);
       void window.electronAPI.windowState.reportCurrentNote(windowId, noteId, sdId);
+    },
+    [windowId]
+  );
+
+  /**
+   * Report that the user selected a task
+   */
+  const reportCurrentTask = useCallback(
+    (taskId: string, sdId?: string) => {
+      if (!windowId) return;
+
+      console.log(`[useWindowState] Reporting current task: ${taskId} (sd: ${sdId ?? 'none'})`);
+      void window.electronAPI.windowState.reportCurrentTask(windowId, taskId, sdId);
     },
     [windowId]
   );
@@ -280,6 +296,7 @@ export function useWindowState(): UseWindowStateReturn {
   return {
     windowId,
     reportCurrentNote,
+    reportCurrentTask,
     reportScrollPosition,
     reportCursorPosition,
     getSavedState,

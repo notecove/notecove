@@ -18,14 +18,43 @@ import {
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import { getShardedPath, generateBase32Id, LogWriter } from '@notecove/shared';
 import { RevisionTagsDoc, type RevisionTag } from '@shared/crdt';
+import { SqliteDatabase } from '../../database';
 
 /**
- * Get the logs directory path for a note (using sharded structure).
+ * Get the logs directory path for a note or task (using sharded structure).
+ * Notes are stored under {SD}/notes/, tasks under {SD}/tasks/.
  */
-function getNoteLogsDir(sdPath: string, noteId: string): string {
-  // Use sharded path: notes/a/b/abc123/logs
-  const shardedPath = getShardedPath('notes', noteId);
+function getItemLogsDir(sdPath: string, itemId: string, isTask: boolean): string {
+  const baseDir = isTask ? 'tasks' : 'notes';
+  const shardedPath = getShardedPath(baseDir, itemId);
   return path.join(sdPath, shardedPath.replace(/\/$/, ''), 'logs');
+}
+
+interface DocumentInfo {
+  sdId: string;
+  isTask: boolean;
+  title: string;
+}
+
+/**
+ * Resolve the SD ID and type for a document that may be either a note or a task.
+ * Checks tasks table FIRST because tasks are also stored in the notes table (for description
+ * storage), so database.getNote(taskId) would return a row and misidentify tasks as notes.
+ * Task CRDT lives in tasks/ dir (isTask=true); note CRDT lives in notes/ dir (isTask=false).
+ */
+async function getDocumentInfo(
+  database: HandlerContext['database'],
+  id: string
+): Promise<DocumentInfo> {
+  const task = await (database as SqliteDatabase).getTaskRepository().getTask(id);
+  if (task) {
+    return { sdId: task.sdId, isTask: true, title: task.title };
+  }
+  const note = await database.getNote(id);
+  if (note) {
+    return { sdId: note.sdId, isTask: false, title: note.title };
+  }
+  throw new Error(`Note or task not found: ${id}`);
 }
 
 /**
@@ -70,19 +99,30 @@ export function unregisterHistoryHandlers(): void {
 // Handler Factories
 // =============================================================================
 
+/**
+ * Snapshot of task-specific metadata fields used for change detection in the
+ * timeline filter. Changes to any of these fields produce their own scrubber
+ * positions in the history view.
+ */
+function getTaskMetaSnapshot(doc: Y.Doc): string {
+  const meta = doc.getMap<unknown>('metadata');
+  return JSON.stringify({
+    stateId: meta.get('stateId') ?? null,
+    priority: meta.get('priority') ?? null,
+    typeId: meta.get('typeId') ?? null,
+    assigneeId: meta.get('assigneeId') ?? null,
+    parentTaskId: meta.get('parentTaskId') ?? null,
+    title: meta.get('title') ?? null,
+  });
+}
+
 function handleGetTimeline(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string): Promise<ActivitySession[]> => {
     const { database, storageManager, crdtManager } = ctx;
 
-    // Get note metadata to find which SD it belongs to
-    const note = await database.getNote(noteId);
-    if (!note) {
-      throw new Error(`Note not found: ${noteId}`);
-    }
-
-    // Get the SD path for this note
-    const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = getNoteLogsDir(sdPath, noteId);
+    const docInfo = await getDocumentInfo(database, noteId);
+    const sdPath = storageManager.getSDPath(docInfo.sdId);
+    const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
     console.log(`[History] Building timeline for note ${noteId}, logsDir: ${logsDir}`);
 
@@ -92,7 +132,7 @@ function handleGetTimeline(ctx: HandlerContext) {
     const sessions = await timelineBuilder.buildTimeline(logsDir);
 
     // Annotate sessions with revision tags from the CRDT doc
-    await crdtManager.loadNote(noteId, note.sdId);
+    await crdtManager.loadNote(noteId, docInfo.sdId, docInfo.isTask);
     const noteDoc = crdtManager.getNoteDoc(noteId);
     if (noteDoc) {
       const tagsDoc = new RevisionTagsDoc(noteDoc);
@@ -100,18 +140,28 @@ function handleGetTimeline(ctx: HandlerContext) {
       timelineBuilder.annotateSessionsWithTags(sessions, tags);
     }
 
-    // Filter each session's updates to content-only (exclude metadata-only updates
-    // such as the `modified` timestamp write that follows every content edit).
-    // We apply updates cumulatively so cross-session parent references resolve correctly.
+    // Filter each session's updates to significant changes only:
+    //   - Notes: content (XmlFragment) changes only — ignore metadata-only writes
+    //     such as the `modified` timestamp that follows every content edit.
+    //   - Tasks: content changes OR changes to stateId / priority / typeId so that
+    //     metadata edits (state transitions, priority tweaks, type assignments) appear
+    //     as their own scrubber positions in the history view.
+    // Updates are applied cumulatively so cross-session parent references resolve correctly.
     const filterDoc = new Y.Doc();
     for (const session of sessions) {
       if (session.updates.length === 0) continue;
       const contentUpdates: (typeof session.updates)[number][] = [];
       for (const update of session.updates) {
         const contentBefore = JSON.stringify(filterDoc.getXmlFragment('content').toJSON());
+        const metaBefore = docInfo.isTask ? getTaskMetaSnapshot(filterDoc) : null;
         Y.applyUpdate(filterDoc, update.data);
         const contentAfter = JSON.stringify(filterDoc.getXmlFragment('content').toJSON());
-        if (contentBefore !== contentAfter) {
+        const metaAfter = docInfo.isTask ? getTaskMetaSnapshot(filterDoc) : null;
+
+        const contentChanged = contentBefore !== contentAfter;
+        const taskMetaChanged = docInfo.isTask && metaBefore !== metaAfter;
+
+        if (contentChanged || taskMetaChanged) {
           contentUpdates.push(update);
         }
       }
@@ -141,14 +191,9 @@ function handleGetHistoryStats(ctx: HandlerContext) {
   }> => {
     const { database, storageManager } = ctx;
 
-    const note = await database.getNote(noteId);
-    if (!note) {
-      throw new Error(`Note not found: ${noteId}`);
-    }
-
-    // Get the SD path for this note
-    const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = getNoteLogsDir(sdPath, noteId);
+    const docInfo = await getDocumentInfo(database, noteId);
+    const sdPath = storageManager.getSDPath(docInfo.sdId);
+    const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
     // Build timeline and compute stats
     const fsAdapter = new NodeFileSystemAdapter();
@@ -185,14 +230,9 @@ function handleReconstructAt(ctx: HandlerContext) {
   ): Promise<Uint8Array> => {
     const { database, storageManager, crdtManager } = ctx;
 
-    const note = await database.getNote(noteId);
-    if (!note) {
-      throw new Error(`Note not found: ${noteId}`);
-    }
-
-    // Get the SD path for this note
-    const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = getNoteLogsDir(sdPath, noteId);
+    const docInfo = await getDocumentInfo(database, noteId);
+    const sdPath = storageManager.getSDPath(docInfo.sdId);
+    const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
     // Build timeline to get all updates
     const fsAdapter = new NodeFileSystemAdapter();
@@ -241,14 +281,9 @@ function handleGetSessionPreview(ctx: HandlerContext) {
   ): Promise<{ firstPreview: string; lastPreview: string }> => {
     const { database, storageManager } = ctx;
 
-    const note = await database.getNote(noteId);
-    if (!note) {
-      throw new Error(`Note not found: ${noteId}`);
-    }
-
-    // Get the SD path for this note
-    const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = getNoteLogsDir(sdPath, noteId);
+    const docInfo = await getDocumentInfo(database, noteId);
+    const sdPath = storageManager.getSDPath(docInfo.sdId);
+    const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
     // Build timeline to find the session
     const fsAdapter = new NodeFileSystemAdapter();
@@ -325,8 +360,7 @@ function handleGetSessionPreview(ctx: HandlerContext) {
 // =============================================================================
 
 /**
- * Load or get the note's CRDT doc and return a RevisionTagsDoc for it.
- * Ensures the note exists before accessing tags.
+ * Load or get the note/task's CRDT doc and return a RevisionTagsDoc for it.
  */
 async function getTagsDoc(
   ctx: HandlerContext,
@@ -334,15 +368,11 @@ async function getTagsDoc(
 ): Promise<{ tagsDoc: RevisionTagsDoc }> {
   const { database, crdtManager } = ctx;
 
-  const note = await database.getNote(noteId);
-  if (!note) {
-    throw new Error(`Note not found: ${noteId}`);
-  }
-
-  await crdtManager.loadNote(noteId, note.sdId);
+  const docInfo = await getDocumentInfo(database, noteId);
+  await crdtManager.loadNote(noteId, docInfo.sdId, docInfo.isTask);
   const noteDoc = crdtManager.getNoteDoc(noteId);
   if (!noteDoc) {
-    throw new Error(`Failed to load CRDT doc for note: ${noteId}`);
+    throw new Error(`Failed to load CRDT doc for document: ${noteId}`);
   }
 
   return { tagsDoc: new RevisionTagsDoc(noteDoc) };
@@ -400,13 +430,9 @@ function handleComputeDiff(ctx: HandlerContext) {
   ): Promise<DiffResult> => {
     const { database, storageManager } = ctx;
 
-    const note = await database.getNote(noteId);
-    if (!note) {
-      throw new Error(`Note not found: ${noteId}`);
-    }
-
-    const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = getNoteLogsDir(sdPath, noteId);
+    const docInfo = await getDocumentInfo(database, noteId);
+    const sdPath = storageManager.getSDPath(docInfo.sdId);
+    const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
@@ -444,15 +470,15 @@ function handleResolveInstanceIds(ctx: HandlerContext) {
   ): Promise<Record<string, string>> => {
     const { database } = ctx;
 
-    const note = await database.getNote(noteId);
-    if (!note) {
-      throw new Error(`Note not found: ${noteId}`);
-    }
+    const docInfo = await getDocumentInfo(database, noteId);
 
     const result: Record<string, string> = {};
     for (const instanceId of instanceIds) {
       try {
-        const presence = await database.getProfilePresenceCacheByInstanceId(instanceId, note.sdId);
+        const presence = await database.getProfilePresenceCacheByInstanceId(
+          instanceId,
+          docInfo.sdId
+        );
         result[instanceId] = presence?.hostname ?? instanceId.slice(0, 8);
       } catch {
         result[instanceId] = instanceId.slice(0, 8);
@@ -473,11 +499,11 @@ function handleDuplicateAtPoint(ctx: HandlerContext) {
 
     const note = await database.getNote(noteId);
     if (!note) {
-      throw new Error(`Note not found: ${noteId}`);
+      throw new Error(`Duplicate from history is only supported for notes, not tasks.`);
     }
 
     const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = getNoteLogsDir(sdPath, noteId);
+    const logsDir = getItemLogsDir(sdPath, noteId, false);
 
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
@@ -541,7 +567,7 @@ function handleDuplicateAtPoint(ctx: HandlerContext) {
 
     // Seed the new note's history log with all source updates up to the duplication point.
     // This gives the duplicated note a full history showing how it evolved up to the copy.
-    const newLogsDir = getNoteLogsDir(sdPath, newNoteId);
+    const newLogsDir = getItemLogsDir(sdPath, newNoteId, false);
     const seedWriter = new LogWriter(
       newLogsDir,
       ctx.profileId,
@@ -630,13 +656,9 @@ function handleRestoreAt(ctx: HandlerContext) {
   ): Promise<void> => {
     const { database, storageManager, crdtManager } = ctx;
 
-    const note = await database.getNote(noteId);
-    if (!note) {
-      throw new Error(`Note not found: ${noteId}`);
-    }
-
-    const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = getNoteLogsDir(sdPath, noteId);
+    const docInfo = await getDocumentInfo(database, noteId);
+    const sdPath = storageManager.getSDPath(docInfo.sdId);
+    const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
@@ -653,10 +675,10 @@ function handleRestoreAt(ctx: HandlerContext) {
     }
 
     // Ensure the live doc is loaded before we access it
-    await crdtManager.loadNote(noteId, note.sdId);
+    await crdtManager.loadNote(noteId, docInfo.sdId, docInfo.isTask);
     const currentDoc = crdtManager.getDocument(noteId);
     if (!currentDoc) {
-      throw new Error(`Failed to load live doc for note: ${noteId}`);
+      throw new Error(`Failed to load live doc for document: ${noteId}`);
     }
 
     // Clone historical content children into the live doc via a transaction.
@@ -690,13 +712,9 @@ function handleGetFullStateAt(ctx: HandlerContext) {
   ): Promise<Uint8Array> => {
     const { database, storageManager } = ctx;
 
-    const note = await database.getNote(noteId);
-    if (!note) {
-      throw new Error(`Note not found: ${noteId}`);
-    }
-
-    const sdPath = storageManager.getSDPath(note.sdId);
-    const logsDir = getNoteLogsDir(sdPath, noteId);
+    const docInfo = await getDocumentInfo(database, noteId);
+    const sdPath = storageManager.getSDPath(docInfo.sdId);
+    const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);

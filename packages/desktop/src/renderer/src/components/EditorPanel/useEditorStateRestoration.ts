@@ -25,13 +25,15 @@ import { useNoteScrollPosition } from '../../hooks/useNoteScrollPosition';
  * @param isLoading - Whether the note is currently loading
  * @param editorContainerRef - Ref to the scrollable editor container
  * @param pendingHeadingId - If set, skip scroll/cursor restoration (heading scroll takes priority)
+ * @param skipWindowStateReport - If true, skip reporting to window state manager (used in task editors)
  */
 export function useEditorStateRestoration(
   noteId: string | null,
   editor: Editor | null,
   isLoading: boolean,
   editorContainerRef: RefObject<HTMLDivElement>,
-  pendingHeadingId?: string
+  pendingHeadingId?: string,
+  skipWindowStateReport = false
 ): void {
   // Window state hooks for session restoration
   const {
@@ -62,11 +64,12 @@ export function useEditorStateRestoration(
   const isRestoringRef = useRef(false);
 
   // Report current note to window state manager when note changes
+  // (skipped for task editors — task selection is reported separately via reportCurrentTask)
   useEffect(() => {
-    if (noteId && windowId) {
+    if (noteId && windowId && !skipWindowStateReport) {
       reportCurrentNote(noteId);
     }
-  }, [noteId, windowId, reportCurrentNote]);
+  }, [noteId, windowId, reportCurrentNote, skipWindowStateReport]);
 
   // Load saved state when note loads (for session restoration or per-note persistence)
   useEffect(() => {

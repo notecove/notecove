@@ -811,7 +811,8 @@ describe('Note Core Handlers', () => {
 
       await invokeHandler('note:load', mockEvent, noteId);
 
-      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith(noteId, sdId);
+      // handleLoadNote now explicitly passes isTask=false for regular notes
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith(noteId, sdId, false);
     });
   });
 

@@ -533,6 +533,8 @@ declare global {
         onCliStatus: (callback: () => void) => () => void;
         /** Enable or disable a named menu item by its id in the menu template. */
         setEnabled: (id: string, enabled: boolean) => void;
+        /** Notify main process of selected item type to update "View History" label. */
+        notifySelectionType: (type: 'note' | 'task' | null) => void;
       };
 
       tools: {
@@ -707,6 +709,7 @@ declare global {
 
       windowState: {
         reportCurrentNote: (windowId: string, noteId: string, sdId?: string) => Promise<void>;
+        reportCurrentTask: (windowId: string, taskId: string, sdId?: string) => Promise<void>;
         reportEditorState: (windowId: string, editorState: EditorState) => Promise<void>;
         reportPanelLayout: (windowId: string, panelLayout: PanelLayout) => Promise<void>;
         getSavedState: (windowId: string) => Promise<SavedWindowState | null>;

@@ -57,7 +57,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       // Note: Cmd+Y is reserved for redo in the editor
       if (event.key === 'h' && event.altKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        if (selectedNoteId) {
+        if (selectedNoteId ?? selectedTaskId) {
           setHistoryPanelOpen((prev) => !prev);
         }
       }
@@ -178,12 +178,12 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       }
     });
 
-    // View History
+    // View History (works for both notes and tasks)
     const cleanupViewHistory = window.electronAPI.menu.onViewHistory(() => {
-      if (selectedNoteId) {
+      if (selectedNoteId ?? selectedTaskId) {
         setHistoryPanelOpen(true);
       } else {
-        console.log('[Menu] No note selected for View History');
+        console.log('[Menu] No note or task selected for View History');
       }
     });
 
@@ -368,9 +368,4 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setCliDialogOpen,
     setCliDialogMode,
   ]);
-
-  // Gray out "View History" in the native menu when a task (not a note) is selected.
-  useEffect(() => {
-    window.electronAPI.menu.setEnabled('view-history', selectedTaskId === null);
-  }, [selectedTaskId]);
 }

@@ -24,6 +24,7 @@ import {
   DialogContent,
   DialogContentText,
   DialogActions,
+  Chip,
 } from '@mui/material';
 import RestoreIcon from '@mui/icons-material/Restore';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
@@ -35,6 +36,9 @@ import * as Y from 'yjs';
 import { xmlFragmentToJson, TASK_LINK_PATTERN, LINK_WITH_HEADING_PATTERN } from '@notecove/shared';
 import { HistoryBranchView } from './HistoryBranchView';
 import { HistoryDocRenderer, type JSONContent, type TaskLinkData } from './HistoryDocRenderer';
+import { getIconForType } from '../Settings/TypeConfigList';
+import type { StateConfig, TypeConfig } from '../../types/electron';
+import type { TaskPriority } from '@notecove/shared';
 
 interface ParallelBranch {
   instanceId: string;
@@ -73,6 +77,12 @@ interface HistoryPreviewPaneProps {
   onMarkForCompare?: (timestamp: number) => void;
   /** Called when the user wants to show the diff between the anchor and current position */
   onShowDiff?: (currentTimestamp: number) => void;
+  /** When true, hides the Duplicate button (tasks cannot be duplicated from history) */
+  isTask?: boolean;
+  /** Project states for resolving stateId → name in task metadata display */
+  taskStates?: StateConfig[];
+  /** Project types for resolving typeId → name in task metadata display */
+  taskTypes?: TypeConfig[];
 }
 
 function docToJson(doc: Y.Doc): JSONContent {
@@ -106,6 +116,23 @@ function extractLinksFromDoc(node: JSONContent): { taskIds: Set<string>; noteIds
   return { taskIds, noteIds };
 }
 
+const PRIORITY_LABELS: Record<number, string> = {
+  1: 'Highest',
+  2: 'High',
+  3: 'Medium',
+  4: 'Low',
+  5: 'Lowest',
+};
+
+/** Matches PriorityIndicator bar colors */
+const PRIORITY_COLORS: Record<number, string> = {
+  1: '#EF4444', // Red - highest
+  2: '#F97316', // Orange - high
+  3: '#FBBF24', // Yellow - medium
+  4: '#60A5FA', // Blue - low
+  5: '#9CA3AF', // Gray - lowest
+};
+
 export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
   session,
   noteId,
@@ -116,6 +143,9 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
   compareAnchor,
   onMarkForCompare,
   onShowDiff,
+  isTask = false,
+  taskStates,
+  taskTypes,
 }) => {
   const [selectedUpdateIndex, setSelectedUpdateIndex] = useState(session.updates.length - 1);
   const [currentDoc, setCurrentDoc] = useState<JSONContent | null>(null);
@@ -132,6 +162,22 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
   // Save scroll position before loading new content so we can restore it afterwards
   const savedScrollTop = useRef(0);
 
+  // Task metadata at the currently selected timeline point (only used when isTask=true)
+  const [currentTaskMeta, setCurrentTaskMeta] = useState<{
+    stateId: string | null;
+    priority: number | null;
+    typeId: string | null;
+    assigneeId: string | null;
+    parentTaskId: string | null;
+    title: string | null;
+  } | null>(null);
+
+  // Caches for resolving task metadata IDs → display names (populated on demand)
+  const parentTaskCache = useRef<Map<string, string>>(new Map());
+  const [parentTaskTitle, setParentTaskTitle] = useState<string | null>(null);
+  const userCache = useRef<Map<string, string> | null>(null);
+  const [assigneeName, setAssigneeName] = useState<string | null>(null);
+
   // Session-scoped link data cache — persists across scrubber moves for the life of this pane.
   const linkCache = useRef<{
     tasks: Map<string, TaskLinkData>;
@@ -140,10 +186,11 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
   const [taskData, setTaskData] = useState<Map<string, TaskLinkData>>(new Map());
   const [noteTitles, setNoteTitles] = useState<Map<string, string>>(new Map());
 
-  // Reset slider when session changes; also reset saved scroll so we start at top
+  // Reset slider and task metadata when session changes; also reset saved scroll so we start at top
   useEffect(() => {
     savedScrollTop.current = 0;
     setSelectedUpdateIndex(session.updates.length - 1);
+    setCurrentTaskMeta(null);
   }, [session.id, session.updates.length]);
 
   // Jump scrubber to nearest update when jumpToTimestamp changes
@@ -195,6 +242,19 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
         const tempDoc = new Y.Doc();
         Y.applyUpdate(tempDoc, fullState);
         setCurrentDoc(docToJson(tempDoc));
+
+        // Extract task metadata from the reconstructed doc
+        if (isTask) {
+          const meta = tempDoc.getMap<unknown>('metadata');
+          setCurrentTaskMeta({
+            stateId: (meta.get('stateId') as string | null | undefined) ?? null,
+            priority: (meta.get('priority') as number | null | undefined) ?? null,
+            typeId: (meta.get('typeId') as string | null | undefined) ?? null,
+            assigneeId: (meta.get('assigneeId') as string | null | undefined) ?? null,
+            parentTaskId: (meta.get('parentTaskId') as string | null | undefined) ?? null,
+            title: (meta.get('title') as string | null | undefined) ?? null,
+          });
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load preview');
       } finally {
@@ -204,6 +264,50 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
 
     void loadPreview();
   }, [session.id, noteId, selectedUpdateIndex, session.updates]);
+
+  // Resolve parentTaskId → title (cached across scrubber moves)
+  useEffect(() => {
+    if (!currentTaskMeta?.parentTaskId) {
+      setParentTaskTitle(null);
+      return;
+    }
+    const pid = currentTaskMeta.parentTaskId;
+    const cached = parentTaskCache.current.get(pid);
+    if (cached !== undefined) {
+      setParentTaskTitle(cached);
+      return;
+    }
+    void window.electronAPI.task.get(pid).then((task) => {
+      const title = task?.title ?? pid.substring(0, 8);
+      parentTaskCache.current.set(pid, title);
+      setParentTaskTitle(title);
+    });
+  }, [currentTaskMeta?.parentTaskId]);
+
+  // Resolve assigneeId → display name (user list fetched once and cached)
+  useEffect(() => {
+    if (!currentTaskMeta?.assigneeId) {
+      setAssigneeName(null);
+      return;
+    }
+    const aid = currentTaskMeta.assigneeId;
+    const resolve = (users: Map<string, string>): void => {
+      setAssigneeName(users.get(aid) ?? aid);
+    };
+    if (userCache.current) {
+      resolve(userCache.current);
+      return;
+    }
+    void window.electronAPI.mention.getUsers().then((users) => {
+      const map = new Map<string, string>();
+      for (const u of users) {
+        map.set(u.profileId, u.name || u.handle);
+        map.set(u.handle, u.name || u.handle);
+      }
+      userCache.current = map;
+      resolve(map);
+    });
+  }, [currentTaskMeta?.assigneeId]);
 
   // Fetch live task/note title data for links in the current document.
   // Results are cached in linkCache for the session; only uncached IDs are fetched.
@@ -412,6 +516,102 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
 
           <Divider sx={{ mb: 1, flexShrink: 0 }} />
 
+          {/* Task metadata at this point in history */}
+          {isTask && currentTaskMeta && (
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mb: 1, flexShrink: 0 }}>
+              {/* State */}
+              {currentTaskMeta.stateId &&
+                (() => {
+                  const state = taskStates?.find((s) => s.id === currentTaskMeta.stateId);
+                  return state ? (
+                    <Chip
+                      data-testid="history-meta-state"
+                      size="small"
+                      label={state.name}
+                      sx={{ bgcolor: state.color, color: '#fff', fontSize: '0.7rem', height: 20 }}
+                    />
+                  ) : (
+                    <Chip
+                      data-testid="history-meta-state"
+                      size="small"
+                      label={`State: ${currentTaskMeta.stateId.substring(0, 6)}…`}
+                      sx={{ fontSize: '0.7rem', height: 20 }}
+                      variant="outlined"
+                    />
+                  );
+                })()}
+              {/* Priority — colored to match the priority indicator bars */}
+              {currentTaskMeta.priority !== null &&
+                (() => {
+                  const color =
+                    PRIORITY_COLORS[currentTaskMeta.priority as TaskPriority] ?? '#9CA3AF';
+                  return (
+                    <Chip
+                      data-testid="history-meta-priority"
+                      size="small"
+                      label={
+                        PRIORITY_LABELS[currentTaskMeta.priority] ?? `P${currentTaskMeta.priority}`
+                      }
+                      sx={{
+                        fontSize: '0.7rem',
+                        height: 20,
+                        bgcolor: color,
+                        color: '#fff',
+                      }}
+                    />
+                  );
+                })()}
+              {/* Type — with the type's icon */}
+              {currentTaskMeta.typeId &&
+                (() => {
+                  const type = taskTypes?.find((t) => t.id === currentTaskMeta.typeId);
+                  if (!type) return null;
+                  return (
+                    <Chip
+                      data-testid="history-meta-type"
+                      size="small"
+                      label={
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.3 }}>
+                          <Box
+                            component="span"
+                            sx={{
+                              display: 'inline-flex',
+                              '& .MuiSvgIcon-root': { fontSize: '0.8rem' },
+                            }}
+                          >
+                            {getIconForType(type.icon)}
+                          </Box>
+                          {type.name}
+                        </Box>
+                      }
+                      sx={{ fontSize: '0.7rem', height: 20 }}
+                      variant="outlined"
+                    />
+                  );
+                })()}
+              {/* Assignee */}
+              {currentTaskMeta.assigneeId && (
+                <Chip
+                  data-testid="history-meta-assignee"
+                  size="small"
+                  label={`Assignee: ${assigneeName ?? currentTaskMeta.assigneeId}`}
+                  sx={{ fontSize: '0.7rem', height: 20 }}
+                  variant="outlined"
+                />
+              )}
+              {/* Parent task */}
+              {currentTaskMeta.parentTaskId && (
+                <Chip
+                  data-testid="history-meta-parent"
+                  size="small"
+                  label={`Parent: ${parentTaskTitle ?? '…'}`}
+                  sx={{ fontSize: '0.7rem', height: 20 }}
+                  variant="outlined"
+                />
+              )}
+            </Box>
+          )}
+
           {/* Rendered content preview — fills remaining space */}
           <Box ref={previewScrollRef} sx={{ mb: 1, flex: 1, overflow: 'auto', minHeight: 0 }}>
             {loading ? (
@@ -419,7 +619,11 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
                 <CircularProgress size={24} />
               </Box>
             ) : currentDoc ? (
-              <Paper variant="outlined" sx={{ p: 2, minHeight: '100%', boxSizing: 'border-box' }}>
+              <Paper
+                data-testid="history-preview-content"
+                variant="outlined"
+                sx={{ p: 2, minHeight: '100%', boxSizing: 'border-box' }}
+              >
                 <HistoryDocRenderer
                   doc={currentDoc}
                   noteId={noteId}
@@ -541,20 +745,26 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
               </Button>
             )}
 
-            <Button
-              variant="outlined"
-              size="small"
-              data-testid="history-duplicate-btn"
-              startIcon={
-                duplicating ? <CircularProgress size={14} /> : <ContentCopyIcon fontSize="small" />
-              }
-              onClick={() => {
-                void handleDuplicate();
-              }}
-              disabled={duplicating || restoring || loading}
-            >
-              {duplicating ? 'Duplicating…' : 'Duplicate'}
-            </Button>
+            {!isTask && (
+              <Button
+                variant="outlined"
+                size="small"
+                data-testid="history-duplicate-btn"
+                startIcon={
+                  duplicating ? (
+                    <CircularProgress size={14} />
+                  ) : (
+                    <ContentCopyIcon fontSize="small" />
+                  )
+                }
+                onClick={() => {
+                  void handleDuplicate();
+                }}
+                disabled={duplicating || restoring || loading}
+              >
+                {duplicating ? 'Duplicating…' : 'Duplicate'}
+              </Button>
+            )}
             <Button
               variant="contained"
               size="small"

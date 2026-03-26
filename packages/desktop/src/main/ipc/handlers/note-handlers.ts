@@ -73,16 +73,54 @@ function handleLoadNote(ctx: HandlerContext) {
       );
     }
 
-    const { crdtManager, database } = ctx;
+    const { crdtManager, database, storageManager } = ctx;
 
-    // Get note from database to find its sdId
+    // Check tasks table FIRST. Tasks are also stored in the notes table (description storage),
+    // so database.getNote(taskId) would return a row — but we must use isTask=true routing
+    // so that description and metadata CRDT both land in tasks/ dir (not notes/ dir).
+    const task = await (database as SqliteDatabase).getTaskRepository().getTask(noteId);
+    if (task) {
+      console.log(
+        `[IPC Handler] handleLoadNote: loading task CRDT for ${noteId}, sdId: ${task.sdId}`
+      );
+      // isTask=true routes CRDT log I/O to the tasks/ shard directory
+      await crdtManager.loadNote(noteId, task.sdId, true);
+
+      // Migration: if task description CRDT was previously stored under notes/ dir (legacy routing
+      // where database.getNote returned the task row and isTask=false was used), migrate it now.
+      // This runs at most once per task: once the content is in tasks/ it won't be empty again.
+      const doc = crdtManager.getDocument(noteId);
+      if (doc && doc.getXmlFragment('content').length === 0) {
+        try {
+          const legacyLoad = await storageManager.loadNote(task.sdId, noteId);
+          const legacyContent = legacyLoad.doc.getXmlFragment('content');
+          if (legacyContent.length > 0) {
+            console.log(
+              `[IPC Handler] Migrating legacy description CRDT for task ${noteId} from notes/ to tasks/ dir`
+            );
+            // Encode the full legacy state and apply it to the tasks/ doc.
+            // The doc.on('update') listener will write it to tasks/ dir automatically.
+            const migrationUpdate = Y.encodeStateAsUpdate(legacyLoad.doc);
+            Y.applyUpdate(doc, migrationUpdate, 'migration');
+          }
+        } catch {
+          // notes/ CRDT doesn't exist or failed to load — no migration needed
+        }
+      }
+      // Task-specific SQLite metadata sync is handled by task-handlers; nothing to do here.
+      return;
+    }
+
+    // Not a task — look up as a regular note
     const note = await database.getNote(noteId);
     if (!note) {
-      throw new Error(`Cannot load note: note ${noteId} not found in database`);
+      throw new Error(`Cannot load document: ${noteId} not found as note or task`);
     }
-    const sdId = note.sdId;
 
-    console.log(`[IPC Handler] About to call crdtManager.loadNote for ${noteId}, sdId: ${sdId}`);
+    const { sdId } = note;
+    console.log(
+      `[IPC Handler] About to call crdtManager.loadNote for note ${noteId}, sdId: ${sdId}`
+    );
     if (process.env['NODE_ENV'] === 'test') {
       appendFileSync(
         '/tmp/crdt-debug.log',
@@ -90,7 +128,7 @@ function handleLoadNote(ctx: HandlerContext) {
       );
     }
 
-    await crdtManager.loadNote(noteId, sdId);
+    await crdtManager.loadNote(noteId, sdId, false);
 
     // Sync CRDT metadata to SQLite cache
     const noteDoc = crdtManager.getNoteDoc(noteId);

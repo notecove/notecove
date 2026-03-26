@@ -206,6 +206,7 @@ const mockElectronAPI = {
   },
   windowState: {
     reportCurrentNote: jest.fn(),
+    reportCurrentTask: jest.fn(),
     reportEditorState: jest.fn(),
     reportPanelLayout: jest.fn(),
     getSavedState: jest.fn().mockResolvedValue(null),

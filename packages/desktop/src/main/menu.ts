@@ -153,6 +153,27 @@ async function checkForUpdatesWithDialog(service: AutoUpdateService): Promise<vo
 }
 
 /**
+ * Update the "View History" menu item label based on the currently selected
+ * item type in the renderer. Called via IPC when the renderer's selection changes.
+ *
+ *   'note' → "View Note History"
+ *   'task' → "View Task History"
+ *   null   → "View History" (nothing selected)
+ */
+export function updateViewHistoryMenuLabel(type: 'note' | 'task' | null): void {
+  const menu = Menu.getApplicationMenu();
+  const item = menu?.getMenuItemById('view-history');
+  if (item) {
+    item.label =
+      type === 'task'
+        ? 'View Task History'
+        : type === 'note'
+          ? 'View Note History'
+          : 'View History';
+  }
+}
+
+/**
  * Create and set the application menu
  */
 export function createMenu(deps: MenuDependencies): void {
@@ -495,6 +516,20 @@ export function createMenu(deps: MenuDependencies): void {
       label: 'Tools',
       submenu: [
         {
+          id: 'view-history',
+          label: 'View History',
+          accelerator: 'CmdOrCtrl+Alt+H',
+          click: () => {
+            const focusedWindow = BrowserWindow.getFocusedWindow();
+            if (focusedWindow) {
+              focusedWindow.webContents.send('menu:viewHistory');
+            } else if (mainWindow) {
+              mainWindow.webContents.send('menu:viewHistory');
+            }
+          },
+        },
+        { type: 'separator' as const },
+        {
           label: 'Advanced',
           submenu: [
             {
@@ -531,19 +566,6 @@ export function createMenu(deps: MenuDependencies): void {
                   focusedWindow.webContents.send('menu:createSnapshot');
                 } else if (mainWindow) {
                   mainWindow.webContents.send('menu:createSnapshot');
-                }
-              },
-            },
-            {
-              id: 'view-history',
-              label: 'View History',
-              accelerator: 'CmdOrCtrl+Alt+H',
-              click: () => {
-                const focusedWindow = BrowserWindow.getFocusedWindow();
-                if (focusedWindow) {
-                  focusedWindow.webContents.send('menu:viewHistory');
-                } else if (mainWindow) {
-                  mainWindow.webContents.send('menu:viewHistory');
                 }
               },
             },

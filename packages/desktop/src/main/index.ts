@@ -50,7 +50,11 @@ import { createCLIServer } from './cli-server/cli-server';
 import { getSocketPath } from '@notecove/shared/constants/paths';
 import * as os from 'os';
 import * as crypto from 'crypto';
-import { createMenu as createMenuImpl, type MenuDependencies } from './menu';
+import {
+  createMenu as createMenuImpl,
+  updateViewHistoryMenuLabel,
+  type MenuDependencies,
+} from './menu';
 import { SDWatcherManager } from './sd-watcher-manager';
 import {
   createWindow as createWindowImpl,
@@ -1354,6 +1358,12 @@ void app.whenReady().then(async () => {
       if (item) item.enabled = enabled;
     });
 
+    // Update "View History" label when the renderer's selection changes between
+    // notes and tasks (→ "View Note History" / "View Task History").
+    ipcMain.on('menu:notifySelectionType', (_event, type: 'note' | 'task' | null) => {
+      updateViewHistoryMenuLabel(type);
+    });
+
     // Helper to sync high-priority notes to polling group
     const syncHighPriorityNotesToPollingGroup = (): void => {
       if (windowStateManager && sdWatcherManager) {
@@ -1377,6 +1387,17 @@ void app.whenReady().then(async () => {
       (_event, windowId: string, noteId: string, sdId?: string) => {
         if (windowStateManager) {
           windowStateManager.updateNoteId(windowId, noteId, sdId);
+          // Update polling group with new high-priority note set
+          syncHighPriorityNotesToPollingGroup();
+        }
+      }
+    );
+
+    ipcMain.handle(
+      'windowState:reportCurrentTask',
+      (_event, windowId: string, taskId: string, sdId?: string) => {
+        if (windowStateManager) {
+          windowStateManager.updateTaskId(windowId, taskId, sdId);
           // Update polling group with new high-priority note set
           syncHighPriorityNotesToPollingGroup();
         }

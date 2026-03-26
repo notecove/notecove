@@ -22,6 +22,7 @@ import { format } from 'date-fns';
 import { HistorySessionList } from './HistorySessionList';
 import { HistoryPreviewPane } from './HistoryPreviewPane';
 import { HistoryDiffView } from './HistoryDiffView';
+import type { StateConfig, TypeConfig } from '../../types/electron';
 
 // ---------------------------------------------------------------------------
 // Types (mirrors the global renderer type declarations)
@@ -78,9 +79,16 @@ interface HistoryViewProps {
   noteId: string;
   noteTitle: string;
   onClose: () => void;
+  /** When true, hides controls that don't apply to tasks (e.g. Duplicate) */
+  isTask?: boolean;
 }
 
-export const HistoryView: React.FC<HistoryViewProps> = ({ noteId, noteTitle, onClose }) => {
+export const HistoryView: React.FC<HistoryViewProps> = ({
+  noteId,
+  noteTitle,
+  onClose,
+  isTask = false,
+}) => {
   const [sessions, setSessions] = useState<HistorySessionLocal[]>([]);
   const [stats, setStats] = useState<HistoryStats | null>(null);
   const [selectedSession, setSelectedSession] = useState<HistorySessionLocal | null>(null);
@@ -94,6 +102,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ noteId, noteTitle, onC
   const [compareAnchor, setCompareAnchor] = useState<CompareAnchor | null>(null);
   // When set, show the diff view between these two timestamps.
   const [diffPoints, setDiffPoints] = useState<DiffPoints | null>(null);
+
+  // Project states/types for task metadata display in the preview pane
+  const [taskStates, setTaskStates] = useState<StateConfig[]>([]);
+  const [taskTypes, setTaskTypes] = useState<TypeConfig[]>([]);
 
   // Reload counter — bumped after tag mutations to re-fetch the timeline
   const [reloadToken, setReloadToken] = useState(0);
@@ -127,6 +139,26 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ noteId, noteTitle, onC
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reloadToken intentionally triggers reload
   }, [noteId, reloadToken]);
+
+  // Fetch task project states/types for metadata display in the preview pane
+  useEffect(() => {
+    if (!isTask) return;
+    const load = async (): Promise<void> => {
+      try {
+        const task = await window.electronAPI.task.get(noteId);
+        if (!task?.projectId) return;
+        const [states, types] = await Promise.all([
+          window.electronAPI.project.getStates(task.projectId),
+          window.electronAPI.project.getTypes(task.projectId),
+        ]);
+        setTaskStates(states);
+        setTaskTypes(types);
+      } catch {
+        // Non-critical: metadata labels will fall back to raw IDs
+      }
+    };
+    void load();
+  }, [isTask, noteId]);
 
   // Escape key closes the overlay
   useEffect(() => {
@@ -317,6 +349,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ noteId, noteTitle, onC
                 onDuplicate={handleDuplicate}
                 onTagMutated={refreshTimeline}
                 {...(compareAnchor ? { compareAnchor } : {})}
+                isTask={isTask}
+                taskStates={taskStates}
+                taskTypes={taskTypes}
                 onMarkForCompare={(timestamp) => {
                   setCompareAnchor({ timestamp });
                   setDiffPoints(null);

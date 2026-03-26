@@ -172,6 +172,9 @@ describe('Advanced History Handlers', () => {
 
     it('throws when note is not found', async () => {
       mocks.database.getNote.mockResolvedValue(null);
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+      });
 
       await expect(
         invokeHandler(
@@ -181,7 +184,7 @@ describe('Advanced History Handlers', () => {
           { timestamp: 0 },
           { timestamp: 1 }
         )
-      ).rejects.toThrow('Note not found: nonexistent');
+      ).rejects.toThrow('Note or task not found: nonexistent');
     });
   });
 
@@ -231,7 +234,7 @@ describe('Advanced History Handlers', () => {
           { timestamp: 1000 },
           ' (copy)'
         )
-      ).rejects.toThrow('Note not found: nonexistent');
+      ).rejects.toThrow('Duplicate from history is only supported for notes, not tasks.');
     });
 
     it('loads the source note CRDT doc', async () => {
