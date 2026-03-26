@@ -1,13 +1,14 @@
 /**
  * HistoryDiffView
  *
- * Shows a character-level diff between two reconstruction points.
+ * Shows a diff between two reconstruction points with word-level highlighting.
  *
  * Two display modes, toggled by the user:
  *   • Side-by-side (default): textA on the left, textB on the right, with
  *     deleted spans in red and inserted spans in green in their respective panes.
- *   • Inline: a single pane with deletions shown as red strikethrough and
- *     insertions shown as green text.
+ *   • Inline: a single pane showing line-level diffs with word-level highlighting
+ *     for modified lines (adjacent delete→insert pairs). Markdown formatting is
+ *     preserved via rehype-raw HTML span injection.
  *
  * The diff data is fetched via `history:computeDiff`.
  */
@@ -29,6 +30,8 @@ import ViewColumnIcon from '@mui/icons-material/ViewColumn';
 import ViewStreamIcon from '@mui/icons-material/ViewStream';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import rehypeRaw from 'rehype-raw';
+import { computeLineDiff, enrichDiffSegments, type EnrichedDiffSegment } from './inline-diff-utils';
 
 interface DiffHunk {
   type: 'insert' | 'delete';
@@ -57,112 +60,196 @@ interface HistoryDiffViewProps {
 }
 
 // ---------------------------------------------------------------------------
-// Inline diff rendering helpers (line-level, markdown-aware)
+// Inline diff rendering helpers (word-level, markdown-aware)
 // ---------------------------------------------------------------------------
 
-interface LineDiffSegment {
-  type: 'equal' | 'delete' | 'insert';
-  lines: string[];
+/**
+ * Escape HTML special characters in text to prevent injection issues
+ * when we inject our own span tags into markdown.
+ */
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 /**
- * Compute a line-level LCS diff between two markdown strings.
- * Returns segments of equal, deleted, and inserted lines.
+ * Build markdown string with injected HTML spans for word-level diffs.
+ * For 'modified' segments, wraps changed words in colored spans.
+ * For other segments, returns the original markdown lines.
  */
-function computeLineDiff(linesA: string[], linesB: string[]): LineDiffSegment[] {
-  const m = linesA.length;
-  const n = linesB.length;
-
-  // Build LCS dp table (bottom-up)
-  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-  for (let i = m - 1; i >= 0; i--) {
-    for (let j = n - 1; j >= 0; j--) {
-      if (linesA[i] === linesB[j]) {
-        dp[i]![j] = (dp[i + 1]?.[j + 1] ?? 0) + 1;
-      } else {
-        dp[i]![j] = Math.max(dp[i + 1]?.[j] ?? 0, dp[i]?.[j + 1] ?? 0);
-      }
+function buildAnnotatedMarkdown(
+  seg: EnrichedDiffSegment
+): { markdown: string; bgStyle?: object } | null {
+  switch (seg.kind) {
+    case 'equal':
+      return { markdown: seg.lines.join('\n') };
+    case 'delete':
+      return {
+        markdown: seg.lines.join('\n'),
+        bgStyle: {
+          bgcolor: 'rgba(255,0,0,0.08)',
+          borderLeft: '3px solid',
+          borderColor: '#c00',
+          pl: 1.5,
+          my: 0.5,
+        },
+      };
+    case 'insert':
+      return {
+        markdown: seg.lines.join('\n'),
+        bgStyle: {
+          bgcolor: 'rgba(0,180,0,0.08)',
+          borderLeft: '3px solid',
+          borderColor: '#090',
+          pl: 1.5,
+          my: 0.5,
+        },
+      };
+    case 'modified': {
+      const parts = seg.tokens.map((token) => {
+        const escaped = escapeHtml(token.text);
+        switch (token.type) {
+          case 'delete':
+            return `<span class="diff-delete">${escaped}</span>`;
+          case 'insert':
+            return `<span class="diff-insert">${escaped}</span>`;
+          default:
+            return escaped;
+        }
+      });
+      return {
+        markdown: parts.join(''),
+        bgStyle: {
+          bgcolor: 'rgba(255,165,0,0.06)',
+          borderLeft: '3px solid',
+          borderColor: '#e68a00',
+          pl: 1.5,
+          my: 0.5,
+        },
+      };
     }
   }
-
-  const segments: LineDiffSegment[] = [];
-  const push = (type: LineDiffSegment['type'], line: string): void => {
-    const last = segments[segments.length - 1];
-    if (last?.type === type) {
-      last.lines.push(line);
-    } else {
-      segments.push({ type, lines: [line] });
-    }
-  };
-
-  let i = 0;
-  let j = 0;
-  while (i < m || j < n) {
-    if (i < m && j < n && linesA[i] === linesB[j]) {
-      push('equal', linesA[i]!);
-      i++;
-      j++;
-    } else if (j < n && (i >= m || (dp[i + 1]?.[j] ?? 0) <= (dp[i]?.[j + 1] ?? 0))) {
-      push('insert', linesB[j]!);
-      j++;
-    } else {
-      push('delete', linesA[i]!);
-      i++;
-    }
-  }
-  return segments;
 }
 
 /**
- * Render inline diff as formatted markdown blocks with colored backgrounds
- * for deleted (red) and inserted (green) lines.
+ * Compute enriched diff segments from two markdown strings.
  */
-function renderInlineMarkdown(markdownA: string, markdownB: string): React.ReactNode {
+function computeEnrichedDiff(markdownA: string, markdownB: string): EnrichedDiffSegment[] {
   const linesA = markdownA.split('\n');
   const linesB = markdownB.split('\n');
-  const segments = computeLineDiff(linesA, linesB);
+  return enrichDiffSegments(computeLineDiff(linesA, linesB));
+}
 
-  return segments.map((seg, idx) => {
-    const text = seg.lines.join('\n');
-    if (seg.type === 'equal') {
-      return (
-        <Box key={idx} sx={markdownSx}>
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
-        </Box>
-      );
-    } else if (seg.type === 'delete') {
-      return (
-        <Box
-          key={idx}
-          sx={{
-            bgcolor: 'rgba(255,0,0,0.08)',
-            borderLeft: '3px solid',
-            borderColor: '#c00',
-            pl: 1.5,
-            my: 0.5,
-            ...markdownSx,
-          }}
-        >
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
-        </Box>
-      );
-    } else {
-      return (
-        <Box
-          key={idx}
-          sx={{
-            bgcolor: 'rgba(0,180,0,0.08)',
-            borderLeft: '3px solid',
-            borderColor: '#090',
-            pl: 1.5,
-            my: 0.5,
-            ...markdownSx,
-          }}
-        >
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
-        </Box>
-      );
+/**
+ * Render inline diff with word-level highlighting for modified lines.
+ * Uses enrichDiffSegments to pair adjacent delete+insert into modified segments,
+ * then injects HTML spans and renders through ReactMarkdown with rehype-raw.
+ */
+function renderInlineMarkdown(markdownA: string, markdownB: string): React.ReactNode {
+  const enriched = computeEnrichedDiff(markdownA, markdownB);
+
+  return enriched.map((seg, idx) => {
+    const built = buildAnnotatedMarkdown(seg);
+    if (!built) return null;
+    const { markdown, bgStyle } = built;
+    return (
+      <Box key={idx} sx={{ ...markdownSx, ...diffSpanSx, ...bgStyle }}>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+          {markdown}
+        </ReactMarkdown>
+      </Box>
+    );
+  });
+}
+
+/**
+ * Build annotated markdown for one side of a side-by-side diff.
+ * For 'modified' segments, shows only the relevant side's text with
+ * changed words highlighted.
+ *
+ * @param side - 'a' for the "before" pane (shows deletions), 'b' for "after" (shows insertions)
+ */
+function buildSideAnnotatedMarkdown(
+  seg: EnrichedDiffSegment,
+  side: 'a' | 'b'
+): { markdown: string; bgStyle?: object } | null {
+  switch (seg.kind) {
+    case 'equal':
+      return { markdown: seg.lines.join('\n') };
+    case 'delete':
+      if (side === 'b') return null; // pane B doesn't show pure deletions
+      return {
+        markdown: seg.lines.join('\n'),
+        bgStyle: {
+          bgcolor: 'rgba(255,0,0,0.08)',
+          borderLeft: '3px solid',
+          borderColor: '#c00',
+          pl: 1.5,
+          my: 0.5,
+        },
+      };
+    case 'insert':
+      if (side === 'a') return null; // pane A doesn't show pure insertions
+      return {
+        markdown: seg.lines.join('\n'),
+        bgStyle: {
+          bgcolor: 'rgba(0,180,0,0.08)',
+          borderLeft: '3px solid',
+          borderColor: '#090',
+          pl: 1.5,
+          my: 0.5,
+        },
+      };
+    case 'modified': {
+      const highlightType = side === 'a' ? 'delete' : 'insert';
+      const parts = seg.tokens
+        .filter((token) => token.type === 'equal' || token.type === highlightType)
+        .map((token) => {
+          const escaped = escapeHtml(token.text);
+          if (token.type === highlightType) {
+            const cls = side === 'a' ? 'diff-delete' : 'diff-insert';
+            return `<span class="${cls}">${escaped}</span>`;
+          }
+          return escaped;
+        });
+      return {
+        markdown: parts.join(''),
+        bgStyle: {
+          bgcolor: side === 'a' ? 'rgba(255,0,0,0.04)' : 'rgba(0,180,0,0.04)',
+          borderLeft: '3px solid',
+          borderColor: side === 'a' ? '#c00' : '#090',
+          pl: 1.5,
+          my: 0.5,
+        },
+      };
     }
+  }
+}
+
+/**
+ * Render one side of a side-by-side diff with word-level highlighting.
+ */
+function renderSideBySideMarkdown(
+  markdownA: string,
+  markdownB: string,
+  side: 'a' | 'b'
+): React.ReactNode {
+  const enriched = computeEnrichedDiff(markdownA, markdownB);
+
+  return enriched.map((seg, idx) => {
+    const built = buildSideAnnotatedMarkdown(seg, side);
+    if (!built) return null;
+    const { markdown, bgStyle } = built;
+    return (
+      <Box key={idx} sx={{ ...markdownSx, ...diffSpanSx, ...bgStyle }}>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+          {markdown}
+        </ReactMarkdown>
+      </Box>
+    );
   });
 }
 
@@ -196,6 +283,22 @@ const markdownSx = {
     color: 'text.secondary',
   },
   '& input[type="checkbox"]': { mr: 0.5 },
+};
+
+const diffSpanSx = {
+  '& .diff-delete': {
+    bgcolor: 'rgba(255,0,0,0.15)',
+    color: '#c00',
+    textDecoration: 'line-through',
+    borderRadius: '2px',
+    px: '2px',
+  },
+  '& .diff-insert': {
+    bgcolor: 'rgba(0,180,0,0.15)',
+    color: '#090',
+    borderRadius: '2px',
+    px: '2px',
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -326,11 +429,11 @@ export const HistoryDiffView: React.FC<HistoryDiffViewProps> = ({
               {labelA}
             </Typography>
             <Paper variant="outlined" sx={{ p: 1.5 }}>
-              <Box sx={markdownSx}>
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {diff.markdownA || diff.textA}
-                </ReactMarkdown>
-              </Box>
+              {renderSideBySideMarkdown(
+                diff.markdownA || diff.textA,
+                diff.markdownB || diff.textB,
+                'a'
+              )}
             </Paper>
           </Box>
 
@@ -340,11 +443,11 @@ export const HistoryDiffView: React.FC<HistoryDiffViewProps> = ({
               {labelB}
             </Typography>
             <Paper variant="outlined" sx={{ p: 1.5 }}>
-              <Box sx={markdownSx}>
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {diff.markdownB || diff.textB}
-                </ReactMarkdown>
-              </Box>
+              {renderSideBySideMarkdown(
+                diff.markdownA || diff.textA,
+                diff.markdownB || diff.textB,
+                'b'
+              )}
             </Paper>
           </Box>
         </Box>
