@@ -1,7 +1,7 @@
 /**
  * CLI Integration Dialog
  *
- * On macOS/Linux: simplified symlink-based install/uninstall UI.
+ * On macOS/Linux: simplified wrapper-script-based install/uninstall UI.
  * On Windows: shell-selection UI (unchanged).
  */
 
@@ -338,11 +338,11 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
         {isInstallMode ? (
           <Box>
             <Typography variant="body2" color="text.secondary" paragraph>
-              Installs a symlink at{' '}
+              Installs a wrapper script at{' '}
               <Box component="code" sx={{ fontFamily: 'monospace' }}>
                 {status.installPath}
               </Box>{' '}
-              pointing to the bundled CLI.
+              that forwards to the bundled CLI.
             </Typography>
 
             {!status.localBinInPath && (
@@ -370,7 +370,7 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
           </Box>
         ) : (
           <Typography variant="body2" color="text.secondary" paragraph>
-            Removes the symlink at{' '}
+            Removes the wrapper script at{' '}
             <Box component="code" sx={{ fontFamily: 'monospace' }}>
               {status.installPath}
             </Box>

@@ -658,6 +658,15 @@ function App(): React.ReactElement | null {
                       />
                     )}
                   </Box>
+                  {cliDialogOpen && (
+                    <CliDialog
+                      open={cliDialogOpen}
+                      mode={cliDialogMode}
+                      onClose={() => {
+                        setCliDialogOpen(false);
+                      }}
+                    />
+                  )}
                 </DndProvider>
               </CheckboxSettingsProvider>
             </WordCountSettingsProvider>

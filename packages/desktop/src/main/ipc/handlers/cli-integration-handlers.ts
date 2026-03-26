@@ -3,8 +3,8 @@
  *
  * IPC handlers for managing CLI installation.
  *
- * macOS/Linux: installs a symlink at ~/.local/bin/notecove pointing to the
- * bundled notecove shell script. No shell config files are modified.
+ * macOS/Linux: installs a wrapper script at ~/.local/bin/notecove that
+ * forwards to the bundled notecove shell script. No shell config files are modified.
  *
  * Windows: keeps the existing shell-config approach (modifies PowerShell profile).
  */
@@ -15,9 +15,9 @@ import { existsSync } from 'fs';
 import { homedir } from 'os';
 import type { HandlerContext } from './types';
 import {
-  isSymlinkInstalled,
-  installSymlink,
-  uninstallSymlink,
+  isWrapperInstalled,
+  installWrapper,
+  uninstallWrapper,
   isLocalBinInPath,
 } from '../../cli-integration/symlink-installer';
 import {
@@ -120,7 +120,7 @@ function getBundledCliPath(): string {
 
 /**
  * Get the path to the bundled notecove shell script (the executable wrapper).
- * This is what gets symlinked into ~/.local/bin.
+ * The wrapper script in ~/.local/bin forwards to this path.
  */
 function getBundledNotecoveScriptPath(): string {
   if (app.isPackaged) {
@@ -133,7 +133,7 @@ function getBundledNotecoveScriptPath(): string {
 }
 
 /**
- * The path where the symlink will be created on macOS/Linux.
+ * The path where the wrapper script will be written on macOS/Linux.
  */
 function getSymlinkPath(): string {
   return join(homedir(), '.local', 'bin', 'notecove');
@@ -167,7 +167,7 @@ export function unregisterCliIntegrationHandlers(): void {
 }
 
 // =============================================================================
-// macOS/Linux — symlink approach
+// macOS/Linux — wrapper script approach
 // =============================================================================
 
 function registerUnixHandlers(): void {
@@ -183,7 +183,7 @@ function handleGetStatusUnix() {
     const bundledCliPath = getBundledCliPath();
 
     const cliExists = existsSync(bundledCliPath);
-    const installed = await isSymlinkInstalled(symlinkPath, scriptPath);
+    const installed = await isWrapperInstalled(symlinkPath, scriptPath);
     const home = homedir();
     const localBinInPath = isLocalBinInPath(home, process.env['PATH'] ?? '');
     const version = app.getVersion();
@@ -204,7 +204,7 @@ function handleInstallUnix() {
   return async (_event: IpcMainInvokeEvent): Promise<CliActionResult> => {
     const symlinkPath = getSymlinkPath();
     const scriptPath = getBundledNotecoveScriptPath();
-    const result = await installSymlink(symlinkPath, scriptPath);
+    const result = await installWrapper(symlinkPath, scriptPath);
     return {
       success: result.success,
       ...(result.error ? { error: result.error } : {}),
@@ -215,7 +215,7 @@ function handleInstallUnix() {
 function handleUninstallUnix() {
   return async (_event: IpcMainInvokeEvent): Promise<CliActionResult> => {
     const symlinkPath = getSymlinkPath();
-    const result = await uninstallSymlink(symlinkPath);
+    const result = await uninstallWrapper(symlinkPath);
     return {
       success: result.success,
       ...(result.error ? { error: result.error } : {}),

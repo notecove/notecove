@@ -1,33 +1,33 @@
 /**
- * Symlink Installer Tests
+ * Wrapper Script Installer Tests
  *
- * Tests for installing/uninstalling the notecove CLI via a symlink
- * in ~/.local/bin. TDD - written before the implementation.
+ * Tests for installing/uninstalling the notecove CLI via a wrapper shell
+ * script in ~/.local/bin (replaces the old symlink approach).
+ * TDD - written before the implementation.
  */
 
-import { mkdtemp, rm, symlink, mkdir, writeFile } from 'fs/promises';
+import { mkdtemp, rm, symlink, mkdir, writeFile, readFile, stat, access } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
-// We'll test the module by overriding the localBinDir and symlinkPath via
-// injected paths (the module exports testable functions that accept paths).
 import {
-  isSymlinkInstalled,
-  installSymlink,
-  uninstallSymlink,
+  isWrapperInstalled,
+  installWrapper,
+  uninstallWrapper,
   isLocalBinInPath,
+  WRAPPER_MARKER,
 } from '../symlink-installer';
 
-describe('symlink-installer', () => {
+describe('wrapper-script-installer', () => {
   let tempDir: string;
   let localBinDir: string;
-  let symlinkPath: string;
+  let wrapperPath: string;
   let fakeTarget: string;
 
   beforeEach(async () => {
-    tempDir = await mkdtemp(join(tmpdir(), 'nc-symlink-test-'));
+    tempDir = await mkdtemp(join(tmpdir(), 'nc-wrapper-test-'));
     localBinDir = join(tempDir, '.local', 'bin');
-    symlinkPath = join(localBinDir, 'notecove');
+    wrapperPath = join(localBinDir, 'notecove');
     fakeTarget = join(tempDir, 'notecove-script');
     // Create a fake target script
     await writeFile(fakeTarget, '#!/bin/bash\necho notecove', { mode: 0o755 });
@@ -38,128 +38,179 @@ describe('symlink-installer', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // isSymlinkInstalled
+  // isWrapperInstalled
   // ---------------------------------------------------------------------------
 
-  describe('isSymlinkInstalled', () => {
-    it('returns false when symlink does not exist', async () => {
-      const result = await isSymlinkInstalled(symlinkPath, fakeTarget);
+  describe('isWrapperInstalled', () => {
+    it('returns false when file does not exist', async () => {
+      const result = await isWrapperInstalled(wrapperPath, fakeTarget);
       expect(result).toBe(false);
     });
 
-    it('returns true when symlink exists and points to the correct target', async () => {
+    it('returns true when wrapper script exists with correct target', async () => {
       await mkdir(localBinDir, { recursive: true });
-      await symlink(fakeTarget, symlinkPath);
-      const result = await isSymlinkInstalled(symlinkPath, fakeTarget);
+      const content = `#!/bin/bash\n${WRAPPER_MARKER}\nexec "${fakeTarget}" "$@"\n`;
+      await writeFile(wrapperPath, content, { mode: 0o755 });
+      const result = await isWrapperInstalled(wrapperPath, fakeTarget);
       expect(result).toBe(true);
     });
 
-    it('returns false when symlink points to a different target (stale)', async () => {
+    it('returns false when wrapper script points to a different target', async () => {
       const otherTarget = join(tempDir, 'other-script');
-      await writeFile(otherTarget, '#!/bin/bash\necho other');
       await mkdir(localBinDir, { recursive: true });
-      await symlink(otherTarget, symlinkPath);
-      const result = await isSymlinkInstalled(symlinkPath, fakeTarget);
+      const content = `#!/bin/bash\n${WRAPPER_MARKER}\nexec "${otherTarget}" "$@"\n`;
+      await writeFile(wrapperPath, content, { mode: 0o755 });
+      const result = await isWrapperInstalled(wrapperPath, fakeTarget);
       expect(result).toBe(false);
     });
 
-    it('returns false when path exists as a regular file (not a symlink)', async () => {
+    it('returns false when file exists but has no marker (user file)', async () => {
       await mkdir(localBinDir, { recursive: true });
-      await writeFile(symlinkPath, '#!/bin/bash\necho notecove');
-      const result = await isSymlinkInstalled(symlinkPath, fakeTarget);
+      await writeFile(wrapperPath, '#!/bin/bash\necho user-installed');
+      const result = await isWrapperInstalled(wrapperPath, fakeTarget);
+      expect(result).toBe(false);
+    });
+
+    it('returns false when path is a symlink (old install)', async () => {
+      await mkdir(localBinDir, { recursive: true });
+      await symlink(fakeTarget, wrapperPath);
+      const result = await isWrapperInstalled(wrapperPath, fakeTarget);
       expect(result).toBe(false);
     });
   });
 
   // ---------------------------------------------------------------------------
-  // installSymlink
+  // installWrapper
   // ---------------------------------------------------------------------------
 
-  describe('installSymlink', () => {
+  describe('installWrapper', () => {
     it('creates the ~/.local/bin directory if it does not exist', async () => {
-      const result = await installSymlink(symlinkPath, fakeTarget);
+      const result = await installWrapper(wrapperPath, fakeTarget);
       expect(result.success).toBe(true);
-      // Directory should now exist
-      const { access } = await import('fs/promises');
       await expect(access(localBinDir)).resolves.toBeUndefined();
     });
 
-    it('creates a symlink pointing to the target', async () => {
-      const result = await installSymlink(symlinkPath, fakeTarget);
+    it('writes a wrapper script with the marker and exec line', async () => {
+      const result = await installWrapper(wrapperPath, fakeTarget);
       expect(result.success).toBe(true);
-      const { readlink } = await import('fs/promises');
-      const linkTarget = await readlink(symlinkPath);
-      expect(linkTarget).toBe(fakeTarget);
+      const content = await readFile(wrapperPath, 'utf-8');
+      expect(content).toContain('#!/bin/bash');
+      expect(content).toContain(WRAPPER_MARKER);
+      expect(content).toContain(`exec "${fakeTarget}" "$@"`);
     });
 
-    it('is idempotent — succeeds if symlink already points to correct target', async () => {
-      await installSymlink(symlinkPath, fakeTarget);
-      const result = await installSymlink(symlinkPath, fakeTarget);
+    it('makes the wrapper script executable', async () => {
+      await installWrapper(wrapperPath, fakeTarget);
+      const st = await stat(wrapperPath);
+      // Check that owner execute bit is set
+      expect(st.mode & 0o100).toBeTruthy();
+    });
+
+    it('is idempotent — succeeds if wrapper already has correct content', async () => {
+      await installWrapper(wrapperPath, fakeTarget);
+      const result = await installWrapper(wrapperPath, fakeTarget);
       expect(result.success).toBe(true);
       expect(result.alreadyInstalled).toBe(true);
     });
 
-    it('overwrites a stale symlink pointing to a different target', async () => {
+    it('overwrites a stale wrapper pointing to a different target', async () => {
       const oldTarget = join(tempDir, 'old-notecove');
-      await writeFile(oldTarget, '#!/bin/bash\necho old');
+      await writeFile(oldTarget, '#!/bin/bash\necho old', { mode: 0o755 });
       await mkdir(localBinDir, { recursive: true });
-      await symlink(oldTarget, symlinkPath);
+      const oldContent = `#!/bin/bash\n${WRAPPER_MARKER}\nexec "${oldTarget}" "$@"\n`;
+      await writeFile(wrapperPath, oldContent, { mode: 0o755 });
 
-      const result = await installSymlink(symlinkPath, fakeTarget);
+      const result = await installWrapper(wrapperPath, fakeTarget);
+      expect(result.success).toBe(true);
+      expect(result.alreadyInstalled).toBe(false);
+
+      const content = await readFile(wrapperPath, 'utf-8');
+      expect(content).toContain(`exec "${fakeTarget}" "$@"`);
+      expect(content).not.toContain(oldTarget);
+    });
+
+    it('overwrites an old-style symlink (migration)', async () => {
+      await mkdir(localBinDir, { recursive: true });
+      await symlink(fakeTarget, wrapperPath);
+
+      const result = await installWrapper(wrapperPath, fakeTarget);
       expect(result.success).toBe(true);
 
-      const { readlink } = await import('fs/promises');
-      const linkTarget = await readlink(symlinkPath);
-      expect(linkTarget).toBe(fakeTarget);
+      const content = await readFile(wrapperPath, 'utf-8');
+      expect(content).toContain(WRAPPER_MARKER);
+      expect(content).toContain(`exec "${fakeTarget}" "$@"`);
     });
 
     it('returns error when target does not exist', async () => {
       const nonExistentTarget = join(tempDir, 'does-not-exist');
-      const result = await installSymlink(symlinkPath, nonExistentTarget);
+      const result = await installWrapper(wrapperPath, nonExistentTarget);
       expect(result.success).toBe(false);
       expect(result.error).toBeTruthy();
+    });
+
+    it('does not overwrite a user file without our marker', async () => {
+      await mkdir(localBinDir, { recursive: true });
+      await writeFile(wrapperPath, '#!/bin/bash\necho user-custom-script');
+
+      const result = await installWrapper(wrapperPath, fakeTarget);
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/existing file/i);
+
+      // User file should be untouched
+      const content = await readFile(wrapperPath, 'utf-8');
+      expect(content).toContain('user-custom-script');
     });
   });
 
   // ---------------------------------------------------------------------------
-  // uninstallSymlink
+  // uninstallWrapper
   // ---------------------------------------------------------------------------
 
-  describe('uninstallSymlink', () => {
-    it('removes an existing symlink', async () => {
+  describe('uninstallWrapper', () => {
+    it('removes an existing wrapper script', async () => {
       await mkdir(localBinDir, { recursive: true });
-      await symlink(fakeTarget, symlinkPath);
+      const content = `#!/bin/bash\n${WRAPPER_MARKER}\nexec "${fakeTarget}" "$@"\n`;
+      await writeFile(wrapperPath, content, { mode: 0o755 });
 
-      const result = await uninstallSymlink(symlinkPath);
+      const result = await uninstallWrapper(wrapperPath);
       expect(result.success).toBe(true);
       expect(result.wasInstalled).toBe(true);
 
-      const { access } = await import('fs/promises');
-      await expect(access(symlinkPath)).rejects.toThrow();
+      await expect(access(wrapperPath)).rejects.toThrow();
     });
 
-    it('is a no-op when symlink does not exist', async () => {
-      const result = await uninstallSymlink(symlinkPath);
+    it('removes an old-style symlink (migration)', async () => {
+      await mkdir(localBinDir, { recursive: true });
+      await symlink(fakeTarget, wrapperPath);
+
+      const result = await uninstallWrapper(wrapperPath);
+      expect(result.success).toBe(true);
+      expect(result.wasInstalled).toBe(true);
+
+      await expect(access(wrapperPath)).rejects.toThrow();
+    });
+
+    it('is a no-op when nothing exists at the path', async () => {
+      const result = await uninstallWrapper(wrapperPath);
       expect(result.success).toBe(true);
       expect(result.wasInstalled).toBe(false);
     });
 
-    it('does not remove a regular file at the symlink path', async () => {
+    it('refuses to remove a file without our marker (user file)', async () => {
       await mkdir(localBinDir, { recursive: true });
-      await writeFile(symlinkPath, '#!/bin/bash\necho user-installed');
+      await writeFile(wrapperPath, '#!/bin/bash\necho user-installed');
 
-      const result = await uninstallSymlink(symlinkPath);
+      const result = await uninstallWrapper(wrapperPath);
       expect(result.success).toBe(false);
-      expect(result.error).toMatch(/not a symlink/i);
+      expect(result.error).toMatch(/not managed/i);
 
       // File should still exist
-      const { access } = await import('fs/promises');
-      await expect(access(symlinkPath)).resolves.toBeUndefined();
+      await expect(access(wrapperPath)).resolves.toBeUndefined();
     });
   });
 
   // ---------------------------------------------------------------------------
-  // isLocalBinInPath
+  // isLocalBinInPath (unchanged)
   // ---------------------------------------------------------------------------
 
   describe('isLocalBinInPath', () => {

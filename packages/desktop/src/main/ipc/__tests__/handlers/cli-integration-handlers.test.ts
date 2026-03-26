@@ -2,7 +2,7 @@
  * CLI Integration Handlers Tests
  *
  * Tests for CLI integration IPC handlers.
- * On macOS/Linux: symlink-based install to ~/.local/bin.
+ * On macOS/Linux: wrapper-script-based install to ~/.local/bin.
  * On Windows: shell-config-based install (not tested here as tests run on macOS/Linux).
  */
 
@@ -76,16 +76,16 @@ jest.mock('../../../storage/node-fs-adapter', () => ({
   })),
 }));
 
-// Mock symlink installer (used on macOS/Linux)
-const mockIsSymlinkInstalled = jest.fn().mockResolvedValue(false);
-const mockInstallSymlink = jest.fn().mockResolvedValue({ success: true, alreadyInstalled: false });
-const mockUninstallSymlink = jest.fn().mockResolvedValue({ success: true, wasInstalled: true });
+// Mock wrapper script installer (used on macOS/Linux)
+const mockIsWrapperInstalled = jest.fn().mockResolvedValue(false);
+const mockInstallWrapper = jest.fn().mockResolvedValue({ success: true, alreadyInstalled: false });
+const mockUninstallWrapper = jest.fn().mockResolvedValue({ success: true, wasInstalled: true });
 const mockIsLocalBinInPath = jest.fn().mockReturnValue(true);
 
 jest.mock('../../../cli-integration/symlink-installer', () => ({
-  isSymlinkInstalled: (...args: unknown[]) => mockIsSymlinkInstalled(...args),
-  installSymlink: (...args: unknown[]) => mockInstallSymlink(...args),
-  uninstallSymlink: (...args: unknown[]) => mockUninstallSymlink(...args),
+  isWrapperInstalled: (...args: unknown[]) => mockIsWrapperInstalled(...args),
+  installWrapper: (...args: unknown[]) => mockInstallWrapper(...args),
+  uninstallWrapper: (...args: unknown[]) => mockUninstallWrapper(...args),
   isLocalBinInPath: (...args: unknown[]) => mockIsLocalBinInPath(...args),
 }));
 
@@ -97,7 +97,7 @@ jest.mock('os', () => ({
 
 import { IPCHandlers } from '../../handlers';
 
-describe('CLI Integration Handlers (macOS/Linux — symlink path)', () => {
+describe('CLI Integration Handlers (macOS/Linux — wrapper script path)', () => {
   let handlers: IPCHandlers;
   let mocks: AllMocks;
   const mockEvent = createMockEvent();
@@ -106,9 +106,9 @@ describe('CLI Integration Handlers (macOS/Linux — symlink path)', () => {
     resetUuidCounter();
     jest.clearAllMocks();
     // Reset to defaults
-    mockIsSymlinkInstalled.mockResolvedValue(false);
-    mockInstallSymlink.mockResolvedValue({ success: true, alreadyInstalled: false });
-    mockUninstallSymlink.mockResolvedValue({ success: true, wasInstalled: true });
+    mockIsWrapperInstalled.mockResolvedValue(false);
+    mockInstallWrapper.mockResolvedValue({ success: true, alreadyInstalled: false });
+    mockUninstallWrapper.mockResolvedValue({ success: true, wasInstalled: true });
     mockIsLocalBinInPath.mockReturnValue(true);
 
     mocks = createAllMocks();
@@ -127,14 +127,14 @@ describe('CLI Integration Handlers (macOS/Linux — symlink path)', () => {
       expect(result.platform).toBe(process.platform);
     });
 
-    it('returns installed=false when symlink does not exist', async () => {
-      mockIsSymlinkInstalled.mockResolvedValue(false);
+    it('returns installed=false when wrapper does not exist', async () => {
+      mockIsWrapperInstalled.mockResolvedValue(false);
       const result = await invokeHandler<any>('cli:getStatus', mockEvent);
       expect(result.installed).toBe(false);
     });
 
-    it('returns installed=true when symlink exists', async () => {
-      mockIsSymlinkInstalled.mockResolvedValue(true);
+    it('returns installed=true when wrapper exists', async () => {
+      mockIsWrapperInstalled.mockResolvedValue(true);
       const result = await invokeHandler<any>('cli:getStatus', mockEvent);
       expect(result.installed).toBe(true);
     });
@@ -162,22 +162,22 @@ describe('CLI Integration Handlers (macOS/Linux — symlink path)', () => {
   });
 
   describe('cli:install', () => {
-    it('calls installSymlink with the symlink path and bundled script path', async () => {
+    it('calls installWrapper with the wrapper path and bundled script path', async () => {
       await invokeHandler<any>('cli:install', mockEvent);
-      expect(mockInstallSymlink).toHaveBeenCalledWith(
+      expect(mockInstallWrapper).toHaveBeenCalledWith(
         '/home/testuser/.local/bin/notecove',
         expect.stringContaining('notecove') // bundled script path contains 'notecove'
       );
     });
 
     it('returns success=true on success', async () => {
-      mockInstallSymlink.mockResolvedValue({ success: true });
+      mockInstallWrapper.mockResolvedValue({ success: true });
       const result = await invokeHandler<any>('cli:install', mockEvent);
       expect(result.success).toBe(true);
     });
 
     it('returns success=false and error on failure', async () => {
-      mockInstallSymlink.mockResolvedValue({ success: false, error: 'Permission denied' });
+      mockInstallWrapper.mockResolvedValue({ success: false, error: 'Permission denied' });
       const result = await invokeHandler<any>('cli:install', mockEvent);
       expect(result.success).toBe(false);
       expect(result.error).toBe('Permission denied');
@@ -185,22 +185,22 @@ describe('CLI Integration Handlers (macOS/Linux — symlink path)', () => {
   });
 
   describe('cli:uninstall', () => {
-    it('calls uninstallSymlink with the symlink path', async () => {
+    it('calls uninstallWrapper with the wrapper path', async () => {
       await invokeHandler<any>('cli:uninstall', mockEvent);
-      expect(mockUninstallSymlink).toHaveBeenCalledWith('/home/testuser/.local/bin/notecove');
+      expect(mockUninstallWrapper).toHaveBeenCalledWith('/home/testuser/.local/bin/notecove');
     });
 
     it('returns success=true on success', async () => {
-      mockUninstallSymlink.mockResolvedValue({ success: true, wasInstalled: true });
+      mockUninstallWrapper.mockResolvedValue({ success: true, wasInstalled: true });
       const result = await invokeHandler<any>('cli:uninstall', mockEvent);
       expect(result.success).toBe(true);
     });
 
     it('returns success=false and error on failure', async () => {
-      mockUninstallSymlink.mockResolvedValue({ success: false, error: 'Not a symlink' });
+      mockUninstallWrapper.mockResolvedValue({ success: false, error: 'Not managed by NoteCove' });
       const result = await invokeHandler<any>('cli:uninstall', mockEvent);
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Not a symlink');
+      expect(result.error).toBe('Not managed by NoteCove');
     });
   });
 });
