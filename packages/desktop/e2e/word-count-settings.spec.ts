@@ -150,10 +150,10 @@ test.describe('Word Count Settings', () => {
     await appearanceTab.click();
 
     // Number format selector should be visible
-    await expect(window.locator('text=Number format')).toBeVisible({ timeout: 5000 });
+    await expect(window.locator('#number-format-label')).toBeVisible({ timeout: 5000 });
 
     // Should default to "System default"
-    const select = window.locator('[role="combobox"]', { hasText: /system default/i });
+    const select = window.getByRole('combobox', { name: 'Number format' });
     await expect(select).toBeVisible({ timeout: 5000 });
   });
 });

@@ -31,6 +31,7 @@ async function launchAppWithProfilePicker(): Promise<void> {
       NODE_ENV: undefined, // Explicitly unset so profile picker shows
       E2E_FAST_SHUTDOWN: '1',
       E2E_HEADLESS: '1', // Don't show windows during E2E tests
+      E2E_SUPPRESS_STARTUP_TIPS: '1',
       E2E_WIZARD_TEST: '1', // Skip auto-creation of Development profile
       E2E_SKIP_LEGAL: '1', // Skip legal acceptance dialog in E2E tests
     },

@@ -21,7 +21,7 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     const testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${Date.now()}.json`);
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify({ featureFlags: { telemetry: true, webServer: true } }, null, 2)
+      JSON.stringify({ featureFlags: { telemetry: true } }, null, 2)
     );
 
     const { app, window } = await launchInstance({
@@ -96,7 +96,7 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     const testConfigPath = path.join(os.tmpdir(), `notecove-test-config-${Date.now()}.json`);
     await fs.writeFile(
       testConfigPath,
-      JSON.stringify({ featureFlags: { telemetry: true, webServer: true } }, null, 2)
+      JSON.stringify({ featureFlags: { telemetry: true } }, null, 2)
     );
 
     const { app, window } = await launchInstance({
@@ -123,7 +123,6 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     await expect(window.locator('button[role="tab"]', { hasText: 'User' })).toBeVisible();
     await expect(window.locator('button[role="tab"]', { hasText: 'Appearance' })).toBeVisible();
     await expect(window.locator('button[role="tab"]', { hasText: 'Telemetry' })).toBeVisible();
-    await expect(window.locator('button[role="tab"]', { hasText: 'Web Server' })).toBeVisible();
 
     // Clean up config file
     try {

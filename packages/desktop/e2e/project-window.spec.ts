@@ -548,6 +548,7 @@ test.describe('Project Window Persistence', () => {
       env: {
         ...process.env,
         NODE_ENV: 'test',
+        E2E_SUPPRESS_STARTUP_TIPS: '1',
       },
       timeout: 60000,
     });
@@ -634,6 +635,7 @@ test.describe('Project Window Persistence', () => {
       env: {
         ...process.env,
         NODE_ENV: 'test',
+        E2E_SUPPRESS_STARTUP_TIPS: '1',
       },
       timeout: 60000,
     });

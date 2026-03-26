@@ -153,12 +153,13 @@ export async function createFolder(
   name: string,
   parentId: string | null = null
 ): Promise<{ id: string; name: string }> {
-  return page.evaluate(
+  const id = await page.evaluate(
     async (params) => {
-      return window.electronAPI.folder.create(params.sdId, params.name, params.parentId);
+      return window.electronAPI.folder.create(params.sdId, params.parentId, params.name);
     },
     { sdId, name, parentId }
   );
+  return { id, name };
 }
 
 /**

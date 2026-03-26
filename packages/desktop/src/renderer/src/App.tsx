@@ -302,6 +302,8 @@ function App(): React.ReactElement | null {
 
     const checkTip = async (): Promise<void> => {
       try {
+        if (window.electronAPI.isTestMode) return;
+
         const [disabled, serialized] = await Promise.all([
           window.electronAPI.appState.get(DIDJA_KNOW_DISABLED_KEY),
           window.electronAPI.appState.get(DIDJA_KNOW_ORDER_KEY),

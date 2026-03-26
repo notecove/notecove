@@ -100,6 +100,7 @@ test.describe('iOS <-> Desktop sloppy task sync', () => {
         ...process.env,
         NODE_ENV: 'test',
         E2E_HEADLESS: '1',
+        E2E_SUPPRESS_STARTUP_TIPS: '1',
         TEST_STORAGE_DIR: desktopDir,
         INSTANCE_ID: 'ios-sloppy-desktop',
       },

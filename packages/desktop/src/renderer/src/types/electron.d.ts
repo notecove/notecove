@@ -208,6 +208,7 @@ declare global {
   interface Window {
     electronAPI: {
       platform: string;
+      isTestMode: boolean;
 
       note: {
         load: (noteId: string) => Promise<void>;

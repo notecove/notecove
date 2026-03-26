@@ -170,6 +170,7 @@ test.describe('Cross-SD Duplicate', () => {
         ...process.env,
         NODE_ENV: 'test',
         E2E_HEADLESS: '1',
+        E2E_SUPPRESS_STARTUP_TIPS: '1',
       },
       timeout: 60000,
     });

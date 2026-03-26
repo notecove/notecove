@@ -62,6 +62,7 @@ export async function launchDesktopInstance(
       TEST_STORAGE_DIR: sdPath,
       INSTANCE_ID: instanceId,
       NODE_ENV: 'test',
+      E2E_SUPPRESS_STARTUP_TIPS: '1',
     },
     timeout: 60000,
   });

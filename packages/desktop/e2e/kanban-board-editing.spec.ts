@@ -385,7 +385,7 @@ test.describe('Filter Builder UI', () => {
     const dialog = projectWindow.locator('[role="dialog"]');
 
     // Expand the first column's filter (click the expand icon)
-    const expandButtons = dialog.locator('button svg[data-testid="ExpandMoreIcon"]').locator('..');
+    const expandButtons = dialog.locator('button svg[data-testid="TuneIcon"]').locator('..');
     await expandButtons.first().click();
 
     // Should see state filter section with state names
@@ -411,7 +411,7 @@ test.describe('Filter Builder UI', () => {
     const dialog = projectWindow.locator('[role="dialog"]');
 
     // Expand the first column's filter
-    const expandButtons = dialog.locator('button svg[data-testid="ExpandMoreIcon"]').locator('..');
+    const expandButtons = dialog.locator('button svg[data-testid="TuneIcon"]').locator('..');
     await expandButtons.first().click();
 
     // Should see type filter section with type names

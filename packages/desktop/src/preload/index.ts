@@ -51,6 +51,7 @@ import { updateApi } from './api/update-api';
 // Expose IPC API to renderer
 contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
+  isTestMode: process.env['E2E_SUPPRESS_STARTUP_TIPS'] === '1',
 
   // Note operations
   note: noteApi,

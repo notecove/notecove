@@ -15,7 +15,7 @@ const DIDJA_ORDER_KEY = 'didjaKnow:order';
 
 test.describe('Did You Know? startup tips', () => {
   test('shows the dialog on startup', async ({ launchInstance, storageDir }) => {
-    const { window } = await launchInstance({ storageDir });
+    const { window } = await launchInstance({ storageDir, suppressStartupTips: false });
 
     await window.waitForLoadState('domcontentloaded');
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
@@ -36,7 +36,7 @@ test.describe('Did You Know? startup tips', () => {
     launchInstance,
     storageDir,
   }) => {
-    const { window } = await launchInstance({ storageDir });
+    const { window } = await launchInstance({ storageDir, suppressStartupTips: false });
 
     await window.waitForLoadState('domcontentloaded');
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
@@ -61,7 +61,7 @@ test.describe('Did You Know? startup tips', () => {
   });
 
   test('"Don\'t show tips" disables dialog permanently', async ({ launchInstance, storageDir }) => {
-    const firstInstance = await launchInstance({ storageDir });
+    const firstInstance = await launchInstance({ storageDir, suppressStartupTips: false });
     const { window } = firstInstance;
 
     await window.waitForLoadState('domcontentloaded');
@@ -87,6 +87,7 @@ test.describe('Did You Know? startup tips', () => {
     const { window: window2 } = await launchInstance({
       storageDir,
       userDataDir: firstInstance.userDataDir,
+      suppressStartupTips: false,
     });
     await window2.waitForLoadState('domcontentloaded');
     await window2.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
@@ -102,7 +103,7 @@ test.describe('Did You Know? startup tips', () => {
     storageDir,
   }) => {
     // Pre-seed an old lastSeenVersion so WhatsNew will open
-    const { window } = await launchInstance({ storageDir });
+    const { window } = await launchInstance({ storageDir, suppressStartupTips: false });
 
     await window.waitForLoadState('domcontentloaded');
     await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });

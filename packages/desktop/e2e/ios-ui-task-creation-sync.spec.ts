@@ -206,6 +206,7 @@ test.describe('Full-Stack: Real iOS UI task creation → Desktop sync', () => {
         TEST_STORAGE_DIR: sdPath,
         INSTANCE_ID: 'desktop-ui-task-test',
         NODE_ENV: 'test',
+        E2E_SUPPRESS_STARTUP_TIPS: '1',
       },
       timeout: 60000,
     });

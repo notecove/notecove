@@ -22,6 +22,7 @@ import App from '../App';
 
 const mockElectronAPI = {
   platform: 'darwin',
+  isTestMode: true,
   note: {
     load: jest.fn(),
     unload: jest.fn(),

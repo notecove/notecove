@@ -116,6 +116,11 @@ interface LaunchInstanceOptions {
   env?: Record<string, string>;
   /** Launch timeout in ms (default: 60000) */
   timeout?: number;
+  /**
+   * Whether to suppress the "Did You Know?" startup tip dialog (default: true).
+   * Set to false only in tests that specifically test the dialog itself.
+   */
+  suppressStartupTips?: boolean;
 }
 
 /**
@@ -161,6 +166,7 @@ export const test = base.extend<TestFixtures>({
       ...process.env,
       NODE_ENV: 'test',
       E2E_HEADLESS: '1',
+      E2E_SUPPRESS_STARTUP_TIPS: '1',
       ...extraEnv,
     } as Record<string, string>;
 
@@ -197,11 +203,13 @@ export const test = base.extend<TestFixtures>({
 
       clearMacOSSavedState();
 
+      const suppressTips = options.suppressStartupTips !== false;
       const env: Record<string, string> = {
         ...process.env,
         NODE_ENV: 'test',
         E2E_HEADLESS: '1',
         INSTANCE_ID: name,
+        ...(suppressTips && { E2E_SUPPRESS_STARTUP_TIPS: '1' }),
         ...options.env,
       } as Record<string, string>;
 
