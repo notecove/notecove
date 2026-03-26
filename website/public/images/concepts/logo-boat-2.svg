@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Variant 2: Original document + boat badge (rounded mini hull in badge) -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f3460"/>
+      <stop offset="100%" stop-color="#0a2647"/>
+    </linearGradient>
+    <linearGradient id="doc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f5f0e8"/>
+      <stop offset="100%" stop-color="#e8e0d0"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.7"/>
+      <stop offset="50%" stop-color="#1abc9c"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.7"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+
+  <!-- Document body (same as original logo-mark) -->
+  <path d="M152 96h144l72 72v248a24 24 0 0 1-24 24H152a24 24 0 0 1-24-24V120a24 24 0 0 1 24-24z" fill="url(#doc)"/>
+  <!-- Dog-ear fold -->
+  <path d="M296 96v48a24 24 0 0 0 24 24h48" fill="none" stroke="#c4b89c" stroke-width="3"/>
+  <path d="M296 96l72 72h-48a24 24 0 0 1-24-24V96z" fill="#d4cbb8" opacity="0.6"/>
+  <!-- Text lines on document -->
+  <rect x="168" y="196" width="156" height="14" rx="7" fill="#0f3460" opacity="0.25"/>
+  <rect x="168" y="228" width="120" height="14" rx="7" fill="#0f3460" opacity="0.20"/>
+  <rect x="168" y="260" width="140" height="14" rx="7" fill="#0f3460" opacity="0.15"/>
+
+  <!-- Boat badge circle -->
+  <circle cx="316" cy="340" r="56" fill="#1abc9c"/>
+
+  <!-- Mini sailboat: gap_A=6px; hull height=22px so boat lowers 7px -->
+  <!-- Mast -->
+  <line x1="316" y1="307" x2="316" y2="357" stroke="white" stroke-width="5" stroke-linecap="round"/>
+  <!-- Main sail: inner bottom at y=351, hull at y=357, gap_B=6px -->
+  <path d="M 322,313 L 350,351 L 322,351 Z" fill="white" opacity="0.95"/>
+  <!-- Jib -->
+  <path d="M 310,325 L 284,351 L 310,351 Z" fill="white" opacity="0.72"/>
+  <!-- Hull: lowered 7px -->
+  <path d="M 285,357
+           C 282,363 283,369 292,373
+           C 302,377 312,379 316,379
+           C 322,379 334,375 346,368
+           C 350,364 352,358 350,355
+           C 334,351 316,351 285,357 Z"
+    fill="white" opacity="0.90"/>
+
+  <!-- Waves -->
+  <path d="M0 410 C60 380, 120 440, 180 410 S300 380, 360 410 S480 440, 512 410 V512 H0 Z" fill="url(#wave)" opacity="0.35"/>
+  <path d="M0 430 C50 405, 100 455, 160 430 S280 405, 340 430 S460 455, 512 430 V512 H0 Z" fill="url(#wave)" opacity="0.25"/>
+</svg>

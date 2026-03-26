@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <!-- OG Variant 3: Night harbor — rounded hull silhouette, AI glow, stars -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#060f1e"/>
+      <stop offset="100%" stop-color="#030a14"/>
+    </linearGradient>
+    <radialGradient id="glow-center" cx="58%" cy="72%" r="32%">
+      <stop offset="0%" stop-color="#1abc9c" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#1abc9c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-cabin" cx="58%" cy="62%" r="14%">
+      <stop offset="0%" stop-color="#1abc9c" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#1abc9c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.42"/>
+      <stop offset="50%" stop-color="#1abc9c" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.42"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="630" fill="url(#bg)"/>
+
+  <!-- Stars -->
+  <circle cx="80"  cy="55"  r="2.5" fill="white" opacity="0.52"/>
+  <circle cx="160" cy="28"  r="1.5" fill="white" opacity="0.44"/>
+  <circle cx="240" cy="48"  r="2"   fill="white" opacity="0.38"/>
+  <circle cx="340" cy="20"  r="1.5" fill="white" opacity="0.48"/>
+  <circle cx="430" cy="65"  r="2"   fill="white" opacity="0.40"/>
+  <circle cx="510" cy="32"  r="1"   fill="white" opacity="0.36"/>
+  <circle cx="590" cy="58"  r="2.5" fill="white" opacity="0.30"/>
+  <circle cx="690" cy="24"  r="1.5" fill="white" opacity="0.42"/>
+  <circle cx="780" cy="50"  r="2"   fill="white" opacity="0.38"/>
+  <circle cx="870" cy="36"  r="1"   fill="white" opacity="0.34"/>
+  <circle cx="950" cy="62"  r="2"   fill="white" opacity="0.44"/>
+  <circle cx="1040" cy="28" r="1.5" fill="white" opacity="0.40"/>
+  <circle cx="1120" cy="54" r="2"   fill="white" opacity="0.36"/>
+  <circle cx="120"  cy="100" r="1"  fill="white" opacity="0.28"/>
+  <circle cx="290"  cy="88"  r="1.5" fill="white" opacity="0.32"/>
+  <circle cx="480"  cy="92"  r="1"  fill="white" opacity="0.26"/>
+  <circle cx="660"  cy="82"  r="1.5" fill="white" opacity="0.30"/>
+  <circle cx="850"  cy="96"  r="1"  fill="white" opacity="0.24"/>
+  <circle cx="1060" cy="76"  r="1.5" fill="white" opacity="0.28"/>
+
+  <!-- Ambient glow: lowered 27px -->
+  <ellipse cx="700" cy="482" rx="300" ry="120" fill="url(#glow-center)"/>
+  <ellipse cx="700" cy="415" rx="120" ry="72"  fill="url(#glow-cabin)"/>
+
+  <!-- Mast: gap_A=10px; hull height=82px so boat lowers 27px -->
+  <line x1="700" y1="447" x2="700" y2="202" stroke="#4a6a88" stroke-width="8" stroke-linecap="round" opacity="0.80"/>
+
+  <!-- Sail silhouettes: inner bottom at y=441, hull at y=451, gap_B=10px -->
+  <path d="M 710,212 L 858,441 L 710,441 Z" fill="#0a1a2e" stroke="#2a4a6a" stroke-width="2" opacity="0.90"/>
+  <path d="M 690,262 L 544,441 L 690,441 Z" fill="#0a1a2e" stroke="#2a4a6a" stroke-width="1.5" opacity="0.72"/>
+
+  <!-- Hull: lowered 27px -->
+  <path d="M 536,451
+           C 526,475 530,497 562,511
+           C 600,525 648,533 700,533
+           C 756,533 808,519 850,499
+           C 868,487 878,467 870,451
+           C 828,441 700,439 536,451 Z"
+    fill="#0a1a2e"/>
+  <path d="M 536,451
+           C 526,475 530,497 562,511
+           C 600,525 648,533 700,533
+           C 756,533 808,519 850,499
+           C 868,487 878,467 870,451
+           C 828,441 700,439 536,451 Z"
+    fill="none" stroke="#3a5a78" stroke-width="2" opacity="0.60"/>
+
+  <!-- Cabin with glowing AI windows: lowered 27px -->
+  <rect x="654" y="415" width="92" height="34" rx="6" fill="#0d1e36"/>
+  <rect x="662" y="421" width="30" height="20" rx="4" fill="#1abc9c" opacity="0.85"/>
+  <rect x="667" y="426" width="18" height="3" rx="1.5" fill="white" opacity="0.68"/>
+  <rect x="667" y="432" width="13" height="3" rx="1.5" fill="white" opacity="0.52"/>
+  <rect x="667" y="438" width="16" height="3" rx="1.5" fill="white" opacity="0.60"/>
+  <rect x="698" y="421" width="30" height="20" rx="4" fill="#12866b" opacity="0.65"/>
+  <rect x="703" y="426" width="17" height="3" rx="1.5" fill="white" opacity="0.50"/>
+  <rect x="703" y="432" width="21" height="3" rx="1.5" fill="white" opacity="0.38"/>
+  <rect x="703" y="438" width="15" height="3" rx="1.5" fill="white" opacity="0.44"/>
+  <rect x="654" y="413" width="92" height="4" rx="2" fill="#1abc9c" opacity="0.40"/>
+
+  <!-- Water reflections: lowered 27px -->
+  <line x1="580" y1="507" x2="660" y2="517" stroke="#1abc9c" stroke-width="3" stroke-linecap="round" opacity="0.14"/>
+  <line x1="700" y1="520" x2="760" y2="511" stroke="#1abc9c" stroke-width="3" stroke-linecap="round" opacity="0.12"/>
+  <line x1="790" y1="514" x2="850" y2="521" stroke="#1abc9c" stroke-width="2" stroke-linecap="round" opacity="0.10"/>
+
+  <!-- Waves -->
+  <path d="M0 498 C100 468, 200 528, 300 498 S500 468, 600 498 S800 528, 900 498 S1100 468, 1200 498 V630 H0 Z" fill="url(#wave)" opacity="0.38"/>
+  <path d="M0 530 C80 505, 160 555, 250 530 S400 505, 500 530 S650 555, 750 530 S900 505, 1000 530 S1150 555, 1200 530 V630 H0 Z" fill="url(#wave)" opacity="0.26"/>
+
+  <!-- === BRANDING (left section) === -->
+  <text x="80" y="200" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="74" font-weight="800" fill="white">
+    <tspan>Note</tspan><tspan fill="#1abc9c">Cove</tspan>
+  </text>
+
+  <text x="80" y="264" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="28" font-weight="400" fill="#7a9ab8">
+    A rich AI interaction surface.
+  </text>
+  <text x="80" y="308" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="28" font-weight="400" fill="#1abc9c">
+    Your notes. Your AI's workspace.
+  </text>
+
+  <line x1="80" y1="336" x2="420" y2="336" stroke="#1abc9c" stroke-width="1.5" opacity="0.32"/>
+
+  <text x="80" y="368" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="19" fill="#4a6a88">
+    Local-first · Syncs via your cloud · CLI + API
+  </text>
+
+  <text x="80" y="570" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="22" font-weight="500" fill="#1abc9c">
+    notecove.io
+  </text>
+</svg>

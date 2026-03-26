@@ -1,40 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- logo-boat-3 scaled 25% bigger, flag pointing left -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#0f3460"/>
       <stop offset="100%" stop-color="#0a2647"/>
     </linearGradient>
-    <linearGradient id="doc" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#f5f0e8"/>
-      <stop offset="100%" stop-color="#e8e0d0"/>
-    </linearGradient>
     <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#16a085" stop-opacity="0.7"/>
-      <stop offset="50%" stop-color="#1abc9c"/>
-      <stop offset="100%" stop-color="#16a085" stop-opacity="0.7"/>
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.6"/>
+      <stop offset="50%" stop-color="#1abc9c" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.6"/>
+    </linearGradient>
+    <linearGradient id="sail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1abc9c"/>
+      <stop offset="100%" stop-color="#16a085"/>
     </linearGradient>
   </defs>
 
-  <!-- Background: rounded square -->
+  <!-- Background -->
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
 
-  <!-- Document body -->
-  <path d="M152 96h144l72 72v248a24 24 0 0 1-24 24H152a24 24 0 0 1-24-24V120a24 24 0 0 1 24-24z" fill="url(#doc)"/>
+  <!-- Mast -->
+  <rect x="249" y="71" width="14" height="300" rx="7" fill="#e8e0d0"/>
 
-  <!-- Dog-ear fold -->
-  <path d="M296 96v48a24 24 0 0 0 24 24h48" fill="none" stroke="#c4b89c" stroke-width="3"/>
-  <path d="M296 96l72 72h-48a24 24 0 0 1-24-24V96z" fill="#d4cbb8" opacity="0.6"/>
+  <!-- Flag pointing left -->
+  <path d="M 256,71 L 218,85 L 256,99 Z" fill="#1abc9c" opacity="0.9"/>
 
-  <!-- Text lines on document -->
-  <rect x="168" y="196" width="156" height="14" rx="7" fill="#0f3460" opacity="0.25"/>
-  <rect x="168" y="228" width="120" height="14" rx="7" fill="#0f3460" opacity="0.20"/>
-  <rect x="168" y="260" width="140" height="14" rx="7" fill="#0f3460" opacity="0.15"/>
+  <!-- Main sail -->
+  <path d="M 275,81 L 414,359 L 275,359 Z" fill="url(#sail)" opacity="0.95"/>
 
-  <!-- Checkmark circle (tasks) -->
-  <circle cx="316" cy="340" r="56" fill="#1abc9c"/>
-  <path d="M290 340l18 18 34-36" fill="none" stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Jib -->
+  <path d="M 238,140 L 98,359 L 238,359 Z" fill="white" opacity="0.18"/>
 
-  <!-- Wave across bottom (cove element) -->
-  <path d="M0 410 C60 380, 120 440, 180 410 S300 380, 360 410 S480 440, 512 410 V512 H0 Z" fill="url(#wave)" opacity="0.35"/>
-  <path d="M0 430 C50 405, 100 455, 160 430 S280 405, 340 430 S460 455, 512 430 V512 H0 Z" fill="url(#wave)" opacity="0.25"/>
+  <!-- Hull -->
+  <path d="M 108,371
+           C 98,396 103,424 141,439
+           C 181,454 221,461 256,461
+           C 294,461 339,449 384,426
+           C 404,414 419,389 411,371
+           C 359,360 256,357 108,371 Z"
+    fill="#f5f0e8"/>
+  <!-- Hull underside shadow -->
+  <path d="M 141,439 Q 256,471 384,426 L 366,439 Q 256,481 156,451 Z"
+    fill="#d4cbb8" opacity="0.72"/>
+
+  <!-- Waves -->
+  <path d="M0 436 C64 404, 128 468, 204 436 S344 404, 444 436 S490 468, 512 436 V512 H0 Z" fill="url(#wave)" opacity="0.48"/>
+  <path d="M0 462 C56 438, 112 488, 184 462 S316 438, 408 462 S484 488, 512 462 V512 H0 Z" fill="url(#wave)" opacity="0.32"/>
 </svg>
