@@ -202,7 +202,7 @@ export function findBundlePath(): string {
  *
  * Returns null if not found (icon is optional).
  */
-function findIconPath(): string | null {
+export function findIconPath(): string | null {
   const start = process.argv[1] ?? process.execPath;
   const resolved = path.resolve(start);
   const startDir = path.dirname(resolved);

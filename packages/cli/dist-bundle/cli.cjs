@@ -37863,6 +37863,13 @@ var import_path3 = __toESM(require("path"), 1);
 var import_os2 = __toESM(require("os"), 1);
 var import_crypto = require("crypto");
 var CONFIG_FILENAME = ".notecove";
+var _explicitConfigPath;
+function setExplicitConfigPath(p) {
+  _explicitConfigPath = p;
+}
+function getExplicitConfigPath() {
+  return _explicitConfigPath;
+}
 function deriveProjectSlugPrefix(config3) {
   if (config3.scope.projects.mode === "allowlist" && config3.scope.projects.allowedSlugs.length > 0) {
     return config3.scope.projects.allowedSlugs[0] ?? "";
@@ -37888,7 +37895,20 @@ function validateConfig(parsed, configPath) {
   return parsed;
 }
 function findNotecoveConfig() {
-  const explicit = process.env.NOTECOVE_CONFIG_PATH;
+  if (_explicitConfigPath) {
+    try {
+      const content = import_fs.default.readFileSync(_explicitConfigPath, "utf-8");
+      const parsed = JSON.parse(content);
+      const file2 = validateConfig(parsed, _explicitConfigPath);
+      return { path: _explicitConfigPath, config: hydrateConfig(file2) };
+    } catch (err) {
+      if (err instanceof SyntaxError) {
+        throw new Error(`Invalid ${CONFIG_FILENAME} at ${_explicitConfigPath}: ${err.message}`);
+      }
+      throw err;
+    }
+  }
+  const explicit = process.env.NOTECOVE_CONFIG_PATH?.trim();
   if (explicit && !explicit.startsWith("${")) {
     try {
       const content = import_fs.default.readFileSync(explicit, "utf-8");
@@ -38148,36 +38168,36 @@ var APIClient = class {
   async getTaskComments(taskId) {
     return this.request("GET", `/cli/tasks/${taskId}/comments`);
   }
-  async createComment(taskId, content) {
+  async createComment(taskId, content, authorName) {
     return this.request(
       "POST",
       `/cli/tasks/${taskId}/comments`,
-      { content }
+      { content, ...authorName !== void 0 ? { authorName } : {} }
     );
   }
-  async replyToComment(taskId, threadId, content) {
+  async replyToComment(taskId, threadId, content, authorName) {
     return this.request(
       "POST",
       `/cli/tasks/${taskId}/comments/${threadId}/replies`,
-      { content }
+      { content, ...authorName !== void 0 ? { authorName } : {} }
     );
   }
   // Note comment operations
   async getNoteComments(noteId) {
     return this.request("GET", `/cli/notes/${noteId}/comments`);
   }
-  async createNoteComment(noteId, content, markParams) {
+  async createNoteComment(noteId, content, markParams, authorName) {
     return this.request(
       "POST",
       `/cli/notes/${noteId}/comments`,
-      { content, ...markParams }
+      { content, ...markParams, ...authorName !== void 0 ? { authorName } : {} }
     );
   }
-  async replyToNoteComment(noteId, threadId, content) {
+  async replyToNoteComment(noteId, threadId, content, authorName) {
     return this.request(
       "POST",
       `/cli/notes/${noteId}/comments/${threadId}/replies`,
-      { content }
+      { content, ...authorName !== void 0 ? { authorName } : {} }
     );
   }
   async resolveNoteComment(noteId, threadId) {
@@ -38289,6 +38309,8 @@ var APIClient = class {
     if (options?.type) params.set("type", options.type);
     if (options?.folderId) params.set("folder", options.folderId);
     if (options?.limit !== void 0) params.set("limit", String(options.limit));
+    if (options?.offset !== void 0 && options.offset > 0)
+      params.set("offset", String(options.offset));
     const queryString = params.toString();
     const response = await this.request("GET", `/cli/search?${queryString}`);
     return response.results;
@@ -38319,6 +38341,9 @@ var APIClient = class {
   }
   async renameFolder(id, name) {
     return this.request("PATCH", `/cli/folders/${id}`, { name });
+  }
+  async moveFolder(id, newParentId) {
+    return this.request("POST", `/cli/folders/${id}/move`, { newParentId });
   }
   async deleteFolder(id, options) {
     const params = new URLSearchParams();
@@ -38357,153 +38382,164 @@ var APIClient = class {
 };
 
 // src/commands/init.ts
-var initCommand = new Command("init").description("Initialize CLI access for this directory").requiredOption("--profile <id>", "Profile ID to connect to").option(
-  "--global",
-  "Write config to ~/.config/notecove/.notecove (for Claude Desktop extensions and global use)"
-).option("--tasks-project <slug...>", "Project slug prefix(es) to authorize (repeatable)").option("--all-tasks", "Authorize access to all projects").option("--notes", "Request access to notes (SD-scoped to authorized projects)").option("--all-notes", "Request access to all notes across all SDs").option("--sd-admin", "Request permission to create, rename, and remove storage directories").option(
-  "--sd <id...>",
-  "Restrict notes access to specific storage directory ID(s) (repeatable, requires --notes)"
-).option(
-  "--folder <path...>",
-  'Restrict notes access to specific folder(s) by path or ID (repeatable, requires --notes). Use "foo/bar" for nested paths, "/sdname/foo" to specify SD, or pass a folder ID directly.'
-).action(
-  async (options) => {
-    const { profile: profileId } = options;
-    if (options.tasksProject && options.allTasks) {
-      console.error(source_default.red("Error: cannot use --tasks-project and --all-tasks together"));
-      process.exit(1);
-    }
-    if (!options.tasksProject && !options.allTasks && !options.notes && !options.allNotes && !options.sdAdmin) {
-      console.error(
-        source_default.red(
-          "Error: must specify at least one of --tasks-project, --all-tasks, --notes, --all-notes, or --sd-admin"
-        )
-      );
-      process.exit(1);
-    }
-    if (options.folder && !options.notes) {
-      console.error(source_default.red("Error: --folder requires --notes"));
-      process.exit(1);
-    }
-    if (options.sd && !options.notes) {
-      console.error(source_default.red("Error: --sd requires --notes"));
-      process.exit(1);
-    }
-    if (options.sd && options.folder) {
-      console.error(source_default.red("Error: cannot use --sd and --folder together"));
-      process.exit(1);
-    }
-    if (options.allNotes && options.notes) {
-      console.error(source_default.red("Error: cannot use --notes and --all-notes together"));
-      process.exit(1);
-    }
-    const scope = {
-      projects: options.allTasks ? { mode: "all", allowedSlugs: [] } : { mode: "allowlist", allowedSlugs: options.tasksProject ?? [] },
-      storage: buildStorageAccess(options),
-      sdAdmin: options.sdAdmin
-    };
-    try {
-      const existing = findNotecoveConfig();
-      if (existing) {
-        console.log(
-          source_default.yellow(`Existing config found at ${existing.path} \u2014 will be replaced.`)
-        );
+function createInitCommand() {
+  return new Command("init").description("Initialize CLI access for this directory").requiredOption("--profile <id>", "Profile ID to connect to").option(
+    "--global",
+    "Write config to ~/.config/notecove/.notecove (for Claude Desktop extensions and global use)"
+  ).option("--tasks-project <slug...>", "Project slug prefix(es) to authorize (repeatable)").option("--all-tasks", "Authorize access to all projects").option("--notes", "Request access to notes (SD-scoped to authorized projects)").option("--all-notes", "Request access to all notes across all SDs").option("--sd-admin", "Request permission to create, rename, and remove storage directories").option(
+    "--sd <id...>",
+    "Restrict notes access to specific storage directory ID(s) (repeatable, requires --notes)"
+  ).option(
+    "--folder <path...>",
+    'Restrict notes access to specific folder(s) by path or ID (repeatable, requires --notes). Use "foo/bar" for nested paths, "/sdname/foo" to specify SD, or pass a folder ID directly.'
+  ).action(
+    async (options) => {
+      const { profile: profileId } = options;
+      const explicitConfigPath = getExplicitConfigPath();
+      if (explicitConfigPath && options.global) {
+        console.error(source_default.red("Error: cannot use --config and --global together"));
+        process.exit(1);
       }
-    } catch {
-    }
-    const instances = await listInstances();
-    const instance = instances.find(
-      (i) => i.profileId === profileId && isInstanceAlive(i)
-    );
-    if (!instance) {
-      console.error(source_default.red(`No running Notecove instance found for profile "${profileId}"`));
-      console.log("\nTo see available profiles: notecove profiles");
-      process.exit(1);
-    }
-    console.log(source_default.green(`Found running instance: ${instance.profileName}`));
-    console.log(source_default.dim(`  Version: ${instance.version}`));
-    console.log(source_default.dim(`  Socket: ${instance.socketPath}`));
-    const projectDesc = options.allTasks ? "all projects" : options.tasksProject ? `project(s): ${options.tasksProject.join(", ")}` : "no projects (notes only)";
-    console.log(`
+      if (options.tasksProject && options.allTasks) {
+        console.error(source_default.red("Error: cannot use --tasks-project and --all-tasks together"));
+        process.exit(1);
+      }
+      if (!options.tasksProject && !options.allTasks && !options.notes && !options.allNotes && !options.sdAdmin) {
+        console.error(
+          source_default.red(
+            "Error: must specify at least one of --tasks-project, --all-tasks, --notes, --all-notes, or --sd-admin"
+          )
+        );
+        process.exit(1);
+      }
+      if (options.folder && !options.notes) {
+        console.error(source_default.red("Error: --folder requires --notes"));
+        process.exit(1);
+      }
+      if (options.sd && !options.notes) {
+        console.error(source_default.red("Error: --sd requires --notes"));
+        process.exit(1);
+      }
+      if (options.sd && options.folder) {
+        console.error(source_default.red("Error: cannot use --sd and --folder together"));
+        process.exit(1);
+      }
+      if (options.allNotes && options.notes) {
+        console.error(source_default.red("Error: cannot use --notes and --all-notes together"));
+        process.exit(1);
+      }
+      const scope = {
+        projects: options.allTasks ? { mode: "all", allowedSlugs: [] } : { mode: "allowlist", allowedSlugs: options.tasksProject ?? [] },
+        storage: buildStorageAccess(options),
+        sdAdmin: options.sdAdmin
+      };
+      try {
+        const existing = findNotecoveConfig();
+        if (existing) {
+          console.log(
+            source_default.yellow(`Existing config found at ${existing.path} \u2014 will be replaced.`)
+          );
+        }
+      } catch {
+      }
+      const instances = await listInstances();
+      const instance = instances.find(
+        (i) => i.profileId === profileId && isInstanceAlive(i)
+      );
+      if (!instance) {
+        console.error(source_default.red(`No running Notecove instance found for profile "${profileId}"`));
+        console.log("\nTo see available profiles: notecove profiles");
+        process.exit(1);
+      }
+      console.log(source_default.green(`Found running instance: ${instance.profileName}`));
+      console.log(source_default.dim(`  Version: ${instance.version}`));
+      console.log(source_default.dim(`  Socket: ${instance.socketPath}`));
+      const projectDesc = options.allTasks ? "all projects" : options.tasksProject ? `project(s): ${options.tasksProject.join(", ")}` : "no projects (notes only)";
+      console.log(`
 Requesting access to ${projectDesc}...`);
-    if (scope.storage.mode !== "none") {
-      console.log(source_default.dim(`  Notes access: ${describeStorageAccess(scope)}`));
-    }
-    console.log(source_default.dim("Please approve in the Notecove app."));
-    const client = new APIClient(instance.socketPath);
-    let result;
-    try {
-      result = await client.requestCLIAccess({
-        projectSlugPrefix: options.allTasks ? "__ALL__" : options.tasksProject?.[0] ?? "",
-        cwd: process.cwd(),
-        scope
-      });
-    } catch (error48) {
-      const errMsg = error48 instanceof Error ? error48.message : String(error48);
-      if (errMsg.includes("Request failed: 400")) {
-        try {
-          const jsonStart = errMsg.indexOf("{");
-          if (jsonStart !== -1) {
-            const body = JSON.parse(errMsg.substring(jsonStart));
-            console.error(source_default.red(`
+      if (scope.storage.mode !== "none") {
+        console.log(source_default.dim(`  Notes access: ${describeStorageAccess(scope)}`));
+      }
+      console.log(source_default.dim("Please approve in the Notecove app."));
+      const client = new APIClient(instance.socketPath);
+      let result;
+      try {
+        result = await client.requestCLIAccess({
+          projectSlugPrefix: options.allTasks ? "__ALL__" : options.tasksProject?.[0] ?? "",
+          cwd: process.cwd(),
+          scope
+        });
+      } catch (error48) {
+        const errMsg = error48 instanceof Error ? error48.message : String(error48);
+        if (errMsg.includes("Request failed: 400")) {
+          try {
+            const jsonStart = errMsg.indexOf("{");
+            if (jsonStart !== -1) {
+              const body = JSON.parse(errMsg.substring(jsonStart));
+              console.error(source_default.red(`
 ${body.error ?? "Unknown error"}`));
-          } else {
+            } else {
+              console.error(source_default.red(`
+${errMsg}`));
+            }
+          } catch {
             console.error(source_default.red(`
 ${errMsg}`));
           }
-        } catch {
-          console.error(source_default.red(`
-${errMsg}`));
+          process.exit(1);
         }
+        console.error(source_default.red("\nFailed to connect to Notecove app"));
+        console.error(source_default.dim(errMsg));
         process.exit(1);
       }
-      console.error(source_default.red("\nFailed to connect to Notecove app"));
-      console.error(source_default.dim(errMsg));
-      process.exit(1);
-    }
-    if (!result.approved) {
-      console.error(source_default.red("\nAccess denied."));
-      console.log("The request was rejected in the Notecove app.");
-      process.exit(1);
-    }
-    if (!result.sharedSecret) {
-      console.error(source_default.red("\nNo shared secret received from app"));
-      process.exit(1);
-    }
-    let configDir;
-    if (options.global) {
-      configDir = import_path4.default.join(import_os3.default.homedir(), ".config", "notecove");
-      import_fs2.default.mkdirSync(configDir, { recursive: true });
-    } else {
-      configDir = process.cwd();
-    }
-    const finalScope = result.resolvedScope || scope;
-    const configPath = writeNotecoveConfig(configDir, {
-      version: 2,
-      profileId,
-      scope: finalScope,
-      sharedSecret: result.sharedSecret
-    });
-    console.log(source_default.green(`
+      if (!result.approved) {
+        console.error(source_default.red("\nAccess denied."));
+        console.log("The request was rejected in the Notecove app.");
+        process.exit(1);
+      }
+      if (!result.sharedSecret) {
+        console.error(source_default.red("\nNo shared secret received from app"));
+        process.exit(1);
+      }
+      let configDir;
+      if (explicitConfigPath) {
+        configDir = import_path4.default.dirname(explicitConfigPath);
+        import_fs2.default.mkdirSync(configDir, { recursive: true });
+      } else if (options.global) {
+        configDir = import_path4.default.join(import_os3.default.homedir(), ".config", "notecove");
+        import_fs2.default.mkdirSync(configDir, { recursive: true });
+      } else {
+        configDir = process.cwd();
+      }
+      const finalScope = result.resolvedScope || scope;
+      const configPath = writeNotecoveConfig(configDir, {
+        version: 2,
+        profileId,
+        scope: finalScope,
+        sharedSecret: result.sharedSecret
+      });
+      console.log(source_default.green(`
 \u2713 CLI access configured!`));
-    console.log(`  Config written to: ${configPath}`);
-    console.log(`  Profile: ${profileId}`);
-    console.log(`  Projects: ${projectDesc}`);
-    if (scope.storage.mode !== "none") {
-      console.log(`  Notes: ${describeStorageAccess(scope)}`);
-    }
-    console.log(`
+      console.log(`  Config written to: ${configPath}`);
+      console.log(`  Profile: ${profileId}`);
+      console.log(`  Projects: ${projectDesc}`);
+      if (scope.storage.mode !== "none") {
+        console.log(`  Notes: ${describeStorageAccess(scope)}`);
+      }
+      console.log(`
 You can now use commands like:`);
-    if (options.tasksProject || options.allTasks) {
-      console.log(`  notecove task list`);
-      console.log(`  notecove task create "My task"`);
+      if (options.tasksProject || options.allTasks) {
+        console.log(`  notecove task list`);
+        console.log(`  notecove task create "My task"`);
+      }
+      if (scope.storage.mode !== "none") {
+        console.log(`  notecove note list`);
+        console.log(`  notecove note create --content "Hello"`);
+      }
     }
-    if (scope.storage.mode !== "none") {
-      console.log(`  notecove note list`);
-      console.log(`  notecove note create --content "Hello"`);
-    }
-  }
-);
+  );
+}
+var initCommand = createInitCommand();
 function buildStorageAccess(options) {
   if (options.allNotes) {
     return { mode: "all" };
@@ -46872,22 +46908,15 @@ md.core.ruler.after("linkify", "filter-md-autolinks", (state) => {
 var FeatureFlag;
 (function(FeatureFlag2) {
   FeatureFlag2["Telemetry"] = "telemetry";
-  FeatureFlag2["WebServer"] = "webServer";
 })(FeatureFlag || (FeatureFlag = {}));
 var DEFAULT_FEATURE_FLAGS = {
-  [FeatureFlag.Telemetry]: false,
-  [FeatureFlag.WebServer]: false
+  [FeatureFlag.Telemetry]: false
 };
 var FEATURE_FLAG_METADATA = {
   [FeatureFlag.Telemetry]: {
     name: "Telemetry",
     description: "Enable metrics collection and telemetry settings",
     requiresRestart: false
-  },
-  [FeatureFlag.WebServer]: {
-    name: "Web Server",
-    description: "Enable web server for browser access to notes",
-    requiresRestart: true
   }
 };
 
@@ -47200,7 +47229,10 @@ var TASK_LIST_FORMAT = `Returns: TaskSummary[]
   projectSlugPrefix       string   e.g. "NOTE"
   folderId                string?
   created                 number   unix ms timestamp
-  modified                number   unix ms timestamp`;
+  modified                number   unix ms timestamp
+
+Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
+      Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
 var TASK_SHOW_FORMAT = `Returns: TaskDetail (single object, richer than list)
 
   id                string   internal task ID
@@ -47300,7 +47332,10 @@ var NOTE_LIST_FORMAT = `Returns: NoteSummary[]
   contentPreview  string   first ~200 chars of body
   pinned          boolean
   created         number   unix ms timestamp
-  modified        number   unix ms timestamp`;
+  modified        number   unix ms timestamp
+
+Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
+      Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
 var NOTE_SHOW_FORMAT = `Returns: NoteDetail (single object, richer than list)
 
   id              string
@@ -47352,7 +47387,9 @@ var SEARCH_FORMAT = `Returns: SearchResult[]
   snippet  string   matching excerpt with context
   score    number   relevance score (higher = more relevant)
 
-Note: use note show <id> or task show <slug> to get full content after searching.`;
+Note: use note show <id> or task show <slug> to get full content after searching.
+Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
+      Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
 var PROJECT_LIST_FORMAT = `Returns: ProjectSummary[]
 
   id               string
@@ -47415,7 +47452,15 @@ var AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
   pagination.commandsWithLimits                         Array     commands with default limits
   pagination.commandsWithLimits[].command               string    command name (e.g. "note list")
   pagination.commandsWithLimits[].defaultLimit          number    default result limit (e.g. 50)
-  pagination.noLimitCommands                            string[]  commands with no limit (return all records)`;
+  pagination.noLimitCommands                            string[]  commands with no limit (return all records)
+
+  noteFormats.markdownWithComments   string    explanation of --format markdown-with-comments (content + comments in one call)
+
+  inlineComments.lineCountingWorkflow   string    how to use note show --format text to get 1-indexed line numbers for --mark-* flags
+  inlineComments.flags                  Array     descriptions of all four --mark-* flags
+  inlineComments.flags[].flag           string    flag name and argument (e.g. "--mark-line <n>")
+  inlineComments.flags[].description    string    what the flag does
+  inlineComments.markTextTip            string    advice on using --mark-text to validate selection and catch off-by-one errors`;
 
 // src/commands/task/create.ts
 function collect(value, previous) {
@@ -47529,7 +47574,7 @@ var createCommand2 = createCreateCommand();
 function collect2(value, previous) {
   return previous.concat([value]);
 }
-var listCommand = new Command("list").description("List tasks").option("--project <slug>", "Filter by project slug prefix").option("--state <state>", "Filter by state name").option("--priority <n>", "Filter by priority (1-5)", parseInt).option("--type <type>", "Filter by type ID").option("--folder <id>", "Filter by folder ID").option("--parent <slug>", "Filter by parent task slug").option("--limit <n>", "Limit number of results", (val) => parseInt(val, 10), 50).option(
+var listCommand = new Command("list").description("List tasks (default limit: 50; use --limit / --offset to paginate)").option("--project <slug>", "Filter by project slug prefix").option("--state <state>", "Filter by state name").option("--priority <n>", "Filter by priority (1-5)", parseInt).option("--type <type>", "Filter by type ID").option("--folder <id>", "Filter by folder ID").option("--parent <slug>", "Filter by parent task slug").option("--limit <n>", "Limit number of results", (val) => parseInt(val, 10), 50).option(
   "--offset <n>",
   "Number of records to skip (for pagination; e.g. --offset 50 --limit 50 gets records 51-100)",
   (val) => parseInt(val, 10),
@@ -47584,6 +47629,14 @@ Tasks (${tasks.length}):
       );
     }
     console.log();
+    if (tasks.length >= (options.limit ?? 50)) {
+      const nextOffset = (options.offset ?? 0) + tasks.length;
+      console.log(
+        source_default.yellow(
+          `\u26A0  Showing ${tasks.length} results (limit reached). Use --offset ${nextOffset} --limit ${options.limit ?? 50} to get the next page, or increase --limit.`
+        )
+      );
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(source_default.red("Failed to list tasks:"), message);
@@ -48172,107 +48225,123 @@ var readyCommand = new Command("ready").description("List tasks ready to work on
 });
 
 // src/commands/task/comments.ts
-var commentsCommand = new Command("comments").description("Manage comments on a task");
-commentsCommand.command("list").description("List comments on a task").argument("<slug>", "Task slug (e.g., ABC-123) or ID").option("--project <slug>", "Project slug prefix").option("--json", "Output as JSON").action(async (slug, options) => {
-  const { config: config3 } = getConfigOrFail();
-  const projectSlug = getProjectSlug(config3, options.project, slug);
-  const client = await getClient(config3);
-  try {
-    const taskId = await resolveSlugOrExit(client, slug, projectSlug);
-    const task = await client.getTask(taskId);
-    const comments = await client.getTaskComments(task.id);
-    if (options.json) {
-      console.log(JSON.stringify(comments, null, 2));
-      return;
-    }
-    if (comments.length === 0) {
-      console.log(source_default.yellow("No comments found"));
-      return;
-    }
-    console.log(
-      source_default.bold(`
+function createTaskCommentsCommand() {
+  const cmd = new Command("comments").description("Manage comments on a task");
+  cmd.command("list").description("List comments on a task").argument("<slug>", "Task slug (e.g., ABC-123) or ID").option("--project <slug>", "Project slug prefix").option("--json", "Output as JSON").action(async (slug, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config3, options.project, slug);
+    const client = await getClient(config3);
+    try {
+      const taskId = await resolveSlugOrExit(client, slug, projectSlug);
+      const task = await client.getTask(taskId);
+      const comments = await client.getTaskComments(task.id);
+      if (options.json) {
+        console.log(JSON.stringify(comments, null, 2));
+        return;
+      }
+      if (comments.length === 0) {
+        console.log(source_default.yellow("No comments found"));
+        return;
+      }
+      console.log(
+        source_default.bold(`
 Comments on ${source_default.cyan(task.slug.full)} (${comments.length}):
 `)
-    );
-    for (const thread of comments) {
-      const resolvedLabel = thread.resolved ? source_default.green("[Resolved]") : "";
-      const date5 = new Date(thread.created).toLocaleString();
-      console.log(source_default.gray(`Thread ID: ${thread.id}`));
-      console.log(
-        source_default.bold(`${thread.authorName}`) + source_default.gray(` (@${thread.authorHandle})`) + ` ${resolvedLabel}`
       );
-      console.log(source_default.gray(`  ${date5}`));
-      if (thread.originalText) {
-        console.log(source_default.gray(`  Re: "${thread.originalText}"`));
-      }
-      console.log(`  ${thread.content}`);
-      if (thread.replies && thread.replies.length > 0) {
-        for (const reply of thread.replies) {
-          const replyDate = new Date(reply.created).toLocaleString();
-          console.log();
-          console.log(
-            source_default.gray("  \u21B3 ") + source_default.bold(reply.authorName) + source_default.gray(` (@${reply.authorHandle})`)
-          );
-          console.log(source_default.gray(`    ${replyDate}`));
-          console.log(`    ${reply.content}`);
+      for (const thread of comments) {
+        const resolvedLabel = thread.resolved ? source_default.green("[Resolved]") : "";
+        const date5 = new Date(thread.created).toLocaleString();
+        console.log(source_default.gray(`Thread ID: ${thread.id}`));
+        console.log(
+          source_default.bold(`${thread.authorName}`) + source_default.gray(` (@${thread.authorHandle})`) + ` ${resolvedLabel}`
+        );
+        console.log(source_default.gray(`  ${date5}`));
+        if (thread.originalText) {
+          console.log(source_default.gray(`  Re: "${thread.originalText}"`));
         }
+        console.log(`  ${thread.content}`);
+        if (thread.replies && thread.replies.length > 0) {
+          for (const reply of thread.replies) {
+            const replyDate = new Date(reply.created).toLocaleString();
+            console.log();
+            console.log(
+              source_default.gray("  \u21B3 ") + source_default.bold(reply.authorName) + source_default.gray(` (@${reply.authorHandle})`)
+            );
+            console.log(source_default.gray(`    ${replyDate}`));
+            console.log(`    ${reply.content}`);
+          }
+        }
+        console.log();
       }
-      console.log();
-    }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(source_default.red("Failed to get comments:"), message);
-    process.exit(1);
-  }
-});
-commentsCommand.command("add").description("Add a comment to a task").argument("<slug>", "Task slug (e.g., ABC-123) or ID").argument("<content>", "Comment content").option("--project <slug>", "Project slug prefix").option("--json", "Output as JSON").action(async (slug, content, options) => {
-  const { config: config3 } = getConfigOrFail();
-  const projectSlug = getProjectSlug(config3, options.project, slug);
-  const client = await getClient(config3);
-  try {
-    const taskId = await resolveSlugOrExit(client, slug, projectSlug);
-    const result = await client.createComment(taskId, content);
-    if (options.json) {
-      console.log(JSON.stringify(result, null, 2));
-      return;
-    }
-    if (result.success) {
-      console.log(source_default.green("Comment added successfully"));
-      console.log(source_default.gray(`Thread ID: ${result.threadId}`));
-    } else {
-      console.error(source_default.red("Failed to add comment"));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red("Failed to get comments:"), message);
       process.exit(1);
     }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(source_default.red("Failed to add comment:"), message);
-    process.exit(1);
-  }
-});
-commentsCommand.command("reply").description("Reply to a comment on a task").argument("<slug>", "Task slug (e.g., ABC-123) or ID").argument("<thread-id>", "Comment thread ID to reply to").argument("<content>", "Reply content").option("--project <slug>", "Project slug prefix").option("--json", "Output as JSON").action(async (slug, threadId, content, options) => {
-  const { config: config3 } = getConfigOrFail();
-  const projectSlug = getProjectSlug(config3, options.project, slug);
-  const client = await getClient(config3);
-  try {
-    const taskId = await resolveSlugOrExit(client, slug, projectSlug);
-    const result = await client.replyToComment(taskId, threadId, content);
-    if (options.json) {
-      console.log(JSON.stringify(result, null, 2));
+  });
+  cmd.command("add").description("Add a comment to a task").argument("<slug>", "Task slug (e.g., ABC-123) or ID").argument("<content>", "Comment content").option("--user <name>", "Your display name for the comment author (required)").option("--project <slug>", "Project slug prefix").option("--json", "Output as JSON").action(async (slug, content, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config3, options.project, slug);
+    const client = await getClient(config3);
+    if (!options.user) {
+      console.error(source_default.red("Error:"), "--user <name> is required");
+      process.exit(1);
       return;
     }
-    if (result.success) {
-      console.log(source_default.green("Reply added successfully"));
-      console.log(source_default.gray(`Reply ID: ${result.replyId}`));
-    } else {
-      console.error(source_default.red("Failed to add reply"));
+    try {
+      const taskId = await resolveSlugOrExit(client, slug, projectSlug);
+      const result = await client.createComment(taskId, content, options.user);
+      if (options.json) {
+        console.log(JSON.stringify(result, null, 2));
+        return;
+      }
+      if (result.success) {
+        console.log(source_default.green("Comment added successfully"));
+        console.log(source_default.gray(`Thread ID: ${result.threadId}`));
+      } else {
+        console.error(source_default.red("Failed to add comment"));
+        process.exit(1);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red("Failed to add comment:"), message);
       process.exit(1);
     }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(source_default.red("Failed to add reply:"), message);
-    process.exit(1);
-  }
-});
+  });
+  cmd.command("reply").description("Reply to a comment on a task").argument("<slug>", "Task slug (e.g., ABC-123) or ID").argument("<thread-id>", "Comment thread ID to reply to").argument("<content>", "Reply content").option("--user <name>", "Your display name for the reply author (required)").option("--project <slug>", "Project slug prefix").option("--json", "Output as JSON").action(
+    async (slug, threadId, content, options) => {
+      const { config: config3 } = getConfigOrFail();
+      const projectSlug = getProjectSlug(config3, options.project, slug);
+      const client = await getClient(config3);
+      if (!options.user) {
+        console.error(source_default.red("Error:"), "--user <name> is required");
+        process.exit(1);
+        return;
+      }
+      try {
+        const taskId = await resolveSlugOrExit(client, slug, projectSlug);
+        const result = await client.replyToComment(taskId, threadId, content, options.user);
+        if (options.json) {
+          console.log(JSON.stringify(result, null, 2));
+          return;
+        }
+        if (result.success) {
+          console.log(source_default.green("Reply added successfully"));
+          console.log(source_default.gray(`Reply ID: ${result.replyId}`));
+        } else {
+          console.error(source_default.red("Failed to add reply"));
+          process.exit(1);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(source_default.red("Failed to add reply:"), message);
+        process.exit(1);
+      }
+    }
+  );
+  return cmd;
+}
+var commentsCommand = createTaskCommentsCommand();
 
 // src/commands/task/tree.ts
 async function fetchTreeRecursive(client, taskId, currentDepth, maxDepth) {
@@ -48351,7 +48420,7 @@ var taskCommand = new Command("task").description("Task management commands").ad
 
 // src/commands/note/list.ts
 function createListCommand() {
-  return new Command("list").description("List notes").option("--folder <id>", "Filter by folder ID").option("--limit <n>", "Limit number of results", (val) => parseInt(val, 10), 50).option("--offset <n>", "Offset for pagination", (val) => parseInt(val, 10), 0).option("--json", "Output as JSON").option("--json-format", "Describe the --json output schema and exit").action(async (options) => {
+  return new Command("list").description("List notes (default limit: 50; use --limit / --offset to paginate)").option("--folder <id>", "Filter by folder ID").option("--limit <n>", "Limit number of results", (val) => parseInt(val, 10), 50).option("--offset <n>", "Offset for pagination", (val) => parseInt(val, 10), 0).option("--json", "Output as JSON").option("--json-format", "Describe the --json output schema and exit").action(async (options) => {
     if (options.jsonFormat) {
       console.log(NOTE_LIST_FORMAT);
       return;
@@ -48385,6 +48454,14 @@ Notes (${notes.length}):
         console.log(`${id} ${source_default.bold(note.title)} ${source_default.gray(`(${modified})`)}${preview}`);
       }
       console.log();
+      if (notes.length >= (options.limit ?? 50)) {
+        const nextOffset = (options.offset ?? 0) + notes.length;
+        console.log(
+          source_default.yellow(
+            `\u26A0  Showing ${notes.length} results (limit reached). Use --offset ${nextOffset} --limit ${options.limit ?? 50} to get the next page, or increase --limit.`
+          )
+        );
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(source_default.red("Failed to list notes:"), message);
@@ -48847,7 +48924,7 @@ Comments on note ${source_default.cyan(noteId)} (${comments.length}):
   cmd.command("add").description("Add a comment to a note").argument("<note-id>", "Note ID (full or prefix)").argument("[content]", "Comment content (alternative: --content or --content-file)").option("--content <text>", "Comment content").option("--content-file <path>", 'Read comment content from file ("-" for stdin)').option(
     "--mark-line <n>",
     "Line number (1-indexed) of the text selection to anchor the comment (use `note show --format text` to see correct line numbers)"
-  ).option("--mark-col-start <n>", "Start column (1-indexed) of the text selection").option("--mark-col-end <n>", "End column (1-indexed, exclusive) of the text selection").option("--mark-text <text>", "Expected text at the selection (validated against document)").option("--json", "Output as JSON").action(
+  ).option("--mark-col-start <n>", "Start column (1-indexed) of the text selection").option("--mark-col-end <n>", "End column (1-indexed, exclusive) of the text selection").option("--mark-text <text>", "Expected text at the selection (validated against document)").option("--user <name>", "Your display name for the comment author (required)").option("--json", "Output as JSON").action(
     async (noteId, positionalContent, options) => {
       const { config: config3 } = getConfigOrFail();
       const client = await getClient(config3);
@@ -48894,7 +48971,12 @@ Comments on note ${source_default.cyan(noteId)} (${comments.length}):
           markColEnd,
           ...options.markText !== void 0 ? { markText: options.markText } : {}
         } : void 0;
-        const result = markParams !== void 0 ? await client.createNoteComment(noteId, content, markParams) : await client.createNoteComment(noteId, content);
+        if (!options.user) {
+          console.error(source_default.red("Error:"), "--user <name> is required");
+          process.exit(1);
+          return;
+        }
+        const result = await client.createNoteComment(noteId, content, markParams, options.user);
         if (options.json) {
           console.log(JSON.stringify(result, null, 2));
           return;
@@ -48913,12 +48995,17 @@ Comments on note ${source_default.cyan(noteId)} (${comments.length}):
       }
     }
   );
-  cmd.command("reply").description("Reply to a comment on a note").argument("<note-id>", "Note ID (full or prefix)").argument("<thread-id>", "Comment thread ID to reply to").argument("<content>", "Reply content").option("--json", "Output as JSON").action(
+  cmd.command("reply").description("Reply to a comment on a note").argument("<note-id>", "Note ID (full or prefix)").argument("<thread-id>", "Comment thread ID to reply to").argument("<content>", "Reply content").option("--user <name>", "Your display name for the reply author (required)").option("--json", "Output as JSON").action(
     async (noteId, threadId, content, options) => {
       const { config: config3 } = getConfigOrFail();
       const client = await getClient(config3);
+      if (!options.user) {
+        console.error(source_default.red("Error:"), "--user <name> is required");
+        process.exit(1);
+        return;
+      }
       try {
-        const result = await client.replyToNoteComment(noteId, threadId, content);
+        const result = await client.replyToNoteComment(noteId, threadId, content, options.user);
         if (options.json) {
           console.log(JSON.stringify(result, null, 2));
           return;
@@ -49145,6 +49232,29 @@ function createRenameCommand() {
 }
 var renameCommand = createRenameCommand();
 
+// src/commands/folder/move.ts
+function createMoveCommand() {
+  return new Command("move").description('Move a folder to a new parent (use "root" to move to root level)').argument("<id>", "Folder ID").argument("<parent-id>", 'New parent folder ID, or "root" to move to root level').option("--json", "Output as JSON").action(async (folderId, parentId, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const newParentId = parentId === "root" ? null : parentId;
+    try {
+      const result = await client.moveFolder(folderId, newParentId);
+      if (options.json) {
+        console.log(JSON.stringify(result.folder, null, 2));
+        return;
+      }
+      console.log(source_default.green("\u2713 Folder moved"));
+      console.log(source_default.dim(`Path: ${result.folder.path}`));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red("Failed to move folder:"), message);
+      process.exit(1);
+    }
+  });
+}
+var moveCommand = createMoveCommand();
+
 // src/commands/folder/delete.ts
 var import_readline3 = __toESM(require("readline"), 1);
 function createDeleteCommand3() {
@@ -49221,6 +49331,7 @@ function createFolderCommand() {
   folder.addCommand(showCommand3);
   folder.addCommand(createCommand4);
   folder.addCommand(renameCommand);
+  folder.addCommand(moveCommand);
   folder.addCommand(deleteCommand3);
   folder.addCommand(openCommand3);
   return folder;
@@ -49648,7 +49759,12 @@ var sdCommand = new Command("sd").description("Storage directory management comm
 
 // src/commands/search.ts
 function createSearchCommand() {
-  return new Command("search").description("Search notes and tasks").argument("[query]", "Search query").option("--type <type>", "Type to search (all|notes|tasks)", "all").option("--folder <id>", "Filter by folder ID").option("--limit <n>", "Limit number of results", (val) => parseInt(val, 10), 50).option("--json", "Output as JSON").option("--json-format", "Describe the --json output schema and exit").action(async (query, options) => {
+  return new Command("search").description("Search notes and tasks (default limit: 50; use --limit / --offset to paginate)").argument("[query]", "Search query").option("--type <type>", "Type to search (all|notes|tasks)", "all").option("--folder <id>", "Filter by folder ID").option("--limit <n>", "Limit number of results", (val) => parseInt(val, 10), 50).option(
+    "--offset <n>",
+    "Number of records to skip (for pagination; e.g. --offset 50 --limit 50 gets records 51-100)",
+    (val) => parseInt(val, 10),
+    0
+  ).option("--json", "Output as JSON").option("--json-format", "Describe the --json output schema and exit").action(async (query, options) => {
     if (options.jsonFormat) {
       console.log(SEARCH_FORMAT);
       return;
@@ -49663,7 +49779,8 @@ function createSearchCommand() {
       const results = await client.search(query, {
         type: options.type,
         folderId: options.folder,
-        limit: options.limit
+        limit: options.limit,
+        offset: options.offset
       });
       if (options.json) {
         console.log(JSON.stringify(results, null, 2));
@@ -49692,6 +49809,14 @@ Search results for "${query}":
       }
       console.log(source_default.dim(`
 Showing ${results.length} result(s)`));
+      if (results.length >= (options.limit ?? 50)) {
+        const nextOffset = (options.offset ?? 0) + results.length;
+        console.log(
+          source_default.yellow(
+            `\u26A0  Showing ${results.length} results (limit reached). Use --offset ${nextOffset} --limit ${options.limit ?? 50} to get the next page, or increase --limit.`
+          )
+        );
+      }
     } catch (error48) {
       console.error(
         source_default.red("Failed to search:"),
@@ -73746,7 +73871,7 @@ function createMcpServer() {
     { instructions: TOOL_DESCRIPTION }
   );
   server.registerTool(
-    "notecove_cli",
+    "notecove",
     {
       description: TOOL_DESCRIPTION,
       inputSchema: {
@@ -75173,12 +75298,28 @@ async function buildMcpbPackage(opts) {
     author: {
       name: "NoteCove"
     },
+    user_config: {
+      notecove_config_path: {
+        type: "string",
+        required: false,
+        title: "NoteCove config path",
+        description: "Optional: full absolute path to your .notecove config file (e.g. /Users/you/work/.notecove). Leave blank to use the default (~/.config/notecove/.notecove). Note: ~ is not expanded here \u2014 use the full path."
+      }
+    },
     server: {
       type: "node",
       entry_point: entryFile,
       mcp_config: {
         command: "node",
-        args: ["${__dirname}/" + entryFile, "mcp"]
+        args: ["${__dirname}/" + entryFile, "mcp"],
+        env: {
+          // Passed as an env var rather than an arg so that Claude Desktop
+          // never ends up calling the CLI with '--config-path' and no value
+          // (which would cause Commander to exit with an error).
+          // The guard in findNotecoveConfig() handles the literal placeholder
+          // safely when the user hasn't filled in the field.
+          NOTECOVE_CONFIG_PATH: "${user_config.notecove_config_path}"
+        }
       }
     }
   };
@@ -75221,7 +75362,11 @@ function findBundlePath() {
 }
 function findIconPath() {
   const start = process.argv[1] ?? process.execPath;
-  let dir = import_path8.default.dirname(import_path8.default.resolve(start));
+  const resolved = import_path8.default.resolve(start);
+  const startDir = import_path8.default.dirname(resolved);
+  const adjacent = import_path8.default.join(startDir, "icon.png");
+  if (import_fs6.default.existsSync(adjacent)) return adjacent;
+  let dir = startDir;
   while (dir !== import_path8.default.parse(dir).root) {
     const candidate = import_path8.default.join(dir, "packages", "desktop", "icons", "icon.png");
     if (import_fs6.default.existsSync(candidate)) return candidate;
@@ -75231,11 +75376,20 @@ function findIconPath() {
 }
 
 // src/commands/mcp/index.ts
-var mcpCommand = new Command("mcp").description("Start an MCP server for AI assistant integration").option("--port <n>", "Listen on TCP port instead of stdio", parseInt).option("--host <addr>", "Host to bind when using --port (default: 127.0.0.1)", "127.0.0.1").option("--print-config", "Print Claude Desktop config snippet and exit").option("--package", "Emit a .mcpb bundle for one-click Claude Desktop installation").option(
+function applyConfigPath(configPath) {
+  if (configPath && !configPath.startsWith("${")) {
+    process.env.NOTECOVE_CONFIG_PATH = configPath;
+  }
+}
+var mcpCommand = new Command("mcp").description("Start an MCP server for AI assistant integration").option("--port <n>", "Listen on TCP port instead of stdio", parseInt).option("--host <addr>", "Host to bind when using --port (default: 127.0.0.1)", "127.0.0.1").option("--print-config", "Print Claude Desktop config snippet and exit").option(
+  "--config-path <path>",
+  "Path to .notecove config file (overrides NOTECOVE_CONFIG_PATH env var)"
+).option("--package", "Emit a .mcpb bundle for one-click Claude Desktop installation").option(
   "--package-debug",
   "Like --package but wraps entry in a diagnostic shim that logs to ~/notecove-mcp-debug.log"
 ).action(
   async (options) => {
+    applyConfigPath(options.configPath);
     if (options.printConfig) {
       runPrintConfig(options.port, options.host);
       return;
@@ -75376,7 +75530,7 @@ function buildAgentInstructions() {
       heredocHint: "Prefer heredoc syntax when content is self-contained \u2014 it avoids the mktemp \u2192 write \u2192 rm cycle (typically 2\u20133 extra tool calls):\n  notecove note create --folder <id> --content-file - --format markdown --json << 'EOF'\n  # My Note\n  Content here.\n  EOF"
     },
     pagination: {
-      callout: "Always check result count. If it equals the limit, there may be more results \u2014 paginate using --limit and --offset (--offset is records to skip: --offset 50 --limit 50 gets records 51-100).",
+      callout: "IMPORTANT: These commands default to 50 results and silently truncate \u2014 if result count equals the limit, you are seeing a partial view. An agent that stops at 50 will miss everything beyond. Always paginate with --offset when exhaustively processing (bulk-delete, audit, scan). Pattern: --offset 0 --limit 50, then --offset 50 --limit 50, until result count < limit.",
       commandsWithLimits: [
         { command: "note list", defaultLimit: 50 },
         { command: "task list", defaultLimit: 50 },
@@ -75386,6 +75540,28 @@ function buildAgentInstructions() {
     },
     noteFormats: {
       markdownWithComments: 'Use --format markdown-with-comments to get note content AND comment threads in a single call. This replaces the two-call pattern of fetching markdown then JSON separately. The response content field contains the note markdown followed by a "## Comments" section with each thread: author, text, line number, and replies.'
+    },
+    inlineComments: {
+      lineCountingWorkflow: "To anchor a comment to a text range, first run `note show --format text` to get correct line numbers. Lines are 1-indexed from the first line of content (the metadata header shown in CLI output does not count).",
+      flags: [
+        {
+          flag: "--mark-line <n>",
+          description: "Line number (1-indexed, from content start)"
+        },
+        {
+          flag: "--mark-col-start <n>",
+          description: "Start column (1-indexed)"
+        },
+        {
+          flag: "--mark-col-end <n>",
+          description: "End column (1-indexed, exclusive)"
+        },
+        {
+          flag: "--mark-text <text>",
+          description: "Expected text at the selection \u2014 validated against the document. Use this to catch off-by-one errors."
+        }
+      ],
+      markTextTip: "Always pass --mark-text with the exact string you expect at the selection. The server validates it against the document and rejects the request if it doesn't match, catching line/column miscalculations before the comment is stored."
     }
   };
 }
@@ -75449,6 +75625,17 @@ function renderHumanReadable(data) {
   lines.push("## Note formats");
   lines.push("");
   lines.push(`  ${data.noteFormats.markdownWithComments}`);
+  lines.push("");
+  lines.push("## Inline comments");
+  lines.push("");
+  lines.push(`  ${data.inlineComments.lineCountingWorkflow}`);
+  lines.push("");
+  lines.push("  Flags:");
+  for (const { flag, description } of data.inlineComments.flags) {
+    lines.push(`    ${flag}  \u2014 ${description}`);
+  }
+  lines.push("");
+  lines.push(`  Tip: ${data.inlineComments.markTextTip}`);
   return lines.join("\n");
 }
 function createAgentInstructionsCommand() {
@@ -76070,7 +76257,7 @@ var importCommand = new Command("import").description("Import notes from externa
 
 // src/index.ts
 var program2 = new Command();
-program2.name("notecove").description("Notecove CLI for task and note management").version(CLI_VERSION).option("-v, --verbose", "Enable verbose logging");
+program2.name("notecove").description("Notecove CLI for task and note management").version(CLI_VERSION).option("-v, --verbose", "Enable verbose logging").option("--config <path>", "Path to .notecove config file (overrides auto-discovery)");
 program2.addCommand(profilesCommand);
 program2.addCommand(initCommand);
 program2.addCommand(debugCommand);
@@ -76087,12 +76274,16 @@ program2.addCommand(mcpCommand);
 program2.addCommand(agentInstructionsCommand);
 program2.addCommand(importCommand);
 program2.addHelpText("after", AGENT_HINT);
-program2.parseAsync(void 0, { from: "node" }).then(() => {
+program2.hook("preAction", () => {
   const opts = program2.opts();
+  if (opts.config) {
+    setExplicitConfigPath(opts.config);
+  }
   if (opts.verbose) {
     setVerbose(true);
   }
-}).catch((err) => {
+});
+program2.parseAsync(void 0, { from: "node" }).catch((err) => {
   const msg = err instanceof Error ? err.message : String(err);
   process.stderr.write(`notecove: fatal error: ${msg}
 `);
