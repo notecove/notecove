@@ -32,6 +32,7 @@ export function registerNoteQueryHandlers(ctx: HandlerContext): void {
   ipcMain.handle('note:reloadFromCRDTLogs', handleReloadFromCRDTLogs(ctx));
   ipcMain.handle('note:getSyncEvents', handleGetSyncEvents(ctx));
   ipcMain.handle('note:getFolderWordCount', handleGetFolderWordCount(ctx));
+  ipcMain.handle('note:findByIdPrefix', handleFindNoteByIdPrefix(ctx));
 }
 
 /**
@@ -50,6 +51,7 @@ export function unregisterNoteQueryHandlers(): void {
   ipcMain.removeHandler('note:reloadFromCRDTLogs');
   ipcMain.removeHandler('note:getSyncEvents');
   ipcMain.removeHandler('note:getFolderWordCount');
+  ipcMain.removeHandler('note:findByIdPrefix');
 }
 
 // =============================================================================
@@ -716,5 +718,16 @@ function handleGetFolderWordCount(ctx: HandlerContext) {
     }
 
     return totalWordCount;
+  };
+}
+
+function handleFindNoteByIdPrefix(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    partialId: string,
+    limit?: number
+  ): Promise<NoteCache[]> => {
+    const noteRepo = (ctx.database as SqliteDatabase).getNoteRepository();
+    return noteRepo.findByIdPrefix(partialId, limit);
   };
 }

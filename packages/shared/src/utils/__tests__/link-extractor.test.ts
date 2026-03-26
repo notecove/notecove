@@ -17,6 +17,10 @@ import {
   NOTE_LINK_PATTERN,
   parseNoteLink,
   formatNoteLinkSyntax,
+  LINK_NEAR_MISS_PATTERN,
+  NOTE_LINK_NEAR_MISS_PATTERN,
+  isNearMissLink,
+  isNearMissNoteLink,
 } from '../link-extractor.js';
 
 // Test IDs
@@ -659,6 +663,104 @@ describe('link-extractor', () => {
       expect(parseLink('')).toBeNull();
       expect(parseLink('[[#]]')).toBeNull();
       expect(parseLink('[[#my-heading]]')).toBeNull();
+    });
+  });
+
+  // Near-miss note link detection
+  const NEAR_MISS_27_CHAR_ID = 'rd811a679g0r4dtpa6b7rxdsnag'; // 27 chars
+  const NEAR_MISS_21_CHAR_ID = 'abc123def456ghi789jkl'; // 21 chars
+  const NEAR_MISS_30_CHAR_ID = 'abcdefghjkmnpqrstvwxyz01234567'; // 30 chars
+
+  describe('NOTE_LINK_NEAR_MISS_PATTERN', () => {
+    it('should match [[N:27-char-id|title]]', () => {
+      const text = `[[N:${NEAR_MISS_27_CHAR_ID}|My Note]]`;
+      const regex = new RegExp(
+        NOTE_LINK_NEAR_MISS_PATTERN.source,
+        NOTE_LINK_NEAR_MISS_PATTERN.flags
+      );
+      const match = regex.exec(text);
+      expect(match).not.toBeNull();
+      expect(match![1]).toBe(NEAR_MISS_27_CHAR_ID);
+      expect(match![2]).toBe('My Note');
+    });
+
+    it('should match [[n:21-char-id|title]] (lowercase prefix)', () => {
+      const text = `[[n:${NEAR_MISS_21_CHAR_ID}|Some Note]]`;
+      const matches = text.match(NOTE_LINK_NEAR_MISS_PATTERN);
+      expect(matches).not.toBeNull();
+    });
+
+    it('should NOT match valid 26-char Base32 [[N:id|title]]', () => {
+      const text = `[[N:${BASE32_ID}|Valid Note]]`;
+      const matches = text.match(NOTE_LINK_NEAR_MISS_PATTERN);
+      expect(matches).toBeNull();
+    });
+
+    it('should NOT match valid 22-char compact UUID [[N:id|title]]', () => {
+      const text = `[[N:${COMPACT_UUID}|Valid Note]]`;
+      const matches = text.match(NOTE_LINK_NEAR_MISS_PATTERN);
+      expect(matches).toBeNull();
+    });
+  });
+
+  describe('LINK_NEAR_MISS_PATTERN', () => {
+    it('should match bare [[27-char-id|title]]', () => {
+      const text = `[[${NEAR_MISS_27_CHAR_ID}|My Note]]`;
+      const regex = new RegExp(LINK_NEAR_MISS_PATTERN.source, LINK_NEAR_MISS_PATTERN.flags);
+      const match = regex.exec(text);
+      expect(match).not.toBeNull();
+      expect(match![1]).toBe(NEAR_MISS_27_CHAR_ID);
+      expect(match![2]).toBe('My Note');
+    });
+
+    it('should match bare [[30-char-id|title]]', () => {
+      const text = `[[${NEAR_MISS_30_CHAR_ID}|Another Note]]`;
+      const matches = text.match(LINK_NEAR_MISS_PATTERN);
+      expect(matches).not.toBeNull();
+    });
+
+    it('should NOT match valid 26-char Base32 [[id|title]]', () => {
+      const text = `[[${BASE32_ID}|Valid Note]]`;
+      const matches = text.match(LINK_NEAR_MISS_PATTERN);
+      expect(matches).toBeNull();
+    });
+
+    it('should NOT match valid full UUID [[id|title]]', () => {
+      const text = `[[${FULL_UUID}|Valid Note]]`;
+      const matches = text.match(LINK_NEAR_MISS_PATTERN);
+      expect(matches).toBeNull();
+    });
+  });
+
+  describe('isNearMissNoteLink', () => {
+    it('should return true for near-miss [[N:id|title]]', () => {
+      expect(isNearMissNoteLink(`[[N:${NEAR_MISS_27_CHAR_ID}|Some note]]`)).toBe(true);
+    });
+
+    it('should return false for valid [[N:id|title]]', () => {
+      expect(isNearMissNoteLink(`[[N:${BASE32_ID}|Valid note]]`)).toBe(false);
+    });
+
+    it('should return false for empty string', () => {
+      expect(isNearMissNoteLink('')).toBe(false);
+    });
+  });
+
+  describe('isNearMissLink', () => {
+    it('should return true for near-miss bare [[id|title]]', () => {
+      expect(isNearMissLink(`[[${NEAR_MISS_27_CHAR_ID}|Some note]]`)).toBe(true);
+    });
+
+    it('should return false for valid bare [[id|title]]', () => {
+      expect(isNearMissLink(`[[${BASE32_ID}|Valid note]]`)).toBe(false);
+    });
+
+    it('should return false for valid full UUID [[id|title]]', () => {
+      expect(isNearMissLink(`[[${FULL_UUID}|Valid note]]`)).toBe(false);
+    });
+
+    it('should return false for empty string', () => {
+      expect(isNearMissLink('')).toBe(false);
     });
   });
 });

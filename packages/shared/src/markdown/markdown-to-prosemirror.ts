@@ -127,7 +127,7 @@ export function markdownToProsemirror(
   // between ID and title, and any | characters within the title itself
   // (e.g. "Fix bug | details"). GFM \| is restored as a literal | by markdown-it.
   const escapedLinks = preprocessed.replace(
-    /\[\[[Tt]:[A-Za-z0-9_-]{22,26}\|[^\]]+(?:\][^\]])*\]\]/g,
+    /\[\[[Tt]:[A-Za-z0-9_-]{1,}\|[^\]]+(?:\][^\]])*\]\]/g,
     (match) => match.replace(/\|/g, '\\|')
   );
 

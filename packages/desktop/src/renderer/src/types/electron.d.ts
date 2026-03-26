@@ -230,6 +230,7 @@ declare global {
         togglePin: (noteId: string) => Promise<void>;
         move: (noteId: string, newFolderId: string | null) => Promise<void>;
         getMetadata: (noteId: string) => Promise<NoteMetadata>;
+        findByIdPrefix: (partialId: string, limit?: number) => Promise<NoteCache[]>;
         updateTitle: (noteId: string, title: string, contentText?: string) => Promise<void>;
         updateListPosition: (noteId: string, position: string | null) => Promise<void>;
         updateFolderListPosition: (noteId: string, position: string | null) => Promise<void>;
@@ -1138,6 +1139,7 @@ declare global {
           parentTaskId?: string | null;
         }) => Promise<TaskCache>;
         get: (taskId: string) => Promise<TaskCache | null>;
+        findByIdPrefix: (partialId: string, limit?: number) => Promise<TaskCache[]>;
         getBySlug: (
           projectSlugPrefix: string,
           partialId: string

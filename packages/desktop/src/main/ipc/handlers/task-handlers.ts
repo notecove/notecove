@@ -121,6 +121,7 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
   ipcMain.handle('task:emptyTrash', handleEmptyTaskTrash(ctx));
 
   // Task queries
+  ipcMain.handle('task:findByIdPrefix', handleFindTaskByIdPrefix(ctx));
   ipcMain.handle('task:list', handleListTasks(ctx));
   ipcMain.handle('task:listByProject', handleListTasksByProject(ctx));
   ipcMain.handle('task:search', handleSearchTasks(ctx));
@@ -163,6 +164,7 @@ export function unregisterTaskHandlers(): void {
   ipcMain.removeHandler('task:moveToProject');
   ipcMain.removeHandler('task:permanentDelete');
   ipcMain.removeHandler('task:emptyTrash');
+  ipcMain.removeHandler('task:findByIdPrefix');
   ipcMain.removeHandler('task:list');
   ipcMain.removeHandler('task:listByProject');
   ipcMain.removeHandler('task:search');
@@ -299,6 +301,17 @@ function handleGetTask(ctx: HandlerContext) {
     const taskRepo = getTaskRepo(ctx);
 
     return taskRepo.getTask(taskId);
+  };
+}
+
+function handleFindTaskByIdPrefix(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    partialId: string,
+    limit?: number
+  ): Promise<TaskCache[]> => {
+    const taskRepo = getTaskRepo(ctx);
+    return taskRepo.findByIdPrefix(partialId, limit);
   };
 }
 

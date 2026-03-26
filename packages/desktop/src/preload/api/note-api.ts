@@ -34,6 +34,8 @@ export const noteApi = {
     ipcRenderer.invoke('note:move', noteId, newFolderId) as Promise<void>,
   getMetadata: (noteId: string): Promise<NoteMetadata> =>
     ipcRenderer.invoke('note:getMetadata', noteId) as Promise<NoteMetadata>,
+  findByIdPrefix: (partialId: string, limit?: number): Promise<NoteCache[]> =>
+    ipcRenderer.invoke('note:findByIdPrefix', partialId, limit) as Promise<NoteCache[]>,
   updateTitle: (noteId: string, title: string, contentText?: string): Promise<void> =>
     ipcRenderer.invoke('note:updateTitle', noteId, title, contentText) as Promise<void>,
   updateListPosition: (noteId: string, position: string | null): Promise<void> =>

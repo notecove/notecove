@@ -12,11 +12,12 @@ import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { InterNoteLink, clearNoteTitleCache } from '../InterNoteLink';
 import { TriStateTaskItem } from '../TriStateTaskItem';
-import { waitForCondition } from '../../../../__tests__/test-utils';
+import { waitForCondition, flushPromises } from '../../../../__tests__/test-utils';
 
 // Sample UUID for testing - matches the LINK_PATTERN format
 const TEST_UUID = '550e8400-e29b-41d4-a716-446655440000';
 const TEST_UUID_2 = '660e8400-e29b-41d4-a716-446655440001';
+const NEAR_MISS_NOTE_ID = 'rd811a679g0r4dtpa6b7rxdsnag'; // 27 chars — invalid length
 
 // Mock window.electronAPI for InterNoteLink extension
 const mockElectronAPI = {
@@ -50,6 +51,25 @@ const mockElectronAPI = {
         });
       }
       return Promise.reject(new Error('Note not found'));
+    }),
+    findByIdPrefix: jest.fn().mockImplementation((partialId: string) => {
+      if (partialId.startsWith('rd81')) {
+        return Promise.resolve([
+          {
+            id: '7zjn42r72k7cgzy589m7jy7f7f',
+            title: 'Suggested Note',
+            sdId: 'test-sd',
+            folderId: null,
+            created: Date.now(),
+            modified: Date.now(),
+            deleted: false,
+            pinned: false,
+            contentPreview: '',
+            contentText: '',
+          },
+        ]);
+      }
+      return Promise.resolve([]);
     }),
   },
 };
@@ -301,6 +321,45 @@ describe('InterNoteLink Decoration Management', () => {
 
       // Should still have exactly 2 widgets
       expect(countLinkWidgets()).toBe(2);
+    });
+  });
+
+  describe('Near-miss note link detection', () => {
+    it('should render a near-miss warning for a bare link with invalid ID length', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, InterNoteLink],
+        content: `<p>See [[${NEAR_MISS_NOTE_ID}|My Note]]</p>`,
+      });
+
+      await flushPromises();
+
+      const nearMissWidgets = editor.view.dom.querySelectorAll('.note-link-near-miss');
+      expect(nearMissWidgets.length).toBe(1);
+    });
+
+    it('should render a near-miss warning for [[N:invalid-id|title]]', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, InterNoteLink],
+        content: `<p>See [[N:${NEAR_MISS_NOTE_ID}|My Note]]</p>`,
+      });
+
+      await flushPromises();
+
+      const nearMissWidgets = editor.view.dom.querySelectorAll('.note-link-near-miss');
+      expect(nearMissWidgets.length).toBe(1);
+    });
+
+    it('should have data-note-id attribute with the near-miss ID', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, InterNoteLink],
+        content: `<p>See [[${NEAR_MISS_NOTE_ID}|My Note]]</p>`,
+      });
+
+      await flushPromises();
+
+      const widget = editor.view.dom.querySelector('.note-link-near-miss');
+      expect(widget).not.toBeNull();
+      expect(widget!.getAttribute('data-note-id')).toBe(NEAR_MISS_NOTE_ID);
     });
   });
 });

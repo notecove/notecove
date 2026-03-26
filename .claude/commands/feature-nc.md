@@ -222,7 +222,7 @@ After creating all tasks, compose the Plan note content:
 
 - Start with `# Plan: {feature description}`
 - For each task, include a task link using the format `[[T:taskId|Step title]]` — this renders as a clickable chip in Notecove that shows the task's current state color (grey for Todo, green for Done)
-  - To get `taskId`: take the `id` from JSON output (e.g., `CLAU-7td:85ffaxwcs6naswax37va3g1`), strip the `CLAU-` prefix, remove the colon → `7td85ffaxwcs6naswax37va3g1`
+  - To get `taskId`: use the `id` field directly from JSON output (e.g., `7td85ffaxwcs6naswax37va3g1`) — it is already the raw 26-char ID, no processing needed. Do NOT use `slug.full` (which has a project prefix and colon).
 - Create the note via heredoc stdin:
   ```bash
   notecove note create --folder {slugFolderId} --content-file - --format markdown --json << 'EOF'
@@ -441,8 +441,7 @@ When updating website documentation, remember that features are **platform-speci
 **Task link syntax** (for use in note content):
 
 - `[[T:taskId|Display Title]]` — renders as a clickable chip showing the task's state color
-- The `taskId` is derived from the CLI's `id` field by **stripping the project slug prefix and removing the colon**
-  - CLI returns `id` like `CLAU-7td:85ffaxwcs6naswax37va3g1`
-  - Strip `CLAU-` prefix → `7td:85ffaxwcs6naswax37va3g1`
-  - Remove the colon → `7td85ffaxwcs6naswax37va3g1`
+- The `taskId` is the `id` field from JSON output — use it directly, no processing needed
+  - JSON returns `"id": "7td85ffaxwcs6naswax37va3g1"` (raw 26-char ID)
   - Final link: `[[T:7td85ffaxwcs6naswax37va3g1|Display Title]]`
+  - **Do NOT** use `slug.full` (e.g., `CLAU-7td:85ffaxwcs6naswax37va3g1`) — stripping the prefix and colon can produce incorrect IDs
