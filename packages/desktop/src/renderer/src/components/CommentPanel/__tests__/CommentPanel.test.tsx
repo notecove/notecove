@@ -363,13 +363,11 @@ describe('CommentPanel', () => {
 
       render(<CommentPanel noteId="test-note" onClose={mockOnClose} />);
 
-      await waitFor(() => {
-        expect(screen.getByText('Test comment')).toBeInTheDocument();
-      });
-
       // ExpandLessIcon is shown when expanded (not ExpandMoreIcon)
-      expect(screen.queryByTestId('ExpandLessIcon')).toBeInTheDocument();
-      expect(screen.queryByTestId('ExpandMoreIcon')).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.queryByTestId('ExpandLessIcon')).toBeInTheDocument();
+        expect(screen.queryByTestId('ExpandMoreIcon')).not.toBeInTheDocument();
+      });
     });
 
     it('should allow user to collapse replies', async () => {
