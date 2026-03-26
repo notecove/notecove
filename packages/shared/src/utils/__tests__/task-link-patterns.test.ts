@@ -9,8 +9,10 @@
 
 import {
   TASK_LINK_PATTERN,
+  TASK_LINK_NEAR_MISS_PATTERN,
   parseTaskLink,
   isTaskLink,
+  isNearMissTaskLink,
   formatTaskLinkSyntax,
   extractTaskLinks,
 } from '../task-link-patterns.js';
@@ -276,5 +278,80 @@ describe('extractTaskLinks', () => {
     const text = `See [[T:${id}|${title}]] for details`;
     const result = extractTaskLinks(text);
     expect(result).toEqual([id]);
+  });
+});
+
+// Near-miss task link detection
+const NEAR_MISS_27_CHAR_ID = 'rd811a679g0r4dtpa6b7rxdsnag'; // 27 chars — the original bug
+const NEAR_MISS_21_CHAR_ID = 'abc123def456ghi789jkl'; // 21 chars — too short
+const NEAR_MISS_30_CHAR_ID = 'abcdefghjkmnpqrstvwxyz01234567'; // 30 chars — too long
+
+describe('TASK_LINK_NEAR_MISS_PATTERN', () => {
+  it('should match a 27-char ID (the original bug)', () => {
+    const text = `[[T:${NEAR_MISS_27_CHAR_ID}|Step 1: Write failing tests]]`;
+    const matches = text.match(TASK_LINK_NEAR_MISS_PATTERN);
+    expect(matches).not.toBeNull();
+    expect(matches![0]).toBe(text);
+  });
+
+  it('should match a 21-char ID (too short for any valid format)', () => {
+    const text = `[[T:${NEAR_MISS_21_CHAR_ID}|Some task]]`;
+    const matches = text.match(TASK_LINK_NEAR_MISS_PATTERN);
+    expect(matches).not.toBeNull();
+  });
+
+  it('should match a 30-char ID', () => {
+    const text = `[[T:${NEAR_MISS_30_CHAR_ID}|Some task]]`;
+    const matches = text.match(TASK_LINK_NEAR_MISS_PATTERN);
+    expect(matches).not.toBeNull();
+  });
+
+  it('should NOT match a valid 26-char Base32 ID (that is a real link, not a near-miss)', () => {
+    const text = `[[T:${BASE32_ID}|Fix login bug]]`;
+    const matches = text.match(TASK_LINK_NEAR_MISS_PATTERN);
+    expect(matches).toBeNull();
+  });
+
+  it('should NOT match a valid 22-char Base64 ID', () => {
+    const text = `[[T:${BASE64_ID}|Update dashboard]]`;
+    const matches = text.match(TASK_LINK_NEAR_MISS_PATTERN);
+    expect(matches).toBeNull();
+  });
+
+  it('should NOT match text without [[T: prefix', () => {
+    const text = `[[${NEAR_MISS_27_CHAR_ID}|Not a task link]]`;
+    const matches = text.match(TASK_LINK_NEAR_MISS_PATTERN);
+    expect(matches).toBeNull();
+  });
+
+  it('should capture the ID and title', () => {
+    const text = `[[T:${NEAR_MISS_27_CHAR_ID}|My Task Title]]`;
+    const regex = new RegExp(TASK_LINK_NEAR_MISS_PATTERN.source, TASK_LINK_NEAR_MISS_PATTERN.flags);
+    const match = regex.exec(text);
+    expect(match).not.toBeNull();
+    expect(match![1]).toBe(NEAR_MISS_27_CHAR_ID);
+    expect(match![2]).toBe('My Task Title');
+  });
+});
+
+describe('isNearMissTaskLink', () => {
+  it('should return true for a near-miss task link with wrong-length ID', () => {
+    expect(isNearMissTaskLink(`[[T:${NEAR_MISS_27_CHAR_ID}|Some task]]`)).toBe(true);
+  });
+
+  it('should return false for a valid task link', () => {
+    expect(isNearMissTaskLink(`[[T:${BASE32_ID}|Fix login bug]]`)).toBe(false);
+  });
+
+  it('should return false for a valid legacy Base64 task link', () => {
+    expect(isNearMissTaskLink(`[[T:${BASE64_ID}|Update dashboard]]`)).toBe(false);
+  });
+
+  it('should return false for plain text', () => {
+    expect(isNearMissTaskLink('not a link')).toBe(false);
+  });
+
+  it('should return false for empty string', () => {
+    expect(isNearMissTaskLink('')).toBe(false);
   });
 });

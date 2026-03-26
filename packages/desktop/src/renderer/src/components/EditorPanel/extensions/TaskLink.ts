@@ -16,7 +16,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
-import { TASK_LINK_PATTERN, parseTaskLink } from '@notecove/shared';
+import { TASK_LINK_PATTERN, TASK_LINK_NEAR_MISS_PATTERN, parseTaskLink } from '@notecove/shared';
 import type { TaskCache } from '../../../types/electron';
 import { dispatchTaskLinkClick } from '../useTaskLinkPreview';
 import Suggestion from '@tiptap/suggestion';
@@ -46,6 +46,12 @@ const pendingFetches = new Set<string>();
 // Loading state cache
 const loadingCache = new Set<string>();
 
+// Cache for near-miss suggestions (nearMissId → suggested TaskCache)
+const nearMissSuggestionCache = new Map<string, TaskCache>();
+const nearMissPendingFetches = new Set<string>();
+// Live DOM references for near-miss widgets — updated directly when async fetch completes
+const nearMissWidgetElements = new Map<string, HTMLSpanElement>();
+
 /**
  * Get display text for a task link for use in search.
  * Returns "SLUG title" if the task is cached, otherwise falls back to the embedded title.
@@ -68,6 +74,9 @@ export function clearTaskLinkCache(): void {
   brokenTaskCache.clear();
   pendingFetches.clear();
   loadingCache.clear();
+  nearMissSuggestionCache.clear();
+  nearMissPendingFetches.clear();
+  nearMissWidgetElements.clear();
 }
 
 /**
@@ -264,7 +273,110 @@ function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): 
     }
   });
 
+  // Scan for near-miss task links (wrong-length IDs that look like task links)
+  const nearMissRegex = new RegExp(
+    TASK_LINK_NEAR_MISS_PATTERN.source,
+    TASK_LINK_NEAR_MISS_PATTERN.flags
+  );
+
+  doc.descendants((node, pos) => {
+    if (!node.isText || !node.text) {
+      return;
+    }
+
+    const text = node.text;
+    let match;
+
+    while ((match = nearMissRegex.exec(text)) !== null) {
+      const from = pos + match.index;
+      const to = from + match[0].length;
+      const nearMissId = match[1];
+      const embeddedTitle = match[2];
+
+      if (!nearMissId || !embeddedTitle) continue;
+
+      // Try prefix search to suggest "did you mean?"
+      if (!nearMissSuggestionCache.has(nearMissId) && !nearMissPendingFetches.has(nearMissId)) {
+        nearMissPendingFetches.add(nearMissId);
+        void fetchNearMissSuggestion(nearMissId);
+      }
+
+      const capturedNearMissId = nearMissId;
+      const capturedEmbeddedTitle = embeddedTitle;
+
+      const widget = Decoration.widget(
+        to,
+        () => {
+          const span = document.createElement('span');
+          span.className = 'task-link-near-miss';
+          span.setAttribute('data-task-id', capturedNearMissId);
+          span.setAttribute('data-embedded-title', capturedEmbeddedTitle);
+
+          const suggestion = nearMissSuggestionCache.get(capturedNearMissId);
+          if (suggestion) {
+            const shortSlug = `${suggestion.projectSlugPrefix}-${suggestion.id.substring(0, 3)}`;
+            span.textContent = `⚠ Did you mean ${shortSlug} | ${suggestion.title}? (click to fix)`;
+            span.style.cursor = 'pointer';
+          } else {
+            span.textContent = `⚠ ${capturedEmbeddedTitle} (invalid link ID)`;
+            // Store DOM ref so async fetch can update it directly
+            nearMissWidgetElements.set(capturedNearMissId, span);
+          }
+
+          return span;
+        },
+        { side: -1 }
+      );
+
+      const hideDecoration = Decoration.inline(from, to, {
+        class: 'task-link-hidden',
+      });
+
+      decorations.push(hideDecoration, widget);
+    }
+  });
+
   return DecorationSet.create(doc, decorations);
+}
+
+/**
+ * Fetch a near-miss suggestion by prefix-matching the invalid ID against real tasks
+ */
+async function fetchNearMissSuggestion(nearMissId: string): Promise<void> {
+  try {
+    // Try progressively shorter prefixes — an inserted/deleted char shifts
+    // everything after the error point, so longer prefixes won't match.
+    // E.g., "rd811a67..." (malformed) vs "rd81a679..." (real) — only "rd81" prefix matches.
+    const prefixLengths = [8, 6, 4, 3];
+    let found = false;
+
+    for (const len of prefixLengths) {
+      if (len > nearMissId.length) continue;
+      const prefix = nearMissId.substring(0, len);
+      const matches = await window.electronAPI.task.findByIdPrefix(prefix, 3);
+      if (matches.length > 0 && matches[0]) {
+        nearMissSuggestionCache.set(nearMissId, matches[0]);
+        found = true;
+        break;
+      }
+    }
+
+    if (!found) return;
+
+    // Directly update the widget DOM if it's still in the document
+    const span = nearMissWidgetElements.get(nearMissId);
+    const suggestion = nearMissSuggestionCache.get(nearMissId);
+    if (span && span.isConnected && suggestion) {
+      const shortSlug = `${suggestion.projectSlugPrefix}-${suggestion.id.substring(0, 3)}`;
+      span.textContent = `⚠ Did you mean ${shortSlug} | ${suggestion.title}? (click to fix)`;
+      span.style.cursor = 'pointer';
+      nearMissWidgetElements.delete(nearMissId);
+    }
+  } catch (error) {
+    console.error('[TaskLink] Failed to fetch near-miss suggestion:', error);
+  } finally {
+    nearMissPendingFetches.delete(nearMissId);
+  }
 }
 
 /**
@@ -628,8 +740,47 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
           decorations(state) {
             return this.getState(state);
           },
-          handleClick(_view, _pos, event) {
+          handleClick(view, _pos, event) {
             const target = event.target as HTMLElement;
+
+            // Handle near-miss widget click — replace malformed link with correct one
+            if (target.classList.contains('task-link-near-miss')) {
+              const nearMissId = target.getAttribute('data-task-id');
+              if (!nearMissId) return false;
+
+              const suggestion = nearMissSuggestionCache.get(nearMissId);
+              if (!suggestion) return false;
+
+              const embeddedTitle = target.getAttribute('data-embedded-title') || '';
+
+              // Find the hidden near-miss text in the document by scanning for it
+              const nearMissPattern = `[[T:${nearMissId}|${embeddedTitle}]]`;
+              let replaceFrom = -1;
+              let replaceTo = -1;
+              view.state.doc.descendants((node, pos) => {
+                if (replaceFrom >= 0) return false; // already found
+                if (!node.isText || !node.text) return true;
+                const idx = node.text.indexOf(nearMissPattern);
+                if (idx >= 0) {
+                  replaceFrom = pos + idx;
+                  replaceTo = replaceFrom + nearMissPattern.length;
+                  return false;
+                }
+                return true;
+              });
+
+              if (replaceFrom < 0) return false;
+
+              const correctLink = `[[T:${suggestion.id}|${embeddedTitle}]]`;
+              const tr = view.state.tr.replaceWith(
+                replaceFrom,
+                replaceTo,
+                view.state.schema.text(correctLink)
+              );
+              view.dispatch(tr);
+              return true;
+            }
+
             if (!target.classList.contains('task-link')) {
               return false;
             }

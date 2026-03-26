@@ -73,6 +73,9 @@ export const taskApi = {
       exactMatch: boolean;
     } | null>,
 
+  findByIdPrefix: (partialId: string, limit?: number): Promise<TaskCache[]> =>
+    ipcRenderer.invoke('task:findByIdPrefix', partialId, limit) as Promise<TaskCache[]>,
+
   update: (taskId: UUID, updates: UpdateTaskInput): Promise<TaskCache> =>
     ipcRenderer.invoke('task:update', taskId, updates) as Promise<TaskCache>,
 

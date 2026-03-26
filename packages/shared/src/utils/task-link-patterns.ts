@@ -98,6 +98,39 @@ export function formatTaskLinkSyntax(taskId: string, title: string): string {
 }
 
 /**
+ * Regex pattern for matching near-miss task links — structurally valid [[T:id|title]]
+ * patterns where the ID is NOT a valid length (not 22 or 26 chars).
+ *
+ * These are links that look like they were meant to be task links but have a
+ * malformed ID (e.g., 27 chars due to a slug processing error).
+ *
+ * Uses a negative lookahead to exclude IDs that are exactly 22 or 26 chars
+ * (which would be valid Base64 or Base32 IDs).
+ *
+ * Capture groups:
+ * - Group 1: The malformed task ID
+ * - Group 2: Title text
+ */
+export const TASK_LINK_NEAR_MISS_PATTERN =
+  /\[\[[Tt]:(?=[A-Za-z0-9_-])([A-Za-z0-9_-]{1,21}|[A-Za-z0-9_-]{23,25}|[A-Za-z0-9_-]{27,})\|([^\]]+(?:\][^\]]+)*)\]\]/g;
+
+/**
+ * Check if a string looks like a task link but has an invalid ID length.
+ *
+ * @param str String to check
+ * @returns true if it matches the near-miss pattern (structurally valid but wrong ID length)
+ */
+export function isNearMissTaskLink(str: string): boolean {
+  if (!str || typeof str !== 'string') {
+    return false;
+  }
+
+  const regex =
+    /^\s*\[\[[Tt]:(?=[A-Za-z0-9_-])([A-Za-z0-9_-]{1,21}|[A-Za-z0-9_-]{23,25}|[A-Za-z0-9_-]{27,})\|([^\]]+(?:\][^\]]+)*)\]\]\s*$/;
+  return regex.test(str);
+}
+
+/**
  * Extract all task link task IDs from text.
  *
  * @param text Plain text content

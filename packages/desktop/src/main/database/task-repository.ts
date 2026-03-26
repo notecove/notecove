@@ -1506,6 +1506,35 @@ export class TaskRepository {
   }
 
   /**
+   * Find tasks whose ID starts with a given prefix.
+   * Used for near-miss link detection ("did you mean?" suggestions).
+   *
+   * @param partialId - The prefix to match against task IDs
+   * @param limit - Maximum number of results (default 5)
+   * @returns Array of matching TaskCache objects
+   */
+  async findByIdPrefix(partialId: string, limit: number = 5): Promise<TaskCache[]> {
+    if (!partialId || partialId.length < 3) {
+      return [];
+    }
+
+    // Tasks use note_id as PK, joined with notes table
+    const rows = await this.adapter.all<{ note_id: string }>(
+      `SELECT t.note_id FROM tasks t JOIN notes n ON t.note_id = n.id WHERE t.note_id LIKE ? AND n.deleted = 0 LIMIT ?`,
+      [`${partialId}%`, limit]
+    );
+
+    const results: TaskCache[] = [];
+    for (const row of rows) {
+      const task = await this.getTask(row.note_id);
+      if (task) {
+        results.push(task);
+      }
+    }
+    return results;
+  }
+
+  /**
    * Get child tasks
    */
   async getChildTasks(taskId: UUID): Promise<TaskCache[]> {

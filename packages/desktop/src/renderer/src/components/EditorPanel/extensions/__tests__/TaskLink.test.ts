@@ -61,6 +61,9 @@ const TEST_TASK_DELETED = {
 };
 
 // Mock window.electronAPI for TaskLink extension
+// Near-miss task ID (27 chars — original bug)
+const NEAR_MISS_TASK_ID = 'rd811a679g0r4dtpa6b7rxdsnag';
+
 const mockElectronAPI = {
   task: {
     get: jest.fn().mockImplementation((taskId: string) => {
@@ -71,6 +74,13 @@ const mockElectronAPI = {
         return Promise.resolve(TEST_TASK_DELETED);
       }
       return Promise.resolve(null);
+    }),
+    findByIdPrefix: jest.fn().mockImplementation((partialId: string) => {
+      // Simulate prefix match: "rd81" prefix matches TEST_TASK_1 for testing
+      if (partialId.startsWith('rd81')) {
+        return Promise.resolve([TEST_TASK]);
+      }
+      return Promise.resolve([]);
     }),
     onUpdated: jest.fn().mockReturnValue(() => {}),
     onDeleted: jest.fn().mockReturnValue(() => {}),
@@ -741,6 +751,56 @@ describe('TaskLink Keyboard Handling', () => {
       // In jsdom, default cursor movement may not work fully
       const sel = getSelection();
       expect(sel.from).toBeLessThanOrEqual(initialPos);
+    });
+  });
+
+  describe('Near-miss task link detection', () => {
+    it('should render a near-miss warning for a 27-char task ID', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>See [[T:${NEAR_MISS_TASK_ID}|Step 1: Write failing tests]]</p>`,
+      });
+
+      // Wait for decorations to be applied
+      await flushPromises();
+
+      const nearMissWidgets = editor.view.dom.querySelectorAll('.task-link-near-miss');
+      expect(nearMissWidgets.length).toBe(1);
+
+      // The original text should be hidden
+      const hiddenSpans = editor.view.dom.querySelectorAll('.task-link-hidden');
+      expect(hiddenSpans.length).toBe(1);
+    });
+
+    it('should show "Did you mean?" with click to fix when suggestion is available', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>See [[T:${NEAR_MISS_TASK_ID}|Step 1: Write failing tests]]</p>`,
+      });
+
+      await flushPromises();
+
+      // Force re-render to pick up the near-miss suggestion
+      editor.view.dispatch(editor.view.state.tr.setMeta('forceTaskLinkDecoration', true));
+      await flushPromises();
+
+      const widget = editor.view.dom.querySelector('.task-link-near-miss');
+      expect(widget).not.toBeNull();
+      expect(widget!.textContent).toContain('Did you mean');
+      expect(widget!.textContent).toContain('click to fix');
+    });
+
+    it('should have data-task-id attribute with the near-miss ID', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>See [[T:${NEAR_MISS_TASK_ID}|Some Task]]</p>`,
+      });
+
+      await flushPromises();
+
+      const widget = editor.view.dom.querySelector('.task-link-near-miss');
+      expect(widget).not.toBeNull();
+      expect(widget!.getAttribute('data-task-id')).toBe(NEAR_MISS_TASK_ID);
     });
   });
 });

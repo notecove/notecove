@@ -359,6 +359,29 @@ export function getTipTapEditorStyles(
       '& .task-link-hidden.link-search-result-current + .task-link': {
         boxShadow: `0 0 0 2px ${theme.palette.primary.main}`,
       },
+      // Near-miss link warning state — looks like a link but has invalid ID
+      '& .task-link-near-miss, & .note-link-near-miss': {
+        display: 'inline-flex',
+        alignItems: 'center',
+        padding: '2px 8px',
+        borderRadius: '4px',
+        border: '1px dashed',
+        borderColor: theme.palette.warning.main,
+        backgroundColor:
+          theme.palette.mode === 'dark' ? 'rgba(255, 152, 0, 0.1)' : 'rgba(255, 152, 0, 0.08)',
+        fontSize: '0.9em',
+        cursor: 'pointer',
+        color: theme.palette.warning.dark,
+        verticalAlign: 'middle',
+        whiteSpace: 'nowrap',
+        maxWidth: '400px',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        '&:hover': {
+          backgroundColor:
+            theme.palette.mode === 'dark' ? 'rgba(255, 152, 0, 0.2)' : 'rgba(255, 152, 0, 0.15)',
+        },
+      },
       // Search result highlighting for note link chips (same approach as task links)
       '& .inter-note-link-hidden.link-search-result + .inter-note-link': {
         boxShadow:

@@ -262,3 +262,82 @@ export function parseNoteLink(linkText: string): ParsedNoteLink | null {
 export function formatNoteLinkSyntax(noteId: string, title: string): string {
   return `[[N:${noteId}|${title}]]`;
 }
+
+/**
+ * ID pattern for near-miss detection — matches alphanumeric strings that are
+ * NOT valid ID lengths (not 22, 26, or 36-char UUID format).
+ * Covers [[N:id|title]] near-misses. Does NOT include dashes to avoid
+ * matching full UUIDs (36 chars with dashes) in bare [[id|title]] patterns.
+ */
+const NEAR_MISS_ID_PATTERN_NO_DASH = '([A-Za-z0-9_]{1,21}|[A-Za-z0-9_]{23,25}|[A-Za-z0-9_]{27,})';
+
+/**
+ * ID pattern for near-miss [[N:id|title]] — includes dashes since the N: prefix
+ * already distinguishes these from full UUIDs in bare [[id|title]] links.
+ */
+const NEAR_MISS_ID_PATTERN_WITH_DASH =
+  '([A-Za-z0-9_-]{1,21}|[A-Za-z0-9_-]{23,25}|[A-Za-z0-9_-]{27,})';
+
+/**
+ * Regex pattern for matching near-miss bare inter-note links [[id|title]]
+ * where the ID is NOT a valid UUID/Base32/compact format.
+ *
+ * Uses negative lookbehind to exclude [[T:...]] and [[N:...]] prefixed links.
+ *
+ * Capture groups:
+ * - Group 1: The malformed note ID
+ * - Group 2: Title text
+ */
+export const LINK_NEAR_MISS_PATTERN = new RegExp(
+  `\\[\\[(?<![TtNn]:)${NEAR_MISS_ID_PATTERN_NO_DASH}\\|(${TITLE_PATTERN})\\]\\]`,
+  'gi'
+);
+
+/**
+ * Regex pattern for matching near-miss [[N:id|title]] note links
+ * where the ID is NOT a valid UUID/Base32/compact format.
+ *
+ * Capture groups:
+ * - Group 1: The malformed note ID
+ * - Group 2: Title text
+ */
+export const NOTE_LINK_NEAR_MISS_PATTERN = new RegExp(
+  `\\[\\[[Nn]:${NEAR_MISS_ID_PATTERN_WITH_DASH}\\|(${TITLE_PATTERN})\\]\\]`,
+  'gi'
+);
+
+/**
+ * Check if a string looks like a bare inter-note link but has an invalid ID.
+ */
+export function isNearMissLink(str: string): boolean {
+  if (!str || typeof str !== 'string') {
+    return false;
+  }
+  // Also check it's not a valid link first
+  const validRegex = new RegExp(
+    `^\\s*\\[\\[(?<![TtNn]:)(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]\\s*$`,
+    'i'
+  );
+  if (validRegex.test(str)) {
+    return false;
+  }
+  const nearMissRegex = new RegExp(
+    `^\\s*\\[\\[(?<![TtNn]:)${NEAR_MISS_ID_PATTERN_NO_DASH}\\|(${TITLE_PATTERN})\\]\\]\\s*$`,
+    'i'
+  );
+  return nearMissRegex.test(str);
+}
+
+/**
+ * Check if a string looks like a [[N:id|title]] note link but has an invalid ID.
+ */
+export function isNearMissNoteLink(str: string): boolean {
+  if (!str || typeof str !== 'string') {
+    return false;
+  }
+  const nearMissRegex = new RegExp(
+    `^\\s*\\[\\[[Nn]:${NEAR_MISS_ID_PATTERN_WITH_DASH}\\|(${TITLE_PATTERN})\\]\\]\\s*$`,
+    'i'
+  );
+  return nearMissRegex.test(str);
+}

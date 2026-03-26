@@ -19,6 +19,8 @@ import type { ResolvedPos } from '@tiptap/pm/model';
 import {
   LINK_WITH_HEADING_PATTERN,
   NOTE_LINK_PATTERN,
+  LINK_NEAR_MISS_PATTERN,
+  NOTE_LINK_NEAR_MISS_PATTERN,
   parseLink,
   parseNoteLink,
   isCompactUuid,
@@ -52,6 +54,12 @@ const headingTextCache = new Map<string, string | null>();
 
 // Track pending heading fetches to avoid duplicate requests
 const pendingHeadingFetches = new Set<string>();
+
+// Cache for near-miss note link suggestions (nearMissId → { id, title })
+const nearMissNoteSuggestionCache = new Map<string, { id: string; title: string }>();
+const nearMissNotePendingFetches = new Set<string>();
+// Live DOM references for near-miss note widgets — updated directly when async fetch completes
+const nearMissNoteWidgetElements = new Map<string, HTMLSpanElement>();
 
 // Pending note selection for heading mode
 // When user selects a note, we store its info here instead of showing the UUID
@@ -101,6 +109,9 @@ export function clearNoteTitleCache(noteId?: string): void {
     brokenLinkCache.clear();
     headingTextCache.clear();
     pendingHeadingFetches.clear();
+    nearMissNoteSuggestionCache.clear();
+    nearMissNotePendingFetches.clear();
+    nearMissNoteWidgetElements.clear();
   }
 }
 
@@ -842,8 +853,54 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
           decorations(state) {
             return this.getState(state);
           },
-          handleClick(_view, _pos, event) {
+          handleClick(view, _pos, event) {
             const target = event.target as HTMLElement;
+
+            // Handle near-miss note link click — replace malformed link with correct one
+            if (target.classList.contains('note-link-near-miss')) {
+              const nearMissId = target.getAttribute('data-note-id');
+              if (!nearMissId) return false;
+
+              const suggestion = nearMissNoteSuggestionCache.get(nearMissId);
+              if (!suggestion) return false;
+
+              const embeddedTitle = target.getAttribute('data-embedded-title') || '';
+              const format = target.getAttribute('data-link-format') || 'bare';
+
+              // Build the malformed pattern to search for in the document
+              const nearMissPattern =
+                format === 'prefixed'
+                  ? `[[N:${nearMissId}|${embeddedTitle}]]`
+                  : `[[${nearMissId}|${embeddedTitle}]]`;
+              let replaceFrom = -1;
+              let replaceTo = -1;
+              view.state.doc.descendants((node, pos) => {
+                if (replaceFrom >= 0) return false;
+                if (!node.isText || !node.text) return true;
+                const idx = node.text.indexOf(nearMissPattern);
+                if (idx >= 0) {
+                  replaceFrom = pos + idx;
+                  replaceTo = replaceFrom + nearMissPattern.length;
+                  return false;
+                }
+                return true;
+              });
+
+              if (replaceFrom < 0) return false;
+
+              const correctLink =
+                format === 'prefixed'
+                  ? `[[N:${suggestion.id}|${embeddedTitle}]]`
+                  : `[[${suggestion.id}|${embeddedTitle}]]`;
+              const tr = view.state.tr.replaceWith(
+                replaceFrom,
+                replaceTo,
+                view.state.schema.text(correctLink)
+              );
+              view.dispatch(tr);
+              return true;
+            }
+
             if (!target.classList.contains('inter-note-link')) {
               return false;
             }
@@ -1172,9 +1229,146 @@ function findLinksInRange(
         decorations.push(hideDecoration, widget);
       }
     }
+
+    // Scan for near-miss bare links [[invalid-id|title]]
+    const nearMissRegex = new RegExp(LINK_NEAR_MISS_PATTERN.source, LINK_NEAR_MISS_PATTERN.flags);
+    let nearMissMatch;
+    while ((nearMissMatch = nearMissRegex.exec(text)) !== null) {
+      const from = pos + nearMissMatch.index;
+      const to = from + nearMissMatch[0].length;
+      const nearMissId = nearMissMatch[1];
+      const embeddedTitle = nearMissMatch[2];
+
+      if (!nearMissId || !embeddedTitle) continue;
+      if (from >= rangeTo || to <= rangeFrom) continue;
+
+      if (
+        !nearMissNoteSuggestionCache.has(nearMissId) &&
+        !nearMissNotePendingFetches.has(nearMissId)
+      ) {
+        nearMissNotePendingFetches.add(nearMissId);
+        void fetchNearMissNoteSuggestion(nearMissId);
+      }
+
+      const capturedId = nearMissId;
+      const capturedTitle = embeddedTitle;
+      const hasSuggestion = nearMissNoteSuggestionCache.has(capturedId);
+
+      const widget = Decoration.widget(
+        to,
+        () => createNearMissWidget(capturedId, capturedTitle, 'bare'),
+        { side: -1, key: `note-near-miss-${capturedId}-${hasSuggestion}` }
+      );
+
+      const hideDecoration = Decoration.inline(from, to, {
+        class: 'inter-note-link-hidden',
+      });
+
+      decorations.push(hideDecoration, widget);
+    }
+
+    // Scan for near-miss [[N:invalid-id|title]] links
+    const nearMissNoteRegex = new RegExp(
+      NOTE_LINK_NEAR_MISS_PATTERN.source,
+      NOTE_LINK_NEAR_MISS_PATTERN.flags
+    );
+    let nearMissNoteMatch;
+    while ((nearMissNoteMatch = nearMissNoteRegex.exec(text)) !== null) {
+      const from = pos + nearMissNoteMatch.index;
+      const to = from + nearMissNoteMatch[0].length;
+      const nearMissId = nearMissNoteMatch[1];
+      const embeddedTitle = nearMissNoteMatch[2];
+
+      if (!nearMissId || !embeddedTitle) continue;
+      if (from >= rangeTo || to <= rangeFrom) continue;
+
+      if (
+        !nearMissNoteSuggestionCache.has(nearMissId) &&
+        !nearMissNotePendingFetches.has(nearMissId)
+      ) {
+        nearMissNotePendingFetches.add(nearMissId);
+        void fetchNearMissNoteSuggestion(nearMissId);
+      }
+
+      const capturedId = nearMissId;
+      const capturedTitle = embeddedTitle;
+      const hasSuggestion = nearMissNoteSuggestionCache.has(capturedId);
+
+      const widget = Decoration.widget(
+        to,
+        () => createNearMissWidget(capturedId, capturedTitle, 'prefixed'),
+        { side: -1, key: `note-near-miss-${capturedId}-${hasSuggestion}` }
+      );
+
+      const hideDecoration = Decoration.inline(from, to, {
+        class: 'inter-note-link-hidden',
+      });
+
+      decorations.push(hideDecoration, widget);
+    }
   });
 
   return decorations;
+}
+
+function createNearMissWidget(
+  nearMissId: string,
+  embeddedTitle: string,
+  format: 'bare' | 'prefixed'
+): HTMLElement {
+  const span = document.createElement('span');
+  span.className = 'note-link-near-miss';
+  span.setAttribute('data-note-id', nearMissId);
+  span.setAttribute('data-embedded-title', embeddedTitle);
+  span.setAttribute('data-link-format', format);
+
+  const suggestion = nearMissNoteSuggestionCache.get(nearMissId);
+  if (suggestion) {
+    span.textContent = `⚠ Did you mean [[${suggestion.title}]]? (click to fix)`;
+    span.style.cursor = 'pointer';
+  } else {
+    span.textContent = `⚠ ${embeddedTitle} (invalid link ID)`;
+    // Store DOM ref so async fetch can update it directly
+    nearMissNoteWidgetElements.set(nearMissId, span);
+  }
+
+  return span;
+}
+
+async function fetchNearMissNoteSuggestion(nearMissId: string): Promise<void> {
+  try {
+    const prefixLengths = [8, 6, 4, 3];
+    let found = false;
+
+    for (const len of prefixLengths) {
+      if (len > nearMissId.length) continue;
+      const prefix = nearMissId.substring(0, len);
+      const matches = await window.electronAPI.note.findByIdPrefix(prefix, 3);
+      if (matches.length > 0 && matches[0]) {
+        nearMissNoteSuggestionCache.set(nearMissId, {
+          id: matches[0].id,
+          title: matches[0].title,
+        });
+        found = true;
+        break;
+      }
+    }
+
+    if (!found) return;
+
+    // Directly update the widget DOM if it's still in the document
+    const span = nearMissNoteWidgetElements.get(nearMissId);
+    const suggestion = nearMissNoteSuggestionCache.get(nearMissId);
+    if (span && span.isConnected && suggestion) {
+      span.textContent = `⚠ Did you mean [[${suggestion.title}]]? (click to fix)`;
+      span.style.cursor = 'pointer';
+      nearMissNoteWidgetElements.delete(nearMissId);
+    }
+  } catch (error) {
+    console.error('[InterNoteLink] Failed to fetch near-miss suggestion:', error);
+  } finally {
+    nearMissNotePendingFetches.delete(nearMissId);
+  }
 }
 
 /**

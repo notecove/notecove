@@ -144,6 +144,35 @@ export class NoteRepository {
   }
 
   /**
+   * Find notes whose ID starts with a given prefix.
+   * Used for near-miss link detection ("did you mean?" suggestions).
+   *
+   * @param partialId - The prefix to match against note IDs
+   * @param limit - Maximum number of results (default 5)
+   * @returns Array of matching NoteCache objects
+   */
+  async findByIdPrefix(partialId: string, limit: number = 5): Promise<NoteCache[]> {
+    if (!partialId || partialId.length < 3) {
+      return [];
+    }
+
+    const rows = await this.adapter.all<{
+      id: string;
+      title: string;
+      sd_id: string;
+      folder_id: string | null;
+      created: number;
+      modified: number;
+      deleted: number;
+      pinned: number;
+      content_preview: string;
+      content_text: string;
+    }>(`SELECT * FROM notes WHERE id LIKE ? AND deleted = 0 LIMIT ?`, [`${partialId}%`, limit]);
+
+    return rows.map((row) => this.mapNoteRow(row));
+  }
+
+  /**
    * Batch fetch note titles for multiple note IDs.
    * Used for efficient link resolution in search results.
    *

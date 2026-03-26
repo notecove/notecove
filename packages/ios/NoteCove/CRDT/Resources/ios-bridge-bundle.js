@@ -11189,6 +11189,16 @@ ${err2.toString()}`);
     `\\[\\[[Nn]:(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`,
     "gi"
   );
+  var NEAR_MISS_ID_PATTERN_NO_DASH = "([A-Za-z0-9_]{1,21}|[A-Za-z0-9_]{23,25}|[A-Za-z0-9_]{27,})";
+  var NEAR_MISS_ID_PATTERN_WITH_DASH = "([A-Za-z0-9_-]{1,21}|[A-Za-z0-9_-]{23,25}|[A-Za-z0-9_-]{27,})";
+  var LINK_NEAR_MISS_PATTERN = new RegExp(
+    `\\[\\[(?<![TtNn]:)${NEAR_MISS_ID_PATTERN_NO_DASH}\\|(${TITLE_PATTERN})\\]\\]`,
+    "gi"
+  );
+  var NOTE_LINK_NEAR_MISS_PATTERN = new RegExp(
+    `\\[\\[[Nn]:${NEAR_MISS_ID_PATTERN_WITH_DASH}\\|(${TITLE_PATTERN})\\]\\]`,
+    "gi"
+  );
 
   // src/crdt/text-extractor.ts
   function extractPlainTextFromXmlText2(xmlText) {
