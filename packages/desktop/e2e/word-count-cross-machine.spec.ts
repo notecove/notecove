@@ -124,7 +124,7 @@ test.describe('word count cross-machine live updates', () => {
 
       // === Launch Instance 1 ===
       console.log('[WCCrossMachine] Launching Instance 1...');
-      const inst1 = await launchInstance({ name: 'wc-inst1', storageDir: sd1 });
+      const inst1 = await launchInstance({ name: 'wc-instance-01', storageDir: sd1 });
       await waitForEditorReady(inst1.window, { timeout: 20000 });
       console.log('[WCCrossMachine] Instance 1 ready');
 
@@ -133,7 +133,7 @@ test.describe('word count cross-machine live updates', () => {
 
       // === Launch Instance 2 ===
       console.log('[WCCrossMachine] Launching Instance 2...');
-      const inst2 = await launchInstance({ name: 'wc-inst2', storageDir: sd2 });
+      const inst2 = await launchInstance({ name: 'wc-instance-02', storageDir: sd2 });
       await waitForEditorReady(inst2.window, { timeout: 20000 });
       console.log('[WCCrossMachine] Instance 2 ready');
 
@@ -162,12 +162,13 @@ test.describe('word count cross-machine live updates', () => {
       await enableWordCountSettings(inst2.window);
 
       // === PART 1: Local typing updates folder word count ===
-      // note1 should be selected in inst1 (most recently auto-selected after creation)
-      // If not selected, click on it in the notes list
+      // Navigate to WC Test Folder in inst1 to set folder context for word count
+      await inst1.window.getByRole('button', { name: 'WC Test Folder', exact: true }).click();
+      await inst1.window.waitForTimeout(500);
+
+      // Select note1 (the "Untitled" note we just created) in the folder
       const noteListItem1 = inst1.window.locator('[data-testid="note-list-item"]').first();
-      await noteListItem1.click().catch(() => {
-        // Already selected or list item not visible — word count display handles this
-      });
+      await noteListItem1.click();
 
       const editor1 = inst1.window.locator('.ProseMirror[contenteditable="true"]').first();
       await editor1.click();
@@ -191,9 +192,29 @@ test.describe('word count cross-machine live updates', () => {
       await waitForFileSyncBarrier(simulator);
       console.log('[WCCrossMachine] File sync complete (note1 → inst2)');
 
-      // Select note2 in inst2
-      const noteListItem2 = inst2.window.locator('[data-testid="note-list-item"]').first();
-      await noteListItem2.click().catch(() => {});
+      // Wait for note1 to be synced and visible in inst2's DB (activity watcher must process it)
+      await expect(async () => {
+        const notesInFolder = await inst2.window.evaluate(
+          async (params) => {
+            const notes = await window.electronAPI.note.list(params.sdId);
+            return notes.filter((n: { folderId: string | null }) => n.folderId === params.folderId)
+              .length;
+          },
+          { sdId: sdId2, folderId: folder.id }
+        );
+        expect(notesInFolder).toBe(2);
+      }).toPass({ timeout: 30000 });
+      console.log('[WCCrossMachine] note1 confirmed in inst2 DB');
+
+      // Navigate to the WC Test Folder in inst2 sidebar to set folder context
+      await inst2.window.getByRole('button', { name: 'WC Test Folder', exact: true }).click();
+      await inst2.window.waitForTimeout(500);
+
+      // Select note2 (the empty "Untitled" note) — NOT note1 which already has content
+      const note2Item = inst2.window.locator('[data-testid="note-list-item"]', {
+        hasText: 'Untitled',
+      });
+      await note2Item.click();
 
       // Inst2's folder count should update live when note1 syncs (our fix)
       // Then inst2 types 4 words in note2

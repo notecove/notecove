@@ -299,10 +299,15 @@ function handleApplyUpdate(ctx: HandlerContext) {
           const headings = extractHeadingsFromFragment(content);
           const headingsJson = headings.length > 0 ? JSON.stringify(headings) : null;
 
-          if (note.contentPreview !== contentPreview || note.headingsJson !== headingsJson) {
+          if (
+            note.contentPreview !== contentPreview ||
+            note.headingsJson !== headingsJson ||
+            note.contentText !== contentText
+          ) {
             await database.upsertNote({
               ...note,
               contentPreview,
+              contentText,
               headingsJson,
             });
 
