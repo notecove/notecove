@@ -28,7 +28,7 @@ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 /**
  * Props for the VideoPlayer component
  */
-export interface VideoPlayerProps {
+interface VideoPlayerProps {
   /** Path to the video file (from IPC handler) */
   videoPath: string;
   /** Video filename */
@@ -525,5 +525,3 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     </Box>
   );
 };
-
-export default VideoPlayer;

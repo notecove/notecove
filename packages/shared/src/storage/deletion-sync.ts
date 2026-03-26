@@ -422,6 +422,3 @@ export class DeletionSync {
     return new Map(Array.from(this.processedDeletions.entries()).map(([k, v]) => [k, new Set(v)]));
   }
 }
-
-// Export parse functions for testing
-export { parseDeletionFilename, parseDeletionLine };

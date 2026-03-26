@@ -10,7 +10,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button } from '@mui/material';
 import { FolderPickerList, type SDFolders } from './FolderPickerList';
 
-export interface FolderPickerDialogProps {
+interface FolderPickerDialogProps {
   open: boolean;
   onClose: () => void;
   onConfirm: (sdId: string, folderId: string | null) => void;

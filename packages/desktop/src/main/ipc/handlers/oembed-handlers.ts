@@ -11,7 +11,7 @@ import type { OEmbedResult, UnfurlOptions } from '../../oembed';
 /**
  * Cache statistics returned to renderer
  */
-export interface OEmbedCacheStats {
+interface OEmbedCacheStats {
   fetchCacheCount: number;
   faviconCount: number;
   thumbnailCount: number;
@@ -22,7 +22,7 @@ export interface OEmbedCacheStats {
 /**
  * Registry update status returned to renderer
  */
-export interface OEmbedRegistryStatus {
+interface OEmbedRegistryStatus {
   lastCheck: number | null;
   storedHash: string | null;
   storedProviderCount: number | null;
@@ -33,7 +33,7 @@ export interface OEmbedRegistryStatus {
 /**
  * Result of a registry update check
  */
-export interface OEmbedRegistryUpdateResult {
+interface OEmbedRegistryUpdateResult {
   result: 'UPDATED' | 'NO_CHANGE' | 'OFFLINE' | 'ERROR' | 'SKIPPED';
   newProviders?: number;
   totalProviders?: number;
@@ -43,7 +43,7 @@ export interface OEmbedRegistryUpdateResult {
 /**
  * Cached favicon entry for debug UI
  */
-export interface CachedFavicon {
+interface CachedFavicon {
   domain: string;
   dataUrl: string;
   fetchedAt: number;
@@ -52,7 +52,7 @@ export interface CachedFavicon {
 /**
  * Cached thumbnail entry for debug UI
  */
-export interface CachedThumbnail {
+interface CachedThumbnail {
   url: string;
   dataUrl: string;
   sizeBytes: number;
@@ -62,7 +62,7 @@ export interface CachedThumbnail {
 /**
  * Cached fetch entry for debug UI
  */
-export interface CachedFetch {
+interface CachedFetch {
   url: string;
   rawJson: string;
   fetchedAt: number;

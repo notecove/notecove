@@ -29,7 +29,7 @@ import {
 } from './TaskSuggestionList';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
 
-export interface TaskLinkOptions {
+interface TaskLinkOptions {
   HTMLAttributes: Record<string, unknown>;
   suggestion: Omit<SuggestionOptions<TaskSuggestionItem>, 'editor'>;
 }

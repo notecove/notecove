@@ -15,7 +15,7 @@ export interface EmojiItem extends BaseEmoji {
 /**
  * Base props for EmojiAutocomplete — used in both TipTap editor and plain TextField contexts.
  */
-export interface EmojiAutocompleteBaseProps {
+interface EmojiAutocompleteBaseProps {
   items: EmojiItem[];
   command: (attrs: { shortcode: string }) => void;
   onBrowseAll?: () => void;

@@ -20,7 +20,7 @@ export enum AttachmentType {
 /**
  * Base attachment interface with common fields
  */
-export interface BaseAttachment {
+interface BaseAttachment {
   /** Unique attachment ID (26-char Crockford base32) */
   id: string;
 

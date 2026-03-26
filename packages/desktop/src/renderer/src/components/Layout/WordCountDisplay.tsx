@@ -11,7 +11,7 @@ import { Typography } from '@mui/material';
 import { useWordCountSettings } from '../../contexts/WordCountSettingsContext';
 import { formatNumber, calculateReadingTime } from '../../utils/documentStats';
 
-export interface WordCountDisplayProps {
+interface WordCountDisplayProps {
   /** ID of the currently selected note, or null if none */
   noteId: string | null;
   /** SD ID of the currently selected note */

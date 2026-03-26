@@ -268,5 +268,3 @@ export const NotecovePDF = Node.create({
     };
   },
 });
-
-export default NotecovePDF;

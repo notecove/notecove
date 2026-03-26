@@ -20,7 +20,7 @@ const execFileAsync = promisify(execFile);
 
 export type CloudSyncProvider = 'icloud' | 'gdrive' | 'dropbox' | 'onedrive';
 
-export interface CloudSyncDetection {
+interface CloudSyncDetection {
   /** The detected cloud sync provider */
   provider: CloudSyncProvider;
   /** Human-readable provider name for display */

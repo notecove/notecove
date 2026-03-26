@@ -55,7 +55,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
   filter: FilterAltIcon,
 };
 
-export interface SmartFolderPanelProps {
+interface SmartFolderPanelProps {
   activeSdId: string | undefined;
   selectedFolderId: string | null;
   onFolderSelect: (folderId: string | null) => void;

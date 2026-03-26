@@ -27,7 +27,7 @@ import type {
   EntireNoteSuggestionItem,
 } from './InterNoteLink';
 
-export interface LinkSuggestionListProps extends SuggestionProps<SuggestionItem> {
+interface LinkSuggestionListProps extends SuggestionProps<SuggestionItem> {
   // Props from TipTap's suggestion API
   items: SuggestionItem[];
   command: (props: SuggestionItem) => void;

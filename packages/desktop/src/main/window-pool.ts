@@ -11,7 +11,7 @@
 
 import { BrowserWindow } from 'electron';
 
-export interface WindowPoolOptions {
+interface WindowPoolOptions {
   /** Number of windows to keep ready (default: 2) */
   poolSize?: number;
   /** Path to the preload script (required for contextBridge to work) */

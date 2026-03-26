@@ -9,7 +9,7 @@ import React from 'react';
 import { Box, useTheme } from '@mui/material';
 import { SyncStatusIndicator } from '../SyncStatusIndicator';
 
-export interface BottomStatusbarProps {
+interface BottomStatusbarProps {
   /** Optional children to render in the right section */
   children?: React.ReactNode;
 }

@@ -32,7 +32,6 @@ import {
   exportApi,
   importApi,
   testingApi,
-  webServerApi,
   inspectorApi,
   featureFlagsApi,
   internalApi,
@@ -106,9 +105,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Testing operations (only available if main process registered handler)
   testing: testingApi,
-
-  // Web Server operations
-  webServer: webServerApi,
 
   // Profile operations (for debugging)
   profile: profileApi,

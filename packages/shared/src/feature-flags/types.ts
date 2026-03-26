@@ -12,9 +12,6 @@
 export enum FeatureFlag {
   /** Telemetry/metrics collection and settings tab */
   Telemetry = 'telemetry',
-
-  /** Web server for browser access */
-  WebServer = 'webServer',
 }
 
 /**
@@ -30,7 +27,6 @@ export type FeatureFlagConfig = {
  */
 export const DEFAULT_FEATURE_FLAGS: FeatureFlagConfig = {
   [FeatureFlag.Telemetry]: false,
-  [FeatureFlag.WebServer]: false,
 };
 
 /**
@@ -50,11 +46,6 @@ export const FEATURE_FLAG_METADATA: Record<FeatureFlag, FeatureFlagMetadata> = {
     name: 'Telemetry',
     description: 'Enable metrics collection and telemetry settings',
     requiresRestart: false,
-  },
-  [FeatureFlag.WebServer]: {
-    name: 'Web Server',
-    description: 'Enable web server for browser access to notes',
-    requiresRestart: true,
   },
 };
 

@@ -23,7 +23,7 @@ export interface ThumbnailCacheConfig {
 /**
  * Result of a cleanup operation
  */
-export interface CleanupResult {
+interface CleanupResult {
   /** Number of thumbnails deleted */
   deletedCount: number;
   /** Total bytes freed */
@@ -35,7 +35,7 @@ export interface CleanupResult {
 /**
  * Statistics for a single SD's thumbnails
  */
-export interface SdCacheStats {
+interface SdCacheStats {
   sdId: string;
   fileCount: number;
   totalSizeBytes: number;
@@ -44,7 +44,7 @@ export interface SdCacheStats {
 /**
  * Overall cache statistics
  */
-export interface CacheStats {
+interface CacheStats {
   totalFiles: number;
   totalSizeBytes: number;
   sdStats: SdCacheStats[];
@@ -53,7 +53,7 @@ export interface CacheStats {
 /**
  * Result of a full cleanup run
  */
-export interface FullCleanupResult {
+interface FullCleanupResult {
   ageCleanup: CleanupResult;
   sizeCleanup: CleanupResult;
   orphanCleanup: CleanupResult;
@@ -64,7 +64,7 @@ export interface FullCleanupResult {
 /**
  * Function type for checking if an image exists
  */
-export type ImageExistsCheck = (sdId: string, imageId: string) => Promise<boolean>;
+type ImageExistsCheck = (sdId: string, imageId: string) => Promise<boolean>;
 
 /**
  * Default configuration values

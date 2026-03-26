@@ -7,11 +7,10 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 
-type FeatureFlagName = 'telemetry' | 'webServer';
+type FeatureFlagName = 'telemetry';
 
 interface FeatureFlagsState {
   telemetry: boolean;
-  webServer: boolean;
   loading: boolean;
 }
 
@@ -24,7 +23,6 @@ interface FeatureFlagsContextValue extends FeatureFlagsState {
 
 const defaultState: FeatureFlagsState = {
   telemetry: false,
-  webServer: false,
   loading: true,
 };
 
@@ -90,14 +88,3 @@ export function FeatureFlagsProvider({ children }: { children: React.ReactNode }
 export function useFeatureFlags(): FeatureFlagsContextValue {
   return useContext(FeatureFlagsContext);
 }
-
-/**
- * Hook to check if a specific feature flag is enabled
- */
-export function useFeatureFlag(flag: FeatureFlagName): boolean {
-  const { isEnabled } = useFeatureFlags();
-  return isEnabled(flag);
-}
-
-export { FeatureFlagsContext };
-export type { FeatureFlagName, FeatureFlagsContextValue };

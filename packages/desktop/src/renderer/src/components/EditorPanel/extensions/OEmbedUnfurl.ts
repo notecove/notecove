@@ -17,7 +17,7 @@ import { getCurrentLinkDisplayPreference } from '../../../contexts/LinkDisplayPr
  *
  * oEmbed data is stored directly in the node for offline access and sync.
  */
-export interface OEmbedUnfurlAttrs {
+interface OEmbedUnfurlAttrs {
   /** The URL being unfurled */
   url: string;
   /** oEmbed type: photo, video, link, rich */
@@ -53,7 +53,7 @@ export interface OEmbedUnfurlAttrs {
 /**
  * Extension options
  */
-export interface OEmbedUnfurlOptions {
+interface OEmbedUnfurlOptions {
   /** HTML attributes to add to the wrapper element */
   HTMLAttributes: Record<string, unknown>;
 }
@@ -862,5 +862,3 @@ export const OEmbedUnfurl = Node.create<OEmbedUnfurlOptions>({
     };
   },
 });
-
-export default OEmbedUnfurl;

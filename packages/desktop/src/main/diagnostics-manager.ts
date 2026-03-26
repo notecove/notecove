@@ -64,7 +64,7 @@ export interface OrphanedActivityLog {
 /**
  * Image file in media folder not tracked in database
  */
-export interface OrphanedImage {
+interface OrphanedImage {
   imageId: string;
   sdId: number;
   sdName: string;
@@ -78,7 +78,7 @@ export interface OrphanedImage {
 /**
  * Image entry in database without corresponding file
  */
-export interface MissingImage {
+interface MissingImage {
   imageId: string;
   sdId: number;
   sdName: string;
@@ -92,7 +92,7 @@ export interface MissingImage {
 /**
  * Image storage statistics per SD
  */
-export interface ImageStorageStats {
+interface ImageStorageStats {
   sdId: number;
   sdName: string;
   sdPath: string;

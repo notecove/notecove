@@ -44,7 +44,7 @@ export interface SDTreeNode {
   children?: SDTreeNode[];
 }
 
-export interface StorageTreeBrowserProps {
+interface StorageTreeBrowserProps {
   /** Tree data from the service */
   data: SDTreeNode[];
   /** Currently selected path */
@@ -283,5 +283,3 @@ export const StorageTreeBrowser: React.FC<StorageTreeBrowserProps> = ({
     </List>
   );
 };
-
-export default StorageTreeBrowser;

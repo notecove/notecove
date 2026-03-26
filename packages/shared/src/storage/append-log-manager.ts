@@ -20,7 +20,8 @@ import { ProjectsStorage, type ProjectsSyncStateDb } from './projects-storage.js
 import { SmartFolderStorage, type SmartFolderSyncStateDb } from './smart-folder-storage.js';
 import { LogSync } from './log-sync.js';
 import { SnapshotReader } from './snapshot-reader.js';
-import { SnapshotWriter } from './snapshot-writer.js';
+import { SnapshotWriter, type SnapshotWriteOptions } from './snapshot-writer.js';
+import type { SaveUpdateResult } from './storage-types.js';
 import type { FileSystemAdapter } from './types.js';
 import { VIRTUAL_FOLDERS_DIR_NAME } from './sd-structure.js';
 import { getShardedPath } from '../utils/sharding.js';
@@ -299,7 +300,7 @@ export class AppendLogManager {
     sdId: string,
     noteId: string,
     update: Uint8Array
-  ): Promise<import('./note-storage-manager').SaveUpdateResult> {
+  ): Promise<SaveUpdateResult> {
     const manager = this.getNoteManager(sdId);
     const paths = this.getNotePaths(sdId, noteId);
 
@@ -326,7 +327,7 @@ export class AppendLogManager {
     sdId: string,
     taskId: string,
     update: Uint8Array
-  ): Promise<import('./task-storage-manager').SaveUpdateResult> {
+  ): Promise<SaveUpdateResult> {
     const manager = this.getTaskManager(sdId);
     const paths = this.getTaskPaths(sdId, taskId);
 
@@ -676,7 +677,7 @@ export class AppendLogManager {
       filename: entry.file,
     }));
 
-    const writeOptions: import('./snapshot-writer.js').SnapshotWriteOptions = {
+    const writeOptions: SnapshotWriteOptions = {
       profileId: this.profileId,
     };
     if (this.compressionOptions?.compress) {
@@ -718,7 +719,7 @@ export class AppendLogManager {
       filename: entry.file,
     }));
 
-    const writeOptions: import('./snapshot-writer.js').SnapshotWriteOptions = {
+    const writeOptions: SnapshotWriteOptions = {
       profileId: this.profileId,
     };
     if (this.compressionOptions?.compress) {

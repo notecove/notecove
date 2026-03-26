@@ -64,7 +64,7 @@ interface SyncEvent {
   updateSize: number;
 }
 
-export interface NoteInfoWindowProps {
+interface NoteInfoWindowProps {
   noteId: string;
 }
 

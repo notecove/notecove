@@ -172,5 +172,3 @@ export const CollapseDecorations = Extension.create({
     ];
   },
 });
-
-export default CollapseDecorations;

@@ -37,7 +37,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import type { PollingGroupStatus, PollingGroupEntrySerialized } from '@notecove/shared';
 import type { ActiveSyncEntry } from '../../../../main/ipc/handlers/types';
 
-export interface SyncStatusPanelProps {
+interface SyncStatusPanelProps {
   open: boolean;
   onClose: () => void;
 }

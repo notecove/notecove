@@ -23,7 +23,7 @@ import { Search, Close } from '@mui/icons-material';
 import { getEmojiRegistry, type Emoji, EmojiCategory, hasVariants } from '@notecove/shared';
 import { EmojiVariantPopover } from './EmojiVariantPopover';
 
-export interface EmojiPickerProps {
+interface EmojiPickerProps {
   /** Whether the picker is open */
   open: boolean;
   /** Callback when picker is closed */

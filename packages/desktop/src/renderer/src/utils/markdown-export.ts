@@ -554,7 +554,7 @@ function escapeHtml(str: string): string {
  * Image reference extracted from content
  * Supports both new ordinal-based and legacy hash-based formats
  */
-export interface ImageReference {
+interface ImageReference {
   // New attachment format fields (base32 or ordinal attachmentId)
   itemType?: 'note' | 'task';
   itemId?: string;

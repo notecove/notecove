@@ -30,7 +30,7 @@ import type {
 import { StateColumnConfig } from './StateColumnConfig';
 import { CustomColumnConfig } from './CustomColumnConfig';
 
-export interface BoardSettingsDialogProps {
+interface BoardSettingsDialogProps {
   /** Whether the dialog is open */
   open: boolean;
   /** Callback when the dialog is closed */
@@ -236,5 +236,3 @@ function getDefaultColumns(
     ];
   }
 }
-
-export default BoardSettingsDialog;

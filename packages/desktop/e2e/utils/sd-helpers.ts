@@ -61,7 +61,7 @@ export function getAllNotesTestId(sdId: string): string {
  * @param sdId - The SD ID
  * @returns The data-testid string (e.g., "folder-tree-node-sd:abc123")
  */
-export function getSdTestId(sdId: string): string {
+function getSdTestId(sdId: string): string {
   return `folder-tree-node-sd:${sdId}`;
 }
 

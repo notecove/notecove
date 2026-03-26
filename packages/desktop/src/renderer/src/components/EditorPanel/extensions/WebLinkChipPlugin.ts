@@ -417,30 +417,3 @@ export function createWebLinkChipPlugin(): Plugin<DecorationSet> {
     },
   });
 }
-
-/**
- * Clear all caches (useful for testing or when data becomes stale)
- */
-export function clearWebLinkChipCaches(): void {
-  faviconCache.clear();
-  linkMetadataCache.clear();
-}
-
-/**
- * Update link metadata cache (called when oEmbed data is fetched)
- */
-export function updateLinkMetadata(
-  url: string,
-  metadata: { title?: string; description?: string; hasOEmbed?: boolean }
-): void {
-  const entry: { title?: string; description?: string; hasOEmbed: boolean } = {
-    hasOEmbed: metadata.hasOEmbed ?? metadata.title !== undefined,
-  };
-  if (metadata.title !== undefined) {
-    entry.title = metadata.title;
-  }
-  if (metadata.description !== undefined) {
-    entry.description = metadata.description;
-  }
-  linkMetadataCache.set(url, entry);
-}

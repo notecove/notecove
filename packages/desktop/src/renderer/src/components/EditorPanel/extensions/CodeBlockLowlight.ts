@@ -41,8 +41,6 @@ export const SUPPORTED_LANGUAGES = [
   'diff',
 ] as const;
 
-export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
-
 // Create lowlight instance with all languages for maximum compatibility
 // This includes go, rust, yaml, and 190+ other languages
 const lowlight = createLowlight(all);
@@ -95,5 +93,3 @@ export const NotecoveCodeBlock = CodeBlockLowlight.extend({
   // Default to no language (triggers auto-detect)
   defaultLanguage: null,
 });
-
-export default NotecoveCodeBlock;

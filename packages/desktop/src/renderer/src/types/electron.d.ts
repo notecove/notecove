@@ -58,10 +58,6 @@ export type {
   MissingCRDTFile,
   StaleMigrationLock,
   OrphanedActivityLog,
-  WebServerStatus,
-  WebServerSettings,
-  ConnectedClient,
-  CertificateInfo,
   TelemetrySettings,
   ShellType,
   ShellInfo,
@@ -160,10 +156,6 @@ import type {
   MissingCRDTFile,
   StaleMigrationLock,
   OrphanedActivityLog,
-  WebServerStatus,
-  WebServerSettings,
-  ConnectedClient,
-  CertificateInfo,
   TelemetrySettings,
   ShellType,
   ShellInfo,
@@ -463,19 +455,6 @@ declare global {
         setDatabasePath: (path: string) => Promise<void>;
         getLastSeenVersion: () => Promise<string | undefined>;
         markVersionSeen: (version: string) => Promise<void>;
-      };
-
-      webServer: {
-        start: (port?: number) => Promise<WebServerStatus>;
-        stop: () => Promise<void>;
-        getStatus: () => Promise<WebServerStatus>;
-        getSettings: () => Promise<WebServerSettings>;
-        setSettings: (settings: Partial<WebServerSettings>) => Promise<void>;
-        regenerateToken: () => Promise<string>;
-        getConnectedClients: () => Promise<ConnectedClient[]>;
-        disconnectClient: (clientId: string) => Promise<boolean>;
-        disconnectAllClients: () => Promise<void>;
-        getCertificateInfo: () => Promise<CertificateInfo | null>;
       };
 
       telemetry: {

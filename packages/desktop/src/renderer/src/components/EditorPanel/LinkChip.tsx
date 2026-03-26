@@ -10,7 +10,7 @@ import React from 'react';
 /**
  * Props for the LinkChip component
  */
-export interface LinkChipProps {
+interface LinkChipProps {
   /** The URL this chip links to */
   url: string;
   /** Title to display (falls back to domain if not provided) */
@@ -153,5 +153,3 @@ export const LinkChip: React.FC<LinkChipProps> = ({
     </span>
   );
 };
-
-export default LinkChip;

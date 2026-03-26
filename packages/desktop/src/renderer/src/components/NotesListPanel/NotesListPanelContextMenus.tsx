@@ -13,7 +13,7 @@ import { isElectron } from '../../utils/platform';
 // Note Context Menu
 // ============================================================================
 
-export interface NoteContextMenuProps {
+interface NoteContextMenuProps {
   open: boolean;
   mouseX: number;
   mouseY: number;
@@ -101,7 +101,7 @@ export const NoteContextMenu: FC<NoteContextMenuProps> = ({
 // Task Context Menu
 // ============================================================================
 
-export interface TaskContextMenuProps {
+interface TaskContextMenuProps {
   open: boolean;
   mouseX: number;
   mouseY: number;

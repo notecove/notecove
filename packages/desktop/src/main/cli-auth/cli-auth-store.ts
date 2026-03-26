@@ -1,6 +1,6 @@
 import type { DatabaseAdapter } from '@notecove/shared';
 
-export interface FolderAccessConfig {
+interface FolderAccessConfig {
   mode: 'all' | 'allowlist';
   allowedFolderIds: string[];
   inheritSubfolders: boolean;

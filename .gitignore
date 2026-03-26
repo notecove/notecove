@@ -62,6 +62,10 @@ packages/desktop/.electron-vite/
 packages/desktop/dist-electron/
 packages/desktop/release/
 
+# CLI build artifacts
+packages/admin-cli/dist-bundle/
+packages/cli/dist-bundle/
+
 # Xcode
 xcuserdata/
 *.xcuserstate

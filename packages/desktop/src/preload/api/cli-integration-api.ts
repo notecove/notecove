@@ -7,10 +7,10 @@
 import { ipcRenderer } from 'electron';
 
 /** Shell types */
-export type ShellType = 'bash' | 'zsh' | 'fish' | 'powershell';
+type ShellType = 'bash' | 'zsh' | 'fish' | 'powershell';
 
 /** Shell information */
-export interface ShellInfo {
+interface ShellInfo {
   type: ShellType;
   configPath: string | null;
   installed: boolean;
@@ -18,7 +18,7 @@ export interface ShellInfo {
 }
 
 /** CLI status */
-export interface CliStatus {
+interface CliStatus {
   /** Current platform — 'darwin', 'linux', or 'win32' */
   platform: string;
   installed: boolean;
@@ -34,7 +34,7 @@ export interface CliStatus {
 }
 
 /** Generic install/uninstall result */
-export interface CliActionResult {
+interface CliActionResult {
   success: boolean;
   error?: string;
   /** Windows only */

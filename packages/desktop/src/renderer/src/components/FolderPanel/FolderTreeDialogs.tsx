@@ -22,7 +22,7 @@ import {
 // Empty Trash Dialog
 // ============================================================================
 
-export interface EmptyTrashDialogProps {
+interface EmptyTrashDialogProps {
   open: boolean;
   noteCount: number;
   taskCount: number;
@@ -73,7 +73,7 @@ export const EmptyTrashDialog: FC<EmptyTrashDialogProps> = ({
 // Rename Folder Dialog
 // ============================================================================
 
-export interface RenameFolderDialogProps {
+interface RenameFolderDialogProps {
   open: boolean;
   currentName: string;
   newName: string;
@@ -126,7 +126,7 @@ export const RenameFolderDialog: FC<RenameFolderDialogProps> = ({
 // Delete Folder Dialog
 // ============================================================================
 
-export interface DeleteFolderDialogProps {
+interface DeleteFolderDialogProps {
   open: boolean;
   folderName: string;
   hasChildren: boolean;
@@ -208,7 +208,7 @@ export const DeleteFolderDialog: FC<DeleteFolderDialogProps> = ({
 // SD Rename Dialog
 // ============================================================================
 
-export interface SDRenameDialogProps {
+interface SDRenameDialogProps {
   open: boolean;
   newName: string;
   onNameChange: (name: string) => void;
@@ -262,7 +262,7 @@ export const SDRenameDialog: FC<SDRenameDialogProps> = ({
 // SD Rename Error Snackbar
 // ============================================================================
 
-export interface SDRenameSnackbarProps {
+interface SDRenameSnackbarProps {
   open: boolean;
   message: string;
   onClose: () => void;

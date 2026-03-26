@@ -116,7 +116,7 @@ async function saveCache(): Promise<void> {
 }
 
 /** Hook return type */
-export interface UseNoteScrollPositionReturn {
+interface UseNoteScrollPositionReturn {
   /** Get the saved scroll position for a note (returns 0 if not found) */
   getScrollPosition: (noteId: string) => Promise<number>;
 

@@ -10,7 +10,7 @@ import { FileSyncSimulator } from './utils/sync-simulator';
 /**
  * Options for waitForSyncBarrier
  */
-export interface WaitForSyncBarrierOptions {
+interface WaitForSyncBarrierOptions {
   /** Timeout for file sync barrier in ms (default 30000) */
   fileSyncTimeoutMs?: number;
   /** Timeout for UI sync polling in ms (default 30000) */
@@ -56,7 +56,7 @@ export async function waitForFileSyncBarrier(
  * that can't be resolved (e.g., waiting for files from other instances that don't exist).
  * Consider using waitForFileSyncBarrier + Playwright retrying assertions instead.
  */
-export async function waitForSyncBarrier(
+async function waitForSyncBarrier(
   simulator: FileSyncSimulator,
   windows: Page[],
   options: WaitForSyncBarrierOptions = {}
@@ -173,7 +173,7 @@ export async function getFirstWindow(app: ElectronApplication, timeoutMs = 60000
  * file sync operations, simulating how iCloud might sync a note incrementally rather than
  * all at once.
  */
-export async function typeWithMultipleSyncs(window: Page, text: string): Promise<void> {
+async function typeWithMultipleSyncs(window: Page, text: string): Promise<void> {
   // Split text into words
   const words = text.split(' ');
 
@@ -657,7 +657,7 @@ export async function togglePinNote(window: Page, noteId: string): Promise<void>
 /**
  * Update a note's title (metadata)
  */
-export async function updateNoteTitle(window: Page, noteId: string, title: string): Promise<void> {
+async function updateNoteTitle(window: Page, noteId: string, title: string): Promise<void> {
   return window.evaluate(
     async ({ noteId, title }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1157,7 +1157,7 @@ export async function togglePinTask(window: Page, taskId: string): Promise<void>
 /**
  * Set task board position (kanban)
  */
-export async function setTaskBoardPosition(
+async function setTaskBoardPosition(
   window: Page,
   taskId: string,
   projectId: string,

@@ -11,7 +11,7 @@ import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
 import { showProfilePicker, getProfileStorage } from './profile-picker';
 import type { CliArgs } from './cli/cli-parser';
 
-export interface ProfileSelectionResult {
+interface ProfileSelectionResult {
   profileId: string;
   profileName: string | null;
   /** Profile mode for determining privacy/feature settings */

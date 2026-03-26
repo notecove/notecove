@@ -8,7 +8,7 @@
 import { useState, useEffect } from 'react';
 import { AppStateKey } from '@notecove/shared';
 
-export interface PanelLayoutState {
+interface PanelLayoutState {
   initialPanelSizes: number[] | undefined;
   leftSidebarSizes: number[] | undefined;
   panelSizesLoaded: boolean;

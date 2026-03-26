@@ -34,7 +34,7 @@ export interface PDFNodeAttrs {
 /**
  * Extension options
  */
-export interface NotecovePDFOptions {
+interface NotecovePDFOptions {
   /** HTML attributes to add to the wrapper element */
   HTMLAttributes: Record<string, unknown>;
   /** Callback when PDF is clicked (opens viewer) */
@@ -429,5 +429,3 @@ export const NotecovePDF = Node.create<NotecovePDFOptions>({
     };
   },
 });
-
-export default NotecovePDF;

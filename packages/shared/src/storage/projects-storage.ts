@@ -22,7 +22,7 @@ import {
 } from './crdt-storage-engine.js';
 
 // Re-export shared types for backward compatibility
-export type { LogCompressionOptions, VectorClock, SaveUpdateResult } from './storage-types.js';
+export type { VectorClock } from './storage-types.js';
 
 /** Projects paths */
 export interface ProjectsPaths {

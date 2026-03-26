@@ -10,7 +10,7 @@ import { migrateAndGetSdId } from './sd-id-migration';
 import { SyncDirectoryStructure } from '@notecove/shared';
 import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
 
-export interface ProfileDatabaseInitResult {
+interface ProfileDatabaseInitResult {
   sdId: string;
   sdUuid: string;
 }

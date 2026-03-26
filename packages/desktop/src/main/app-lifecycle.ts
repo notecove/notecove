@@ -9,13 +9,12 @@
 
 import { app, powerMonitor } from 'electron';
 import { safeBroadcast } from './safe-broadcast';
-import { discoverNewNotes } from './note-discovery';
+import { discoverNewItems } from './note-discovery';
 import type { CRDTManager } from './crdt';
 import type { SqliteDatabase } from './database';
 import type { SDWatcherManager } from './sd-watcher-manager';
 import type { IPCHandlers } from './ipc';
 import type { WindowStateManager } from './window-state-manager';
-import type { WebServerManager } from './web-server/manager';
 import type { ProfileLock } from '@notecove/shared';
 import type { InstanceRegistry } from './instance-registry';
 
@@ -29,7 +28,6 @@ export interface AppManagers {
   sdWatcherManager: SDWatcherManager | null;
   ipcHandlers: IPCHandlers | null;
   windowStateManager: WindowStateManager | null;
-  webServerManager: WebServerManager | null;
   profileLock: ProfileLock | null;
   instanceRegistry: InstanceRegistry | null;
   cliServer: { close: () => Promise<void> } | null;
@@ -43,11 +41,6 @@ let beforeQuitSaved = false;
 // Flag to prevent quitting during profile picker → main window transition
 // When true, window-all-closed will NOT trigger app.quit() on non-macOS platforms
 let isInStartupTransition = false;
-
-/** Returns true if an explicit quit has been requested (for macOS window-all-closed) */
-export function getIsExplicitQuit(): boolean {
-  return isExplicitQuit;
-}
 
 /**
  * Set the startup transition flag.
@@ -161,7 +154,7 @@ function handlePowerResume(managers: AppManagers): void {
           console.log(`[PowerMonitor] Discovering notes for SD ${sd.id}...`);
           try {
             if (managers.crdtManager) {
-              const discovered = await discoverNewNotes(
+              const discovered = await discoverNewItems(
                 sd.id,
                 sd.path,
                 managers.database,
@@ -260,14 +253,7 @@ function handleWillQuit(event: Electron.Event, managers: AppManagers): void {
         manager.destroy();
       }
 
-      // 2. Stop web server
-      if (managers.webServerManager?.isRunning()) {
-        console.log('[App] Stopping web server...');
-        await managers.webServerManager.stop();
-        console.log('[App] Web server stopped');
-      }
-
-      // 3. Destroy IPC handlers
+      // 2. Destroy IPC handlers
       if (managers.ipcHandlers) {
         console.log('[App] Destroying IPC handlers...');
         managers.ipcHandlers.destroy();

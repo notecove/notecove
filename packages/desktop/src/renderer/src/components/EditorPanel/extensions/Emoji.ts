@@ -27,7 +27,7 @@ import { getEmojiRegistry, handleEmojiImageError, type EmojiSearchResult } from 
 // Supports symbols like +1, -1, etc.
 export const EMOJI_PATTERN = /:([^\s:]+):/g;
 
-export interface EmojiOptions {
+interface EmojiOptions {
   HTMLAttributes: Record<string, unknown>;
   suggestion: Omit<SuggestionOptions, 'editor'>;
   onEmojiPickerOpen?: () => void;

@@ -17,7 +17,7 @@ import {
   Button,
 } from '@mui/material';
 
-export interface ExportProgressDialogProps {
+interface ExportProgressDialogProps {
   open: boolean;
   current: number;
   total: number;
@@ -69,5 +69,3 @@ export const ExportProgressDialog: React.FC<ExportProgressDialogProps> = ({
     </Dialog>
   );
 };
-
-export default ExportProgressDialog;

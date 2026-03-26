@@ -9,7 +9,7 @@ import React, { useMemo } from 'react';
 import { Box, Typography, Paper, IconButton, Tooltip } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 
-export interface TextPreviewProps {
+interface TextPreviewProps {
   /** Raw binary data to display as text */
   data: Uint8Array;
   /** File type for determining display format */
@@ -140,5 +140,3 @@ export const TextPreview: React.FC<TextPreviewProps> = ({
     </Paper>
   );
 };
-
-export default TextPreview;

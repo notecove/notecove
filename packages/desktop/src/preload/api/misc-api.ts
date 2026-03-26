@@ -1,5 +1,5 @@
 /**
- * Miscellaneous APIs: tools, export, import, testing, webServer, inspector, featureFlags
+ * Miscellaneous APIs: tools, export, import, testing, inspector, featureFlags
  */
 
 import { ipcRenderer } from 'electron';
@@ -344,103 +344,6 @@ export const testingApi = {
   },
 };
 
-export const webServerApi = {
-  start: (
-    port?: number
-  ): Promise<{
-    running: boolean;
-    port: number | null;
-    url: string | null;
-    token: string | null;
-    connectedClients: number;
-    localhostOnly: boolean;
-    tlsMode: 'off' | 'self-signed' | 'custom';
-    tlsEnabled: boolean;
-  }> =>
-    ipcRenderer.invoke('webServer:start', port) as Promise<{
-      running: boolean;
-      port: number | null;
-      url: string | null;
-      token: string | null;
-      connectedClients: number;
-      localhostOnly: boolean;
-      tlsMode: 'off' | 'self-signed' | 'custom';
-      tlsEnabled: boolean;
-    }>,
-  stop: (): Promise<void> => ipcRenderer.invoke('webServer:stop') as Promise<void>,
-  getStatus: (): Promise<{
-    running: boolean;
-    port: number | null;
-    url: string | null;
-    token: string | null;
-    connectedClients: number;
-    localhostOnly: boolean;
-    tlsMode: 'off' | 'self-signed' | 'custom';
-    tlsEnabled: boolean;
-  }> =>
-    ipcRenderer.invoke('webServer:getStatus') as Promise<{
-      running: boolean;
-      port: number | null;
-      url: string | null;
-      token: string | null;
-      connectedClients: number;
-      localhostOnly: boolean;
-      tlsMode: 'off' | 'self-signed' | 'custom';
-      tlsEnabled: boolean;
-    }>,
-  getSettings: (): Promise<{
-    port: number;
-    localhostOnly: boolean;
-    tlsMode: 'off' | 'self-signed' | 'custom';
-    customCertPath?: string;
-    customKeyPath?: string;
-  }> =>
-    ipcRenderer.invoke('webServer:getSettings') as Promise<{
-      port: number;
-      localhostOnly: boolean;
-      tlsMode: 'off' | 'self-signed' | 'custom';
-      customCertPath?: string;
-      customKeyPath?: string;
-    }>,
-  setSettings: (settings: {
-    port?: number;
-    localhostOnly?: boolean;
-    tlsMode?: 'off' | 'self-signed' | 'custom';
-    customCertPath?: string;
-    customKeyPath?: string;
-  }): Promise<void> => ipcRenderer.invoke('webServer:setSettings', settings) as Promise<void>,
-  regenerateToken: (): Promise<string> =>
-    ipcRenderer.invoke('webServer:regenerateToken') as Promise<string>,
-  getConnectedClients: (): Promise<
-    {
-      id: string;
-      ip: string;
-      userAgent: string;
-      connectedAt: number;
-    }[]
-  > =>
-    ipcRenderer.invoke('webServer:getConnectedClients') as Promise<
-      {
-        id: string;
-        ip: string;
-        userAgent: string;
-        connectedAt: number;
-      }[]
-    >,
-  disconnectClient: (clientId: string): Promise<boolean> =>
-    ipcRenderer.invoke('webServer:disconnectClient', clientId) as Promise<boolean>,
-  disconnectAllClients: (): Promise<void> =>
-    ipcRenderer.invoke('webServer:disconnectAllClients') as Promise<void>,
-  getCertificateInfo: (): Promise<{
-    commonName: string;
-    validFrom: string;
-    validTo: string;
-    isSelfSigned: boolean;
-    fingerprint: string;
-    path: string;
-  } | null> => ipcRenderer.invoke('webServer:getCertificateInfo'),
-};
-
 export const inspectorApi = {
   /**
    * List contents of a storage directory for inspection
@@ -620,7 +523,7 @@ export const inspectorApi = {
 /**
  * Feature flag info returned from the API
  */
-export interface FeatureFlagInfo {
+interface FeatureFlagInfo {
   flag: FeatureFlag;
   enabled: boolean;
   metadata: FeatureFlagMetadata;

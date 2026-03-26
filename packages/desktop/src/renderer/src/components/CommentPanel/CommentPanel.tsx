@@ -50,7 +50,7 @@ interface UserProfile {
   handle: string;
 }
 
-export interface CommentPanelProps {
+interface CommentPanelProps {
   noteId: string | null;
   onClose: () => void;
   onAddComment?: (selection: { from: number; to: number; text: string }) => void;

@@ -990,11 +990,7 @@ export function extractImageReferences(doc: ProseMirrorNode): ImageReference[] {
 /**
  * Update a node in the ProseMirror JSON tree at the given path
  */
-export function updateNodeAtPath(
-  doc: ProseMirrorNode,
-  path: number[],
-  newNode: ProseMirrorNode
-): void {
+function updateNodeAtPath(doc: ProseMirrorNode, path: number[], newNode: ProseMirrorNode): void {
   if (path.length === 0) return;
 
   let current: ProseMirrorNode = doc;

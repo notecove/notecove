@@ -10,7 +10,7 @@ import { Paper, TextField, IconButton, InputAdornment } from '@mui/material';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 
-export interface LinkInputPopoverProps {
+interface LinkInputPopoverProps {
   /**
    * Initial URL value (empty for new links)
    */

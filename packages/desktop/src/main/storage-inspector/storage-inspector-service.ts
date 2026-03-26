@@ -74,7 +74,7 @@ export interface ParsedFileResult {
 /**
  * Image on disk but not in database
  */
-export interface DiskOnlyImage {
+interface DiskOnlyImage {
   imageId: string;
   filename: string;
   size: number;
@@ -83,7 +83,7 @@ export interface DiskOnlyImage {
 /**
  * Image in database but not on disk
  */
-export interface DbOnlyImage {
+interface DbOnlyImage {
   imageId: string;
   filename: string;
   mimeType: string;
@@ -93,7 +93,7 @@ export interface DbOnlyImage {
 /**
  * Image sync status for a storage directory
  */
-export interface ImageSyncStatus {
+interface ImageSyncStatus {
   onDiskCount: number;
   onDiskTotalSize: number;
   inDatabaseCount: number;

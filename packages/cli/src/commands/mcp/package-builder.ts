@@ -3,7 +3,7 @@ import path from 'path';
 import JSZip from 'jszip';
 import { CLI_VERSION } from '../../version.js';
 
-export interface BuildMcpbOptions {
+interface BuildMcpbOptions {
   /** Path to the cli.cjs bundle to include */
   bundlePath: string;
   /** Output path for the .mcpb file */
@@ -202,7 +202,7 @@ export function findBundlePath(): string {
  *
  * Returns null if not found (icon is optional).
  */
-export function findIconPath(): string | null {
+function findIconPath(): string | null {
   const start = process.argv[1] ?? process.execPath;
   const resolved = path.resolve(start);
   const startDir = path.dirname(resolved);

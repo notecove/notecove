@@ -10,7 +10,7 @@
 
 import { Mark, mergeAttributes } from '@tiptap/core';
 
-export interface CommentMarkOptions {
+interface CommentMarkOptions {
   HTMLAttributes: Record<string, unknown>;
   onCommentClick?: (threadId: string) => void;
 }

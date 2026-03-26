@@ -12,7 +12,7 @@
 
 import { computePosition, flip, shift, offset, type VirtualElement } from '@floating-ui/dom';
 
-export interface FloatingPopupOptions {
+interface FloatingPopupOptions {
   /** The element to position relative to, or a function that returns a ClientRect */
   getReferenceClientRect: () => DOMRect | null;
   /** The popup content element */
@@ -172,15 +172,3 @@ export function createFloatingPopup(options: FloatingPopupOptions): FloatingPopu
     destroy,
   };
 }
-
-/**
- * CSS styles for the floating popup wrapper.
- * Add this to your global styles or inject it once.
- */
-export const floatingPopupStyles = `
-.floating-popup-wrapper {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  border-radius: 8px;
-  overflow: hidden;
-}
-`;

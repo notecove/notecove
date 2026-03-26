@@ -32,22 +32,13 @@ import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 /**
  * Result of saving media for a note/task
  */
-export interface SaveMediaForItemResult {
+interface SaveMediaForItemResult {
   attachmentId: string;
   filename: string;
   metadataFilename: string;
   mediaRef: string; // "notes_{noteId}_{attachmentId}" or "tasks_{taskId}_{attachmentId}"
   /** @deprecated Use attachmentId instead. -1 for base32 IDs. */
   ordinal: number;
-}
-
-/**
- * Result of getting media data URL
- */
-export interface GetMediaDataUrlResult {
-  dataUrl: string;
-  mimeType: string;
-  metadata: MediaMetadata | null;
 }
 
 /**
@@ -602,7 +593,7 @@ function handleMediaPickAndSaveForNote(
  * Supports both http(s):// and file:// URLs.
  * Returns the mediaRef string ("notes_{noteId}_{attachmentId}") on success.
  */
-export function handleMediaDownloadAndSaveForNote(
+function handleMediaDownloadAndSaveForNote(
   ctx: HandlerContext,
   getActivityLogger?: (sdId: string) => ActivityLogger | undefined
 ) {

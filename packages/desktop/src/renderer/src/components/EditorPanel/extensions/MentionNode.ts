@@ -16,7 +16,7 @@ export interface MentionNodeAttributes {
   displayName: string;
 }
 
-export interface MentionNodeOptions {
+interface MentionNodeOptions {
   HTMLAttributes: Record<string, unknown>;
   renderLabel: (attrs: MentionNodeAttributes) => string;
   /** Callback when a mention is clicked */

@@ -38,7 +38,7 @@ const AppStateKeys = {
 /**
  * User info for @-mentions autocomplete
  */
-export interface MentionUser {
+interface MentionUser {
   profileId: string;
   handle: string;
   name: string;
@@ -47,7 +47,7 @@ export interface MentionUser {
 /**
  * Current user profile info for comment authorship
  */
-export interface CurrentUserProfile {
+interface CurrentUserProfile {
   profileId: string;
   username: string;
   handle: string;

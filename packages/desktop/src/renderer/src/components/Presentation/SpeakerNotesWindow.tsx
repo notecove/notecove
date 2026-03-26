@@ -14,7 +14,7 @@ import { TaskList, TaskItem } from '@tiptap/extension-list';
 import type { JSONContent } from '@tiptap/core';
 import { parsePresentation, type Slide } from '../../utils/presentationParser';
 
-export interface SpeakerNotesWindowProps {
+interface SpeakerNotesWindowProps {
   noteId: string;
 }
 

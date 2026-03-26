@@ -10,7 +10,7 @@ import { AppStateKey } from '@notecove/shared';
 import { IS_PROJECT_WINDOW, IS_MINIMAL_WINDOW } from './useWindowMode';
 import { pickNextNote } from '../utils/pickNextNote';
 
-export interface SelectionStateResult {
+interface SelectionStateResult {
   selectedNoteId: string | null;
   setSelectedNoteId: React.Dispatch<React.SetStateAction<string | null>>;
   selectedTaskId: string | null;

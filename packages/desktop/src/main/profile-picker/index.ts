@@ -63,7 +63,7 @@ function getProfilePickerRendererPath(): string {
 }
 
 /** Result from showing the profile picker */
-export interface ProfilePickerResult {
+interface ProfilePickerResult {
   /** Selected profile ID, or null if cancelled */
   profileId: string | null;
   /** Profile mode, or null if cancelled */
@@ -75,7 +75,7 @@ export interface ProfilePickerResult {
 }
 
 /** Options for showing the profile picker */
-export interface ProfilePickerOptions {
+interface ProfilePickerOptions {
   /** Whether this is a dev build */
   isDevBuild: boolean;
   /** Path to the app data directory */
@@ -572,27 +572,6 @@ export async function showProfilePicker(
       );
     }
   });
-}
-
-/**
- * Check if profile picker should be shown
- *
- * @param options - Configuration options
- * @returns Whether to show the picker
- */
-export async function shouldShowProfilePicker(options: ProfilePickerOptions): Promise<boolean> {
-  // Check if skipPicker is set
-  const storage = initProfileStorage(options.appDataDir);
-  const config = await storage.loadProfiles();
-
-  if (config.skipPicker && config.defaultProfileId) {
-    const profile = config.profiles.find((p) => p.id === config.defaultProfileId);
-    if (profile) {
-      return false;
-    }
-  }
-
-  return true;
 }
 
 /**

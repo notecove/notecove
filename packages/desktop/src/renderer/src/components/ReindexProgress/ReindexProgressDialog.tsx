@@ -16,7 +16,7 @@ import {
   Alert,
 } from '@mui/material';
 
-export interface ReindexProgressDialogProps {
+interface ReindexProgressDialogProps {
   open: boolean;
   current: number;
   total: number;

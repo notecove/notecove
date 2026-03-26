@@ -9,7 +9,7 @@ import type { OEmbedResponse } from '@notecove/shared';
 /**
  * Embed information for a provider
  */
-export interface ProviderEmbed {
+interface ProviderEmbed {
   /** Type of embed */
   type: 'video' | 'rich';
   /** Embed URL for iframe src (for video type) */
@@ -91,7 +91,7 @@ export function getDailymotionEmbed(url: string): ProviderEmbed | null {
 /**
  * Extract Twitch embed URL
  */
-export function getTwitchEmbed(url: string): ProviderEmbed | null {
+function getTwitchEmbed(url: string): ProviderEmbed | null {
   // Match: twitch.tv/CHANNEL or twitch.tv/videos/VIDEO_ID
   const channelMatch = /twitch\.tv\/([a-zA-Z0-9_]+)(?:\/|$)/.exec(url);
   const videoMatch = /twitch\.tv\/videos\/(\d+)/.exec(url);

@@ -17,7 +17,7 @@ interface UserProfile {
   handle: string;
 }
 
-export interface ReactionDisplayProps {
+interface ReactionDisplayProps {
   noteId: string;
   threadId: string;
   reactions: CommentReaction[];

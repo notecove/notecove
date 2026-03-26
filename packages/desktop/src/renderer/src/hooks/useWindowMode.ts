@@ -31,13 +31,13 @@ const INITIAL_PROJECT_WINDOW_ID = getUrlParam('projectWindow');
 export const IS_PROJECT_WINDOW = !!INITIAL_PROJECT_WINDOW_ID;
 export const IS_MINIMAL_WINDOW = getUrlParam('minimal') === 'true';
 /** True when this window was pre-warmed by the pool and hasn't received window:configure yet. */
-export const IS_POOLED_WINDOW = getUrlParam('pooled') === 'true';
+const IS_POOLED_WINDOW = getUrlParam('pooled') === 'true';
 const INITIAL_NOTE_ID_FROM_URL = getUrlParam('noteId');
 const INITIAL_TASK_ID_FROM_URL = getUrlParam('taskId');
 const INITIAL_HEADING_ID_FROM_URL = getUrlParam('headingId');
 const INITIAL_FOLDER_ID_FROM_URL = getUrlParam('folderId');
 
-export interface WindowModeState {
+interface WindowModeState {
   // True for pool windows that haven't yet received window:configure — render nothing
   isPooledPendingConfigure: boolean;
   // Minimal mode (linked note windows)

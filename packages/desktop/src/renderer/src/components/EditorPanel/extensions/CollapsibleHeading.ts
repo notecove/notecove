@@ -22,7 +22,7 @@ import { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { generateHeadingId, isValidHeadingId } from '@notecove/shared';
 
-export interface CollapsibleHeadingOptions {
+interface CollapsibleHeadingOptions {
   /**
    * The available heading levels.
    * @default [1, 2, 3]
@@ -344,5 +344,3 @@ export const CollapsibleHeading = Heading.extend<CollapsibleHeadingOptions>({
     ];
   },
 });
-
-export default CollapsibleHeading;

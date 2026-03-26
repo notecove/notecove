@@ -13,7 +13,7 @@ import type { StartupState } from './startup-stage-tracker';
 // On Linux/Windows, show immediately since there may be rendering delays
 const SHOW_THRESHOLD_MS = process.platform === 'darwin' ? 500 : 100;
 
-export interface SplashWindowOptions {
+interface SplashWindowOptions {
   testMode?: boolean;
   preloadPath?: string;
 }

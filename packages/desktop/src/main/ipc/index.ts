@@ -9,4 +9,3 @@ export * from './types';
 export * from './handlers/index';
 
 // IPC Events
-export { IPCEvents } from './events';

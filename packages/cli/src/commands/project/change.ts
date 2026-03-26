@@ -23,7 +23,7 @@ interface ChangeProjectOptions {
   order?: number;
 }
 
-export function createChangeCommand() {
+function createChangeCommand() {
   return (
     new Command('change')
       .description('Change project configuration (states and types)')

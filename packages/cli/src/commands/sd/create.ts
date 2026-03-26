@@ -7,7 +7,7 @@ interface CreateSdOptions {
   json?: boolean;
 }
 
-export function createCreateCommand() {
+function createCreateCommand() {
   return new Command('create')
     .description('Create a new storage directory')
     .argument('<name>', 'Name for the storage directory')

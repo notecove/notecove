@@ -6,7 +6,7 @@ export interface CLIProjectAccess {
   allowedSlugs: string[];
 }
 
-export interface CLIFolderAccessConfig {
+interface CLIFolderAccessConfig {
   mode: 'all' | 'allowlist';
   allowedFolderIds: string[];
   inheritSubfolders: boolean;

@@ -24,7 +24,7 @@ import { ImagePropertiesDialog } from './ImagePropertiesDialog';
 import type { ImageNodeAttrs } from './extensions/Image';
 
 /** Event data for opening context menu */
-export interface ContextMenuOpenEvent {
+interface ContextMenuOpenEvent {
   imageId: string;
   sdId: string;
   x: number;
@@ -40,7 +40,7 @@ export interface ContextMenuOpenEvent {
 }
 
 /** Custom event name for opening context menu */
-export const CONTEXT_MENU_OPEN_EVENT = 'notecove:image-context-menu:open';
+const CONTEXT_MENU_OPEN_EVENT = 'notecove:image-context-menu:open';
 
 /**
  * Dispatch event to open context menu
@@ -224,5 +224,3 @@ export function ImageContextMenu(): React.JSX.Element | null {
     </>
   );
 }
-
-export default ImageContextMenu;

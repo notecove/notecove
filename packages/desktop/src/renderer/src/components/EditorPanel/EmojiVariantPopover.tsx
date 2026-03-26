@@ -8,7 +8,7 @@ import React from 'react';
 import { Popover, Box, useTheme, Typography } from '@mui/material';
 import type { Emoji } from '@notecove/shared';
 
-export interface EmojiVariantPopoverProps {
+interface EmojiVariantPopoverProps {
   /** The anchor element (emoji cell that was right-clicked) */
   anchorEl: HTMLElement | null;
   /** Callback to close the popover */

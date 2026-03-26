@@ -20,17 +20,14 @@ import {
   finalizeWriters,
 } from './crdt-storage-engine.js';
 
-// Re-export shared types for backward compatibility
-export type { LogCompressionOptions, VectorClock, SaveUpdateResult } from './storage-types.js';
-
 /** Paths needed for task storage operations */
-export interface TaskLogPaths {
+interface TaskLogPaths {
   logs: string;
   snapshots: string;
 }
 
 /** Result of loading a task */
-export interface LoadTaskResult {
+interface LoadTaskResult {
   doc: import('yjs').Doc;
   vectorClock: VectorClock;
 }

@@ -153,7 +153,7 @@ export async function waitForNoteGoneFromList(
  * Wait for a task to appear in the task list or kanban by title.
  * Works with both list view (task-card testid) and kanban view (task-card-{id}).
  */
-export async function waitForTaskInList(
+async function waitForTaskInList(
   page: Page,
   taskTitle: string,
   options: WaitOptions = {}
@@ -169,7 +169,7 @@ export async function waitForTaskInList(
 /**
  * Wait for a task to disappear from the task list/kanban.
  */
-export async function waitForTaskGoneFromList(
+async function waitForTaskGoneFromList(
   page: Page,
   taskTitle: string,
   options: WaitOptions = {}
@@ -187,7 +187,7 @@ export async function waitForTaskGoneFromList(
  * Wait for a project to appear in the project selector/list.
  * Projects appear as selectable items with their name.
  */
-export async function waitForProjectInSelector(
+async function waitForProjectInSelector(
   page: Page,
   projectName: string,
   options: WaitOptions = {}
@@ -201,7 +201,7 @@ export async function waitForProjectInSelector(
 /**
  * Wait for a project to disappear from the project selector.
  */
-export async function waitForProjectGoneFromSelector(
+async function waitForProjectGoneFromSelector(
   page: Page,
   projectName: string,
   options: WaitOptions = {}
@@ -216,7 +216,7 @@ export async function waitForProjectGoneFromSelector(
 /**
  * Wait for a note's pin indicator to be visible.
  */
-export async function waitForNotePinned(
+async function waitForNotePinned(
   page: Page,
   noteTitle: string,
   options: WaitOptions = {}
@@ -239,7 +239,7 @@ export async function waitForNotePinned(
 /**
  * Wait for a task to appear in a specific kanban column (by state).
  */
-export async function waitForTaskInKanbanColumn(
+async function waitForTaskInKanbanColumn(
   page: Page,
   taskTitle: string,
   stateId: string,

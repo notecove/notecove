@@ -1,1 +1,1 @@
-export { generatePrintHtml, type PrintOptions } from './generate-print-html';
+export { generatePrintHtml } from './generate-print-html';

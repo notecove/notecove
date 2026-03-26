@@ -15,7 +15,7 @@ import type { FileSystemAdapter } from './types.js';
  * Note: Sequences are per-note-per-instance, so we compare against the highest
  * sequence for the SAME note from the SAME instance, not globally across all notes.
  */
-export const STALE_SEQUENCE_GAP_THRESHOLD = 50;
+const STALE_SEQUENCE_GAP_THRESHOLD = 50;
 
 /**
  * Default max delay for fast path polling before handing off to polling group.
@@ -255,7 +255,7 @@ export function parseActivityFilename(filename: string): ParsedActivityFilename 
 /**
  * Parsed activity log line
  */
-export interface ParsedActivityLine {
+interface ParsedActivityLine {
   /** Note ID (null if not a note entry) - kept for backward compatibility */
   noteId: string | null;
   /** Item ID (the actual ID for any item type) */

@@ -38,7 +38,7 @@ export interface SDFolders {
   folders: FolderData[];
 }
 
-export interface FolderPickerListProps {
+interface FolderPickerListProps {
   folders: SDFolders[];
   /** Currently selected SD ID */
   selectedSdId?: string;

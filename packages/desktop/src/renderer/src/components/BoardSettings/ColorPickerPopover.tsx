@@ -123,5 +123,3 @@ export function ColorPickerPopover({ color, onChange }: ColorPickerPopoverProps)
     </>
   );
 }
-
-export default ColorPickerPopover;

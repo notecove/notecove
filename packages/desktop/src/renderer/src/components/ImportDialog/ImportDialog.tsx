@@ -651,5 +651,3 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
     </Dialog>
   );
 };
-
-export default ImportDialog;

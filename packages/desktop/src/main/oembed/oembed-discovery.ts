@@ -15,7 +15,7 @@ const log = createLogger('oEmbed:Discovery');
 /**
  * Discovery result
  */
-export interface DiscoveryResult {
+interface DiscoveryResult {
   endpointUrl: string;
   format: 'json' | 'xml';
 }
@@ -206,6 +206,3 @@ export async function discoverOEmbedEndpoint(url: string): Promise<DiscoveryResu
     return null;
   }
 }
-
-// Export for testing
-export { parseOEmbedLinks };

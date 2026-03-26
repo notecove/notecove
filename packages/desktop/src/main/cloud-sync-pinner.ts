@@ -15,7 +15,7 @@ import type { CloudSyncProvider } from './cloud-sync-detector';
 
 const execFileAsync = promisify(execFile);
 
-export interface PinResult {
+interface PinResult {
   /** True if automated pinning succeeded */
   success: boolean;
   /** True when the provider requires the user to take manual action */

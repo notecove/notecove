@@ -10,7 +10,7 @@ import { useState, useEffect } from 'react';
 import { getEmojiRegistry, replaceEmojiShortcodes } from '@notecove/shared';
 import { IS_PROJECT_WINDOW } from './useWindowMode';
 
-export interface AppMetadataState {
+interface AppMetadataState {
   appTitleInfo: { devPrefix: string; profileSuffix: string } | null;
   selectedNoteTitle: string | null;
   setSelectedNoteTitle: (title: string | null) => void;

@@ -14,7 +14,7 @@ import type {
 } from '@notecove/shared';
 
 // Re-export types for convenience
-export interface ProjectCache {
+interface ProjectCache {
   id: UUID;
   name: string;
   description: string | null;

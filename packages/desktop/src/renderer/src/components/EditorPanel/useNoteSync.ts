@@ -15,7 +15,7 @@ import type { UpdateOrigin } from '@shared/crdt';
 /**
  * Options for the useNoteSync hook
  */
-export interface UseNoteSyncOptions {
+interface UseNoteSyncOptions {
   /** Whether the note is newly created (needs H1 formatting) */
   isNewlyCreated?: boolean;
   /** Whether the editor is read-only */
@@ -51,7 +51,7 @@ export interface UseNoteSyncState {
 /**
  * Return value from the useNoteSync hook
  */
-export interface UseNoteSyncReturn {
+interface UseNoteSyncReturn {
   /** Whether to show the sync indicator */
   showSyncIndicator: boolean;
 }

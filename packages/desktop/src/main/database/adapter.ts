@@ -15,7 +15,7 @@ import type BetterSqlite3Type from 'better-sqlite3';
  * Transforms hashtags in text to a tokenizer-friendly format.
  * Converts #tag to __hashtag__tag so FTS5 can distinguish hashtags from plain words.
  */
-export function transformHashtags(text: string): string {
+function transformHashtags(text: string): string {
   // Match hashtags: # followed by word characters (letters, numbers, underscore)
   // This regex handles hashtags at word boundaries
   return text.replace(/#(\w+)/g, '__hashtag__$1');
@@ -25,7 +25,7 @@ export function transformHashtags(text: string): string {
  * Transforms slash commands in text to a tokenizer-friendly format.
  * Converts /command to __slash__command so FTS5 can distinguish slash commands from plain words.
  */
-export function transformSlashCommands(text: string): string {
+function transformSlashCommands(text: string): string {
   // Match slash commands: / at word boundary followed by word characters
   // Use word boundary to avoid matching paths like file/path
   return text.replace(/(?:^|(?<=\s))\/(\w+)/g, '__slash__$1');

@@ -25,7 +25,7 @@ export interface SmartFolderCache {
 }
 
 /** Row shape for the smart_folder_item_positions table */
-export interface ItemPositionCache {
+interface ItemPositionCache {
   smartFolderId: string;
   itemId: string;
   itemType: string;
@@ -33,7 +33,7 @@ export interface ItemPositionCache {
 }
 
 /** Data from SmartFolderDoc CRDT for syncing to cache */
-export interface SmartFolderCRDTData {
+interface SmartFolderCRDTData {
   id: string;
   sdId: string;
   name: string;

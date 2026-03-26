@@ -37,7 +37,7 @@ import { useSDContextMenu } from './hooks/useSDContextMenu';
 // App state key for SD order (per-device, not synced)
 const SD_ORDER_KEY = 'sdOrder';
 
-export interface FolderTreeProps {
+interface FolderTreeProps {
   sdId?: string; // Optional - if not provided, shows all SDs
   selectedFolderId?: string | null;
   expandedFolderIds?: string[];

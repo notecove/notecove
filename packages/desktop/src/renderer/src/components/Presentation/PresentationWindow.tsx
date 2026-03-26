@@ -200,7 +200,7 @@ async function preloadLinkMetadata(
   return { titles, favicons };
 }
 
-export interface PresentationWindowProps {
+interface PresentationWindowProps {
   noteId: string;
 }
 

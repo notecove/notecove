@@ -982,5 +982,3 @@ declare global {
 
 // Export to window for Swift access
 window.NoteCoveEditor = NoteCoveEditor;
-
-export default NoteCoveEditor;

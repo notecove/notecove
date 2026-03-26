@@ -41,7 +41,7 @@ export interface VideoNodeAttrs {
 /**
  * Extension options
  */
-export interface NotecoveVideoOptions {
+interface NotecoveVideoOptions {
   /** HTML attributes to add to the wrapper element */
   HTMLAttributes: Record<string, unknown>;
   /** Callback when context menu is requested */
@@ -465,5 +465,3 @@ function formatDuration(seconds: number): string {
   const secs = Math.floor(seconds % 60);
   return `${minutes}:${secs.toString().padStart(2, '0')}`;
 }
-
-export default NotecoveVideo;

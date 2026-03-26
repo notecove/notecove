@@ -4,7 +4,6 @@
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { initApi } from './api';
 import App from './App';
 import {
   getEmojiRegistry,
@@ -16,10 +15,6 @@ import {
 // Set dev mode flag for debug tooling (used by Image extension, etc.)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (window as any).__NOTECOVE_DEV_MODE__ = import.meta.env.DEV;
-
-// Initialize the API adapter before rendering
-// This detects Electron vs browser and sets up window.electronAPI
-initApi();
 
 // Initialize emoji registry
 async function initEmojis() {

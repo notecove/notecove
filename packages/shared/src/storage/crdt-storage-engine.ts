@@ -30,7 +30,7 @@ const consoleLogger: Logger = {
 };
 
 /** Parameters for applyLogRecords */
-export interface ApplyLogRecordsParams {
+interface ApplyLogRecordsParams {
   doc: Y.Doc;
   vectorClock: VectorClock;
   logsDir: string;
@@ -125,7 +125,7 @@ export async function applyLogRecords(params: ApplyLogRecordsParams): Promise<vo
 }
 
 /** Parameters for createLogWriter */
-export interface CreateLogWriterParams {
+interface CreateLogWriterParams {
   logsDir: string;
   profileId: string;
   instanceId: string;

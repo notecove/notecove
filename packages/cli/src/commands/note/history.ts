@@ -221,5 +221,3 @@ export function createNoteHistoryCommand(): Command {
 
   return historyCommand;
 }
-
-export const noteHistoryCommand = createNoteHistoryCommand();

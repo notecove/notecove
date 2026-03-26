@@ -66,7 +66,7 @@ export function applyLogFileToDoc(doc: Y.Doc, data: Buffer): void {
 /**
  * Decode a varint from a buffer at the given offset.
  */
-export function decodeVarint(buffer: Buffer, offset: number): { value: number; bytesRead: number } {
+function decodeVarint(buffer: Buffer, offset: number): { value: number; bytesRead: number } {
   let value = 0;
   let shift = 0;
   let bytesRead = 0;

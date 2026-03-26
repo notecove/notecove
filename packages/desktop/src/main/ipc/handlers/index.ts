@@ -6,7 +6,7 @@
  */
 
 import { safeBroadcast } from '../../safe-broadcast';
-import type { HandlerContext, HandlerDependencies, WebBroadcastCallback } from './types';
+import type { HandlerContext, HandlerDependencies } from './types';
 import {
   isValidImageId,
   ImageStorage,
@@ -16,12 +16,7 @@ import {
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 
 // Handler modules
-import {
-  registerNoteHandlers,
-  unregisterNoteHandlers,
-  runAutoCleanup,
-  permanentlyDeleteNote,
-} from './note-handlers';
+import { registerNoteHandlers, unregisterNoteHandlers, runAutoCleanup } from './note-handlers';
 import { registerNoteEditHandlers, unregisterNoteEditHandlers } from './note-edit-handlers';
 import { registerNoteQueryHandlers, unregisterNoteQueryHandlers } from './note-query-handlers';
 import { registerFolderHandlers, unregisterFolderHandlers } from './folder-handlers';
@@ -70,25 +65,6 @@ import {
   unregisterSmartFolderHandlers,
 } from './smart-folder-handlers';
 
-// Re-export types for external use
-export type {
-  HandlerDependencies,
-  HandlerContext,
-  WebBroadcastCallback,
-  CreateWindowFn,
-  CreateWindowOptions,
-  GetDeletionLoggerFn,
-  GetSyncStatusFn,
-  OnUserSettingsChangedFn,
-  StopWebServerFn,
-  OnStorageDirCreatedFn,
-  OnStorageDirDeletedFn,
-  MentionUser,
-} from './types';
-
-// Re-export CleanupStats for external use
-export type { CleanupStats } from '../../image-cleanup-manager';
-
 /**
  * Main IPC Handlers class
  *
@@ -96,7 +72,6 @@ export type { CleanupStats } from '../../image-cleanup-manager';
  * while delegating to the modular handler implementations.
  */
 export class IPCHandlers {
-  private webBroadcastCallback: WebBroadcastCallback | undefined;
   private ctx: HandlerContext;
 
   constructor(deps: HandlerDependencies) {
@@ -123,14 +98,6 @@ export class IPCHandlers {
   }
 
   /**
-   * Set the callback for broadcasting events to web clients via WebSocket
-   * This is called by the WebServer when it starts
-   */
-  setWebBroadcastCallback(callback: WebBroadcastCallback | undefined): void {
-    this.webBroadcastCallback = callback;
-  }
-
-  /**
    * Get the handler context (for CLI server access)
    */
   getContext(): HandlerContext {
@@ -138,15 +105,10 @@ export class IPCHandlers {
   }
 
   /**
-   * Broadcast an event to all renderer windows and web clients
+   * Broadcast an event to all renderer windows
    */
   broadcastToAll(channel: string, ...args: unknown[]): void {
     safeBroadcast(channel, ...args);
-
-    // Broadcast to WebSocket clients if callback is registered
-    if (this.webBroadcastCallback) {
-      this.webBroadcastCallback(channel, ...args);
-    }
   }
 
   /**
@@ -303,6 +265,3 @@ export class IPCHandlers {
     unregisterSmartFolderHandlers();
   }
 }
-
-// Re-export the permanentlyDeleteNote function for auto-cleanup usage
-export { permanentlyDeleteNote };

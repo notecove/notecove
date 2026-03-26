@@ -161,5 +161,3 @@ export const SDPickerWindow: React.FC = () => {
     </Box>
   );
 };
-
-export default SDPickerWindow;

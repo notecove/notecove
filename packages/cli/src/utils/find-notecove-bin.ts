@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
 
-export interface NotecoveInvocation {
+interface NotecoveInvocation {
   /** The executable to pass as the first arg to spawnSync. */
   command: string;
   /**

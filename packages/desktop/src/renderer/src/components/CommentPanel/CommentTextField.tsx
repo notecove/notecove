@@ -58,7 +58,7 @@ type ActiveTrigger =
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
-export interface CommentTextFieldProps {
+interface CommentTextFieldProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -70,7 +70,7 @@ export interface CommentTextFieldProps {
   sx?: SxProps<Theme>;
 }
 
-export interface CommentTextFieldHandle {
+interface CommentTextFieldHandle {
   focus: () => void;
 }
 
@@ -569,5 +569,3 @@ export const CommentTextField = forwardRef<CommentTextFieldHandle, CommentTextFi
 );
 
 CommentTextField.displayName = 'CommentTextField';
-
-export default CommentTextField;

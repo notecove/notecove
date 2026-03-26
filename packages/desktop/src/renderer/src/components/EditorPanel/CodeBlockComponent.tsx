@@ -330,5 +330,3 @@ export const CodeBlockComponent: React.FC<NodeViewProps> = ({ node, updateAttrib
     </NodeViewWrapper>
   );
 };
-
-export default CodeBlockComponent;

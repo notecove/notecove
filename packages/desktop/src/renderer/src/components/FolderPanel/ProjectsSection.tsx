@@ -40,7 +40,7 @@ import { CreateProjectDialog } from '../Settings/CreateProjectDialog';
 import { ProjectSettingsDialog } from '../Settings/ProjectSettingsDialog';
 import { DraggableProjectItem } from './DraggableProjectItem';
 
-export interface ProjectsSectionProps {
+interface ProjectsSectionProps {
   /** Whether the section is collapsed (controlled by parent Panel) */
   collapsed: boolean;
   /** Toggle collapse state (calls parent to collapse/expand the Panel) */

@@ -113,7 +113,7 @@ export function getCurrentLinkDisplayPreference(): LinkDisplayPreference {
 /**
  * Set the current preference synchronously (called by the context provider)
  */
-export function setCurrentLinkDisplayPreference(pref: LinkDisplayPreference): void {
+function setCurrentLinkDisplayPreference(pref: LinkDisplayPreference): void {
   currentPreference = pref;
 }
 

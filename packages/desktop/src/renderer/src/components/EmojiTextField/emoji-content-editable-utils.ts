@@ -128,7 +128,7 @@ export function renderValueToDom(
  *
  * Returns null if the cursor is not in a text node (e.g. between block elements).
  */
-export interface CursorContext {
+interface CursorContext {
   /** Text in the current text node, up to cursor */
   textBeforeCursor: string;
   /** The text node where the cursor is */

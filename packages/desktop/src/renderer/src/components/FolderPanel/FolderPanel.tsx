@@ -29,7 +29,7 @@ import { SmartFolderDialog } from '../SmartFolderDialog/SmartFolderDialog';
 /** Default content area height for each section (in pixels) */
 const DEFAULT_SECTION_HEIGHT = 120;
 
-export interface FolderPanelProps {
+interface FolderPanelProps {
   onOpenSettings?: () => void;
   activeSdId?: string;
   onActiveSdChange?: (sdId: string) => void;

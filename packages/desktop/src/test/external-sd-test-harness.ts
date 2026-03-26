@@ -369,7 +369,7 @@ export class ExternalSDTestHarness {
  * 4. Wait for the app to discover the deletion
  * 5. Verify the task is removed from the app's database
  */
-export async function testDeletionDiscovery(sdPath: string, taskId: string): Promise<void> {
+async function testDeletionDiscovery(sdPath: string, taskId: string): Promise<void> {
   const harness = new ExternalSDTestHarness(sdPath, 'deletion-test-instance');
 
   console.log('\n=== Deletion Discovery Test ===\n');

@@ -253,5 +253,3 @@ export const CommentContent: React.FC<CommentContentProps> = ({ content, variant
     </Typography>
   );
 };
-
-export default CommentContent;

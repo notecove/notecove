@@ -185,5 +185,3 @@ export const getCodeBlockStyles = (isDarkMode: boolean): Record<string, CSSObjec
     },
   };
 };
-
-export default getCodeBlockStyles;

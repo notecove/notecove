@@ -9,14 +9,14 @@ import chalk from 'chalk';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
-export interface RemotePaths {
+interface RemotePaths {
   socketPath: string;
   socketDir: string;
   registryDir: string;
   registryFile: string;
 }
 
-export interface SSHArgsOptions {
+interface SSHArgsOptions {
   sshHost: string;
   localSocket: string;
   remoteSocket: string;

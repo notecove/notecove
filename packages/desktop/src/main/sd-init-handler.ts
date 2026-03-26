@@ -38,7 +38,7 @@ import { pinSDOffline } from './cloud-sync-pinner';
 const CLOUD_SYNC_LEARN_MORE_URL = 'https://notecove.app/docs/guide/cloud-sync-offline';
 
 /** Dependencies needed to initialize a new storage directory */
-export interface SDInitDeps {
+interface SDInitDeps {
   database: SqliteDatabase;
   storageManager: AppendLogManager;
   crdtManager: CRDTManager;

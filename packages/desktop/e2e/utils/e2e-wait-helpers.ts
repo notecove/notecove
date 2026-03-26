@@ -252,10 +252,7 @@ export async function captureNoteIdForNewNoteWait(page: Page): Promise<() => Pro
  *   await menuItem.click();
  *   await page.waitForTimeout(300-500);
  */
-export async function waitForContextMenuClosed(
-  page: Page,
-  options: WaitOptions = {}
-): Promise<void> {
+async function waitForContextMenuClosed(page: Page, options: WaitOptions = {}): Promise<void> {
   const { timeout = 10000 } = options;
   const menu = page.locator('[role="menu"]');
   await expect(menu).toHaveCount(0, { timeout });
@@ -284,7 +281,7 @@ export async function waitForContextMenuClosed(
  *                If omitted, resolves on the first SD grace-period-ended event.
  * @param options Timeout options (default 60s — initial sync can be slow under load).
  */
-export async function waitForGracePeriodEnded(
+async function waitForGracePeriodEnded(
   page: Page,
   sdId?: string,
   options: WaitOptions = {}
@@ -310,7 +307,7 @@ export async function waitForGracePeriodEnded(
  * Sets `window.__gracePeriodEndedSdIds` (string[]) which `waitForGracePeriodEnded`
  * polls via `page.waitForFunction`.
  */
-export async function installGracePeriodTracker(page: Page): Promise<void> {
+async function installGracePeriodTracker(page: Page): Promise<void> {
   await page.evaluate(() => {
     (window as any).__gracePeriodEndedSdIds = [];
     window.electronAPI.test.onGracePeriodEnded((data: { sdId: string }) => {

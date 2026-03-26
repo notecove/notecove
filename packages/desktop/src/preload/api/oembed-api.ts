@@ -10,7 +10,7 @@ import type { OEmbedResult, UnfurlOptions } from '@notecove/shared';
 /**
  * Cache statistics
  */
-export interface OEmbedCacheStats {
+interface OEmbedCacheStats {
   fetchCacheCount: number;
   faviconCount: number;
   thumbnailCount: number;
@@ -21,7 +21,7 @@ export interface OEmbedCacheStats {
 /**
  * Cached favicon entry
  */
-export interface CachedFavicon {
+interface CachedFavicon {
   domain: string;
   dataUrl: string;
   fetchedAt: number;
@@ -30,7 +30,7 @@ export interface CachedFavicon {
 /**
  * Cached thumbnail entry
  */
-export interface CachedThumbnail {
+interface CachedThumbnail {
   url: string;
   dataUrl: string;
   sizeBytes: number;
@@ -40,7 +40,7 @@ export interface CachedThumbnail {
 /**
  * Cached fetch entry
  */
-export interface CachedFetch {
+interface CachedFetch {
   url: string;
   rawJson: string;
   fetchedAt: number;
@@ -49,7 +49,7 @@ export interface CachedFetch {
 /**
  * Registry update status
  */
-export interface OEmbedRegistryStatus {
+interface OEmbedRegistryStatus {
   lastCheck: number | null;
   storedHash: string | null;
   storedProviderCount: number | null;
@@ -60,7 +60,7 @@ export interface OEmbedRegistryStatus {
 /**
  * Result of a registry update check
  */
-export interface OEmbedRegistryUpdateResult {
+interface OEmbedRegistryUpdateResult {
   result: 'UPDATED' | 'NO_CHANGE' | 'OFFLINE' | 'ERROR' | 'SKIPPED';
   newProviders?: number;
   totalProviders?: number;

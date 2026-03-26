@@ -117,7 +117,7 @@ export interface ActivityWatcherDebugEvent {
 /**
  * Feature flag
  */
-export type FeatureFlag = 'telemetry' | 'webServer';
+export type FeatureFlag = 'telemetry';
 
 /**
  * Feature flag info

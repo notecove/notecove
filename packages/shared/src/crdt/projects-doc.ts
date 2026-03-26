@@ -20,7 +20,7 @@ import type {
 } from '../types/project-types.js';
 import { DEFAULT_TASK_FIELD_VISIBILITY } from '../types/project-types.js';
 
-export interface InvariantViolation {
+interface InvariantViolation {
   type: 'count-decreased' | 'id-missing' | 'modified-regressed';
   details: string;
 }

@@ -149,11 +149,6 @@ const mockElectronAPI = {
         enabled: false,
         metadata: { name: 'Telemetry', description: '', requiresRestart: false },
       },
-      {
-        flag: 'webServer',
-        enabled: false,
-        metadata: { name: 'Web Server', description: '', requiresRestart: true },
-      },
     ]),
     onChange: jest.fn(() => () => {}),
   },

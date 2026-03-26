@@ -10,7 +10,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 /**
  * Folder data structure with SD association
  */
-export interface FolderData {
+interface FolderData {
   id: string;
   name: string;
   parentId: string | null;
@@ -36,7 +36,7 @@ interface StorageDirectoryContextState {
 /**
  * Context value exposed to consumers
  */
-export interface StorageDirectoryContextValue extends StorageDirectoryContextState {
+interface StorageDirectoryContextValue extends StorageDirectoryContextState {
   /**
    * Get SD name by ID
    * @param sdId Storage Directory ID
@@ -230,5 +230,3 @@ export function useSdName(sdId: string): string | undefined {
   const { getSdName } = useStorageDirectories();
   return getSdName(sdId);
 }
-
-export { StorageDirectoryContext };

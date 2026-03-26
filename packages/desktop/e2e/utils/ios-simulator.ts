@@ -15,7 +15,7 @@ import { applyLogFileToDoc, buildCRDTLogFile, encodeVarint } from './crdt-log-pa
 /**
  * iOS-format profile/instance IDs (Base32-style like iOS generates)
  */
-export const IOS_PROFILE_ID = 'ios-test-profile-e2e';
+const IOS_PROFILE_ID = 'ios-test-profile-e2e';
 export const IOS_INSTANCE_ID = 'ios-test-instance-e2e';
 
 /**
@@ -87,7 +87,7 @@ export async function writeActivityLogEntry(
  * Write a deletion log entry in iOS format
  * Format: itemType|itemId|timestamp|vectorClockJson
  */
-export async function writeDeletionLogEntry(
+async function writeDeletionLogEntry(
   sdPath: string,
   itemType: 'note' | 'task' | 'folder' | 'project',
   itemId: string,
@@ -200,7 +200,7 @@ export function createTaskDoc(
 /**
  * Update the deleted flag in a task's CRDT document
  */
-export function markTaskDeleted(doc: Y.Doc, deleted: boolean): void {
+function markTaskDeleted(doc: Y.Doc, deleted: boolean): void {
   const metadata = doc.getMap('metadata');
   metadata.set('deleted', deleted);
   metadata.set('modified', Date.now());
@@ -209,7 +209,7 @@ export function markTaskDeleted(doc: Y.Doc, deleted: boolean): void {
 /**
  * Remove a task's files from the SD (simulating iOS permanent delete)
  */
-export async function removeTaskFiles(sdPath: string, taskId: string): Promise<void> {
+async function removeTaskFiles(sdPath: string, taskId: string): Promise<void> {
   const taskPath = getShardedTaskPath(sdPath, taskId);
   if (existsSync(taskPath)) {
     await rm(taskPath, { recursive: true, force: true });
@@ -536,7 +536,7 @@ export async function simulateIOSSoftDeleteNote(
 /**
  * Simulate iOS moving a note to a different folder
  */
-export async function simulateIOSMoveNote(
+async function simulateIOSMoveNote(
   sdPath: string,
   noteId: string,
   doc: Y.Doc,
@@ -583,7 +583,7 @@ export async function loadExistingNoteDoc(sdPath: string, noteId: string): Promi
 /**
  * Remove a note's files from the SD
  */
-export async function removeNoteFiles(sdPath: string, noteId: string): Promise<void> {
+async function removeNoteFiles(sdPath: string, noteId: string): Promise<void> {
   const notePath = getShardedNotePath(sdPath, noteId);
   if (existsSync(notePath)) {
     await rm(notePath, { recursive: true, force: true });
@@ -765,7 +765,7 @@ export function getProjectLogsPath(sdPath: string): string {
 /**
  * Create a projects CRDT document with projects
  */
-export function createProjectsDoc(
+function createProjectsDoc(
   sdId: string,
   projects: Array<{
     id: string;
@@ -925,7 +925,7 @@ export function getSmartFolderLogsPath(sdPath: string): string {
  * Create a smart folder CRDT document with folders
  * Matches the SmartFolderDoc structure from @notecove/shared
  */
-export function createSmartFolderDoc(
+function createSmartFolderDoc(
   sdId: string,
   folders: Array<{
     id: string;
@@ -963,7 +963,7 @@ export function createSmartFolderDoc(
 /**
  * Write a CRDT log file for smart folders (SD-level, non-sharded)
  */
-export async function writeSmartFolderCRDTLog(
+async function writeSmartFolderCRDTLog(
   sdPath: string,
   doc: Y.Doc,
   sequenceNumber: number

@@ -20,7 +20,7 @@ const DATE_PATTERN = /\b(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))\b/g;
 /**
  * Reply for a comment thread
  */
-export interface CommentReplyForPrint {
+interface CommentReplyForPrint {
   id: string;
   threadId: string;
   content: string;
@@ -32,7 +32,7 @@ export interface CommentReplyForPrint {
 /**
  * Comment thread with full details for printing
  */
-export interface CommentThreadForPrint {
+interface CommentThreadForPrint {
   id: string;
   content: string;
   originalText: string;

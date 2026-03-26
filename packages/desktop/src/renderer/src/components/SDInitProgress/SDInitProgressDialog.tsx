@@ -17,7 +17,7 @@ import {
   Alert,
 } from '@mui/material';
 
-export interface SDInitProgressDialogProps {
+interface SDInitProgressDialogProps {
   open: boolean;
   step: number;
   total: number;

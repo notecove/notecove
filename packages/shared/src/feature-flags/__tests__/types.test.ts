@@ -17,8 +17,7 @@ describe('Feature Flag Types', () => {
       const flags = getAllFeatureFlags();
 
       expect(flags).toContain(FeatureFlag.Telemetry);
-      expect(flags).toContain(FeatureFlag.WebServer);
-      expect(flags).toHaveLength(2);
+      expect(flags).toHaveLength(1);
     });
 
     it('should return an array of strings', () => {
@@ -33,7 +32,6 @@ describe('Feature Flag Types', () => {
   describe('isValidFeatureFlag', () => {
     it('should return true for valid feature flags', () => {
       expect(isValidFeatureFlag('telemetry')).toBe(true);
-      expect(isValidFeatureFlag('webServer')).toBe(true);
     });
 
     it('should return false for invalid feature flags', () => {
@@ -42,18 +40,17 @@ describe('Feature Flag Types', () => {
       expect(isValidFeatureFlag('')).toBe(false);
       expect(isValidFeatureFlag('randomString')).toBe(false);
       expect(isValidFeatureFlag('viewHistory')).toBe(false);
+      expect(isValidFeatureFlag('webServer')).toBe(false);
     });
 
     it('should work with FeatureFlag enum values', () => {
       expect(isValidFeatureFlag(FeatureFlag.Telemetry)).toBe(true);
-      expect(isValidFeatureFlag(FeatureFlag.WebServer)).toBe(true);
     });
   });
 
   describe('DEFAULT_FEATURE_FLAGS', () => {
     it('should have all flags disabled by default', () => {
       expect(DEFAULT_FEATURE_FLAGS[FeatureFlag.Telemetry]).toBe(false);
-      expect(DEFAULT_FEATURE_FLAGS[FeatureFlag.WebServer]).toBe(false);
     });
 
     it('should have entries for all feature flags', () => {

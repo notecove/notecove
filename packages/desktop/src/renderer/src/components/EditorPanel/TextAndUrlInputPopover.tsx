@@ -10,7 +10,7 @@ import { Paper, TextField, IconButton, InputAdornment, Box } from '@mui/material
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 
-export interface TextAndUrlInputPopoverProps {
+interface TextAndUrlInputPopoverProps {
   /**
    * Callback when text and URL are submitted
    */

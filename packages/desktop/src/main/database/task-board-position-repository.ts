@@ -22,7 +22,7 @@ interface PositionRow {
 /**
  * Task position with task ID for queries
  */
-export interface TaskPositionEntry {
+interface TaskPositionEntry {
   taskId: string;
   columnId: string | null;
   position: number;

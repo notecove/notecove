@@ -56,7 +56,7 @@ declare module 'fastify' {
   }
 }
 
-export interface CLIServerOptions {
+interface CLIServerOptions {
   socketPath: string;
 }
 
@@ -234,7 +234,7 @@ export function isSdAuthorized(
 /**
  * Check if the request has SD admin access (create/rename/delete storage directories).
  */
-export function hasSdAdminAccess(request: { resolvedScope?: ResolvedAccessScope }): boolean {
+function hasSdAdminAccess(request: { resolvedScope?: ResolvedAccessScope }): boolean {
   if (!request.resolvedScope) return true; // No scope = unrestricted (test mode)
   return request.resolvedScope.hasSdAdminAccess;
 }

@@ -6,7 +6,7 @@ import { ipcRenderer } from 'electron';
 import type { UUID, CreateTaskInput, UpdateTaskInput, TaskPriority } from '@notecove/shared';
 
 // Re-export types from task-repository for convenience
-export interface TaskCache {
+interface TaskCache {
   id: UUID;
   title: string;
   sdId: UUID;
@@ -34,7 +34,7 @@ export interface TaskCache {
   projectSlugPrefix: string;
 }
 
-export interface TaskFilter {
+interface TaskFilter {
   projectId?: UUID;
   stateId?: string;
   stateIds?: string[];

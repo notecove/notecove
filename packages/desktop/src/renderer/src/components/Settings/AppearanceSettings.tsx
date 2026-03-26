@@ -28,7 +28,7 @@ import { useSpellcheckSettings } from '../../contexts/SpellcheckSettingsContext'
 import { FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
 import { THEME_PRESETS, type ThemePresetId } from '../../themePresets';
 
-export interface AppearanceSettingsProps {
+interface AppearanceSettingsProps {
   themePreset: ThemePresetId;
 }
 

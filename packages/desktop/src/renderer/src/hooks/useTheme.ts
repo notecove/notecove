@@ -16,7 +16,7 @@ import {
   migrateThemeModeToPreset,
 } from '../themePresets';
 
-export interface ThemeState {
+interface ThemeState {
   themePreset: ThemePreset;
   setThemePreset: (preset: ThemePreset) => void;
   themeLoaded: boolean;

@@ -10,7 +10,7 @@ import { Box, Typography, Paper, CircularProgress } from '@mui/material';
 import ImageIcon from '@mui/icons-material/Image';
 import BrokenImageIcon from '@mui/icons-material/BrokenImage';
 
-export interface ImagePreviewProps {
+interface ImagePreviewProps {
   /** Raw binary data of the image */
   data: Uint8Array;
   /** File name for display */
@@ -247,5 +247,3 @@ export const ImagePreview: React.FC<ImagePreviewProps> = ({ data, fileName, maxH
     </Paper>
   );
 };
-
-export default ImagePreview;

@@ -6,7 +6,3 @@
  */
 
 export { BoardSettingsDialog } from './BoardSettingsDialog';
-export type { BoardSettingsDialogProps } from './BoardSettingsDialog';
-export { StateColumnConfig } from './StateColumnConfig';
-export { CustomColumnConfig } from './CustomColumnConfig';
-export { FilterBuilder } from './FilterBuilder';

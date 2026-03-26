@@ -22,10 +22,10 @@ import type { PDFNodeAttrs } from './extensions/PDF';
 import { PDFPropertiesDialog } from './PDFPropertiesDialog';
 
 /** Custom event name for opening the PDF context menu */
-export const PDF_CONTEXT_MENU_OPEN_EVENT = 'notecove:pdf-context-menu:open';
+const PDF_CONTEXT_MENU_OPEN_EVENT = 'notecove:pdf-context-menu:open';
 
 /** Data passed when opening the context menu */
-export interface PDFContextMenuOpenEvent {
+interface PDFContextMenuOpenEvent {
   /** Mouse position for menu anchor */
   mouseX: number;
   mouseY: number;
@@ -225,5 +225,3 @@ export function PDFContextMenu(): React.JSX.Element {
     </>
   );
 }
-
-export default PDFContextMenu;

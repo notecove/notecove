@@ -50,7 +50,7 @@ export interface FolderTreeNodeProps {
 /**
  * Spacer node for SD reordering drop targets
  */
-export const SpacerNode: FC<{
+const SpacerNode: FC<{
   nodeId: string;
   isDropTarget: boolean;
 }> = ({ nodeId, isDropTarget }) => {
@@ -268,7 +268,7 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
 // Drag Preview Component
 // ============================================================================
 
-export interface DragPreviewProps {
+interface DragPreviewProps {
   text: string;
 }
 
@@ -294,7 +294,7 @@ export const FolderDragPreview: FC<DragPreviewProps> = ({ text }) => {
 // Placeholder Component
 // ============================================================================
 
-export interface PlaceholderProps {
+interface PlaceholderProps {
   depth: number;
 }
 

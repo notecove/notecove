@@ -21,7 +21,7 @@ export interface StartupState {
   complete: boolean;
 }
 
-export interface StartupStageTrackerOptions {
+interface StartupStageTrackerOptions {
   onChange?: (state: StartupState) => void;
 }
 

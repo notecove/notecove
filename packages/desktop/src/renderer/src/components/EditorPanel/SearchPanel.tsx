@@ -21,7 +21,7 @@ import NavigateNextIcon from '@mui/icons-material/NavigateNext';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import type { Editor } from '@tiptap/react';
 
-export interface SearchPanelProps {
+interface SearchPanelProps {
   editor: Editor | null;
   onClose: () => void;
   /** Lifted search term state for retention across panel open/close */

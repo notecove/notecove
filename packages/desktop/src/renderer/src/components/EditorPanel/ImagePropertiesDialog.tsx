@@ -22,7 +22,7 @@ import {
 import type { ImageNodeAttrs } from './extensions/Image';
 
 /** Props for ImagePropertiesDialog */
-export interface ImagePropertiesDialogProps {
+interface ImagePropertiesDialogProps {
   /** Whether the dialog is open */
   open: boolean;
   /** Callback when dialog is closed (cancel or backdrop click) */
@@ -173,5 +173,3 @@ export function ImagePropertiesDialog({
     </Dialog>
   );
 }
-
-export default ImagePropertiesDialog;

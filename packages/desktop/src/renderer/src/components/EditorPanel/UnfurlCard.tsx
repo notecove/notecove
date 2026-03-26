@@ -19,7 +19,7 @@ import { type OEmbedErrorType, getOEmbedErrorMessage, isRetryableError } from '@
 /**
  * Props for the UnfurlCard component
  */
-export interface UnfurlCardProps {
+interface UnfurlCardProps {
   /** The URL being unfurled */
   url: string;
   /** Title of the page */
@@ -416,5 +416,3 @@ export const UnfurlCard: React.FC<UnfurlCardProps> = ({
     </Box>
   );
 };
-
-export default UnfurlCard;

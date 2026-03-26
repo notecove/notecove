@@ -9,7 +9,7 @@ import React from 'react';
 import { Box } from '@mui/material';
 import { FolderPanel } from '../FolderPanel/FolderPanel';
 
-export interface LeftSidebarProps {
+interface LeftSidebarProps {
   onOpenSettings?: () => void;
   activeSdId?: string | undefined;
   onActiveSdChange?: (sdId: string) => void;

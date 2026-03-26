@@ -16,21 +16,8 @@ import {
   isValidFeatureFlag,
 } from '@notecove/shared';
 
-export type TLSMode = 'off' | 'self-signed' | 'custom';
-
-export interface WebServerConfig {
-  enabled?: boolean;
-  port?: number;
-  token?: string;
-  localhostOnly?: boolean;
-  tlsMode?: TLSMode;
-  customCertPath?: string;
-  customKeyPath?: string;
-}
-
 export interface AppConfig {
   databasePath?: string;
-  webServer?: WebServerConfig;
   featureFlags?: Partial<FeatureFlagConfig>;
   acceptedTermsVersion?: string; // Version of legal terms user has accepted (e.g., "1.0.0")
   lastSeenVersion?: string; // Last app version the user has seen the What's New dialog for
@@ -117,23 +104,6 @@ export class ConfigManager {
    */
   async setDatabasePath(path: string): Promise<void> {
     await this.set('databasePath', path);
-  }
-
-  /**
-   * Get web server configuration
-   */
-  async getWebServerConfig(): Promise<WebServerConfig> {
-    const config = await this.load();
-    return config.webServer ?? {};
-  }
-
-  /**
-   * Update web server configuration (merges with existing)
-   */
-  async setWebServerConfig(webServerConfig: Partial<WebServerConfig>): Promise<void> {
-    const config = await this.load();
-    config.webServer = { ...config.webServer, ...webServerConfig };
-    await this.save(config);
   }
 
   /**

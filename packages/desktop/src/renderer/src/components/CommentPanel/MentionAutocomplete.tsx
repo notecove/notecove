@@ -163,5 +163,3 @@ export const MentionAutocomplete: React.FC<MentionAutocompleteProps> = ({
     </Popper>
   );
 };
-
-export default MentionAutocomplete;

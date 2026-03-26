@@ -4,13 +4,6 @@ import type { DatabaseAdapter } from '@notecove/shared';
 import { storeCLIAuthorization, type CLIAccessScope } from './cli-auth-store.js';
 import type { ResolvedScopeDetails } from './cli-scope-validation.js';
 
-export interface CLIAuthRequest {
-  requestId: string;
-  projectSlugPrefix: string;
-  cwd: string;
-  scope?: CLIAccessScope;
-}
-
 interface PendingRequest {
   projectSlugPrefix: string;
   cwd: string;

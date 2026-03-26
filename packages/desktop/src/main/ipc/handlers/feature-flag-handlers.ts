@@ -9,7 +9,6 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import {
   FeatureFlag,
-  FeatureFlagConfig,
   FEATURE_FLAG_METADATA,
   getAllFeatureFlags,
   isValidFeatureFlag,
@@ -19,7 +18,7 @@ import {
 /**
  * Feature flag info returned to renderer
  */
-export interface FeatureFlagInfo {
+interface FeatureFlagInfo {
   flag: FeatureFlag;
   enabled: boolean;
   metadata: FeatureFlagMetadata;
@@ -104,11 +103,4 @@ function handleSetFeatureFlag(ctx: HandlerContext) {
       requiresRestart: metadata.requiresRestart,
     };
   };
-}
-
-/**
- * Get all feature flags as a simple config object (for main process use)
- */
-export async function getFeatureFlagsConfig(ctx: HandlerContext): Promise<FeatureFlagConfig> {
-  return await ctx.configManager.getFeatureFlags();
 }

@@ -67,12 +67,3 @@ export const ProfileModeProvider: React.FC<ProfileModeProviderProps> = ({ childr
 export function useProfileMode(): ProfileModeContextValue {
   return useContext(ProfileModeContext);
 }
-
-/**
- * Check if the current profile is in paranoid mode
- * This is a convenience hook for common paranoid mode checks
- */
-export function useIsParanoidMode(): boolean {
-  const { mode } = useProfileMode();
-  return mode === 'paranoid';
-}

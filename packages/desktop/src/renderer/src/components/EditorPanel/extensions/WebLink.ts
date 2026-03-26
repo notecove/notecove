@@ -78,7 +78,7 @@ function debugLog(message: string, ...args: unknown[]): void {
 /**
  * Configuration options for the WebLink extension
  */
-export interface WebLinkOptions {
+interface WebLinkOptions {
   /**
    * Callback when user Cmd+clicks a link (direct open)
    * @param href The URL to open

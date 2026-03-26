@@ -18,7 +18,7 @@ import {
 } from '@opentelemetry/semantic-conventions';
 import { app } from 'electron';
 
-export interface TelemetryConfig {
+interface TelemetryConfig {
   /** Enable console metrics logging (local debugging) */
   consoleMetricsEnabled: boolean;
 
@@ -209,13 +209,4 @@ export async function initializeTelemetry(config?: Partial<TelemetryConfig>): Pr
     await manager.updateConfig(config);
   }
   manager.initialize();
-}
-
-/**
- * Shutdown global telemetry
- */
-export async function shutdownTelemetry(): Promise<void> {
-  if (globalTelemetryManager) {
-    await globalTelemetryManager.shutdown();
-  }
 }

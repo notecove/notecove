@@ -13,7 +13,7 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { DateCalendar } from '@mui/x-date-pickers/DateCalendar';
 import dayjs, { Dayjs } from 'dayjs';
 
-export interface DatePickerDialogProps {
+interface DatePickerDialogProps {
   /** Whether the dialog is open */
   open: boolean;
   /** Initial date to show (YYYY-MM-DD format or null for today) */
@@ -189,5 +189,3 @@ export const DatePickerDialog: React.FC<DatePickerDialogProps> = ({
     </Popover>
   );
 };
-
-export default DatePickerDialog;

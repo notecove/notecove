@@ -12,9 +12,9 @@ import * as Y from 'yjs';
 import { applyLogFileToDoc } from './crdt-log-parser';
 import { parseCRDTLogSequences, validateSequenceOrder } from './sync-simulator';
 
-export type ItemType = 'note' | 'task';
+type ItemType = 'note' | 'task';
 
-export interface ValidationResult {
+interface ValidationResult {
   valid: boolean;
   logCount: number;
   totalSize: number;

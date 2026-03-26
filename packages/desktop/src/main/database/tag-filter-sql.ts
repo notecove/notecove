@@ -7,9 +7,6 @@
 
 import type { TagFilter } from '@notecove/shared';
 
-// Re-export for convenience
-export type { TagFilter } from '@notecove/shared';
-
 /**
  * Build SQL WHERE clause fragments for tag filtering.
  *

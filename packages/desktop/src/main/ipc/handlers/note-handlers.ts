@@ -497,7 +497,7 @@ function handleRestoreNote(ctx: HandlerContext) {
 /**
  * Internal function to permanently delete a note (used by IPC handler and auto-cleanup)
  */
-export async function permanentlyDeleteNote(
+async function permanentlyDeleteNote(
   ctx: HandlerContext,
   noteId: string,
   skipDeletedCheck = false

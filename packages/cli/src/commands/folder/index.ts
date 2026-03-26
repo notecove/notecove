@@ -7,7 +7,7 @@ import { moveCommand } from './move.js';
 import { deleteCommand } from './delete.js';
 import { openCommand } from './open.js';
 
-export function createFolderCommand() {
+function createFolderCommand() {
   const folder = new Command('folder').description('Folder operations');
 
   folder.addCommand(listCommand);

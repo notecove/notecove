@@ -14,12 +14,12 @@ import type { TaskCache } from '../../types/electron';
 /**
  * Event name for task link click
  */
-export const TASK_LINK_CLICK_EVENT = 'task-link-click';
+const TASK_LINK_CLICK_EVENT = 'task-link-click';
 
 /**
  * Custom event detail for task link click events
  */
-export interface TaskLinkClickEventDetail {
+interface TaskLinkClickEventDetail {
   /** The full task ID */
   taskId: string;
   /** The embedded title from the link syntax (fallback for deleted tasks) */

@@ -15,14 +15,13 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import {
   DATE_PATTERN,
   findDateMatches,
-  TIMESTAMP_PATTERN,
   findTimestampMatches,
 } from '@notecove/shared/mention-utils';
 
 // Re-export for use in tests and other extensions
-export { DATE_PATTERN, findDateMatches, TIMESTAMP_PATTERN, findTimestampMatches };
+export { DATE_PATTERN, findDateMatches, findTimestampMatches };
 
-export interface DateChipOptions {
+interface DateChipOptions {
   HTMLAttributes: Record<string, unknown>;
   onDateClick?: (date: string, from: number, to: number) => void;
 }

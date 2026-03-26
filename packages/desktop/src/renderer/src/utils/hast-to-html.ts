@@ -5,7 +5,7 @@
  * Used by both the print service and the presentation renderer for syntax highlighting.
  */
 
-export interface HastNode {
+interface HastNode {
   type: string;
   value?: string;
   tagName?: string;

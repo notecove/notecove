@@ -34,7 +34,7 @@ import { SORT_OPTION_LABELS } from './NotesListPanelUtils';
 // Types
 // ============================================================================
 
-export interface NotesListPanelHeaderProps {
+interface NotesListPanelHeaderProps {
   // Counts
   filteredNotesCount: number;
   filteredTasksCount: number;

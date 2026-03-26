@@ -20,7 +20,7 @@ import { detectLinkContext, countLinksInParagraph } from './utils/linkContext';
 /**
  * State for the link view/edit popover (shown when clicking existing links)
  */
-export interface LinkPopoverData {
+interface LinkPopoverData {
   href: string;
   element: HTMLElement;
   from: number;
@@ -30,7 +30,7 @@ export interface LinkPopoverData {
 /**
  * State for the URL input popover (shown when adding link to selection)
  */
-export interface LinkInputPopoverData {
+interface LinkInputPopoverData {
   element: HTMLElement;
   selectionFrom: number;
   selectionTo: number;
@@ -40,7 +40,7 @@ export interface LinkInputPopoverData {
 /**
  * State for the text+URL input popover (shown when creating link without selection)
  */
-export interface TextAndUrlPopoverData {
+interface TextAndUrlPopoverData {
   element: HTMLElement;
   insertPosition: number;
 }
@@ -48,7 +48,7 @@ export interface TextAndUrlPopoverData {
 /**
  * Return value from the useEditorLinkPopovers hook
  */
-export interface UseEditorLinkPopoversReturn {
+interface UseEditorLinkPopoversReturn {
   /** Set link popover data (used by WebLink extension callbacks) */
   setLinkPopoverData: React.Dispatch<React.SetStateAction<LinkPopoverData | null>>;
   /** Ref to the Cmd+K handler (used by WebLink extension callbacks) */

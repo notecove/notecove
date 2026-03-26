@@ -17,23 +17,23 @@ import chalk from 'chalk';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export interface RemoteCliInfo {
+interface RemoteCliInfo {
   /** Absolute path to the notecove binary on the remote */
   path: string;
   /** Whether it was found via PATH (i.e. `which notecove` succeeded) */
   inPath: boolean;
 }
 
-export type VersionComparison = 'older' | 'same' | 'newer';
+type VersionComparison = 'older' | 'same' | 'newer';
 
-export interface InstallRemoteCliOptions {
+interface InstallRemoteCliOptions {
   sshHost: string;
   extraSSHOpts: string[];
   /** Directory containing cli.cjs and notecove wrapper (local dist-bundle/) */
   localBundleDir: string;
 }
 
-export interface CheckOrInstallOptions {
+interface CheckOrInstallOptions {
   sshHost: string;
   extraSSHOpts: string[];
   /** Whether --install-cli flag was set (auto-yes, no prompt) */

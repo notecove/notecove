@@ -21,7 +21,7 @@ import { AppStateKey } from '@notecove/shared';
 /**
  * Configuration for the ProfilePresenceManager
  */
-export interface ProfilePresenceConfig {
+interface ProfilePresenceConfig {
   profileId: string;
   instanceId: string;
   profileName: string;
@@ -33,7 +33,7 @@ export interface ProfilePresenceConfig {
 /**
  * Changes that might trigger a presence update
  */
-export interface PresenceChangeEvent {
+interface PresenceChangeEvent {
   userHandle?: string;
   username?: string;
   profileName?: string;

@@ -253,5 +253,3 @@ export function CustomColumnConfig({ columns, onChange, states, types }: CustomC
     </Box>
   );
 }
-
-export default CustomColumnConfig;

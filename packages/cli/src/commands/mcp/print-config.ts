@@ -1,4 +1,4 @@
-export interface PrintConfigOptions {
+interface PrintConfigOptions {
   /** Absolute path to the notecove binary */
   binaryPath: string;
   /** TCP port (present → port mode config, absent → stdio config) */

@@ -50,7 +50,7 @@ export interface ParsedField {
   error?: string;
 }
 
-export interface HexViewerProps {
+interface HexViewerProps {
   /** Raw binary data to display */
   data: Uint8Array;
   /** Parsed fields for color coding and structure display (optional) */
@@ -471,5 +471,3 @@ export const HexViewer: React.FC<HexViewerProps> = ({
     </Box>
   );
 };
-
-export default HexViewer;

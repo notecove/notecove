@@ -21,11 +21,6 @@ import {
   type DateKeywordItem,
 } from '@notecove/shared/mention-utils';
 
-/**
- * Item types for the suggestion list
- */
-export type AtSuggestionItemType = 'date' | 'user' | 'hint';
-
 export interface UserItem {
   id: string;
   type: 'user';
@@ -42,7 +37,7 @@ export interface HintItem {
 
 export type AtSuggestionItem = DateKeywordItem | UserItem | HintItem;
 
-export interface AtMentionOptions {
+interface AtMentionOptions {
   HTMLAttributes: Record<string, unknown>;
   suggestion: Omit<SuggestionOptions, 'editor'>;
 }

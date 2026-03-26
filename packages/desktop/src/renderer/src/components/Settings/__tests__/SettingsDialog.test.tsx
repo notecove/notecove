@@ -82,11 +82,6 @@ const mockElectronAPI = {
         enabled: true,
         metadata: { name: 'Telemetry', description: '', requiresRestart: false },
       },
-      {
-        flag: 'webServer',
-        enabled: true,
-        metadata: { name: 'Web Server', description: '', requiresRestart: true },
-      },
     ]),
     onChange: jest.fn(() => () => {
       /* unsubscribe */
@@ -156,7 +151,6 @@ describe('SettingsDialog', () => {
     expect(screen.getByRole('tab', { name: 'Storage Directories' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'User' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Appearance' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Web Server' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'CLI Keys' })).toBeInTheDocument();
   });
 

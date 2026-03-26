@@ -106,7 +106,7 @@ export function sortNodes(a: NodeModel, b: NodeModel): number {
  * Sort tree nodes by parent group, applying sortNodes within each parent.
  * This is used when sort={false} on the Tree component to maintain our custom ordering.
  */
-export function sortTreeNodesByParent(nodes: NodeModel[]): NodeModel[] {
+function sortTreeNodesByParent(nodes: NodeModel[]): NodeModel[] {
   // Group nodes by parent
   const byParent = new Map<string | number, NodeModel[]>();
   for (const node of nodes) {
@@ -311,7 +311,7 @@ export function buildMultiSDTreeNodes(
 // Filtering Functions
 // ============================================================================
 
-export interface FilterResult {
+interface FilterResult {
   filtered: NodeModel[];
   expandedIds: string[];
 }

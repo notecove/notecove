@@ -4,7 +4,7 @@
  * Provides URLs for Terms of Service and Privacy Policy
  */
 
-export interface LegalUrls {
+interface LegalUrls {
   termsOfService: string;
   privacyPolicy: string;
 }

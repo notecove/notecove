@@ -23,7 +23,7 @@ export interface ResolvedScopeDetails {
   folderPaths: Record<string, string>;
 }
 
-export interface ValidationResult {
+interface ValidationResult {
   /** The scope with folder paths resolved to IDs */
   resolvedScope: CLIAccessScope;
   /** Human-readable details for the approval dialog */

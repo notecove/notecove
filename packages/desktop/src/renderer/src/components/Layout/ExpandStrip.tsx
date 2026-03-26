@@ -10,7 +10,7 @@ import { Box, Tooltip, useTheme } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 
-export interface ExpandStripProps {
+interface ExpandStripProps {
   /** Position of the strip - determines chevron direction */
   position?: 'left' | 'right';
   /** Click handler to expand the panel */

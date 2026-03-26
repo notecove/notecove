@@ -39,7 +39,7 @@ interface ChipHoverState {
 /**
  * Custom event detail for chip hover events
  */
-export interface ChipHoverEventDetail {
+interface ChipHoverEventDetail {
   url: string;
   element: HTMLElement;
 }
@@ -47,12 +47,12 @@ export interface ChipHoverEventDetail {
 /**
  * Event name for chip hover enter
  */
-export const CHIP_HOVER_ENTER_EVENT = 'chip-hover-enter';
+const CHIP_HOVER_ENTER_EVENT = 'chip-hover-enter';
 
 /**
  * Event name for chip hover leave
  */
-export const CHIP_HOVER_LEAVE_EVENT = 'chip-hover-leave';
+const CHIP_HOVER_LEAVE_EVENT = 'chip-hover-leave';
 
 /**
  * Event name for expand chip to unfurl card

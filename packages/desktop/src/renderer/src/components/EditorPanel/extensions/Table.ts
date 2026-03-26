@@ -23,11 +23,6 @@ import type { Editor } from '@tiptap/core';
 import type { Transaction } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model';
 
-// Type declaration for our custom command (used in tests)
-export interface TableCommands {
-  setColumnAlignment: (alignment: 'left' | 'center' | 'right') => boolean;
-}
-
 // Debug logging enabled in development mode
 const DEBUG: boolean =
   typeof window !== 'undefined' &&
@@ -260,11 +255,6 @@ function findColumnIndex($from: ResolvedPos, tableDepth: number): number | null 
 export const NotecoveTableRow = TableRow.configure({});
 
 /**
- * Valid text alignment values for table cells
- */
-export type TableCellAlignment = 'left' | 'center' | 'right';
-
-/**
  * NoteCove Table Header Extension
  *
  * Used for header cells (<th>) in the first row or first column.
@@ -319,28 +309,9 @@ export const NotecoveTableCell = TableCell.extend({
 });
 
 /**
- * Check if a table size is valid
- */
-export function isValidTableSize(rows: number, cols: number): boolean {
-  return (
-    rows >= TABLE_CONSTRAINTS.MIN_ROWS &&
-    rows <= TABLE_CONSTRAINTS.MAX_ROWS &&
-    cols >= TABLE_CONSTRAINTS.MIN_COLS &&
-    cols <= TABLE_CONSTRAINTS.MAX_COLS
-  );
-}
-
-/**
- * Check if a table exceeds size limits (for paste warning)
- */
-export function exceedsTableSizeLimits(rows: number, cols: number): boolean {
-  return rows > TABLE_CONSTRAINTS.MAX_ROWS || cols > TABLE_CONSTRAINTS.MAX_COLS;
-}
-
-/**
  * Get table dimensions from a table node
  */
-export function getTableDimensions(
+function getTableDimensions(
   tableNode: {
     content: { childCount: number; child: (i: number) => { content: { childCount: number } } };
   } | null

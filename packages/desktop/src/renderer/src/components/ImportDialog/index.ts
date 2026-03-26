@@ -1,1 +1,1 @@
-export { ImportDialog, default } from './ImportDialog';
+export { ImportDialog } from './ImportDialog';

@@ -34,7 +34,7 @@ export interface RecordInfo {
   dataStartOffset: number;
 }
 
-export interface RecordListProps {
+interface RecordListProps {
   /** Records to display */
   records: RecordInfo[];
   /** Currently selected record index */
@@ -226,5 +226,3 @@ export const RecordList: React.FC<RecordListProps> = ({
     </Paper>
   );
 };
-
-export default RecordList;

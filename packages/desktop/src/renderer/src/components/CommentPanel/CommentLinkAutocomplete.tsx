@@ -195,5 +195,3 @@ export const CommentLinkAutocomplete: React.FC<CommentLinkAutocompleteProps> = (
     </Popper>
   );
 };
-
-export default CommentLinkAutocomplete;

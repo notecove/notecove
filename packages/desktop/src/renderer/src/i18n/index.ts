@@ -26,5 +26,3 @@ i18n
   .catch((error: Error) => {
     console.error('i18n initialization failed:', error);
   });
-
-export default i18n;

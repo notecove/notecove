@@ -24,7 +24,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import type { SuggestionProps } from '@tiptap/suggestion';
 import type { AtSuggestionItem } from './extensions/AtMention';
 
-export interface AtSuggestionListProps extends SuggestionProps<AtSuggestionItem> {
+interface AtSuggestionListProps extends SuggestionProps<AtSuggestionItem> {
   items: AtSuggestionItem[];
   command: (props: AtSuggestionItem) => void;
 }

@@ -17,7 +17,7 @@ import type { ActivityItemType } from '../storage/activity-sync.js';
 /**
  * A syncable entity type with its expected test coverage.
  */
-export interface SyncableEntityTypeEntry {
+interface SyncableEntityTypeEntry {
   /** The activity log item type string — must match ActivityItemType */
   type: ActivityItemType;
 

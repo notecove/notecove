@@ -47,7 +47,7 @@ export interface StoreVideoResult {
 /**
  * Options for storing a video
  */
-export interface StoreVideoOptions {
+interface StoreVideoOptions {
   /** Item type ('note' or 'task') */
   itemType: MediaItemType;
   /** Note or task ID */

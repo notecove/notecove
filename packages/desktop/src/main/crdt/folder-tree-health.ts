@@ -39,7 +39,7 @@ export interface FolderHealthReport {
   }>;
 }
 
-export type RepairAction =
+type RepairAction =
   | {
       type: 'upsert_sql';
       folder: {

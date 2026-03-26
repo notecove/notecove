@@ -13,7 +13,7 @@ import type { Database } from '@notecove/shared';
 /**
  * Configuration for garbage collection
  */
-export interface AttachmentGCConfig {
+interface AttachmentGCConfig {
   /** Number of days to retain deleted attachments before permanent deletion */
   retentionDays: number;
   /** Whether to run GC automatically on startup */
@@ -34,7 +34,7 @@ export const DEFAULT_GC_CONFIG: AttachmentGCConfig = {
 /**
  * Result of a garbage collection run
  */
-export interface GCResult {
+interface GCResult {
   /** Number of attachments permanently deleted */
   deletedCount: number;
   /** IDs of deleted attachments */

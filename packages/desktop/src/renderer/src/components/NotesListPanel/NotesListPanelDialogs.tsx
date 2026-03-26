@@ -19,7 +19,7 @@ import {
 // Delete Note Confirmation Dialog
 // ============================================================================
 
-export interface DeleteNoteDialogProps {
+interface DeleteNoteDialogProps {
   open: boolean;
   noteCount: number; // 0 for single note, >0 for multi-select
   onCancel: () => void;
@@ -58,7 +58,7 @@ export const DeleteNoteDialog: FC<DeleteNoteDialogProps> = ({
 // Delete Task Confirmation Dialog
 // ============================================================================
 
-export interface DeleteTaskDialogProps {
+interface DeleteTaskDialogProps {
   open: boolean;
   taskCount: number; // 0 for single task, >0 for multi-select
   onCancel: () => void;
@@ -97,7 +97,7 @@ export const DeleteTaskDialog: FC<DeleteTaskDialogProps> = ({
 // Permanent Delete Confirmation Dialog
 // ============================================================================
 
-export interface PermanentDeleteDialogProps {
+interface PermanentDeleteDialogProps {
   open: boolean;
   noteCount: number; // 0 for single note, >0 for multi-select
   onCancel: () => void;

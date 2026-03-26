@@ -17,25 +17,25 @@ import { useRef, useCallback, useEffect, useState } from 'react';
 const EDITOR_STATE_DEBOUNCE_MS = 1000;
 
 /** Saved editor state from previous session */
-export interface SavedEditorState {
+interface SavedEditorState {
   scrollTop: number;
   cursorPosition: number;
 }
 
 /** Note reference for visible notes reporting */
-export interface VisibleNoteReference {
+interface VisibleNoteReference {
   noteId: string;
   sdId: string;
 }
 
 /** Task reference for visible tasks reporting */
-export interface VisibleTaskReference {
+interface VisibleTaskReference {
   taskId: string;
   sdId: string;
 }
 
 /** Hook return type */
-export interface UseWindowStateReturn {
+interface UseWindowStateReturn {
   /** The window ID from URL params (null if not available) */
   windowId: string | null;
 

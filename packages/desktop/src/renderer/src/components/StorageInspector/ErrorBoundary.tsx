@@ -97,5 +97,3 @@ export class InspectorErrorBoundary extends Component<ErrorBoundaryProps, ErrorB
     return this.props.children;
   }
 }
-
-export default InspectorErrorBoundary;

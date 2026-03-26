@@ -26,7 +26,6 @@ import { StorageDirectorySettings } from './StorageDirectorySettings';
 import { UserSettings } from './UserSettings';
 import { AppearanceSettings } from './AppearanceSettings';
 import { TelemetrySettings } from './TelemetrySettings';
-import { WebServerSettings } from './WebServerSettings';
 import { OEmbedSettings } from './OEmbedSettings';
 import { AdvancedSettings } from './AdvancedSettings';
 import { CLIAuthSettings } from './CLIAuthSettings';
@@ -63,7 +62,7 @@ function a11yProps(index: number) {
   };
 }
 
-export interface SettingsDialogProps {
+interface SettingsDialogProps {
   open: boolean;
   onClose: () => void;
   themePreset: 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark';
@@ -77,7 +76,7 @@ interface TabConfig {
   label: string;
   electronOnly: boolean;
   /** Feature flag required for this tab (if any) */
-  featureFlag?: 'telemetry' | 'webServer';
+  featureFlag?: 'telemetry';
   /** Hide this tab in paranoid profile mode */
   hideInParanoidMode?: boolean;
   component: React.ReactNode;
@@ -118,12 +117,6 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, t
         electronOnly: true,
         featureFlag: 'telemetry',
         component: <TelemetrySettings />,
-      },
-      {
-        label: 'Web Server',
-        electronOnly: true,
-        featureFlag: 'webServer',
-        component: <WebServerSettings />,
       },
       {
         label: 'CLI Keys',

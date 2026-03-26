@@ -14,14 +14,7 @@ import { getCurrentLinkDisplayPreference } from '../../../contexts/LinkDisplayPr
 /**
  * The type of block context a link appears in
  */
-export type LinkContext =
-  | 'heading'
-  | 'list'
-  | 'blockquote'
-  | 'paragraph'
-  | 'code'
-  | 'table'
-  | 'other';
+type LinkContext = 'heading' | 'list' | 'blockquote' | 'paragraph' | 'code' | 'table' | 'other';
 
 /**
  * Display mode for a link

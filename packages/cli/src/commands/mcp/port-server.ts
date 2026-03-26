@@ -2,13 +2,13 @@ import http from 'http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createMcpServer } from './server.js';
 
-export interface PortServerOptions {
+interface PortServerOptions {
   port: number;
   host: string;
   secret: string;
 }
 
-export interface PortServerResult {
+interface PortServerResult {
   server: http.Server;
   port: number;
 }

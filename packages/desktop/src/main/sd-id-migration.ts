@@ -13,7 +13,7 @@ import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
 /**
  * Result of SD ID migration
  */
-export interface SdIdMigrationResult {
+interface SdIdMigrationResult {
   id: string;
   migrated: boolean;
   wasGenerated: boolean;

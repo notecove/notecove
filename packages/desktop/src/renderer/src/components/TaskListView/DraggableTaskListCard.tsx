@@ -13,7 +13,7 @@ import { TaskListCard } from './TaskListCard';
 import type { TaskCache, StateConfig, TaskFieldVisibilityConfig } from '../../types/electron';
 
 /** Drag types for react-dnd */
-export const ItemTypes = {
+const ItemTypes = {
   LIST_TASK: 'list-task',
 };
 

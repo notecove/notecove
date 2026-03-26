@@ -84,7 +84,7 @@ interface UserProfile {
   handle: string;
 }
 
-export interface TipTapEditorProps {
+interface TipTapEditorProps {
   noteId: string | null;
   readOnly?: boolean;
   isNewlyCreated?: boolean;

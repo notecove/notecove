@@ -14,7 +14,7 @@ import * as Y from 'yjs';
 import type { UpdateOrigin } from '../crdt/update-origin.js';
 
 /** Vector clock format stored with snapshots */
-export interface VectorClock {
+interface VectorClock {
   [instanceId: string]: {
     sequence: number;
     offset: number;

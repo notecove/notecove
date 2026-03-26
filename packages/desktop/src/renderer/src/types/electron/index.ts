@@ -22,8 +22,6 @@ export type {
   StateConfig,
   TypeConfig,
   KanbanBoardConfig,
-  KanbanColumnConfig,
-  ProjectAPI,
   TaskFieldVisibilityConfig,
 } from './project-types';
 
@@ -76,15 +74,6 @@ export type {
   OrphanedActivityLog,
 } from './diagnostics-types';
 
-// Web server types
-export type {
-  WebServerStatus,
-  WebServerSettings,
-  ConnectedClient,
-  CertificateInfo,
-  TelemetrySettings,
-} from './webserver-types';
-
 // CLI types
 export type {
   ShellType,
@@ -100,8 +89,6 @@ export type {
 // Export/import types
 export type {
   NoteForExport,
-  ImportScanFile,
-  ImportTreeNode,
   ImportScanResult,
   ImportOptions,
   ImportResult,
@@ -114,7 +101,6 @@ export type {
   StorageChild,
   StorageContents,
   FileInfoResult,
-  ParseFieldType,
   ParseField,
   CRDTLogRecord,
   CRDTLogParseResult,

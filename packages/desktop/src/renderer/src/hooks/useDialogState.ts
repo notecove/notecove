@@ -8,7 +8,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { CLIAuthRequest } from '../components/CLIAuthDialog';
 
-export interface DialogState {
+interface DialogState {
   settingsOpen: boolean;
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
   featureFlagsOpen: boolean;

@@ -2,9 +2,9 @@
  * CRDT Core - Yjs-based document management
  */
 
-export { NoteDoc, type CommentChangeEvent, type CommentChangeEventType } from './note-doc.js';
+export { NoteDoc, type CommentChangeEvent } from './note-doc.js';
 export { FolderTreeDoc } from './folder-tree-doc.js';
-export { ProjectsDoc, type InvariantViolation } from './projects-doc.js';
+export { ProjectsDoc } from './projects-doc.js';
 export { SmartFolderDoc } from './smart-folder-doc.js';
 export {
   UpdateType,
@@ -27,14 +27,6 @@ export {
   type PackFileMetadata,
 } from './pack-format.js';
 export { DEFAULT_GC_CONFIG, type GCConfig, type GCStats } from './gc-config.js';
-export {
-  NOTE_METADATA_FIELDS,
-  MUTABLE_FIELD_KEYS,
-  getMetadataFromMap,
-  setMetadataToMap,
-  updateMetadataInMap,
-  type MetadataFieldDescriptor,
-} from './field-registry.js';
 export { extractTitleFromFragment, extractTitleFromDoc } from './title-extractor.js';
 export {
   extractTextFromFragment,

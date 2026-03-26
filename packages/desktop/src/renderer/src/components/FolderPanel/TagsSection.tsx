@@ -26,7 +26,7 @@ import {
 } from '@mui/icons-material';
 import { TagChips } from '../TagPanel/TagChips';
 
-export interface TagsSectionProps {
+interface TagsSectionProps {
   tagFilters: Record<string, 'include' | 'exclude'>;
   onTagSelect: (tagId: string) => void;
   onClearFilters: () => void;

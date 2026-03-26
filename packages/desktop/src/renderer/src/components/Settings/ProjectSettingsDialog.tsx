@@ -9,7 +9,7 @@ import React from 'react';
 import { Dialog, DialogContent } from '@mui/material';
 import { ProjectSettingsPanel } from './ProjectSettingsPanel';
 
-export interface ProjectSettingsDialogProps {
+interface ProjectSettingsDialogProps {
   open: boolean;
   projectId: string | null;
   onClose: () => void;

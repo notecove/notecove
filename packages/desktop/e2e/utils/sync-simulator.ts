@@ -14,7 +14,7 @@ import { join } from 'path';
 /**
  * Logging configuration for the sync simulator
  */
-export interface SimulatorLogConfig {
+interface SimulatorLogConfig {
   enabled: boolean;
   verbose: boolean; // If true, logs every file operation
   prefix: string; // Prefix for log messages (e.g., "[Simulator]")
@@ -62,7 +62,7 @@ export class SimulatorLogger {
 /**
  * SD content inspection result
  */
-export interface SDContents {
+interface SDContents {
   path: string;
   notes: Array<{
     id: string;
@@ -190,7 +190,7 @@ export async function inspectSDContents(sdPath: string): Promise<SDContents> {
  * @param sdPath - Path to the SD directory
  * @returns Map of filename to size in bytes
  */
-export async function getFolderLogSizes(sdPath: string): Promise<Map<string, number>> {
+async function getFolderLogSizes(sdPath: string): Promise<Map<string, number>> {
   const sizes = new Map<string, number>();
   const foldersLogsPath = join(sdPath, 'folders', 'logs');
 
@@ -246,7 +246,7 @@ export function formatSDContents(contents: SDContents): string {
 /**
  * Options for waitForSDSync
  */
-export interface WaitForSDSyncOptions {
+interface WaitForSDSyncOptions {
   /** Timeout in milliseconds (default: 60000) */
   timeout?: number;
   /** Poll interval in milliseconds (default: 500) */
@@ -373,7 +373,7 @@ export async function waitForSDSync(
 /**
  * CRDT log record information
  */
-export interface CRDTLogRecord {
+interface CRDTLogRecord {
   timestamp: number;
   sequence: number;
   dataSize: number;
@@ -632,7 +632,7 @@ export async function validateAllSequences(sdPath: string): Promise<{
 /**
  * File sync simulator configuration
  */
-export interface FileSyncSimulatorConfig {
+interface FileSyncSimulatorConfig {
   /** Delay range for file sync in milliseconds [min, max] */
   syncDelayRange: [number, number];
   /** Delay range for completing partial syncs in milliseconds [min, max] (defaults to syncDelayRange) */
@@ -650,7 +650,7 @@ export interface FileSyncSimulatorConfig {
 /**
  * Default file sync simulator configuration
  */
-export const defaultFileSyncConfig: FileSyncSimulatorConfig = {
+const defaultFileSyncConfig: FileSyncSimulatorConfig = {
   syncDelayRange: [3000, 6000], // 3-6 seconds
   partialCompletionDelayRange: [1000, 2000], // 1-2 seconds for completion
   partialSyncProbability: 0.0, // No partial sync by default

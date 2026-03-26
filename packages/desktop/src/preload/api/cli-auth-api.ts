@@ -4,13 +4,13 @@
 
 import { ipcRenderer } from 'electron';
 
-export interface CLIAuthRequest {
+interface CLIAuthRequest {
   requestId: string;
   projectSlugPrefix: string;
   cwd: string;
 }
 
-export interface CLIAuthorization {
+interface CLIAuthorization {
   projectSlugPrefix: string;
   cwd: string;
   sharedSecret: string;

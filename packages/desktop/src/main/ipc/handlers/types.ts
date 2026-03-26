@@ -37,16 +37,6 @@ export type GetSyncStatusFn = () => SyncStatus;
 export type OnUserSettingsChangedFn = (key: string, value: string) => Promise<void>;
 
 /**
- * Callback type for stopping the web server when feature flag is disabled
- */
-export type StopWebServerFn = () => Promise<void>;
-
-/**
- * Callback type for broadcasting to web clients via WebSocket
- */
-export type WebBroadcastCallback = (channel: string, ...args: unknown[]) => void;
-
-/**
  * Callback type for getting polling group status
  */
 export type GetPollingGroupStatusFn = () => PollingGroupStatus | null;
@@ -69,33 +59,6 @@ export interface ActiveSyncEntry {
  * Callback type for getting active syncs (notes with detected changes being loaded)
  */
 export type GetActiveSyncsFn = () => ActiveSyncEntry[];
-
-/**
- * User info for @-mentions autocomplete
- */
-export interface MentionUser {
-  profileId: string;
-  handle: string; // @drew
-  name: string; // Drew Colthorp
-}
-
-/**
- * Options for creating a new window
- */
-export interface CreateWindowOptions {
-  noteId?: string;
-  headingId?: string;
-  minimal?: boolean;
-  noteInfo?: boolean;
-  storageInspector?: boolean;
-  printPreview?: boolean;
-  targetNoteId?: string;
-  noteTitle?: string;
-  parentWindow?: BrowserWindow;
-  sdId?: string;
-  sdPath?: string;
-  sdName?: string;
-}
 
 /**
  * Function type for creating windows
@@ -135,7 +98,6 @@ export interface HandlerDependencies {
   getDeletionLogger?: GetDeletionLoggerFn;
   getSyncStatus?: GetSyncStatusFn;
   onUserSettingsChanged?: OnUserSettingsChangedFn;
-  stopWebServer?: StopWebServerFn;
   getPollingGroupStatus?: GetPollingGroupStatusFn;
   recordRecentEdit?: RecordRecentEditFn;
   getActiveSyncs?: GetActiveSyncsFn;

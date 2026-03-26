@@ -17,7 +17,7 @@ import { isAllowedRichProvider } from './utils/providerEmbed';
 /**
  * Props for the RichEmbed component
  */
-export interface RichEmbedProps {
+interface RichEmbedProps {
   /** HTML content to embed */
   html: string;
   /** Original URL */
@@ -302,5 +302,3 @@ export const RichEmbed: React.FC<RichEmbedProps> = ({
     </Box>
   );
 };
-
-export default RichEmbed;

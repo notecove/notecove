@@ -11,7 +11,7 @@ import React, { useState } from 'react';
 import { Popover, Box, Typography, useTheme } from '@mui/material';
 import { TABLE_CONSTRAINTS } from './extensions/Table';
 
-export interface TableSizePickerDialogProps {
+interface TableSizePickerDialogProps {
   /** Whether the dialog is open */
   open: boolean;
   /** Anchor element for the popover */

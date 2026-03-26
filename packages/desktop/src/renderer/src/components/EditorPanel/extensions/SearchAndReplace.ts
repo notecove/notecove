@@ -44,13 +44,13 @@ import { getTaskDisplayText } from './TaskLink';
 import { getNoteDisplayTextForSearch } from './InterNoteLink';
 
 // TipTap 3: Range type may not be exported, define inline
-export interface Range {
+interface Range {
   from: number;
   to: number;
 }
 
 /** A search result that may be a plain text match or a link chip match. */
-export type SearchMatch = Range & { isLink: boolean };
+type SearchMatch = Range & { isLink: boolean };
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -97,7 +97,7 @@ interface TextNodesWithPosition {
 }
 
 /** Resolvers for link display text — injected for testability. */
-export interface LinkDisplayResolvers {
+interface LinkDisplayResolvers {
   getTaskDisplayText?: (taskId: string, embeddedTitle: string) => string;
   getNoteDisplayText?: (noteId: string, embeddedTitle: string) => string;
 }
@@ -349,14 +349,14 @@ const replaceAllMatches = (
   if (dispatch) dispatch(tr);
 };
 
-export const searchAndReplacePluginKey = new PluginKey('searchAndReplacePlugin');
+const searchAndReplacePluginKey = new PluginKey('searchAndReplacePlugin');
 
-export interface SearchAndReplaceOptions {
+interface SearchAndReplaceOptions {
   searchResultClass: string;
   disableRegex: boolean;
 }
 
-export interface SearchAndReplaceStorage {
+interface SearchAndReplaceStorage {
   searchTerm: string;
   replaceTerm: string;
   results: SearchMatch[];
@@ -544,5 +544,3 @@ export const SearchAndReplace = Extension.create<SearchAndReplaceOptions, Search
     ];
   },
 });
-
-export default SearchAndReplace;

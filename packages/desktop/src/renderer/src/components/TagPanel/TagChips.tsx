@@ -16,7 +16,7 @@ export interface TagChipData {
   count?: number;
 }
 
-export interface TagChipsProps {
+interface TagChipsProps {
   tags: TagChipData[];
   tagFilters: Record<string, 'include' | 'exclude'>;
   onTagSelect: (tagId: string) => void;

@@ -45,7 +45,7 @@ import {
 // Shared types
 // =============================================================================
 
-export interface CliStatus {
+interface CliStatus {
   platform: string;
   installed: boolean;
   cliPath: string;
@@ -59,7 +59,7 @@ export interface CliStatus {
   shells?: ShellInfo[];
 }
 
-export interface CliActionResult {
+interface CliActionResult {
   success: boolean;
   error?: string;
   /** Windows only */
@@ -73,7 +73,7 @@ export interface CliActionResult {
 }
 
 // Windows-only legacy types (kept for compatibility)
-export interface MultiInstallResult {
+interface MultiInstallResult {
   success: boolean;
   results: {
     shell: ShellType;
@@ -83,7 +83,7 @@ export interface MultiInstallResult {
   }[];
 }
 
-export interface MultiUninstallResult {
+interface MultiUninstallResult {
   success: boolean;
   results: {
     shell: ShellType;

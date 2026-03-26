@@ -49,7 +49,7 @@ const LINK_PATTERN = /\[\[([^\]#]+)(?:#([^\]]+))?\]\]/g;
 
 export type NoteTitleLookup = (noteId: string) => string | undefined;
 
-export interface ResolvedImage {
+interface ResolvedImage {
   data: Buffer | Uint8Array;
   mimeType: string;
   width: number;

@@ -16,7 +16,7 @@ interface UserProfile {
   handle: string;
 }
 
-export interface ReactionPickerProps {
+interface ReactionPickerProps {
   noteId: string;
   threadId: string;
   targetType: 'thread' | 'reply';

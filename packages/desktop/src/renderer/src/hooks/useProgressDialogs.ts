@@ -7,7 +7,7 @@
 
 import { useState, useEffect } from 'react';
 
-export interface SDInitProgress {
+interface SDInitProgress {
   open: boolean;
   step: number;
   total: number;
@@ -17,20 +17,20 @@ export interface SDInitProgress {
   itemTotal?: number;
 }
 
-export interface ShutdownProgress {
+interface ShutdownProgress {
   open: boolean;
   current: number;
   total: number;
 }
 
-export interface ReindexProgress {
+interface ReindexProgress {
   open: boolean;
   current: number;
   total: number;
   error?: string;
 }
 
-export interface ProgressDialogs {
+interface ProgressDialogs {
   sdInitProgress: SDInitProgress;
   shutdownProgress: ShutdownProgress;
   reindexProgress: ReindexProgress;

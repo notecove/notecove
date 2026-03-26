@@ -25,7 +25,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import ScienceIcon from '@mui/icons-material/Science';
 
 interface FeatureFlagInfo {
-  flag: 'telemetry' | 'webServer';
+  flag: 'telemetry';
   enabled: boolean;
   metadata: {
     name: string;
@@ -34,7 +34,7 @@ interface FeatureFlagInfo {
   };
 }
 
-export interface FeatureFlagsDialogProps {
+interface FeatureFlagsDialogProps {
   open: boolean;
   onClose: () => void;
 }
@@ -193,5 +193,3 @@ export const FeatureFlagsDialog: React.FC<FeatureFlagsDialogProps> = ({ open, on
     </Dialog>
   );
 };
-
-export default FeatureFlagsDialog;

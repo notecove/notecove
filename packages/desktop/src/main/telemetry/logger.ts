@@ -18,9 +18,9 @@ export enum LogLevel {
   ERROR = 3,
 }
 
-export type LogContext = Record<string, string | number | boolean | null | undefined>;
+type LogContext = Record<string, string | number | boolean | null | undefined>;
 
-export interface LoggerOptions {
+interface LoggerOptions {
   /** Minimum log level to output */
   minLevel?: LogLevel;
   /** Prefix for all log messages from this logger */

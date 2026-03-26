@@ -8,7 +8,7 @@
 
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 
-export interface MenuHandlerDeps {
+interface MenuHandlerDeps {
   selectedNoteId: string | null;
   selectedNoteSdId: string | null | undefined;
   selectedTaskId: string | null;

@@ -8,7 +8,7 @@
 import React from 'react';
 import { Dialog, DialogTitle, DialogContent, LinearProgress, Typography, Box } from '@mui/material';
 
-export interface ShutdownProgressDialogProps {
+interface ShutdownProgressDialogProps {
   open: boolean;
   current: number;
   total: number;

@@ -61,7 +61,7 @@ export function clearMacOSSavedState(): void {
  * Use this helper instead of electron.launch() directly to prevent
  * the "unexpectedly quit" dialog.
  */
-export async function launchElectronClean(
+async function launchElectronClean(
   options: Parameters<typeof electron.launch>[0]
 ): Promise<ReturnType<typeof electron.launch>> {
   // Clear saved state before launching
@@ -92,7 +92,7 @@ function cleanupDir(dir: string): void {
 }
 
 /** A launched Electron instance with its window and data directory */
-export interface ElectronInstance {
+interface ElectronInstance {
   app: ElectronApplication;
   window: Page;
   userDataDir: string;
@@ -101,7 +101,7 @@ export interface ElectronInstance {
 /**
  * Options for launching an additional Electron instance.
  */
-export interface LaunchInstanceOptions {
+interface LaunchInstanceOptions {
   /** Instance name used in temp dir naming and INSTANCE_ID env var */
   name?: string;
   /** Storage directory path. If not provided, uses the test's storageDir fixture */
@@ -121,7 +121,7 @@ export interface LaunchInstanceOptions {
 /**
  * Extended test fixtures with automatic Electron app management
  */
-export interface TestFixtures {
+interface TestFixtures {
   electronApp: ElectronApplication;
   page: Page;
   testUserDataDir: string;

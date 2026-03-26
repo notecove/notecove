@@ -32,7 +32,7 @@ import { LinkSuggestionList, type LinkSuggestionListRef } from './LinkSuggestion
 import type { SuggestionOptions, SuggestionProps } from '@tiptap/suggestion';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
 
-export interface InterNoteLinkOptions {
+interface InterNoteLinkOptions {
   HTMLAttributes: Record<string, unknown>;
   suggestion: Omit<SuggestionOptions, 'editor'>;
   onLinkClick?: (noteId: string, headingId?: string) => void;

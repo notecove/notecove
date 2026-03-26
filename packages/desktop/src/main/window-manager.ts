@@ -93,7 +93,7 @@ export interface CreateWindowOptions {
 /**
  * Get the window title based on current profile
  */
-export function getWindowTitle(isPackaged: boolean, selectedProfileName: string | null): string {
+function getWindowTitle(isPackaged: boolean, selectedProfileName: string | null): string {
   const isDevBuild = !isPackaged;
   const devPrefix = isDevBuild ? '[DEV] ' : '';
   const profileSuffix = selectedProfileName ? ` - ${selectedProfileName}` : '';

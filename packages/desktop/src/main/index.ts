@@ -35,7 +35,6 @@ import { initializeTelemetry } from './telemetry/config';
 import { DiagnosticsManager } from './diagnostics-manager';
 import { getProfileStorage } from './profile-picker';
 import { parseCliArgs } from './cli/cli-parser';
-import { WebServerManager } from './web-server/manager';
 import { selectProfile } from './app-profile';
 // Note: initializeDefaultSD and loadAndRegisterSDs removed - SD initialization now inline
 import { registerBasicIPCHandlers } from './app-ipc-setup';
@@ -64,7 +63,7 @@ import { WindowPool } from './window-pool';
 import type { WindowConfig } from '../preload/api/window-api';
 import { is } from '@electron-toolkit/utils';
 import { ensureDefaultNote } from './note-init';
-import { discoverNewNotes, discoverAllSDs } from './note-discovery';
+import { discoverNewItems, discoverAllSDs } from './note-discovery';
 import { migrateSmartFolderTagNames } from './crdt/smart-folder-tag-migration';
 import { getWindowBackgroundColor } from './window-background-color';
 import { THEME_PRESETS } from '../renderer/src/themePresets';
@@ -139,7 +138,6 @@ if (process.platform === 'darwin' && process.env['NODE_ENV'] === 'test') {
 }
 
 let mainWindow: BrowserWindow | null = null;
-let webServerManager: WebServerManager | null = null;
 let database: SqliteDatabase | null = null;
 let configManager: ConfigManager | null = null;
 let databasePath: string | null = null;
@@ -492,14 +490,12 @@ function createMenu(): void {
     allWindows,
     ipcHandlers,
     database,
-    webServerManager,
     windowStateManager,
     projectWindowManager,
     selectedProfileId,
     createWindow,
     autoUpdateService,
     onThemeChanged: handleThemeChanged,
-    ...(cachedFeatureFlags ? { featureFlags: cachedFeatureFlags } : {}),
   };
   createMenuImpl(deps);
 }
@@ -1195,13 +1191,6 @@ void app.whenReady().then(async () => {
           await profilePresenceManager.writePresenceToAllSDs(allSDPaths);
         }
       },
-      // stopWebServer callback - stop web server when feature flag is disabled
-      stopWebServer: async (): Promise<void> => {
-        if (webServerManager?.isRunning()) {
-          await webServerManager.stop();
-          console.log('[FeatureFlags] Web server stopped');
-        }
-      },
       // getPollingGroupStatus callback - returns polling group status for UI
       getPollingGroupStatus: (): import('@notecove/shared').PollingGroupStatus | null => {
         return sdWatcherManager?.getPollingGroupStatus() ?? null;
@@ -1267,16 +1256,6 @@ void app.whenReady().then(async () => {
       session.defaultSession.setSpellCheckerEnabled(spellcheckEnabled);
       console.log(`[Init] Spellchecker ${spellcheckEnabled ? 'enabled' : 'disabled'}`);
     }
-
-    // Initialize WebServerManager
-    webServerManager = new WebServerManager({
-      database,
-      crdtManager,
-      ipcHandlers,
-      configManager,
-    });
-    await webServerManager.initialize();
-    console.log('[Init] WebServerManager initialized');
 
     // Create default note if none exists
     // IMPORTANT: Do this BEFORE setupSDWatchers to prevent race condition where
@@ -1355,8 +1334,6 @@ void app.whenReady().then(async () => {
       isPackaged: app.isPackaged,
       appVersion: app.getVersion(),
       appDataDir: app.getPath('userData'),
-      webServerManager,
-      createMenu,
       buildInfo,
       getAllStorageDirPaths: async () => {
         if (!database) return [];
@@ -1490,7 +1467,7 @@ void app.whenReady().then(async () => {
         for (const sd of storageDirs) {
           console.log(`[Debug] Discovering notes for SD ${sd.id}...`);
           if (crdtManager) {
-            const discovered = await discoverNewNotes(sd.id, sd.path, database, crdtManager);
+            const discovered = await discoverNewItems(sd.id, sd.path, database, crdtManager);
             results.push({
               sdId: sd.id,
               discovered: Array.from(discovered),
@@ -1711,7 +1688,6 @@ void app.whenReady().then(async () => {
       sdWatcherManager,
       ipcHandlers,
       windowStateManager,
-      webServerManager,
       profileLock,
       instanceRegistry,
       cliServer,

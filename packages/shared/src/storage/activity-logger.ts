@@ -29,15 +29,15 @@ export type ItemType =
   | 'media-task';
 
 /** Default compaction threshold: compact when log reaches this many entries */
-export const DEFAULT_COMPACTION_THRESHOLD = 100_000;
+const DEFAULT_COMPACTION_THRESHOLD = 100_000;
 
 /** Default max entries to retain after compaction */
-export const DEFAULT_COMPACTION_MAX_ENTRIES = 10_000;
+const DEFAULT_COMPACTION_MAX_ENTRIES = 10_000;
 
 /**
  * Options for ActivityLogger construction
  */
-export interface ActivityLoggerOptions {
+interface ActivityLoggerOptions {
   /** Number of entries before auto-compaction triggers (default: 100,000) */
   compactionThreshold?: number;
   /** Max entries to retain after compaction (default: 10,000) */

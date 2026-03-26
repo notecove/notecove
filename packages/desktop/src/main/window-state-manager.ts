@@ -23,13 +23,13 @@ import { randomUUID } from 'crypto';
 const BOUNDS_DEBOUNCE_MS = 500;
 
 /** Note reference with ID and SD */
-export interface NoteReference {
+interface NoteReference {
   noteId: string;
   sdId: string;
 }
 
 /** Task reference with ID and SD */
-export interface TaskReference {
+interface TaskReference {
   taskId: string;
   sdId: string;
 }

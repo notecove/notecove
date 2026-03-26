@@ -13,7 +13,7 @@ import { ipcRenderer } from 'electron';
 /**
  * Media info returned from list operations
  */
-export interface MediaInfo {
+interface MediaInfo {
   attachmentId: string;
   /** @deprecated Use attachmentId instead */
   ordinal: number;
@@ -26,7 +26,7 @@ export interface MediaInfo {
 /**
  * Media metadata stored in .meta.json files
  */
-export interface MediaMetadata {
+interface MediaMetadata {
   originalFilename: string;
   mimeType: string;
   size: number;
@@ -36,7 +36,7 @@ export interface MediaMetadata {
 /**
  * Result of saving media
  */
-export interface SaveMediaResult {
+interface SaveMediaResult {
   attachmentId: string;
   /** @deprecated Use attachmentId instead */
   ordinal: number;
@@ -48,7 +48,7 @@ export interface SaveMediaResult {
 /**
  * Result of getting media by reference
  */
-export interface GetMediaByRefResult {
+interface GetMediaByRefResult {
   dataUrl: string;
   mimeType: string;
   metadata: MediaMetadata | null;

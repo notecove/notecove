@@ -30,7 +30,6 @@ describe('registerBasicIPCHandlers', () => {
     isPackaged: false,
     appVersion: '1.0.0',
     appDataDir: '/tmp/test',
-    webServerManager: null,
     createMenu: jest.fn(),
     buildInfo: { isNightly: false as const },
   };

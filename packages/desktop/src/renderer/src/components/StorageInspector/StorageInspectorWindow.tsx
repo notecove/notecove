@@ -119,14 +119,14 @@ export function extractNoteIdFromPath(relativePath: string): string | null {
  * Extract taskId from a file path if it's under tasks/{first}/{second}/{taskId}/...
  * Returns null if not a task path.
  */
-export function extractTaskIdFromPath(relativePath: string): string | null {
+function extractTaskIdFromPath(relativePath: string): string | null {
   // Match sharded paths: tasks/{first}/{second}/{taskId}/... or tasks/{first}/{second}/{taskId}
   const regex = /^tasks\/[^/]+\/[^/]+\/([^/]+)/;
   const match = regex.exec(relativePath);
   return match?.[1] ?? null;
 }
 
-export interface StorageInspectorWindowProps {
+interface StorageInspectorWindowProps {
   sdId: string;
   sdPath: string;
   sdName: string;
@@ -992,5 +992,3 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
-
-export default StorageInspectorWindow;

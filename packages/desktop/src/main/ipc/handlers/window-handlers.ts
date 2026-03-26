@@ -17,18 +17,9 @@ const jsonViewerData = new Map<number, { json: unknown; noteTitle: string }>();
 const presentationSlideState = new Map<string, number>();
 
 /**
- * Get JSON data for a viewer window
- */
-export function getJSONViewerData(
-  windowId: number
-): { json: unknown; noteTitle: string } | undefined {
-  return jsonViewerData.get(windowId);
-}
-
-/**
  * Clear JSON data for a viewer window
  */
-export function clearJSONViewerData(windowId: number): void {
+function clearJSONViewerData(windowId: number): void {
   jsonViewerData.delete(windowId);
 }
 

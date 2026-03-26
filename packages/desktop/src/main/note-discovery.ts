@@ -432,11 +432,6 @@ export async function discoverNewItems(
 }
 
 /**
- * @deprecated Use discoverNewItems instead
- */
-export const discoverNewNotes = discoverNewItems;
-
-/**
  * Discover new notes and tasks across all registered storage directories.
  *
  * Designed to run in the background after windows are created, so it does not

@@ -14,6 +14,12 @@ const config: KnipConfig = {
         // package.json exports are auto-detected; add what isn't in exports:
         // iOS editor bundle — built separately for WebView, not in package.json exports
         'src/ios-editor/editor.ts',
+        // iOS bridge layer — consumed by Swift via the JS WebView bridge.
+        // knip cannot see Swift callers so these must be declared as entry points.
+        'src/ios-bridge/**/*.ts',
+        // iOS editor extensions — exported for Swift API surface via the editor bundle.
+        'src/ios-editor/extensions/*.ts',
+        'src/ios-editor/nodes/*.ts',
         // Manual dev scripts — standalone, run directly, not imported by anything
         'src/__manual__/**/*.ts',
         // Dev / diagnostic tools
@@ -23,7 +29,15 @@ const config: KnipConfig = {
         // Tests
         'src/**/__tests__/**/*.{ts,js}',
         'src/**/*.test.ts',
+        // Enum-heavy files whose members are used cross-package (desktop imports via @notecove/shared).
+        // knip can't trace enum member usage through the compiled dist/ output, so these are entry
+        // points to prevent false "unused enum member" reports.
+        'src/database/schema.ts',
+        'src/logging/types.ts',
       ],
+      // y-prosemirror IS used in src/markdown/prosemirror-to-yjs.ts (exported from package),
+      // but knip can't trace it because package.json exports point to dist/ not src/.
+      ignoreDependencies: ['y-prosemirror'],
     },
 
     // --- @notecove/desktop --------------------------------------------------
@@ -36,8 +50,7 @@ const config: KnipConfig = {
         'src/preload/profile-picker.ts',
         'src/preload/legal-dialog.ts',
         'src/preload/splash.ts',
-        // Renderer HTML entry points → TS entry files
-        'src/renderer/src/main.tsx',
+        // Renderer HTML entry points → TS entry files (main.tsx auto-detected via electron.vite.config.ts)
         'src/renderer/profile-picker/main.tsx',
         // Electron-vite config (used by build toolchain, not imported)
         'electron.vite.config.ts',
@@ -51,14 +64,16 @@ const config: KnipConfig = {
         'tools/**/*.ts',
         // E2E + Jest tests
         'e2e/**/*.spec.ts',
+        // E2E test utilities — treat as test support API (not all exports are used by current specs)
+        'e2e/utils/**/*.ts',
         'src/**/__tests__/**/*.{ts,tsx}',
         'src/**/*.test.{ts,tsx}',
       ],
       ignore: [
-        // Stale misplaced files — not real project files
-        'packages/**',
-        // Build artifacts
-        'dist-bundle/**',
+        // Intentionally parked features — not wired into bootstrap yet
+        'src/main/migrate/**',
+        'src/main/cli-integration/**',
+        'src/main/import/**',
       ],
     },
 
@@ -66,7 +81,6 @@ const config: KnipConfig = {
     'packages/cli': {
       // src/index.ts is auto-detected from package.json "main"
       entry: ['src/**/__tests__/**/*.ts', 'src/**/*.test.ts'],
-      ignore: ['dist-bundle/**'],
     },
 
     // --- @notecove/admin-cli ------------------------------------------------

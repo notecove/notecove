@@ -19,7 +19,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import type { JSONContent } from '@tiptap/core';
 import { generatePrintHtml } from '../../services/print';
 
-export interface PrintPreviewWindowProps {
+interface PrintPreviewWindowProps {
   /** Note ID to preview for printing */
   noteId: string;
 }

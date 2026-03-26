@@ -29,7 +29,7 @@ export interface FolderInfo {
   parentId: string | null;
 }
 
-export interface NoteForExport {
+interface NoteForExport {
   id: string;
   title: string;
   folderId: string | null;
@@ -469,9 +469,7 @@ export function buildNoteTitleLookup(notes: { id: string; title: string }[]): No
 /**
  * Build a heading text lookup function from a list of notes with content
  */
-export function buildHeadingTextLookup(
-  notes: { id: string; content: JSONContent }[]
-): HeadingTextLookup {
+function buildHeadingTextLookup(notes: { id: string; content: JSONContent }[]): HeadingTextLookup {
   // Build a map: noteId -> (headingId -> headingText)
   const headingsMap = new Map<string, Map<string, string>>();
 

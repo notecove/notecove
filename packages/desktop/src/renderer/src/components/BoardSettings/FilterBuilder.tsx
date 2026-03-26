@@ -405,5 +405,3 @@ export function FilterBuilder({ filter, onChange, states, types }: FilterBuilder
     </Box>
   );
 }
-
-export default FilterBuilder;

@@ -12,7 +12,7 @@ import { Menu, MenuItem } from '@mui/material';
 // Folder Context Menu
 // ============================================================================
 
-export interface FolderContextMenuProps {
+interface FolderContextMenuProps {
   anchorEl: HTMLElement | null;
   open: boolean;
   onClose: () => void;
@@ -42,7 +42,7 @@ export const FolderContextMenu: FC<FolderContextMenuProps> = ({
 // Trash Context Menu
 // ============================================================================
 
-export interface TrashContextMenuProps {
+interface TrashContextMenuProps {
   anchorEl: HTMLElement | null;
   open: boolean;
   itemCount: number;
@@ -70,7 +70,7 @@ export const TrashContextMenu: FC<TrashContextMenuProps> = ({
 // SD (Storage Directory) Context Menu
 // ============================================================================
 
-export interface SDContextMenuProps {
+interface SDContextMenuProps {
   anchorEl: HTMLElement | null;
   open: boolean;
   onClose: () => void;

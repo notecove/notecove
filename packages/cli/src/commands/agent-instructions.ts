@@ -5,7 +5,7 @@ import { AGENT_INSTRUCTIONS_FORMAT } from '../utils/json-format.js';
  * Structured data returned by buildAgentInstructions().
  * Also the shape of the --json output.
  */
-export interface AgentInstructionsData {
+interface AgentInstructionsData {
   linkSyntax: {
     taskLink: string;
     noteLink: string;

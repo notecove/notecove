@@ -15,7 +15,7 @@ import { normalizeUuid } from '@notecove/shared';
 /**
  * Database operations needed by ProfilePresenceReader
  */
-export interface ProfilePresenceDatabase {
+interface ProfilePresenceDatabase {
   getProfilePresenceCache(profileId: string, sdId: string): Promise<CachedProfilePresence | null>;
   getProfilePresenceCacheBySd(sdId: string): Promise<CachedProfilePresence[]>;
   upsertProfilePresenceCache(presence: CachedProfilePresence): Promise<void>;

@@ -423,7 +423,7 @@ export const mentionApi = {
 };
 
 /** User profile data */
-export interface UserProfile {
+interface UserProfile {
   profileId: string;
   username: string;
   handle: string;

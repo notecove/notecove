@@ -6,7 +6,7 @@ interface RenameSdOptions {
   json?: boolean;
 }
 
-export function createRenameCommand() {
+function createRenameCommand() {
   return new Command('rename')
     .description('Rename a storage directory')
     .argument('<id>', 'Storage directory ID')

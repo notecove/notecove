@@ -186,5 +186,3 @@ export function StateColumnConfig({ columns, states, onChange }: StateColumnConf
     </Box>
   );
 }
-
-export default StateColumnConfig;

@@ -57,7 +57,7 @@ interface ExtendedChainCommands {
   run: () => boolean;
 }
 
-export interface EditorToolbarProps {
+interface EditorToolbarProps {
   editor: Editor | null;
   /**
    * Callback when the link button is clicked

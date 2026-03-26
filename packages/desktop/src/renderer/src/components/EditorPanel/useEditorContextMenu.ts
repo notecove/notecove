@@ -16,7 +16,7 @@ import { isUrl } from './utils/pasteUrlOverSelection';
  * Context menu state - includes position and selection bounds
  * Selection bounds are captured when menu opens since editor loses focus
  */
-export interface ContextMenuState {
+interface ContextMenuState {
   x: number;
   y: number;
   from: number;
@@ -26,7 +26,7 @@ export interface ContextMenuState {
 /**
  * Info about a misspelled word found at right-click position
  */
-export interface SpellSuggestionState {
+interface SpellSuggestionState {
   word: string;
   from: number;
   to: number;
@@ -36,7 +36,7 @@ export interface SpellSuggestionState {
 /**
  * Return value from the useEditorContextMenu hook
  */
-export interface UseEditorContextMenuReturn {
+interface UseEditorContextMenuReturn {
   /** Current context menu state (null if closed) */
   contextMenu: ContextMenuState | null;
   /** Spell suggestions for misspelled word at click position (null if none) */

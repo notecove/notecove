@@ -13,13 +13,13 @@
 import type { WindowConfig } from './api/window-api';
 
 /** Minimal ipcRenderer interface required by the buffer (enables unit testing). */
-export interface IpcRendererLike {
+interface IpcRendererLike {
   on(channel: string, listener: (event: unknown, ...args: unknown[]) => void): void;
   removeListener(channel: string, listener: (event: unknown, ...args: unknown[]) => void): void;
   send(channel: string): void;
 }
 
-export interface WindowConfigureBuffer {
+interface WindowConfigureBuffer {
   /**
    * Register a React callback to receive `window:configure` events.
    * If a config was already received before this call, it is delivered

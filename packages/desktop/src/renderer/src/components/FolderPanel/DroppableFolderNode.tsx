@@ -9,7 +9,7 @@ import React, { type ReactNode } from 'react';
 import { useDrop } from 'react-dnd';
 
 // Drag types - must match DraggableNoteItem and DraggableTaskCard
-export const ItemTypes = {
+const ItemTypes = {
   NOTE: 'note',
   TASK: 'task',
 };

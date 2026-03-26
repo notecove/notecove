@@ -17,7 +17,7 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 /**
  * Props for the VideoEmbed component
  */
-export interface VideoEmbedProps {
+interface VideoEmbedProps {
   /** The embed URL for the iframe */
   embedUrl: string;
   /** Original URL of the video page */
@@ -321,5 +321,3 @@ export const VideoEmbed: React.FC<VideoEmbedProps> = ({
     </Box>
   );
 };
-
-export default VideoEmbed;

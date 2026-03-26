@@ -28,30 +28,6 @@ const FontSettingsContext = createContext<FontSettingsContextValue>({
   isLoading: true,
 });
 
-// Module-level sync store for non-React code (e.g., TipTap styles)
-let currentFontFamily: BodyFontFamily = DEFAULT_FONT_FAMILY;
-
-/**
- * Get body font family synchronously (for TipTap styles)
- */
-export function getBodyFontFamily(): BodyFontFamily {
-  return currentFontFamily;
-}
-
-/**
- * Get body font family CSS value synchronously
- */
-export function getBodyFontFamilyCss(): string {
-  return getFontFamilyCss(currentFontFamily);
-}
-
-/**
- * Update the module-level sync store
- */
-function updateSyncStore(fontFamily: BodyFontFamily): void {
-  currentFontFamily = fontFamily;
-}
-
 interface FontSettingsProviderProps {
   children: React.ReactNode;
 }
@@ -71,7 +47,6 @@ export const FontSettingsProvider: React.FC<FontSettingsProviderProps> = ({ chil
       const storedValue = await window.electronAPI.appState.get('bodyFontFamily');
       if (storedValue && isValidFontFamily(storedValue)) {
         setFontFamilyState(storedValue);
-        updateSyncStore(storedValue);
       }
     } catch (err) {
       console.error('Failed to load font settings:', err);
@@ -92,7 +67,6 @@ export const FontSettingsProvider: React.FC<FontSettingsProviderProps> = ({ chil
     const unsubscribe = window.electronAPI.fontSettings.onChanged((newFontFamily) => {
       if (isValidFontFamily(newFontFamily)) {
         setFontFamilyState(newFontFamily);
-        updateSyncStore(newFontFamily);
       }
     });
 
@@ -101,8 +75,6 @@ export const FontSettingsProvider: React.FC<FontSettingsProviderProps> = ({ chil
 
   const setFontFamily = useCallback(async (value: BodyFontFamily): Promise<void> => {
     setFontFamilyState(value);
-    updateSyncStore(value);
-
     if (!isElectron()) return;
 
     try {

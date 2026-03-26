@@ -56,31 +56,6 @@ export function getDateFilterCutoff(filter: DateFilter): number | null {
 }
 
 // ============================================================================
-// Folder Path Functions
-// ============================================================================
-
-/** Build folder path string from folder ID by traversing parent folders */
-export function buildFolderPath(
-  folderId: string,
-  folders: { id: string; name: string; parentId: string | null }[]
-): string {
-  const folder = folders.find((f) => f.id === folderId);
-  if (!folder) return '';
-
-  const pathParts: string[] = [folder.name];
-  let currentParentId = folder.parentId;
-
-  while (currentParentId) {
-    const parentFolder = folders.find((f) => f.id === currentParentId);
-    if (!parentFolder) break;
-    pathParts.unshift(parentFolder.name);
-    currentParentId = parentFolder.parentId;
-  }
-
-  return pathParts.join(' / ');
-}
-
-// ============================================================================
 // Display Helper Functions
 // ============================================================================
 

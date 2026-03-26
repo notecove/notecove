@@ -38,7 +38,7 @@ function getLegalDialogPreloadPath(): string {
   return join(app.getAppPath(), 'dist-electron/preload/legal-dialog.js');
 }
 
-export interface LegalAcceptanceResult {
+interface LegalAcceptanceResult {
   accepted: boolean;
   version: string;
 }
@@ -49,9 +49,7 @@ export interface LegalAcceptanceResult {
  * @param configManager - Config manager instance
  * @returns Acceptance status and version
  */
-export async function checkLegalAcceptance(
-  configManager: ConfigManager
-): Promise<LegalAcceptanceResult> {
+async function checkLegalAcceptance(configManager: ConfigManager): Promise<LegalAcceptanceResult> {
   const currentVersion = getCurrentLegalVersion();
   logLegal('Checking legal acceptance', { currentVersion });
 
@@ -82,10 +80,7 @@ export async function checkLegalAcceptance(
  * @param configManager - Config manager instance
  * @param version - Version being accepted
  */
-export async function storeLegalAcceptance(
-  configManager: ConfigManager,
-  version: string
-): Promise<void> {
+async function storeLegalAcceptance(configManager: ConfigManager, version: string): Promise<void> {
   logLegal('Storing legal acceptance', { version });
 
   const config = await configManager.load();
@@ -101,7 +96,7 @@ export async function storeLegalAcceptance(
  * @param version - Current legal terms version
  * @returns True if user accepted, false if declined
  */
-export async function showLegalDialog(version: string): Promise<boolean> {
+async function showLegalDialog(version: string): Promise<boolean> {
   logLegal('Showing legal acceptance dialog', { version });
 
   return new Promise((resolve) => {

@@ -5,11 +5,10 @@
  * Extracted from main/index.ts to improve modularity.
  */
 
-import { app, BrowserWindow, dialog, Menu, shell, clipboard } from 'electron';
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
 import { is } from '@electron-toolkit/utils';
-import { AppStateKey, type Database, type FeatureFlagConfig } from '@notecove/shared';
+import { AppStateKey, type Database } from '@notecove/shared';
 import type { IPCHandlers } from './ipc';
-import type { WebServerManager } from './web-server/manager';
 import type { WindowStateManager } from './window-state-manager';
 import type { ProjectWindowManager } from './project-window-manager';
 import type { AutoUpdateService } from './auto-update-service';
@@ -32,16 +31,12 @@ export interface MenuDependencies {
   ipcHandlers: IPCHandlers | null;
   /** Database instance */
   database: Database | null;
-  /** Web server manager */
-  webServerManager: WebServerManager | null;
   /** Window state manager */
   windowStateManager: WindowStateManager | null;
   /** Project window manager */
   projectWindowManager: ProjectWindowManager | null;
   /** Currently selected profile ID */
   selectedProfileId: string | null;
-  /** Feature flags configuration (loaded at startup) */
-  featureFlags?: FeatureFlagConfig;
   /** Auto-update service (null in dev mode) */
   autoUpdateService?: AutoUpdateService | null;
   /** Function to create new windows */
@@ -168,11 +163,9 @@ export function createMenu(deps: MenuDependencies): void {
     allWindows,
     ipcHandlers,
     database,
-    webServerManager,
     windowStateManager,
     selectedProfileId,
     createWindow,
-    featureFlags,
     autoUpdateService,
     onThemeChanged,
   } = deps;
@@ -662,90 +655,6 @@ export function createMenu(deps: MenuDependencies): void {
                 }
               },
             },
-            // Web Server - only shown when webServer feature flag is enabled
-            ...(featureFlags?.webServer
-              ? [
-                  { type: 'separator' as const },
-                  {
-                    label: 'Web Server',
-                    submenu: [
-                      {
-                        id: 'web-server-toggle',
-                        label: webServerManager?.isRunning() ? 'Stop Server' : 'Start Server',
-                        click: () => {
-                          void (async () => {
-                            if (!webServerManager) return;
-                            if (webServerManager.isRunning()) {
-                              await webServerManager.stop();
-                              console.log('[Menu] Web server stopped');
-                            } else {
-                              const status = await webServerManager.start();
-                              console.log(`[Menu] Web server started at ${status.url}`);
-                              // Copy connection info to clipboard
-                              if (mainWindow && status.url && status.token) {
-                                const connectionUrl = `${status.url}?token=${status.token}`;
-                                clipboard.writeText(connectionUrl);
-                                mainWindow.webContents.send('notification:show', {
-                                  title: 'Web Server Started',
-                                  body: `URL copied to clipboard: ${status.url}`,
-                                });
-                              }
-                            }
-                            // Refresh menu to update label
-                            createMenu(deps);
-                          })();
-                        },
-                      },
-                      { type: 'separator' as const },
-                      {
-                        label: 'Show Connection Info',
-                        enabled: webServerManager?.isRunning() ?? false,
-                        click: () => {
-                          if (mainWindow && webServerManager?.isRunning()) {
-                            const status = webServerManager.getStatus();
-                            mainWindow.webContents.send('menu:webServerInfo', status);
-                          }
-                        },
-                      },
-                      {
-                        label: 'Copy Connection URL',
-                        enabled: webServerManager?.isRunning() ?? false,
-                        click: () => {
-                          if (webServerManager?.isRunning()) {
-                            const status = webServerManager.getStatus();
-                            const connectionUrl = `${status.url}?token=${status.token}`;
-                            clipboard.writeText(connectionUrl);
-                            if (mainWindow) {
-                              mainWindow.webContents.send('notification:show', {
-                                title: 'Connection URL Copied',
-                                body: 'URL with token copied to clipboard',
-                              });
-                            }
-                          }
-                        },
-                      },
-                      { type: 'separator' as const },
-                      {
-                        label: 'Regenerate Token',
-                        enabled: webServerManager !== null,
-                        click: () => {
-                          void (async () => {
-                            if (webServerManager) {
-                              await webServerManager.regenerateToken();
-                              if (mainWindow) {
-                                mainWindow.webContents.send('notification:show', {
-                                  title: 'Token Regenerated',
-                                  body: 'A new access token has been generated. All connected clients will need to reconnect.',
-                                });
-                              }
-                            }
-                          })();
-                        },
-                      },
-                    ],
-                  },
-                ]
-              : []),
             { type: 'separator' as const },
             {
               label: 'Feature Flags...',

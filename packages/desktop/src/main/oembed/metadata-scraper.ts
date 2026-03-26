@@ -13,7 +13,7 @@ const log = createLogger('oEmbed:MetadataScraper');
 /**
  * Scraped metadata from a page
  */
-export interface ScrapedMetadata {
+interface ScrapedMetadata {
   title?: string;
   description?: string;
   image?: string;

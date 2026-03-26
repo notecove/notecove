@@ -20,7 +20,7 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 
 /** Event data for opening lightbox */
-export interface LightboxOpenEvent {
+interface LightboxOpenEvent {
   imageId: string;
   sdId: string;
   alt?: string;
@@ -29,7 +29,7 @@ export interface LightboxOpenEvent {
 }
 
 /** Custom event name for opening lightbox */
-export const LIGHTBOX_OPEN_EVENT = 'notecove:lightbox:open';
+const LIGHTBOX_OPEN_EVENT = 'notecove:lightbox:open';
 
 /**
  * Dispatch event to open lightbox
@@ -315,5 +315,3 @@ export function ImageLightbox(): React.JSX.Element | null {
     document.body
   );
 }
-
-export default ImageLightbox;

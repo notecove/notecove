@@ -28,7 +28,7 @@ interface UserProfile {
 /**
  * State for the overlap comment popover (shown when multiple comments overlap)
  */
-export interface OverlapPopoverState {
+interface OverlapPopoverState {
   anchorEl: HTMLElement;
   threadIds: string[];
 }
@@ -46,7 +46,7 @@ export interface CommentCallbacks {
 /**
  * Return value from the useEditorComments hook
  */
-export interface UseEditorCommentsReturn {
+interface UseEditorCommentsReturn {
   /** Number of open (unresolved) comment threads */
   openCommentCount: number;
   /** State for the overlap popover (when multiple comments overlap) */

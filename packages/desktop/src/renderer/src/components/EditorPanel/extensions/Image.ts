@@ -77,7 +77,7 @@ export interface ImageNodeAttrs {
 /**
  * Extension options
  */
-export interface NotecoveImageOptions {
+interface NotecoveImageOptions {
   /** HTML attributes to add to the wrapper element */
   HTMLAttributes: Record<string, unknown>;
   /**
@@ -109,27 +109,6 @@ const imageDataCache = new Map<string, string>();
 
 // Cache for thumbnail data URLs (separate from full images)
 const thumbnailCache = new Map<string, string>();
-
-/**
- * Clear the image data cache (useful when images are updated)
- */
-export function clearImageCache(): void {
-  imageDataCache.clear();
-  thumbnailCache.clear();
-}
-
-/**
- * Remove a specific image from the cache
- */
-export function removeFromImageCache(imageId: string): void {
-  imageDataCache.delete(imageId);
-  // Also remove from thumbnail cache (need to check all keys)
-  for (const key of thumbnailCache.keys()) {
-    if (key.endsWith(`:${imageId}`)) {
-      thumbnailCache.delete(key);
-    }
-  }
-}
 
 /**
  * NotecoveImage Extension
@@ -1079,5 +1058,3 @@ export const NotecoveImage = Node.create<NotecoveImageOptions>({
     };
   },
 });
-
-export default NotecoveImage;

@@ -1,4 +1,4 @@
-import { findNotecoveConfig, getConfigOrFail } from '../config/notecove-file.js';
+import { getConfigOrFail } from '../config/notecove-file.js';
 import { APIClient } from '../client/api-client.js';
 import type { NotecoveConfig } from '../config/types.js';
 import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
@@ -35,7 +35,7 @@ export async function getClient(config: NotecoveConfig): Promise<APIClient> {
   return new APIClient(expandSocketPath(instance.socketPath), config);
 }
 
-export { getConfigOrFail, findNotecoveConfig };
+export { getConfigOrFail };
 
 /**
  * Resolve the effective project slug prefix.

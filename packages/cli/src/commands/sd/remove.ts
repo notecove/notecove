@@ -7,7 +7,7 @@ interface RemoveSdOptions {
   json?: boolean;
 }
 
-export function createRemoveCommand() {
+function createRemoveCommand() {
   return new Command('remove')
     .description('Remove a storage directory from Notecove (does not delete files on disk)')
     .argument('<id>', 'Storage directory ID')

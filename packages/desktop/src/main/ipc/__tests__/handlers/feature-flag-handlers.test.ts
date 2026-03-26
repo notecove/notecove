@@ -87,7 +87,6 @@ describe('Feature Flag Handlers', () => {
     it('should return all feature flags with metadata', async () => {
       const mockFlags = {
         telemetry: true,
-        webServer: true,
       };
       mockConfigManager.getFeatureFlags.mockResolvedValue(mockFlags);
 
@@ -103,29 +102,22 @@ describe('Feature Flag Handlers', () => {
           enabled: true,
           metadata: FEATURE_FLAG_METADATA[FeatureFlag.Telemetry],
         },
-        {
-          flag: FeatureFlag.WebServer,
-          enabled: true,
-          metadata: FEATURE_FLAG_METADATA[FeatureFlag.WebServer],
-        },
       ]);
     });
 
     it('should return default values when no flags configured', async () => {
       mockConfigManager.getFeatureFlags.mockResolvedValue({
         telemetry: false,
-        webServer: false,
       });
 
       const handler = registeredHandlers.get('featureFlags:getAll');
       const mockEvent = createMockEvent();
       const result = await handler!(mockEvent);
 
-      expect(result).toHaveLength(2);
+      expect(result).toHaveLength(1);
       expect(result).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ flag: FeatureFlag.Telemetry, enabled: false }),
-          expect.objectContaining({ flag: FeatureFlag.WebServer, enabled: false }),
         ])
       );
     });
@@ -171,18 +163,6 @@ describe('Feature Flag Handlers', () => {
       expect(result).toEqual({
         success: true,
         requiresRestart: FEATURE_FLAG_METADATA[FeatureFlag.Telemetry].requiresRestart,
-      });
-    });
-
-    it('should return requiresRestart based on metadata', async () => {
-      const handler = registeredHandlers.get('featureFlags:set');
-      const mockEvent = createMockEvent();
-
-      // WebServer requires restart
-      const result = await handler!(mockEvent, FeatureFlag.WebServer, true);
-      expect(result).toEqual({
-        success: true,
-        requiresRestart: true,
       });
     });
 

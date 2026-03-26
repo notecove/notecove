@@ -24,25 +24,25 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 // Types
 // =============================================================================
 
-export interface ActivityLogEntry {
+interface ActivityLogEntry {
   noteId: string;
   profileId: string;
   sequenceNumber: number;
   lineNumber: number;
 }
 
-export interface ParseResult {
+interface ParseResult {
   success: boolean;
   entries: ActivityLogEntry[];
   error?: string;
 }
 
-export interface FilenameMetadata {
+interface FilenameMetadata {
   profileId: string | null;
   instanceId: string;
 }
 
-export interface ActivityLogPreviewProps {
+interface ActivityLogPreviewProps {
   /** Raw binary data of the activity log */
   data: Uint8Array;
   /** Filename of the activity log (e.g., "profile123.instance456.log") */
@@ -528,5 +528,3 @@ export const ActivityLogPreview: React.FC<ActivityLogPreviewProps> = ({
     </Paper>
   );
 };
-
-export default ActivityLogPreview;

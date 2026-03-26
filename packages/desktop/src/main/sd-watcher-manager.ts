@@ -52,7 +52,7 @@ const SYNC_INDICATOR_QUIET_PERIOD_MS = 2000;
 /**
  * Result of setting up SD watchers
  */
-export interface SetupSDWatchersResult {
+interface SetupSDWatchersResult {
   /**
    * Function to run the initial sync. Can be awaited for blocking behavior
    * or called without await for background sync.

@@ -13,7 +13,7 @@ jest.mock('electron', () => ({
   },
 }));
 
-import { ConfigManager, type AppConfig, type WebServerConfig } from '../manager';
+import { ConfigManager, type AppConfig } from '../manager';
 
 describe('ConfigManager', () => {
   let configManager: ConfigManager;
@@ -64,18 +64,12 @@ describe('ConfigManager', () => {
     it('should save config to file', async () => {
       const testConfig: AppConfig = {
         databasePath: '/test/path',
-        webServer: {
-          enabled: true,
-          port: 8080,
-        },
       };
       await configManager.save(testConfig);
 
       const fileContent = await readFile(configPath, 'utf-8');
       const savedConfig = JSON.parse(fileContent);
       expect(savedConfig.databasePath).toBe('/test/path');
-      expect(savedConfig.webServer.enabled).toBe(true);
-      expect(savedConfig.webServer.port).toBe(8080);
     });
 
     it('should create directory if it does not exist', async () => {
@@ -126,52 +120,6 @@ describe('ConfigManager', () => {
       await configManager.setDatabasePath('/new/db.sqlite');
       const dbPath = await configManager.get('databasePath');
       expect(dbPath).toBe('/new/db.sqlite');
-    });
-  });
-
-  describe('getWebServerConfig', () => {
-    it('should return empty object when not configured', async () => {
-      const webConfig = await configManager.getWebServerConfig();
-      expect(webConfig).toEqual({});
-    });
-
-    it('should return web server config when set', async () => {
-      const testConfig: WebServerConfig = {
-        enabled: true,
-        port: 8080,
-        token: 'test-token',
-        localhostOnly: true,
-      };
-      await configManager.save({ webServer: testConfig });
-
-      const webConfig = await configManager.getWebServerConfig();
-      expect(webConfig).toEqual(testConfig);
-    });
-  });
-
-  describe('setWebServerConfig', () => {
-    it('should merge with existing config', async () => {
-      await configManager.save({
-        webServer: {
-          enabled: true,
-          port: 8080,
-        },
-      });
-
-      await configManager.setWebServerConfig({ token: 'new-token' });
-
-      const webConfig = await configManager.getWebServerConfig();
-      expect(webConfig.enabled).toBe(true);
-      expect(webConfig.port).toBe(8080);
-      expect(webConfig.token).toBe('new-token');
-    });
-
-    it('should create web server config if not exists', async () => {
-      await configManager.setWebServerConfig({ enabled: true, port: 9000 });
-
-      const webConfig = await configManager.getWebServerConfig();
-      expect(webConfig.enabled).toBe(true);
-      expect(webConfig.port).toBe(9000);
     });
   });
 });

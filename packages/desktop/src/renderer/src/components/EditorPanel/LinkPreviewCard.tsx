@@ -34,7 +34,7 @@ export interface LinkPreviewData {
 /**
  * Props for the LinkPreviewCard component
  */
-export interface LinkPreviewCardProps {
+interface LinkPreviewCardProps {
   /** The URL being previewed */
   url: string;
   /** Preview data for the link (if available) */
@@ -457,5 +457,3 @@ export const LinkPreviewCard: React.FC<LinkPreviewCardProps> = ({
     </Paper>
   );
 };
-
-export default LinkPreviewCard;

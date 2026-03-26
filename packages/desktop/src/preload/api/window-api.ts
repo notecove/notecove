@@ -6,7 +6,7 @@ import { ipcRenderer } from 'electron';
 import { createWindowConfigureBuffer } from '../window-configure-buffer';
 
 /** Panel layout state for per-window panel configuration */
-export interface PanelLayout {
+interface PanelLayout {
   /** Main layout panel sizes: [leftSidebar%, notesListAndEditor%] */
   panelSizes?: number[];
   /** Left sidebar panel sizes: [folderPanel%, tagsPanel%] */

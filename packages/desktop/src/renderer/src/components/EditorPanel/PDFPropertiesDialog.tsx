@@ -23,7 +23,7 @@ import {
 import type { PDFNodeAttrs } from './extensions/PDF';
 
 /** Props for PDFPropertiesDialog */
-export interface PDFPropertiesDialogProps {
+interface PDFPropertiesDialogProps {
   /** Whether the dialog is open */
   open: boolean;
   /** Callback when dialog is closed (cancel or backdrop click) */
@@ -119,5 +119,3 @@ export function PDFPropertiesDialog({
     </Dialog>
   );
 }
-
-export default PDFPropertiesDialog;

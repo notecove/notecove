@@ -15,7 +15,7 @@ import CommentIcon from '@mui/icons-material/Comment';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Debug tool for inspecting Yjs updates
 import * as Y from 'yjs';
 
-export interface YjsUpdatePreviewProps {
+interface YjsUpdatePreviewProps {
   /** Raw Yjs update data */
   data: Uint8Array;
   /** Maximum height of the preview container */
@@ -413,5 +413,3 @@ export const YjsUpdatePreview: React.FC<YjsUpdatePreviewProps> = ({ data, maxHei
     </Paper>
   );
 };
-
-export default YjsUpdatePreview;

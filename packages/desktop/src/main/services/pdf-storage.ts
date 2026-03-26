@@ -42,7 +42,7 @@ export interface StorePDFResult {
 /**
  * Options for storing a PDF
  */
-export interface StorePDFOptions {
+interface StorePDFOptions {
   /** Item type ('note' or 'task') */
   itemType: MediaItemType;
   /** Note or task ID */

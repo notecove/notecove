@@ -30,7 +30,7 @@ interface HashtagStorage {
   userHasTypedSinceLoad: boolean;
 }
 
-export interface HashtagOptions {
+interface HashtagOptions {
   HTMLAttributes: Record<string, unknown>;
   suggestion: Omit<SuggestionOptions, 'editor'>;
 }

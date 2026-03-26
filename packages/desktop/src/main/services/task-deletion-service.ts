@@ -10,7 +10,7 @@
 import type { Database, FileSystemAdapter } from '@notecove/shared';
 import { MediaStorage, SyncDirectoryStructure } from '@notecove/shared';
 
-export interface TaskDeletionOptions {
+interface TaskDeletionOptions {
   /** Whether to mark attachments for deletion (default: true) */
   markAttachmentsDeleted?: boolean;
 }

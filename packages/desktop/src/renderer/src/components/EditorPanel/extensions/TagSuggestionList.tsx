@@ -9,7 +9,7 @@ import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import { Paper, List, ListItem, ListItemButton, ListItemText, Box } from '@mui/material';
 import type { SuggestionProps } from '@tiptap/suggestion';
 
-export interface TagSuggestionListProps extends SuggestionProps<{
+interface TagSuggestionListProps extends SuggestionProps<{
   id: string;
   name: string;
   count: number;

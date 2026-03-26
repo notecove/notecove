@@ -15,7 +15,7 @@ import {
   getCheckboxNopeEnabled,
 } from '../../../contexts/CheckboxSettingsContext';
 
-export type TaskItemState = 'unchecked' | 'checked' | 'nope';
+type TaskItemState = 'unchecked' | 'checked' | 'nope';
 
 // Extend TipTap's Commands interface
 declare module '@tiptap/core' {
@@ -151,7 +151,7 @@ function findReorderTargetPosition(
   return targetPos;
 }
 
-export interface TriStateTaskItemOptions {
+interface TriStateTaskItemOptions {
   nested: boolean;
   HTMLAttributes: Record<string, unknown>;
 }
@@ -610,5 +610,3 @@ function findParentListItemPos(
   }
   return null;
 }
-
-export default TriStateTaskItem;

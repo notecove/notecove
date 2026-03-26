@@ -16,7 +16,7 @@ import * as Y from 'yjs';
 /**
  * Information about an unreferenced image
  */
-export interface UnreferencedImage {
+interface UnreferencedImage {
   imageId: string;
   sdId: string;
   sdName: string;
@@ -54,7 +54,7 @@ export interface CleanupStats {
 /**
  * Options for cleanup operation
  */
-export interface CleanupOptions {
+interface CleanupOptions {
   /** Number of days after which orphaned images can be deleted (default: 14) */
   gracePeriodDays: number;
   /** If true, don't actually delete anything, just report what would be deleted */

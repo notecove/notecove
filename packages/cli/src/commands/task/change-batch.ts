@@ -3,7 +3,7 @@ import type { APIClient } from '../../client/api-client.js';
 import type { TaskResponse } from '../../types.js';
 import { tryResolveSlug } from '../../utils/slug.js';
 
-export interface BatchOperation {
+interface BatchOperation {
   slug: string;
   state?: string;
   parent?: string | null;
@@ -15,7 +15,7 @@ export interface BatchOperation {
   discoveredFrom?: string;
 }
 
-export interface BatchResult {
+interface BatchResult {
   slug: string;
   success: boolean;
   task?: TaskResponse;

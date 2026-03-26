@@ -18,7 +18,7 @@ export const EDITOR_MAX_WIDTH = 750;
 /**
  * Options for editor styles
  */
-export interface TipTapEditorStyleOptions {
+interface TipTapEditorStyleOptions {
   /** Whether to apply strikethrough to completed checkbox items (default: true) */
   strikethroughEnabled?: boolean;
   /** CSS font-family value for body text (default: inherit from theme) */

@@ -14,7 +14,7 @@ import {
   ImperativePanelHandle,
 } from 'react-resizable-panels';
 import { TipTapEditor } from './TipTapEditor';
-import { HistoryView } from '../HistoryView/HistoryView';
+import { HistoryView } from '../HistoryView';
 import { CommentPanel } from '../CommentPanel';
 import { NoteBreadcrumb } from './NoteBreadcrumb';
 

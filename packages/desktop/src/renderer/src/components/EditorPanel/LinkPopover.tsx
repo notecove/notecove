@@ -24,7 +24,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import LabelIcon from '@mui/icons-material/Label';
 import ViewAgendaIcon from '@mui/icons-material/ViewAgenda';
 
-export interface LinkPopoverProps {
+interface LinkPopoverProps {
   /**
    * The URL of the link
    */

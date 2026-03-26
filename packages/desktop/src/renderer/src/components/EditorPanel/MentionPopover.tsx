@@ -9,7 +9,7 @@ import React from 'react';
 import { Box, Typography, Button, Avatar, Paper, Stack } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 
-export interface MentionPopoverProps {
+interface MentionPopoverProps {
   /** The profile ID of the mentioned user */
   profileId: string;
   /** The @handle of the mentioned user */
@@ -136,5 +136,3 @@ export const MentionPopover: React.FC<MentionPopoverProps> = ({
     </Paper>
   );
 };
-
-export default MentionPopover;

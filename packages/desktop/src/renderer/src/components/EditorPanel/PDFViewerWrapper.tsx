@@ -14,7 +14,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { PDFViewer } from '../PDFViewer';
 
 /** Event data for opening PDF viewer */
-export interface PDFViewerOpenEvent {
+interface PDFViewerOpenEvent {
   attachmentId: string;
   sdId: string;
   itemType: 'note' | 'task';
@@ -23,7 +23,7 @@ export interface PDFViewerOpenEvent {
 }
 
 /** Custom event name for opening PDF viewer */
-export const PDF_VIEWER_OPEN_EVENT = 'notecove:pdf:open';
+const PDF_VIEWER_OPEN_EVENT = 'notecove:pdf:open';
 
 /**
  * Dispatch event to open PDF viewer
