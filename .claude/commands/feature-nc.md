@@ -85,6 +85,18 @@ allowed-tools:
   - For task comments: `notecove task comments reply {slug} {threadId} "your response" --project {project}`
   - The `threadId` is found in the `--json` output under each comment thread's `id` field
 
+**Persisting Explore subagent results:**
+
+Whenever you launch an Explore subagent (in ANY phase — analysis, planning, implementation, etc.), save its results as a Notecove note immediately after it returns:
+
+1. Create a temp file: `mktemp /tmp/nc-explore-XXXXXX`
+2. Use the Write tool to write the content to the temp file, starting with `# Explore: {brief description of what was explored}`, followed by a blank line, then the **full verbatim output** from the subagent (do not summarize or filter)
+3. Create the note: `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
+4. Save the returned note ID — you may need to re-read this research later
+5. Clean up the temp file
+
+This produces one note per Explore invocation. The notes serve as a persistent research trail that the user can review, correct, or reference later.
+
 **Reading tasks:**
 
 - When referencing any Notecove task, always read the **full task** (title + body + comments) — the title alone often doesn't contain everything you need
@@ -137,7 +149,7 @@ Before planning, check if this feature relates to documented architecture:
 - **Storage/CRDT/Sync work**: Read `ADR/storage/` for context on storage format, sync architecture
 - **Cross-SD operations**: Read `ADR/architecture/cross-sd-move-state-machine.md`
 - **IPC changes**: Read `ADR/integration/ipc-protocol.md`
-- **If unsure**: Use Explore subagent to determine which ADRs are relevant
+- **If unsure**: Use Explore subagent to determine which ADRs are relevant (results will be persisted automatically — see "Persisting Explore subagent results" above)
 - Note any architectural constraints or patterns that must be followed
 
 **Verification Plan:**
