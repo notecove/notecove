@@ -26,6 +26,7 @@ import { appendFileSync } from 'fs';
 import { join } from 'path';
 import { VIRTUAL_FOLDERS_DIR_NAME } from '@shared/storage/sd-structure';
 import { dialog } from 'electron';
+import { mainLogger } from '../logger';
 
 // Debug logging to file for E2E testing
 function debugLog(message: string): void {
@@ -74,7 +75,7 @@ export class CRDTManagerImpl implements CRDTManager {
   ) {
     // Integrity violation handler — shows a native dialog to alert the user
     const onIntegrityViolation = (sdId: string, details: string) => {
-      console.error(`[CRDT-INTEGRITY] Violation in SD ${sdId}: ${details}`);
+      mainLogger.error(`[CRDT-INTEGRITY] Violation in SD ${sdId}: ${details}`);
       dialog
         .showMessageBox({
           type: 'warning',
@@ -88,7 +89,7 @@ export class CRDTManagerImpl implements CRDTManager {
           buttons: ['OK'],
         })
         .catch(() => {
-          // Dialog may fail if no window is available — that's OK, the console.error is sufficient
+          // Dialog may fail if no window is available — that's OK, the mainLogger.error is sufficient
         });
     };
 
@@ -234,7 +235,7 @@ export class CRDTManagerImpl implements CRDTManager {
     if (existing) {
       // Document already loaded, increment ref count
       existing.refCount++;
-      console.log(
+      mainLogger.debug(
         `[CRDT Manager] Note ${noteId} already loaded, refCount now: ${existing.refCount}`
       );
       return existing.snapshot.getDoc();
@@ -243,13 +244,13 @@ export class CRDTManagerImpl implements CRDTManager {
     // Check if there's already a load in progress for this note
     const existingLoad = this.loadNoteQueues.get(noteId);
     if (existingLoad) {
-      console.log(
+      mainLogger.debug(
         `[CRDT Manager] Note ${noteId} is already being loaded, waiting for in-progress load...`
       );
       return await existingLoad;
     }
 
-    console.log(`[CRDT Manager] Cold loading note ${noteId} from storage`);
+    mainLogger.debug(`[CRDT Manager] Cold loading note ${noteId} from storage`);
 
     // Create a promise for the load operation and store it in the queue
     const loadPromise = (async (): Promise<Y.Doc> => {
@@ -327,7 +328,7 @@ export class CRDTManagerImpl implements CRDTManager {
               this.broadcastUpdate(noteId, update);
             })
             .catch((error: Error) => {
-              console.error(`Failed to handle update for note ${noteId}:`, error);
+              mainLogger.error(`Failed to handle update for note ${noteId}:`, error);
             })
             .finally(() => {
               // Remove from pending set when complete
@@ -364,14 +365,14 @@ export class CRDTManagerImpl implements CRDTManager {
     debugLog(
       `[CRDT Manager] waitForPendingUpdates called for note ${noteId}, current pending: ${this.pendingUpdates.size}`
     );
-    console.log(
+    mainLogger.debug(
       `[CRDT Manager] waitForPendingUpdates called for note ${noteId}, current pending: ${this.pendingUpdates.size}`
     );
     if (this.pendingUpdates.size > 0) {
       debugLog(
         `[CRDT Manager] Waiting for ${this.pendingUpdates.size} pending update(s) before unloading note ${noteId}`
       );
-      console.log(
+      mainLogger.debug(
         `[CRDT Manager] Waiting for ${this.pendingUpdates.size} pending update(s) before unloading note ${noteId}`
       );
       // Capture current pending updates as an array to avoid race condition
@@ -379,10 +380,12 @@ export class CRDTManagerImpl implements CRDTManager {
       const pendingArray = Array.from(this.pendingUpdates);
       await Promise.all(pendingArray);
       debugLog(`[CRDT Manager] All pending updates complete for note ${noteId}`);
-      console.log(`[CRDT Manager] All pending updates complete for note ${noteId}`);
+      mainLogger.debug(`[CRDT Manager] All pending updates complete for note ${noteId}`);
     } else {
       debugLog(`[CRDT Manager] No pending updates for note ${noteId}, proceeding immediately`);
-      console.log(`[CRDT Manager] No pending updates for note ${noteId}, proceeding immediately`);
+      mainLogger.debug(
+        `[CRDT Manager] No pending updates for note ${noteId}, proceeding immediately`
+      );
     }
   }
 
@@ -400,11 +403,11 @@ export class CRDTManagerImpl implements CRDTManager {
       // CRITICAL: Wait for pending updates to complete before unloading
       // This ensures metadata writes from initializeNote() finish before destroying the doc
       if (this.pendingUpdates.size > 0) {
-        console.log(
+        mainLogger.debug(
           `[CRDT Manager] unloadNote ${noteId}: waiting for ${this.pendingUpdates.size} pending update(s)`
         );
         await Promise.all(this.pendingUpdates);
-        console.log(`[CRDT Manager] unloadNote ${noteId}: pending updates complete`);
+        mainLogger.debug(`[CRDT Manager] unloadNote ${noteId}: pending updates complete`);
       }
 
       // Check if we should create a snapshot before unloading
@@ -427,7 +430,9 @@ export class CRDTManagerImpl implements CRDTManager {
       return;
     }
 
-    console.log(`[CRDT Manager] Force unloading note ${noteId} (refCount was ${state.refCount})`);
+    mainLogger.debug(
+      `[CRDT Manager] Force unloading note ${noteId} (refCount was ${state.refCount})`
+    );
 
     // Check if we should create a snapshot before unloading
     // Skip snapshot if requested (e.g., when reloading from CRDT logs)
@@ -500,7 +505,9 @@ export class CRDTManagerImpl implements CRDTManager {
         );
       }
     } catch (error) {
-      console.warn(`[CRDT Manager] Failed to create filesystem snapshot for ${noteId}:`, error);
+      mainLogger.warn(
+        `[CRDT Manager] Failed to create filesystem snapshot for ${noteId}: ${String(error)}`
+      );
     }
   }
 
@@ -515,7 +522,9 @@ export class CRDTManagerImpl implements CRDTManager {
       throw new Error(`Note ${noteId} not loaded`);
     }
 
-    console.log(`[CRDT Manager] Applying update to note ${noteId}, size: ${update.length} bytes`);
+    mainLogger.debug(
+      `[CRDT Manager] Applying update to note ${noteId}, size: ${update.length} bytes`
+    );
 
     // Chain this operation after any pending operations for this note.
     // This ensures concurrent applyUpdate calls are serialized, preventing
@@ -589,7 +598,7 @@ export class CRDTManagerImpl implements CRDTManager {
         !snapBefore.every((byte, i) => byte === snapAfter[i]);
 
       if (!stateChanged) {
-        console.log(
+        mainLogger.debug(
           `[CRDT Manager] Skipping disk write for no-op initialization update on note ${noteId}`
         );
         return;
@@ -597,7 +606,7 @@ export class CRDTManagerImpl implements CRDTManager {
 
       // The initialization update genuinely changed the doc (e.g. a brand-new note
       // whose structural updates are still being established). Fall through to write.
-      console.log(
+      mainLogger.debug(
         `[CRDT Manager] Initialization update for note ${noteId} changed doc state — writing to disk`
       );
     }
@@ -643,7 +652,7 @@ export class CRDTManagerImpl implements CRDTManager {
           !snapBefore.every((byte, i) => byte === snapAfter[i]);
 
         if (!stateChanged) {
-          console.log(
+          mainLogger.debug(
             `[CRDT Manager] Update for note ${noteId} was a no-op (snapshot unchanged), skipping timestamp update`
           );
           return false; // Signal that this was a no-op update
@@ -667,31 +676,33 @@ export class CRDTManagerImpl implements CRDTManager {
         const activityLogger = this.activityLoggers.get(state.sdId);
         if (activityLogger) {
           try {
-            console.log(
+            mainLogger.debug(
               `[CRDT Manager] Recording activity for ${itemType} ${noteId} in SD ${state.sdId} (sequence: ${saveResult.sequence})`
             );
             // Use the new recordActivity() method with item type (Phase 4: activity log format)
             await activityLogger.recordActivity(itemType, noteId, saveResult.sequence);
           } catch (error) {
             // Don't let activity logging errors break the update
-            console.error(
+            mainLogger.error(
               `[CRDT Manager] Failed to record activity for ${itemType} ${noteId}:`,
-              error
+              error instanceof Error ? error : new Error(String(error))
             );
           }
         } else {
-          console.warn(
+          mainLogger.warn(
             `[CRDT Manager] No activity logger found for SD ${state.sdId} when updating ${itemType} ${noteId}`
           );
-          console.warn(
-            `[CRDT Manager] Available loggers:`,
-            Array.from(this.activityLoggers.keys())
+          mainLogger.warn(
+            `[CRDT Manager] Available loggers: ${Array.from(this.activityLoggers.keys()).join(', ')}`
           );
         }
 
         return true; // Signal that this was a real update
       } catch (error) {
-        console.error(`Failed to handle update for note ${noteId}:`, error);
+        mainLogger.error(
+          `Failed to handle update for note ${noteId}:`,
+          error instanceof Error ? error : new Error(String(error))
+        );
         throw error; // Re-throw to propagate error to caller
       }
     })();
@@ -701,7 +712,7 @@ export class CRDTManagerImpl implements CRDTManager {
 
     try {
       const stateChanged = await writePromise;
-      console.log(`[CRDT Manager] Update written to disk for note ${noteId}`);
+      mainLogger.debug(`[CRDT Manager] Update written to disk for note ${noteId}`);
 
       // Broadcast update to renderer windows so they can apply it
       // This is critical for web→desktop sync
@@ -767,7 +778,7 @@ export class CRDTManagerImpl implements CRDTManager {
   ): Record<string, { sequence: number; offset: number; file: string }> | undefined {
     const state = this.documents.get(noteId);
     if (!state) {
-      console.log(`[CRDT Manager] getVectorClock: note ${noteId} not loaded`);
+      mainLogger.debug(`[CRDT Manager] getVectorClock: note ${noteId} not loaded`);
       return undefined;
     }
     return state.snapshot.getVectorClock();
@@ -785,7 +796,9 @@ export class CRDTManagerImpl implements CRDTManager {
       return;
     }
 
-    console.log(`[CRDT Manager] handleUpdate for note ${noteId}, size: ${update.length} bytes`);
+    mainLogger.debug(
+      `[CRDT Manager] handleUpdate for note ${noteId}, size: ${update.length} bytes`
+    );
 
     // Determine item type for logging (Phase 4: separate task storage)
     const itemType = state.isTask ? 'task' : 'note';
@@ -814,20 +827,25 @@ export class CRDTManagerImpl implements CRDTManager {
     const activityLogger = this.activityLoggers.get(state.sdId);
     if (activityLogger) {
       try {
-        console.log(
+        mainLogger.debug(
           `[CRDT Manager] Recording activity for ${itemType} ${noteId} in SD ${state.sdId} (sequence: ${saveResult.sequence})`
         );
         // Use the new recordActivity() method with item type (Phase 4: activity log format)
         await activityLogger.recordActivity(itemType, noteId, saveResult.sequence);
       } catch (error) {
         // Don't let activity logging errors break the update
-        console.error(`[CRDT Manager] Failed to record activity for ${itemType} ${noteId}:`, error);
+        mainLogger.error(
+          `[CRDT Manager] Failed to record activity for ${itemType} ${noteId}:`,
+          error instanceof Error ? error : new Error(String(error))
+        );
       }
     } else {
-      console.warn(
+      mainLogger.warn(
         `[CRDT Manager] No activity logger found for SD ${state.sdId} when updating ${itemType} ${noteId}`
       );
-      console.warn(`[CRDT Manager] Available loggers:`, Array.from(this.activityLoggers.keys()));
+      mainLogger.warn(
+        `[CRDT Manager] Available loggers: ${Array.from(this.activityLoggers.keys()).join(', ')}`
+      );
     }
 
     // Record sync event for the event viewer
@@ -907,9 +925,11 @@ export class CRDTManagerImpl implements CRDTManager {
       // Find ALL log files for this instance (there can be multiple from log rotation)
       const matchingFiles = logFiles.filter((f) => f.instanceId === instanceId);
       if (matchingFiles.length === 0) {
-        console.log(
-          `[CRDT Manager] checkCRDTLogExists(${itemId}, ${instanceId}, seq=${expectedSequence}): no log files found`
-        );
+        mainLogger.debug('[CRDT Manager] checkCRDTLogExists: no log files found', {
+          itemId,
+          instanceId,
+          expectedSequence,
+        });
         return false;
       }
 
@@ -934,9 +954,9 @@ export class CRDTManagerImpl implements CRDTManager {
             errorMessage.includes('incomplete') ||
             errorMessage.includes('still being written')
           ) {
-            console.log(
-              `[CRDT Manager] checkCRDTLogExists: log file ${logFile.filename} incomplete/truncated`
-            );
+            mainLogger.debug('[CRDT Manager] checkCRDTLogExists: log file incomplete/truncated', {
+              filename: logFile.filename,
+            });
             hasIncompleteFile = true;
             // Continue checking other files - they might have the sequence we need
           } else {
@@ -946,11 +966,15 @@ export class CRDTManagerImpl implements CRDTManager {
       }
 
       const hasExpectedSeq = highestSeq >= expectedSequence;
-      console.log(
-        `[CRDT Manager] checkCRDTLogExists(${itemId}, ${instanceId}, expected=${expectedSequence}): ` +
-          `checked ${matchingFiles.length} files, highestSeq=${highestSeq}, ready=${hasExpectedSeq}` +
-          (hasIncompleteFile ? ' (some files incomplete)' : '')
-      );
+      mainLogger.debug('[CRDT Manager] checkCRDTLogExists result', {
+        itemId,
+        instanceId,
+        expectedSequence,
+        filesChecked: matchingFiles.length,
+        highestSeq,
+        ready: hasExpectedSeq,
+        incomplete: hasIncompleteFile || undefined,
+      });
 
       // If any file is incomplete (truncated), return false to trigger retry.
       // Even if we found the expected sequence in complete records, the truncated
@@ -963,7 +987,7 @@ export class CRDTManagerImpl implements CRDTManager {
       return hasExpectedSeq;
     } catch (error) {
       // Directory might not exist yet
-      console.log(`[CRDT Manager] checkCRDTLogExists error:`, error);
+      mainLogger.debug('[CRDT Manager] checkCRDTLogExists error', { error: String(error) });
       return false;
     }
   }
@@ -975,13 +999,15 @@ export class CRDTManagerImpl implements CRDTManager {
    * This is used for cross-instance synchronization.
    */
   async reloadNote(noteId: string): Promise<void> {
-    console.log(`[CRDT Manager] reloadNote called for ${noteId}`);
+    mainLogger.debug(`[CRDT Manager] reloadNote called for ${noteId}`);
 
     const state = this.documents.get(noteId);
     if (!state) {
       // Note not loaded, nothing to do
-      console.log(`[CRDT Manager] Note ${noteId} not in documents, skipping reload`);
-      console.log(`[CRDT Manager] Loaded notes: ${Array.from(this.documents.keys()).join(', ')}`);
+      mainLogger.debug(`[CRDT Manager] Note ${noteId} not in documents, skipping reload`);
+      mainLogger.debug(
+        `[CRDT Manager] Loaded notes: ${Array.from(this.documents.keys()).join(', ')}`
+      );
       return;
     }
 
@@ -1024,7 +1050,9 @@ export class CRDTManagerImpl implements CRDTManager {
       newDoc.on('update', (update: Uint8Array, origin: UpdateOrigin) => {
         // Skip handling if this update came from reload (to avoid duplicate writes)
         if (origin === 'reload') {
-          console.log(`[CRDT Manager] Skipping disk write for reload origin on note ${noteId}`);
+          mainLogger.debug(
+            `[CRDT Manager] Skipping disk write for reload origin on note ${noteId}`
+          );
           this.broadcastUpdate(noteId, update);
           return;
         }
@@ -1036,7 +1064,7 @@ export class CRDTManagerImpl implements CRDTManager {
 
         const updatePromise = this.handleUpdate(noteId, update)
           .catch((error: Error) => {
-            console.error(`Failed to handle update for note ${noteId}:`, error);
+            mainLogger.error(`Failed to handle update for note ${noteId}:`, error);
           })
           .finally(() => {
             this.pendingUpdates.delete(updatePromise);
@@ -1077,19 +1105,22 @@ export class CRDTManagerImpl implements CRDTManager {
             snapshotState,
             vectorClock
           );
-          console.log(
+          mainLogger.debug(
             `[CRDT Manager] Saved post-reload snapshot for ${noteId} (vector clock has ${Object.keys(vectorClock).length} instances)`
           );
         } catch (snapshotError) {
-          console.error(
+          mainLogger.error(
             `[CRDT Manager] Failed to save post-reload snapshot for ${noteId}:`,
-            snapshotError
+            snapshotError instanceof Error ? snapshotError : new Error(String(snapshotError))
           );
           // Non-fatal - just means next reload will be slower
         }
       })();
     } catch (error) {
-      console.error(`Failed to reload note ${noteId}:`, error);
+      mainLogger.error(
+        `Failed to reload note ${noteId}:`,
+        error instanceof Error ? error : new Error(String(error))
+      );
       // Re-throw so ActivitySync can retry with exponential backoff
       throw error;
     }
@@ -1106,14 +1137,13 @@ export class CRDTManagerImpl implements CRDTManager {
    * @param sdId The storage directory ID
    */
   async syncFromOtherInstances(noteId: string, sdId?: string): Promise<void> {
-    console.log(`[CRDT Manager] syncFromOtherInstances called for ${noteId.substring(0, 8)}...`);
+    mainLogger.debug('[CRDT Manager] syncFromOtherInstances', { noteId: noteId.substring(0, 8) });
 
     const state = this.documents.get(noteId);
     if (!state) {
-      // Note not loaded, nothing to do
-      console.log(
-        `[CRDT Manager] Note ${noteId.substring(0, 8)}... not in documents, skipping sync`
-      );
+      mainLogger.debug('[CRDT Manager] Note not loaded, skipping sync', {
+        noteId: noteId.substring(0, 8),
+      });
       return;
     }
 
@@ -1128,38 +1158,40 @@ export class CRDTManagerImpl implements CRDTManager {
       const noteDoc = state.noteDoc;
       if (noteDoc) {
         const metadataBefore = noteDoc.getMetadata();
-        console.log(
-          `[CRDT Manager] BEFORE sync - ${noteId.substring(0, 8)}... metadata: stateId=${metadataBefore.stateId}, modified=${metadataBefore.modified}`
-        );
+        mainLogger.debug('[CRDT Manager] Before sync metadata', {
+          noteId: noteId.substring(0, 8),
+          stateId: metadataBefore.stateId,
+          modified: metadataBefore.modified,
+        });
       }
 
-      // Load from storage - this uses vector clock to only read new log files
-      console.log(
-        `[CRDT Manager] Loading ${noteId.substring(0, 8)}... from storage (SD: ${noteSdId.substring(0, 8)}...)`
-      );
+      mainLogger.debug('[CRDT Manager] Loading from storage', {
+        noteId: noteId.substring(0, 8),
+        sdId: noteSdId.substring(0, 8),
+      });
       const loadResult = state.isTask
         ? await this.storageManager.loadTask(noteSdId, noteId)
         : await this.storageManager.loadNote(noteSdId, noteId);
-      console.log(
-        `[CRDT Manager] Loaded result for ${noteId.substring(0, 8)}..., checking for new data vs current state`
-      );
+      mainLogger.debug('[CRDT Manager] Loaded, checking for new data', {
+        noteId: noteId.substring(0, 8),
+      });
 
       // Encode the new state as an update, excluding what we already have
       // This gives us ONLY the incremental changes
       const incrementalUpdate = Y.encodeStateAsUpdate(loadResult.doc, currentStateVector);
 
-      // Log loaded metadata
       const loadedMetadata = loadResult.doc.getMap('metadata');
-      console.log(
-        `[CRDT Manager] Loaded doc metadata: stateId=${String(loadedMetadata.get('stateId'))}, modified=${String(loadedMetadata.get('modified'))}`
-      );
+      mainLogger.debug('[CRDT Manager] Loaded doc metadata', {
+        stateId: String(loadedMetadata.get('stateId')),
+        modified: String(loadedMetadata.get('modified')),
+      });
 
       // Clean up the temporary doc from storage
       loadResult.doc.destroy();
 
       // If there's actual new content (update not empty), apply it
       if (incrementalUpdate.length > 0) {
-        console.log(
+        mainLogger.debug(
           `[CRDT Manager] Applying ${incrementalUpdate.length} bytes of incremental updates to ${noteId.substring(0, 8)}...`
         );
 
@@ -1170,7 +1202,7 @@ export class CRDTManagerImpl implements CRDTManager {
         // Log metadata AFTER applying update
         if (noteDoc) {
           const metadataAfter = noteDoc.getMetadata();
-          console.log(
+          mainLogger.debug(
             `[CRDT Manager] AFTER sync - ${noteId.substring(0, 8)}... metadata: stateId=${metadataAfter.stateId}, modified=${metadataAfter.modified}`
           );
         }
@@ -1178,13 +1210,13 @@ export class CRDTManagerImpl implements CRDTManager {
         // Broadcast the incremental update to renderer
         this.broadcastUpdate(noteId, incrementalUpdate);
       } else {
-        console.log(
+        mainLogger.debug(
           `[CRDT Manager] No new updates for ${noteId.substring(0, 8)}..., vector clock already current`
         );
         // Log current metadata even when no updates
         if (noteDoc) {
           const metadataCurrent = noteDoc.getMetadata();
-          console.log(
+          mainLogger.debug(
             `[CRDT Manager] Current metadata (no updates): stateId=${metadataCurrent.stateId}, modified=${metadataCurrent.modified}`
           );
         }
@@ -1199,7 +1231,7 @@ export class CRDTManagerImpl implements CRDTManager {
       const { state: snapshotState, vectorClock } = await state.snapshot.getSnapshot();
       await this.storageManager.saveNoteSnapshot(noteSdId, noteId, snapshotState, vectorClock);
 
-      console.log(
+      mainLogger.debug(
         `[CRDT Manager] Synced ${noteId} from other instances (vector clock has ${Object.keys(vectorClock).length} instances)`
       );
 
@@ -1221,7 +1253,10 @@ export class CRDTManagerImpl implements CRDTManager {
         }
       }
     } catch (error) {
-      console.error(`Failed to sync note ${noteId} from other instances:`, error);
+      mainLogger.error(
+        `Failed to sync note ${noteId} from other instances:`,
+        error instanceof Error ? error : new Error(String(error))
+      );
       // Re-throw so ActivitySync can retry with exponential backoff
       throw error;
     }
@@ -1233,9 +1268,11 @@ export class CRDTManagerImpl implements CRDTManager {
    * This is called by the main process after initialization of each SD.
    */
   setActivityLogger(sdId: string, logger: import('@shared/storage').ActivityLogger): void {
-    console.log(`[CRDT Manager] Registering activity logger for SD: ${sdId}`);
+    mainLogger.debug(`[CRDT Manager] Registering activity logger for SD: ${sdId}`);
     this.activityLoggers.set(sdId, logger);
-    console.log(`[CRDT Manager] Total activity loggers registered:`, this.activityLoggers.size);
+    mainLogger.debug(
+      `[CRDT Manager] Total activity loggers registered: ${this.activityLoggers.size}`
+    );
   }
 
   /**
@@ -1250,7 +1287,7 @@ export class CRDTManagerImpl implements CRDTManager {
   async recordMoveActivity(noteId: string, targetSdId: string): Promise<void> {
     const activityLogger = this.activityLoggers.get(targetSdId);
     if (!activityLogger) {
-      console.warn(
+      mainLogger.warn(
         `[CRDT Manager] No activity logger found for SD ${targetSdId} when recording move activity for note ${noteId}`
       );
       return;
@@ -1259,11 +1296,16 @@ export class CRDTManagerImpl implements CRDTManager {
     try {
       // Use sequence 1 as a signal that this is a newly moved note
       // Other instances will see this activity and check if they have this note
-      console.log(`[CRDT Manager] Recording move activity for note ${noteId} in SD ${targetSdId}`);
+      mainLogger.debug(
+        `[CRDT Manager] Recording move activity for note ${noteId} in SD ${targetSdId}`
+      );
       await activityLogger.recordNoteActivity(noteId, 1);
     } catch (error) {
       // Don't let activity logging errors break the move
-      console.error(`[CRDT Manager] Failed to record move activity for note ${noteId}:`, error);
+      mainLogger.error(
+        `[CRDT Manager] Failed to record move activity for note ${noteId}:`,
+        error instanceof Error ? error : new Error(String(error))
+      );
     }
   }
 
@@ -1388,7 +1430,10 @@ export class CRDTManagerImpl implements CRDTManager {
       const task = await taskRepo.getTask(id);
       return task !== null;
     } catch (error) {
-      console.error(`[CRDT Manager] Failed to query database for task ${id}:`, error);
+      mainLogger.error(
+        `[CRDT Manager] Failed to query database for task ${id}:`,
+        error instanceof Error ? error : new Error(String(error))
+      );
       return false;
     }
   }
@@ -1414,27 +1459,33 @@ export class CRDTManagerImpl implements CRDTManager {
           return note.sdId;
         }
       } catch (error) {
-        console.error(`[CRDT Manager] Failed to query database for note ${noteId}:`, error);
+        mainLogger.error(
+          `[CRDT Manager] Failed to query database for note ${noteId}:`,
+          error instanceof Error ? error : new Error(String(error))
+        );
       }
 
       // Fallback to active/primary SD
       try {
         const activeSD = await this.database.getActiveStorageDir();
         if (activeSD) {
-          console.log(
+          mainLogger.debug(
             `[CRDT Manager] No sdId found for note ${noteId}, using active SD: ${activeSD.id}`
           );
           return activeSD.id;
         }
         const allSDs = await this.database.getAllStorageDirs();
         if (allSDs.length > 0 && allSDs[0]) {
-          console.log(
+          mainLogger.debug(
             `[CRDT Manager] No sdId found for note ${noteId}, using first SD: ${allSDs[0].id}`
           );
           return allSDs[0].id;
         }
       } catch (error) {
-        console.error(`[CRDT Manager] Failed to query SDs for fallback:`, error);
+        mainLogger.error(
+          `[CRDT Manager] Failed to query SDs for fallback:`,
+          error instanceof Error ? error : new Error(String(error))
+        );
       }
     }
 
@@ -1474,9 +1525,8 @@ export class CRDTManagerImpl implements CRDTManager {
         debugLog(
           `[CRDT Manager] Loaded ${itemType} ${noteId} from storage, vectorClock: ${JSON.stringify(loadResult.vectorClock)}`
         );
-        console.log(
-          `[CRDT Manager] Loaded ${itemType} ${noteId} from storage, vectorClock:`,
-          JSON.stringify(loadResult.vectorClock)
+        mainLogger.debug(
+          `[CRDT Manager] Loaded ${itemType} ${noteId} from storage, vectorClock: ${JSON.stringify(loadResult.vectorClock)}`
         );
 
         // Create snapshot from loaded state
@@ -1504,7 +1554,7 @@ export class CRDTManagerImpl implements CRDTManager {
 
         if (isTransient && attempt < delays.length) {
           const delay = delays[attempt] ?? 100;
-          console.log(
+          mainLogger.warn(
             `[CRDT Manager] Transient error loading ${itemType} ${noteId} (attempt ${attempt + 1}/${delays.length + 1}), retrying in ${delay}ms: ${errorMessage}`
           );
           await new Promise((resolve) => setTimeout(resolve, delay));
@@ -1512,7 +1562,10 @@ export class CRDTManagerImpl implements CRDTManager {
         }
 
         // Non-transient error or exhausted retries
-        console.error(`Failed to load ${itemType} ${noteId}:`, error);
+        mainLogger.error(
+          `Failed to load ${itemType} ${noteId}:`,
+          error instanceof Error ? error : new Error(String(error))
+        );
         break;
       }
     }

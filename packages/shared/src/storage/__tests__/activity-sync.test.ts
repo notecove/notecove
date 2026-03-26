@@ -4,6 +4,7 @@
 
 import { ActivitySync, ActivitySyncCallbacks, parseActivityFilename } from '../activity-sync.js';
 import { FileSystemAdapter } from '../types.js';
+import type { Logger } from '../../logging/types.js';
 
 // Helper to sleep for testing
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -23,6 +24,7 @@ describe('ActivitySync', () => {
       mkdir: jest.fn(),
       exists: jest.fn(),
       joinPath: jest.fn((...parts) => parts.join('/')),
+      stat: jest.fn().mockResolvedValue({ size: 0, mtimeMs: 0, ctimeMs: 0 }),
     } as jest.Mocked<FileSystemAdapter>;
 
     mockCallbacks = {
@@ -299,11 +301,12 @@ describe('ActivitySync', () => {
       const syncPromise = sync.syncFromOtherInstances();
 
       // Advance timers enough for all retry attempts (delays sum to ~44s)
-      // We need to flush all pending promises between timer advances
+      // We need to flush all pending promises between timer advances.
+      // Multiple flushes per iteration to handle async hops (stat + readFile + processing).
       for (let i = 0; i < 15; i++) {
-        await Promise.resolve(); // Let any pending promises resolve
+        for (let j = 0; j < 5; j++) await Promise.resolve();
         jest.advanceTimersByTime(5000); // Advance 5s at a time
-        await Promise.resolve(); // Let any new promises resolve
+        for (let j = 0; j < 5; j++) await Promise.resolve();
       }
 
       // Wait for sync to complete
@@ -352,6 +355,167 @@ describe('ActivitySync', () => {
       expect(handoffMock).toHaveBeenCalledWith('note', 'note-1', 'test-sd', expect.any(Map));
 
       jest.useRealTimers();
+    });
+  });
+
+  describe('logger injection', () => {
+    it('should use logger.debug instead of console.log when logger is provided', async () => {
+      const mockLogger: jest.Mocked<Logger> = {
+        debug: jest.fn(),
+        info: jest.fn(),
+        warn: jest.fn(),
+        error: jest.fn(),
+        setLevel: jest.fn(),
+        getLevel: jest.fn(),
+      };
+
+      const callbacksWithLogger: ActivitySyncCallbacks = {
+        ...mockCallbacks,
+        logger: mockLogger,
+      };
+
+      const syncWithLogger = new ActivitySync(
+        mockFs,
+        instanceId,
+        activityDir,
+        'test-sd',
+        callbacksWithLogger
+      );
+
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|other-instance_100\n'));
+      mockFs.exists.mockResolvedValue(true);
+
+      const consoleSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        await syncWithLogger.syncFromOtherInstances();
+
+        // Logger.debug should have been called for the per-file message
+        expect(mockLogger.debug).toHaveBeenCalledWith(
+          expect.stringContaining('[ActivitySync]'),
+          expect.objectContaining({ file: 'other-instance.log' })
+        );
+
+        // console.log should NOT have been called for the per-file message
+        const activitySyncCalls = consoleSpy.mock.calls.filter(
+          (call) => typeof call[0] === 'string' && call[0].includes('[ActivitySync] Reading')
+        );
+        expect(activitySyncCalls).toHaveLength(0);
+      } finally {
+        consoleSpy.mockRestore();
+      }
+    });
+
+    it('should fall back to console.log when no logger is provided', async () => {
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note-1|other-instance_100\n'));
+      mockFs.exists.mockResolvedValue(true);
+
+      const consoleSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        await sync.syncFromOtherInstances();
+
+        // console.log should have been called with the per-file message
+        const activitySyncCalls = consoleSpy.mock.calls.filter(
+          (call) => typeof call[0] === 'string' && call[0].includes('[ActivitySync] Reading')
+        );
+        expect(activitySyncCalls.length).toBeGreaterThan(0);
+      } finally {
+        consoleSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('stale file skip optimization (stat-based)', () => {
+    it('should skip readFile for files whose size has not changed since last sync', async () => {
+      const fileContent = new TextEncoder().encode('note-1|other-instance_100\n');
+
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.stat.mockResolvedValue({ size: fileContent.byteLength, mtimeMs: 1000, ctimeMs: 1000 });
+      mockFs.readFile.mockResolvedValue(fileContent);
+      mockFs.exists.mockResolvedValue(true);
+
+      // First call: should read the file (no cached size)
+      await sync.syncFromOtherInstances();
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.readFile).toHaveBeenCalledTimes(1);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.stat).toHaveBeenCalledTimes(1);
+
+      mockFs.readFile.mockClear();
+      mockFs.stat.mockClear();
+
+      // Second call: stat returns same size → readFile should NOT be called
+      mockFs.stat.mockResolvedValue({ size: fileContent.byteLength, mtimeMs: 1000, ctimeMs: 1000 });
+
+      await sync.syncFromOtherInstances();
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.stat).toHaveBeenCalledTimes(1);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.readFile).toHaveBeenCalledTimes(0);
+    });
+
+    it('should re-read a file when its size has grown', async () => {
+      const content1 = new TextEncoder().encode('note-1|other-instance_100\n');
+      const content2 = new TextEncoder().encode(
+        'note-1|other-instance_100\nnote-2|other-instance_200\n'
+      );
+
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.stat.mockResolvedValue({ size: content1.byteLength, mtimeMs: 1000, ctimeMs: 1000 });
+      mockFs.readFile.mockResolvedValue(content1);
+      mockFs.exists.mockResolvedValue(true);
+
+      // First call
+      await sync.syncFromOtherInstances();
+      mockFs.readFile.mockClear();
+      mockFs.stat.mockClear();
+
+      // Second call: file grew
+      mockFs.stat.mockResolvedValue({ size: content2.byteLength, mtimeMs: 2000, ctimeMs: 1000 });
+      mockFs.readFile.mockResolvedValue(content2);
+
+      await sync.syncFromOtherInstances();
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.readFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('should re-read a file when it has shrunk (compaction)', async () => {
+      const content1 = new TextEncoder().encode(
+        'note-1|other-instance_100\nnote-2|other-instance_200\n'
+      );
+      const content2 = new TextEncoder().encode('note-2|other-instance_200\n');
+
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.stat.mockResolvedValue({ size: content1.byteLength, mtimeMs: 1000, ctimeMs: 1000 });
+      mockFs.readFile.mockResolvedValue(content1);
+      mockFs.exists.mockResolvedValue(true);
+
+      // First call
+      await sync.syncFromOtherInstances();
+      mockFs.readFile.mockClear();
+      mockFs.stat.mockClear();
+
+      // Second call: file shrank (compaction)
+      mockFs.stat.mockResolvedValue({ size: content2.byteLength, mtimeMs: 2000, ctimeMs: 1000 });
+      mockFs.readFile.mockResolvedValue(content2);
+
+      await sync.syncFromOtherInstances();
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.readFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('should always read a file it has never seen before', async () => {
+      const content = new TextEncoder().encode('note-1|other-instance_100\n');
+
+      mockFs.listFiles.mockResolvedValue(['brand-new-instance.log']);
+      mockFs.stat.mockResolvedValue({ size: content.byteLength, mtimeMs: 1000, ctimeMs: 1000 });
+      mockFs.readFile.mockResolvedValue(content);
+      mockFs.exists.mockResolvedValue(true);
+
+      await sync.syncFromOtherInstances();
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.readFile).toHaveBeenCalledTimes(1);
     });
   });
 

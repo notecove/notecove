@@ -6,6 +6,7 @@
  */
 
 import type { FileSystemAdapter } from './types.js';
+import type { Logger } from '../logging/types.js';
 
 /**
  * Default threshold for detecting stale entries.
@@ -145,6 +146,13 @@ export interface ActivitySyncCallbacks {
    * After this cumulative delay, instead of timing out, hand off to polling group.
    */
   fastPathMaxDelayMs?: number;
+
+  /**
+   * Optional logger for structured, level-aware logging.
+   * When provided, hot-path messages (per-file sync reads) use logger.debug()
+   * instead of console.log, so they can be suppressed at INFO level.
+   */
+  logger?: Logger;
 }
 
 /** Parsed activity log filename information */
@@ -384,6 +392,7 @@ export class ActivitySync {
   // 2. A single activity log file contains entries for multiple notes with independent sequences
   // 3. Using line count ensures we process ALL new entries regardless of their sequence numbers
   private lastSeenLineCount = new Map<string, number>(); // filename -> line count processed
+  private lastSeenFileSize = new Map<string, number>(); // filename -> byte size at last read
   private pendingSyncs = new Map<string, Promise<void>>(); // noteId -> pending sync promise
   // noteId -> highest sequence info including the actual instanceId from filename
   private highestPendingSequence = new Map<
@@ -480,8 +489,21 @@ export class ActivitySync {
         const filePath = this.fs.joinPath(this.activityDir, file);
 
         try {
+          // Optimization: stat the file first and skip reading if size hasn't changed.
+          // Activity logs are append-only, so unchanged size means no new data.
+          if (this.fs.stat) {
+            const stats = await this.fs.stat(filePath);
+            const cachedSize = this.lastSeenFileSize.get(file);
+            if (cachedSize !== undefined && stats.size === cachedSize) {
+              continue; // No new data — skip the read entirely
+            }
+          }
+
           const data = await this.fs.readFile(filePath);
           const content = new TextDecoder().decode(data);
+
+          // Cache the file size for next iteration
+          this.lastSeenFileSize.set(file, data.byteLength);
           // Split by newlines and filter empty lines
           // IMPORTANT: If the content doesn't end with \n, the last "line" is incomplete
           // (partial sync - file still being written by cloud storage). Exclude it.
@@ -495,9 +517,18 @@ export class ActivitySync {
 
           const lastSeenCount = this.lastSeenLineCount.get(file) ?? 0;
 
-          console.log(
-            `[ActivitySync] Reading ${file}: ${lines.length} lines, lastSeenCount=${lastSeenCount}, newLines=${lines.length - lastSeenCount}`
-          );
+          if (this.callbacks.logger) {
+            this.callbacks.logger.debug('[ActivitySync] Reading activity log', {
+              file,
+              lines: lines.length,
+              lastSeenCount,
+              newLines: lines.length - lastSeenCount,
+            });
+          } else {
+            console.log(
+              `[ActivitySync] Reading ${file}: ${lines.length} lines, lastSeenCount=${lastSeenCount}, newLines=${lines.length - lastSeenCount}`
+            );
+          }
 
           // Gap detection: if file has fewer lines than we've seen, it was compacted/truncated
           // This means we may have missed entries, so do a full scan
@@ -631,9 +662,18 @@ export class ActivitySync {
       // This allows new sequences to be recorded while we're syncing
       this.highestPendingSequence.delete(noteId);
 
-      console.log(
-        `[ActivitySync] Syncing ${itemType} ${noteId} to sequence ${target.sequence} (${target.profileSeq})`
-      );
+      if (this.callbacks.logger) {
+        this.callbacks.logger.debug('[ActivitySync] Syncing item', {
+          itemType,
+          noteId,
+          sequence: target.sequence,
+          profileSeq: target.profileSeq,
+        });
+      } else {
+        console.log(
+          `[ActivitySync] Syncing ${itemType} ${noteId} to sequence ${target.sequence} (${target.profileSeq})`
+        );
+      }
 
       // Sync to this sequence - pass the CORRECT instanceId from filename and itemType
       const success = await this.pollAndReload(
@@ -646,17 +686,33 @@ export class ActivitySync {
       // Note: Line count watermark is already updated in syncFromOtherInstances
       // The pollAndReload handles waiting for CRDT files to arrive
       if (success) {
-        console.log(
-          `[ActivitySync] Successfully synced ${itemType} ${noteId} to sequence ${target.sequence}`
-        );
+        if (this.callbacks.logger) {
+          this.callbacks.logger.debug('[ActivitySync] Sync success', {
+            itemType,
+            noteId,
+            sequence: target.sequence,
+          });
+        } else {
+          console.log(
+            `[ActivitySync] Successfully synced ${itemType} ${noteId} to sequence ${target.sequence}`
+          );
+        }
       }
 
       // Check if a new higher sequence arrived while we were syncing
       const newTarget = this.highestPendingSequence.get(noteId);
       if (newTarget && newTarget.sequence > target.sequence) {
-        console.log(
-          `[ActivitySync] New sequences arrived for ${itemType} ${noteId}, continuing sync chain to sequence ${newTarget.sequence}`
-        );
+        if (this.callbacks.logger) {
+          this.callbacks.logger.debug('[ActivitySync] New sequences arrived, continuing chain', {
+            itemType,
+            noteId,
+            sequence: newTarget.sequence,
+          });
+        } else {
+          console.log(
+            `[ActivitySync] New sequences arrived for ${itemType} ${noteId}, continuing sync chain to sequence ${newTarget.sequence}`
+          );
+        }
         // Recursively continue the chain
         await syncOneAndContinue();
       }
@@ -735,9 +791,20 @@ export class ActivitySync {
     // Track expected sequence for potential handoff to polling group
     this.trackPendingSequence(noteId, sourceInstanceId, expectedSequence);
 
-    console.log(
-      `[ActivitySync] Starting pollAndReload for ${itemType} ${noteId}, sequence ${profileSeq}, sourceInstance: ${sourceInstanceId}, expectedSeq: ${expectedSequence}, maxAttempts: ${delays.length}`
-    );
+    if (this.callbacks.logger) {
+      this.callbacks.logger.debug('[ActivitySync] Starting pollAndReload', {
+        itemType,
+        noteId,
+        profileSeq,
+        sourceInstanceId,
+        expectedSequence,
+        maxAttempts: delays.length,
+      });
+    } else {
+      console.log(
+        `[ActivitySync] Starting pollAndReload for ${itemType} ${noteId}, sequence ${profileSeq}, sourceInstance: ${sourceInstanceId}, expectedSeq: ${expectedSequence}, maxAttempts: ${delays.length}`
+      );
+    }
 
     // NOTE: We don't check for permanent deletion upfront anymore.
     // An item might not exist on disk yet because the CRDT files haven't synced.
@@ -748,9 +815,19 @@ export class ActivitySync {
 
     for (let attempt = 0; attempt < delays.length; attempt++) {
       const delay = delays[attempt] ?? 0;
-      console.log(
-        `[ActivitySync] Attempt ${attempt + 1}/${delays.length} for ${itemType} ${noteId}, sequence ${profileSeq}`
-      );
+      if (this.callbacks.logger) {
+        this.callbacks.logger.debug('[ActivitySync] Poll attempt', {
+          attempt: attempt + 1,
+          total: delays.length,
+          itemType,
+          noteId,
+          profileSeq,
+        });
+      } else {
+        console.log(
+          `[ActivitySync] Attempt ${attempt + 1}/${delays.length} for ${itemType} ${noteId}, sequence ${profileSeq}`
+        );
+      }
 
       try {
         // CRITICAL: Check if the CRDT log file from the source instance has the expected
@@ -764,15 +841,31 @@ export class ActivitySync {
             itemType
           );
           if (!hasExpectedSeq) {
-            console.log(
-              `[ActivitySync] CRDT log for instance ${sourceInstanceId} not ready (expected seq ${expectedSequence}), attempt ${attempt + 1}, will retry after ${delay}ms`
-            );
+            if (this.callbacks.logger) {
+              this.callbacks.logger.debug('[ActivitySync] CRDT log not ready, retrying', {
+                sourceInstanceId,
+                expectedSequence,
+                attempt: attempt + 1,
+                retryAfterMs: delay,
+              });
+            } else {
+              console.log(
+                `[ActivitySync] CRDT log for instance ${sourceInstanceId} not ready (expected seq ${expectedSequence}), attempt ${attempt + 1}, will retry after ${delay}ms`
+              );
+            }
             await this.sleep(delay);
             continue;
           }
-          console.log(
-            `[ActivitySync] CRDT log for instance ${sourceInstanceId} has expected seq ${expectedSequence}, proceeding with reload`
-          );
+          if (this.callbacks.logger) {
+            this.callbacks.logger.debug('[ActivitySync] CRDT log ready, proceeding', {
+              sourceInstanceId,
+              expectedSequence,
+            });
+          } else {
+            console.log(
+              `[ActivitySync] CRDT log for instance ${sourceInstanceId} has expected seq ${expectedSequence}, proceeding with reload`
+            );
+          }
         }
 
         // Try to reload the item - this will read all .crdtlog files
@@ -788,9 +881,18 @@ export class ActivitySync {
             `[ActivitySync] Cannot reload ${itemType} ${noteId}: reloadItem callback not provided`
           );
         }
-        console.log(
-          `[ActivitySync] SUCCESS on attempt ${attempt + 1} for ${itemType} ${noteId}, sequence ${profileSeq}`
-        );
+        if (this.callbacks.logger) {
+          this.callbacks.logger.debug('[ActivitySync] Reload success', {
+            attempt: attempt + 1,
+            itemType,
+            noteId,
+            profileSeq,
+          });
+        } else {
+          console.log(
+            `[ActivitySync] SUCCESS on attempt ${attempt + 1} for ${itemType} ${noteId}, sequence ${profileSeq}`
+          );
+        }
 
         // Clear pending sequence tracking for this instance (sync succeeded)
         this.clearPendingSequence(noteId, sourceInstanceId);
@@ -805,9 +907,17 @@ export class ActivitySync {
 
         // Check if file doesn't exist yet
         if (errorMessage.includes('ENOENT') || errorMessage.includes('does not exist')) {
-          console.log(
-            `[ActivitySync] File not found (attempt ${attempt + 1}), will retry after ${delay}ms: ${errorMessage}`
-          );
+          if (this.callbacks.logger) {
+            this.callbacks.logger.debug('[ActivitySync] File not found, retrying', {
+              attempt: attempt + 1,
+              retryAfterMs: delay,
+              error: errorMessage,
+            });
+          } else {
+            console.log(
+              `[ActivitySync] File not found (attempt ${attempt + 1}), will retry after ${delay}ms: ${errorMessage}`
+            );
+          }
           await this.sleep(delay);
           continue;
         }
@@ -820,9 +930,17 @@ export class ActivitySync {
           errorMessage.includes('Truncated record') ||
           errorMessage.includes('Truncated header')
         ) {
-          console.log(
-            `[ActivitySync] File incomplete/truncated (attempt ${attempt + 1}), will retry after ${delay}ms: ${errorMessage}`
-          );
+          if (this.callbacks.logger) {
+            this.callbacks.logger.debug('[ActivitySync] File incomplete/truncated, retrying', {
+              attempt: attempt + 1,
+              retryAfterMs: delay,
+              error: errorMessage,
+            });
+          } else {
+            console.log(
+              `[ActivitySync] File incomplete/truncated (attempt ${attempt + 1}), will retry after ${delay}ms: ${errorMessage}`
+            );
+          }
           await this.sleep(delay);
           continue;
         }
@@ -957,15 +1075,15 @@ export class ActivitySync {
   /**
    * Clean up orphaned activity logs
    *
-   * Note: This is a no-op in the current implementation because
-   * FileSystemAdapter doesn't provide stat() or unlink() methods.
-   * Orphaned logs are harmless and will be small (~60KB max after compaction).
+   * Note: This is a no-op in the current implementation.
+   * FileSystemAdapter now provides stat(), but cleanup requires deleteFile()
+   * which is not yet available. Orphaned logs are harmless and will be small
+   * (~60KB max after compaction).
    *
-   * TODO: Add cleanup when FileSystemAdapter gains stat/unlink support.
+   * TODO: Add cleanup when FileSystemAdapter gains deleteFile() support.
    */
   async cleanupOrphanedLogs(): Promise<void> {
-    // No-op for now - FileSystemAdapter doesn't have stat() or deleteFile()
-    // methods for listing file metadata or selective deletion.
+    // No-op for now - FileSystemAdapter doesn't have deleteFile() for selective deletion.
     // This is not critical as orphaned logs are small and harmless.
   }
 

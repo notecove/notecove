@@ -13,6 +13,19 @@ This document helps agents diagnose and resolve data issues in NoteCove Storage 
 | `dump-deletion`                        | Inspect deletion logs             | `packages/shared/tools/dump-deletion.ts` |
 | `notecove-admin crdt-surgery remove`   | Remove destructive log entries    | `packages/admin-cli/`                    |
 | `notecove-admin crdt-restore`          | Point-in-time CRDT recovery       | `packages/admin-cli/`                    |
+| `NOTECOVE_LOG_LEVEL=debug`             | Enable verbose desktop logging    | Environment variable at launch           |
+
+## Verbose Logging
+
+The desktop app defaults to INFO-level logging, which suppresses high-frequency debug traces from CRDT Manager and Activity Sync. To enable verbose output for debugging:
+
+```bash
+NOTECOVE_LOG_LEVEL=debug /path/to/NoteCove.app/Contents/MacOS/NoteCove
+```
+
+Valid levels: `debug`, `info` (default), `warn`, `error`.
+
+This is useful when investigating sync issues, idle CPU usage, or tracing which activity log files are being read on each polling tick.
 
 ## `notecove-admin crdt-health`
 

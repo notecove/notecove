@@ -28,6 +28,7 @@ import { syncNoteIndexes } from './sync-note-indexes.js';
 import type { CRDTManager } from './crdt';
 import type { ProjectWindowManager } from './project-window-manager';
 import { getSyncMetrics } from './telemetry/sync-metrics';
+import { mainLogger } from './logger';
 import type { NoteDoc } from '@shared/crdt';
 
 /**
@@ -878,6 +879,7 @@ export function createActivitySyncCallbacks(
         });
       },
     },
+    logger: mainLogger,
   };
 }
 
