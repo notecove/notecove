@@ -51,6 +51,14 @@ export const showCommand = new Command('show')
         return;
       }
 
+      // text format: output only the raw content, no metadata headers
+      if (contentFormat === 'text') {
+        if (note.content) {
+          console.log(note.content);
+        }
+        return;
+      }
+
       console.log(chalk.bold(`\n${note.title}\n`));
       console.log(chalk.dim(`ID: ${note.id}`));
       if (note.folderId) {

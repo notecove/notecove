@@ -91,6 +91,32 @@ describe('note show command', () => {
 
     expect(mockClient.getNote).toHaveBeenCalledWith('note-456', 'text');
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Plain text content'));
+    // No header bits
+    const allOutput = consoleLogSpy.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(allOutput).not.toMatch(/ID:/);
+    expect(allOutput).not.toMatch(/Created:/);
+    expect(allOutput).not.toMatch(/Content:/);
+    expect(allOutput).not.toMatch(/Plain Text Note/);
+  });
+
+  it('should output ONLY plain text with --format text (no metadata headers)', async () => {
+    const mockNote = {
+      id: 'note-text-only',
+      title: 'My Title',
+      folderId: 'folder-xyz',
+      created: new Date('2026-01-01').getTime(),
+      modified: new Date('2026-01-02').getTime(),
+      pinned: false,
+      content: 'Just the text.',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync(['node', 'test', 'note-text-only', '--format', 'text']);
+
+    // Must have been called exactly once with the content
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    expect(consoleLogSpy).toHaveBeenCalledWith('Just the text.');
   });
 
   it('should show note with JSON format', async () => {

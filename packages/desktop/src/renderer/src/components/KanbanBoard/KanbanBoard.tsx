@@ -100,7 +100,6 @@ function mapTaskToKanbanTask(
     folderPath,
     ...(tagsMap?.[task.id] && { tags: tagsMap[task.id] }),
     commentCount: task.commentCount ?? 0,
-    slug: task.slug,
     // Additional fields for drag
     taskId: task.id,
     projectId,
