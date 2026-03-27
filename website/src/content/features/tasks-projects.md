@@ -11,29 +11,18 @@ Unlike many note-taking apps where tasks are just checkboxes in notes, NoteCove 
 
 ### Key Differences from Notes
 
-| Feature           | Notes                    | Tasks                                        |
-| ----------------- | ------------------------ | -------------------------------------------- |
-| **Storage**       | `{SD}/notes/` directory  | `{SD}/tasks/` directory (separate)           |
-| **Sync**          | Independent sync streams | Independent sync streams                     |
-| **Metadata**      | Title, folder, pinned    | Title, folder, pinned, state, priority, type |
-| **Organization**  | Folders only             | Folders, projects, states, types             |
-| **Views**         | List, search             | Kanban boards, filters, list, search         |
-| **Relationships** | Links to other notes     | Parent tasks, blockers, discovered           |
-
-### Why Separate?
-
-Storing tasks separately from notes provides:
-
-- **Better Performance**: Sync only what changed (notes vs. tasks)
-- **Specialized Features**: Task-specific metadata (state, priority) without bloating note schema
-- **Scalability**: Handle thousands of tasks without impacting note performance
-- **Future Flexibility**: Easy to add new entity types (whiteboards, calendars, etc.)
+| Feature           | Notes                    | Tasks                                                        |
+| ----------------- | ------------------------ | ------------------------------------------------------------ |
+| **Metadata**      | Title, folder, pinned    | Title, folder, pinned, state, priority, type                 |
+| **Organization**  | Folders only             | Folders, projects, states, types                             |
+| **Views**         | List, search             | Kanban boards, filters, list, search                         |
+| **Relationships** | Links to notes and tasks | Parent tasks, blockers, discovered, links to notes and tasks |
 
 ## Creating Tasks
 
 ### Quick Task Creation
 
-1. **From Menu**: File > New Task (or `Cmd/Ctrl+Shift+T`)
+1. Click the **New Task** button at the top of the notes list pane, or create from within a project window
 2. **Enter title** and press Enter
 3. **Task created** in the default project
 
@@ -53,6 +42,7 @@ Each task has rich metadata:
 - **State**: Current status (e.g., Backlog, In Progress, Done)
 - **Priority**: P0 (Critical) to P4 (Low)
 - **Type**: Task category (e.g., Bug, Feature, Chore)
+- **Assignee**: Who is responsible for the task
 
 **Relationships**:
 
@@ -238,12 +228,14 @@ Create multiple boards per project with different filters:
 
 ### Board Features
 
-- **Drag & Drop**: Move tasks between state columns
+- **Drag & Drop**: Move tasks between state columns on the default state-based board
 - **Visual Indicators**: Priority badges, task types, blocker warnings
 - **Task Selection**: Click task to view details in right pane
 - **Persistent Positions**: Task order within columns saved per board
 - **Live Updates**: Boards sync in real-time across instances
 - **Board Switching**: Dropdown in project window header to switch between boards
+
+> **Note:** Custom filter-based boards do not support drag-and-drop between columns. Only the default state-based board supports cross-column drag.
 
 ## Task Relationships
 
@@ -438,16 +430,6 @@ iOS includes full task management support:
 - **Context Menu**: Long-press task cards to move between states
 - **Live Updates**: GRDB observation ensures the board updates in real-time as changes sync. Task link chips update automatically when task state or title changes.
 - **Cross-Platform Sync**: Changes made on iOS replicate to desktop and vice versa via the activity log
-
-## Performance
-
-NoteCove's task system is built for scale:
-
-- **10,000+ tasks**: Handles large task databases
-- **Fast search**: Full-text search across all task content
-- **Quick filters**: Instant filtering by state, type, priority
-- **Efficient sync**: Only sync tasks that changed
-- **Low memory**: Tasks loaded on-demand, not all in memory
 
 ## Best Practices
 

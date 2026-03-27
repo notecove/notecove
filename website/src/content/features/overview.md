@@ -60,7 +60,6 @@ Add images to your notes with ease:
 - **Paste from clipboard**: Paste screenshots and copied images
 - **Thumbnails**: Automatic thumbnail generation for fast loading
 - **Lightbox**: Click to view full-size images
-- **Text wrapping**: Wrap text around images
 
 ### 📊 Tables
 
@@ -150,6 +149,18 @@ Separate note collections with different privacy levels:
 
 [Learn more about profiles →](/docs/features/profiles)
 
+### 🕐 Note & Task History
+
+Full revision history for every note and task:
+
+- **Revision timeline**: Scrub through every change to find the exact moment
+- **Word-level diff**: See exactly what changed between revisions
+- **Tag revisions**: Mark milestones like "v1 draft" or "client approved"
+- **Restore**: Roll back to any previous version without losing current content
+- **Duplicate from history**: Branch from an earlier version as a new item
+
+[Learn more about history →](/docs/features/history)
+
 ## Advanced Features
 
 ### 💻 Command Line Interface (CLI)
@@ -189,15 +200,6 @@ Lightning-fast search powered by SQLite FTS5:
 
 [Learn more about search →](/docs/features/search)
 
-### Activity Logging
-
-Monitor sync activity and debug issues:
-
-- View all sync operations
-- Track update propagation
-- Diagnose sync problems
-- Export logs for support
-
 ### 🌙 Dark Mode
 
 Comfortable viewing in any lighting:
@@ -229,25 +231,6 @@ Print your notes with full formatting:
 
 [Learn more about printing →](/docs/features/import-export#print)
 
-## Coming Soon
-
-### Templates
-
-Reusable note templates:
-
-- Create custom templates
-- Quick note creation
-- Variable substitution
-- Template library
-
-### Android App
-
-Native Android experience:
-
-- Android app (planned)
-- Full offline support
-- Touch-optimized interface
-
 ## Feature Comparison
 
 | Feature          | NoteCove | Apple Notes    | Notion | Obsidian |
@@ -268,4 +251,4 @@ Native Android experience:
 
 ## Next Steps
 
-- [Get started with NoteCove](/docs/guide/getting-started)
+- [Get started with NoteCove](/docs/tutorials/getting-started)

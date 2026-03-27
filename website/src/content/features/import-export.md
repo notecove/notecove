@@ -209,8 +209,11 @@ This allows round-trip import/export while preserving all note metadata.
 
 ### From Apple Notes
 
-1. Use a third-party tool to export Apple Notes to Markdown
-2. Import the exported files into NoteCove
+Use the CLI to import directly:
+
+```bash
+notecove import apple-notes
+```
 
 ### From Notion
 

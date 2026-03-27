@@ -41,12 +41,10 @@ Nest folders by:
 **Rename:**
 
 - Right-click → "Rename"
-- Or press `F2`
 
 **Delete:**
 
 - Right-click → "Delete"
-- Or press `Delete`
 - The folder is moved to Recently Deleted (see below)
 - Notes inside move with the folder
 
@@ -61,13 +59,6 @@ Nest folders by:
 
 - Click the arrow icon to expand/collapse
 - `Cmd+Click` / `Ctrl+Click` to expand/collapse all
-
-**Color Coding:**
-(Coming soon)
-
-- Assign colors to folders
-- Visual organization in sidebar
-- Color-coded note badges
 
 ### Recently Deleted
 
@@ -240,7 +231,7 @@ The tag panel supports tri-state filtering for maximum flexibility:
 
 NoteCove provides powerful search capabilities:
 
-- **Global Search** (`Cmd+F` / `Ctrl+F`): Search across all notes
+- **Global Search** (`Cmd+Shift+F` / `Ctrl+Shift+F`): Search across all notes
 - **Filter by Tags**: Use the Tag Panel to filter notes
 - **Filter by Folder**: Select a folder to narrow results
 
@@ -282,16 +273,6 @@ Same-note links display as `[[#Heading Text]]` for a cleaner look.
 - Click a heading link to jump directly to that section
 - Double-click to open in a new window
 - Links are validated - broken links are highlighted in red, broken heading links in orange
-
-### Backlinks
-
-(Coming soon)
-
-See which notes link to the current note:
-
-- Backlinks panel shows all incoming links
-- Navigate backwards through your knowledge graph
-- Find related content automatically
 
 ## iOS-Specific Features
 
@@ -411,8 +392,18 @@ Archive (completed/inactive)
 - "TODO: Review PR #123"
 - "IDEA: Feature request"
 
+## Tasks in Folders
+
+Tasks can be placed in folders just like notes. The folder list pane has controls at the top to filter by content type:
+
+- **All**: show both notes and tasks
+- **Notes only**: show only notes
+- **Tasks only**: show only tasks
+
+Tag filtering and sorting apply to both notes and tasks in the list.
+
 ## Next Steps
 
 - [Learn about search](/docs/features/search)
 - [Understand offline sync](/docs/features/offline-sync)
-- [View keyboard shortcuts](/docs/guide/keyboard-shortcuts)
+- [View keyboard shortcuts](/docs/reference/keyboard-shortcuts)

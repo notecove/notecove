@@ -53,6 +53,9 @@ Insert dates quickly using natural language:
 - **@yesterday** - Yesterday's date
 - **@tomorrow** - Tomorrow's date
 - **@date** - Open date picker
+- **@ts** / **@uts** - Unix timestamp (seconds)
+- **@dt** - Current date and time (ISO 8601)
+- **@udt** - Current UTC date and time
 
 All dates appear as clickable chips and resolve to YYYY-MM-DD format.
 
@@ -119,4 +122,4 @@ Comments are stored alongside your notes:
 
 - [Learn about rich text editing](/docs/features/rich-text-editing)
 - [Understand offline sync](/docs/features/offline-sync)
-- [View all keyboard shortcuts](/docs/guide/keyboard-shortcuts)
+- [View all keyboard shortcuts](/docs/reference/keyboard-shortcuts)

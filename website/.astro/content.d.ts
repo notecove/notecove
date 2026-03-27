@@ -178,6 +178,14 @@ declare module 'astro:content' {
   rendered?: RenderedContent;
   filePath?: string;
 }>;
+"explanation": Record<string, {
+  id: string;
+  body?: string;
+  collection: "explanation";
+  data: InferEntrySchema<"explanation">;
+  rendered?: RenderedContent;
+  filePath?: string;
+}>;
 "features": Record<string, {
   id: string;
   body?: string;
@@ -186,11 +194,27 @@ declare module 'astro:content' {
   rendered?: RenderedContent;
   filePath?: string;
 }>;
-"guide": Record<string, {
+"howto": Record<string, {
   id: string;
   body?: string;
-  collection: "guide";
-  data: InferEntrySchema<"guide">;
+  collection: "howto";
+  data: InferEntrySchema<"howto">;
+  rendered?: RenderedContent;
+  filePath?: string;
+}>;
+"reference": Record<string, {
+  id: string;
+  body?: string;
+  collection: "reference";
+  data: InferEntrySchema<"reference">;
+  rendered?: RenderedContent;
+  filePath?: string;
+}>;
+"tutorials": Record<string, {
+  id: string;
+  body?: string;
+  collection: "tutorials";
+  data: InferEntrySchema<"tutorials">;
   rendered?: RenderedContent;
   filePath?: string;
 }>;

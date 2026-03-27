@@ -4,12 +4,21 @@ import { getCollection } from 'astro:content';
 
 interface Props {
   title: string;
-  section: 'guide' | 'features';
+  section: 'features' | 'tutorials' | 'howto' | 'explanation' | 'reference';
 }
 
 const { title, section } = Astro.props;
 
-const guidePages = (await getCollection('guide')).sort(
+const tutorialPages = (await getCollection('tutorials')).sort(
+  (a, b) => (a.data.order ?? 999) - (b.data.order ?? 999)
+);
+const howtoPages = (await getCollection('howto')).sort(
+  (a, b) => (a.data.order ?? 999) - (b.data.order ?? 999)
+);
+const explanationPages = (await getCollection('explanation')).sort(
+  (a, b) => (a.data.order ?? 999) - (b.data.order ?? 999)
+);
+const referencePages = (await getCollection('reference')).sort(
   (a, b) => (a.data.order ?? 999) - (b.data.order ?? 999)
 );
 const featurePages = (await getCollection('features')).sort(
@@ -17,6 +26,14 @@ const featurePages = (await getCollection('features')).sort(
 );
 
 const currentPath = Astro.url.pathname;
+
+const sidebarSections = [
+  { label: 'Tutorials', pages: tutorialPages, basePath: '/docs/tutorials' },
+  { label: 'How-to Guides', pages: howtoPages, basePath: '/docs/howto' },
+  { label: 'Explanation', pages: explanationPages, basePath: '/docs/explanation' },
+  { label: 'Reference', pages: referencePages, basePath: '/docs/reference' },
+  { label: 'Features', pages: featurePages, basePath: '/docs/features' },
+];
 ---
 
 <BaseLayout title={`${title} — NoteCove Docs`}>
@@ -38,57 +55,35 @@ const currentPath = Astro.url.pathname;
         </button>
 
         <nav id="docs-sidebar-nav" class="hidden space-y-6 pt-4 lg:sticky lg:top-24 lg:block lg:pt-0">
-          <div>
-            <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-navy-400">
-              Guide
-            </h3>
-            <ul class="space-y-1">
-              {guidePages.map((page) => {
-                const href = `/docs/guide/${page.id}`;
-                const isActive = currentPath === href || currentPath === href + '/';
-                return (
-                  <li>
-                    <a
-                      href={href}
-                      class={`block rounded-md px-3 py-1.5 text-sm transition-colors ${
-                        isActive
-                          ? 'bg-ocean-50 font-medium text-ocean-700'
-                          : 'text-navy-600 hover:bg-navy-50 hover:text-navy-900'
-                      }`}
-                    >
-                      {page.data.title}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-
-          <div>
-            <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-navy-400">
-              Features
-            </h3>
-            <ul class="space-y-1">
-              {featurePages.map((page) => {
-                const href = `/docs/features/${page.id}`;
-                const isActive = currentPath === href || currentPath === href + '/';
-                return (
-                  <li>
-                    <a
-                      href={href}
-                      class={`block rounded-md px-3 py-1.5 text-sm transition-colors ${
-                        isActive
-                          ? 'bg-ocean-50 font-medium text-ocean-700'
-                          : 'text-navy-600 hover:bg-navy-50 hover:text-navy-900'
-                      }`}
-                    >
-                      {page.data.title}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          {sidebarSections.map(({ label, pages, basePath }) => (
+            pages.length > 0 && (
+              <div>
+                <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-navy-400">
+                  {label}
+                </h3>
+                <ul class="space-y-1">
+                  {pages.map((page) => {
+                    const href = `${basePath}/${page.id}`;
+                    const isActive = currentPath === href || currentPath === href + '/';
+                    return (
+                      <li>
+                        <a
+                          href={href}
+                          class={`block rounded-md px-3 py-1.5 text-sm transition-colors ${
+                            isActive
+                              ? 'bg-ocean-50 font-medium text-ocean-700'
+                              : 'text-navy-600 hover:bg-navy-50 hover:text-navy-900'
+                          }`}
+                        >
+                          {page.data.title}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )
+          ))}
         </nav>
       </aside>
 

@@ -3,7 +3,7 @@ import DocsLayout from '../../../layouts/DocsLayout.astro';
 import { getCollection, render } from 'astro:content';
 
 export async function getStaticPaths() {
-  const pages = await getCollection('guide');
+  const pages = await getCollection('tutorials');
   return pages.map((page) => ({
     params: { slug: page.id },
     props: { page },
@@ -14,7 +14,7 @@ const { page } = Astro.props;
 const { Content } = await render(page);
 ---
 
-<DocsLayout title={page.data.title} section="guide">
+<DocsLayout title={page.data.title} section="tutorials">
   <h1>{page.data.title}</h1>
   <Content />
 </DocsLayout>

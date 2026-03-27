@@ -44,7 +44,7 @@ Each H1 heading becomes the slide title. All content between H1s becomes the sli
 
 ## Speaker Notes
 
-Add speaker notes to any slide using the `:::speaker ... :::` syntax on its own paragraph:
+Add speaker notes to any slide using `:::speaker` and `:::` markers, each on their own line:
 
 ```markdown
 # Key Features
@@ -53,7 +53,9 @@ Add speaker notes to any slide using the `:::speaker ... :::` syntax on its own 
 - Tasks & projects
 - CLI integration
 
-:::speaker Remember to demo the CLI live — use the notecove task list command. :::
+:::speaker
+Remember to demo the CLI live — use the notecove task list command.
+:::
 ```
 
 Speaker notes are hidden from the main presentation but appear in the Speaker Notes window.

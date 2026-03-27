@@ -12,15 +12,6 @@ const blog = defineCollection({
   }),
 });
 
-const guide = defineCollection({
-  loader: glob({ pattern: '**/*.md', base: './src/content/guide' }),
-  schema: z.object({
-    title: z.string(),
-    description: z.string().optional(),
-    order: z.number().optional().default(999),
-  }),
-});
-
 const features = defineCollection({
   loader: glob({ pattern: '**/*.md', base: './src/content/features' }),
   schema: z.object({
@@ -28,6 +19,32 @@ const features = defineCollection({
     description: z.string().optional(),
     order: z.number().optional().default(999),
   }),
+});
+
+const docSchema = z.object({
+  title: z.string(),
+  description: z.string().optional(),
+  order: z.number().optional().default(999),
+});
+
+const tutorials = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/tutorials' }),
+  schema: docSchema,
+});
+
+const howto = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/howto' }),
+  schema: docSchema,
+});
+
+const explanation = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/explanation' }),
+  schema: docSchema,
+});
+
+const reference = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/reference' }),
+  schema: docSchema,
 });
 
 const changelog = defineCollection({
@@ -39,4 +56,4 @@ const changelog = defineCollection({
   }),
 });
 
-export const collections = { blog, guide, features, changelog };
+export const collections = { blog, features, tutorials, howto, explanation, reference, changelog };

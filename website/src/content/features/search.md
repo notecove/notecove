@@ -11,7 +11,7 @@ Search across all your notes instantly:
 
 ### Basic Search
 
-1. Press `Cmd+F` / `Ctrl+F`
+1. Press `Cmd+Shift+F` / `Ctrl+Shift+F`
 2. Type search query
 3. Results appear instantly
 4. Click result to open note
@@ -42,7 +42,7 @@ Use the Tag Panel to filter search results:
 
 Search within the current note:
 
-1. Press `Cmd+Shift+F` / `Ctrl+Shift+F`
+1. Press `Cmd+F` / `Ctrl+F`
 2. Type search query
 3. Press `Enter` to jump to next match
 4. Press `Esc` to close search
@@ -158,4 +158,4 @@ NoteCove automatically indexes:
 ## Next Steps
 
 - [Learn organization features](/docs/features/folders-organization)
-- [View keyboard shortcuts](/docs/guide/keyboard-shortcuts)
+- [View keyboard shortcuts](/docs/reference/keyboard-shortcuts)

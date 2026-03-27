@@ -126,7 +126,7 @@ This tab shows all issued CLI keys with their:
 - Project and notes access scope
 - Shared secret (masked, click to reveal)
 
-You can revoke individual keys or all keys at once. See the [Settings guide](/docs/guide/settings#cli-keys) for details.
+You can revoke individual keys or all keys at once. See the [Settings guide](/docs/reference/settings#cli-keys) for details.
 
 ## Available Commands
 
@@ -280,9 +280,8 @@ A `.notecove` config file is created in the directory where you run `init`. This
 
 The CLI installation adds a shell function that:
 
-1. Checks if Node.js is available (required to run the CLI)
-2. Locates the bundled CLI in the NoteCove app resources
-3. Executes the CLI with your arguments
+1. Locates the bundled CLI in the NoteCove app resources
+2. Executes the CLI with your arguments
 
 ### Shell Config Locations
 
@@ -320,10 +319,6 @@ The desktop app may not be installed in the expected location:
 - **Windows**: `%LOCALAPPDATA%\Programs\NoteCove`
 
 If you installed NoteCove elsewhere, the CLI won't find it automatically.
-
-### "Node.js is required"
-
-The CLI requires Node.js to run. Install Node.js from [nodejs.org](https://nodejs.org) (version 18 or later recommended).
 
 ### "Cannot connect to NoteCove"
 
@@ -363,7 +358,7 @@ notecove task search "authentication"
 ## Requirements
 
 - NoteCove desktop app installed
-- Node.js 18 or later
+- Node.js 18 or later (only required for `notecove serve` remote access)
 - Supported shell (bash, zsh, fish, or PowerShell)
 
 ## MCP Server
@@ -454,7 +449,7 @@ notecove mcp --package
 
 This emits `notecove-mcp.mcpb` — a ZIP archive you can double-click in Claude Desktop to install in one step (uses stdio mode under the hood).
 
-For a complete end-to-end walkthrough of getting Claude Desktop connected to NoteCove, see [Using NoteCove with Claude Desktop](/docs/guide/claude-desktop).
+For a complete end-to-end walkthrough of getting Claude Desktop connected to NoteCove, see [Using NoteCove with Claude Desktop](/docs/tutorials/claude-desktop-extension).
 
 > **Note:** The `.mcpb` / Desktop Extension spec is evolving.
 

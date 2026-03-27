@@ -136,7 +136,6 @@ Add images to enhance your notes:
 
 - **Automatic thumbnails**: Images are optimized for fast loading
 - **Lightbox view**: Click any image to view full-size in a lightbox
-- **Text wrapping**: Configure how text flows around images
 - **Resize**: Drag image corners to resize
 - **Alt text**: Add descriptions for accessibility
 
@@ -144,7 +143,6 @@ Add images to enhance your notes:
 
 - PNG, JPEG, GIF, WebP
 - Images are stored locally alongside your notes
-- Automatic deduplication saves storage space
 
 ### File Attachments
 
@@ -194,12 +192,11 @@ The formatting toolbar provides quick access to common operations:
 - **Text formatting**: Bold, italic, underline, strikethrough, code
 - **Paragraph styles**: Headings, paragraph, code block
 - **Lists**: Bullet, numbered, task lists
-- **Alignment**: Left, center, right, justify (coming soon)
 - **Insert**: Links, images, tables
 
 ## Keyboard Shortcuts
 
-See the complete [keyboard shortcuts reference](/docs/guide/keyboard-shortcuts) for all editing shortcuts.
+See the complete [keyboard shortcuts reference](/docs/reference/keyboard-shortcuts) for all editing shortcuts.
 
 ## Advanced Features
 
@@ -220,29 +217,6 @@ NoteCove highlights misspelled words with red underlines and shows spelling sugg
 - Use the iOS keyboard's built-in suggestion bar for corrections
 - Toggle spellcheck on/off in **Settings → Appearance → Spellcheck**
 
-### Multi-Cursor Editing
-
-Edit multiple locations simultaneously:
-
-1. Select a word
-2. Press `Cmd+D` / `Ctrl+D` to select next occurrence
-3. Type to edit all instances at once
-
-Or use `Alt+Click` to place cursors manually.
-
-### Slash Commands
-
-(Coming soon)
-
-Type `/` to open the command menu:
-
-- `/h1`, `/h2`, `/h3`: Insert headings
-- `/bullet`: Bullet list
-- `/number`: Numbered list
-- `/task`: Task list
-- `/code`: Code block
-- `/quote`: Blockquote
-
 ### Smart Paste
 
 NoteCove intelligently handles pasted content:
@@ -251,17 +225,6 @@ NoteCove intelligently handles pasted content:
 - **Code**: Auto-detects code blocks
 - **URLs**: Auto-converts to links
 - **Images**: Embeds inline automatically
-
-### Focus Mode
-
-(Coming soon)
-
-Distraction-free writing:
-
-- Hide sidebar and toolbar
-- Center text column
-- Dim inactive paragraphs
-- Full-screen mode
 
 ## CRDT-Powered Editing
 
@@ -274,29 +237,8 @@ NoteCove's editor is built on CRDTs (Conflict-free Replicated Data Types):
 
 Learn more about [offline sync](/docs/features/offline-sync).
 
-## Performance
-
-NoteCove is optimized for large documents:
-
-- Fast rendering with virtual scrolling
-- Efficient CRDT operations
-- Incremental sync updates
-- Lazy loading of large notes
-
-Tested with notes containing 100,000+ words.
-
-## Accessibility
-
-NoteCove follows accessibility best practices:
-
-- Keyboard navigation
-- Screen reader support
-- High contrast mode
-- Customizable font sizes
-- Focus indicators
-
 ## Next Steps
 
 - [Learn organization features](/docs/features/folders-organization)
 - [Understand offline sync](/docs/features/offline-sync)
-- [View keyboard shortcuts](/docs/guide/keyboard-shortcuts)
+- [View keyboard shortcuts](/docs/reference/keyboard-shortcuts)

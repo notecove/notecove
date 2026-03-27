@@ -17,8 +17,10 @@ Type `@` followed by a date keyword:
 - **@yesterday** - Inserts yesterday's date
 - **@tomorrow** - Inserts tomorrow's date
 - **@date** - Opens a native date picker to select any date
-
-All date keywords resolve to ISO format dates (YYYY-MM-DD) when inserted.
+- **@ts** - Current Unix timestamp (seconds)
+- **@uts** - Current Unix timestamp (seconds)
+- **@dt** - Current date and time (ISO 8601)
+- **@udt** - Current UTC date and time
 
 ### Date Chips
 
@@ -26,7 +28,6 @@ Dates in YYYY-MM-DD format appear as clickable chips:
 
 - **Visual styling**: Dates are highlighted for easy identification
 - **Edit dates**: Click any date to open the date picker and change it
-- **Keyboard navigation**: Tab through dates in your document
 
 ### Use Cases
 
@@ -66,16 +67,6 @@ Each user mention includes:
 - **@handle**: Their unique username
 - **Profile ID**: Unique identifier for tracking across devices
 
-### Mention Popover
-
-Click any user mention to see details:
-
-- **Avatar**: Colored circle with initial
-- **Display name** and **@handle**
-- **"Find notes mentioning this person"**: Search for all mentions of this user
-
-The search button allows you to quickly find all notes where someone is mentioned.
-
 ## Setting Up Your Profile
 
 To appear in mention suggestions and identify yourself in shared notes:
@@ -112,24 +103,6 @@ Profile presence enables:
 - **Mention suggestions**: Other users can @mention you
 - **Collaboration tracking**: See who's working in shared notes
 - **Identity**: Consistent profile across all your devices
-
-## Mention Search
-
-Find notes mentioning specific people or containing dates:
-
-### Search by User
-
-1. Click a user mention chip → "Find notes mentioning this person"
-2. Or type `@handle` in the global search
-3. All notes mentioning that user appear in results
-
-### Search by Date
-
-Type dates in YYYY-MM-DD format in search to find:
-
-- Notes created on that date
-- Notes containing that date
-- Meeting notes scheduled for that date
 
 ## Platform Support
 
@@ -259,4 +232,4 @@ Like all NoteCove features, mentions use CRDTs:
 - [Learn about comments & collaboration](/docs/features/collaboration)
 - [Set up profiles & privacy modes](/docs/features/profiles)
 - [Understand offline sync](/docs/features/offline-sync)
-- [View all keyboard shortcuts](/docs/guide/keyboard-shortcuts)
+- [View all keyboard shortcuts](/docs/reference/keyboard-shortcuts)
