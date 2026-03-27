@@ -6,6 +6,7 @@
  */
 
 import StarterKit from '@tiptap/starter-kit';
+import { Extension } from '@tiptap/core';
 import { BulletList, OrderedList } from '@tiptap/extension-list';
 import Collaboration from '@tiptap/extension-collaboration';
 import { SearchAndReplace } from './extensions/SearchAndReplace';
@@ -103,6 +104,16 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
       codeBlock: false, // Use NotecoveCodeBlock with syntax highlighting
       link: false, // Use custom WebLink extension
       heading: false, // Use CollapsibleHeading with collapse/expand toggle and heading IDs
+    }),
+    // Override strikethrough shortcut to Mod-Shift-x (standard across Google Docs, Notion, etc.)
+    // TipTap defaults to Mod-Shift-s which is non-standard
+    Extension.create({
+      name: 'strikethroughShortcut',
+      addKeyboardShortcuts() {
+        return {
+          'Mod-Shift-x': () => this.editor.commands.toggleStrike(),
+        };
+      },
     }),
     // Add collapsible heading extension with toggle button and persistent heading IDs
     CollapsibleHeading,

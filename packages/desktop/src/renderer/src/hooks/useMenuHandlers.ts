@@ -105,10 +105,10 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
 
   // Listen for menu commands
   useEffect(() => {
-    // New Note
+    // New Note — dispatch event instead of DOM querying for the button
+    // NotesListPanel listens for this and calls handleCreateNote directly
     const cleanupNewNote = window.electronAPI.menu.onNewNote(() => {
-      const createButton = document.querySelector<HTMLButtonElement>('button[title="Create note"]');
-      createButton?.click();
+      window.dispatchEvent(new CustomEvent('notecove:createNote'));
     });
 
     // New Folder

@@ -780,6 +780,17 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     }
   }, [creating, selectedFolderId, onNoteSelect, fetchNotes, activeSdId, onNoteCreated, setError]);
 
+  // Listen for notecove:createNote event (triggered by Cmd+N menu shortcut)
+  useEffect(() => {
+    const handler = (): void => {
+      void handleCreateNote();
+    };
+    window.addEventListener('notecove:createNote', handler);
+    return () => {
+      window.removeEventListener('notecove:createNote', handler);
+    };
+  }, [handleCreateNote]);
+
   // Load search query on mount (selectedFolderId is passed as prop)
   useEffect(() => {
     void loadSearchQuery();

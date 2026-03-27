@@ -302,7 +302,7 @@ export function createMenu(deps: MenuDependencies): void {
         { type: 'separator' },
         {
           label: 'Import Markdown...',
-          accelerator: 'CmdOrCtrl+Shift+I',
+          accelerator: process.platform === 'darwin' ? 'Cmd+Shift+I' : 'Ctrl+Shift+M',
           click: () => {
             const focusedWindow = BrowserWindow.getFocusedWindow();
             if (focusedWindow) {

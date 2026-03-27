@@ -24,6 +24,14 @@ order: 1
 | Underline     | `Cmd+U`       | `Ctrl+U`       |
 | Strikethrough | `Cmd+Shift+X` | `Ctrl+Shift+X` |
 | Code          | `Cmd+E`       | `Ctrl+E`       |
+| Code block    | `Cmd+Shift+C` | `Ctrl+Shift+C` |
+
+## Block manipulation
+
+| Action          | macOS      | Windows/Linux |
+| --------------- | ---------- | ------------- |
+| Move block up   | `Alt+Up`   | `Alt+Up`      |
+| Move block down | `Alt+Down` | `Alt+Down`    |
 
 ## Headings
 
@@ -62,7 +70,9 @@ order: 1
 | Action        | macOS         | Windows/Linux  |
 | ------------- | ------------- | -------------- |
 | Find in note  | `Cmd+F`       | `Ctrl+F`       |
-| Global search | `Cmd+Shift+F` | `Ctrl+Shift+F` |
+| Find note     | `Cmd+Shift+F` | `Ctrl+Shift+F` |
+| Find next     | `Enter`       | `Enter`        |
+| Find previous | `Shift+Enter` | `Shift+Enter`  |
 
 ## View
 
@@ -70,28 +80,29 @@ order: 1
 | ------------------- | ------------- | -------------- |
 | Toggle dark mode    | `Cmd+Shift+D` | `Ctrl+Shift+D` |
 | Toggle folder panel | `Cmd+Shift+1` | `Ctrl+Shift+1` |
-| Toggle tags panel   | `Cmd+Shift+2` | `Ctrl+Shift+2` |
 | Toggle notes list   | `Cmd+Shift+0` | `Ctrl+Shift+0` |
+| View history        | `Cmd+Alt+H`   | `Ctrl+Alt+H`   |
+| Present             | `Cmd+Shift+P` | `Ctrl+Shift+P` |
 | Zoom in             | `Cmd++`       | `Ctrl++`       |
 | Zoom out            | `Cmd+-`       | `Ctrl+-`       |
 | Reset zoom          | `Cmd+0`       | `Ctrl+0`       |
 | Full screen         | `Cmd+Ctrl+F`  | `F11`          |
-| Present             | `Cmd+Shift+P` | `Ctrl+Shift+P` |
+| Developer tools     | `Cmd+Alt+I`   | `Ctrl+Shift+I` |
 
 ## Import and print
 
 | Action          | macOS         | Windows/Linux  |
 | --------------- | ------------- | -------------- |
-| Import Markdown | `Cmd+Shift+I` | `Ctrl+Shift+I` |
-| Print           | `Cmd+P`       | `Ctrl+P`       |
+| Import Markdown       | `Cmd+Shift+I` | `Ctrl+Shift+M` |
+| Export selected notes | `Cmd+Shift+E` | `Ctrl+Shift+E` |
+| Print                 | `Cmd+P`       | `Ctrl+P`       |
 
 ## Comments and links
 
-| Action      | macOS         | Windows/Linux  |
-| ----------- | ------------- | -------------- |
-| New folder  | `Cmd+Shift+N` | `Ctrl+Shift+N` |
-| Add comment | `Cmd+Shift+M` | `Ctrl+Shift+M` |
-| Insert link | `Cmd+K`       | `Ctrl+K`       |
+| Action      | macOS       | Windows/Linux |
+| ----------- | ----------- | ------------- |
+| Add comment | `Cmd+Alt+M` | `Ctrl+Alt+M`  |
+| Insert link | `Cmd+K`     | `Ctrl+K`      |
 
 ## Window management
 
