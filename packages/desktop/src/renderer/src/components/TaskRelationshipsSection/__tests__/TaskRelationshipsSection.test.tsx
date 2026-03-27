@@ -80,6 +80,12 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   hasGreatGrandchildren: false,
   hasUncompletedBlockers: false,
   projectSlugPrefix: 'PROJ',
+  slug: {
+    full: `PROJ-${(overrides.id ?? VALID_TASK_ID).substring(0, 3)}:${(overrides.id ?? VALID_TASK_ID).substring(3)}`,
+    short: `PROJ-${(overrides.id ?? VALID_TASK_ID).substring(0, 3)}`,
+    uniquePrefix: (overrides.id ?? VALID_TASK_ID).substring(0, 3),
+    rest: (overrides.id ?? VALID_TASK_ID).substring(3),
+  },
   ...overrides,
 });
 

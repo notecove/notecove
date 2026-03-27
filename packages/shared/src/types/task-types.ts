@@ -141,6 +141,9 @@ export interface CreateTaskInput {
   /** Project ID */
   projectId: UUID;
 
+  /** Explicit task ID (optional — defaults to auto-generated Base32 ID) */
+  id?: string;
+
   /** Storage directory ID (optional - derived from project if not provided) */
   sdId?: UUID;
 

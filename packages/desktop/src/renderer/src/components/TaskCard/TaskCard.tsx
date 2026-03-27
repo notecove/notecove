@@ -17,11 +17,7 @@ import {
   PushPin as PushPinIcon,
 } from '@mui/icons-material';
 import { PriorityIndicator } from './PriorityIndicator';
-import {
-  formatTaskSlug,
-  MIN_UNIQUE_PREFIX_LENGTH,
-  DEFAULT_TASK_FIELD_VISIBILITY,
-} from '@notecove/shared';
+import { DEFAULT_TASK_FIELD_VISIBILITY } from '@notecove/shared';
 import type { TaskPriority } from '@notecove/shared';
 import type { TaskFieldVisibilityConfig } from '../../types/electron';
 
@@ -97,8 +93,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     `[TaskCard] Rendering ${task.id.substring(0, 8)}..., title: "${task.title}", state: ${task.stateName}, modified: ${task.modified}`
   );
 
-  // Format slug using minimum prefix length (actual unique prefix calculated server-side if needed)
-  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
+  const slug = task.slug;
 
   return (
     <Box

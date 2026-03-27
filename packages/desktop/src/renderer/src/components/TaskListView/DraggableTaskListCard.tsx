@@ -24,6 +24,7 @@ export interface ListTaskDragItem {
   index: number;
   title?: string;
   projectSlugPrefix?: string;
+  slugShort?: string;
 }
 
 interface DraggableTaskListCardProps {
@@ -79,6 +80,7 @@ export const DraggableTaskListCard: React.FC<DraggableTaskListCardProps> = ({
         index,
         title: task.title,
         projectSlugPrefix: task.projectSlugPrefix,
+        slugShort: task.slug?.short,
       }),
       collect: (monitor) => ({
         isDragging: monitor.isDragging(),

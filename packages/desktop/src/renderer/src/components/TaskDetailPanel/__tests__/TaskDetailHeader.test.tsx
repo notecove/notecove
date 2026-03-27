@@ -59,7 +59,8 @@ const mockTask: TaskCache = {
   hasGreatGrandchildren: false,
   hasUncompletedBlockers: false,
   projectSlugPrefix: 'TEST',
-};
+  slug: formatTaskSlug('TEST', '12345678-1234-1234-1234-123456789012', MIN_UNIQUE_PREFIX_LENGTH),
+} as TaskCache;
 
 const mockProject: ProjectCache = {
   id: 'project-1',

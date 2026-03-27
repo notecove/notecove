@@ -205,7 +205,7 @@ export function useTaskLinkPreview(options: UseTaskLinkPreviewOptions = {}): voi
 
     // Build slug for display
     const slug = task
-      ? `${task.projectSlugPrefix}-${previewState.taskId.substring(0, 3)}`
+      ? (task.slug?.short ?? `${task.projectSlugPrefix}-${previewState.taskId.substring(0, 3)}`)
       : previewState.embeddedTitle;
 
     // Create a container for the React component

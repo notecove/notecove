@@ -34,6 +34,12 @@ export interface TaskCache {
   commentCount: number;
   projectSlugPrefix: string;
   assigneeId: string | null;
+  slug: {
+    full: string;
+    short: string;
+    uniquePrefix: string;
+    rest: string;
+  };
 }
 
 /** Task filter options */
@@ -64,6 +70,7 @@ export interface TaskAPI {
   create: (input: {
     title: string;
     projectId: string;
+    id?: string;
     folderId?: string | null;
     priority?: 1 | 2 | 3 | 4 | 5;
     typeId?: string | null;

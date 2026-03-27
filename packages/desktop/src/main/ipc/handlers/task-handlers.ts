@@ -20,11 +20,46 @@ import type { NoteDoc } from '@shared/crdt';
 import { SyncDirectoryStructure, generateBase32Id } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
 import * as Y from 'yjs';
-import type { TaskCache, TaskFilter, PreparedTaskCreation } from '../../database/task-repository';
+import type {
+  TaskCache,
+  TaskFilter,
+  PreparedTaskCreation,
+  TaskRepository,
+} from '../../database/task-repository';
 import type { SqliteDatabase } from '../../database';
 import { getShardedPath } from '@notecove/shared';
 import { TaskDeletionService } from '../../services/task-deletion-service.js';
 import { CrdtMigrationService } from '../../services/crdt-migration-service.js';
+
+/**
+ * After a task is created or deleted, check if other tasks in the project
+ * need their slugs updated (because prefix lengths may have changed).
+ * Broadcasts 'task:updated' for each affected task.
+ */
+async function broadcastSlugChanges(
+  taskRepo: TaskRepository,
+  projectId: string,
+  excludeTaskId: string | null,
+  broadcastToAll: (channel: string, data: unknown) => void
+): Promise<void> {
+  try {
+    // Re-fetch all tasks in the project (with fresh per-task slugs)
+    const tasks = await taskRepo.listTasks({ projectId });
+
+    // Check each task: if its current slug differs from what mapTaskRow's default would give,
+    // it means the per-task prefix computation changed something. Broadcast all tasks
+    // so the renderer gets up-to-date slugs.
+    // Since we can't easily diff, just broadcast all tasks except the one that triggered this.
+    // This is safe because the renderer will just re-render with updated slug data.
+    for (const task of tasks) {
+      if (task.id !== excludeTaskId) {
+        broadcastToAll('task:updated', { task });
+      }
+    }
+  } catch (error) {
+    console.error('[TaskHandlers] Failed to broadcast slug changes:', error);
+  }
+}
 
 // Helper to get task repository from database
 function getTaskRepo(ctx: HandlerContext) {
@@ -233,6 +268,9 @@ function handleCreateTask(ctx: HandlerContext) {
         broadcastToAll('task:updated', { task: parentTask });
       }
     }
+
+    // Broadcast slug updates for other tasks in the project whose slugs may have changed
+    await broadcastSlugChanges(taskRepo, task.projectId, task.id, broadcastToAll);
 
     return task;
   };
@@ -508,6 +546,9 @@ function handleDeleteTask(ctx: HandlerContext) {
         broadcastToAll('task:updated', { task: parentTask });
       }
     }
+
+    // Broadcast slug updates for remaining tasks in the project whose slugs may have changed
+    await broadcastSlugChanges(taskRepo, task.projectId, null, broadcastToAll);
   };
 }
 

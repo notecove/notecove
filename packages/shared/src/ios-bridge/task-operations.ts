@@ -11,7 +11,7 @@ import type { TaskBoardPosition } from '../types.js';
 import { uint8ArrayToBase64 } from './utils.js';
 import { openNotes, openProjectsDocs } from './state.js';
 import { normalizeUuid } from '../utils/index.js';
-import { MIN_UNIQUE_PREFIX_LENGTH, calculateUniquePrefixLength } from '../utils/task-slug.js';
+import { MIN_UNIQUE_PREFIX_LENGTH, calculatePerTaskPrefixLengths } from '../utils/task-slug.js';
 
 /**
  * Initialize a newly-created task CRDT document with all required task metadata.
@@ -668,11 +668,12 @@ export function computeTaskSlug(
 ): { short: string; full: string } {
   const encoded = normalizeUuid(taskId);
 
-  // Compute the minimum prefix length that makes this task's slug unique within the project.
-  // Uses the same algorithm as the desktop (calculateUniquePrefixLength) so both sides agree.
+  // Compute the per-task prefix length that makes this task's slug unique within the project.
+  // Uses per-task adaptive prefix so only colliding tasks get longer prefixes.
   const encodedAll =
     allProjectTaskIds.length > 0 ? allProjectTaskIds.map((id) => normalizeUuid(id)) : [encoded];
-  const prefixLen = calculateUniquePrefixLength(encodedAll);
+  const prefixLengths = calculatePerTaskPrefixLengths(encodedAll);
+  const prefixLen = prefixLengths.get(encoded) ?? MIN_UNIQUE_PREFIX_LENGTH;
 
   const uniquePrefix = encoded.substring(0, prefixLen);
   const rest = encoded.substring(prefixLen);

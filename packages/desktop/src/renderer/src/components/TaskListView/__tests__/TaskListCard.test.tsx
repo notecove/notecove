@@ -35,6 +35,12 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   id: MOCK_UUIDS.task,
   projectId: MOCK_UUIDS.project,
   projectSlugPrefix: 'PROJ',
+  slug: {
+    full: 'PROJ-550:e8400-e29b-41d4-a716-446655440001',
+    short: 'PROJ-550',
+    uniquePrefix: '550',
+    rest: 'e8400-e29b-41d4-a716-446655440001',
+  },
   title: 'Test Task',
   sdId: 'sd-1',
   folderId: null,

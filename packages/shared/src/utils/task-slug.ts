@@ -209,6 +209,113 @@ export function calculateUniquePrefixLength(encodedIds: string[]): number {
 }
 
 /**
+ * Calculate per-task unique prefix lengths for a set of encoded IDs.
+ *
+ * Unlike calculateUniquePrefixLength which returns a single project-wide value,
+ * this returns a Map from each ID to its own minimum prefix length.
+ * Only tasks that actually collide with neighbors get longer prefixes.
+ *
+ * @param encodedIds - Array of encoded task IDs
+ * @returns Map from encodedId to its minimum unique prefix length
+ */
+export function calculatePerTaskPrefixLengths(encodedIds: string[]): Map<string, number> {
+  const result = new Map<string, number>();
+
+  if (encodedIds.length === 0) {
+    return result;
+  }
+
+  if (encodedIds.length === 1) {
+    const only = encodedIds[0];
+    if (only) result.set(only, MIN_UNIQUE_PREFIX_LENGTH);
+    return result;
+  }
+
+  // Sort IDs so similar prefixes are adjacent
+  const sorted = [...encodedIds].sort();
+
+  // For each ID, find the longest common prefix with its predecessor and successor
+  for (let i = 0; i < sorted.length; i++) {
+    const current = sorted[i];
+    if (!current) continue;
+    let maxCommon = 0;
+
+    // Compare with predecessor
+    if (i > 0) {
+      const prev = sorted[i - 1];
+      if (prev) {
+        let commonLen = 0;
+        const minLen = Math.min(current.length, prev.length);
+        while (commonLen < minLen && current[commonLen] === prev[commonLen]) {
+          commonLen++;
+        }
+        if (commonLen > maxCommon) {
+          maxCommon = commonLen;
+        }
+      }
+    }
+
+    // Compare with successor
+    if (i < sorted.length - 1) {
+      const next = sorted[i + 1];
+      if (next) {
+        let commonLen = 0;
+        const minLen = Math.min(current.length, next.length);
+        while (commonLen < minLen && current[commonLen] === next[commonLen]) {
+          commonLen++;
+        }
+        if (commonLen > maxCommon) {
+          maxCommon = commonLen;
+        }
+      }
+    }
+
+    // Need maxCommon + 1 to distinguish, but at least MIN_UNIQUE_PREFIX_LENGTH
+    const needed = Math.max(MIN_UNIQUE_PREFIX_LENGTH, maxCommon + 1);
+    // Cap at full encoded length
+    result.set(current, Math.min(needed, FULL_ENCODED_LENGTH));
+  }
+
+  return result;
+}
+
+/**
+ * Format slugs for a batch of tasks using per-task prefix lengths.
+ *
+ * Each task gets the shortest prefix that uniquely identifies it within the project.
+ * Tasks that don't collide with any other task use MIN_UNIQUE_PREFIX_LENGTH (3 chars).
+ *
+ * @param projectSlugPrefix - The project's slug prefix
+ * @param tasks - Array of tasks with id and title
+ * @returns Map from task ID to FormattedSlug
+ */
+export function formatTaskSlugs(
+  projectSlugPrefix: string,
+  tasks: Array<{ id: string; title: string }>
+): Map<string, FormattedSlug> {
+  const result = new Map<string, FormattedSlug>();
+
+  if (tasks.length === 0) {
+    return result;
+  }
+
+  const encodedTasks = tasks.map((task) => ({
+    ...task,
+    encodedId: normalizeUuid(task.id),
+  }));
+
+  const encodedIds = encodedTasks.map((t) => t.encodedId);
+  const prefixLengths = calculatePerTaskPrefixLengths(encodedIds);
+
+  for (const task of encodedTasks) {
+    const prefixLen = prefixLengths.get(task.encodedId) ?? MIN_UNIQUE_PREFIX_LENGTH;
+    result.set(task.id, formatTaskSlug(projectSlugPrefix, task.id, prefixLen));
+  }
+
+  return result;
+}
+
+/**
  * Interface for slug resolution result
  */
 export interface SlugMatch {
@@ -241,14 +348,13 @@ export function createSlugMatcher(
   projectSlugPrefix: string,
   tasks: Array<{ id: UUID; title: string }>
 ): (partialSlug: string) => SlugResolutionResult {
-  // Pre-compute encoded IDs and unique prefix length
+  // Pre-compute encoded IDs and per-task prefix lengths
   const encodedTasks = tasks.map((task) => ({
     ...task,
     encodedId: normalizeUuid(task.id),
   }));
 
-  const encodedIds = encodedTasks.map((t) => t.encodedId);
-  const uniquePrefixLength = calculateUniquePrefixLength(encodedIds);
+  const slugMap = formatTaskSlugs(projectSlugPrefix, tasks);
 
   return (partialSlug: string): SlugResolutionResult => {
     const parsed = parseTaskSlug(partialSlug);
@@ -269,7 +375,9 @@ export function createSlugMatcher(
         matches.push({
           taskId: task.id,
           title: task.title,
-          slug: formatTaskSlug(projectSlugPrefix, task.id, uniquePrefixLength),
+          slug:
+            slugMap.get(task.id) ??
+            formatTaskSlug(projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH),
         });
       }
     }

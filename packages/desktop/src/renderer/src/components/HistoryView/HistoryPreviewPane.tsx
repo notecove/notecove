@@ -337,7 +337,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
                 title: task.title,
                 stateColor: task.stateColor,
                 stateName: task.stateName,
-                slug: `${task.projectSlugPrefix}-${id.substring(0, 3)}`,
+                slug: task.slug?.short ?? `${task.projectSlugPrefix}-${id.substring(0, 3)}`,
               });
             }
           } catch {

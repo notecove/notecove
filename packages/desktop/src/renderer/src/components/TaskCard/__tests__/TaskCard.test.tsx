@@ -26,6 +26,12 @@ const createMockTask = (overrides: Partial<TaskCardData> = {}): TaskCardData => 
   id: '550e8400-e29b-41d4-a716-446655440000',
   title: 'Fix the login flow bug',
   projectSlugPrefix: 'myproj',
+  slug: {
+    full: 'myproj-550:e8400-e29b-41d4-a716-446655440000',
+    short: 'myproj-550',
+    uniquePrefix: '550',
+    rest: 'e8400-e29b-41d4-a716-446655440000',
+  },
   stateName: 'In Progress',
   stateColor: '#3B82F6',
   priority: 3,

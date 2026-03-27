@@ -34,6 +34,8 @@ type TaskStateChangedPayload = { task: TaskCache; projectId: string; newStateId:
 type TaskDeletedPayload = { taskId: string };
 
 function createMockTask(id: string, overrides: Partial<TaskCache> = {}): TaskCache {
+  const uniquePrefix = id.slice(0, 3);
+  const rest = id.slice(3);
   return {
     id,
     title: `Task ${id.slice(0, 4)}`,
@@ -59,6 +61,12 @@ function createMockTask(id: string, overrides: Partial<TaskCache> = {}): TaskCac
     hasGreatGrandchildren: false,
     hasUncompletedBlockers: false,
     projectSlugPrefix: 'PROJ',
+    slug: {
+      full: `PROJ-${uniquePrefix}:${rest}`,
+      short: `PROJ-${uniquePrefix}`,
+      uniquePrefix,
+      rest,
+    },
     ...overrides,
   };
 }

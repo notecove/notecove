@@ -59,8 +59,7 @@ const nearMissWidgetElements = new Map<string, HTMLSpanElement>();
 export function getTaskDisplayText(taskId: string, embeddedTitle: string): string {
   const task = taskCache.get(taskId);
   if (task) {
-    const slug = `${task.projectSlugPrefix}-${taskId.substring(0, 3)}`;
-    return `${slug} ${task.title}`;
+    return `${task.slug?.short ?? `${task.projectSlugPrefix}-${taskId.substring(0, 3)}`} ${task.title}`;
   }
   return embeddedTitle;
 }
@@ -232,7 +231,8 @@ function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): 
             displayText = `${capturedEmbeddedTitle}...`;
           } else {
             // Format: SLUG | State | Title (live from DB)
-            const shortSlug = `${task.projectSlugPrefix}-${capturedTaskId.substring(0, 3)}`;
+            const shortSlug =
+              task.slug?.short ?? `${task.projectSlugPrefix}-${capturedTaskId.substring(0, 3)}`;
             displayText = `${shortSlug} | ${task.stateName} | ${task.title}`;
           }
 
@@ -314,7 +314,9 @@ function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): 
 
           const suggestion = nearMissSuggestionCache.get(capturedNearMissId);
           if (suggestion) {
-            const shortSlug = `${suggestion.projectSlugPrefix}-${suggestion.id.substring(0, 3)}`;
+            const shortSlug =
+              suggestion.slug?.short ??
+              `${suggestion.projectSlugPrefix}-${suggestion.id.substring(0, 3)}`;
             span.textContent = `⚠ Did you mean ${shortSlug} | ${suggestion.title}? (click to fix)`;
             span.style.cursor = 'pointer';
           } else {
@@ -367,7 +369,9 @@ async function fetchNearMissSuggestion(nearMissId: string): Promise<void> {
     const span = nearMissWidgetElements.get(nearMissId);
     const suggestion = nearMissSuggestionCache.get(nearMissId);
     if (span && span.isConnected && suggestion) {
-      const shortSlug = `${suggestion.projectSlugPrefix}-${suggestion.id.substring(0, 3)}`;
+      const shortSlug =
+        suggestion.slug?.short ??
+        `${suggestion.projectSlugPrefix}-${suggestion.id.substring(0, 3)}`;
       span.textContent = `⚠ Did you mean ${shortSlug} | ${suggestion.title}? (click to fix)`;
       span.style.cursor = 'pointer';
       nearMissWidgetElements.delete(nearMissId);
@@ -466,7 +470,7 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
             return tasks.slice(0, 10).map(
               (task): TaskSuggestionItem => ({
                 id: task.id,
-                slug: `${task.projectSlugPrefix}-${task.id.substring(0, 3)}`,
+                slug: task.slug?.short ?? `${task.projectSlugPrefix}-${task.id.substring(0, 3)}`,
                 title: task.title,
                 stateName: task.stateName,
                 stateColor: task.stateColor,

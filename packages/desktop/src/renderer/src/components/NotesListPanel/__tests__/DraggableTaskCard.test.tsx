@@ -30,6 +30,12 @@ const baseTask = {
   stateColor: '#666',
   isTerminal: false,
   projectSlugPrefix: 'TST',
+  slug: {
+    full: 'TST-000:00000-0000-0000-0000-000000000001',
+    short: 'TST-000',
+    uniquePrefix: '000',
+    rest: '00000-0000-0000-0000-000000000001',
+  },
   typeName: null,
   hasUncompletedBlockers: false,
   childCount: 0,

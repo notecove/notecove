@@ -20,11 +20,7 @@ import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import { EmojiText } from '../EmojiText/EmojiText';
 import { CardTagChips } from '../CardTagChips';
 import { PriorityIndicator } from '../TaskCard/PriorityIndicator';
-import {
-  formatTaskSlug,
-  MIN_UNIQUE_PREFIX_LENGTH,
-  DEFAULT_TASK_FIELD_VISIBILITY,
-} from '@notecove/shared';
+import { DEFAULT_TASK_FIELD_VISIBILITY } from '@notecove/shared';
 import type { TaskCache, StateConfig, TaskFieldVisibilityConfig } from '../../types/electron';
 
 interface TaskListCardProps {
@@ -81,7 +77,7 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
   folderPath,
   fieldVisibility = DEFAULT_TASK_FIELD_VISIBILITY,
 }) => {
-  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
+  const slug = task.slug;
   const title = task.title || 'Untitled Task';
   const hasDescription = (task.contentPreview || '').trim() !== '';
 

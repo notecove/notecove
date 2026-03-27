@@ -3,7 +3,13 @@
  */
 
 import { ipcRenderer } from 'electron';
-import type { UUID, CreateTaskInput, UpdateTaskInput, TaskPriority } from '@notecove/shared';
+import type {
+  UUID,
+  CreateTaskInput,
+  UpdateTaskInput,
+  TaskPriority,
+  FormattedSlug,
+} from '@notecove/shared';
 
 // Re-export types from task-repository for convenience
 interface TaskCache {
@@ -32,6 +38,7 @@ interface TaskCache {
   hasGreatGrandchildren: boolean;
   hasUncompletedBlockers: boolean;
   projectSlugPrefix: string;
+  slug: FormattedSlug;
 }
 
 interface TaskFilter {

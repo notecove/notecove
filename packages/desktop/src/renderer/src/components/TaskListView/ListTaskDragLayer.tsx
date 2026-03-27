@@ -8,17 +8,11 @@
 import React from 'react';
 import { useDragLayer } from 'react-dnd';
 import { Box, Card, CardContent, Typography } from '@mui/material';
-import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 import type { ListTaskDragItem } from './DraggableTaskListCard';
-
-interface DragLayerItem extends ListTaskDragItem {
-  title?: string;
-  projectSlugPrefix?: string;
-}
 
 export const ListTaskDragLayer: React.FC = () => {
   const { isDragging, item, currentOffset } = useDragLayer((monitor) => ({
-    item: monitor.getItem<DragLayerItem>(),
+    item: monitor.getItem<ListTaskDragItem>(),
     itemType: monitor.getItemType(),
     currentOffset: monitor.getSourceClientOffset(),
     isDragging: monitor.isDragging(),
@@ -28,9 +22,7 @@ export const ListTaskDragLayer: React.FC = () => {
     return null;
   }
 
-  const slug = item.projectSlugPrefix
-    ? formatTaskSlug(item.projectSlugPrefix, item.taskId, MIN_UNIQUE_PREFIX_LENGTH)
-    : null;
+  const slugShort = item.slugShort ?? null;
   const title = item.title || 'Untitled task';
 
   return (
@@ -63,7 +55,7 @@ export const ListTaskDragLayer: React.FC = () => {
         >
           <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              {slug && (
+              {slugShort && (
                 <Typography
                   variant="caption"
                   sx={{
@@ -72,7 +64,7 @@ export const ListTaskDragLayer: React.FC = () => {
                     fontWeight: 500,
                   }}
                 >
-                  {slug.short}
+                  {slugShort}
                 </Typography>
               )}
               <Typography variant="body1" fontWeight={500}>

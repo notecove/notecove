@@ -3,6 +3,8 @@ import {
   parseTaskSlug,
   parsedSlugToUuid,
   calculateUniquePrefixLength,
+  calculatePerTaskPrefixLengths,
+  formatTaskSlugs,
   createSlugMatcher,
   MIN_UNIQUE_PREFIX_LENGTH,
   FULL_ENCODED_LENGTH,
@@ -255,6 +257,107 @@ describe('task-slug', () => {
 
       expect(result.type).toBe('not_found');
       expect(result.matches).toHaveLength(0);
+    });
+  });
+
+  describe('calculatePerTaskPrefixLengths', () => {
+    it('should return empty map for empty array', () => {
+      const result = calculatePerTaskPrefixLengths([]);
+      expect(result.size).toBe(0);
+    });
+
+    it('should return MIN_UNIQUE_PREFIX_LENGTH for single task', () => {
+      const result = calculatePerTaskPrefixLengths(['abc123ywq0e9gh5myeag1wzpnv']);
+      expect(result.get('abc123ywq0e9gh5myeag1wzpnv')).toBe(MIN_UNIQUE_PREFIX_LENGTH);
+    });
+
+    it('should give per-task prefix lengths for the NOTE-013 scenario', () => {
+      const ids = [
+        'abc123ywq0e9gh5myeag1wzpnv',
+        'abc456ywq0e9gh5myeag1wzpnv',
+        'defywq0e9gh5myeag1wzpnv123',
+      ];
+      const result = calculatePerTaskPrefixLengths(ids);
+
+      // abc123 and abc456 share "abc" (3 chars) → need 4 to distinguish
+      expect(result.get('abc123ywq0e9gh5myeag1wzpnv')).toBe(4);
+      expect(result.get('abc456ywq0e9gh5myeag1wzpnv')).toBe(4);
+      // defywq... doesn't collide with anything beyond min → stays at 3
+      expect(result.get('defywq0e9gh5myeag1wzpnv123')).toBe(MIN_UNIQUE_PREFIX_LENGTH);
+    });
+
+    it('should handle all unique IDs (no collisions)', () => {
+      const ids = [
+        'abc123ywq0e9gh5myeag1wzpnv',
+        'def456ywq0e9gh5myeag1wzpnv',
+        'ghi789ywq0e9gh5myeag1wzpnv',
+      ];
+      const result = calculatePerTaskPrefixLengths(ids);
+
+      // All differ at first character → min prefix for all
+      expect(result.get('abc123ywq0e9gh5myeag1wzpnv')).toBe(MIN_UNIQUE_PREFIX_LENGTH);
+      expect(result.get('def456ywq0e9gh5myeag1wzpnv')).toBe(MIN_UNIQUE_PREFIX_LENGTH);
+      expect(result.get('ghi789ywq0e9gh5myeag1wzpnv')).toBe(MIN_UNIQUE_PREFIX_LENGTH);
+    });
+
+    it('should handle deep collision requiring long prefix', () => {
+      const ids = ['abcdefg1ywq0e9gh5myeag1wzp', 'abcdefg2ywq0e9gh5myeag1wzp'];
+      const result = calculatePerTaskPrefixLengths(ids);
+
+      // Share "abcdefg" (7 chars) → need 8
+      expect(result.get('abcdefg1ywq0e9gh5myeag1wzp')).toBe(8);
+      expect(result.get('abcdefg2ywq0e9gh5myeag1wzp')).toBe(8);
+    });
+
+    it('should handle three-way collision at different depths', () => {
+      const ids = [
+        'abc1xxywq0e9gh5myeag1wzpnv',
+        'abc2xxywq0e9gh5myeag1wzpnv',
+        'abcde1ywq0e9gh5myeag1wzpnv',
+      ];
+      const result = calculatePerTaskPrefixLengths(ids);
+
+      // abc1 and abc2 share "abc" (3 chars) → need 4
+      // abcde1 shares "abc" with abc1/abc2 (3 chars) → need 4
+      // But abcde1 also shares "abcd" with... let me think.
+      // Sorted: abc1xx, abc2xx, abcde1
+      // abc1xx vs abc2xx: share "abc" → need 4
+      // abc2xx vs abcde1: share "abc" → need 4
+      // So abc1→4, abc2→4, abcde1→4
+      expect(result.get('abc1xxywq0e9gh5myeag1wzpnv')).toBe(4);
+      expect(result.get('abc2xxywq0e9gh5myeag1wzpnv')).toBe(4);
+      expect(result.get('abcde1ywq0e9gh5myeag1wzpnv')).toBe(4);
+    });
+  });
+
+  describe('formatTaskSlugs', () => {
+    it('should format slugs with per-task prefix lengths', () => {
+      const tasks = [
+        { id: 'abc123ywq0e9gh5myeag1wzpnv' as string, title: 'Task A' },
+        { id: 'abc456ywq0e9gh5myeag1wzpnv' as string, title: 'Task B' },
+        { id: 'defywq0e9gh5myeag1wzpnv123' as string, title: 'Task C' },
+      ];
+      const result = formatTaskSlugs('demo', tasks);
+
+      expect(result.get('abc123ywq0e9gh5myeag1wzpnv')!.short).toBe('demo-abc1');
+      expect(result.get('abc456ywq0e9gh5myeag1wzpnv')!.short).toBe('demo-abc4');
+      expect(result.get('defywq0e9gh5myeag1wzpnv123')!.short).toBe('demo-def');
+    });
+
+    it('should return empty map for empty tasks', () => {
+      const result = formatTaskSlugs('demo', []);
+      expect(result.size).toBe(0);
+    });
+
+    it('should use min prefix when no collisions', () => {
+      const tasks = [
+        { id: 'abc123ywq0e9gh5myeag1wzpnv' as string, title: 'Task A' },
+        { id: 'xyz123ywq0e9gh5myeag1wzpnv' as string, title: 'Task B' },
+      ];
+      const result = formatTaskSlugs('demo', tasks);
+
+      expect(result.get('abc123ywq0e9gh5myeag1wzpnv')!.short).toBe('demo-abc');
+      expect(result.get('xyz123ywq0e9gh5myeag1wzpnv')!.short).toBe('demo-xyz');
     });
   });
 

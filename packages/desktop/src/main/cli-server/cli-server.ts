@@ -21,9 +21,6 @@ import type { ProjectCache } from '../database/project-repository';
 import type { UpdateTaskInput, TaskPriority, FolderCache } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
 import {
-  formatTaskSlug,
-  calculateUniquePrefixLength,
-  normalizeUuid,
   extractTextFromFragment,
   xmlFragmentToJson,
   prosemirrorToMarkdown,
@@ -70,16 +67,12 @@ export function setCLIServerContext(ctx: HandlerContext): void {
 }
 
 /**
- * Transform TaskCache to include slug property for CLI responses.
- *
- * @param task - The task to format
- * @param uniquePrefixLength - Pre-computed prefix length for the project (default 3)
+ * Transform TaskCache to CLI response format.
+ * Uses the pre-computed per-task slug from TaskCache.
  */
-export function formatTaskForCLI(task: TaskCache, uniquePrefixLength = 3) {
-  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, uniquePrefixLength);
+export function formatTaskForCLI(task: TaskCache) {
   return {
     ...task,
-    slug,
     state: {
       id: task.stateId,
       name: task.stateName,
@@ -90,31 +83,26 @@ export function formatTaskForCLI(task: TaskCache, uniquePrefixLength = 3) {
 }
 
 /**
- * Transform a batch of TaskCaches, computing the minimum unique slug prefix
- * across all project task IDs so that slug.short is always unambiguous.
+ * Transform a batch of TaskCaches for CLI responses.
+ * Slugs are already pre-computed per-task by TaskRepository.
  *
- * @param tasks - The tasks to format (may be a filtered subset of the project)
- * @param allProjectTaskIds - All task IDs in the project (used for prefix calculation)
+ * @param tasks - The tasks to format
+ * @param _allProjectTaskIds - Deprecated, no longer used (slugs pre-computed in TaskCache)
  */
-export function formatTasksForCLI(tasks: TaskCache[], allProjectTaskIds: string[]) {
+export function formatTasksForCLI(tasks: TaskCache[], _allProjectTaskIds?: string[]) {
   if (tasks.length === 0) return [];
-  const encodedIds = allProjectTaskIds.map((id) => normalizeUuid(id));
-  const prefixLength = calculateUniquePrefixLength(encodedIds);
-  return tasks.map((task) => formatTaskForCLI(task, prefixLength));
+  return tasks.map((task) => formatTaskForCLI(task));
 }
 
 /**
- * Convenience helper for single-task endpoints: fetches all project task IDs
- * and formats one task with the correct unique prefix length.
+ * Convenience helper for single-task endpoints.
+ * Slug is already pre-computed in TaskCache.
  */
 async function formatOneSingleTask(
   task: TaskCache,
-  projectRepo: { getTaskIdsForProject: (id: string) => Promise<string[]> }
+  _projectRepo?: { getTaskIdsForProject: (id: string) => Promise<string[]> }
 ) {
-  const allProjectTaskIds = await projectRepo.getTaskIdsForProject(task.projectId);
-  const encodedIds = allProjectTaskIds.map((id) => normalizeUuid(id));
-  const prefixLength = calculateUniquePrefixLength(encodedIds);
-  return formatTaskForCLI(task, prefixLength);
+  return formatTaskForCLI(task);
 }
 
 /**

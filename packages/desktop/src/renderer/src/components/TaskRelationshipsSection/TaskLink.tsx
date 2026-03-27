@@ -7,7 +7,6 @@
 
 import { Box, Typography, Chip, IconButton, Tooltip } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 import { EmojiText } from '../EmojiText/EmojiText';
 import type { TaskCache } from '../../types/electron';
 
@@ -23,7 +22,7 @@ interface TaskLinkProps {
 }
 
 export function TaskLink({ task, onClick, onRemove, showCompletionStatus = true }: TaskLinkProps) {
-  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
+  const slug = task.slug;
 
   return (
     <Box

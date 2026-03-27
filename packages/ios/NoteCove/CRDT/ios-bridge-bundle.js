@@ -13540,27 +13540,51 @@ ${err2.toString()}`);
   // src/utils/task-slug.ts
   var MIN_UNIQUE_PREFIX_LENGTH = 3;
   var FULL_ENCODED_LENGTH = 26;
-  function calculateUniquePrefixLength(encodedIds) {
-    if (encodedIds.length <= 1) {
-      return MIN_UNIQUE_PREFIX_LENGTH;
+  function calculatePerTaskPrefixLengths(encodedIds) {
+    const result = /* @__PURE__ */ new Map();
+    if (encodedIds.length === 0) {
+      return result;
+    }
+    if (encodedIds.length === 1) {
+      const only = encodedIds[0];
+      if (only) result.set(only, MIN_UNIQUE_PREFIX_LENGTH);
+      return result;
     }
     const sorted = [...encodedIds].sort();
-    let maxNeeded = MIN_UNIQUE_PREFIX_LENGTH;
-    for (let i = 0; i < sorted.length - 1; i++) {
-      const a = sorted[i];
-      const b = sorted[i + 1];
-      if (!a || !b) continue;
-      let commonLen = 0;
-      const minLen = Math.min(a.length, b.length);
-      while (commonLen < minLen && a[commonLen] === b[commonLen]) {
-        commonLen++;
+    for (let i = 0; i < sorted.length; i++) {
+      const current = sorted[i];
+      if (!current) continue;
+      let maxCommon = 0;
+      if (i > 0) {
+        const prev = sorted[i - 1];
+        if (prev) {
+          let commonLen = 0;
+          const minLen = Math.min(current.length, prev.length);
+          while (commonLen < minLen && current[commonLen] === prev[commonLen]) {
+            commonLen++;
+          }
+          if (commonLen > maxCommon) {
+            maxCommon = commonLen;
+          }
+        }
       }
-      const needed = commonLen + 1;
-      if (needed > maxNeeded) {
-        maxNeeded = needed;
+      if (i < sorted.length - 1) {
+        const next = sorted[i + 1];
+        if (next) {
+          let commonLen = 0;
+          const minLen = Math.min(current.length, next.length);
+          while (commonLen < minLen && current[commonLen] === next[commonLen]) {
+            commonLen++;
+          }
+          if (commonLen > maxCommon) {
+            maxCommon = commonLen;
+          }
+        }
       }
+      const needed = Math.max(MIN_UNIQUE_PREFIX_LENGTH, maxCommon + 1);
+      result.set(current, Math.min(needed, FULL_ENCODED_LENGTH));
     }
-    return Math.min(maxNeeded, FULL_ENCODED_LENGTH);
+    return result;
   }
 
   // src/ios-bridge/task-operations.ts
@@ -13905,7 +13929,8 @@ ${err2.toString()}`);
   function computeTaskSlug(taskId, slugPrefix, allProjectTaskIds = []) {
     const encoded = normalizeUuid(taskId);
     const encodedAll = allProjectTaskIds.length > 0 ? allProjectTaskIds.map((id2) => normalizeUuid(id2)) : [encoded];
-    const prefixLen = calculateUniquePrefixLength(encodedAll);
+    const prefixLengths = calculatePerTaskPrefixLengths(encodedAll);
+    const prefixLen = prefixLengths.get(encoded) ?? MIN_UNIQUE_PREFIX_LENGTH;
     const uniquePrefix = encoded.substring(0, prefixLen);
     const rest = encoded.substring(prefixLen);
     return {

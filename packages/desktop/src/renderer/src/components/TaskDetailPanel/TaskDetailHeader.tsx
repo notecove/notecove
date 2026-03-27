@@ -26,7 +26,6 @@ import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove';
 import CloseIcon from '@mui/icons-material/Close';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
-import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 import { EmojiText } from '../EmojiText/EmojiText';
 import { EmojiTextField } from '../EmojiTextField/EmojiTextField';
 import type { TaskCache, ProjectCache } from '../../types/electron';
@@ -70,7 +69,7 @@ export function TaskDetailHeader({
   const [localTitle, setLocalTitle] = useState(task.title);
   const [isTitleEditing, setIsTitleEditing] = useState(false);
   const titleUpdateTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const slug = formatTaskSlug(task.projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH);
+  const slug = task.slug;
 
   // Update local title when task title changes externally
   useEffect(() => {

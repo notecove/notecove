@@ -12,10 +12,23 @@ import {
  * Interactively prompt the user to pick one task from an ambiguous list.
  * Only called when process.stdin.isTTY is true.
  */
+/**
+ * Format a slug with the unique prefix highlighted in bold+underline
+ * so the distinguishing characters stand out visually.
+ */
+function highlightSlug(slug: SlugMatch['slug']): string {
+  const prefix = slug.uniquePrefix;
+  const rest = slug.rest;
+  // Format: PROJECT-BOLD_PREFIX:rest
+  const parts = slug.full.split('-');
+  const projectPrefix = parts[0] ?? '';
+  return `${chalk.cyan(projectPrefix)}-${chalk.cyan.bold.underline(prefix)}:${chalk.cyan(rest)}`;
+}
+
 async function pickFromMatches(matches: SlugMatch[]): Promise<string> {
   console.error(chalk.yellow('\nAmbiguous slug. Multiple tasks match:\n'));
   matches.forEach((match, i) => {
-    console.error(`  ${chalk.bold(String(i + 1))}. ${chalk.cyan(match.slug.full)}  ${match.title}`);
+    console.error(`  ${chalk.bold(String(i + 1))}. ${highlightSlug(match.slug)}  ${match.title}`);
   });
 
   return new Promise((resolve) => {
@@ -90,7 +103,7 @@ export async function resolveSlugOrExit(
     }
     console.error(chalk.yellow('\nAmbiguous slug. Multiple tasks match:\n'));
     for (const match of result.matches) {
-      console.error(`  ${chalk.cyan(match.slug.full)}  ${match.title}`);
+      console.error(`  ${highlightSlug(match.slug)}  ${match.title}`);
     }
     console.error(chalk.yellow('\nPlease use a more specific slug.\n'));
     process.exit(1);

@@ -25,7 +25,10 @@ import {
   DEFAULT_PRIORITY,
   normalizeUuid,
   formatTaskSlug,
+  formatTaskSlugs,
   calculateUniquePrefixLength,
+  calculatePerTaskPrefixLengths,
+  MIN_UNIQUE_PREFIX_LENGTH,
   generateBase32Id,
   isTaskSlugPattern,
   isBase64UrlPattern,
@@ -35,6 +38,25 @@ import {
 } from '@notecove/shared';
 import { transformForFts } from './adapter';
 import { buildTagFilterSQL } from './tag-filter-sql';
+
+/**
+ * Safely format a slug, falling back to a simple prefix if normalizeUuid fails
+ * (e.g., for test IDs that aren't valid UUIDs or Base32 IDs).
+ */
+function safeFormatSlug(projectSlugPrefix: string, taskId: string): FormattedSlug {
+  try {
+    return formatTaskSlug(projectSlugPrefix, taskId, MIN_UNIQUE_PREFIX_LENGTH);
+  } catch {
+    const prefix = taskId.substring(0, MIN_UNIQUE_PREFIX_LENGTH);
+    const rest = taskId.substring(MIN_UNIQUE_PREFIX_LENGTH);
+    return {
+      full: `${projectSlugPrefix}-${prefix}:${rest}`,
+      short: `${projectSlugPrefix}-${prefix}`,
+      uniquePrefix: prefix,
+      rest,
+    };
+  }
+}
 import { syncNoteIndexes, type NoteIndexDb } from '../sync-note-indexes.js';
 
 /**
@@ -65,6 +87,8 @@ export interface TaskCache extends Task {
   projectSlugPrefix: string;
   /** Number of comment threads on this task */
   commentCount: number;
+  /** Pre-computed slug with per-task adaptive prefix */
+  slug: FormattedSlug;
 }
 
 /**
@@ -213,7 +237,7 @@ export class TaskRepository {
    * consistent with the mutation tenet.
    */
   async prepareTaskCreation(input: CreateTaskInput): Promise<PreparedTaskCreation> {
-    const id = generateBase32Id();
+    const id = input.id ?? generateBase32Id();
     const now = Date.now();
 
     // Get project to validate and get defaults
@@ -392,7 +416,9 @@ export class TaskRepository {
     const row = await this.adapter.get<TaskRow>(this.buildTaskQuery('WHERE t.note_id = ?'), [
       taskId,
     ]);
-    return row ? this.mapTaskRow(row) : null;
+    if (!row) return null;
+    const task = this.mapTaskRow(row);
+    return this.attachSlugForSingleTask(task);
   }
 
   /**
@@ -407,7 +433,7 @@ export class TaskRepository {
       this.buildTaskQuery(`WHERE t.note_id IN (${placeholders})`),
       taskIds
     );
-    return rows.map((row) => this.mapTaskRow(row));
+    return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
   }
 
   /**
@@ -1201,7 +1227,7 @@ export class TaskRepository {
     }
 
     const rows = await this.adapter.all<TaskRow>(sql, params);
-    return rows.map((row) => this.mapTaskRow(row));
+    return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
   }
 
   /**
@@ -1427,7 +1453,7 @@ export class TaskRepository {
     params.push(filter.limit ?? 50);
 
     const rows = await this.adapter.all<TaskRow>(sql, params);
-    return rows.map((row) => this.mapTaskRow(row));
+    return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
   }
 
   /**
@@ -1596,10 +1622,8 @@ export class TaskRepository {
     // Get all tasks in project
     const tasks = await this.listTasks({ projectId: project.id });
 
-    // Find matches
+    // Find matches using per-task prefix lengths
     const matches: { taskId: UUID; title: string; slug: FormattedSlug }[] = [];
-    const encodedIds = tasks.map((t) => normalizeUuid(t.id));
-    const uniquePrefixLength = calculateUniquePrefixLength(encodedIds);
 
     // Normalize partialId to lowercase for case-insensitive matching (Base32 IDs are lowercase)
     const normalizedPartialId = partialId.toLowerCase();
@@ -1610,7 +1634,7 @@ export class TaskRepository {
         matches.push({
           taskId: task.id,
           title: task.title,
-          slug: formatTaskSlug(projectSlugPrefix, task.id, uniquePrefixLength),
+          slug: task.slug,
         });
       }
     }
@@ -1636,11 +1660,10 @@ export class TaskRepository {
   }
 
   /**
-   * Format task slug
+   * Format task slug (returns the pre-computed slug from TaskCache)
    */
   async formatSlug(task: TaskCache): Promise<FormattedSlug> {
-    const uniquePrefixLength = await this.calculateUniquePrefix(task.projectId, task.id);
-    return formatTaskSlug(task.projectSlugPrefix, task.id, uniquePrefixLength);
+    return task.slug;
   }
 
   /**
@@ -1830,7 +1853,7 @@ export class TaskRepository {
       ),
       [taskId]
     );
-    return rows.map((row) => this.mapTaskRow(row));
+    return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
   }
 
   /**
@@ -1844,7 +1867,7 @@ export class TaskRepository {
       ),
       [taskId]
     );
-    return rows.map((row) => this.mapTaskRow(row));
+    return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
   }
 
   /**
@@ -1946,7 +1969,7 @@ export class TaskRepository {
       ),
       [taskId]
     );
-    return rows.map((row) => this.mapTaskRow(row));
+    return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
   }
 
   /**
@@ -1960,7 +1983,7 @@ export class TaskRepository {
       ),
       [sourceTaskId]
     );
-    return rows.map((row) => this.mapTaskRow(row));
+    return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
   }
 
   /**
@@ -2086,7 +2109,7 @@ export class TaskRepository {
     }
 
     const rows = await this.adapter.all<TaskRow>(sql, params);
-    return rows.map((row) => this.mapTaskRow(row));
+    return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
   }
 
   /**
@@ -2204,7 +2227,7 @@ export class TaskRepository {
     const sql = this.buildTaskQuery(whereClause) + ' ORDER BY n.modified DESC';
 
     const rows = await this.adapter.all<TaskRow>(sql, params);
-    return rows.map((row) => this.mapTaskRow(row));
+    return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
   }
 
   /**
@@ -2300,6 +2323,77 @@ export class TaskRepository {
       discoveredFromCount: row.discovered_from_count,
       commentCount: row.comment_count,
       projectSlugPrefix: row.project_slug_prefix,
+      slug: safeFormatSlug(row.project_slug_prefix, row.note_id),
     };
+  }
+
+  /**
+   * Recompute per-task slugs for a batch of TaskCache results.
+   * Groups tasks by project and computes adaptive per-task prefix lengths
+   * so that only colliding tasks get longer prefixes.
+   */
+  private attachPerTaskSlugs(tasks: TaskCache[]): TaskCache[] {
+    if (tasks.length === 0) return tasks;
+
+    // Group by project
+    const byProject = new Map<string, TaskCache[]>();
+    for (const task of tasks) {
+      const key = `${task.projectId}:${task.projectSlugPrefix}`;
+      let group = byProject.get(key);
+      if (!group) {
+        group = [];
+        byProject.set(key, group);
+      }
+      group.push(task);
+    }
+
+    // Recompute slugs per project
+    for (const group of byProject.values()) {
+      if (group.length === 0) continue;
+      try {
+        const slugMap = formatTaskSlugs(
+          group[0]!.projectSlugPrefix,
+          group.map((t) => ({ id: t.id, title: t.title }))
+        );
+        for (const task of group) {
+          const slug = slugMap.get(task.id);
+          if (slug) {
+            task.slug = slug;
+          }
+        }
+      } catch {
+        // If normalizeUuid fails (e.g., test IDs), keep default slugs from mapTaskRow
+      }
+    }
+
+    return tasks;
+  }
+
+  /**
+   * Get all task IDs for a project (lightweight query for slug computation).
+   */
+  async getTaskIdsForProject(projectId: UUID): Promise<string[]> {
+    const rows = await this.adapter.all<{ note_id: string }>(
+      'SELECT note_id FROM tasks WHERE project_id = ?',
+      [projectId]
+    );
+    return rows.map((row) => row.note_id);
+  }
+
+  /**
+   * Compute per-task slug for a single task by loading all project task IDs.
+   */
+  private async attachSlugForSingleTask(task: TaskCache): Promise<TaskCache> {
+    try {
+      const allIds = await this.getTaskIdsForProject(task.projectId);
+      const encodedIds = allIds.map((id) => normalizeUuid(id));
+      const prefixLengths = calculatePerTaskPrefixLengths(encodedIds);
+      const encoded = normalizeUuid(task.id);
+      const prefixLen = prefixLengths.get(encoded) ?? MIN_UNIQUE_PREFIX_LENGTH;
+      task.slug = formatTaskSlug(task.projectSlugPrefix, task.id, prefixLen);
+    } catch {
+      // Keep default slug from mapTaskRow if normalizeUuid fails
+    }
+    return task;
   }
 }
