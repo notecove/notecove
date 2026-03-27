@@ -98,7 +98,7 @@ export function formatTasksForCLI(tasks: TaskCache[], _allProjectTaskIds?: strin
  * Convenience helper for single-task endpoints.
  * Slug is already pre-computed in TaskCache.
  */
-async function formatOneSingleTask(
+function formatOneSingleTask(
   task: TaskCache,
   _projectRepo?: { getTaskIdsForProject: (id: string) => Promise<string[]> }
 ) {

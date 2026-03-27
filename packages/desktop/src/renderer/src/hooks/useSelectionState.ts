@@ -66,7 +66,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   } = config;
 
   // Initialize directly from URL-parsed values so the correct content shows on first render
-  // (no flash). The useEffect below still handles pool windows where initialNoteId/initialTaskId
+  // (no flash). Synchronous state derivation below handles pool windows where values
   // arrive later via window:configure IPC.
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(initialNoteId ?? null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initialTaskId ?? null);
@@ -95,22 +95,41 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     ).__test_setSearchPanelOpen = setSearchPanelOpen;
   }, []);
 
-  // Apply initial values from URL parameters (parsed by useWindowMode)
-  useEffect(() => {
+  // Synchronous state derivation: when initial values change (e.g. pool window
+  // receives window:configure IPC), update selection state during render — not in
+  // a useEffect. This eliminates the one-frame gap where the window is visible
+  // (useLayoutEffect ack already sent) but selectedNoteId is still null, which
+  // caused the breadcrumb bar to be missing.
+  const [prevInitialNoteId, setPrevInitialNoteId] = useState(initialNoteId);
+  const [prevInitialTaskId, setPrevInitialTaskId] = useState(initialTaskId);
+  const [prevInitialHeadingId, setPrevInitialHeadingId] = useState(initialHeadingId);
+  const [prevInitialFolderId, setPrevInitialFolderId] = useState(initialFolderId);
+
+  if (initialNoteId !== prevInitialNoteId) {
+    setPrevInitialNoteId(initialNoteId);
     if (initialNoteId) {
       setSelectedNoteId(initialNoteId);
-      if (initialHeadingId) {
-        setPendingHeadingId(initialHeadingId);
-      }
     }
+  }
+  if (initialHeadingId !== prevInitialHeadingId) {
+    setPrevInitialHeadingId(initialHeadingId);
+    if (initialHeadingId) {
+      setPendingHeadingId(initialHeadingId);
+    }
+  }
+  if (initialTaskId !== prevInitialTaskId) {
+    setPrevInitialTaskId(initialTaskId);
     if (initialTaskId) {
       setSelectedTaskId(initialTaskId);
     }
+  }
+  if (initialFolderId !== prevInitialFolderId) {
+    setPrevInitialFolderId(initialFolderId);
     if (initialFolderId) {
       folderFromUrlParam.current = true;
       setSelectedFolderId(initialFolderId);
     }
-  }, [initialNoteId, initialHeadingId, initialFolderId, initialTaskId]);
+  }
 
   // Debug: Log when activeSdId changes
   useEffect(() => {

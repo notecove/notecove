@@ -1662,7 +1662,7 @@ export class TaskRepository {
   /**
    * Format task slug (returns the pre-computed slug from TaskCache)
    */
-  async formatSlug(task: TaskCache): Promise<FormattedSlug> {
+  formatSlug(task: TaskCache): FormattedSlug {
     return task.slug;
   }
 

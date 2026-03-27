@@ -1,10 +1,10 @@
-// Mock chalk to avoid ANSI codes in test output
-jest.mock('chalk', () => ({
-  red: (s: string) => s,
-  yellow: (s: string) => s,
-  cyan: (s: string) => s,
-  bold: (s: string) => s,
-}));
+// Mock chalk to avoid ANSI codes in test output — must support chaining (e.g. chalk.cyan.bold.underline)
+const passthrough = (s: string): string => s;
+const chainable: Record<string, unknown> = {};
+for (const key of ['red', 'yellow', 'cyan', 'bold', 'underline', 'green', 'gray', 'dim']) {
+  chainable[key] = Object.assign(passthrough, chainable);
+}
+jest.mock('chalk', () => ({ __esModule: true, default: chainable, ...chainable }));
 
 // Mock readline for interactive picker tests
 const mockReadlineInterface = {
