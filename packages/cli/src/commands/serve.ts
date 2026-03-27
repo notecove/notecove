@@ -1,9 +1,13 @@
 import { Command } from 'commander';
 import { spawn } from 'child_process';
+import { mkdtempSync, rmSync, readFileSync } from 'fs';
+import os from 'os';
+import path from 'path';
 import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 import { getConfigOrFail } from '../utils/index.js';
-import { checkOrInstallRemoteCli, findLocalBundlePath } from './serve-remote-cli.js';
+import type { NotecoveConfig } from '../config/types.js';
+import { findLocalBundlePath } from './serve-remote-cli.js';
 import { CLI_VERSION } from '../version.js';
 import chalk from 'chalk';
 
@@ -99,7 +103,7 @@ export function buildSSHArgs(opts: SSHArgsOptions): string[] {
   const remoteCmd = [
     `mkdir -p "${sh(regDir)}"`,
     `printf '${registryJsonTemplate}' "$$" > "${sh(regFile)}"`,
-    `exec sleep infinity`,
+    `exec tail -f /dev/null`,
   ].join('; ');
 
   return [...extraSSHOpts, '-R', `${remoteSocket}:${localSocket}`, sshHost, remoteCmd];
@@ -135,6 +139,280 @@ export function parseSSHOpts(opts: string | undefined): string[] {
   return tokens;
 }
 
+// ─── Auth-copy helpers (exported for testing) ─────────────────────────────
+
+/**
+ * Return the remote path for the .notecove config file.
+ * Always uses XDG location (~/.config/notecove/.notecove) on both platforms.
+ */
+export function getRemoteConfigPath(homeDir = '~'): string {
+  return `${homeDir}/.config/notecove/.notecove`;
+}
+
+/** Options for narrowing the scope when copying config to remote. */
+export interface ScopeOverrides {
+  /** Restrict projects to these slugs (must be subset of original allowlist, or any slugs if mode is 'all'). */
+  tasksProject?: string[];
+  /** Strip notes/storage access entirely. */
+  noNotes?: boolean;
+  /** Strip SD admin permission. */
+  noSdAdmin?: boolean;
+}
+
+/**
+ * Build the .notecove JSON for the remote machine.
+ * Copies version, profileId, scope, sharedSecret. Excludes mcpSecret, instanceId, and computed fields.
+ * Optionally applies scope narrowing via overrides.
+ */
+export function buildRemoteConfigJson(config: NotecoveConfig, overrides?: ScopeOverrides): string {
+  let scope = { ...config.scope };
+
+  if (overrides?.tasksProject) {
+    if (scope.projects.mode === 'allowlist') {
+      const invalid = overrides.tasksProject.filter(
+        (s) => !scope.projects.allowedSlugs.includes(s)
+      );
+      if (invalid.length > 0) {
+        throw new Error(
+          `Project slug(s) ${invalid.join(', ')} not in the local scope (${scope.projects.allowedSlugs.join(', ')})`
+        );
+      }
+    }
+    scope = {
+      ...scope,
+      projects: { mode: 'allowlist', allowedSlugs: overrides.tasksProject },
+    };
+  }
+
+  if (overrides?.noNotes) {
+    scope = { ...scope, storage: { mode: 'none' } };
+  }
+
+  if (overrides?.noSdAdmin) {
+    const { sdAdmin: _, ...rest } = scope;
+    scope = rest as typeof scope;
+  }
+
+  return JSON.stringify(
+    {
+      version: config.version,
+      profileId: config.profileId,
+      scope,
+      sharedSecret: config.sharedSecret,
+    },
+    null,
+    2
+  );
+}
+
+/**
+ * Build a shell command that writes the config JSON to the remote path.
+ * Uses base64 encoding for safe payload transfer over SSH.
+ * Backs up existing .notecove to .notecove.bak before overwriting.
+ */
+export function buildConfigWriteCommand(configJson: string, remotePath: string): string {
+  const b64 = Buffer.from(configJson).toString('base64');
+  // Convert ~/... to $HOME/... for shell expansion inside double-quoted strings
+  const sh = (p: string) => (p.startsWith('~/') ? `$HOME/${p.slice(2)}` : p);
+  const rp = sh(remotePath);
+  const dir = rp.substring(0, rp.lastIndexOf('/'));
+
+  return [
+    `mkdir -p "${dir}"`,
+    `[ -f "${rp}" ] && cp "${rp}" "${rp}.bak"`,
+    `echo '${b64}' | base64 -d > "${rp}"`,
+    `chmod 600 "${rp}"`,
+  ].join('; ');
+}
+
+/**
+ * Build a shell command that removes the remote .notecove config and restores .notecove.bak if present.
+ * Used during tunnel cleanup (Ctrl+C).
+ */
+export function buildConfigCleanupCommand(remotePath: string): string {
+  const sh = (p: string) => (p.startsWith('~/') ? `$HOME/${p.slice(2)}` : p);
+  const rp = sh(remotePath);
+  return [`rm -f "${rp}"`, `[ -f "${rp}.bak" ] && mv "${rp}.bak" "${rp}"`].join('; ');
+}
+
+// ─── Remote setup script (exported for testing) ───────────────────────────
+
+export interface SetupScriptOptions {
+  instanceId: string;
+  /** If true, unconditionally install the CLI (check node version unless force=true). */
+  installCli?: boolean;
+  /** base64-encoded cli.cjs content (required when installCli=true). */
+  cliB64?: string;
+  /** base64-encoded notecove wrapper content (required when installCli=true). */
+  wrapperB64?: string;
+  /** Local CLI version string — used in install log messages. */
+  localVersion?: string;
+  /** Skip node version check (--force). */
+  force?: boolean;
+  /** .notecove JSON to write on the remote (omit mcpSecret/instanceId before passing). */
+  authConfigJson?: string;
+}
+
+export interface SetupResult {
+  platform: string;
+  homeDir: string;
+}
+
+/**
+ * Build a bash script that, when piped to `ssh host bash -s`, performs all pre-tunnel setup:
+ * platform detection, socket/registry dir creation, optional CLI install, optional .notecove write.
+ * Outputs NC_PLATFORM and NC_HOME to stdout; user-visible messages go to stderr.
+ */
+export function buildSetupScript(opts: SetupScriptOptions): string {
+  const parts: string[] = [
+    '#!/usr/bin/env bash',
+    'set -e',
+    '',
+    '# ─── Platform + dirs ─────────────────────────────────────────────────────────',
+    'NC_PLATFORM="$(uname -s)"',
+    'NC_HOME="$HOME"',
+    '',
+    'if [ "$NC_PLATFORM" = "Darwin" ]; then',
+    '  NC_SOCKET_DIR="$NC_HOME/Library/Application Support/Notecove/sockets"',
+    '  NC_INSTANCES_DIR="$NC_HOME/Library/Application Support/Notecove/instances"',
+    'else',
+    '  NC_SOCKET_DIR="$NC_HOME/.config/notecove/sockets"',
+    '  NC_INSTANCES_DIR="$NC_HOME/.config/notecove/instances"',
+    'fi',
+    'mkdir -p "$NC_SOCKET_DIR" "$NC_INSTANCES_DIR"',
+    // Remove any stale socket from a previous session — SSH -R bind fails if the file exists.
+    `rm -f "$NC_SOCKET_DIR/${opts.instanceId}.sock"`,
+    '',
+  ];
+
+  if (opts.installCli) {
+    if (!opts.force) {
+      parts.push(
+        '# ─── Node.js version check ───────────────────────────────────────────────────',
+        'NC_NODE="$(bash -l -c \'node --version 2>/dev/null\' 2>/dev/null || echo MISSING)"',
+        'if [ "$NC_NODE" = "MISSING" ]; then',
+        '  echo "ERROR: Node.js is not installed on the remote. Install Node.js 18+ to use notecove." >&2',
+        '  exit 1',
+        'fi',
+        'NC_NODE_MAJOR="$(printf \'%s\' "$NC_NODE" | sed \'s/v//\' | cut -d. -f1)"',
+        'if [ "$NC_NODE_MAJOR" -lt 18 ] 2>/dev/null; then',
+        `  echo "ERROR: Remote Node.js $NC_NODE is too old. notecove requires Node.js 18+." >&2`,
+        '  exit 1',
+        'fi',
+        ''
+      );
+    }
+
+    parts.push(
+      '# ─── CLI install ─────────────────────────────────────────────────────────────',
+      'NC_LIB="$NC_HOME/.local/lib/notecove"',
+      'NC_BIN="$NC_HOME/.local/bin"',
+      'mkdir -p "$NC_LIB" "$NC_BIN"',
+      '',
+      "{ base64 -d << 'NC_CLI_B64'",
+      opts.cliB64 ?? '',
+      'NC_CLI_B64',
+      '} > "$NC_LIB/cli.cjs"',
+      '',
+      "{ base64 -d << 'NC_WRAPPER_B64'",
+      opts.wrapperB64 ?? '',
+      'NC_WRAPPER_B64',
+      '} > "$NC_LIB/notecove"',
+      '',
+      'chmod +x "$NC_LIB/notecove"',
+      'ln -sf "$NC_LIB/notecove" "$NC_BIN/notecove"',
+      `printf '✓ notecove ${opts.localVersion ?? ''} installed\\n' >&2`,
+      ''
+    );
+  } else {
+    // No install — probe for existing CLI and warn if outdated or missing
+    const commonLocations = [
+      '~/.local/bin/notecove',
+      '~/bin/notecove',
+      '/usr/local/bin/notecove',
+      '~/.notecove/bin/notecove',
+    ].join(' ');
+
+    parts.push(
+      '# ─── CLI version check ───────────────────────────────────────────────────────',
+      `NC_CLI_PATH="$(bash -l -c 'which notecove 2>/dev/null || for p in ${commonLocations}; do [ -x \"$p\" ] && echo \"$p\" && break; done' 2>/dev/null || true)"`,
+      'if [ -z "$NC_CLI_PATH" ]; then',
+      '  echo "⚠ notecove not found on remote. Run with --install-cli to auto-install." >&2',
+      'else',
+      '  if ! "$NC_CLI_PATH" --version > /dev/null 2>&1; then',
+      '    echo "⚠ Could not determine remote notecove version." >&2',
+      '  fi',
+      'fi',
+      ''
+    );
+  }
+
+  if (opts.authConfigJson) {
+    const b64 = Buffer.from(opts.authConfigJson).toString('base64');
+    parts.push(
+      '# ─── .notecove write ─────────────────────────────────────────────────────────',
+      'NC_CONFIG="$NC_HOME/.config/notecove/.notecove"',
+      'mkdir -p "$NC_HOME/.config/notecove"',
+      'if [ -f "$NC_CONFIG" ]; then',
+      '  cp "$NC_CONFIG" "$NC_CONFIG.bak"',
+      "  printf '⚠ Existing .notecove backed up to .notecove.bak\\n' >&2",
+      'fi',
+      `{ base64 -d << 'NC_AUTH_B64'`,
+      b64,
+      'NC_AUTH_B64',
+      '} > "$NC_CONFIG"',
+      'chmod 600 "$NC_CONFIG"',
+      "printf '✓ Auth config copied\\n' >&2",
+      ''
+    );
+  }
+
+  parts.push(
+    '# ─── Structured output ───────────────────────────────────────────────────────',
+    'printf \'NC_PLATFORM=%s\\n\' "$NC_PLATFORM"',
+    'printf \'NC_HOME=%s\\n\' "$NC_HOME"'
+  );
+
+  return parts.join('\n') + '\n';
+}
+
+/**
+ * Parse NC_* key=value lines from the setup script stdout.
+ */
+export function parseSetupOutput(output: string): SetupResult {
+  const vars: Record<string, string> = {};
+  for (const line of output.split('\n')) {
+    const m = line.match(/^(NC_\w+)=(.*)$/);
+    if (m) vars[m[1]] = m[2] ?? '';
+  }
+  return {
+    platform: vars['NC_PLATFORM'] ?? 'Linux',
+    homeDir: vars['NC_HOME'] ?? '~',
+  };
+}
+
+/**
+ * Return SSH option tokens that establish a ControlMaster multiplexing socket.
+ * Pass these to every SSH/SCP call in a session to reuse a single TCP connection.
+ * Clean up with: ssh -S <socketPath> -O exit <host>
+ */
+export function buildControlMasterOpts(socketPath: string): string[] {
+  return [
+    '-o',
+    'ControlMaster=auto',
+    '-o',
+    `ControlPath=${socketPath}`,
+    '-o',
+    'ControlPersist=300',
+  ];
+}
+
+/** Auth forwarding options for serve command. */
+export interface AuthOptions {
+  withAuth: true;
+  scopeOverrides: ScopeOverrides;
+}
+
 // ─── Core logic ────────────────────────────────────────────────────────────
 
 async function findLocalInstance(profileId: string): Promise<RunningInstanceInfo | null> {
@@ -142,35 +420,38 @@ async function findLocalInstance(profileId: string): Promise<RunningInstanceInfo
   return instances.find((i) => i.profileId === profileId && isInstanceAlive(i)) ?? null;
 }
 
-interface RemoteInfo {
-  platform: string;
-  homeDir: string;
-}
-
-async function detectRemote(sshHost: string, extraSSHOpts: string[]): Promise<RemoteInfo> {
+/**
+ * Pipe a setup bash script to `ssh host bash -s` in a single connection.
+ * Stdout is captured and parsed for NC_* structured output lines.
+ * Stderr is inherited so progress messages reach the user.
+ */
+async function runRemoteSetup(
+  sshHost: string,
+  extraSSHOpts: string[],
+  script: string
+): Promise<SetupResult> {
   return new Promise((resolve, reject) => {
-    // Print home dir first, then platform — each on its own line
-    const proc = spawn(
-      'ssh',
-      [...extraSSHOpts, sshHost, 'printf "%s\\n%s\\n" "$HOME" "$(uname -s)"'],
-      { stdio: 'pipe' }
-    );
-    let out = '';
-    proc.stdout.on('data', (d: Buffer) => (out += d.toString()));
+    const proc = spawn('ssh', [...extraSSHOpts, sshHost, 'bash -s'], {
+      stdio: ['pipe', 'pipe', 'inherit'],
+    });
+    let stdout = '';
+    proc.stdout.on('data', (d: Buffer) => (stdout += d.toString()));
     proc.on('close', (code) => {
-      if (code !== 0) reject(new Error(`ssh detection failed with code ${code}`));
-      else {
-        const lines = out.trim().split('\n');
-        resolve({ homeDir: lines[0] ?? '~', platform: lines[1] ?? 'Linux' });
+      if (code !== 0) {
+        reject(new Error(`Remote setup failed with exit code ${code}`));
+      } else {
+        resolve(parseSetupOutput(stdout));
       }
     });
     proc.on('error', reject);
+    proc.stdin.write(script);
+    proc.stdin.end();
   });
 }
 
 // ─── Print-only mode ───────────────────────────────────────────────────────
 
-async function runPrintOnly(): Promise<void> {
+async function runPrintOnly(auth?: AuthOptions): Promise<void> {
   const { config } = getConfigOrFail();
   const instance = await findLocalInstance(config.profileId);
 
@@ -212,9 +493,29 @@ async function runPrintOnly(): Promise<void> {
     `  ssh user@remotehost "printf '${linuxTemplate}' \\"\\$\\$\\" > ${linuxPaths.registryFile}"`
   );
 
-  console.log(chalk.yellow('\nStep 3 — Run notecove init on the remote:'));
-  console.log(`  ssh user@remotehost 'notecove init --profile ${profileId} ${projectFlags}'`);
-  console.log(chalk.dim('  (Approve the request in the local Notecove desktop app)'));
+  if (auth) {
+    const remoteConfigJson = buildRemoteConfigJson(config, auth.scopeOverrides);
+    const remoteConfigPath = getRemoteConfigPath();
+    const b64 = Buffer.from(remoteConfigJson).toString('base64');
+
+    console.log(chalk.yellow('\nStep 3 — Copy auth config to remote:'));
+    console.log(chalk.dim('  # Back up any existing config:'));
+    console.log(
+      `  ssh user@remotehost '[ -f ${remoteConfigPath} ] && cp ${remoteConfigPath} ${remoteConfigPath}.bak'`
+    );
+    console.log(chalk.dim('  # Write the config:'));
+    console.log(
+      `  ssh user@remotehost 'mkdir -p ~/.config/notecove && echo "${b64}" | base64 -d > ${remoteConfigPath} && chmod 600 ${remoteConfigPath}'`
+    );
+    console.log(
+      chalk.dim('  (No init or approval needed — auth is shared from your local config)')
+    );
+  } else {
+    console.log(chalk.yellow('\nStep 3 — Run notecove init on the remote:'));
+    console.log(`  ssh user@remotehost 'notecove init --profile ${profileId} ${projectFlags}'`);
+    console.log(chalk.dim('  (Approve the request in the local Notecove desktop app)'));
+  }
+
   console.log();
 }
 
@@ -222,7 +523,7 @@ async function runPrintOnly(): Promise<void> {
 
 async function runSSHMode(
   sshHost: string,
-  options: { sshOpts?: string; installCli?: boolean; force?: boolean }
+  options: { sshOpts?: string; installCli?: boolean; force?: boolean; auth?: AuthOptions }
 ): Promise<void> {
   const { config } = getConfigOrFail();
   const instance = await findLocalInstance(config.profileId);
@@ -235,75 +536,59 @@ async function runSSHMode(
     process.exit(1);
   }
 
-  const extraSSHOpts = parseSSHOpts(options.sshOpts);
+  const userSSHOpts = parseSSHOpts(options.sshOpts);
 
-  // Check (and optionally install) the notecove CLI on the remote before setting up the tunnel
-  let localBundleDir: string;
-  try {
-    const bundlePath = findLocalBundlePath();
-    localBundleDir = bundlePath.replace(/[\\/]cli\.cjs$/, '');
-  } catch (err) {
-    if (options.installCli) {
+  // Set up SSH ControlMaster so the setup SSH and tunnel SSH share one TCP connection.
+  const cmDir = mkdtempSync(path.join(os.tmpdir(), 'notecove-cm-'));
+  const cmSocket = path.join(cmDir, 'cm.sock');
+  const extraSSHOpts = [...buildControlMasterOpts(cmSocket), ...userSSHOpts];
+
+  // Read local CLI bundle files for inline install (if requested)
+  let cliB64: string | undefined;
+  let wrapperB64: string | undefined;
+  if (options.installCli) {
+    try {
+      const cliPath = findLocalBundlePath();
+      cliB64 = readFileSync(cliPath).toString('base64');
+      wrapperB64 = readFileSync(path.join(path.dirname(cliPath), 'notecove')).toString('base64');
+    } catch (err) {
       console.warn(
         chalk.yellow(
           `⚠ Cannot locate local CLI bundle for remote installation: ${err instanceof Error ? err.message : String(err)}`
         )
       );
     }
-    localBundleDir = '';
-  }
-  if (localBundleDir) {
-    try {
-      await checkOrInstallRemoteCli({
-        sshHost,
-        extraSSHOpts,
-        installCli: options.installCli ?? false,
-        localVersion: CLI_VERSION,
-        localBundleDir,
-        force: options.force,
-      });
-    } catch (err) {
-      console.error(
-        chalk.red(`CLI check failed: ${err instanceof Error ? err.message : String(err)}`)
-      );
-      process.exit(1);
-    }
   }
 
-  console.log(chalk.dim('Detecting remote platform...'));
-  let remoteInfo: RemoteInfo;
+  // Build and run the single setup script (platform detect + dirs + optional install + optional auth)
+  const setupScript = buildSetupScript({
+    instanceId: instance.instanceId,
+    installCli: options.installCli,
+    cliB64,
+    wrapperB64,
+    localVersion: CLI_VERSION,
+    force: options.force,
+    authConfigJson: options.auth
+      ? buildRemoteConfigJson(config, options.auth.scopeOverrides)
+      : undefined,
+  });
+
+  console.log(chalk.dim('Setting up remote...'));
+  let setupResult: SetupResult;
   try {
-    remoteInfo = await detectRemote(sshHost, extraSSHOpts);
-  } catch {
-    console.error(chalk.red(`Could not connect to ${sshHost} to detect platform.`));
-    process.exit(1);
-  }
-
-  const { platform, homeDir } = remoteInfo;
-  // Use the actual absolute home directory so that SSH's -R socket binding gets a real path.
-  // sshd does NOT expand ~ in RemoteForward paths.
-  const remote = getRemotePaths(platform, instance.instanceId, homeDir);
-
-  // Pre-create the socket directory BEFORE spawning the tunnel.
-  // SSH's -R forward binds the remote socket during the handshake — the directory
-  // must already exist or the bind silently fails.
-  const mkdirCmd = `mkdir -p "${remote.socketDir}" "${remote.registryDir}"`;
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const proc = spawn('ssh', [...extraSSHOpts, sshHost, mkdirCmd], { stdio: 'pipe' });
-      proc.on('close', (code) =>
-        code === 0 ? resolve() : reject(new Error(`mkdir on remote failed (exit ${code})`))
-      );
-      proc.on('error', reject);
-    });
+    setupResult = await runRemoteSetup(sshHost, extraSSHOpts, setupScript);
   } catch (err) {
     console.error(
-      chalk.red(
-        `Could not prepare remote directories: ${err instanceof Error ? err.message : String(err)}`
-      )
+      chalk.red(`Remote setup failed: ${err instanceof Error ? err.message : String(err)}`)
     );
     process.exit(1);
   }
+
+  const { platform, homeDir } = setupResult;
+  // Use the actual absolute home directory so that SSH's -R socket binding gets a real path.
+  // sshd does NOT expand ~ in RemoteForward paths.
+  const remote = getRemotePaths(platform, instance.instanceId, homeDir);
+  const remoteConfigPath = options.auth ? getRemoteConfigPath(homeDir) : undefined;
 
   const registryJsonTemplate = buildRegistryJson(instance, remote.socketPath);
   const sshArgs = buildSSHArgs({
@@ -315,12 +600,6 @@ async function runSSHMode(
     registryJsonTemplate,
     extraSSHOpts,
   });
-
-  const projects =
-    config.scope.projects.mode === 'allowlist'
-      ? config.scope.projects.allowedSlugs
-      : ['<project-slug>'];
-  const projectFlags = projects.map((p) => `--tasks-project ${p}`).join(' ');
 
   console.log(chalk.green(`\nConnecting to ${sshHost} (${platform})...`));
 
@@ -357,9 +636,20 @@ async function runSSHMode(
 
   console.log(chalk.green('✓ Tunnel active'));
   console.log(chalk.bold(`\nProfile "${instance.profileName}" is now available on ${sshHost}.`));
-  console.log(chalk.yellow('\nNext — run this on the remote to finish setup:'));
-  console.log(`  notecove init --profile ${instance.profileId} ${projectFlags}`);
-  console.log(chalk.dim('  (Approve the request in the local Notecove desktop app)'));
+
+  if (options.auth) {
+    console.log(chalk.green('✓ Auth is already configured on the remote — no init needed.'));
+  } else {
+    const projects =
+      config.scope.projects.mode === 'allowlist'
+        ? config.scope.projects.allowedSlugs
+        : ['<project-slug>'];
+    const projectFlags = projects.map((p) => `--tasks-project ${p}`).join(' ');
+    console.log(chalk.yellow('\nNext — run this on the remote to finish setup:'));
+    console.log(`  notecove init --profile ${instance.profileId} ${projectFlags}`);
+    console.log(chalk.dim('  (Approve the request in the local Notecove desktop app)'));
+  }
+
   console.log(chalk.dim('\nPress Ctrl+C to stop the tunnel.\n'));
 
   // Stay alive until interrupted
@@ -376,6 +666,34 @@ async function runSSHMode(
         await new Promise<void>((res) => rmProc.on('close', () => res()));
       } catch {
         // ignore cleanup errors
+      }
+
+      // Best-effort: clean up auth config on remote (restore backup if it existed)
+      if (remoteConfigPath) {
+        try {
+          const cleanupCmd = buildConfigCleanupCommand(remoteConfigPath);
+          const cleanProc = spawn('ssh', [...extraSSHOpts, sshHost, cleanupCmd], {
+            stdio: 'ignore',
+          });
+          await new Promise<void>((res) => cleanProc.on('close', () => res()));
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+
+      // Close the ControlMaster connection and remove its temp directory
+      try {
+        const exitProc = spawn('ssh', [...userSSHOpts, '-S', cmSocket, '-O', 'exit', sshHost], {
+          stdio: 'ignore',
+        });
+        await new Promise<void>((res) => exitProc.on('close', () => res()));
+      } catch {
+        // ignore cleanup errors
+      }
+      try {
+        rmSync(cmDir, { recursive: true, force: true });
+      } catch {
+        // ignore
       }
 
       resolve();
@@ -404,8 +722,30 @@ export const serveCommand = new Command('serve')
     '--force',
     'Skip the remote Node.js version check and attempt install unconditionally (use with --install-cli)'
   )
+  .option(
+    '--with-auth',
+    'Copy local .notecove config to the remote so it shares the same auth (skips notecove init on remote)'
+  )
+  .option(
+    '--tasks-project <slug...>',
+    'Restrict the remote config to these project slug(s) only (requires --with-auth)'
+  )
+  .option('--no-notes', 'Strip notes/storage access from the remote config (requires --with-auth)')
+  .option(
+    '--no-sd-admin',
+    'Strip SD admin permission from the remote config (requires --with-auth)'
+  )
   .action(
-    async (options: { ssh?: string; sshOpts?: string; installCli?: boolean; force?: boolean }) => {
+    async (options: {
+      ssh?: string;
+      sshOpts?: string;
+      installCli?: boolean;
+      force?: boolean;
+      withAuth?: boolean;
+      tasksProject?: string[];
+      notes?: boolean; // commander inverts --no-notes to options.notes = false
+      sdAdmin?: boolean; // commander inverts --no-sd-admin to options.sdAdmin = false
+    }) => {
       try {
         if (options.installCli && !options.ssh) {
           console.warn(chalk.yellow('note: --install-cli has no effect without --ssh'));
@@ -413,14 +753,36 @@ export const serveCommand = new Command('serve')
         if (options.force && !options.installCli) {
           console.warn(chalk.yellow('note: --force has no effect without --install-cli'));
         }
+        if (options.tasksProject && !options.withAuth) {
+          console.warn(chalk.yellow('note: --tasks-project has no effect without --with-auth'));
+        }
+        if (options.notes === false && !options.withAuth) {
+          console.warn(chalk.yellow('note: --no-notes has no effect without --with-auth'));
+        }
+        if (options.sdAdmin === false && !options.withAuth) {
+          console.warn(chalk.yellow('note: --no-sd-admin has no effect without --with-auth'));
+        }
+
+        const authOptions = options.withAuth
+          ? {
+              withAuth: true as const,
+              scopeOverrides: {
+                tasksProject: options.tasksProject,
+                noNotes: options.notes === false,
+                noSdAdmin: options.sdAdmin === false,
+              } as ScopeOverrides,
+            }
+          : undefined;
+
         if (options.ssh) {
           await runSSHMode(options.ssh, {
             sshOpts: options.sshOpts,
             installCli: options.installCli,
             force: options.force,
+            auth: authOptions,
           });
         } else {
-          await runPrintOnly();
+          await runPrintOnly(authOptions);
         }
       } catch (err) {
         console.error(chalk.red(`Error: ${err instanceof Error ? err.message : String(err)}`));

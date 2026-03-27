@@ -964,7 +964,7 @@ var require_command = __commonJS({
   "../../node_modules/.pnpm/commander@12.1.0/node_modules/commander/lib/command.js"(exports2) {
     var EventEmitter = require("node:events").EventEmitter;
     var childProcess = require("node:child_process");
-    var path9 = require("node:path");
+    var path10 = require("node:path");
     var fs10 = require("node:fs");
     var process5 = require("node:process");
     var { Argument: Argument2, humanReadableArgName } = require_argument();
@@ -1897,9 +1897,9 @@ Expecting one of '${allowedValues.join("', '")}'`);
         let launchWithNode = false;
         const sourceExt = [".js", ".ts", ".tsx", ".mjs", ".cjs"];
         function findFile(baseDir, baseName) {
-          const localBin = path9.resolve(baseDir, baseName);
+          const localBin = path10.resolve(baseDir, baseName);
           if (fs10.existsSync(localBin)) return localBin;
-          if (sourceExt.includes(path9.extname(baseName))) return void 0;
+          if (sourceExt.includes(path10.extname(baseName))) return void 0;
           const foundExt = sourceExt.find(
             (ext) => fs10.existsSync(`${localBin}${ext}`)
           );
@@ -1917,17 +1917,17 @@ Expecting one of '${allowedValues.join("', '")}'`);
           } catch (err) {
             resolvedScriptPath = this._scriptPath;
           }
-          executableDir = path9.resolve(
-            path9.dirname(resolvedScriptPath),
+          executableDir = path10.resolve(
+            path10.dirname(resolvedScriptPath),
             executableDir
           );
         }
         if (executableDir) {
           let localFile = findFile(executableDir, executableFile);
           if (!localFile && !subcommand._executableFile && this._scriptPath) {
-            const legacyName = path9.basename(
+            const legacyName = path10.basename(
               this._scriptPath,
-              path9.extname(this._scriptPath)
+              path10.extname(this._scriptPath)
             );
             if (legacyName !== this._name) {
               localFile = findFile(
@@ -1938,7 +1938,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
           }
           executableFile = localFile || executableFile;
         }
-        launchWithNode = sourceExt.includes(path9.extname(executableFile));
+        launchWithNode = sourceExt.includes(path10.extname(executableFile));
         let proc;
         if (process5.platform !== "win32") {
           if (launchWithNode) {
@@ -2778,7 +2778,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @return {Command}
        */
       nameFromFilename(filename) {
-        this._name = path9.basename(filename, path9.extname(filename));
+        this._name = path10.basename(filename, path10.extname(filename));
         return this;
       }
       /**
@@ -2792,9 +2792,9 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @param {string} [path]
        * @return {(string|null|Command)}
        */
-      executableDir(path10) {
-        if (path10 === void 0) return this._executableDir;
-        this._executableDir = path10;
+      executableDir(path11) {
+        if (path11 === void 0) return this._executableDir;
+        this._executableDir = path11;
         return this;
       }
       /**
@@ -6456,8 +6456,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path9) {
-      let input2 = path9;
+    function removeDotSegments(path10) {
+      let input2 = path10;
       const output2 = [];
       let nextSlash = -1;
       let len = 0;
@@ -6656,8 +6656,8 @@ var require_schemes = __commonJS({
         wsComponent.secure = void 0;
       }
       if (wsComponent.resourceName) {
-        const [path9, query] = wsComponent.resourceName.split("?");
-        wsComponent.path = path9 && path9 !== "/" ? path9 : void 0;
+        const [path10, query] = wsComponent.resourceName.split("?");
+        wsComponent.path = path10 && path10 !== "/" ? path10 : void 0;
         wsComponent.query = query;
         wsComponent.resourceName = void 0;
       }
@@ -12900,8 +12900,8 @@ var require_utils2 = __commonJS({
       var result = transform2[inputType][outputType](input2);
       return result;
     };
-    exports2.resolve = function(path9) {
-      var parts = path9.split("/");
+    exports2.resolve = function(path10) {
+      var parts = path10.split("/");
       var result = [];
       for (var index = 0; index < parts.length; index++) {
         var part = parts[index];
@@ -18754,18 +18754,18 @@ var require_object = __commonJS({
       var object3 = new ZipObject(name, zipObjectContent, o);
       this.files[name] = object3;
     };
-    var parentFolder = function(path9) {
-      if (path9.slice(-1) === "/") {
-        path9 = path9.substring(0, path9.length - 1);
+    var parentFolder = function(path10) {
+      if (path10.slice(-1) === "/") {
+        path10 = path10.substring(0, path10.length - 1);
       }
-      var lastSlash = path9.lastIndexOf("/");
-      return lastSlash > 0 ? path9.substring(0, lastSlash) : "";
+      var lastSlash = path10.lastIndexOf("/");
+      return lastSlash > 0 ? path10.substring(0, lastSlash) : "";
     };
-    var forceTrailingSlash = function(path9) {
-      if (path9.slice(-1) !== "/") {
-        path9 += "/";
+    var forceTrailingSlash = function(path10) {
+      if (path10.slice(-1) !== "/") {
+        path10 += "/";
       }
-      return path9;
+      return path10;
     };
     var folderAdd = function(name, createFolders) {
       createFolders = typeof createFolders !== "undefined" ? createFolders : defaults.createFolders;
@@ -24808,32 +24808,32 @@ var require_URL = __commonJS({
           else
             return basepath.substring(0, lastslash + 1) + refpath;
         }
-        function remove_dot_segments(path9) {
-          if (!path9) return path9;
+        function remove_dot_segments(path10) {
+          if (!path10) return path10;
           var output2 = "";
-          while (path9.length > 0) {
-            if (path9 === "." || path9 === "..") {
-              path9 = "";
+          while (path10.length > 0) {
+            if (path10 === "." || path10 === "..") {
+              path10 = "";
               break;
             }
-            var twochars = path9.substring(0, 2);
-            var threechars = path9.substring(0, 3);
-            var fourchars = path9.substring(0, 4);
+            var twochars = path10.substring(0, 2);
+            var threechars = path10.substring(0, 3);
+            var fourchars = path10.substring(0, 4);
             if (threechars === "../") {
-              path9 = path9.substring(3);
+              path10 = path10.substring(3);
             } else if (twochars === "./") {
-              path9 = path9.substring(2);
+              path10 = path10.substring(2);
             } else if (threechars === "/./") {
-              path9 = "/" + path9.substring(3);
-            } else if (twochars === "/." && path9.length === 2) {
-              path9 = "/";
-            } else if (fourchars === "/../" || threechars === "/.." && path9.length === 3) {
-              path9 = "/" + path9.substring(4);
+              path10 = "/" + path10.substring(3);
+            } else if (twochars === "/." && path10.length === 2) {
+              path10 = "/";
+            } else if (fourchars === "/../" || threechars === "/.." && path10.length === 3) {
+              path10 = "/" + path10.substring(4);
               output2 = output2.replace(/\/?[^\/]*$/, "");
             } else {
-              var segment = path9.match(/(\/?([^\/]*))/)[0];
+              var segment = path10.match(/(\/?([^\/]*))/)[0];
               output2 += segment;
-              path9 = path9.substring(segment.length);
+              path10 = path10.substring(segment.length);
             }
           }
           return output2;
@@ -38016,9 +38016,9 @@ var verboseEnabled = false;
 function setVerbose(enabled) {
   verboseEnabled = enabled;
 }
-function logRequest(method, path9) {
+function logRequest(method, path10) {
   if (verboseEnabled) {
-    console.error(source_default.dim(`\u2192 ${method} ${path9}`));
+    console.error(source_default.dim(`\u2192 ${method} ${path10}`));
   }
 }
 function logResponse(statusCode, duration3) {
@@ -38042,14 +38042,14 @@ var APIClient = class {
     this.socketPath = socketPath;
     this.config = config3;
   }
-  async request(method, path9, body) {
+  async request(method, path10, body) {
     const startTime = Date.now();
-    logRequest(method, path9);
+    logRequest(method, path10);
     return new Promise((resolve, reject) => {
       const bodyString = body ? JSON.stringify(body) : void 0;
       const options = {
         socketPath: this.socketPath,
-        path: path9,
+        path: path10,
         method,
         headers: {
           ...bodyString ? { "Content-Type": "application/json" } : {},
@@ -38864,6 +38864,10 @@ var TITLE_PATTERN = "[^\\]]+(?:\\][^\\]])*";
 var LINK_PATTERN = new RegExp(`\\[\\[(?<![Tt]:)(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`, "gi");
 var LINK_WITH_HEADING_PATTERN = new RegExp(`\\[\\[(?:(${ID_PATTERN}))?(?:#(${HEADING_PATTERN}))?\\|(${TITLE_PATTERN})\\]\\]`, "gi");
 var NOTE_LINK_PATTERN = new RegExp(`\\[\\[[Nn]:(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`, "gi");
+var NEAR_MISS_ID_PATTERN_NO_DASH = "([A-Za-z0-9_]{1,21}|[A-Za-z0-9_]{23,25}|[A-Za-z0-9_]{27,})";
+var NEAR_MISS_ID_PATTERN_WITH_DASH = "([A-Za-z0-9_-]{1,21}|[A-Za-z0-9_-]{23,25}|[A-Za-z0-9_-]{27,})";
+var LINK_NEAR_MISS_PATTERN = new RegExp(`\\[\\[(?<![TtNn]:)${NEAR_MISS_ID_PATTERN_NO_DASH}\\|(${TITLE_PATTERN})\\]\\]`, "gi");
+var NOTE_LINK_NEAR_MISS_PATTERN = new RegExp(`\\[\\[[Nn]:${NEAR_MISS_ID_PATTERN_WITH_DASH}\\|(${TITLE_PATTERN})\\]\\]`, "gi");
 
 // ../shared/dist/esm/storage/types.js
 var FileWatchEventType;
@@ -39053,36 +39057,77 @@ function parsedSlugToUuid(parsed) {
     return null;
   }
 }
-function calculateUniquePrefixLength(encodedIds) {
-  if (encodedIds.length <= 1) {
-    return MIN_UNIQUE_PREFIX_LENGTH;
+function calculatePerTaskPrefixLengths(encodedIds) {
+  const result = /* @__PURE__ */ new Map();
+  if (encodedIds.length === 0) {
+    return result;
+  }
+  if (encodedIds.length === 1) {
+    const only = encodedIds[0];
+    if (only)
+      result.set(only, MIN_UNIQUE_PREFIX_LENGTH);
+    return result;
   }
   const sorted = [...encodedIds].sort();
-  let maxNeeded = MIN_UNIQUE_PREFIX_LENGTH;
-  for (let i = 0; i < sorted.length - 1; i++) {
-    const a = sorted[i];
-    const b = sorted[i + 1];
-    if (!a || !b)
+  for (let i = 0; i < sorted.length; i++) {
+    const current = sorted[i];
+    if (!current)
       continue;
-    let commonLen = 0;
-    const minLen = Math.min(a.length, b.length);
-    while (commonLen < minLen && a[commonLen] === b[commonLen]) {
-      commonLen++;
+    let maxCommon = 0;
+    if (i > 0) {
+      const prev = sorted[i - 1];
+      if (prev) {
+        let commonLen = 0;
+        const minLen = Math.min(current.length, prev.length);
+        while (commonLen < minLen && current[commonLen] === prev[commonLen]) {
+          commonLen++;
+        }
+        if (commonLen > maxCommon) {
+          maxCommon = commonLen;
+        }
+      }
     }
-    const needed = commonLen + 1;
-    if (needed > maxNeeded) {
-      maxNeeded = needed;
+    if (i < sorted.length - 1) {
+      const next = sorted[i + 1];
+      if (next) {
+        let commonLen = 0;
+        const minLen = Math.min(current.length, next.length);
+        while (commonLen < minLen && current[commonLen] === next[commonLen]) {
+          commonLen++;
+        }
+        if (commonLen > maxCommon) {
+          maxCommon = commonLen;
+        }
+      }
     }
+    const needed = Math.max(MIN_UNIQUE_PREFIX_LENGTH, maxCommon + 1);
+    result.set(current, Math.min(needed, FULL_ENCODED_LENGTH));
   }
-  return Math.min(maxNeeded, FULL_ENCODED_LENGTH);
+  return result;
+}
+function formatTaskSlugs(projectSlugPrefix, tasks) {
+  const result = /* @__PURE__ */ new Map();
+  if (tasks.length === 0) {
+    return result;
+  }
+  const encodedTasks = tasks.map((task) => ({
+    ...task,
+    encodedId: normalizeUuid(task.id)
+  }));
+  const encodedIds = encodedTasks.map((t) => t.encodedId);
+  const prefixLengths = calculatePerTaskPrefixLengths(encodedIds);
+  for (const task of encodedTasks) {
+    const prefixLen = prefixLengths.get(task.encodedId) ?? MIN_UNIQUE_PREFIX_LENGTH;
+    result.set(task.id, formatTaskSlug(projectSlugPrefix, task.id, prefixLen));
+  }
+  return result;
 }
 function createSlugMatcher(projectSlugPrefix, tasks) {
   const encodedTasks = tasks.map((task) => ({
     ...task,
     encodedId: normalizeUuid(task.id)
   }));
-  const encodedIds = encodedTasks.map((t) => t.encodedId);
-  const uniquePrefixLength = calculateUniquePrefixLength(encodedIds);
+  const slugMap = formatTaskSlugs(projectSlugPrefix, tasks);
   return (partialSlug) => {
     const parsed = parseTaskSlug(partialSlug);
     if (!parsed) {
@@ -39097,7 +39142,7 @@ function createSlugMatcher(projectSlugPrefix, tasks) {
         matches.push({
           taskId: task.id,
           title: task.title,
-          slug: formatTaskSlug(projectSlugPrefix, task.id, uniquePrefixLength)
+          slug: slugMap.get(task.id) ?? formatTaskSlug(projectSlugPrefix, task.id, MIN_UNIQUE_PREFIX_LENGTH)
         });
       }
     }
@@ -47010,10 +47055,17 @@ var import_os4 = __toESM(require("os"), 1);
 
 // src/utils/slug.ts
 var import_readline = __toESM(require("readline"), 1);
+function highlightSlug(slug) {
+  const prefix = slug.uniquePrefix;
+  const rest = slug.rest;
+  const parts = slug.full.split("-");
+  const projectPrefix = parts[0] ?? "";
+  return `${source_default.cyan(projectPrefix)}-${source_default.cyan.bold.underline(prefix)}:${source_default.cyan(rest)}`;
+}
 async function pickFromMatches(matches) {
   console.error(source_default.yellow("\nAmbiguous slug. Multiple tasks match:\n"));
   matches.forEach((match2, i) => {
-    console.error(`  ${source_default.bold(String(i + 1))}. ${source_default.cyan(match2.slug.full)}  ${match2.title}`);
+    console.error(`  ${source_default.bold(String(i + 1))}. ${highlightSlug(match2.slug)}  ${match2.title}`);
   });
   return new Promise((resolve) => {
     const rl = import_readline.default.createInterface({ input: process.stdin, output: process.stderr });
@@ -47061,7 +47113,7 @@ async function resolveSlugOrExit(client, slugOrId, _projectSlugPrefix) {
     }
     console.error(source_default.yellow("\nAmbiguous slug. Multiple tasks match:\n"));
     for (const match2 of result.matches) {
-      console.error(`  ${source_default.cyan(match2.slug.full)}  ${match2.title}`);
+      console.error(`  ${highlightSlug(match2.slug)}  ${match2.title}`);
     }
     console.error(source_default.yellow("\nPlease use a more specific slug.\n"));
     process.exit(1);
@@ -48415,8 +48467,95 @@ function createOpenCommand() {
 }
 var openCommand = createOpenCommand();
 
+// src/commands/task/migrate-sd-mismatches.ts
+var migrateSdMismatchesCommand = new Command("migrate-sd-mismatches").description(
+  "Find tasks whose SD does not match their project SD (NB\u2192NOTE migration artifacts) and fix them"
+).option("--dry-run", "List mismatches without fixing them").option("--json", "Output results as JSON").action(async (options) => {
+  const { config: config3 } = getConfigOrFail();
+  const client = await getClient(config3);
+  try {
+    const [tasks, projects] = await Promise.all([
+      client.listTasks({ limit: 1e4 }),
+      client.listProjects()
+    ]);
+    const projectById = new Map(projects.map((p) => [p.id, p]));
+    const mismatches = tasks.filter((task) => {
+      if (!task.sdId) return false;
+      const project = projectById.get(task.projectId);
+      if (!project) return false;
+      return task.sdId !== project.sdId;
+    });
+    if (options.json) {
+      const result = {
+        totalTasks: tasks.length,
+        mismatchCount: mismatches.length,
+        mismatches: mismatches.map((t) => {
+          const project = projectById.get(t.projectId);
+          return {
+            taskId: t.id,
+            taskSlug: t.slug.full,
+            taskTitle: t.title,
+            taskSdId: t.sdId,
+            projectSlugPrefix: project.slugPrefix,
+            projectSdId: project.sdId
+          };
+        })
+      };
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    if (mismatches.length === 0) {
+      console.log(source_default.green("No SD mismatches found. All tasks are in the correct SD."));
+      return;
+    }
+    console.log(source_default.bold(`
+Found ${mismatches.length} task(s) with SD mismatches:
+`));
+    for (const task of mismatches) {
+      const project = projectById.get(task.projectId);
+      console.log(
+        `  ${source_default.cyan(task.slug.full)} ${source_default.gray(task.title)}
+    task SD: ${source_default.yellow(task.sdId)} \u2192 project SD: ${source_default.green(project.sdId)}`
+      );
+    }
+    console.log();
+    if (options.dryRun) {
+      console.log(source_default.yellow("Dry run \u2014 no changes made. Re-run without --dry-run to fix."));
+      return;
+    }
+    console.log(source_default.bold("Migrating tasks to correct SDs...\n"));
+    let succeeded = 0;
+    let failed = 0;
+    for (const task of mismatches) {
+      const project = projectById.get(task.projectId);
+      try {
+        await client.moveTaskToProject(task.id, project.slugPrefix);
+        console.log(
+          `  ${source_default.green("\u2713")} ${source_default.cyan(task.slug.full)} migrated to SD ${project.sdId}`
+        );
+        succeeded++;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`  ${source_default.red("\u2717")} ${source_default.cyan(task.slug.full)} failed: ${message}`);
+        failed++;
+      }
+    }
+    console.log();
+    if (failed === 0) {
+      console.log(source_default.green(`All ${succeeded} task(s) migrated successfully.`));
+    } else {
+      console.log(source_default.yellow(`${succeeded} succeeded, ${source_default.red(String(failed))} failed.`));
+      process.exit(1);
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(source_default.red("Failed:"), message);
+    process.exit(1);
+  }
+});
+
 // src/commands/task/index.ts
-var taskCommand = new Command("task").description("Task management commands").addCommand(createCommand2).addCommand(listCommand).addCommand(showCommand).addCommand(changeCommand).addCommand(deleteCommand).addCommand(searchCommand).addCommand(readyCommand).addCommand(commentsCommand).addCommand(treeCommand).addCommand(openCommand);
+var taskCommand = new Command("task").description("Task management commands").addCommand(createCommand2).addCommand(listCommand).addCommand(showCommand).addCommand(changeCommand).addCommand(deleteCommand).addCommand(searchCommand).addCommand(readyCommand).addCommand(commentsCommand).addCommand(treeCommand).addCommand(openCommand).addCommand(migrateSdMismatchesCommand);
 
 // src/commands/note/list.ts
 function createListCommand() {
@@ -49876,18 +50015,15 @@ var toolsCommand = createToolsCommand();
 
 // src/commands/serve.ts
 var import_child_process3 = require("child_process");
+var import_fs5 = require("fs");
+var import_os6 = __toESM(require("os"), 1);
+var import_path7 = __toESM(require("path"), 1);
 
 // src/commands/serve-remote-cli.ts
 var import_child_process2 = require("child_process");
 var import_fs4 = require("fs");
 var import_path6 = __toESM(require("path"), 1);
 var import_readline5 = __toESM(require("readline"), 1);
-var COMMON_CLI_LOCATIONS = [
-  "~/.local/bin/notecove",
-  "~/bin/notecove",
-  "/usr/local/bin/notecove",
-  "~/.notecove/bin/notecove"
-];
 function findLocalBundlePath(searchDir) {
   const dir = searchDir ?? import_path6.default.dirname(process.argv[1] ?? "");
   const candidates = [
@@ -49904,213 +50040,9 @@ Searched:
 ${candidates.map((c) => `  - ${c}`).join("\n")}`
   );
 }
-function parseSemver(v) {
-  const clean = v.replace(/^v/, "");
-  const parts = clean.split(".").map(Number);
-  return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0];
-}
-function compareVersions(local, remote) {
-  const [lMaj, lMin, lPat] = parseSemver(local);
-  const [rMaj, rMin, rPat] = parseSemver(remote);
-  if (lMaj !== rMaj) return lMaj < rMaj ? "older" : "newer";
-  if (lMin !== rMin) return lMin < rMin ? "older" : "newer";
-  if (lPat !== rPat) return lPat < rPat ? "older" : "newer";
-  return "same";
-}
-function translateSshOptsForScp(sshArgv) {
-  const result = [];
-  for (let i = 0; i < sshArgv.length; i++) {
-    if (sshArgv[i] === "-p" && i + 1 < sshArgv.length) {
-      result.push("-P", sshArgv[i + 1]);
-      i++;
-    } else {
-      result.push(sshArgv[i]);
-    }
-  }
-  return result;
-}
-function sshExec(sshHost, extraSSHOpts, remoteCmd) {
-  return new Promise((resolve, reject) => {
-    const proc = (0, import_child_process2.spawn)("ssh", [...extraSSHOpts, sshHost, remoteCmd], {
-      stdio: "pipe"
-    });
-    let out = "";
-    proc.stdout.on("data", (d) => out += d.toString());
-    proc.on("close", (code2) => {
-      if (code2 !== 0) reject(new Error(`SSH command failed (exit ${code2}): ${remoteCmd}`));
-      else resolve(out);
-    });
-    proc.on("error", reject);
-  });
-}
-function scpCopy(localPath, remoteDest, scpOpts) {
-  return new Promise((resolve, reject) => {
-    const args = [...scpOpts, localPath, remoteDest];
-    const proc = (0, import_child_process2.spawn)("scp", args, { stdio: "pipe" });
-    proc.stdout.on("data", () => {
-    });
-    proc.on("close", (code2) => {
-      if (code2 !== 0) reject(new Error(`scp failed (exit ${code2}): ${localPath} \u2192 ${remoteDest}`));
-      else resolve();
-    });
-    proc.on("error", reject);
-  });
-}
-function lastLine(output2) {
-  return output2.split("\n").map((l) => l.trim()).filter(Boolean).at(-1) ?? "";
-}
-async function findRemoteCli(sshHost, extraSSHOpts) {
-  const whichOutput = await sshExec(
-    sshHost,
-    extraSSHOpts,
-    "bash -l -c 'which notecove 2>/dev/null || echo MISSING'"
-  );
-  const whichResult = lastLine(whichOutput);
-  if (whichResult && whichResult !== "MISSING") {
-    return { path: whichResult, inPath: true };
-  }
-  const locList = COMMON_CLI_LOCATIONS.join(" ");
-  const probeCmd = `bash -l -c 'for p in ${locList}; do [ -x "$p" ] && echo "$p" && break; done; true'`;
-  const probeOutput = await sshExec(sshHost, extraSSHOpts, probeCmd);
-  const probePath = lastLine(probeOutput);
-  if (probePath) {
-    return { path: probePath, inPath: false };
-  }
-  return null;
-}
-async function checkRemoteNodeVersion(sshHost, extraSSHOpts) {
-  let output2;
-  try {
-    output2 = await sshExec(
-      sshHost,
-      extraSSHOpts,
-      "bash -l -c 'node --version 2>/dev/null || echo MISSING'"
-    );
-  } catch {
-    throw new Error(
-      "Node.js is not installed on the remote host. Install Node.js 18+ to use notecove."
-    );
-  }
-  const version2 = output2.trim();
-  if (!version2 || version2 === "MISSING") {
-    throw new Error(
-      "Node.js is not installed on the remote host. Install Node.js 18+ to use notecove."
-    );
-  }
-  const [major] = parseSemver(version2);
-  if (major < 18) {
-    throw new Error(`Remote Node.js ${version2} is too old. notecove requires Node.js 18+.`);
-  }
-  return version2;
-}
 var REMOTE_LIB_DIR = "~/.local/lib/notecove";
-var REMOTE_BIN_DIR = "~/.local/bin";
 var REMOTE_WRAPPER = `${REMOTE_LIB_DIR}/notecove`;
 var REMOTE_BUNDLE = `${REMOTE_LIB_DIR}/cli.cjs`;
-async function installRemoteCli(opts) {
-  const { sshHost, extraSSHOpts, localBundleDir } = opts;
-  const scpOpts = translateSshOptsForScp(extraSSHOpts);
-  await sshExec(sshHost, extraSSHOpts, `mkdir -p ${REMOTE_LIB_DIR}`);
-  await scpCopy(import_path6.default.join(localBundleDir, "cli.cjs"), `${sshHost}:${REMOTE_BUNDLE}`, scpOpts);
-  await scpCopy(import_path6.default.join(localBundleDir, "notecove"), `${sshHost}:${REMOTE_WRAPPER}`, scpOpts);
-  await sshExec(
-    sshHost,
-    extraSSHOpts,
-    `chmod +x ${REMOTE_WRAPPER} && mkdir -p ${REMOTE_BIN_DIR} && ln -sf ${REMOTE_WRAPPER} ${REMOTE_BIN_DIR}/notecove`
-  );
-  try {
-    await sshExec(sshHost, extraSSHOpts, `${REMOTE_WRAPPER} --version`);
-  } catch {
-    throw new Error(`notecove install failed: could not run ${REMOTE_WRAPPER} --version on remote`);
-  }
-}
-async function checkOrInstallRemoteCli(opts) {
-  const { sshHost, extraSSHOpts, installCli, localVersion, localBundleDir, force } = opts;
-  const remoteCliInfo = await findRemoteCli(sshHost, extraSSHOpts);
-  if (remoteCliInfo) {
-    if (!remoteCliInfo.inPath) {
-      console.warn(
-        source_default.yellow(
-          `\u26A0 notecove found at ${remoteCliInfo.path} but not on PATH. Add it to your PATH to run notecove commands on this host.`
-        )
-      );
-    }
-    let remoteVersion;
-    try {
-      const output2 = await sshExec(sshHost, extraSSHOpts, `"${remoteCliInfo.path}" --version`);
-      remoteVersion = output2.trim();
-    } catch {
-      console.warn(
-        source_default.yellow(`\u26A0 Could not determine remote notecove version. Continuing anyway.`)
-      );
-      return;
-    }
-    const comparison = compareVersions(localVersion, remoteVersion);
-    if (comparison === "same") {
-      console.log(source_default.green(`\u2713 Remote notecove ${remoteVersion} is up to date.`));
-    } else if (comparison === "older") {
-      console.warn(
-        source_default.yellow(`\u26A0 Remote notecove ${remoteVersion} is newer than local ${localVersion}.`)
-      );
-    } else {
-      if (installCli) {
-        console.log(source_default.blue(`\u2191 Upgrading remote notecove ${remoteVersion} \u2192 ${localVersion}\u2026`));
-        await installRemoteCli({ sshHost, extraSSHOpts, localBundleDir });
-        console.log(source_default.green(`\u2713 Remote notecove upgraded to ${localVersion}.`));
-      } else {
-        console.warn(
-          source_default.yellow(
-            `\u26A0 Remote notecove ${remoteVersion} is older than local ${localVersion}. Run with --install-cli to upgrade.`
-          )
-        );
-      }
-    }
-    return;
-  }
-  if (installCli) {
-    await _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion, force);
-    return;
-  }
-  if (!process.stdin.isTTY) {
-    console.warn(
-      source_default.yellow(`\u26A0 notecove not found on remote. Run with --install-cli to auto-install.`)
-    );
-    return;
-  }
-  const answer = await askQuestion(source_default.cyan(`notecove not found on remote \u2014 install it? [y/N] `));
-  if (answer.toLowerCase() === "y" || answer.toLowerCase() === "yes") {
-    await _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion, force);
-  } else {
-    console.warn(
-      source_default.yellow(
-        `\u26A0 notecove not installed on remote. The tunnel will work but remote notecove commands won't be available until you install it.`
-      )
-    );
-  }
-}
-async function _installWithNodeCheck(sshHost, extraSSHOpts, localBundleDir, localVersion, force) {
-  if (force) {
-    console.warn(source_default.yellow(`\u26A0 Skipping Node.js check (--force). Attempting install anyway\u2026`));
-  } else {
-    console.log(source_default.blue(`Checking Node.js on remote\u2026`));
-    await checkRemoteNodeVersion(sshHost, extraSSHOpts);
-  }
-  console.log(source_default.blue(`Installing notecove ${localVersion} on remote\u2026`));
-  await installRemoteCli({ sshHost, extraSSHOpts, localBundleDir });
-  console.log(source_default.green(`\u2713 notecove ${localVersion} installed successfully.`));
-}
-function askQuestion(prompt) {
-  return new Promise((resolve) => {
-    const rl = import_readline5.default.createInterface({
-      input: process.stdin,
-      output: process.stdout
-    });
-    rl.question(prompt, (answer) => {
-      rl.close();
-      resolve(answer);
-    });
-  });
-}
 
 // src/version.ts
 var CLI_VERSION = "0.3.11";
@@ -50160,7 +50092,7 @@ function buildSSHArgs(opts) {
   const remoteCmd = [
     `mkdir -p "${sh(regDir)}"`,
     `printf '${registryJsonTemplate}' "$$" > "${sh(regFile)}"`,
-    `exec sleep infinity`
+    `exec tail -f /dev/null`
   ].join("; ");
   return [...extraSSHOpts, "-R", `${remoteSocket}:${localSocket}`, sshHost, remoteCmd];
 }
@@ -50187,30 +50119,200 @@ function parseSSHOpts(opts) {
   if (current.length > 0) tokens.push(current);
   return tokens;
 }
+function getRemoteConfigPath(homeDir = "~") {
+  return `${homeDir}/.config/notecove/.notecove`;
+}
+function buildRemoteConfigJson(config3, overrides) {
+  let scope = { ...config3.scope };
+  if (overrides?.tasksProject) {
+    if (scope.projects.mode === "allowlist") {
+      const invalid = overrides.tasksProject.filter(
+        (s) => !scope.projects.allowedSlugs.includes(s)
+      );
+      if (invalid.length > 0) {
+        throw new Error(
+          `Project slug(s) ${invalid.join(", ")} not in the local scope (${scope.projects.allowedSlugs.join(", ")})`
+        );
+      }
+    }
+    scope = {
+      ...scope,
+      projects: { mode: "allowlist", allowedSlugs: overrides.tasksProject }
+    };
+  }
+  if (overrides?.noNotes) {
+    scope = { ...scope, storage: { mode: "none" } };
+  }
+  if (overrides?.noSdAdmin) {
+    const { sdAdmin: _, ...rest } = scope;
+    scope = rest;
+  }
+  return JSON.stringify(
+    {
+      version: config3.version,
+      profileId: config3.profileId,
+      scope,
+      sharedSecret: config3.sharedSecret
+    },
+    null,
+    2
+  );
+}
+function buildConfigCleanupCommand(remotePath) {
+  const sh = (p) => p.startsWith("~/") ? `$HOME/${p.slice(2)}` : p;
+  const rp = sh(remotePath);
+  return [`rm -f "${rp}"`, `[ -f "${rp}.bak" ] && mv "${rp}.bak" "${rp}"`].join("; ");
+}
+function buildSetupScript(opts) {
+  const parts = [
+    "#!/usr/bin/env bash",
+    "set -e",
+    "",
+    "# \u2500\u2500\u2500 Platform + dirs \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+    'NC_PLATFORM="$(uname -s)"',
+    'NC_HOME="$HOME"',
+    "",
+    'if [ "$NC_PLATFORM" = "Darwin" ]; then',
+    '  NC_SOCKET_DIR="$NC_HOME/Library/Application Support/Notecove/sockets"',
+    '  NC_INSTANCES_DIR="$NC_HOME/Library/Application Support/Notecove/instances"',
+    "else",
+    '  NC_SOCKET_DIR="$NC_HOME/.config/notecove/sockets"',
+    '  NC_INSTANCES_DIR="$NC_HOME/.config/notecove/instances"',
+    "fi",
+    'mkdir -p "$NC_SOCKET_DIR" "$NC_INSTANCES_DIR"',
+    // Remove any stale socket from a previous session — SSH -R bind fails if the file exists.
+    `rm -f "$NC_SOCKET_DIR/${opts.instanceId}.sock"`,
+    ""
+  ];
+  if (opts.installCli) {
+    if (!opts.force) {
+      parts.push(
+        "# \u2500\u2500\u2500 Node.js version check \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+        `NC_NODE="$(bash -l -c 'node --version 2>/dev/null' 2>/dev/null || echo MISSING)"`,
+        'if [ "$NC_NODE" = "MISSING" ]; then',
+        '  echo "ERROR: Node.js is not installed on the remote. Install Node.js 18+ to use notecove." >&2',
+        "  exit 1",
+        "fi",
+        `NC_NODE_MAJOR="$(printf '%s' "$NC_NODE" | sed 's/v//' | cut -d. -f1)"`,
+        'if [ "$NC_NODE_MAJOR" -lt 18 ] 2>/dev/null; then',
+        `  echo "ERROR: Remote Node.js $NC_NODE is too old. notecove requires Node.js 18+." >&2`,
+        "  exit 1",
+        "fi",
+        ""
+      );
+    }
+    parts.push(
+      "# \u2500\u2500\u2500 CLI install \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+      'NC_LIB="$NC_HOME/.local/lib/notecove"',
+      'NC_BIN="$NC_HOME/.local/bin"',
+      'mkdir -p "$NC_LIB" "$NC_BIN"',
+      "",
+      "{ base64 -d << 'NC_CLI_B64'",
+      opts.cliB64 ?? "",
+      "NC_CLI_B64",
+      '} > "$NC_LIB/cli.cjs"',
+      "",
+      "{ base64 -d << 'NC_WRAPPER_B64'",
+      opts.wrapperB64 ?? "",
+      "NC_WRAPPER_B64",
+      '} > "$NC_LIB/notecove"',
+      "",
+      'chmod +x "$NC_LIB/notecove"',
+      'ln -sf "$NC_LIB/notecove" "$NC_BIN/notecove"',
+      `printf '\u2713 notecove ${opts.localVersion ?? ""} installed\\n' >&2`,
+      ""
+    );
+  } else {
+    const commonLocations = [
+      "~/.local/bin/notecove",
+      "~/bin/notecove",
+      "/usr/local/bin/notecove",
+      "~/.notecove/bin/notecove"
+    ].join(" ");
+    parts.push(
+      "# \u2500\u2500\u2500 CLI version check \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+      `NC_CLI_PATH="$(bash -l -c 'which notecove 2>/dev/null || for p in ${commonLocations}; do [ -x "$p" ] && echo "$p" && break; done' 2>/dev/null || true)"`,
+      'if [ -z "$NC_CLI_PATH" ]; then',
+      '  echo "\u26A0 notecove not found on remote. Run with --install-cli to auto-install." >&2',
+      "else",
+      '  if ! "$NC_CLI_PATH" --version > /dev/null 2>&1; then',
+      '    echo "\u26A0 Could not determine remote notecove version." >&2',
+      "  fi",
+      "fi",
+      ""
+    );
+  }
+  if (opts.authConfigJson) {
+    const b64 = Buffer.from(opts.authConfigJson).toString("base64");
+    parts.push(
+      "# \u2500\u2500\u2500 .notecove write \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+      'NC_CONFIG="$NC_HOME/.config/notecove/.notecove"',
+      'mkdir -p "$NC_HOME/.config/notecove"',
+      'if [ -f "$NC_CONFIG" ]; then',
+      '  cp "$NC_CONFIG" "$NC_CONFIG.bak"',
+      "  printf '\u26A0 Existing .notecove backed up to .notecove.bak\\n' >&2",
+      "fi",
+      `{ base64 -d << 'NC_AUTH_B64'`,
+      b64,
+      "NC_AUTH_B64",
+      '} > "$NC_CONFIG"',
+      'chmod 600 "$NC_CONFIG"',
+      "printf '\u2713 Auth config copied\\n' >&2",
+      ""
+    );
+  }
+  parts.push(
+    "# \u2500\u2500\u2500 Structured output \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500",
+    `printf 'NC_PLATFORM=%s\\n' "$NC_PLATFORM"`,
+    `printf 'NC_HOME=%s\\n' "$NC_HOME"`
+  );
+  return parts.join("\n") + "\n";
+}
+function parseSetupOutput(output2) {
+  const vars = {};
+  for (const line of output2.split("\n")) {
+    const m = line.match(/^(NC_\w+)=(.*)$/);
+    if (m) vars[m[1]] = m[2] ?? "";
+  }
+  return {
+    platform: vars["NC_PLATFORM"] ?? "Linux",
+    homeDir: vars["NC_HOME"] ?? "~"
+  };
+}
+function buildControlMasterOpts(socketPath) {
+  return [
+    "-o",
+    "ControlMaster=auto",
+    "-o",
+    `ControlPath=${socketPath}`,
+    "-o",
+    "ControlPersist=300"
+  ];
+}
 async function findLocalInstance(profileId) {
   const instances = await listInstances();
   return instances.find((i) => i.profileId === profileId && isInstanceAlive(i)) ?? null;
 }
-async function detectRemote(sshHost, extraSSHOpts) {
+async function runRemoteSetup(sshHost, extraSSHOpts, script) {
   return new Promise((resolve, reject) => {
-    const proc = (0, import_child_process3.spawn)(
-      "ssh",
-      [...extraSSHOpts, sshHost, 'printf "%s\\n%s\\n" "$HOME" "$(uname -s)"'],
-      { stdio: "pipe" }
-    );
-    let out = "";
-    proc.stdout.on("data", (d) => out += d.toString());
+    const proc = (0, import_child_process3.spawn)("ssh", [...extraSSHOpts, sshHost, "bash -s"], {
+      stdio: ["pipe", "pipe", "inherit"]
+    });
+    let stdout = "";
+    proc.stdout.on("data", (d) => stdout += d.toString());
     proc.on("close", (code2) => {
-      if (code2 !== 0) reject(new Error(`ssh detection failed with code ${code2}`));
-      else {
-        const lines = out.trim().split("\n");
-        resolve({ homeDir: lines[0] ?? "~", platform: lines[1] ?? "Linux" });
+      if (code2 !== 0) {
+        reject(new Error(`Remote setup failed with exit code ${code2}`));
+      } else {
+        resolve(parseSetupOutput(stdout));
       }
     });
     proc.on("error", reject);
+    proc.stdin.write(script);
+    proc.stdin.end();
   });
 }
-async function runPrintOnly() {
+async function runPrintOnly(auth) {
   const { config: config3 } = getConfigOrFail();
   const instance = await findLocalInstance(config3.profileId);
   if (!instance) {
@@ -50239,9 +50341,27 @@ async function runPrintOnly() {
   console.log(
     `  ssh user@remotehost "printf '${linuxTemplate}' \\"\\$\\$\\" > ${linuxPaths.registryFile}"`
   );
-  console.log(source_default.yellow("\nStep 3 \u2014 Run notecove init on the remote:"));
-  console.log(`  ssh user@remotehost 'notecove init --profile ${profileId} ${projectFlags}'`);
-  console.log(source_default.dim("  (Approve the request in the local Notecove desktop app)"));
+  if (auth) {
+    const remoteConfigJson = buildRemoteConfigJson(config3, auth.scopeOverrides);
+    const remoteConfigPath = getRemoteConfigPath();
+    const b64 = Buffer.from(remoteConfigJson).toString("base64");
+    console.log(source_default.yellow("\nStep 3 \u2014 Copy auth config to remote:"));
+    console.log(source_default.dim("  # Back up any existing config:"));
+    console.log(
+      `  ssh user@remotehost '[ -f ${remoteConfigPath} ] && cp ${remoteConfigPath} ${remoteConfigPath}.bak'`
+    );
+    console.log(source_default.dim("  # Write the config:"));
+    console.log(
+      `  ssh user@remotehost 'mkdir -p ~/.config/notecove && echo "${b64}" | base64 -d > ${remoteConfigPath} && chmod 600 ${remoteConfigPath}'`
+    );
+    console.log(
+      source_default.dim("  (No init or approval needed \u2014 auth is shared from your local config)")
+    );
+  } else {
+    console.log(source_default.yellow("\nStep 3 \u2014 Run notecove init on the remote:"));
+    console.log(`  ssh user@remotehost 'notecove init --profile ${profileId} ${projectFlags}'`);
+    console.log(source_default.dim("  (Approve the request in the local Notecove desktop app)"));
+  }
   console.log();
 }
 async function runSSHMode(sshHost, options) {
@@ -50254,66 +50374,47 @@ async function runSSHMode(sshHost, options) {
     console.error("Make sure Notecove is running.");
     process.exit(1);
   }
-  const extraSSHOpts = parseSSHOpts(options.sshOpts);
-  let localBundleDir;
-  try {
-    const bundlePath = findLocalBundlePath();
-    localBundleDir = bundlePath.replace(/[\\/]cli\.cjs$/, "");
-  } catch (err) {
-    if (options.installCli) {
+  const userSSHOpts = parseSSHOpts(options.sshOpts);
+  const cmDir = (0, import_fs5.mkdtempSync)(import_path7.default.join(import_os6.default.tmpdir(), "notecove-cm-"));
+  const cmSocket = import_path7.default.join(cmDir, "cm.sock");
+  const extraSSHOpts = [...buildControlMasterOpts(cmSocket), ...userSSHOpts];
+  let cliB64;
+  let wrapperB64;
+  if (options.installCli) {
+    try {
+      const cliPath = findLocalBundlePath();
+      cliB64 = (0, import_fs5.readFileSync)(cliPath).toString("base64");
+      wrapperB64 = (0, import_fs5.readFileSync)(import_path7.default.join(import_path7.default.dirname(cliPath), "notecove")).toString("base64");
+    } catch (err) {
       console.warn(
         source_default.yellow(
           `\u26A0 Cannot locate local CLI bundle for remote installation: ${err instanceof Error ? err.message : String(err)}`
         )
       );
     }
-    localBundleDir = "";
   }
-  if (localBundleDir) {
-    try {
-      await checkOrInstallRemoteCli({
-        sshHost,
-        extraSSHOpts,
-        installCli: options.installCli ?? false,
-        localVersion: CLI_VERSION,
-        localBundleDir,
-        force: options.force
-      });
-    } catch (err) {
-      console.error(
-        source_default.red(`CLI check failed: ${err instanceof Error ? err.message : String(err)}`)
-      );
-      process.exit(1);
-    }
-  }
-  console.log(source_default.dim("Detecting remote platform..."));
-  let remoteInfo;
+  const setupScript = buildSetupScript({
+    instanceId: instance.instanceId,
+    installCli: options.installCli,
+    cliB64,
+    wrapperB64,
+    localVersion: CLI_VERSION,
+    force: options.force,
+    authConfigJson: options.auth ? buildRemoteConfigJson(config3, options.auth.scopeOverrides) : void 0
+  });
+  console.log(source_default.dim("Setting up remote..."));
+  let setupResult;
   try {
-    remoteInfo = await detectRemote(sshHost, extraSSHOpts);
-  } catch {
-    console.error(source_default.red(`Could not connect to ${sshHost} to detect platform.`));
-    process.exit(1);
-  }
-  const { platform, homeDir } = remoteInfo;
-  const remote = getRemotePaths(platform, instance.instanceId, homeDir);
-  const mkdirCmd = `mkdir -p "${remote.socketDir}" "${remote.registryDir}"`;
-  try {
-    await new Promise((resolve, reject) => {
-      const proc = (0, import_child_process3.spawn)("ssh", [...extraSSHOpts, sshHost, mkdirCmd], { stdio: "pipe" });
-      proc.on(
-        "close",
-        (code2) => code2 === 0 ? resolve() : reject(new Error(`mkdir on remote failed (exit ${code2})`))
-      );
-      proc.on("error", reject);
-    });
+    setupResult = await runRemoteSetup(sshHost, extraSSHOpts, setupScript);
   } catch (err) {
     console.error(
-      source_default.red(
-        `Could not prepare remote directories: ${err instanceof Error ? err.message : String(err)}`
-      )
+      source_default.red(`Remote setup failed: ${err instanceof Error ? err.message : String(err)}`)
     );
     process.exit(1);
   }
+  const { platform, homeDir } = setupResult;
+  const remote = getRemotePaths(platform, instance.instanceId, homeDir);
+  const remoteConfigPath = options.auth ? getRemoteConfigPath(homeDir) : void 0;
   const registryJsonTemplate = buildRegistryJson(instance, remote.socketPath);
   const sshArgs = buildSSHArgs({
     sshHost,
@@ -50324,8 +50425,6 @@ async function runSSHMode(sshHost, options) {
     registryJsonTemplate,
     extraSSHOpts
   });
-  const projects = config3.scope.projects.mode === "allowlist" ? config3.scope.projects.allowedSlugs : ["<project-slug>"];
-  const projectFlags = projects.map((p) => `--tasks-project ${p}`).join(" ");
   console.log(source_default.green(`
 Connecting to ${sshHost} (${platform})...`));
   const sshProc = (0, import_child_process3.spawn)("ssh", sshArgs, { stdio: ["ignore", "ignore", "inherit"] });
@@ -50357,9 +50456,15 @@ Connecting to ${sshHost} (${platform})...`));
   console.log(source_default.green("\u2713 Tunnel active"));
   console.log(source_default.bold(`
 Profile "${instance.profileName}" is now available on ${sshHost}.`));
-  console.log(source_default.yellow("\nNext \u2014 run this on the remote to finish setup:"));
-  console.log(`  notecove init --profile ${instance.profileId} ${projectFlags}`);
-  console.log(source_default.dim("  (Approve the request in the local Notecove desktop app)"));
+  if (options.auth) {
+    console.log(source_default.green("\u2713 Auth is already configured on the remote \u2014 no init needed."));
+  } else {
+    const projects = config3.scope.projects.mode === "allowlist" ? config3.scope.projects.allowedSlugs : ["<project-slug>"];
+    const projectFlags = projects.map((p) => `--tasks-project ${p}`).join(" ");
+    console.log(source_default.yellow("\nNext \u2014 run this on the remote to finish setup:"));
+    console.log(`  notecove init --profile ${instance.profileId} ${projectFlags}`);
+    console.log(source_default.dim("  (Approve the request in the local Notecove desktop app)"));
+  }
   console.log(source_default.dim("\nPress Ctrl+C to stop the tunnel.\n"));
   await new Promise((resolve) => {
     const cleanup = async () => {
@@ -50370,6 +50475,27 @@ Profile "${instance.profileName}" is now available on ${sshHost}.`));
           stdio: "ignore"
         });
         await new Promise((res) => rmProc.on("close", () => res()));
+      } catch {
+      }
+      if (remoteConfigPath) {
+        try {
+          const cleanupCmd = buildConfigCleanupCommand(remoteConfigPath);
+          const cleanProc = (0, import_child_process3.spawn)("ssh", [...extraSSHOpts, sshHost, cleanupCmd], {
+            stdio: "ignore"
+          });
+          await new Promise((res) => cleanProc.on("close", () => res()));
+        } catch {
+        }
+      }
+      try {
+        const exitProc = (0, import_child_process3.spawn)("ssh", [...userSSHOpts, "-S", cmSocket, "-O", "exit", sshHost], {
+          stdio: "ignore"
+        });
+        await new Promise((res) => exitProc.on("close", () => res()));
+      } catch {
+      }
+      try {
+        (0, import_fs5.rmSync)(cmDir, { recursive: true, force: true });
       } catch {
       }
       resolve();
@@ -50387,6 +50513,15 @@ var serveCommand = new Command("serve").description(
 ).option("--ssh <user@host>", "Remote host to connect to (automated SSH mode)").option("--ssh-opts <opts>", 'Extra SSH options (e.g. "-i ~/.ssh/mykey -p 2222")').option("--install-cli", "Auto-install/upgrade the notecove CLI on the remote (no prompt)").option(
   "--force",
   "Skip the remote Node.js version check and attempt install unconditionally (use with --install-cli)"
+).option(
+  "--with-auth",
+  "Copy local .notecove config to the remote so it shares the same auth (skips notecove init on remote)"
+).option(
+  "--tasks-project <slug...>",
+  "Restrict the remote config to these project slug(s) only (requires --with-auth)"
+).option("--no-notes", "Strip notes/storage access from the remote config (requires --with-auth)").option(
+  "--no-sd-admin",
+  "Strip SD admin permission from the remote config (requires --with-auth)"
 ).action(
   async (options) => {
     try {
@@ -50396,14 +50531,32 @@ var serveCommand = new Command("serve").description(
       if (options.force && !options.installCli) {
         console.warn(source_default.yellow("note: --force has no effect without --install-cli"));
       }
+      if (options.tasksProject && !options.withAuth) {
+        console.warn(source_default.yellow("note: --tasks-project has no effect without --with-auth"));
+      }
+      if (options.notes === false && !options.withAuth) {
+        console.warn(source_default.yellow("note: --no-notes has no effect without --with-auth"));
+      }
+      if (options.sdAdmin === false && !options.withAuth) {
+        console.warn(source_default.yellow("note: --no-sd-admin has no effect without --with-auth"));
+      }
+      const authOptions = options.withAuth ? {
+        withAuth: true,
+        scopeOverrides: {
+          tasksProject: options.tasksProject,
+          noNotes: options.notes === false,
+          noSdAdmin: options.sdAdmin === false
+        }
+      } : void 0;
       if (options.ssh) {
         await runSSHMode(options.ssh, {
           sshOpts: options.sshOpts,
           installCli: options.installCli,
-          force: options.force
+          force: options.force,
+          auth: authOptions
         });
       } else {
-        await runPrintOnly();
+        await runPrintOnly(authOptions);
       }
     } catch (err) {
       console.error(source_default.red(`Error: ${err instanceof Error ? err.message : String(err)}`));
@@ -51182,10 +51335,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema2) {
   return mergeDefs(schema2._zod.def);
 }
-function getElementAtPath(obj, path9) {
-  if (!path9)
+function getElementAtPath(obj, path10) {
+  if (!path10)
     return obj;
-  return path9.reduce((acc, key) => acc?.[key], obj);
+  return path10.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -51568,11 +51721,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path9, issues) {
+function prefixIssues(path10, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path9);
+    iss.path.unshift(path10);
     return iss;
   });
 }
@@ -51755,7 +51908,7 @@ function formatError2(error48, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error48, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error49, path9 = []) => {
+  const processError = (error49, path10 = []) => {
     var _a3, _b;
     for (const issue2 of error49.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
@@ -51765,7 +51918,7 @@ function treeifyError(error48, mapper = (issue2) => issue2.message) {
       } else if (issue2.code === "invalid_element") {
         processError({ issues: issue2.issues }, issue2.path);
       } else {
-        const fullpath = [...path9, ...issue2.path];
+        const fullpath = [...path10, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -51797,8 +51950,8 @@ function treeifyError(error48, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path9 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path9) {
+  const path10 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path10) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -63775,13 +63928,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path9 = ref.slice(1).split("/").filter(Boolean);
-  if (path9.length === 0) {
+  const path10 = ref.slice(1).split("/").filter(Boolean);
+  if (path10.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path9[0] === defsKey) {
-    const key = path9[1];
+  if (path10[0] === defsKey) {
+    const key = path10[1];
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -66151,8 +66304,8 @@ function getErrorMap2() {
 
 // ../../node_modules/.pnpm/zod@4.3.6/node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path9, errorMaps, issueData } = params;
-  const fullPath = [...path9, ...issueData.path || []];
+  const { data, path: path10, errorMaps, issueData } = params;
+  const fullPath = [...path10, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -66267,11 +66420,11 @@ var errorUtil;
 
 // ../../node_modules/.pnpm/zod@4.3.6/node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path9, key) {
+  constructor(parent, value, path10, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path9;
+    this._path = path10;
     this._key = key;
   }
   get path() {
@@ -73708,11 +73861,11 @@ var EMPTY_COMPLETION_RESULT = {
 var import_child_process5 = require("child_process");
 
 // src/utils/find-notecove-bin.ts
-var import_fs5 = __toESM(require("fs"), 1);
-var import_path7 = __toESM(require("path"), 1);
+var import_fs6 = __toESM(require("fs"), 1);
+var import_path8 = __toESM(require("path"), 1);
 var import_child_process4 = require("child_process");
 function findNodeBin() {
-  const bn = import_path7.default.basename(process.execPath, ".exe").toLowerCase();
+  const bn = import_path8.default.basename(process.execPath, ".exe").toLowerCase();
   if (bn === "node" || bn === "nodejs") return process.execPath;
   const home = process.env.HOME ?? "";
   const candidates = [
@@ -73726,9 +73879,9 @@ function findNodeBin() {
     // Debian/Ubuntu
   ];
   if (home) {
-    const nvmVersionsDir = import_path7.default.join(home, ".nvm", "versions", "node");
+    const nvmVersionsDir = import_path8.default.join(home, ".nvm", "versions", "node");
     try {
-      const versions = import_fs5.default.readdirSync(nvmVersionsDir).filter((v) => v.startsWith("v")).sort((a, b) => {
+      const versions = import_fs6.default.readdirSync(nvmVersionsDir).filter((v) => v.startsWith("v")).sort((a, b) => {
         const pa = a.slice(1).split(".").map(Number);
         const pb = b.slice(1).split(".").map(Number);
         for (let i = 0; i < 3; i++) {
@@ -73738,22 +73891,22 @@ function findNodeBin() {
         return 0;
       });
       for (const v of versions) {
-        candidates.push(import_path7.default.join(nvmVersionsDir, v, "bin", "node"));
+        candidates.push(import_path8.default.join(nvmVersionsDir, v, "bin", "node"));
       }
     } catch {
     }
-    const fnmVersionsDir = import_path7.default.join(home, ".fnm", "node-versions");
+    const fnmVersionsDir = import_path8.default.join(home, ".fnm", "node-versions");
     try {
-      const versions = import_fs5.default.readdirSync(fnmVersionsDir).sort().reverse();
+      const versions = import_fs6.default.readdirSync(fnmVersionsDir).sort().reverse();
       for (const v of versions) {
-        candidates.push(import_path7.default.join(fnmVersionsDir, v, "installation", "bin", "node"));
+        candidates.push(import_path8.default.join(fnmVersionsDir, v, "installation", "bin", "node"));
       }
     } catch {
     }
   }
   for (const c of candidates) {
     try {
-      if (import_fs5.default.existsSync(c)) return c;
+      if (import_fs6.default.existsSync(c)) return c;
     } catch {
     }
   }
@@ -73767,10 +73920,10 @@ function findNotecoveInvocation() {
   }
   const argv1 = process.argv[1];
   if (argv1) {
-    const siblingDir = import_path7.default.dirname(argv1);
-    const siblingNotecove = import_path7.default.join(siblingDir, "notecove");
+    const siblingDir = import_path8.default.dirname(argv1);
+    const siblingNotecove = import_path8.default.join(siblingDir, "notecove");
     try {
-      if (import_fs5.default.existsSync(siblingNotecove) && !/[/\\]notecove$/.test(argv1)) {
+      if (import_fs6.default.existsSync(siblingNotecove) && !/[/\\]notecove$/.test(argv1)) {
         return { command: siblingNotecove, prependArgs: [] };
       }
     } catch {
@@ -73781,9 +73934,9 @@ function findNotecoveInvocation() {
     if (argv1.includes("/notecove/") || /[/\\]notecove$/.test(argv1)) {
       return { command: argv1, prependArgs: [] };
     }
-    const siblingCjs = import_path7.default.join(siblingDir, "cli.cjs");
+    const siblingCjs = import_path8.default.join(siblingDir, "cli.cjs");
     try {
-      if (import_fs5.default.existsSync(siblingCjs)) {
+      if (import_fs6.default.existsSync(siblingCjs)) {
         return { command: findNodeBin(), prependArgs: [siblingCjs] };
       }
     } catch {
@@ -75218,8 +75371,8 @@ function buildPrintConfig(opts) {
 }
 
 // src/commands/mcp/package-builder.ts
-var import_fs6 = __toESM(require("fs"), 1);
-var import_path8 = __toESM(require("path"), 1);
+var import_fs7 = __toESM(require("fs"), 1);
+var import_path9 = __toESM(require("path"), 1);
 var import_jszip = __toESM(require_lib3(), 1);
 var DEBUG_WRAPPER_CJS = `'use strict';
 var fs = require('fs');
@@ -75326,12 +75479,12 @@ async function buildMcpbPackage(opts) {
   const zip = new import_jszip.default();
   zip.file("manifest.json", JSON.stringify(manifest, null, 2));
   if (hasIcon) {
-    zip.file("icon.png", import_fs6.default.readFileSync(iconPath));
+    zip.file("icon.png", import_fs7.default.readFileSync(iconPath));
   }
-  zip.file("server/cli.cjs", import_fs6.default.readFileSync(bundlePath));
-  const notecoveBinPath = import_path8.default.join(import_path8.default.dirname(bundlePath), "notecove");
-  if (import_fs6.default.existsSync(notecoveBinPath)) {
-    zip.file("server/notecove", import_fs6.default.readFileSync(notecoveBinPath), { unixPermissions: 493 });
+  zip.file("server/cli.cjs", import_fs7.default.readFileSync(bundlePath));
+  const notecoveBinPath = import_path9.default.join(import_path9.default.dirname(bundlePath), "notecove");
+  if (import_fs7.default.existsSync(notecoveBinPath)) {
+    zip.file("server/notecove", import_fs7.default.readFileSync(notecoveBinPath), { unixPermissions: 493 });
   }
   if (debug) {
     zip.file("server/debug-wrapper.cjs", DEBUG_WRAPPER_CJS);
@@ -75342,19 +75495,19 @@ async function buildMcpbPackage(opts) {
     compression: "DEFLATE",
     compressionOptions: { level: 6 }
   });
-  import_fs6.default.writeFileSync(outputPath, content);
+  import_fs7.default.writeFileSync(outputPath, content);
 }
 function findBundlePath() {
   const start = process.argv[1] ?? process.execPath;
-  const resolved = import_path8.default.resolve(start);
-  if (import_path8.default.basename(resolved) === "cli.cjs" && import_fs6.default.existsSync(resolved)) {
+  const resolved = import_path9.default.resolve(start);
+  if (import_path9.default.basename(resolved) === "cli.cjs" && import_fs7.default.existsSync(resolved)) {
     return resolved;
   }
-  let dir = import_path8.default.dirname(resolved);
-  while (dir !== import_path8.default.parse(dir).root) {
-    const candidate = import_path8.default.join(dir, "dist-bundle", "cli.cjs");
-    if (import_fs6.default.existsSync(candidate)) return candidate;
-    dir = import_path8.default.dirname(dir);
+  let dir = import_path9.default.dirname(resolved);
+  while (dir !== import_path9.default.parse(dir).root) {
+    const candidate = import_path9.default.join(dir, "dist-bundle", "cli.cjs");
+    if (import_fs7.default.existsSync(candidate)) return candidate;
+    dir = import_path9.default.dirname(dir);
   }
   throw new Error(
     "Cannot find dist-bundle/cli.cjs. Run `pnpm --filter @notecove/cli build:bundle` first."
@@ -75362,15 +75515,15 @@ function findBundlePath() {
 }
 function findIconPath() {
   const start = process.argv[1] ?? process.execPath;
-  const resolved = import_path8.default.resolve(start);
-  const startDir = import_path8.default.dirname(resolved);
-  const adjacent = import_path8.default.join(startDir, "icon.png");
-  if (import_fs6.default.existsSync(adjacent)) return adjacent;
+  const resolved = import_path9.default.resolve(start);
+  const startDir = import_path9.default.dirname(resolved);
+  const adjacent = import_path9.default.join(startDir, "icon.png");
+  if (import_fs7.default.existsSync(adjacent)) return adjacent;
   let dir = startDir;
-  while (dir !== import_path8.default.parse(dir).root) {
-    const candidate = import_path8.default.join(dir, "packages", "desktop", "icons", "icon.png");
-    if (import_fs6.default.existsSync(candidate)) return candidate;
-    dir = import_path8.default.dirname(dir);
+  while (dir !== import_path9.default.parse(dir).root) {
+    const candidate = import_path9.default.join(dir, "packages", "desktop", "icons", "icon.png");
+    if (import_fs7.default.existsSync(candidate)) return candidate;
+    dir = import_path9.default.dirname(dir);
   }
   return null;
 }
@@ -75794,11 +75947,11 @@ function convertAppleNotesHtml(html, noteTitle, inlineAttachments) {
 var import_child_process6 = require("child_process");
 var import_util6 = require("util");
 var import_promises4 = require("fs/promises");
-var import_os6 = require("os");
-var import_path9 = require("path");
+var import_os7 = require("os");
+var import_path10 = require("path");
 var execFileAsync = (0, import_util6.promisify)(import_child_process6.execFile);
-var NOTES_DB_PATH = (0, import_path9.join)(
-  (0, import_os6.homedir)(),
+var NOTES_DB_PATH = (0, import_path10.join)(
+  (0, import_os7.homedir)(),
   "Library/Group Containers/group.com.apple.notes/NoteStore.sqlite"
 );
 function parseCoreDataPk(coreDataId) {
@@ -75922,8 +76075,8 @@ end tell
 `;
 }
 async function readAllNotesViaAppleScript() {
-  const tmpDir = await (0, import_promises4.mkdtemp)((0, import_path9.join)((0, import_os6.tmpdir)(), "nc-apple-notes-"));
-  const outputPath = (0, import_path9.join)(tmpDir, "export.txt");
+  const tmpDir = await (0, import_promises4.mkdtemp)((0, import_path10.join)((0, import_os7.tmpdir)(), "nc-apple-notes-"));
+  const outputPath = (0, import_path10.join)(tmpDir, "export.txt");
   try {
     const script = buildExportScript(outputPath);
     await execFileAsync("osascript", ["-e", script]);

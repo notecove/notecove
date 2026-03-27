@@ -7,7 +7,20 @@
  */
 import * as instanceRegistry from '@notecove/shared/constants/instance-registry';
 import * as utils from '../../utils/index';
-import { buildRegistryJson, buildSSHArgs, getRemotePaths, parseSSHOpts } from '../serve';
+import {
+  buildRegistryJson,
+  buildSSHArgs,
+  getRemotePaths,
+  parseSSHOpts,
+  getRemoteConfigPath,
+  buildRemoteConfigJson,
+  buildConfigWriteCommand,
+  buildConfigCleanupCommand,
+  buildControlMasterOpts,
+  buildSetupScript,
+  parseSetupOutput,
+  serveCommand,
+} from '../serve';
 
 jest.mock('@notecove/shared/constants/instance-registry', () => ({
   listInstances: jest.fn(),
@@ -185,7 +198,7 @@ describe('buildSSHArgs', () => {
     expect(remoteCmd).toContain('mkdir -p');
     expect(remoteCmd).toContain('printf');
     expect(remoteCmd).toContain('$$');
-    expect(remoteCmd).toContain('exec sleep infinity');
+    expect(remoteCmd).toContain('exec tail -f /dev/null');
   });
 
   it('uses $HOME (not ~) in remote paths so they expand inside double-quoted strings', () => {
@@ -256,5 +269,414 @@ describe('parseSSHOpts', () => {
       '-o',
       'StrictHostKeyChecking no',
     ]);
+  });
+});
+
+// ─── getRemoteConfigPath ──────────────────────────────────────────────────
+
+describe('getRemoteConfigPath', () => {
+  it('returns XDG config path with ~ when no homeDir provided', () => {
+    expect(getRemoteConfigPath()).toBe('~/.config/notecove/.notecove');
+  });
+
+  it('returns absolute path when homeDir is provided', () => {
+    expect(getRemoteConfigPath('/home/testuser')).toBe('/home/testuser/.config/notecove/.notecove');
+  });
+
+  it('returns absolute path for macOS homeDir', () => {
+    expect(getRemoteConfigPath('/Users/drew')).toBe('/Users/drew/.config/notecove/.notecove');
+  });
+});
+
+// ─── buildRemoteConfigJson ────────────────────────────────────────────────
+
+describe('buildRemoteConfigJson', () => {
+  const fullConfig = {
+    version: 2 as const,
+    profileId: 'profile-xyz',
+    scope: {
+      projects: { mode: 'allowlist' as const, allowedSlugs: ['CLAU', 'NOTE'] },
+      storage: { mode: 'sd-scoped' as const, allowedSdIds: ['sd1', 'sd2'] },
+      sdAdmin: true,
+    },
+    sharedSecret: 'test-secret-123',
+    instanceId: 'instance-abc',
+    mcpSecret: 'mcp-secret-456',
+    projectSlugPrefix: 'CLAU',
+  };
+
+  it('copies version, profileId, scope, and sharedSecret', () => {
+    const json = buildRemoteConfigJson(fullConfig);
+    const parsed = JSON.parse(json);
+    expect(parsed.version).toBe(2);
+    expect(parsed.profileId).toBe('profile-xyz');
+    expect(parsed.sharedSecret).toBe('test-secret-123');
+    expect(parsed.scope).toEqual(fullConfig.scope);
+  });
+
+  it('excludes mcpSecret', () => {
+    const json = buildRemoteConfigJson(fullConfig);
+    const parsed = JSON.parse(json);
+    expect(parsed.mcpSecret).toBeUndefined();
+  });
+
+  it('excludes instanceId', () => {
+    const json = buildRemoteConfigJson(fullConfig);
+    const parsed = JSON.parse(json);
+    expect(parsed.instanceId).toBeUndefined();
+  });
+
+  it('excludes projectSlugPrefix (computed field)', () => {
+    const json = buildRemoteConfigJson(fullConfig);
+    const parsed = JSON.parse(json);
+    expect(parsed.projectSlugPrefix).toBeUndefined();
+  });
+
+  it('narrows projects from allowlist to a subset', () => {
+    const json = buildRemoteConfigJson(fullConfig, { tasksProject: ['NOTE'] });
+    const parsed = JSON.parse(json);
+    expect(parsed.scope.projects).toEqual({ mode: 'allowlist', allowedSlugs: ['NOTE'] });
+  });
+
+  it('narrows projects from mode:all to specific slugs', () => {
+    const allConfig = {
+      ...fullConfig,
+      scope: {
+        ...fullConfig.scope,
+        projects: { mode: 'all' as const, allowedSlugs: [] },
+      },
+    };
+    const json = buildRemoteConfigJson(allConfig, { tasksProject: ['CLAU'] });
+    const parsed = JSON.parse(json);
+    expect(parsed.scope.projects).toEqual({ mode: 'allowlist', allowedSlugs: ['CLAU'] });
+  });
+
+  it('throws when narrowing to slugs not in the original allowlist', () => {
+    expect(() => buildRemoteConfigJson(fullConfig, { tasksProject: ['NOPE'] })).toThrow(
+      /not in the local scope/
+    );
+  });
+
+  it('strips notes access with noNotes override', () => {
+    const json = buildRemoteConfigJson(fullConfig, { noNotes: true });
+    const parsed = JSON.parse(json);
+    expect(parsed.scope.storage).toEqual({ mode: 'none' });
+  });
+
+  it('strips sdAdmin with noSdAdmin override', () => {
+    const json = buildRemoteConfigJson(fullConfig, { noSdAdmin: true });
+    const parsed = JSON.parse(json);
+    expect(parsed.scope.sdAdmin).toBeUndefined();
+  });
+
+  it('applies multiple overrides at once', () => {
+    const json = buildRemoteConfigJson(fullConfig, {
+      tasksProject: ['CLAU'],
+      noNotes: true,
+      noSdAdmin: true,
+    });
+    const parsed = JSON.parse(json);
+    expect(parsed.scope.projects.allowedSlugs).toEqual(['CLAU']);
+    expect(parsed.scope.storage).toEqual({ mode: 'none' });
+    expect(parsed.scope.sdAdmin).toBeUndefined();
+  });
+
+  it('returns valid JSON', () => {
+    const json = buildRemoteConfigJson(fullConfig);
+    expect(() => JSON.parse(json)).not.toThrow();
+  });
+});
+
+// ─── buildConfigWriteCommand ──────────────────────────────────────────────
+
+describe('buildConfigWriteCommand', () => {
+  const configJson = '{"version":2,"profileId":"test"}';
+  const remotePath = '/home/user/.config/notecove/.notecove';
+
+  it('includes mkdir -p for the parent directory', () => {
+    const cmd = buildConfigWriteCommand(configJson, remotePath);
+    expect(cmd).toContain('mkdir -p');
+    expect(cmd).toContain('/home/user/.config/notecove');
+  });
+
+  it('backs up existing .notecove to .notecove.bak', () => {
+    const cmd = buildConfigWriteCommand(configJson, remotePath);
+    expect(cmd).toContain('.notecove.bak');
+  });
+
+  it('uses base64 encoding for safe payload transfer', () => {
+    const cmd = buildConfigWriteCommand(configJson, remotePath);
+    // Should contain base64-encoded payload
+    const b64 = Buffer.from(configJson).toString('base64');
+    expect(cmd).toContain(b64);
+    // Should decode on remote
+    expect(cmd).toMatch(/base64\s+(-d|--decode)/);
+  });
+
+  it('sets file permissions to 0600', () => {
+    const cmd = buildConfigWriteCommand(configJson, remotePath);
+    expect(cmd).toContain('chmod 600');
+  });
+
+  it('uses $HOME expansion for tilde paths', () => {
+    const tildeRemotePath = '~/.config/notecove/.notecove';
+    const cmd = buildConfigWriteCommand(configJson, tildeRemotePath);
+    expect(cmd).toContain('$HOME');
+    expect(cmd).not.toMatch(/"~\//);
+  });
+});
+
+// ─── buildConfigCleanupCommand ────────────────────────────────────────────
+
+describe('buildConfigCleanupCommand', () => {
+  const remotePath = '/home/user/.config/notecove/.notecove';
+
+  it('removes the .notecove file', () => {
+    const cmd = buildConfigCleanupCommand(remotePath);
+    expect(cmd).toContain(`rm -f "${remotePath}"`);
+  });
+
+  it('restores .notecove.bak if it exists', () => {
+    const cmd = buildConfigCleanupCommand(remotePath);
+    expect(cmd).toContain('.notecove.bak');
+    expect(cmd).toContain('mv');
+  });
+
+  it('uses $HOME expansion for tilde paths', () => {
+    const tildeRemotePath = '~/.config/notecove/.notecove';
+    const cmd = buildConfigCleanupCommand(tildeRemotePath);
+    expect(cmd).toContain('$HOME');
+    expect(cmd).not.toMatch(/"~\//);
+  });
+});
+
+// ─── buildControlMasterOpts ───────────────────────────────────────────────
+
+describe('buildControlMasterOpts', () => {
+  it('includes ControlMaster=auto', () => {
+    const opts = buildControlMasterOpts('/tmp/nc-cm.sock');
+    expect(opts.join(' ')).toContain('ControlMaster=auto');
+  });
+
+  it('includes the given socket path as ControlPath', () => {
+    const opts = buildControlMasterOpts('/tmp/nc-cm-test.sock');
+    expect(opts.join(' ')).toContain('ControlPath=/tmp/nc-cm-test.sock');
+  });
+
+  it('includes ControlPersist', () => {
+    const opts = buildControlMasterOpts('/tmp/nc-cm.sock');
+    expect(opts.join(' ')).toContain('ControlPersist=');
+  });
+
+  it('returns tokens as separate argv elements (no shell splitting needed)', () => {
+    const opts = buildControlMasterOpts('/tmp/nc-cm.sock');
+    // Each -o and its value should be separate elements
+    expect(opts).toContain('-o');
+    expect(opts.filter((t) => t === '-o').length).toBe(3);
+  });
+});
+
+// ─── serveCommand flag wiring ─────────────────────────────────────────────
+
+describe('serveCommand flag wiring', () => {
+  it('has --with-auth option registered', () => {
+    const optNames = serveCommand.options.map((o) => o.long);
+    expect(optNames).toContain('--with-auth');
+  });
+
+  it('has --tasks-project option for scope restriction', () => {
+    const optNames = serveCommand.options.map((o) => o.long);
+    expect(optNames).toContain('--tasks-project');
+  });
+
+  it('has --no-notes option for stripping notes access', () => {
+    const optNames = serveCommand.options.map((o) => o.long);
+    expect(optNames).toContain('--no-notes');
+  });
+
+  it('has --no-sd-admin option for stripping SD admin', () => {
+    const optNames = serveCommand.options.map((o) => o.long);
+    expect(optNames).toContain('--no-sd-admin');
+  });
+
+  it('--with-auth help text describes auth forwarding', () => {
+    const opt = serveCommand.options.find((o) => o.long === '--with-auth');
+    expect(opt?.description).toMatch(/auth|config/i);
+  });
+
+  it('--tasks-project help text clarifies restriction semantics', () => {
+    const opt = serveCommand.options.find((o) => o.long === '--tasks-project');
+    expect(opt?.description).toMatch(/restrict/i);
+  });
+});
+
+// ─── buildSetupScript ─────────────────────────────────────────────────────
+
+describe('buildSetupScript', () => {
+  it('includes platform detection and NC_PLATFORM/NC_HOME output', () => {
+    const script = buildSetupScript({ instanceId: 'abc123' });
+    expect(script).toContain('uname -s');
+    expect(script).toContain('NC_PLATFORM=');
+    expect(script).toContain('NC_HOME=');
+    expect(script).toContain("printf 'NC_PLATFORM=%s");
+    expect(script).toContain("printf 'NC_HOME=%s");
+  });
+
+  it('creates socket and instances directories', () => {
+    const script = buildSetupScript({ instanceId: 'abc123' });
+    expect(script).toContain('NC_SOCKET_DIR');
+    expect(script).toContain('NC_INSTANCES_DIR');
+    expect(script).toContain('mkdir -p');
+  });
+
+  it('uses Darwin-specific paths for macOS', () => {
+    const script = buildSetupScript({ instanceId: 'abc123' });
+    expect(script).toContain('Library/Application Support/Notecove');
+  });
+
+  it('uses XDG paths for Linux', () => {
+    const script = buildSetupScript({ instanceId: 'abc123' });
+    expect(script).toContain('.config/notecove');
+  });
+
+  it('includes CLI install section when installCli=true', () => {
+    const script = buildSetupScript({
+      instanceId: 'abc123',
+      installCli: true,
+      cliB64: 'FAKECLIB64',
+      wrapperB64: 'FAKEWRAPPER64',
+      localVersion: '0.3.9',
+    });
+    expect(script).toContain('NC_LIB=');
+    expect(script).toContain('cli.cjs');
+    expect(script).toContain('FAKECLIB64');
+    expect(script).toContain('FAKEWRAPPER64');
+    expect(script).toContain('ln -sf');
+    expect(script).toContain('0.3.9');
+  });
+
+  it('includes node version check with installCli=true and force=false', () => {
+    const script = buildSetupScript({
+      instanceId: 'abc123',
+      installCli: true,
+      force: false,
+    });
+    expect(script).toContain('node --version');
+    expect(script).toContain('Node.js');
+  });
+
+  it('skips node version check when force=true', () => {
+    const script = buildSetupScript({
+      instanceId: 'abc123',
+      installCli: true,
+      force: true,
+    });
+    expect(script).not.toContain('node --version');
+  });
+
+  it('does not include install section when installCli=false', () => {
+    const script = buildSetupScript({ instanceId: 'abc123', installCli: false });
+    expect(script).not.toContain('cli.cjs');
+    expect(script).not.toContain('NC_LIB=');
+  });
+
+  it('includes .notecove write section when authConfigJson is provided', () => {
+    const configJson = '{"version":2}';
+    const b64 = Buffer.from(configJson).toString('base64');
+    const script = buildSetupScript({ instanceId: 'abc123', authConfigJson: configJson });
+    expect(script).toContain('NC_CONFIG=');
+    expect(script).toContain('.notecove');
+    expect(script).toContain(b64);
+    expect(script).toContain('chmod 600');
+  });
+
+  it('backs up existing .notecove before overwriting', () => {
+    const script = buildSetupScript({ instanceId: 'abc123', authConfigJson: '{"v":2}' });
+    expect(script).toContain('.notecove.bak');
+    expect(script).toContain('cp');
+  });
+
+  it('does not include .notecove write when authConfigJson is omitted', () => {
+    const script = buildSetupScript({ instanceId: 'abc123' });
+    expect(script).not.toContain('NC_CONFIG=');
+  });
+
+  it('starts with shebang and set -e', () => {
+    const script = buildSetupScript({ instanceId: 'abc123' });
+    expect(script).toMatch(/^#!\/usr\/bin\/env bash/);
+    expect(script).toContain('set -e');
+  });
+
+  it('removes stale socket file so SSH -R bind does not fail on reconnect', () => {
+    const script = buildSetupScript({ instanceId: 'abc123' });
+    expect(script).toContain('rm -f "$NC_SOCKET_DIR/abc123.sock"');
+  });
+});
+
+// ─── parseSetupOutput ─────────────────────────────────────────────────────
+
+describe('parseSetupOutput', () => {
+  it('parses NC_PLATFORM from stdout', () => {
+    const result = parseSetupOutput('NC_PLATFORM=Darwin\nNC_HOME=/Users/drew\n');
+    expect(result.platform).toBe('Darwin');
+  });
+
+  it('parses NC_HOME from stdout', () => {
+    const result = parseSetupOutput('NC_PLATFORM=Linux\nNC_HOME=/home/testuser\n');
+    expect(result.homeDir).toBe('/home/testuser');
+  });
+
+  it('defaults platform to Linux when NC_PLATFORM is missing', () => {
+    const result = parseSetupOutput('NC_HOME=/home/testuser\n');
+    expect(result.platform).toBe('Linux');
+  });
+
+  it('defaults homeDir to ~ when NC_HOME is missing', () => {
+    const result = parseSetupOutput('NC_PLATFORM=Linux\n');
+    expect(result.homeDir).toBe('~');
+  });
+
+  it('ignores non-NC_ lines (stderr-like messages mixed in)', () => {
+    const output = '✓ notecove 0.3.9 installed\nNC_PLATFORM=Linux\nNC_HOME=/home/user\n';
+    const result = parseSetupOutput(output);
+    expect(result.platform).toBe('Linux');
+    expect(result.homeDir).toBe('/home/user');
+  });
+});
+
+// ─── print-only --with-auth output ────────────────────────────────────────
+
+describe('print-only --with-auth output', () => {
+  let consoleSpy: jest.SpyInstance;
+  let output: string;
+
+  beforeEach(() => {
+    output = '';
+    consoleSpy = jest.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+      output += args.map(String).join(' ') + '\n';
+    });
+  });
+
+  afterEach(() => {
+    consoleSpy.mockRestore();
+  });
+
+  it('includes base64 config and omits notecove init when --with-auth', async () => {
+    // runPrintOnly is not exported, but we can test via serveCommand.parseAsync
+    // Since listInstances is mocked, this will work
+    await serveCommand.parseAsync(['node', 'serve', '--with-auth'], { from: 'user' });
+
+    // Should contain base64 (config copy step)
+    expect(output).toContain('base64');
+    // Should NOT contain 'notecove init'
+    expect(output).not.toContain('notecove init');
+    // Should contain auth-related messaging
+    expect(output).toMatch(/auth|config/i);
+  });
+
+  it('includes backup instruction when --with-auth', async () => {
+    await serveCommand.parseAsync(['node', 'serve', '--with-auth'], { from: 'user' });
+
+    expect(output).toContain('.notecove.bak');
   });
 });

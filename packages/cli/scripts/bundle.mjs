@@ -66,7 +66,16 @@ async function bundle() {
     const runnerScript = `#!/bin/bash
 # NoteCove CLI - https://notecove.com
 # Self-discovering runner: uses the bundled Electron runtime (no Node.js install required).
-DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+
+# Resolve symlinks so DIR points to the real script location (not the symlink's directory).
+# This handles the ~/.local/bin/notecove -> ~/.local/lib/notecove/notecove install layout.
+_SCRIPT="\${BASH_SOURCE[0]}"
+while [ -L "$_SCRIPT" ]; do
+  _LINK_DIR="$(cd "$(dirname "$_SCRIPT")" && pwd)"
+  _SCRIPT="$(readlink "$_SCRIPT")"
+  [[ "$_SCRIPT" != /* ]] && _SCRIPT="$_LINK_DIR/$_SCRIPT"
+done
+DIR="$(cd "$(dirname "$_SCRIPT")" && pwd)"
 CLIPATH="$DIR/cli.cjs"
 
 _nc_find_electron() {
