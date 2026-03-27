@@ -183,6 +183,12 @@ describe('ProjectKanbanView', () => {
         commentCount: 0,
         projectSlugPrefix: 'PROJ',
         assigneeId: null,
+        slug: {
+          full: `PROJ-${id.substring(0, 3)}:${id.substring(3)}`,
+          short: `PROJ-${id.substring(0, 3)}`,
+          uniquePrefix: id.substring(0, 3),
+          rest: id.substring(3),
+        },
       });
 
       const tasks = [

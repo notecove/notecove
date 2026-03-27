@@ -34,9 +34,9 @@ import type { UUID } from '@notecove/shared';
  */
 const MIGRATION_CLIENT_ID = 0xfffe_ffff;
 
-export type MigrationItemType = 'note' | 'task';
+type MigrationItemType = 'note' | 'task';
 
-export interface MigrationInput {
+interface MigrationInput {
   itemType: MigrationItemType;
   /** X — the source item's existing ID */
   itemId: UUID;

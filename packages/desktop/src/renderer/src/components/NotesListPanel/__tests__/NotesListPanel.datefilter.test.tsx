@@ -48,6 +48,12 @@ describe('NotesListPanel - Date Filter', () => {
     hasGreatGrandchildren: false,
     hasUncompletedBlockers: false,
     projectSlugPrefix: 'TEST',
+    slug: {
+      full: 'TEST-123:45678-1234-1234-1234-123456789abc',
+      short: 'TEST-123',
+      uniquePrefix: '123',
+      rest: '45678-1234-1234-1234-123456789abc',
+    },
   };
 
   it('should render date filter dropdown', async () => {

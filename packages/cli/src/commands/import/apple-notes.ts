@@ -42,7 +42,7 @@ interface ImportManifest {
 
 type ApiClient = Awaited<ReturnType<typeof getClient>>;
 
-export function createAppleNotesCommand(): Command {
+function createAppleNotesCommand(): Command {
   return new Command('apple-notes')
     .description('Import notes from Apple Notes into Notecove, preserving folder structure')
     .option(

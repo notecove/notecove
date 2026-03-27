@@ -11,10 +11,25 @@ import { test, expect } from './fixtures';
 import { getFirstSdId } from './utils/sd-helpers';
 import { waitForEditorReady, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
 
-// Specific task IDs for testing (valid 26-char Base32 IDs)
-const TASK_ID_1 = 'abc123ywq0e9gh5myeag1wzpnv'; // shares "abc" with TASK_ID_2
-const TASK_ID_2 = 'abc456ywq0e9gh5myeag1wzpnv'; // shares "abc" with TASK_ID_1
-const TASK_ID_3 = 'defywq0e9gh5myeag1wzpnv123'; // unique prefix "def"
+// Task ID sets per test (valid 26-char Base32 IDs)
+// Each set has two IDs sharing "abc" prefix and one unique "def" prefix
+const TASK_IDS = {
+  test1: {
+    id1: 'abc123ywq0e9gh5myeag1wzpnv', // shares "abc" with id2
+    id2: 'abc456ywq0e9gh5myeag1wzpnv', // shares "abc" with id1
+    id3: 'defywq0e9gh5myeag1wzpnv123', // unique prefix "def"
+  },
+  test2: {
+    id1: 'abc123ywq0e9gh5myeag2wzpnv', // shares "abc" with id2
+    id2: 'abc456ywq0e9gh5myeag2wzpnv', // shares "abc" with id1
+    id3: 'defywq0e9gh5myeag2wzpnv123', // unique prefix "def"
+  },
+  test3: {
+    id1: 'abc123ywq0e9gh5myeag3wzpnv', // shares "abc" with id2
+    id2: 'abc456ywq0e9gh5myeag3wzpnv', // shares "abc" with id1
+    id3: 'defywq0e9gh5myeag3wzpnv123', // unique prefix "def"
+  },
+};
 
 test.describe.configure({ mode: 'serial' });
 
@@ -22,19 +37,23 @@ test.beforeEach(async ({ page }) => {
   await waitForEditorReady(page);
 });
 
-async function setupDemoProject(page: import('playwright').Page) {
+async function setupDemoProject(page: import('playwright').Page, suffix = '') {
   const sdId = await getFirstSdId(page);
+  const name = `Demo Project${suffix}`;
 
-  const project = await page.evaluate(async (id) => {
-    const newProject = await window.electronAPI.project.create({
-      sdId: id,
-      name: 'Demo Project',
-      slugPrefix: 'DEMO',
-    });
-    return newProject;
-  }, sdId);
+  const project = await page.evaluate(
+    async ({ id, projName }) => {
+      const newProject = await window.electronAPI.project.create({
+        sdId: id,
+        name: projName,
+        slugPrefix: 'DEMO',
+      });
+      return newProject;
+    },
+    { id: sdId, projName: name }
+  );
 
-  return { sdId, projectId: project.id, projectSlugPrefix: project.slugPrefix };
+  return { sdId, projectId: project.id, projectSlugPrefix: project.slugPrefix, projectName: name };
 }
 
 async function createTaskWithId(
@@ -71,12 +90,22 @@ test.describe('Adaptive Slug Prefix', () => {
   test('tasks with colliding prefixes get longer slugs, unique tasks stay short', async ({
     page,
   }) => {
-    const { sdId, projectId } = await setupDemoProject(page);
+    const ids = TASK_IDS.test1;
+    const { sdId, projectId } = await setupDemoProject(page, ' API');
 
     // Create three tasks with specific IDs
-    const task1 = await createTaskWithId(page, projectId, TASK_ID_1, 'Task Alpha');
-    const task2 = await createTaskWithId(page, projectId, TASK_ID_2, 'Task Beta');
-    const task3 = await createTaskWithId(page, projectId, TASK_ID_3, 'Task Gamma');
+    await createTaskWithId(page, projectId, ids.id1, 'Task Alpha');
+    await createTaskWithId(page, projectId, ids.id2, 'Task Beta');
+    await createTaskWithId(page, projectId, ids.id3, 'Task Gamma');
+
+    // Re-fetch tasks to get slugs computed with all siblings present
+    const [task1, task2, task3] = await page.evaluate(
+      async (taskIds) => {
+        const api = (window as any).electronAPI.task;
+        return Promise.all(taskIds.map((id: string) => api.get(id)));
+      },
+      [ids.id1, ids.id2, ids.id3]
+    );
 
     // Verify per-task adaptive slugs
     // abc123 and abc456 share "abc" → need 4 chars: abc1, abc4
@@ -87,25 +116,27 @@ test.describe('Adaptive Slug Prefix', () => {
   });
 
   test('task cards display correct adaptive slugs in kanban view', async ({ page }) => {
-    const { sdId, projectId } = await setupDemoProject(page);
+    const ids = TASK_IDS.test2;
+    const { projectId, projectName } = await setupDemoProject(page, ' Kanban');
 
-    await createTaskWithId(page, projectId, TASK_ID_1, 'Task Alpha');
-    await createTaskWithId(page, projectId, TASK_ID_2, 'Task Beta');
-    await createTaskWithId(page, projectId, TASK_ID_3, 'Task Gamma');
+    await createTaskWithId(page, projectId, ids.id1, 'Task Alpha');
+    await createTaskWithId(page, projectId, ids.id2, 'Task Beta');
+    await createTaskWithId(page, projectId, ids.id3, 'Task Gamma');
 
     // Navigate to kanban view for this project
     // Open project in sidebar
-    const projectItem = page.locator('[data-testid="project-item"]', {
-      hasText: 'Demo Project',
+    const projectsSection = page.locator('[data-testid="projects-section"]');
+    const projectItem = projectsSection.locator('[role="button"]', {
+      hasText: projectName,
     });
     await expect(projectItem).toBeVisible({ timeout: 5000 });
     await projectItem.click();
     await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Look for task cards with correct slugs
-    const taskCard1 = page.locator(`[data-testid="task-card-${TASK_ID_1}"]`);
-    const taskCard2 = page.locator(`[data-testid="task-card-${TASK_ID_2}"]`);
-    const taskCard3 = page.locator(`[data-testid="task-card-${TASK_ID_3}"]`);
+    const taskCard1 = page.locator(`[data-testid="task-card-${ids.id1}"]`);
+    const taskCard2 = page.locator(`[data-testid="task-card-${ids.id2}"]`);
+    const taskCard3 = page.locator(`[data-testid="task-card-${ids.id3}"]`);
 
     await expect(taskCard1).toBeVisible({ timeout: 5000 });
     await expect(taskCard2).toBeVisible({ timeout: 5000 });
@@ -122,11 +153,12 @@ test.describe('Adaptive Slug Prefix', () => {
   });
 
   test('task links in editor display adaptive slugs', async ({ page }) => {
-    const { sdId, projectId } = await setupDemoProject(page);
+    const ids = TASK_IDS.test3;
+    const { projectId } = await setupDemoProject(page, ' Links');
 
-    await createTaskWithId(page, projectId, TASK_ID_1, 'Task Alpha');
-    await createTaskWithId(page, projectId, TASK_ID_2, 'Task Beta');
-    await createTaskWithId(page, projectId, TASK_ID_3, 'Task Gamma');
+    await createTaskWithId(page, projectId, ids.id1, 'Task Alpha');
+    await createTaskWithId(page, projectId, ids.id2, 'Task Beta');
+    await createTaskWithId(page, projectId, ids.id3, 'Task Gamma');
 
     // Create a note with task links
     await page.click('button[title="Create note"]');
@@ -136,7 +168,7 @@ test.describe('Adaptive Slug Prefix', () => {
 
     // Type task links for all three tasks
     await page.keyboard.type(
-      `[[T:${TASK_ID_1}|Task Alpha]] [[T:${TASK_ID_2}|Task Beta]] [[T:${TASK_ID_3}|Task Gamma]]`
+      `[[T:${ids.id1}|Task Alpha]] [[T:${ids.id2}|Task Beta]] [[T:${ids.id3}|Task Gamma]]`
     );
 
     // Wait for task link decorations to render

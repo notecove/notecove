@@ -19,12 +19,12 @@ import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
 import type { InlineAttachment } from './apple-notes-reader.js';
 
-export interface AppleLink {
+interface AppleLink {
   uuid: string;
   title: string;
 }
 
-export interface ConversionResult {
+interface ConversionResult {
   markdown: string;
   appleLinks: AppleLink[];
 }

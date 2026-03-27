@@ -86,6 +86,7 @@ function mapTaskToKanbanTask(
     id: task.id,
     title: task.title || 'Untitled Task',
     projectSlugPrefix,
+    slug: task.slug,
     stateName: state?.name ?? 'Unknown',
     stateColor: state?.color ?? '#888888',
     priority: task.priority,

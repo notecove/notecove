@@ -30,7 +30,7 @@ interface UseFolderDragDropOptions {
   savedScrollPosition: MutableRefObject<number>;
 }
 
-export interface PendingCrossSDDrop {
+interface PendingCrossSDDrop {
   noteIds: string[];
   targetSdId: string;
   actualFolderId: string | null;

@@ -38,6 +38,12 @@ describe('NotesListPanel - Task Move to Folder Dialog', () => {
     hasGreatGrandchildren: false,
     hasUncompletedBlockers: false,
     projectSlugPrefix: null,
+    slug: {
+      full: 'aaa:aaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      short: 'aaa',
+      uniquePrefix: 'aaa',
+      rest: 'aaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    },
   };
 
   const mockFolders = [

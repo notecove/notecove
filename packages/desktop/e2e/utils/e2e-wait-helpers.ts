@@ -281,7 +281,7 @@ async function waitForContextMenuClosed(page: Page, options: WaitOptions = {}): 
  *                If omitted, resolves on the first SD grace-period-ended event.
  * @param options Timeout options (default 60s — initial sync can be slow under load).
  */
-async function waitForGracePeriodEnded(
+export async function waitForGracePeriodEnded(
   page: Page,
   sdId?: string,
   options: WaitOptions = {}
@@ -315,7 +315,7 @@ async function waitForGracePeriodEnded(
  * Sets `window.__gracePeriodEndedSdIds` (string[]) which `waitForGracePeriodEnded`
  * polls via `page.waitForFunction`.
  */
-async function installGracePeriodTracker(page: Page): Promise<void> {
+export async function installGracePeriodTracker(page: Page): Promise<void> {
   await page.evaluate(() => {
     (window as any).__gracePeriodEndedSdIds = [];
     window.electronAPI.testing.onGracePeriodEnded((data: { sdId: string }) => {

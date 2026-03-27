@@ -20,7 +20,7 @@ import {
 import { DeleteNoteDialog, DeleteTaskDialog, PermanentDeleteDialog } from './NotesListPanelDialogs';
 import { NoteContextMenu, TaskContextMenu } from './NotesListPanelContextMenus';
 import { DraggableNoteItem } from './DraggableNoteItem';
-import { getFolderPathForNote } from '@notecove/shared';
+import { getFolderPathForNote, formatTaskSlug } from '@notecove/shared';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { ExportProgressDialog } from '../ExportProgressDialog/ExportProgressDialog';
 import { FolderPickerDialog } from '../FolderPickerDialog';
@@ -1171,6 +1171,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                         sdId: item.sdId,
                         folderId: item.folderId,
                         projectSlugPrefix: item.projectSlugPrefix || '',
+                        slug: formatTaskSlug(item.projectSlugPrefix || '', item.id, 3),
                         stateName: item.stateName || '',
                         stateColor: item.stateColor || '#999',
                         priority: item.priority || 3,
