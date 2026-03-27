@@ -125,6 +125,7 @@ const mockElectronAPI = {
     onNoteInfo: jest.fn(() => () => {}),
     onItemInfo: jest.fn(() => () => {}),
     onViewHistory: jest.fn(() => () => {}),
+    onViewBacklinks: jest.fn(() => () => {}),
     onExportSelectedNotes: jest.fn(() => () => {}),
     onExportAllNotes: jest.fn(() => () => {}),
     onExportNoteDocx: jest.fn(() => () => {}),

@@ -528,6 +528,18 @@ export function createMenu(deps: MenuDependencies): void {
             }
           },
         },
+        {
+          label: 'View Backlinks',
+          accelerator: 'CmdOrCtrl+Shift+B',
+          click: () => {
+            const focusedWindow = BrowserWindow.getFocusedWindow();
+            if (focusedWindow) {
+              focusedWindow.webContents.send('menu:viewBacklinks');
+            } else if (mainWindow) {
+              mainWindow.webContents.send('menu:viewBacklinks');
+            }
+          },
+        },
         { type: 'separator' as const },
         {
           label: 'Advanced',

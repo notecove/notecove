@@ -11,7 +11,7 @@
  * @see ADR/integration/ipc-protocol.md
  */
 
-import type { NoteCache, HeadingInfo, UnifiedSearchResult } from '@notecove/shared';
+import type { BacklinkItem, NoteCache, HeadingInfo, UnifiedSearchResult } from '@notecove/shared';
 import type { NoteMetadata } from './types';
 
 // ---------------------------------------------------------------------------
@@ -140,6 +140,7 @@ export interface IPCCommandContract {
     result: Record<string, { id: string; name: string }[]>;
   };
   'link:getBacklinks': { params: [noteId: string]; result: NoteCache[] };
+  'link:getBacklinksEnriched': { params: [noteId: string]; result: BacklinkItem[] };
   'link:getHeadingsForNote': { params: [noteId: string]; result: HeadingInfo[] };
 }
 

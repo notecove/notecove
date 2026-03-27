@@ -24,6 +24,8 @@ interface MenuHandlerDeps {
   setExportTrigger: Dispatch<SetStateAction<'selected' | 'all' | 'selected-docx' | null>>;
   setImportDialogOpen: Dispatch<SetStateAction<boolean>>;
   setSelectedNoteId: Dispatch<SetStateAction<string | null>>;
+  setBacklinksPanelOpen: Dispatch<SetStateAction<boolean>>;
+  setCommentPanelOpen: Dispatch<SetStateAction<boolean>>;
 }
 
 export function useMenuHandlers(deps: MenuHandlerDeps): void {
@@ -43,6 +45,8 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setExportTrigger,
     setImportDialogOpen,
     setSelectedNoteId,
+    setBacklinksPanelOpen,
+    setCommentPanelOpen,
   } = deps;
 
   // Keyboard shortcuts
@@ -184,6 +188,16 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
         setHistoryPanelOpen(true);
       } else {
         console.log('[Menu] No note or task selected for View History');
+      }
+    });
+
+    // View Backlinks (works for both notes and tasks)
+    const cleanupViewBacklinks = window.electronAPI.menu.onViewBacklinks(() => {
+      if (selectedNoteId ?? selectedTaskId) {
+        setCommentPanelOpen(false);
+        setBacklinksPanelOpen((prev) => !prev);
+      } else {
+        console.log('[Menu] No note or task selected for View Backlinks');
       }
     });
 
@@ -338,6 +352,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupCreateSnapshot();
       cleanupItemInfo();
       cleanupViewHistory();
+      cleanupViewBacklinks();
       cleanupExportSelected();
       cleanupExportAll();
       cleanupExportNoteDocx();
@@ -367,5 +382,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setFeatureFlagsOpen,
     setCliDialogOpen,
     setCliDialogMode,
+    setBacklinksPanelOpen,
+    setCommentPanelOpen,
   ]);
 }

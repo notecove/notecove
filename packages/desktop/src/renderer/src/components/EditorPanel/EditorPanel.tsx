@@ -16,10 +16,11 @@ import {
 import { TipTapEditor } from './TipTapEditor';
 import { HistoryView } from '../HistoryView';
 import { CommentPanel } from '../CommentPanel';
+import { BacklinksPanel } from '../BacklinksPanel';
 import { NoteBreadcrumb } from './NoteBreadcrumb';
 
-const COMMENT_PANEL_STORAGE_KEY = 'notecove-comment-panel-size';
-const DEFAULT_COMMENT_PANEL_SIZE = 40; // 40% of editor width
+const SIDE_PANEL_STORAGE_KEY = 'notecove-comment-panel-size';
+const DEFAULT_SIDE_PANEL_SIZE = 40; // 40% of editor width
 
 interface EditorPanelProps {
   selectedNoteId: string | null;
@@ -34,6 +35,8 @@ interface EditorPanelProps {
   pendingHeadingId?: string;
   showCommentPanel?: boolean;
   onCommentPanelClose?: () => void;
+  showBacklinksPanel?: boolean;
+  onBacklinksPanelClose?: () => void;
   /** Called when user adds a comment - parent can use to open panel */
   onCommentAdded?: () => void;
   /** Note title for breadcrumb */
@@ -58,6 +61,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   pendingHeadingId,
   showCommentPanel = false,
   onCommentPanelClose,
+  showBacklinksPanel = false,
+  onBacklinksPanelClose,
   onCommentAdded,
   noteTitle,
   noteFolderId,
@@ -70,13 +75,15 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   // Selected comment thread ID (for highlighting in editor and panel)
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
-  // Comment panel ref for programmatic expand/collapse
-  const commentPanelRef = useRef<ImperativePanelHandle>(null);
+  // Side panel ref for programmatic expand/collapse (shared by comments and backlinks)
+  const sidePanelRef = useRef<ImperativePanelHandle>(null);
   // Track saved panel size
   const [savedPanelSize, setSavedPanelSize] = useState<number>(() => {
-    const saved = localStorage.getItem(COMMENT_PANEL_STORAGE_KEY);
-    return saved ? parseFloat(saved) : DEFAULT_COMMENT_PANEL_SIZE;
+    const saved = localStorage.getItem(SIDE_PANEL_STORAGE_KEY);
+    return saved ? parseFloat(saved) : DEFAULT_SIDE_PANEL_SIZE;
   });
+  // Which panel is currently active in the side panel slot
+  const sidePanelOpen = showCommentPanel || showBacklinksPanel;
   // Track if panel was opened via "view all" (prevents auto-close when no thread selected)
   const [openedViaViewAll, setOpenedViaViewAll] = useState(false);
 
@@ -101,18 +108,18 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     return undefined;
   }, [selectedThreadId, showCommentPanel, onCommentPanelClose, openedViaViewAll]);
 
-  // Expand/collapse comment panel based on showCommentPanel prop
+  // Expand/collapse side panel based on showCommentPanel or showBacklinksPanel
   useEffect(() => {
-    const panel = commentPanelRef.current;
+    const panel = sidePanelRef.current;
     if (!panel) return;
 
-    if (showCommentPanel) {
+    if (sidePanelOpen) {
       panel.expand();
       panel.resize(savedPanelSize);
     } else {
       panel.collapse();
     }
-  }, [showCommentPanel, savedPanelSize]);
+  }, [sidePanelOpen, savedPanelSize]);
 
   // Check if the selected note is deleted
   useEffect(() => {
@@ -157,10 +164,10 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
 
   // Save panel size when it changes
   const handlePanelResize = (sizes: number[]) => {
-    const commentSize = sizes[1];
-    if (commentSize && commentSize > 0) {
-      setSavedPanelSize(commentSize);
-      localStorage.setItem(COMMENT_PANEL_STORAGE_KEY, commentSize.toString());
+    const sideSize = sizes[1];
+    if (sideSize && sideSize > 0) {
+      setSavedPanelSize(sideSize);
+      localStorage.setItem(SIDE_PANEL_STORAGE_KEY, sideSize.toString());
     }
   };
 
@@ -222,29 +229,29 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
           </Box>
         </Panel>
 
-        {/* Resize Handle - only visible when panel is open */}
+        {/* Resize Handle - only visible when side panel is open */}
         <PanelResizeHandle>
           <Box
             sx={{
               width: '4px',
               height: '100%',
-              backgroundColor: showCommentPanel ? theme.palette.divider : 'transparent',
-              cursor: showCommentPanel ? 'col-resize' : 'default',
+              backgroundColor: sidePanelOpen ? theme.palette.divider : 'transparent',
+              cursor: sidePanelOpen ? 'col-resize' : 'default',
               '&:hover': {
-                backgroundColor: showCommentPanel ? theme.palette.primary.main : 'transparent',
+                backgroundColor: sidePanelOpen ? theme.palette.primary.main : 'transparent',
               },
               '&:active': {
-                backgroundColor: showCommentPanel ? theme.palette.primary.dark : 'transparent',
+                backgroundColor: sidePanelOpen ? theme.palette.primary.dark : 'transparent',
               },
             }}
           />
         </PanelResizeHandle>
 
-        {/* Comment Panel */}
+        {/* Side Panel (Comment or Backlinks) */}
         <Panel
-          id="comment-panel"
+          id="side-panel"
           order={2}
-          ref={commentPanelRef}
+          ref={sidePanelRef}
           defaultSize={0}
           minSize={0}
           maxSize={50}
@@ -255,23 +262,39 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
             sx={{
               height: '100%',
               overflow: 'hidden',
-              borderLeft: showCommentPanel ? `1px solid ${theme.palette.divider}` : 'none',
+              borderLeft: sidePanelOpen ? `1px solid ${theme.palette.divider}` : 'none',
               backgroundColor: theme.palette.background.paper,
             }}
           >
-            <CommentPanel
-              noteId={selectedNoteId}
-              onClose={() => {
-                setSelectedThreadId(null);
-                setOpenedViaViewAll(false);
-                onCommentPanelClose?.();
-              }}
-              selectedThreadId={selectedThreadId}
-              onThreadSelect={(threadId) => {
-                setSelectedThreadId(threadId);
-                setOpenedViaViewAll(false); // Selected a specific thread
-              }}
-            />
+            {showCommentPanel && (
+              <CommentPanel
+                noteId={selectedNoteId}
+                onClose={() => {
+                  setSelectedThreadId(null);
+                  setOpenedViaViewAll(false);
+                  onCommentPanelClose?.();
+                }}
+                selectedThreadId={selectedThreadId}
+                onThreadSelect={(threadId) => {
+                  setSelectedThreadId(threadId);
+                  setOpenedViaViewAll(false);
+                }}
+              />
+            )}
+            {showBacklinksPanel && (
+              <BacklinksPanel
+                noteId={selectedNoteId}
+                onClose={() => {
+                  onBacklinksPanelClose?.();
+                }}
+                onNavigateToNote={(noteId) => {
+                  onNavigateToNote?.(noteId);
+                }}
+                onTaskClick={(taskId) => {
+                  onTaskClick?.(taskId);
+                }}
+              />
+            )}
           </Box>
         </Panel>
       </PanelGroup>

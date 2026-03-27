@@ -48,6 +48,14 @@ jest.mock('../../HistoryView/HistoryView', () => ({
   HistoryView: () => <div data-testid="history-overlay" />,
 }));
 
+jest.mock('../../BacklinksPanel', () => ({
+  BacklinksPanel: ({ onClose }: { onClose: () => void }) => (
+    <div data-testid="backlinks-panel">
+      <button onClick={onClose}>Close backlinks</button>
+    </div>
+  ),
+}));
+
 jest.mock('../TaskBreadcrumb', () => ({
   TaskBreadcrumb: () => <div data-testid="task-breadcrumb" />,
 }));
@@ -229,6 +237,39 @@ describe('TaskDetailPanel', () => {
 
       render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
       expect(screen.queryByTestId('task-comments')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('backlinks panel', () => {
+    it('renders backlinks panel when showBacklinksPanel=true', () => {
+      render(
+        <TaskDetailPanel
+          taskId={MOCK_TASK_ID}
+          showBacklinksPanel={true}
+          onBacklinksPanelClose={jest.fn()}
+        />
+      );
+      expect(screen.getByTestId('backlinks-panel')).toBeInTheDocument();
+    });
+
+    it('does not render backlinks panel when showBacklinksPanel=false', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      expect(screen.queryByTestId('backlinks-panel')).not.toBeInTheDocument();
+    });
+
+    it('calls onBacklinksPanelClose when close button is clicked', async () => {
+      const onBacklinksPanelClose = jest.fn();
+      render(
+        <TaskDetailPanel
+          taskId={MOCK_TASK_ID}
+          showBacklinksPanel={true}
+          onBacklinksPanelClose={onBacklinksPanelClose}
+        />
+      );
+
+      const closeBtn = screen.getByText('Close backlinks');
+      closeBtn.click();
+      expect(onBacklinksPanelClose).toHaveBeenCalled();
     });
   });
 

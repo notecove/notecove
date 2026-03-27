@@ -23,6 +23,7 @@ export type {
   KanbanBoardConfig,
   TaskFieldVisibilityConfig,
   NoteListItem,
+  BacklinkListItem,
   NoteInfo,
   NoteSearchResult,
   NoteSyncEvent,
@@ -122,6 +123,7 @@ import type {
   KanbanBoardConfig,
   TaskFieldVisibilityConfig,
   NoteListItem,
+  BacklinkListItem,
   NoteInfo,
   NoteSearchResult,
   NoteSyncEvent,
@@ -350,6 +352,7 @@ declare global {
 
       link: {
         getBacklinks: (noteId: string) => Promise<NoteListItem[]>;
+        getBacklinksEnriched: (noteId: string) => Promise<BacklinkListItem[]>;
         searchNotesForAutocomplete: (query: string) => Promise<LinkAutocompleteResult[]>;
         getHeadingsForNote: (noteId: string) => Promise<NoteHeading[]>;
       };
@@ -515,6 +518,7 @@ declare global {
         onToggleNotesListPanel: (callback: () => void) => () => void;
         onCreateSnapshot: (callback: () => void) => () => void;
         onViewHistory: (callback: () => void) => () => void;
+        onViewBacklinks: (callback: () => void) => () => void;
         onItemInfo: (callback: () => void) => () => void;
         onExportSelectedNotes: (callback: () => void) => () => void;
         onExportAllNotes: (callback: () => void) => () => void;

@@ -95,6 +95,7 @@ export interface MockDatabase {
   getDeletedNoteCount: jest.Mock;
   getAllTags: jest.Mock;
   getBacklinks: jest.Mock;
+  getBacklinksEnriched: jest.Mock;
   getStorageDir: jest.Mock;
   getFolder: jest.Mock;
   getFoldersBySd: jest.Mock;
@@ -396,6 +397,7 @@ export function createMockDatabase(): MockDatabase {
     getDeletedNoteCount: jest.fn().mockResolvedValue(0),
     getAllTags: jest.fn().mockResolvedValue([]),
     getBacklinks: jest.fn().mockResolvedValue([]),
+    getBacklinksEnriched: jest.fn().mockResolvedValue([]),
     getStorageDir: jest.fn(),
     getFolder: jest.fn(),
     getFoldersBySd: jest.fn().mockResolvedValue([]),

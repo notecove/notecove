@@ -28,6 +28,7 @@ import type {
   CommentThreadCache,
   CommentReplyCache,
   CommentReactionCache,
+  BacklinkItem,
 } from '@notecove/shared';
 import type { UUID } from '@notecove/shared';
 
@@ -345,6 +346,10 @@ export class SqliteDatabase implements Database {
 
   async getBacklinks(targetNoteId: UUID): Promise<NoteCache[]> {
     return this.linkRepo.getBacklinks(targetNoteId);
+  }
+
+  async getBacklinksEnriched(targetNoteId: UUID): Promise<BacklinkItem[]> {
+    return this.linkRepo.getBacklinksEnriched(targetNoteId);
   }
 
   async removeAllLinksFromNote(noteId: UUID): Promise<void> {

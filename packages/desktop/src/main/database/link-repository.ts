@@ -3,7 +3,7 @@
  * Handles all inter-note link operations
  */
 
-import type { DatabaseAdapter, NoteCache, UUID } from '@notecove/shared';
+import type { BacklinkItem, DatabaseAdapter, NoteCache, UUID } from '@notecove/shared';
 
 export class LinkRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -109,6 +109,61 @@ export class LinkRepository {
     );
 
     return rows.map((row) => this.mapNoteRow(row));
+  }
+
+  /**
+   * Get all notes/tasks that link to a specific note or task, with task metadata
+   * when the source is also a task.
+   *
+   * Searches both note_links (note→note) and note_task_links (note/task→task)
+   * so that task-to-task links in project view show up as backlinks.
+   */
+  async getBacklinksEnriched(targetNoteId: UUID): Promise<BacklinkItem[]> {
+    const rows = await this.adapter.all<{
+      id: string;
+      title: string;
+      sd_id: string;
+      folder_id: string | null;
+      created: number;
+      modified: number;
+      deleted: number;
+      pinned: number;
+      content_preview: string;
+      content_text: string;
+      project_slug_prefix: string | null;
+      state_name: string | null;
+      state_color: string | null;
+    }>(
+      `SELECT n.*,
+              p.slug_prefix AS project_slug_prefix,
+              ps.name AS state_name,
+              ps.color AS state_color
+       FROM notes n
+       LEFT JOIN tasks t ON t.note_id = n.id
+       LEFT JOIN projects p ON p.id = t.project_id
+       LEFT JOIN project_states ps ON ps.id = t.state_id AND ps.project_id = t.project_id
+       WHERE n.deleted = 0
+         AND (
+           EXISTS (SELECT 1 FROM note_links nl WHERE nl.source_note_id = n.id AND nl.target_note_id = ?)
+           OR
+           EXISTS (SELECT 1 FROM note_task_links ntl WHERE ntl.source_note_id = n.id AND ntl.target_task_id = ?)
+         )
+       ORDER BY n.modified DESC`,
+      [targetNoteId, targetNoteId]
+    );
+
+    return rows.map((row) => {
+      const base = this.mapNoteRow(row);
+      const item: BacklinkItem = { ...base };
+      if (row.project_slug_prefix && row.state_name && row.state_color) {
+        item.task = {
+          projectSlugPrefix: row.project_slug_prefix,
+          stateName: row.state_name,
+          stateColor: row.state_color,
+        };
+      }
+      return item;
+    });
   }
 
   /**

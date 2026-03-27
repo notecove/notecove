@@ -173,6 +173,9 @@ const mockElectronAPI = {
     onViewHistory: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onViewBacklinks: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
     onExportSelectedNotes: jest.fn(() => () => {
       /* unsubscribe */
     }),

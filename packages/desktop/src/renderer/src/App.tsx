@@ -141,6 +141,8 @@ function App(): React.ReactElement | null {
     setHistoryPanelOpen,
     commentPanelOpen,
     setCommentPanelOpen,
+    backlinksPanelOpen,
+    setBacklinksPanelOpen,
     exportTrigger,
     setExportTrigger,
     importDialogOpen,
@@ -205,6 +207,8 @@ function App(): React.ReactElement | null {
     setExportTrigger,
     setImportDialogOpen,
     setSelectedNoteId,
+    setBacklinksPanelOpen,
+    setCommentPanelOpen,
   });
 
   // Keep the "View History" menu label in sync with the current selection type
@@ -649,6 +653,10 @@ function App(): React.ReactElement | null {
                         onHistoryPanelClose={() => {
                           setHistoryPanelOpen(false);
                         }}
+                        showBacklinksPanel={backlinksPanelOpen}
+                        onBacklinksPanelClose={() => {
+                          setBacklinksPanelOpen(false);
+                        }}
                       />
                     ) : (
                       <EditorPanel
@@ -667,10 +675,15 @@ function App(): React.ReactElement | null {
                         onCommentPanelClose={() => {
                           setCommentPanelOpen(false);
                         }}
+                        showBacklinksPanel={backlinksPanelOpen}
+                        onBacklinksPanelClose={() => {
+                          setBacklinksPanelOpen(false);
+                        }}
                         noteTitle={selectedNoteTitle}
                         noteFolderId={selectedNoteFolderId}
                         noteSdId={selectedNoteSdId}
                         onCommentAdded={() => {
+                          setBacklinksPanelOpen(false);
                           setCommentPanelOpen(true);
                         }}
                         onNavigateToNote={handleNavigateToNote}
@@ -797,6 +810,10 @@ function App(): React.ReactElement | null {
                                     onHistoryPanelClose={() => {
                                       setHistoryPanelOpen(false);
                                     }}
+                                    showBacklinksPanel={backlinksPanelOpen}
+                                    onBacklinksPanelClose={() => {
+                                      setBacklinksPanelOpen(false);
+                                    }}
                                   />
                                 ) : (
                                   <EditorPanel
@@ -815,10 +832,15 @@ function App(): React.ReactElement | null {
                                     onCommentPanelClose={() => {
                                       setCommentPanelOpen(false);
                                     }}
+                                    showBacklinksPanel={backlinksPanelOpen}
+                                    onBacklinksPanelClose={() => {
+                                      setBacklinksPanelOpen(false);
+                                    }}
                                     noteTitle={selectedNoteTitle}
                                     noteFolderId={selectedNoteFolderId}
                                     noteSdId={selectedNoteSdId}
                                     onCommentAdded={() => {
+                                      setBacklinksPanelOpen(false);
                                       setCommentPanelOpen(true);
                                     }}
                                     onNavigateToNote={handleNavigateToNote}

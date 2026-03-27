@@ -21,6 +21,17 @@ export interface NoteListItem {
 }
 
 /**
+ * Enriched backlink item with optional task metadata
+ */
+export interface BacklinkListItem extends NoteListItem {
+  task?: {
+    projectSlugPrefix: string;
+    stateName: string;
+    stateColor: string;
+  };
+}
+
+/**
  * Note info (returned by note.getInfo)
  */
 export interface NoteInfo {

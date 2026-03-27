@@ -5,8 +5,14 @@
  * Displays task metadata, editor, relationships, and comments.
  */
 
-import { useState, useCallback } from 'react';
-import { Box, CircularProgress, Alert } from '@mui/material';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import { Box, CircularProgress, Alert, useTheme } from '@mui/material';
+import {
+  Panel,
+  PanelGroup,
+  PanelResizeHandle,
+  type ImperativePanelHandle,
+} from 'react-resizable-panels';
 import type { Editor } from '@tiptap/react';
 import {
   useTask,
@@ -24,6 +30,7 @@ import { TaskRelationshipsSection } from '../TaskRelationshipsSection';
 import { TipTapEditor } from '../EditorPanel/TipTapEditor';
 import { SearchPanel } from '../EditorPanel/SearchPanel';
 import { HistoryView } from '../HistoryView/HistoryView';
+import { BacklinksPanel } from '../BacklinksPanel';
 
 interface TaskDetailPanelProps {
   /** ID of the task to display */
@@ -42,6 +49,10 @@ interface TaskDetailPanelProps {
   showHistoryPanel?: boolean;
   /** Callback when the history overlay should close */
   onHistoryPanelClose?: () => void;
+  /** Whether to show the backlinks side panel */
+  showBacklinksPanel?: boolean;
+  /** Callback when the backlinks panel should close */
+  onBacklinksPanelClose?: () => void;
 }
 
 export function TaskDetailPanel({
@@ -53,16 +64,37 @@ export function TaskDetailPanel({
   onSearchPanelClose,
   showHistoryPanel = false,
   onHistoryPanelClose,
+  showBacklinksPanel = false,
+  onBacklinksPanelClose,
 }: TaskDetailPanelProps) {
+  const theme = useTheme();
   // Search term state managed locally (matching EditorPanel's pattern)
   const [searchTerm, setSearchTerm] = useState('');
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
+  // Side panel (backlinks) ref and saved size
+  const sidePanelRef = useRef<ImperativePanelHandle>(null);
+  const [savedPanelSize, setSavedPanelSize] = useState<number>(() => {
+    const saved = localStorage.getItem('notecove-comment-panel-size');
+    return saved ? parseFloat(saved) : 40;
+  });
   // Editor instance from TipTapEditor — used to render SearchPanel outside the scroll container
   const [taskEditor, setTaskEditor] = useState<Editor | null>(null);
   const handleEditorReady = useCallback((editor: Editor | null) => {
     setTaskEditor(editor);
   }, []);
+  // Expand/collapse side panel based on showBacklinksPanel
+  useEffect(() => {
+    const panel = sidePanelRef.current;
+    if (!panel) return;
+    if (showBacklinksPanel) {
+      panel.expand();
+      panel.resize(savedPanelSize);
+    } else {
+      panel.collapse();
+    }
+  }, [showBacklinksPanel, savedPanelSize]);
+
   const { task, loading: taskLoading, error: taskError } = useTask(taskId);
   const { project, loading: projectLoading } = useProject(task?.projectId ?? null);
   const { states, loading: statesLoading } = useProjectStates(task?.projectId ?? null);
@@ -162,65 +194,137 @@ export function TaskDetailPanel({
         />
       )}
 
-      <Box
-        data-testid="task-detail-scroll-container"
-        sx={{
-          flex: 1,
-          overflow: 'auto',
-          p: 2,
+      {/* Main content + optional backlinks side panel */}
+      <PanelGroup
+        direction="horizontal"
+        style={{ flex: 1, minHeight: 0 }}
+        onLayout={(sizes) => {
+          const sideSize = sizes[1];
+          if (sideSize && sideSize > 0) {
+            setSavedPanelSize(sideSize);
+            localStorage.setItem('notecove-comment-panel-size', sideSize.toString());
+          }
         }}
       >
-        <TaskDetailMetadata
-          task={task}
-          states={states}
-          types={types}
-          onUpdate={handleUpdate}
-          fieldVisibility={fieldVisibility}
-        />
-
-        {/* Task description editor - uses the same TipTap editor as notes */}
-        <Box
-          sx={{
-            mt: 3,
-            border: 1,
-            borderColor: 'divider',
-            borderRadius: 1,
-            minHeight: 200,
-            overflow: 'hidden',
-          }}
+        <Panel
+          id="task-main"
+          order={1}
+          style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
         >
-          <TipTapEditor
-            key={task.id}
-            noteId={task.id}
-            onTaskClick={onTaskClick}
-            {...(onNavigateToNote && { onNavigateToNote })}
-            onEditorReady={handleEditorReady}
-            hideCommentButtons={true}
-            skipWindowStateReport={true}
+          <Box
+            data-testid="task-detail-scroll-container"
+            sx={{
+              flex: 1,
+              overflow: 'auto',
+              p: 2,
+            }}
+          >
+            <TaskDetailMetadata
+              task={task}
+              states={states}
+              types={types}
+              onUpdate={handleUpdate}
+              fieldVisibility={fieldVisibility}
+            />
+
+            {/* Task description editor - uses the same TipTap editor as notes */}
+            <Box
+              sx={{
+                mt: 3,
+                border: 1,
+                borderColor: 'divider',
+                borderRadius: 1,
+                minHeight: 200,
+                overflow: 'hidden',
+              }}
+            >
+              <TipTapEditor
+                key={task.id}
+                noteId={task.id}
+                onTaskClick={onTaskClick}
+                {...(onNavigateToNote && { onNavigateToNote })}
+                onEditorReady={handleEditorReady}
+                hideCommentButtons={true}
+                skipWindowStateReport={true}
+              />
+            </Box>
+
+            {/* Relationships section */}
+            {fieldVisibility.relationships && (
+              <TaskRelationshipsSection taskId={taskId} {...(onTaskClick && { onTaskClick })} />
+            )}
+
+            {/* Comments section */}
+            {fieldVisibility.discussion && (
+              <TaskCommentsSection taskId={taskId} onCommentCountChange={setCommentCount} />
+            )}
+          </Box>
+
+          {/* SearchPanel rendered outside the scroll container so it stays fixed
+              at the top-right of the panel while the description scrolls */}
+          {showSearchPanel && onSearchPanelClose && taskEditor && (
+            <SearchPanel
+              editor={taskEditor}
+              onClose={onSearchPanelClose}
+              searchTerm={searchTerm}
+              onSearchTermChange={setSearchTerm}
+            />
+          )}
+        </Panel>
+
+        {/* Resize handle - only visible when side panel is open */}
+        <PanelResizeHandle>
+          <Box
+            sx={{
+              width: '4px',
+              height: '100%',
+              backgroundColor: showBacklinksPanel ? theme.palette.divider : 'transparent',
+              cursor: showBacklinksPanel ? 'col-resize' : 'default',
+              '&:hover': {
+                backgroundColor: showBacklinksPanel ? theme.palette.primary.main : 'transparent',
+              },
+              '&:active': {
+                backgroundColor: showBacklinksPanel ? theme.palette.primary.dark : 'transparent',
+              },
+            }}
           />
-        </Box>
+        </PanelResizeHandle>
 
-        {/* Relationships section */}
-        {fieldVisibility.relationships && (
-          <TaskRelationshipsSection taskId={taskId} {...(onTaskClick && { onTaskClick })} />
-        )}
-
-        {/* Comments section */}
-        {fieldVisibility.discussion && (
-          <TaskCommentsSection taskId={taskId} onCommentCountChange={setCommentCount} />
-        )}
-      </Box>
-
-      {/* SearchPanel rendered outside the scroll container so it stays fixed
-          at the top-right of the panel while the description scrolls */}
-      {showSearchPanel && onSearchPanelClose && taskEditor && (
-        <SearchPanel
-          editor={taskEditor}
-          onClose={onSearchPanelClose}
-          searchTerm={searchTerm}
-          onSearchTermChange={setSearchTerm}
-        />
-      )}
+        {/* Backlinks side panel */}
+        <Panel
+          id="task-side-panel"
+          order={2}
+          ref={sidePanelRef}
+          defaultSize={0}
+          minSize={0}
+          maxSize={50}
+          collapsible
+        >
+          <Box
+            sx={{
+              height: '100%',
+              overflow: 'hidden',
+              borderLeft: showBacklinksPanel ? `1px solid ${theme.palette.divider}` : 'none',
+              backgroundColor: theme.palette.background.paper,
+            }}
+          >
+            {showBacklinksPanel && (
+              <BacklinksPanel
+                noteId={taskId}
+                onClose={() => {
+                  onBacklinksPanelClose?.();
+                }}
+                onNavigateToNote={(noteId) => {
+                  onNavigateToNote?.(noteId);
+                }}
+                onTaskClick={(id) => {
+                  onTaskClick?.(id);
+                }}
+              />
+            )}
+          </Box>
+        </Panel>
+      </PanelGroup>
 
       {/* History full-window overlay */}
       {showHistoryPanel && (

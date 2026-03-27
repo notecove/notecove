@@ -118,6 +118,7 @@ const mockElectronAPI = {
     onNoteInfo: jest.fn().mockReturnValue(noop),
     onItemInfo: jest.fn().mockReturnValue(noop),
     onViewHistory: jest.fn().mockReturnValue(noop),
+    onViewBacklinks: jest.fn().mockReturnValue(noop),
     onExportSelectedNotes: jest.fn().mockReturnValue(noop),
     onExportAllNotes: jest.fn().mockReturnValue(noop),
     onExportNoteDocx: jest.fn().mockReturnValue(noop),

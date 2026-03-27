@@ -4,7 +4,7 @@
 
 import { ipcRenderer } from 'electron';
 import type { NoteMetadata } from '../../main/ipc/types';
-import type { NoteCache, HeadingInfo, UnifiedSearchResult } from '@notecove/shared';
+import type { BacklinkItem, NoteCache, HeadingInfo, UnifiedSearchResult } from '@notecove/shared';
 
 export const noteApi = {
   load: (noteId: string): Promise<void> => ipcRenderer.invoke('note:load', noteId) as Promise<void>,
@@ -399,6 +399,8 @@ export const tagApi = {
 export const linkApi = {
   getBacklinks: (noteId: string): Promise<NoteCache[]> =>
     ipcRenderer.invoke('link:getBacklinks', noteId) as Promise<NoteCache[]>,
+  getBacklinksEnriched: (noteId: string): Promise<BacklinkItem[]> =>
+    ipcRenderer.invoke('link:getBacklinksEnriched', noteId) as Promise<BacklinkItem[]>,
   searchNotesForAutocomplete: (
     query: string
   ): Promise<

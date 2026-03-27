@@ -24,6 +24,7 @@ import type {
   CommentThreadCache,
   CommentReplyCache,
   CommentReactionCache,
+  BacklinkItem,
 } from './schema.js';
 import type { UUID } from '../types.js';
 import type { HeadingInfo } from '../utils/heading-extractor.js';
@@ -358,6 +359,11 @@ export interface LinkOperations {
    * Get all notes that link to a specific note (with full note details)
    */
   getBacklinks(targetNoteId: UUID): Promise<NoteCache[]>;
+
+  /**
+   * Get all notes that link to a specific note, enriched with task metadata
+   */
+  getBacklinksEnriched(targetNoteId: UUID): Promise<BacklinkItem[]>;
 }
 
 /**

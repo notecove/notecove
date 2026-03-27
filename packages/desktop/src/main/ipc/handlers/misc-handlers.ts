@@ -16,7 +16,13 @@
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
-import { AppStateKey, type NoteCache, type ProfileMode, type HeadingInfo } from '@notecove/shared';
+import {
+  AppStateKey,
+  type BacklinkItem,
+  type NoteCache,
+  type ProfileMode,
+  type HeadingInfo,
+} from '@notecove/shared';
 import { getTelemetryManager } from '../../telemetry/config';
 import type { SqliteDatabase } from '../../database/database';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
@@ -73,6 +79,7 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
 
   // Link operations
   ipcMain.handle('link:getBacklinks', handleGetBacklinks(ctx));
+  ipcMain.handle('link:getBacklinksEnriched', handleGetBacklinksEnriched(ctx));
   ipcMain.handle('link:searchNotesForAutocomplete', handleSearchNotesForAutocomplete(ctx));
   ipcMain.handle('link:getHeadingsForNote', handleGetHeadingsForNote(ctx));
   ipcMain.handle('link:debugNoteResolution', handleDebugNoteResolution(ctx));
@@ -176,6 +183,12 @@ function handleGetTagsForNotes(ctx: HandlerContext) {
 function handleGetBacklinks(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string): Promise<NoteCache[]> => {
     return await ctx.database.getBacklinks(noteId);
+  };
+}
+
+function handleGetBacklinksEnriched(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, noteId: string): Promise<BacklinkItem[]> => {
+    return await ctx.database.getBacklinksEnriched(noteId);
   };
 }
 

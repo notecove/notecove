@@ -64,6 +64,19 @@ export interface NoteLink {
 }
 
 /**
+ * Enriched backlink item
+ * A note that links to the target note, with optional task metadata
+ * when the source note is also a task.
+ */
+export interface BacklinkItem extends NoteCache {
+  task?: {
+    projectSlugPrefix: string;
+    stateName: string;
+    stateColor: string;
+  };
+}
+
+/**
  * Checkbox (Task) entry
  * Represents a tri-state checkbox from a note
  */

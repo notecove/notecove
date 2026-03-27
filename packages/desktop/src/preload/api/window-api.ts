@@ -335,6 +335,15 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:viewHistory', listener);
     };
   },
+  onViewBacklinks: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:viewBacklinks', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:viewBacklinks', listener);
+    };
+  },
   onItemInfo: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();

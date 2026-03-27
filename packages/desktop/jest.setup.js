@@ -49,7 +49,9 @@ jest.mock('react-i18next', () => ({
 jest.mock('react-resizable-panels', () => {
   const React = require('react');
   return {
-    Panel: ({ children }) => React.createElement('div', { 'data-testid': 'panel' }, children),
+    Panel: React.forwardRef(({ children }, _ref) =>
+      React.createElement('div', { 'data-testid': 'panel' }, children)
+    ),
     PanelGroup: ({ children }) =>
       React.createElement('div', { 'data-testid': 'panel-group' }, children),
     PanelResizeHandle: ({ children }) =>

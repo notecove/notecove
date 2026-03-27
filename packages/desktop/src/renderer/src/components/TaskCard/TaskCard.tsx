@@ -18,7 +18,7 @@ import {
 } from '@mui/icons-material';
 import { PriorityIndicator } from './PriorityIndicator';
 import { DEFAULT_TASK_FIELD_VISIBILITY } from '@notecove/shared';
-import type { TaskPriority, FormattedSlug } from '@notecove/shared';
+import type { TaskPriority } from '@notecove/shared';
 import type { TaskFieldVisibilityConfig } from '../../types/electron';
 
 /**
@@ -28,7 +28,6 @@ export interface TaskCardData {
   id: string;
   title: string;
   projectSlugPrefix: string;
-  slug: FormattedSlug;
   stateName: string;
   stateColor: string;
   priority: TaskPriority;
