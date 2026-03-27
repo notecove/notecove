@@ -50,8 +50,6 @@ export interface TaskCardData {
   commentCount?: number;
   /** Assignee identifier (e.g. "@drew", "claude") */
   assigneeId?: string | null;
-  /** Slug metadata for display */
-  slug?: { full: string; short: string; uniquePrefix: string; rest: string } | null;
 }
 
 interface TaskCardProps {

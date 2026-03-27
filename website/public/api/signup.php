@@ -32,11 +32,25 @@ if (!$input) {
 
 $name = trim($input['name'] ?? '');
 $email = trim($input['email'] ?? '');
+$type = trim($input['type'] ?? 'ios_waitlist');
 
-// Validate
-if (empty($name) || empty($email)) {
+// Validate type
+$validTypes = ['ios_waitlist', 'mailing_list'];
+if (!in_array($type, $validTypes, true)) {
+    http_response_code(400);
+    echo json_encode(['error' => 'Invalid signup type']);
+    exit;
+}
+
+// Validate required fields — name is optional for mailing_list signups
+if ($type !== 'mailing_list' && empty($name)) {
     http_response_code(400);
     echo json_encode(['error' => 'Name and email are required']);
+    exit;
+}
+if (empty($email)) {
+    http_response_code(400);
+    echo json_encode(['error' => 'Email is required']);
     exit;
 }
 
@@ -61,16 +75,19 @@ try {
     // Create table — use single quotes inside SQL to avoid PHP escaping issues
     $db->exec("CREATE TABLE IF NOT EXISTS signups (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        email TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'ios_waitlist',
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        ip_address TEXT
+        ip_address TEXT,
+        UNIQUE(email, type)
     )");
 
-    $stmt = $db->prepare('INSERT OR IGNORE INTO signups (name, email, ip_address) VALUES (:name, :email, :ip)');
+    $stmt = $db->prepare('INSERT OR IGNORE INTO signups (name, email, type, ip_address) VALUES (:name, :email, :type, :ip)');
     $stmt->execute([
         ':name' => $name,
         ':email' => $email,
+        ':type' => $type,
         ':ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
     ]);
 
@@ -83,10 +100,12 @@ try {
 
 // --- Send email notification ---
 $notifyEmail = 'support@notecove.io';
-$subject = 'NoteCove Beta Signup: ' . $name;
-$body = "New beta signup!\n\n"
-    . "Name: $name\n"
+$typeLabel = $type === 'mailing_list' ? 'Mailing List' : 'Beta Signup';
+$subject = "NoteCove $typeLabel: " . ($name ?: $email);
+$body = "New $typeLabel!\n\n"
+    . ($name ? "Name: $name\n" : '')
     . "Email: $email\n"
+    . "Type: $type\n"
     . "Time: " . date('Y-m-d H:i:s') . " UTC\n"
     . "IP: " . ($_SERVER['REMOTE_ADDR'] ?? 'unknown') . "\n"
     . ($isNew ? "(New signup)" : "(Duplicate email — already registered)");

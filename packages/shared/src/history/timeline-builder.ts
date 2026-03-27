@@ -106,6 +106,7 @@ export class TimelineBuilder {
     if (session.updates.length === 0) return [];
 
     const batches: SubBatch[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
     let batchStart = session.updates[0]!.timestamp;
     let currentBatch: HistoryUpdate[] = [];
 
@@ -114,7 +115,9 @@ export class TimelineBuilder {
         // Close current batch and start a new one
         batches.push({
           index: batches.length,
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
           startTime: currentBatch[0]!.timestamp,
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
           endTime: currentBatch[currentBatch.length - 1]!.timestamp,
           updates: currentBatch,
         });
@@ -129,7 +132,9 @@ export class TimelineBuilder {
     if (currentBatch.length > 0) {
       batches.push({
         index: batches.length,
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
         startTime: currentBatch[0]!.timestamp,
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
         endTime: currentBatch[currentBatch.length - 1]!.timestamp,
         updates: currentBatch,
       });
@@ -371,7 +376,9 @@ export class TimelineBuilder {
           (u) => u.timestamp >= win.start && u.timestamp <= win.end
         );
         if (instUpdates.length === 0) continue;
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
         const first = instUpdates[0]!;
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
         const last = instUpdates[instUpdates.length - 1]!;
         branches.push({
           instanceId,
