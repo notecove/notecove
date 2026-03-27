@@ -7,7 +7,7 @@ export const computePosition = jest.fn().mockResolvedValue({
   x: 0,
   y: 0,
   placement: 'bottom',
-  strategy: 'absolute',
+  strategy: 'fixed',
   middlewareData: {},
 });
 

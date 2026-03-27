@@ -2,7 +2,7 @@
  * Tests for floating-popup utility
  */
 
-import { computePosition } from '@floating-ui/dom';
+import { computePosition, shift } from '@floating-ui/dom';
 import { createFloatingPopup } from '../floating-popup';
 
 // Flush all pending microtasks and macrotasks
@@ -81,6 +81,39 @@ describe('createFloatingPopup', () => {
     popup.destroy();
 
     expect(mockDisconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes strategy: fixed to computePosition to match position: fixed wrapper', async () => {
+    const content = document.createElement('div');
+    const popup = createFloatingPopup({
+      getReferenceClientRect: makeReferenceRect,
+      content,
+    });
+
+    await flushPromises();
+
+    // computePosition should be called with strategy: 'fixed' since the wrapper
+    // uses position: fixed. Without this, @floating-ui/dom defaults to 'absolute'
+    // which causes incorrect overflow detection when body has overflow: hidden.
+    const lastCall = (computePosition as jest.Mock).mock.calls[0];
+    const options = lastCall[2]; // third argument is the options object
+    expect(options.strategy).toBe('fixed');
+
+    popup.destroy();
+  });
+
+  it('configures shift() with crossAxis: true to prevent horizontal overflow', () => {
+    const content = document.createElement('div');
+    const popup = createFloatingPopup({
+      getReferenceClientRect: makeReferenceRect,
+      content,
+    });
+
+    // shift() should be called with crossAxis: true so the popup shifts
+    // horizontally when near viewport edges, not just vertically
+    expect(shift).toHaveBeenCalledWith(expect.objectContaining({ crossAxis: true }));
+
+    popup.destroy();
   });
 
   it('observes the wrapper element on creation', () => {

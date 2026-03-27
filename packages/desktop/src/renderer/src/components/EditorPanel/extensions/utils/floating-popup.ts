@@ -113,13 +113,14 @@ export function createFloatingPopup(options: FloatingPopupOptions): FloatingPopu
     if (!isVisible) return;
 
     const { x, y } = await computePosition(virtualElement, wrapper, {
+      strategy: 'fixed',
       placement,
       middleware: [
         offset(offsetDistance),
         flip({
           fallbackPlacements: ['top-start', 'bottom-end', 'top-end'],
         }),
-        shift({ padding: 8 }),
+        shift({ padding: 8, crossAxis: true }),
       ],
     });
 
