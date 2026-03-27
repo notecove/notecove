@@ -161,27 +161,54 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   // Select the active board (use selectedBoardId or default to first)
   const activeBoard = boards.find((b) => b.id === selectedBoardId) ?? boards[0] ?? null;
 
-  // For state-based boards, dynamically generate columns from current project states
-  // instead of using the stored board.columns (which may be outdated)
+  // For state-based boards, keep the stored columns (which represent the user's
+  // selection of which states to show) but update name/color from current state data.
+  // Remove columns whose state has been deleted from the project.
   const boardWithCurrentStates = React.useMemo(() => {
     if (!activeBoard || activeBoard.boardType !== 'state-based') {
       return activeBoard;
     }
 
-    // Generate columns from current states
-    const columns = states.map((state) => ({
-      id: state.id, // Use state ID as column ID for state-based boards
-      name: state.name,
-      stateId: state.id,
-      color: state.color,
-      order: state.order,
-    }));
+    const stateMap = new Map(states.map((s) => [s.id, s]));
+    const columns = activeBoard.columns
+      .filter((col) => col.stateId && stateMap.has(col.stateId))
+      .map((col) => {
+        const state = stateMap.get(col.stateId!)!;
+        return {
+          ...col,
+          name: state.name,
+          color: state.color,
+        };
+      });
 
     return {
       ...activeBoard,
       columns,
     };
   }, [activeBoard, states]);
+
+  // Auto-add columns for newly created states to state-based boards.
+  // This persists the change so the memo above picks it up on re-render,
+  // and so the user can later remove the column if they don't want it.
+  useEffect(() => {
+    if (!activeBoard || activeBoard.boardType !== 'state-based' || states.length === 0) return;
+
+    const existingStateIds = new Set(activeBoard.columns.map((c) => c.stateId).filter(Boolean));
+    const newStates = states.filter((s) => !existingStateIds.has(s.id));
+    if (newStates.length === 0) return;
+
+    const maxOrder = activeBoard.columns.reduce((max, c) => Math.max(max, c.order), -1);
+    const newColumns = newStates.map((state, i) => ({
+      id: state.id,
+      name: state.name,
+      stateId: state.id,
+      color: state.color,
+      order: maxOrder + 1 + i,
+    }));
+
+    const updatedColumns = [...activeBoard.columns, ...newColumns];
+    void updateBoard(activeBoard.id, { columns: updatedColumns });
+  }, [activeBoard, states, updateBoard]);
 
   // Count only tasks that will actually appear in one of the active board's columns.
   // This mirrors the assignment logic in KanbanBoard so the header count matches what's visible.

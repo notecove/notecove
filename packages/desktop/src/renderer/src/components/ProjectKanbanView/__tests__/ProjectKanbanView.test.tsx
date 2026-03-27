@@ -23,6 +23,23 @@ const mockUseSearchTasks = jest.fn((_query: string, _options: { projectId: strin
   tasks: [],
   loading: false,
 }));
+const mockUseProjectBoards = jest.fn(() => ({
+  boards: [
+    {
+      id: 'board-1',
+      name: 'Main Board',
+      boardType: 'state-based' as const,
+      columns: [
+        { id: 'state-1', name: 'Backlog', stateId: 'state-1', color: '#888', order: 0 },
+        { id: 'state-2', name: 'Done', stateId: 'state-2', color: '#0f0', order: 1 },
+      ],
+    },
+  ],
+  loading: false,
+  addBoard: jest.fn(),
+  updateBoard: jest.fn(),
+  deleteBoard: jest.fn(),
+}));
 
 jest.mock('../../../hooks/useTasks', () => ({
   useProject: () => ({
@@ -59,20 +76,7 @@ jest.mock('../../../hooks/useTasks', () => ({
     loading: false,
     setField: jest.fn(),
   }),
-  useProjectBoards: () => ({
-    boards: [
-      {
-        id: 'board-1',
-        name: 'Main Board',
-        boardType: 'state-based',
-        columns: [],
-      },
-    ],
-    loading: false,
-    addBoard: jest.fn(),
-    updateBoard: jest.fn(),
-    deleteBoard: jest.fn(),
-  }),
+  useProjectBoards: () => mockUseProjectBoards(),
 }));
 
 jest.mock('../../../hooks/useWindowState', () => ({
@@ -273,6 +277,53 @@ describe('ProjectKanbanView', () => {
 
       // Should NOT deselect - detail panel should stay open
       expect(onTaskSelect).not.toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe('State-based board column filtering', () => {
+    it('only shows columns for configured states, not all states', async () => {
+      // Board configured with only state-1 (Backlog), NOT state-2 (Done)
+      // The auto-add effect will call updateBoard to persist state-2, but the
+      // initial render should only show state-1 (memo uses stored columns).
+      const mockUpdateBoard = jest.fn();
+      mockUseProjectBoards.mockReturnValue({
+        boards: [
+          {
+            id: 'board-1',
+            name: 'Main Board',
+            boardType: 'state-based' as const,
+            columns: [
+              { id: 'state-1', name: 'Backlog', stateId: 'state-1', color: '#888', order: 0 },
+            ],
+          },
+        ],
+        loading: false,
+        addBoard: jest.fn(),
+        updateBoard: mockUpdateBoard,
+        deleteBoard: jest.fn(),
+      });
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        // Should show the Backlog column
+        expect(screen.getByTestId('kanban-column-state-1')).toBeInTheDocument();
+      });
+
+      // Should NOT show the Done column yet (not in stored board config)
+      expect(screen.queryByTestId('kanban-column-state-2')).not.toBeInTheDocument();
+
+      // Auto-add effect should have called updateBoard to persist the new state
+      expect(mockUpdateBoard).toHaveBeenCalledWith('board-1', {
+        columns: [
+          { id: 'state-1', name: 'Backlog', stateId: 'state-1', color: '#888', order: 0 },
+          { id: 'state-2', name: 'Done', stateId: 'state-2', color: '#0f0', order: 1 },
+        ],
+      });
     });
   });
 });
