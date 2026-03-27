@@ -13,6 +13,7 @@ interface EditNoteOptions {
   contentFile?: string;
   append?: string;
   appendFile?: string;
+  diff?: string;
   diffFile?: string;
   format?: string;
   replace?: boolean;
@@ -30,8 +31,12 @@ export function createEditCommand() {
     .option('--append <text>', 'Append content')
     .option('--append-file <path>', 'Append content from file')
     .option(
+      '--diff <content>',
+      'Apply a unified diff patch to the note inline (diff must be generated against `notecove note show --format markdown` output)'
+    )
+    .option(
       '--diff-file <path>',
-      'Apply a unified diff patch to the note (diff must be generated against `notecove note show --format markdown` output)'
+      'Apply a unified diff patch to the note from a file (diff must be generated against `notecove note show --format markdown` output)'
     )
     .option(
       '--format <format>',
@@ -54,13 +59,14 @@ export function createEditCommand() {
           options.contentFile,
           options.append,
           options.appendFile,
+          options.diff,
           options.diffFile,
         ].filter(Boolean).length;
 
         if (contentSources > 1) {
           console.error(
             chalk.red(
-              'Error: Can only specify one of --content, --content-file, --append, --append-file, or --diff-file'
+              'Error: Can only specify one of --content, --content-file, --append, --append-file, --diff, or --diff-file'
             )
           );
           process.exit(1);
@@ -94,6 +100,11 @@ export function createEditCommand() {
           }
         } else if (options.append) {
           appendContent = options.append;
+        }
+
+        // Use inline diff content if specified
+        if (options.diff) {
+          diffContent = options.diff;
         }
 
         // Read diff content from file (or stdin when path is '-') if specified

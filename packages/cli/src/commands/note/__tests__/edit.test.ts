@@ -307,9 +307,7 @@ describe('note edit command', () => {
       editCommand.parseAsync(['node', 'test', 'note-err', '--content', 'Text', '--append', 'More'])
     ).rejects.toThrow('process.exit called');
 
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Can only specify one of')
-    );
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('--diff'));
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
 
@@ -529,6 +527,70 @@ describe('note edit command', () => {
       await editCommand.parseAsync(['node', 'test', 'note-diff-ok', '--diff-file', testFile]);
 
       expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('updated successfully'));
+    });
+  });
+
+  describe('--diff', () => {
+    it('should pass inline diff as diffContent to updateNote', async () => {
+      const mockNote = {
+        id: 'note-diff-inline',
+        title: 'Note Title',
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      const diffText = '--- a/note\n+++ b/note\n@@ -1 +1 @@\n-old\n+new\n';
+      mockClient.updateNote!.mockResolvedValue(mockNote);
+
+      await editCommand.parseAsync(['node', 'test', 'note-diff-inline', '--diff', diffText]);
+
+      expect(mockClient.updateNote).toHaveBeenCalledWith(
+        'note-diff-inline',
+        expect.objectContaining({ diffContent: diffText })
+      );
+      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('updated successfully'));
+    });
+
+    it('should error when --diff is combined with --content', async () => {
+      await expect(
+        editCommand.parseAsync([
+          'node',
+          'test',
+          'note-err',
+          '--diff',
+          '--- a\n+++ b\n',
+          '--content',
+          'text',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Can only specify one of')
+      );
+      expect(processExitSpy).toHaveBeenCalledWith(1);
+    });
+
+    it('should error when --diff is combined with --diff-file', async () => {
+      const testFile = path.join(tempDir, 'patch.diff');
+      fs.writeFileSync(testFile, '--- a\n+++ b\n', 'utf-8');
+
+      await expect(
+        editCommand.parseAsync([
+          'node',
+          'test',
+          'note-err',
+          '--diff',
+          '--- a\n+++ b\n',
+          '--diff-file',
+          testFile,
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Can only specify one of')
+      );
+      expect(processExitSpy).toHaveBeenCalledWith(1);
     });
   });
 });
