@@ -36,6 +36,7 @@ import * as Y from 'yjs';
 import { xmlFragmentToJson, TASK_LINK_PATTERN, LINK_WITH_HEADING_PATTERN } from '@notecove/shared';
 import { HistoryBranchView } from './HistoryBranchView';
 import { HistoryDocRenderer, type JSONContent, type TaskLinkData } from './HistoryDocRenderer';
+import { findFirstChangedParagraph } from './scroll-to-change-utils';
 import { getIconForType } from '../Settings/TypeConfigList';
 import type { StateConfig, TypeConfig } from '../../types/electron';
 import type { TaskPriority } from '@notecove/shared';
@@ -161,6 +162,14 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
   const previewScrollRef = useRef<HTMLDivElement>(null);
   // Save scroll position before loading new content so we can restore it afterwards
   const savedScrollTop = useRef(0);
+  // Cache for reconstructed doc states — keyed by update index within the current session.
+  // Prevents redundant IPC calls when revisiting scrubber positions.
+  const stateCache = useRef<Map<number, JSONContent>>(new Map());
+  // Tracks whether the initial content has loaded. During initial load we show a spinner;
+  // during scrubber-driven updates we keep stale content visible instead.
+  const hasLoadedOnce = useRef(false);
+  // Previous doc state for scroll-to-change diff detection
+  const prevDocRef = useRef<JSONContent | null>(null);
 
   // Task metadata at the currently selected timeline point (only used when isTask=true)
   const [currentTaskMeta, setCurrentTaskMeta] = useState<{
@@ -189,6 +198,8 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
   // Reset slider and task metadata when session changes; also reset saved scroll so we start at top
   useEffect(() => {
     savedScrollTop.current = 0;
+    stateCache.current.clear();
+    hasLoadedOnce.current = false;
     setSelectedUpdateIndex(session.updates.length - 1);
     setCurrentTaskMeta(null);
   }, [session.id, session.updates.length]);
@@ -208,10 +219,32 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
     setSelectedUpdateIndex(bestIdx);
   }, [jumpToTimestamp, session.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // After content loads, restore the saved scroll position (deferred to next frame
-  // so the new DOM content is measured before scrolling)
+  // After content changes, scroll to the first changed paragraph and highlight it.
+  // We use selectedUpdateIndex as the trigger (not currentDoc) because the cache
+  // may return the same object reference, which wouldn't trigger the effect.
   useEffect(() => {
-    if (!loading && previewScrollRef.current) {
+    if (!currentDoc || !previewScrollRef.current) return;
+
+    const changedIdx = findFirstChangedParagraph(prevDocRef.current, currentDoc);
+    if (changedIdx >= 0) {
+      // Double-rAF: first frame React commits DOM, second frame we scroll
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const container = previewScrollRef.current;
+          if (!container) return;
+          const target = container.querySelector(`[data-paragraph-index="${changedIdx}"]`);
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            // Apply highlight animation
+            target.classList.add('history-change-highlight');
+            setTimeout(() => {
+              target.classList.remove('history-change-highlight');
+            }, 1200);
+          }
+        });
+      });
+    } else {
+      // No change detected — restore saved position
       const savedTop = savedScrollTop.current;
       requestAnimationFrame(() => {
         if (previewScrollRef.current) {
@@ -219,7 +252,10 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
         }
       });
     }
-  }, [loading]);
+
+    prevDocRef.current = currentDoc;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- trigger on index change, not doc reference
+  }, [selectedUpdateIndex]);
 
   // Load preview when selected update changes
   useEffect(() => {
@@ -233,7 +269,19 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
         setCurrentDoc(null);
         return;
       }
-      setLoading(true);
+
+      // Check cache first — skip IPC if we've already reconstructed this position
+      const cached = stateCache.current.get(selectedUpdateIndex);
+      if (cached) {
+        setCurrentDoc(cached);
+        return;
+      }
+
+      // Only show loading spinner on the very first load; subsequent scrubber moves
+      // keep stale content visible to avoid distracting flashes.
+      if (!hasLoadedOnce.current) {
+        setLoading(true);
+      }
       setError(null);
       try {
         const fullState = await window.electronAPI.history.getFullStateAt(noteId, {
@@ -241,7 +289,9 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
         });
         const tempDoc = new Y.Doc();
         Y.applyUpdate(tempDoc, fullState);
-        setCurrentDoc(docToJson(tempDoc));
+        const jsonDoc = docToJson(tempDoc);
+        stateCache.current.set(selectedUpdateIndex, jsonDoc);
+        setCurrentDoc(jsonDoc);
 
         // Extract task metadata from the reconstructed doc
         if (isTask) {
@@ -259,6 +309,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
         setError(err instanceof Error ? err.message : 'Failed to load preview');
       } finally {
         setLoading(false);
+        hasLoadedOnce.current = true;
       }
     };
 
@@ -437,6 +488,16 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
       data-testid="history-detail-pane"
       sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
     >
+      {/* CSS for scroll-to-change highlight animation */}
+      <style>{`
+        @keyframes historyChangeHighlight {
+          0% { background-color: rgba(255, 235, 59, 0.4); }
+          100% { background-color: transparent; }
+        }
+        .history-change-highlight {
+          animation: historyChangeHighlight 1.2s ease-out;
+        }
+      `}</style>
       {/* Session header — compact single line */}
       <Box
         sx={{
@@ -500,7 +561,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
                 valueLabelDisplay="auto"
                 valueLabelFormat={(v) => {
                   const u = session.updates[v];
-                  return u ? format(u.timestamp, 'h:mm:ss a') : '';
+                  return u ? format(u.timestamp, 'h:mm:ss.SSS a') : '';
                 }}
                 disabled={session.updates.length === 1}
                 size="small"
@@ -509,7 +570,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
             {selectedUpdate && (
               <Typography variant="caption" color="text.secondary">
                 {selectedUpdateIndex + 1}/{session.updates.length} ·{' '}
-                {format(selectedUpdate.timestamp, 'h:mm:ss a')}
+                {format(selectedUpdate.timestamp, 'h:mm:ss.SSS a')}
               </Typography>
             )}
           </Box>
@@ -741,7 +802,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
                   onShowDiff(selectedUpdate.timestamp);
                 }}
               >
-                {'Diff with'} {format(compareAnchor.timestamp, 'h:mm:ss a')}
+                {'Diff with'} {format(compareAnchor.timestamp, 'h:mm:ss.SSS a')}
               </Button>
             )}
 
@@ -798,7 +859,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
           <DialogContentText>
             This will replace the current content of the note with the version from{' '}
             {selectedUpdate
-              ? format(selectedUpdate.timestamp, 'MMM d, yyyy h:mm:ss a')
+              ? format(selectedUpdate.timestamp, 'MMM d, yyyy h:mm:ss.SSS a')
               : 'this point'}
             . The current version will be preserved in the history log.
           </DialogContentText>

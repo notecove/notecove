@@ -22,6 +22,7 @@ module.exports = {
     '^@shared/(.*)$': '<rootDir>/../shared/src/$1',
     '^@notecove/shared/constants/paths$': '<rootDir>/../shared/src/constants/paths.ts',
     '^@notecove/shared/types/instance-types$': '<rootDir>/../shared/src/types/instance-types.ts',
+    '^@notecove/shared/history$': '<rootDir>/../shared/src/history/index.ts',
     '^@notecove/shared/src/(.*)$': '<rootDir>/../shared/src/$1',
     '^@notecove/shared$': '<rootDir>/../shared/dist/cjs/index.js',
     '^@minoru/react-dnd-treeview$': '<rootDir>/src/__mocks__/@minoru/react-dnd-treeview.tsx',
@@ -49,6 +50,6 @@ module.exports = {
     '.*changelogs\\.json$': '<rootDir>/src/__mocks__/changelogs.json',
   },
   transformIgnorePatterns: [
-    '/node_modules/(?!(@minoru/react-dnd-treeview|react-dnd|dnd-core|@react-dnd|uuid))',
+    '/node_modules/(?!(@minoru/react-dnd-treeview|react-dnd|dnd-core|@react-dnd|uuid|diff))',
   ],
 };

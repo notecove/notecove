@@ -619,7 +619,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       return {
-        ...(await formatOneSingleTask(task, projectRepo)),
+        ...formatOneSingleTask(task, projectRepo),
         description,
         ...(contentJson !== undefined ? { contentJson } : {}),
       };

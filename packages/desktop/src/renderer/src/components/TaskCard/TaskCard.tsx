@@ -49,6 +49,8 @@ export interface TaskCardData {
   commentCount?: number;
   /** Assignee identifier (e.g. "@drew", "claude") */
   assigneeId?: string | null;
+  /** Slug metadata for display */
+  slug?: { full: string; short: string; uniquePrefix: string; rest: string } | null;
 }
 
 interface TaskCardProps {
@@ -149,7 +151,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         </Tooltip>
 
         {/* Slug badge */}
-        {fieldVisibility.slug && (
+        {fieldVisibility.slug && slug && (
           <Typography
             variant="caption"
             sx={{

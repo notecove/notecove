@@ -13,6 +13,7 @@ export {
   type SessionConfig,
   type ParallelBranch,
   type BranchGroup,
+  type SubBatch,
   DEFAULT_SESSION_CONFIG,
 } from './timeline-builder.js';
 

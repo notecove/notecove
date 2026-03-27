@@ -800,7 +800,11 @@ export const HistoryDocRenderer: React.FC<DocRendererProps> = ({
 
   return (
     <Box sx={markdownSx}>
-      {doc.content.map((node, i) => renderNode(node, noteId, i, taskData, noteTitles))}
+      {doc.content.map((node, i) => (
+        <div key={i} data-paragraph-index={i}>
+          {renderNode(node, noteId, i, taskData, noteTitles)}
+        </div>
+      ))}
     </Box>
   );
 };

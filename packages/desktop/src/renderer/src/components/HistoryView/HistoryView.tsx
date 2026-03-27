@@ -22,6 +22,7 @@ import { format } from 'date-fns';
 import { HistorySessionList } from './HistorySessionList';
 import { HistoryPreviewPane } from './HistoryPreviewPane';
 import { HistoryDiffView } from './HistoryDiffView';
+import type { SubBatch } from '@shared/history/timeline-builder';
 import type { StateConfig, TypeConfig } from '../../types/electron';
 
 // ---------------------------------------------------------------------------
@@ -96,6 +97,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   // jumpToTimestamp: when a tag is clicked, jump the preview pane scrubber to this timestamp
   const [jumpToTimestamp, setJumpToTimestamp] = useState<number | undefined>();
+
+  // When a sub-batch is selected, the scrubber is scoped to just that batch's updates.
+  // null means show the full session (no batch scoping).
+  const [selectedBatch, setSelectedBatch] = useState<SubBatch | null>(null);
 
   // Compare anchor: set when user clicks "Compare" on a position.
   // After setting, user navigates elsewhere, then clicks "Diff with [anchor time]".
@@ -188,6 +193,20 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     },
     [noteId, onClose]
   );
+
+  // When a batch is selected, create a scoped session with just that batch's updates.
+  // This makes the scrubber operate within the batch rather than the full session.
+  const activeSession: HistorySessionLocal | null = selectedSession
+    ? selectedBatch
+      ? {
+          ...selectedSession,
+          updates: selectedBatch.updates,
+          updateCount: selectedBatch.updates.length,
+          startTime: selectedBatch.startTime,
+          endTime: selectedBatch.endTime,
+        }
+      : selectedSession
+    : null;
 
   return (
     <Box
@@ -282,8 +301,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   Compare mode
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  Marked {format(compareAnchor.timestamp, 'h:mm:ss a')}. Navigate to another point
-                  and click &quot;Diff with…&quot;.
+                  Marked {format(compareAnchor.timestamp, 'h:mm:ss.SSS a')}. Navigate to another
+                  point and click &quot;Diff with…&quot;.
                 </Typography>
                 <Box sx={{ mt: 0.5 }}>
                   <Chip
@@ -311,13 +330,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   onTagMutated={refreshTimeline}
                   onSessionSelect={(session) => {
                     setSelectedSession(session);
+                    setSelectedBatch(null);
                     setJumpToTimestamp(undefined);
                     // Switching sessions clears the diff view but keeps the compare anchor
+                    setDiffPoints(null);
+                  }}
+                  onBatchSelect={(batch) => {
+                    setSelectedBatch(batch);
                     setDiffPoints(null);
                   }}
                   onTagClick={(tag, session) => {
                     // Select the session and jump scrubber to the tag's historical point
                     setSelectedSession(session as unknown as HistorySessionLocal);
+                    setSelectedBatch(null);
                     setDiffPoints(null);
                     setJumpToTimestamp(tag.historyTimestamp ?? tag.createdAt);
                   }}
@@ -336,13 +361,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 noteId={noteId}
                 pointA={{ timestamp: diffPoints.from }}
                 pointB={{ timestamp: diffPoints.to }}
-                labelA={format(diffPoints.from, 'MMM d, h:mm:ss a')}
-                labelB={format(diffPoints.to, 'MMM d, h:mm:ss a')}
+                labelA={format(diffPoints.from, 'MMM d, h:mm:ss.SSS a')}
+                labelB={format(diffPoints.to, 'MMM d, h:mm:ss.SSS a')}
                 onBack={() => setDiffPoints(null)}
               />
-            ) : selectedSession ? (
+            ) : activeSession ? (
               <HistoryPreviewPane
-                session={selectedSession}
+                session={activeSession}
                 noteId={noteId}
                 {...(jumpToTimestamp !== undefined ? { jumpToTimestamp } : {})}
                 onRestore={handleRestore}

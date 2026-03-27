@@ -70,9 +70,23 @@ export interface SessionConfig {
  * Default session configuration
  */
 export const DEFAULT_SESSION_CONFIG: SessionConfig = {
-  idleThresholdMs: 5 * 60 * 1000, // 5 minutes
-  maxUpdatesPerSession: 100,
+  idleThresholdMs: 4 * 60 * 1000, // 4 minutes
+  maxUpdatesPerSession: 10000, // Effectively unlimited; sub-batching handles within-session grouping
 };
+
+/**
+ * A sub-batch within a session — a group of updates within a 1-minute window.
+ * Used by the two-level session hierarchy UI.
+ */
+export interface SubBatch {
+  index: number;
+  startTime: number;
+  endTime: number;
+  updates: HistoryUpdate[];
+}
+
+/** Duration of each sub-batch window in milliseconds (1 minute). */
+const SUB_BATCH_WINDOW_MS = 60 * 1000;
 
 /**
  * Timeline builder - analyzes note history and groups into sessions
@@ -82,6 +96,47 @@ export class TimelineBuilder {
     private readonly fs: FileSystemAdapter,
     private readonly config: SessionConfig = DEFAULT_SESSION_CONFIG
   ) {}
+
+  /**
+   * Split a session's updates into 1-minute sub-batches.
+   * Each batch contains all updates within a contiguous 1-minute window,
+   * measured from the first update in that batch.
+   */
+  static groupIntoBatches(session: ActivitySession): SubBatch[] {
+    if (session.updates.length === 0) return [];
+
+    const batches: SubBatch[] = [];
+    let batchStart = session.updates[0]!.timestamp;
+    let currentBatch: HistoryUpdate[] = [];
+
+    for (const update of session.updates) {
+      if (update.timestamp - batchStart >= SUB_BATCH_WINDOW_MS && currentBatch.length > 0) {
+        // Close current batch and start a new one
+        batches.push({
+          index: batches.length,
+          startTime: currentBatch[0]!.timestamp,
+          endTime: currentBatch[currentBatch.length - 1]!.timestamp,
+          updates: currentBatch,
+        });
+        currentBatch = [update];
+        batchStart = update.timestamp;
+      } else {
+        currentBatch.push(update);
+      }
+    }
+
+    // Push the final batch
+    if (currentBatch.length > 0) {
+      batches.push({
+        index: batches.length,
+        startTime: currentBatch[0]!.timestamp,
+        endTime: currentBatch[currentBatch.length - 1]!.timestamp,
+        updates: currentBatch,
+      });
+    }
+
+    return batches;
+  }
 
   /**
    * Build timeline for a note
@@ -108,8 +163,8 @@ export class TimelineBuilder {
     // concurrent-edit period — take the first group's branches.
     for (const session of sessions) {
       const branchGroups = this.detectParallelBranches(session.updates);
-      if (branchGroups.length > 0) {
-        session.parallelBranches = branchGroups[0]?.branches;
+      if (branchGroups.length > 0 && branchGroups[0]) {
+        session.parallelBranches = branchGroups[0].branches;
       }
     }
 
@@ -316,10 +371,12 @@ export class TimelineBuilder {
           (u) => u.timestamp >= win.start && u.timestamp <= win.end
         );
         if (instUpdates.length === 0) continue;
+        const first = instUpdates[0]!;
+        const last = instUpdates[instUpdates.length - 1]!;
         branches.push({
           instanceId,
-          startTime: instUpdates[0].timestamp,
-          endTime: instUpdates[instUpdates.length - 1].timestamp,
+          startTime: first.timestamp,
+          endTime: last.timestamp,
           updates: instUpdates,
         });
       }

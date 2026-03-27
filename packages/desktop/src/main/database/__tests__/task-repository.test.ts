@@ -559,7 +559,7 @@ describe('TaskRepository', () => {
       const task = await repository.createTask(
         createTestTaskInput({ title: 'Slug search test task' })
       );
-      const slug = await repository.formatSlug(task);
+      const slug = repository.formatSlug(task);
 
       // Search with full slug format: "test-{uniquePrefix}"
       const results = await repository.searchTasks(`test-${slug.uniquePrefix}`);
@@ -569,7 +569,7 @@ describe('TaskRepository', () => {
 
     it('should search by partial slug prefix', async () => {
       const task = await repository.createTask(createTestTaskInput({ title: 'Partial slug test' }));
-      const slug = await repository.formatSlug(task);
+      const slug = repository.formatSlug(task);
 
       // Search with just first 2 chars of the ID portion
       const partialPrefix = slug.uniquePrefix.substring(0, 2);
@@ -582,7 +582,7 @@ describe('TaskRepository', () => {
       const task = await repository.createTask(
         createTestTaskInput({ title: 'Raw ID search test' })
       );
-      const slug = await repository.formatSlug(task);
+      const slug = repository.formatSlug(task);
 
       // Search with just the ID portion (containing uppercase chars)
       const results = await repository.searchTasks(slug.uniquePrefix);
@@ -594,7 +594,7 @@ describe('TaskRepository', () => {
       const task = await repository.createTask(
         createTestTaskInput({ title: 'Project filter test' })
       );
-      const slug = await repository.formatSlug(task);
+      const slug = repository.formatSlug(task);
 
       // Search with wrong project prefix should not find the task
       const wrongProjectResults = await repository.searchTasks(`wrongproject-${slug.uniquePrefix}`);
@@ -638,7 +638,7 @@ describe('TaskRepository', () => {
   describe('getTaskBySlug', () => {
     it('should resolve exact slug match', async () => {
       const task = await repository.createTask(createTestTaskInput());
-      const slug = await repository.formatSlug(task);
+      const slug = repository.formatSlug(task);
 
       const result = await repository.getTaskBySlug('test', slug.uniquePrefix);
 
@@ -668,7 +668,7 @@ describe('TaskRepository', () => {
 
       // Find first char of any task's encoded ID
       const firstTask = tasks[0]!;
-      const slug = await repository.formatSlug(firstTask);
+      const slug = repository.formatSlug(firstTask);
       const firstChar = slug.uniquePrefix.charAt(0);
 
       // Search with just the first character - likely to match multiple
@@ -750,7 +750,7 @@ describe('TaskRepository', () => {
   describe('formatSlug', () => {
     it('should format task slug correctly', async () => {
       const task = await repository.createTask(createTestTaskInput());
-      const slug = await repository.formatSlug(task);
+      const slug = repository.formatSlug(task);
 
       expect(slug.short).toMatch(/^test-[a-zA-Z0-9_-]+$/);
       expect(slug.uniquePrefix).toBeDefined();
