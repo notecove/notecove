@@ -1221,4 +1221,284 @@ describe('TaskRepository', () => {
       expect(retrieved!.commentCount).toBe(0);
     });
   });
+
+  describe('upsertTaskFromSync sdId update and rollback guard', () => {
+    const sdIdA = 'sd-aaa-001' as UUID;
+    const sdIdB = 'sd-bbb-002' as UUID;
+    const syncTaskId = 'sync-task-guard-001' as UUID;
+
+    // Build sync input lazily so triageStateId is resolved at test runtime
+    const makeSyncInput = (overrides: { sdId: UUID; modified: number }) => ({
+      id: syncTaskId,
+      title: 'Sync Task',
+      folderId: null as string | null,
+      created: 1000,
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      projectId: testProjectId,
+      stateId: triageStateId,
+      priority: null as import('@notecove/shared').TaskPriority | null,
+      typeId: null as string | null,
+      parentTaskId: null as string | null,
+      listPosition: null as string | null,
+      folderListPosition: null as string | null,
+      boardPositions: null as Record<string, import('@notecove/shared').TaskBoardPosition> | null,
+      ...overrides,
+    });
+
+    beforeEach(async () => {
+      // Register additional SDs used in these tests
+      const adapter = db.getAdapter();
+      await adapter.exec(
+        'INSERT OR IGNORE INTO storage_dirs (id, name, path, uuid, created, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+        [sdIdA, 'SD A', '/path/a', sdIdA, Date.now(), 1]
+      );
+      await adapter.exec(
+        'INSERT OR IGNORE INTO storage_dirs (id, name, path, uuid, created, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+        [sdIdB, 'SD B', '/path/b', sdIdB, Date.now(), 1]
+      );
+    });
+
+    it('updates sdId in notes table when syncing a NEW task from a different SD', async () => {
+      await repository.upsertTaskFromSync(makeSyncInput({ sdId: sdIdA, modified: 1000 }));
+
+      const task = await repository.getTask(syncTaskId);
+      expect(task?.sdId).toBe(sdIdA);
+    });
+
+    it('updates sdId in notes table when syncing EXISTING task with newer modified (migration propagation)', async () => {
+      // Task starts in SD-A
+      await repository.upsertTaskFromSync(makeSyncInput({ sdId: sdIdA, modified: 1000 }));
+
+      // Migration: update arrives from SD-B with newer modified
+      await repository.upsertTaskFromSync(makeSyncInput({ sdId: sdIdB, modified: 2000 }));
+
+      const task = await repository.getTask(syncTaskId);
+      expect(task?.sdId).toBe(sdIdB);
+    });
+
+    it('does NOT update sdId when syncing EXISTING task with stale modified (rollback guard)', async () => {
+      // Task is known in SD-B with modified=2000
+      await repository.upsertTaskFromSync(makeSyncInput({ sdId: sdIdB, modified: 2000 }));
+
+      // Stale SD-A sync arrives with older modified
+      await repository.upsertTaskFromSync(makeSyncInput({ sdId: sdIdA, modified: 999 }));
+
+      const task = await repository.getTask(syncTaskId);
+      expect(task?.sdId).toBe(sdIdB);
+    });
+
+    it('does NOT update sdId when incoming modified equals existing modified', async () => {
+      await repository.upsertTaskFromSync(makeSyncInput({ sdId: sdIdB, modified: 2000 }));
+
+      // Same timestamp — guard blocks the update
+      await repository.upsertTaskFromSync(makeSyncInput({ sdId: sdIdA, modified: 2000 }));
+
+      const task = await repository.getTask(syncTaskId);
+      expect(task?.sdId).toBe(sdIdB);
+    });
+  });
+
+  describe('moveTaskToProjectCrossSD', () => {
+    const targetSdId = 'sd-target-cross-001' as UUID;
+    const targetProjectId = 'project-cross-target-001' as UUID;
+    const targetFolderId = 'folder-cross-target-001' as UUID;
+    const newTaskId = 'new-task-cross-001' as UUID;
+    let targetTriageId: string;
+    let targetDoingId: string;
+    let targetBugTypeId: string;
+    let adapter: BetterSqliteAdapter;
+
+    beforeEach(async () => {
+      adapter = (repository as unknown as { adapter: BetterSqliteAdapter }).adapter;
+
+      // Register target SD
+      await adapter.exec(
+        'INSERT OR IGNORE INTO storage_dirs (id, name, path, uuid, created, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+        [targetSdId, 'Target SD', '/path/target-sd', targetSdId, Date.now(), 1]
+      );
+
+      // Create target folder in the target SD
+      await db.upsertFolder({
+        id: targetFolderId,
+        name: 'Cross Target Folder',
+        parentId: null,
+        sdId: targetSdId,
+        order: 2,
+        deleted: false,
+      });
+
+      // Create target project in the target SD
+      await adapter.exec(
+        `INSERT INTO projects (id, name, slug_prefix, sd_id, default_folder_id, created, modified, deleted)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+        [
+          targetProjectId,
+          'Cross Target Project',
+          'ctx',
+          targetSdId,
+          targetFolderId,
+          Date.now(),
+          Date.now(),
+        ]
+      );
+
+      // States for target project (same names as source for mapping)
+      targetTriageId = 'ctx-state-triage';
+      targetDoingId = 'ctx-state-doing';
+      await adapter.exec(
+        `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [targetTriageId, targetProjectId, 'Triage', '#808080', 0, 0]
+      );
+      await adapter.exec(
+        `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [targetDoingId, targetProjectId, 'Doing', '#0000FF', 0, 1]
+      );
+
+      // Type for target project
+      targetBugTypeId = 'ctx-type-bug';
+      await adapter.exec(
+        `INSERT INTO project_types (id, project_id, name, icon, sort_order)
+         VALUES (?, ?, ?, ?, ?)`,
+        [targetBugTypeId, targetProjectId, 'Bug', '🐛', 0]
+      );
+    });
+
+    it('creates new task Y with the specified new ID in the target SD', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Cross SD Task' }));
+
+      const result = await repository.moveTaskToProjectCrossSD(task.id, newTaskId, targetProjectId);
+
+      expect(result.id).toBe(newTaskId);
+      expect(result.sdId).toBe(targetSdId);
+    });
+
+    it('new task Y is in the target project', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Cross SD Task' }));
+
+      const result = await repository.moveTaskToProjectCrossSD(task.id, newTaskId, targetProjectId);
+
+      expect(result.projectId).toBe(targetProjectId);
+    });
+
+    it('maps state by name from source to target project', async () => {
+      // Source task is in 'Triage' state — target project has 'Triage' too
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Cross SD State Map', stateId: triageStateId })
+      );
+
+      const result = await repository.moveTaskToProjectCrossSD(task.id, newTaskId, targetProjectId);
+
+      expect(result.stateId).toBe(targetTriageId);
+    });
+
+    it('falls back to first non-terminal state when no name match', async () => {
+      // Source task has 'In Progress' state — target doesn't have that state name
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Cross SD Fallback', stateId: inProgressStateId })
+      );
+
+      const result = await repository.moveTaskToProjectCrossSD(task.id, newTaskId, targetProjectId);
+
+      // Falls back to first non-terminal (Triage, sort_order 0)
+      expect(result.stateId).toBe(targetTriageId);
+    });
+
+    it('maps type by name from source to target project', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Cross SD Type Map', typeId: bugTypeId })
+      );
+
+      const result = await repository.moveTaskToProjectCrossSD(task.id, newTaskId, targetProjectId);
+
+      expect(result.typeId).toBe(targetBugTypeId);
+    });
+
+    it('clears type when no matching type in target project', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Cross SD No Type', typeId: featureTypeId })
+      );
+
+      const result = await repository.moveTaskToProjectCrossSD(task.id, newTaskId, targetProjectId);
+
+      expect(result.typeId).toBeNull();
+    });
+
+    it("Y uses target project's default folder", async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Cross SD Folder' }));
+
+      const result = await repository.moveTaskToProjectCrossSD(task.id, newTaskId, targetProjectId);
+
+      expect(result.folderId).toBe(targetFolderId);
+    });
+
+    it('preserves original created timestamp from X in Y', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Cross SD Created' }));
+      const originalCreated = task.created;
+
+      const result = await repository.moveTaskToProjectCrossSD(task.id, newTaskId, targetProjectId);
+
+      expect(result.created).toBe(originalCreated);
+    });
+
+    it("Y's modified is greater than or equal to X's modified", async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Cross SD Modified' }));
+
+      const result = await repository.moveTaskToProjectCrossSD(task.id, newTaskId, targetProjectId);
+
+      expect(result.modified).toBeGreaterThanOrEqual(task.modified);
+    });
+
+    it('soft-deletes X (marks deleted=true in SQL)', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Cross SD Deleted' }));
+
+      await repository.moveTaskToProjectCrossSD(task.id, newTaskId, targetProjectId);
+
+      const oldTask = await repository.getTask(task.id);
+      expect(oldTask?.deleted).toBe(true);
+    });
+
+    it('Y is not deleted', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ title: 'Cross SD Not Deleted' })
+      );
+
+      const result = await repository.moveTaskToProjectCrossSD(task.id, newTaskId, targetProjectId);
+
+      expect(result.deleted).toBe(false);
+    });
+
+    it('accepts state override', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Cross SD Override' }));
+
+      const result = await repository.moveTaskToProjectCrossSD(
+        task.id,
+        newTaskId,
+        targetProjectId,
+        {
+          stateId: targetDoingId,
+        }
+      );
+
+      expect(result.stateId).toBe(targetDoingId);
+    });
+
+    it('throws if source task not found', async () => {
+      await expect(
+        repository.moveTaskToProjectCrossSD('nonexistent-id' as UUID, newTaskId, targetProjectId)
+      ).rejects.toThrow();
+    });
+
+    it('throws if target project not found', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Cross SD Error' }));
+
+      await expect(
+        repository.moveTaskToProjectCrossSD(task.id, newTaskId, 'nonexistent-project' as UUID)
+      ).rejects.toThrow();
+    });
+  });
 });

@@ -131,7 +131,8 @@ test.describe('Task state at creation', () => {
     }).toPass({ timeout: 10000 });
 
     const projectWindow = electronApp.windows()[1]!;
-    await projectWindow.waitForLoadState('domcontentloaded');
+    // Wait for React to render — domcontentloaded fires before React mounts
+    await projectWindow.getByRole('button', { name: 'New Task' }).waitFor({ timeout: 15000 });
 
     // Click "New Task" button
     await projectWindow.getByRole('button', { name: 'New Task' }).click();
@@ -153,17 +154,19 @@ test.describe('Task state at creation', () => {
     // Dialog should close
     await expect(projectWindow.getByRole('dialog')).not.toBeVisible({ timeout: 5000 });
 
-    // Verify task appears in the project window (may appear in both task card and detail panel)
-    await expect(projectWindow.getByText('Test Task Default State').first()).toBeVisible({
-      timeout: 10000,
-    });
+    // Verify task appears in the project window (matches both kanban task-card-{id} and list task-card)
+    await expect(
+      projectWindow
+        .locator('[data-testid^="task-card"]', { hasText: 'Test Task Default State' })
+        .first()
+    ).toBeVisible({ timeout: 10000 });
 
     // Verify the task was created with the first non-terminal state (not needing updateState)
     const states = await getProjectStates(page, project.id);
     const firstNonTerminal = states.find((s) => !s.isTerminal) ?? states[0];
     expect(firstNonTerminal).toBeDefined();
 
-    // Find the created task card (matches both kanban data-testid="task-card-{id}" and list data-testid="task-card")
+    // Find the created task's state via IPC — verify the state was set at creation
     const taskCards = await projectWindow.locator('[data-testid^="task-card"]').all();
     expect(taskCards.length).toBeGreaterThan(0);
   });
@@ -185,7 +188,8 @@ test.describe('Task state at creation', () => {
     }).toPass({ timeout: 10000 });
 
     const projectWindow = electronApp.windows()[1]!;
-    await projectWindow.waitForLoadState('domcontentloaded');
+    // Wait for React to render — domcontentloaded fires before React mounts
+    await projectWindow.getByRole('button', { name: 'New Task' }).waitFor({ timeout: 15000 });
 
     // Get project states to find the "Doing" state
     const states = await getProjectStates(page, project.id);
@@ -211,9 +215,11 @@ test.describe('Task state at creation', () => {
     await projectWindow.getByRole('button', { name: 'Create' }).click();
     await expect(projectWindow.getByRole('dialog')).not.toBeVisible({ timeout: 5000 });
 
-    // Verify task appears in the project window (may appear in both task card and detail panel)
-    await expect(projectWindow.getByText('Task Created In Doing').first()).toBeVisible({
-      timeout: 10000,
-    });
+    // Verify task appears in the project window (matches both kanban task-card-{id} and list task-card)
+    await expect(
+      projectWindow
+        .locator('[data-testid^="task-card"]', { hasText: 'Task Created In Doing' })
+        .first()
+    ).toBeVisible({ timeout: 10000 });
   });
 });

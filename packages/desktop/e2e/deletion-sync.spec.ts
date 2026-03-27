@@ -342,14 +342,15 @@ test.describe.serial('deletion sync - vector clocks', () => {
 
     console.log('[Deletion Sync Test] Instance 2 restarted');
 
-    // Verify deletion persisted
+    // Verify deletion persisted. No non-deleted notes exist so the editor won't be
+    // visible — use toPass to retry the data check until the app is ready.
     await expect(async () => {
       const notesAfterRestart = await listNotes(window2, sdId);
       const deletedNoteAfterRestart = notesAfterRestart.find((n) => n.id === note.id);
       if (deletedNoteAfterRestart) {
         expect(deletedNoteAfterRestart.deleted).toBe(true);
       }
-    }).toPass({ timeout: 15000 });
+    }).toPass({ timeout: 30000 });
 
     console.log('[Deletion Sync Test] Deletion persisted across instance restart');
   });

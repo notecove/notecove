@@ -101,8 +101,19 @@ export class SDWatcherManager {
   // (e.g., runFullRepoll) re-add entries after cleanupWatchers cleared them
   private removedSDs = new Set<string>();
 
+  // SDs whose startup grace period has ended (queryable for test instrumentation)
+  private gracePeriodEndedSdIds = new Set<string>();
+
   constructor(profilePresenceReader: ProfilePresenceReader | null = null) {
     this.profilePresenceReader = profilePresenceReader;
+  }
+
+  /**
+   * Returns the set of SD IDs whose startup grace periods have ended.
+   * Used by test instrumentation to query current state (avoids missing the broadcast event).
+   */
+  getGracePeriodEndedSdIds(): string[] {
+    return Array.from(this.gracePeriodEndedSdIds);
   }
 
   /**
@@ -1308,6 +1319,7 @@ export class SDWatcherManager {
           // Mark startup as complete to allow file watcher to process subsequent changes
           // This prevents race conditions where file watcher triggers during initial sync
           startupComplete = true;
+          this.gracePeriodEndedSdIds.add(sdId);
           console.log(`[Init] Startup grace period ended for SD: ${sdId}`);
 
           // Broadcast to renderer for test instrumentation

@@ -27,7 +27,7 @@ export class NoteRepository {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          title = excluded.title,
-         sd_id = excluded.sd_id,
+         sd_id = CASE WHEN excluded.modified > notes.modified THEN excluded.sd_id ELSE notes.sd_id END,
          folder_id = excluded.folder_id,
          created = excluded.created,
          modified = excluded.modified,
@@ -336,6 +336,66 @@ export class NoteRepository {
     }>(sql, params);
 
     return rows.map((row) => this.mapNoteRow(row));
+  }
+
+  /**
+   * Cross-SD note migration (SQL layer).
+   *
+   * Creates Y (newNoteId) in targetSdId/targetFolderId copying content from X (noteId),
+   * then soft-deletes X. The CRDT files are handled by CrdtMigrationService before
+   * calling this method.
+   *
+   * @returns The newly created NoteCache for Y
+   */
+  async moveNoteToFolderCrossSD(
+    noteId: UUID,
+    newNoteId: UUID,
+    targetFolderId: UUID | null,
+    targetSdId: UUID
+  ): Promise<NoteCache> {
+    const note = await this.getNote(noteId);
+    if (!note) {
+      throw new Error(`Note not found: ${noteId}`);
+    }
+
+    const now = Date.now();
+
+    // Create Y's note record in target SD (preserve created; set modified to now)
+    await this.adapter.exec(
+      `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      [
+        newNoteId,
+        note.title,
+        targetSdId,
+        targetFolderId,
+        note.created,
+        now,
+        note.pinned ? 1 : 0,
+        note.contentPreview,
+        note.contentText,
+      ]
+    );
+
+    // FTS for Y
+    await this.adapter.exec('DELETE FROM notes_fts WHERE note_id = ?', [newNoteId]);
+    await this.adapter.exec('INSERT INTO notes_fts(note_id, title, content) VALUES (?, ?, ?)', [
+      newNoteId,
+      transformForFts(note.title),
+      transformForFts(note.contentText),
+    ]);
+
+    // Soft-delete X (tombstone via SQL; CRDT tombstone already written by CrdtMigrationService)
+    await this.adapter.exec('UPDATE notes SET deleted = 1, modified = ? WHERE id = ?', [
+      now,
+      noteId,
+    ]);
+
+    const result = await this.getNote(newNoteId);
+    if (!result) {
+      throw new Error('Failed to create migrated note');
+    }
+    return result;
   }
 
   async deleteNote(noteId: UUID): Promise<void> {

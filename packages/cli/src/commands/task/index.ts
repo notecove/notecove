@@ -9,6 +9,7 @@ import { readyCommand } from './ready.js';
 import { commentsCommand } from './comments.js';
 import { treeCommand } from './tree.js';
 import { openCommand } from './open.js';
+import { migrateSdMismatchesCommand } from './migrate-sd-mismatches.js';
 
 export const taskCommand = new Command('task')
   .description('Task management commands')
@@ -21,4 +22,5 @@ export const taskCommand = new Command('task')
   .addCommand(readyCommand)
   .addCommand(commentsCommand)
   .addCommand(treeCommand)
-  .addCommand(openCommand);
+  .addCommand(openCommand)
+  .addCommand(migrateSdMismatchesCommand);

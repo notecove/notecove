@@ -6,7 +6,19 @@
  */
 
 import { type FC, useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { Box, Typography, IconButton, Tooltip, InputBase } from '@mui/material';
+import {
+  Box,
+  Typography,
+  IconButton,
+  Tooltip,
+  InputBase,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+} from '@mui/material';
 import {
   EmptyTrashDialog,
   RenameFolderDialog,
@@ -114,7 +126,16 @@ export const FolderTree: FC<FolderTreeProps> = ({
   const [noteCountRefreshTrigger, setNoteCountRefreshTrigger] = useState(0);
 
   // Drag-and-drop handlers (extracted to hook)
-  const { handleDrop, canDrag, canDrop, handleNoteDrop, handleTaskDrop } = useFolderDragDrop({
+  const {
+    handleDrop,
+    canDrag,
+    canDrop,
+    handleNoteDrop,
+    handleTaskDrop,
+    pendingCrossSDDrop,
+    confirmCrossSDDrop,
+    cancelCrossSDDrop,
+  } = useFolderDragDrop({
     treeData,
     folders,
     sds,
@@ -754,6 +775,32 @@ export const FolderTree: FC<FolderTreeProps> = ({
         message={sdRenameSnackbar.message}
         onClose={handleSdRenameSnackbarClose}
       />
+
+      <Dialog
+        open={pendingCrossSDDrop !== null}
+        onClose={cancelCrossSDDrop}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Move to Different Storage Directory?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Moving to a different Storage Directory will create a new copy of{' '}
+            {pendingCrossSDDrop && pendingCrossSDDrop.noteCount > 1
+              ? `these ${pendingCrossSDDrop.noteCount} notes`
+              : 'this note'}{' '}
+            in the target location. The original{' '}
+            {pendingCrossSDDrop && pendingCrossSDDrop.noteCount > 1 ? 'notes' : 'note'} will be
+            moved to Recently Deleted.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={cancelCrossSDDrop}>Cancel</Button>
+          <Button onClick={() => void confirmCrossSDDrop()} variant="contained" color="warning">
+            Move Anyway
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

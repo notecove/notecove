@@ -96,7 +96,8 @@ async function openProjectWindow(
 
   await projectItem.click();
   const projectWindow = await windowPromise;
-  await projectWindow.waitForLoadState('domcontentloaded');
+  // Wait for React to mount — domcontentloaded fires before React renders
+  await projectWindow.getByRole('button', { name: 'New Task' }).waitFor({ timeout: 15000 });
   return projectWindow;
 }
 
@@ -104,6 +105,10 @@ async function switchToListView(projectWindow: Page): Promise<void> {
   const viewToggle = projectWindow.locator('[aria-label="Toggle view mode"]');
   await expect(viewToggle).toBeVisible({ timeout: 5000 });
   await viewToggle.click();
+  // Wait for list view to take effect
+  await expect(projectWindow.locator('[data-testid="task-card"]').first()).toBeVisible({
+    timeout: 10000,
+  });
 }
 
 async function openProjectSettings(page: Page, projectName: string): Promise<void> {
@@ -192,8 +197,8 @@ test.describe.serial('Configurable Task Fields', () => {
       timeout: 15000,
     });
 
-    // Slug is visible by default
-    await expect(projectWindow.locator('text=/SVT-/')).toBeVisible({ timeout: 5000 });
+    // Slug is visible by default (slugPrefix stored lowercase: 'svt')
+    await expect(projectWindow.locator('text=/svt-/i')).toBeVisible({ timeout: 10000 });
 
     // Open project settings and toggle slug off
     await openProjectSettings(page, 'Slug Visibility Test');
@@ -217,6 +222,6 @@ test.describe.serial('Configurable Task Fields', () => {
     }
 
     // Slug should now be hidden
-    await expect(projectWindow.locator('text=/SVT-/')).not.toBeVisible({ timeout: 10000 });
+    await expect(projectWindow.locator('text=/svt-/i')).not.toBeVisible({ timeout: 10000 });
   });
 });

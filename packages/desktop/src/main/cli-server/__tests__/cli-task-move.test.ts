@@ -108,12 +108,14 @@ function buildMockContext() {
       slugPrefix: 'SRC',
       name: 'Source Project',
       defaultFolderId: 'folder-source',
+      sdId: 'sd-1', // same SD as task
     },
     {
       id: TARGET_PROJECT_ID,
       slugPrefix: TARGET_PROJECT_SLUG,
       name: 'Target Project',
       defaultFolderId: 'folder-target',
+      sdId: 'sd-1', // same SD — these tests are for same-SD moves
     },
   ];
 

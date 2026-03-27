@@ -6,7 +6,17 @@
  */
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { Box, Typography, List, Button } from '@mui/material';
+import {
+  Box,
+  Typography,
+  List,
+  Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
+} from '@mui/material';
 import { DeleteNoteDialog, DeleteTaskDialog, PermanentDeleteDialog } from './NotesListPanelDialogs';
 import { NoteContextMenu, TaskContextMenu } from './NotesListPanelContextMenus';
 import { DraggableNoteItem } from './DraggableNoteItem';
@@ -703,6 +713,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     handleMoveToFromMenu,
     handleConfirmMove,
     handleCancelMove,
+    crossSDConfirmOpen,
+    handleConfirmCrossSDMove,
+    handleCancelCrossSDMove,
     handleOpenInNewWindowFromMenu,
   } = useNoteContextMenu({
     notes,
@@ -1500,6 +1513,29 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         preSelectedSdId={movePreSelectedSdId}
         preSelectedFolderId={movePreSelectedFolderId}
       />
+
+      {/* Cross-SD Move Confirmation Dialog */}
+      <Dialog open={crossSDConfirmOpen} onClose={handleCancelCrossSDMove} maxWidth="xs" fullWidth>
+        <DialogTitle>Move to Different Storage Directory?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Moving to a different Storage Directory will create a new copy of{' '}
+            {selectedNoteIds.size > 1 ? `these ${selectedNoteIds.size} notes` : 'this note'} in the
+            target location. The original {selectedNoteIds.size > 1 ? 'notes' : 'note'} will be
+            moved to Recently Deleted.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCancelCrossSDMove}>Cancel</Button>
+          <Button
+            onClick={() => void handleConfirmCrossSDMove()}
+            variant="contained"
+            color="warning"
+          >
+            Move Anyway
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Duplicate to Folder Dialog */}
       <FolderPickerDialog

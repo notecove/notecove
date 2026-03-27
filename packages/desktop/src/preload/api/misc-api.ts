@@ -342,6 +342,11 @@ export const testingApi = {
       ipcRenderer.removeListener('sync:all-initial-syncs-complete', listener);
     };
   },
+  // Query which SDs have completed their startup grace period.
+  // Race-safe alternative to the broadcast event: returns current state even if the
+  // event fired before the listener was registered.
+  getGracePeriodEndedSdIds: (): Promise<string[]> =>
+    ipcRenderer.invoke('test:getGracePeriodEndedSdIds') as Promise<string[]>,
 };
 
 export const inspectorApi = {

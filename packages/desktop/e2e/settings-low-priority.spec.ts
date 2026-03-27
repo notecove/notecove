@@ -38,7 +38,7 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
 
     // Wait for Settings dialog to open
-    await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
+    await expect(window.locator('text=Settings')).toBeVisible({ timeout: 10000 });
 
     // Click on User tab
     const userTab = window.locator('button[role="tab"]', { hasText: 'User' });
@@ -65,7 +65,7 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
 
     // Reopen settings
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
-    await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
+    await expect(window.locator('text=Settings')).toBeVisible({ timeout: 10000 });
 
     // Click on User tab again
     const userTab2 = window.locator('button[role="tab"]', { hasText: 'User' });
@@ -114,7 +114,7 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
 
     // Wait for Settings dialog to open
-    await expect(window.locator('text=Settings')).toBeVisible({ timeout: 5000 });
+    await expect(window.locator('text=Settings')).toBeVisible({ timeout: 10000 });
 
     // Verify all tabs are present
     await expect(

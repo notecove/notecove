@@ -74,7 +74,7 @@ async function scanShardedDirectory(basePath: string): Promise<string[]> {
  * Build set of deleted item IDs from all deletion logs.
  * Checks both 'deleted/' (standard) and 'deletion/' (legacy) directories.
  */
-async function buildDeletedItemSet(sdPath: string): Promise<Set<string>> {
+export async function buildDeletedItemSet(sdPath: string): Promise<Set<string>> {
   const deletedIds = new Set<string>();
   const deletionDirs = [join(sdPath, 'deleted'), join(sdPath, 'deletion')];
 

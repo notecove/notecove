@@ -25,6 +25,7 @@ import {
   type DeletionSyncCallbacks,
 } from '@notecove/shared';
 import { syncNoteIndexes } from './sync-note-indexes.js';
+import { buildDeletedItemSet } from './note-discovery.js';
 import type { CRDTManager } from './crdt';
 import type { ProjectWindowManager } from './project-window-manager';
 import { getSyncMetrics } from './telemetry/sync-metrics';
@@ -152,6 +153,17 @@ export function createActivitySyncCallbacks(
           noteId,
         });
 
+        // Check deletion log before importing — prevents importing a tombstoned note
+        // as active (e.g. cross-SD migration: X's CRDT syncs to target SD but X was
+        // tombstoned in the source SD and that tombstone was also synced here).
+        const deletedIds = await buildDeletedItemSet(sdPath);
+        if (deletedIds.has(noteId)) {
+          console.log(
+            `[ActivitySync] Skipping import of ${noteId} — found in deletion log for SD ${sdId}`
+          );
+          return;
+        }
+
         await crdtManager.loadNote(noteId, sdIdFromSync);
 
         // Extract metadata and insert into database
@@ -200,14 +212,13 @@ export function createActivitySyncCallbacks(
           contentLength: content.length,
         });
 
-        // Skip empty notes to prevent importing blank/incomplete notes
-        // This prevents spurious blank notes appearing on startup
-        //
-        // IMPORTANT: Throw an error instead of returning, so pollAndReload
-        // can retry with exponential backoff
-        if (content.length === 0) {
+        // Guard against truly incomplete syncs: if the CRDT has no content AND no
+        // metadata, the file is still being written/synced — retry later.
+        // However, a note with valid metadata but empty content IS a valid note
+        // (user created a note with just a title, no body). Import it as-is.
+        if (content.length === 0 && !crdtMetadata) {
           console.log(
-            `[ActivitySync] Note ${noteId} has no content - file may be incomplete, will retry`
+            `[ActivitySync] Note ${noteId} has no content or metadata - file may be incomplete, will retry`
           );
           // Debug: broadcast empty note
           safeBroadcast('test:activity-watcher-debug', {
@@ -218,14 +229,19 @@ export function createActivitySyncCallbacks(
           });
           // Unload the note since we're not importing it
           await crdtManager.unloadNote(noteId);
-          throw new Error('Note is incomplete - content is empty');
+          throw new Error('Note is incomplete - content and metadata are both empty');
         }
 
         const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
 
-        // Extract title and strip any HTML/XML tags
-        let newNoteTitle = extractTitleFromDoc(doc, 'content');
-        newNoteTitle = newNoteTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled';
+        // Extract title: prefer CRDT metadata title when explicitly set (e.g. migration,
+        // tasks), fall back to content heading, then 'Untitled'.
+        // Note: metadata.title is null for regular notes (title lives in content), but
+        // non-null when set explicitly (cross-SD migration, task creation).
+        const contentTitle = extractTitleFromDoc(doc, 'content')
+          .replace(/<[^>]+>/g, '')
+          .trim();
+        const newNoteTitle = crdtMetadata?.title || contentTitle || 'Untitled';
 
         // Resolve [[uuid]] links to [[title]] in title and preview
         const linkResolver = async (linkNoteId: string) => {
@@ -344,9 +360,12 @@ export function createActivitySyncCallbacks(
           safeBroadcast('note:updated', noteId, stateUpdate);
 
           const crdtMetadata = noteDoc?.getMetadata();
-          // Extract title and strip any HTML/XML tags
-          let newTitle = extractTitleFromDoc(doc, 'content');
-          newTitle = newTitle.replace(/<[^>]+>/g, '').trim() || 'Untitled';
+          // Prefer CRDT metadata title when explicitly set (migration, tasks);
+          // fall back to content heading, then 'Untitled'.
+          const elseContentTitle = extractTitleFromDoc(doc, 'content')
+            .replace(/<[^>]+>/g, '')
+            .trim();
+          const newTitle = crdtMetadata?.title || elseContentTitle || 'Untitled';
 
           // Always re-extract content from CRDT to ensure proper formatting
           // (cached contentText may have old format without proper newlines)
@@ -374,12 +393,17 @@ export function createActivitySyncCallbacks(
           // it should stay deleted unless explicitly restored.
           const deletedState = existingNote.deleted ? true : (crdtMetadata?.deleted ?? false);
 
+          // When a note is already soft-deleted, preserve its DB title rather than
+          // overwriting from CRDT. processRemoteDeletion sets a "[Moved] <title>"
+          // prefix; pending CRDT flushes after forceUnloadNote would otherwise clobber it.
+          const titleToSave = existingNote.deleted ? existingNote.title : resolvedTitle;
+
           // Extract headings from CRDT for DB cache (data-flow ADR compliance)
           const headings = extractHeadingsFromFragment(content);
 
           await database.upsertNote({
             id: noteId,
-            title: resolvedTitle,
+            title: titleToSave,
             sdId: existingNote.sdId,
             folderId: newFolderId,
             created: existingNote.created,
@@ -392,7 +416,7 @@ export function createActivitySyncCallbacks(
           });
 
           // If title changed, re-index all backlinks to update cached link titles
-          const titleChanged = existingNote.title !== resolvedTitle;
+          const titleChanged = existingNote.title !== titleToSave;
           if (titleChanged) {
             console.log(`[ActivitySync] Title changed for ${noteId}, re-indexing backlinks`);
             const backlinkIds = await database.getLinksToNote(noteId);
@@ -466,7 +490,7 @@ export function createActivitySyncCallbacks(
             const syncedModified = crdtMetadata?.modified ?? Date.now();
             safeBroadcast('note:title-updated', {
               noteId,
-              title: resolvedTitle,
+              title: titleToSave,
               modified: syncedModified,
               contentPreview: resolvedPreview,
             });
@@ -903,7 +927,76 @@ export function createDeletionSyncCallbacks(
           return false;
         }
 
-        // Delete from database
+        // Guard: if the note is already soft-deleted, check if CRDT files still exist
+        // to distinguish two scenarios:
+        //   1. Tombstone re-processed on restart (files exist) → skip to avoid double "[Moved]"
+        //   2. Another node emptied trash, deleting CRDT files → permanently delete here too
+        if (existingNote.deleted) {
+          const sdRecord = await database.getStorageDir(sdId);
+          if (sdRecord) {
+            const crdtDir = join(sdRecord.path, getShardedPath('notes', itemId));
+            if (!existsSync(crdtDir)) {
+              // CRDT files gone — another node permanently deleted this note (empty trash)
+              await database.deleteNote(itemId);
+              if (crdtManager.getNoteDoc(itemId)) {
+                await crdtManager.unloadNote(itemId);
+              }
+              safeBroadcast('note:permanentDeleted', itemId);
+              console.log(`[DeletionSync] Note ${itemId} permanently deleted (CRDT files absent)`);
+            } else {
+              console.log(
+                `[DeletionSync] Note ${itemId} already soft-deleted and CRDT files exist — skipping re-processed tombstone`
+              );
+            }
+          } else {
+            console.log(`[DeletionSync] Note ${itemId} already deleted locally, skipping`);
+          }
+          return false;
+        }
+
+        // Check for cross-SD mapping file — if it exists, this deletion is because
+        // the note was moved to another SD (not permanently deleted by the user).
+        // In that case, soft-delete (show in Recently Deleted) with "[Moved]" title
+        // so users understand why the note appears there.
+        const sd = await database.getStorageDir(sdId);
+        const mappingPath = sd ? join(sd.path, 'moved', 'notes', itemId) : null;
+        const isCrossSDMove = mappingPath ? existsSync(mappingPath) : false;
+
+        if (isCrossSDMove) {
+          // Soft-delete: keep in DB as deleted with informative title.
+          // Guard against double-prefix: CRDT-based activity log may have already
+          // written "[Moved] {title}" to the DB before the tombstone arrives,
+          // so only prepend if not already present.
+          const movedTitle = existingNote.title.startsWith('[Moved] ')
+            ? existingNote.title
+            : `[Moved] ${existingNote.title}`;
+          const now = Date.now();
+          await database.upsertNote({
+            ...existingNote,
+            deleted: true,
+            title: movedTitle,
+            modified: now,
+          });
+
+          // Unload from CRDT manager if loaded
+          if (crdtManager.getNoteDoc(itemId)) {
+            await crdtManager.unloadNote(itemId);
+          }
+
+          // Broadcast title update first so the renderer's cached state is updated
+          // before the deletion event moves the note to Recently Deleted. Without
+          // this, the UI shows the old title (without the [Moved] prefix).
+          safeBroadcast('note:title-updated', { noteId: itemId, title: movedTitle, modified: now });
+          // Broadcast soft-deletion so Recently Deleted view shows this note
+          safeBroadcast('note:deleted', itemId);
+
+          console.log(
+            `[DeletionSync] Note ${itemId} was moved cross-SD; soft-deleted as "${movedTitle}"`
+          );
+          return true;
+        }
+
+        // Normal deletion: hard-delete from database
         await database.deleteNote(itemId);
 
         // Unload from CRDT manager if loaded

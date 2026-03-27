@@ -1399,10 +1399,11 @@ async function fetchNoteTitle(noteId: string, editorView?: EditorView | null): P
       editorView.dispatch(tr);
     }
   } catch (error) {
-    // Note doesn't exist or error fetching it
+    // Note not found in local DB — might be on an inaccessible SD (e.g. cross-SD move target).
+    // Don't mark as broken: keep the link clickable so the user can attempt navigation.
     console.error('[InterNoteLink] Failed to fetch note title:', error);
     noteTitleCache.set(noteId, '[Note not found]');
-    brokenLinkCache.add(noteId); // Mark as broken
+    brokenLinkCache.delete(noteId); // Keep clickable — note may be on another SD
 
     // Still trigger re-render to show error message
     if (editorView) {

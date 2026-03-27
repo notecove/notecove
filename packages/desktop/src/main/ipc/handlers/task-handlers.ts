@@ -6,6 +6,7 @@
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { dirname } from 'path';
 import type { HandlerContext } from './types';
 import type {
   UUID,
@@ -16,13 +17,14 @@ import type {
   Task,
 } from '@notecove/shared';
 import type { NoteDoc } from '@shared/crdt';
-import { SyncDirectoryStructure } from '@notecove/shared';
+import { SyncDirectoryStructure, generateBase32Id } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
 import * as Y from 'yjs';
 import type { TaskCache, TaskFilter, PreparedTaskCreation } from '../../database/task-repository';
 import type { SqliteDatabase } from '../../database';
 import { getShardedPath } from '@notecove/shared';
 import { TaskDeletionService } from '../../services/task-deletion-service.js';
+import { CrdtMigrationService } from '../../services/crdt-migration-service.js';
 
 // Helper to get task repository from database
 function getTaskRepo(ctx: HandlerContext) {
@@ -585,8 +587,9 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
     targetProjectId: UUID,
     overrides?: { stateId?: string; typeId?: string | null }
   ): Promise<TaskCache> => {
-    const { crdtManager, broadcastToAll } = ctx;
+    const { crdtManager, broadcastToAll, getDeletionLogger } = ctx;
     const taskRepo = getTaskRepo(ctx);
+    const database = ctx.database as import('../../database').SqliteDatabase;
 
     // Get existing task before move
     const existingTask = await taskRepo.getTask(taskId);
@@ -594,9 +597,32 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
       throw new Error(`Task not found: ${taskId}`);
     }
 
-    const oldProjectId = existingTask.projectId;
+    // Get target project's SD to detect cross-SD move
+    const targetProject = await database.getProjectRepository().getProject(targetProjectId);
+    if (!targetProject) {
+      throw new Error(`Target project not found: ${targetProjectId}`);
+    }
 
-    // Perform the SQL move (includes state/type mapping)
+    const oldProjectId = existingTask.projectId;
+    const isCrossSD = existingTask.sdId !== targetProject.sdId;
+
+    if (isCrossSD) {
+      return handleMoveTaskToProjectCrossSD({
+        ctx,
+        taskRepo,
+        database,
+        crdtManager,
+        broadcastToAll,
+        getDeletionLogger,
+        existingTask,
+        oldProjectId,
+        targetProjectId,
+        targetSdId: targetProject.sdId,
+        overrides,
+      });
+    }
+
+    // Same-SD move: existing in-place update
     const { task: movedTask, affectedChildIds } = await taskRepo.moveTaskToProject(
       taskId,
       targetProjectId,
@@ -672,6 +698,106 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
 
     return movedTask;
   };
+}
+
+/**
+ * Cross-SD task migration handler.
+ * Called when task:moveToProject targets a project in a different Storage Directory.
+ *
+ * Protocol (see ADR/architecture/cross-sd-migration-protocol.md):
+ *   1. CrdtMigrationService copies CRDT files to target SD under new ID (Y)
+ *   2. moveTaskToProjectCrossSD creates SQL record for Y and soft-deletes X
+ *   3. Broadcasts task:movedToProject (with Y) and task:deleted (for X)
+ */
+async function handleMoveTaskToProjectCrossSD(args: {
+  ctx: HandlerContext;
+  taskRepo: import('../../database/task-repository').TaskRepository;
+  database: import('../../database').SqliteDatabase;
+  crdtManager: HandlerContext['crdtManager'];
+  broadcastToAll: HandlerContext['broadcastToAll'];
+  getDeletionLogger: HandlerContext['getDeletionLogger'];
+  existingTask: TaskCache;
+  oldProjectId: string;
+  targetProjectId: string;
+  targetSdId: string;
+  overrides: { stateId?: string; typeId?: string | null } | undefined;
+}): Promise<TaskCache> {
+  const {
+    ctx,
+    taskRepo,
+    database,
+    crdtManager,
+    broadcastToAll,
+    getDeletionLogger,
+    existingTask,
+    oldProjectId,
+    targetProjectId,
+    targetSdId,
+    overrides,
+  } = args;
+
+  const fs = await import('fs/promises');
+
+  const migrationService = new CrdtMigrationService(
+    // copyDir
+    (src, dest) => fs.cp(src, dest, { recursive: true }),
+    // writeTextFile (creates parent dirs)
+    async (path, content) => {
+      await fs.mkdir(dirname(path), { recursive: true });
+      await fs.writeFile(path, content, 'utf8');
+    },
+    // dirExists
+    (path) =>
+      fs.access(path).then(
+        () => true,
+        () => false
+      ),
+    // sdDirProvider
+    async (sdId) => {
+      const sd = await database.getStorageDir(sdId);
+      return sd?.path ?? null;
+    },
+    crdtManager,
+    // deletionLoggerProvider
+    (sdId) => (getDeletionLogger ? getDeletionLogger(sdId) : undefined)
+  );
+
+  const newTaskId = generateBase32Id();
+
+  // Step 1-4: CRDT file migration (copy Y, update metadata, tombstone X, write mapping)
+  await migrationService.migrate({
+    itemType: 'task',
+    itemId: existingTask.id,
+    newItemId: newTaskId,
+    sourceSdId: existingTask.sdId,
+    targetSdId,
+    targetFolderId: null, // moveTaskToProjectCrossSD uses project's default_folder_id
+  });
+
+  // SQL: create Y, soft-delete X
+  const newTask = await taskRepo.moveTaskToProjectCrossSD(
+    existingTask.id,
+    newTaskId,
+    targetProjectId,
+    overrides
+  );
+
+  ctx.logger.info(
+    `[Task] Cross-SD migration complete: ${existingTask.id} → ${newTaskId} (${existingTask.sdId} → ${targetSdId})`
+  );
+
+  // Notify UI: old task is deleted, new task arrived in target project
+  broadcastToAll('task:deleted', { taskId: existingTask.id });
+  broadcastToAll('task:movedToProject', {
+    task: newTask,
+    oldProjectId,
+    newProjectId: targetProjectId,
+    crossSD: true,
+    oldTaskId: existingTask.id,
+  });
+  broadcastToAll('task:updated', { task: newTask });
+
+  return newTask;
 }
 
 /**

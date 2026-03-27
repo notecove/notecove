@@ -8,7 +8,7 @@
  * - Task drops on folders
  */
 
-import { useCallback, type MutableRefObject } from 'react';
+import { useCallback, useState, type MutableRefObject } from 'react';
 import type { NodeModel, DropOptions } from '@minoru/react-dnd-treeview';
 import type { FolderData, StorageDirectory } from '../FolderTreeUtils';
 import { sortSDsByOrder, buildTreeNodes, buildMultiSDTreeNodes } from '../FolderTreeUtils';
@@ -30,12 +30,23 @@ interface UseFolderDragDropOptions {
   savedScrollPosition: MutableRefObject<number>;
 }
 
+export interface PendingCrossSDDrop {
+  noteIds: string[];
+  targetSdId: string;
+  actualFolderId: string | null;
+  noteCount: number;
+}
+
 interface UseFolderDragDropReturn {
   handleDrop: (newTree: NodeModel[], options: DropOptions) => Promise<void>;
   canDrag: (node: NodeModel | undefined) => boolean;
   canDrop: (tree: NodeModel[], options: DropOptions) => boolean;
   handleNoteDrop: (noteIds: string[], targetFolderId: string, sourceSdId?: string) => Promise<void>;
   handleTaskDrop: (taskIds: string[], targetFolderId: string) => Promise<void>;
+  /** Non-null when a drag-drop cross-SD move is awaiting user confirmation */
+  pendingCrossSDDrop: PendingCrossSDDrop | null;
+  confirmCrossSDDrop: () => Promise<void>;
+  cancelCrossSDDrop: () => void;
 }
 
 export function useFolderDragDrop({
@@ -52,6 +63,27 @@ export function useFolderDragDrop({
   scrollContainerRef,
   savedScrollPosition,
 }: UseFolderDragDropOptions): UseFolderDragDropReturn {
+  // State for cross-SD drag-drop confirmation
+  const [pendingCrossSDDrop, setPendingCrossSDDrop] = useState<PendingCrossSDDrop | null>(null);
+
+  const confirmCrossSDDrop = useCallback(async () => {
+    if (!pendingCrossSDDrop) return;
+    const { noteIds, targetSdId, actualFolderId } = pendingCrossSDDrop;
+    setPendingCrossSDDrop(null);
+    try {
+      await Promise.all(
+        noteIds.map((noteId) => window.electronAPI.note.move(noteId, actualFolderId, targetSdId))
+      );
+      console.log('[FolderTree] Cross-SD move confirmed:', { noteIds, actualFolderId, targetSdId });
+    } catch (err) {
+      console.error('[FolderTree] Failed to complete cross-SD move:', err);
+    }
+  }, [pendingCrossSDDrop]);
+
+  const cancelCrossSDDrop = useCallback(() => {
+    setPendingCrossSDDrop(null);
+  }, []);
+
   // Control which nodes can be dragged
   const canDrag = useCallback((node: NodeModel | undefined): boolean => {
     if (!node) return false;
@@ -410,11 +442,12 @@ export function useFolderDragDrop({
           await Promise.all(noteIds.map((noteId) => window.electronAPI.note.restore(noteId)));
         }
 
-        if (effectiveSourceSdId !== targetSdId) {
-          console.log('[FolderTree] Cross-SD drag-drop blocked:', {
-            sourceSdId: effectiveSourceSdId,
-            targetSdId,
-          });
+        const isCrossSD = effectiveSourceSdId !== targetSdId;
+
+        if (isCrossSD) {
+          // Show confirmation dialog before proceeding — cross-SD moves are destructive
+          // (original note goes to Recently Deleted in source SD)
+          setPendingCrossSDDrop({ noteIds, targetSdId, actualFolderId, noteCount: noteIds.length });
           return;
         }
 
@@ -467,5 +500,8 @@ export function useFolderDragDrop({
     canDrop,
     handleNoteDrop,
     handleTaskDrop,
+    pendingCrossSDDrop,
+    confirmCrossSDDrop,
+    cancelCrossSDDrop,
   };
 }

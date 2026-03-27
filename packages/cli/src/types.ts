@@ -20,6 +20,7 @@ export interface TaskResponse {
   slug: TaskSlug;
   projectId: string;
   projectName?: string;
+  sdId?: string;
   stateId: string;
   stateName?: string;
   stateColor?: string;

@@ -58,12 +58,15 @@ test.describe('SD Reordering - Setup Verification', () => {
       expect(sds).toHaveLength(2);
     }).toPass({ timeout: 10000 });
 
+    // Wait for the folder tree to re-render in multi-SD mode
+    await waitForSdInSidebar(page, 'Second SD', { timeout: 15000 });
+
     // Verify both SD nodes are visible
     const sd1Node = page.getByTestId(`folder-tree-node-sd:${sds[0].id}`);
     const sd2Node = page.getByTestId(`folder-tree-node-sd:${sds[1].id}`);
 
-    await expect(sd1Node).toBeVisible();
-    await expect(sd2Node).toBeVisible();
+    await expect(sd1Node).toBeVisible({ timeout: 10000 });
+    await expect(sd2Node).toBeVisible({ timeout: 10000 });
   });
 
   test('should have spacer nodes for SD reordering drop targets', async ({ page }) => {

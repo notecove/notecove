@@ -14,6 +14,7 @@ import { validateAndResolveScope } from '../cli-auth/cli-scope-validation.js';
 import type { HandlerContext } from '../ipc/handlers/types';
 import type { NoteDoc } from '@shared/crdt';
 import { withTaskCrdt, initializeTaskCrdt } from '../ipc/handlers/task-handlers.js';
+import { CrdtMigrationService } from '../services/crdt-migration-service.js';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
@@ -845,6 +846,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       const oldProjectId = existingTask.projectId;
+      const isCrossSD = existingTask.sdId !== targetProject.sdId;
 
       // Resolve --state and --type overrides against the target project.
       // This lets callers explicitly specify state/type when they know the name match
@@ -865,6 +867,61 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           const resolvedTypeId = await resolveTypeByNameOrId(targetProject.id, typeId, projectRepo);
           overrides.typeId = resolvedTypeId !== undefined ? resolvedTypeId : typeId;
         }
+      }
+
+      if (isCrossSD) {
+        // Cross-SD move: CRDT files must be migrated to the target SD
+        const fsp = await import('fs/promises');
+        const { getDeletionLogger, crdtManager } = handlerContext;
+
+        const migrationService = new CrdtMigrationService(
+          (src, dest) => fsp.cp(src, dest, { recursive: true }),
+          async (filePath, content) => {
+            await fsp.mkdir(path.dirname(filePath), { recursive: true });
+            await fsp.writeFile(filePath, content, 'utf8');
+          },
+          (filePath) =>
+            fsp.access(filePath).then(
+              () => true,
+              () => false
+            ),
+          async (sdId) => {
+            const sd = await database.getStorageDir(sdId);
+            return sd?.path ?? null;
+          },
+          crdtManager,
+          (sdId) => (getDeletionLogger ? getDeletionLogger(sdId) : undefined)
+        );
+
+        const newTaskId = generateBase32Id();
+
+        await migrationService.migrate({
+          itemType: 'task',
+          itemId: existingTask.id,
+          newItemId: newTaskId,
+          sourceSdId: existingTask.sdId,
+          targetSdId: targetProject.sdId,
+          targetFolderId: null,
+        });
+
+        const newTask = await taskRepo.moveTaskToProjectCrossSD(
+          existingTask.id,
+          newTaskId,
+          targetProject.id,
+          overrides
+        );
+
+        broadcastToAll('task:deleted', { taskId: existingTask.id });
+        broadcastToAll('task:movedToProject', {
+          task: newTask,
+          oldProjectId,
+          newProjectId: targetProject.id,
+          crossSD: true,
+          oldTaskId: existingTask.id,
+        });
+        broadcastToAll('task:updated', { task: newTask });
+
+        return formatOneSingleTask(newTask, projectRepo);
       }
 
       // Perform the SQL move with CLI-appropriate options:

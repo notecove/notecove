@@ -428,4 +428,258 @@ describe('NoteRepository', () => {
       });
     });
   });
+
+  describe('moveNoteToFolderCrossSD', () => {
+    const targetSdId = '550e8400-e29b-41d4-a716-bbbbbbbb0001';
+    const targetFolderId = '550e8400-e29b-41d4-a716-cccccccc0001';
+    const newNoteId = '550e8400-e29b-41d4-a716-dddddddd0001';
+
+    beforeEach(async () => {
+      await adapter.exec(
+        'INSERT INTO storage_dirs (id, name, path, uuid, created, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+        [targetSdId, 'Target SD', '/target/path', targetSdId, Date.now(), 1]
+      );
+      await adapter.exec(
+        'INSERT INTO folders (id, name, sd_id, parent_id, "order", deleted) VALUES (?, ?, ?, NULL, 0, 0)',
+        [targetFolderId, 'Target Folder', targetSdId]
+      );
+    });
+
+    it('creates Y with the specified new ID in target SD', async () => {
+      await repository.moveNoteToFolderCrossSD(testNote1Id, newNoteId, targetFolderId, targetSdId);
+
+      const y = await repository.getNote(newNoteId);
+      expect(y).not.toBeNull();
+      expect(y!.id).toBe(newNoteId);
+      expect(y!.sdId).toBe(targetSdId);
+    });
+
+    it('creates Y with the specified target folderId', async () => {
+      await repository.moveNoteToFolderCrossSD(testNote1Id, newNoteId, targetFolderId, targetSdId);
+
+      const y = await repository.getNote(newNoteId);
+      expect(y!.folderId).toBe(targetFolderId);
+    });
+
+    it('creates Y with null folderId when targetFolderId is null', async () => {
+      await repository.moveNoteToFolderCrossSD(testNote1Id, newNoteId, null, targetSdId);
+
+      const y = await repository.getNote(newNoteId);
+      expect(y!.folderId).toBeNull();
+    });
+
+    it('preserves the created timestamp from X', async () => {
+      const createdTime = 1700000000000;
+      const sourceId = '550e8400-e29b-41d4-a716-446655440099';
+      await repository.upsertNote({
+        id: sourceId,
+        title: 'Timestamp Test',
+        sdId: testSdId,
+        folderId: null,
+        created: createdTime,
+        modified: createdTime + 1000,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'preview',
+        contentText: 'content',
+      });
+
+      await repository.moveNoteToFolderCrossSD(sourceId, newNoteId, null, targetSdId);
+
+      const y = await repository.getNote(newNoteId);
+      expect(y!.created).toBe(createdTime);
+    });
+
+    it('sets Y modified to >= X modified', async () => {
+      const sourceModified = Date.now() - 10000;
+      const sourceId = '550e8400-e29b-41d4-a716-446655440098';
+      await repository.upsertNote({
+        id: sourceId,
+        title: 'Modified Test',
+        sdId: testSdId,
+        folderId: null,
+        created: sourceModified - 1000,
+        modified: sourceModified,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+
+      await repository.moveNoteToFolderCrossSD(sourceId, newNoteId, null, targetSdId);
+
+      const y = await repository.getNote(newNoteId);
+      expect(y!.modified).toBeGreaterThanOrEqual(sourceModified);
+    });
+
+    it('Y is not deleted', async () => {
+      await repository.moveNoteToFolderCrossSD(testNote1Id, newNoteId, targetFolderId, targetSdId);
+
+      const y = await repository.getNote(newNoteId);
+      expect(y!.deleted).toBe(false);
+    });
+
+    it('copies title and contentPreview from X to Y', async () => {
+      await repository.moveNoteToFolderCrossSD(testNote1Id, newNoteId, targetFolderId, targetSdId);
+
+      const x = await repository.getNote(testNote1Id);
+      const y = await repository.getNote(newNoteId);
+      expect(y!.title).toBe(x!.title);
+      expect(y!.contentPreview).toBe(x!.contentPreview);
+    });
+
+    it('soft-deletes X (sets deleted=true)', async () => {
+      await repository.moveNoteToFolderCrossSD(testNote1Id, newNoteId, targetFolderId, targetSdId);
+
+      const x = await repository.getNote(testNote1Id);
+      expect(x!.deleted).toBe(true);
+    });
+
+    it('X remains in the database after soft-delete', async () => {
+      await repository.moveNoteToFolderCrossSD(testNote1Id, newNoteId, targetFolderId, targetSdId);
+
+      const x = await repository.getNote(testNote1Id);
+      expect(x).not.toBeNull();
+    });
+
+    it('returns the newly created NoteCache for Y', async () => {
+      const result = await repository.moveNoteToFolderCrossSD(
+        testNote1Id,
+        newNoteId,
+        targetFolderId,
+        targetSdId
+      );
+
+      expect(result).toMatchObject({
+        id: newNoteId,
+        sdId: targetSdId,
+        folderId: targetFolderId,
+        deleted: false,
+      });
+    });
+
+    it('throws if source note does not exist', async () => {
+      await expect(
+        repository.moveNoteToFolderCrossSD('non-existent-id', newNoteId, null, targetSdId)
+      ).rejects.toThrow();
+    });
+  });
+
+  describe('upsertNote sdId rollback guard', () => {
+    const guardNoteId = '550e8400-e29b-41d4-a716-446655440099';
+    const sdIdA = '550e8400-e29b-41d4-a716-aaaaaaaa0001';
+    const sdIdB = '550e8400-e29b-41d4-a716-bbbbbbbb0002';
+
+    // Ensure the SD ids exist in the DB
+    beforeEach(async () => {
+      await adapter.exec(
+        'INSERT OR IGNORE INTO storage_dirs (id, name, path, uuid, created, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+        [sdIdA, 'SD A', '/path/a', sdIdA, Date.now(), 1]
+      );
+      await adapter.exec(
+        'INSERT OR IGNORE INTO storage_dirs (id, name, path, uuid, created, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+        [sdIdB, 'SD B', '/path/b', sdIdB, Date.now(), 1]
+      );
+    });
+
+    it('does NOT update sdId when incoming modified is older than existing (rollback guard)', async () => {
+      // First upsert: note in SD-B with modified=2000
+      await repository.upsertNote({
+        id: guardNoteId,
+        title: 'Guard Test',
+        sdId: sdIdB,
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+
+      // Second upsert: stale SD-A entry with modified=999 (older)
+      await repository.upsertNote({
+        id: guardNoteId,
+        title: 'Guard Test (stale)',
+        sdId: sdIdA,
+        folderId: null,
+        created: 1000,
+        modified: 999,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+
+      // The note's sdId should still be SD-B (guard prevented rollback)
+      const note = await repository.getNote(guardNoteId);
+      expect(note?.sdId).toBe(sdIdB);
+    });
+
+    it('does NOT update sdId when incoming modified equals existing (guard: strictly newer)', async () => {
+      await repository.upsertNote({
+        id: guardNoteId,
+        title: 'Guard Test',
+        sdId: sdIdB,
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+
+      // Same modified timestamp — should not update sdId
+      await repository.upsertNote({
+        id: guardNoteId,
+        title: 'Guard Test (same ts)',
+        sdId: sdIdA,
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+
+      const note = await repository.getNote(guardNoteId);
+      expect(note?.sdId).toBe(sdIdB);
+    });
+
+    it('DOES update sdId when incoming modified is strictly newer (migration applied)', async () => {
+      // Start in SD-A
+      await repository.upsertNote({
+        id: guardNoteId,
+        title: 'Guard Test',
+        sdId: sdIdA,
+        folderId: null,
+        created: 1000,
+        modified: 1000,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+
+      // Migrate: SD-B with newer modified timestamp
+      await repository.upsertNote({
+        id: guardNoteId,
+        title: 'Guard Test (migrated)',
+        sdId: sdIdB,
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+
+      const note = await repository.getNote(guardNoteId);
+      expect(note?.sdId).toBe(sdIdB);
+      expect(note?.modified).toBe(2000);
+    });
+  });
 });

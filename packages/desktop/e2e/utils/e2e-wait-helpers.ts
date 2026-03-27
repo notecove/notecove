@@ -201,7 +201,7 @@ export async function waitForSdInSidebar(
   options: WaitOptions = {}
 ): Promise<void> {
   const { timeout = 15000 } = options;
-  const sdNode = page.locator('[data-testid^="sd-header-"]', { hasText: sdName });
+  const sdNode = page.locator('[data-testid^="folder-tree-node-sd:"]', { hasText: sdName });
   await expect(sdNode.first()).toBeVisible({ timeout });
 }
 
@@ -287,11 +287,19 @@ async function waitForGracePeriodEnded(
   options: WaitOptions = {}
 ): Promise<void> {
   const { timeout = 60000 } = options;
+  // Use a combined approach: check window flag (set by event) OR query main process state
+  // directly via IPC. The IPC query handles the race where the event fires before the
+  // listener installed by installGracePeriodTracker is registered.
   await page.waitForFunction(
-    ({ targetSdId }: { targetSdId: string | undefined }) => {
+    async ({ targetSdId }: { targetSdId: string | undefined }) => {
+      // Fast path: event-driven tracker already saw it
       const ended: string[] = (window as any).__gracePeriodEndedSdIds ?? [];
-      if (!targetSdId) return ended.length > 0;
-      return ended.includes(targetSdId);
+      if (!targetSdId ? ended.length > 0 : ended.includes(targetSdId)) return true;
+
+      // Fallback: query current state from main process (race-safe)
+      const ids: string[] = await window.electronAPI.testing.getGracePeriodEndedSdIds();
+      if (!targetSdId) return ids.length > 0;
+      return ids.includes(targetSdId);
     },
     { targetSdId: sdId },
     { timeout }
@@ -310,7 +318,7 @@ async function waitForGracePeriodEnded(
 async function installGracePeriodTracker(page: Page): Promise<void> {
   await page.evaluate(() => {
     (window as any).__gracePeriodEndedSdIds = [];
-    window.electronAPI.test.onGracePeriodEnded((data: { sdId: string }) => {
+    window.electronAPI.testing.onGracePeriodEnded((data: { sdId: string }) => {
       (window as any).__gracePeriodEndedSdIds.push(data.sdId);
     });
   });

@@ -6,6 +6,7 @@
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { dirname } from 'path';
 import { safeBroadcast } from '../../safe-broadcast';
 import * as Y from 'yjs';
 import type { HandlerContext } from './types';
@@ -20,6 +21,8 @@ import type { SqliteDatabase } from '../../database';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import { parseMediaRef, createMediaRef } from './media-handlers';
+import { CrdtMigrationService } from '../../services/crdt-migration-service.js';
+import { replaceWikilinkId, rewriteWikilinksInFragment } from '../../utils/wikilink-rewriter.js';
 
 /**
  * Register all note edit IPC handlers
@@ -387,7 +390,8 @@ function handleMoveNote(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     noteId: string,
-    newFolderId: string | null
+    newFolderId: string | null,
+    targetSdId?: string
   ): Promise<void> => {
     const { crdtManager, database, broadcastToAll } = ctx;
 
@@ -396,6 +400,22 @@ function handleMoveNote(ctx: HandlerContext) {
       throw new Error(`Note ${noteId} not found`);
     }
 
+    const isCrossSD = targetSdId !== undefined && targetSdId !== note.sdId;
+
+    if (isCrossSD) {
+      await handleMoveNoteCrossSD({
+        ctx,
+        database: database as SqliteDatabase,
+        crdtManager,
+        broadcastToAll,
+        note,
+        newFolderId,
+        targetSdId,
+      });
+      return;
+    }
+
+    // Same-SD move: update CRDT metadata and upsert note
     const noteDoc = crdtManager.getNoteDoc(noteId);
     if (noteDoc) {
       noteDoc.updateMetadata({
@@ -425,9 +445,159 @@ function handleMoveNote(ctx: HandlerContext) {
   };
 }
 
+/**
+ * Cross-SD note migration handler.
+ * Called when note:move targets a folder in a different Storage Directory.
+ *
+ * Protocol (see ADR/architecture/cross-sd-migration-protocol.md):
+ *   1. CrdtMigrationService copies CRDT files to target SD under new ID (Y)
+ *   2. moveNoteToFolderCrossSD creates SQL record for Y and soft-deletes X
+ *   3. Broadcasts note:deleted (for X) and note:moved (for Y)
+ */
+async function handleMoveNoteCrossSD(args: {
+  ctx: HandlerContext;
+  database: SqliteDatabase;
+  crdtManager: HandlerContext['crdtManager'];
+  broadcastToAll: HandlerContext['broadcastToAll'];
+  note: import('@notecove/shared').NoteCache;
+  newFolderId: string | null;
+  targetSdId: string;
+}): Promise<void> {
+  const { ctx, database, crdtManager, broadcastToAll, note, newFolderId, targetSdId } = args;
+
+  const fs = await import('fs/promises');
+
+  const migrationService = new CrdtMigrationService(
+    // copyDir
+    (src, dest) => fs.cp(src, dest, { recursive: true }),
+    // writeTextFile (creates parent dirs)
+    async (path, content) => {
+      await fs.mkdir(dirname(path), { recursive: true });
+      await fs.writeFile(path, content, 'utf8');
+    },
+    // dirExists
+    (path) =>
+      fs
+        .access(path)
+        .then(() => true)
+        .catch(() => false),
+    // sdDirProvider
+    async (sdId) => {
+      const sd = await database.getStorageDir(sdId);
+      return sd?.path ?? null;
+    },
+    crdtManager,
+    // deletionLoggerProvider
+    (sdId) => (ctx.getDeletionLogger ? ctx.getDeletionLogger(sdId) : undefined)
+  );
+
+  const newNoteId = generateBase32Id();
+
+  // Step 1-4: CRDT file migration (copy Y, update metadata, tombstone X, write mapping)
+  await migrationService.migrate({
+    itemType: 'note',
+    itemId: note.id,
+    newItemId: newNoteId,
+    sourceSdId: note.sdId,
+    targetSdId: targetSdId,
+    targetFolderId: newFolderId,
+    title: note.title,
+  });
+
+  // SQL: create Y in target SD, soft-delete X
+  const noteRepo = database.getNoteRepository();
+  await noteRepo.moveNoteToFolderCrossSD(note.id, newNoteId, newFolderId, targetSdId);
+
+  // Update X's title to "[Moved] <original>" in SQL (the CRDT was already updated
+  // in step 2.5 of the migration service, but SQL is the immediate cache used by
+  // the renderer until the CRDT activity log is processed).
+  const movedTitle = `[Moved] ${note.title}`;
+  const movedModified = Date.now();
+  await database.upsertNote({
+    ...note,
+    deleted: true,
+    title: movedTitle,
+    modified: movedModified,
+  });
+
+  // Rewrite [[X_id|...]] wikilinks in all notes that link to X, replacing the
+  // ID with Y's new ID. This keeps backlinks functional after the move.
+  await rewriteWikilinksForMove(note.id, newNoteId, database, crdtManager, broadcastToAll);
+
+  ctx.logger.info(
+    `[Note] Cross-SD migration complete: ${note.id} → ${newNoteId} (${note.sdId} → ${targetSdId})`
+  );
+
+  // Notify UI: update title first so the renderer's cached state reflects the
+  // [Moved] prefix before the deletion event moves it to Recently Deleted.
+  broadcastToAll('note:title-updated', {
+    noteId: note.id,
+    title: movedTitle,
+    modified: movedModified,
+  });
+  // Notify UI: old note X is deleted; new note Y arrived in target SD/folder
+  broadcastToAll('note:deleted', note.id);
+  broadcastToAll('note:created', {
+    sdId: targetSdId,
+    noteId: newNoteId,
+    folderId: newFolderId,
+  });
+}
+
 // =============================================================================
 // Helper Functions
 // =============================================================================
+
+/**
+ * Rewrite [[fromId|...]] wikilinks in all notes that link to fromId,
+ * replacing the ID with toId. Updates both the CRDT documents and the
+ * DB contentText / note_links index.
+ *
+ * Called after a cross-SD note migration so backlinks remain functional.
+ */
+async function rewriteWikilinksForMove(
+  fromId: string,
+  toId: string,
+  database: SqliteDatabase,
+  crdtManager: HandlerContext['crdtManager'],
+  broadcastToAll: HandlerContext['broadcastToAll']
+): Promise<void> {
+  const linkingNoteIds = await database.getLinksToNote(fromId);
+  if (linkingNoteIds.length === 0) return;
+
+  for (const linkingNoteId of linkingNoteIds) {
+    try {
+      const linkingNote = await database.getNote(linkingNoteId);
+      if (!linkingNote) continue;
+
+      // Rewrite CRDT text nodes (this is the authoritative storage)
+      const wasLoaded = crdtManager.getDocument(linkingNoteId) != null;
+      await crdtManager.loadNote(linkingNoteId, linkingNote.sdId);
+      const noteDoc = crdtManager.getNoteDoc(linkingNoteId);
+
+      if (noteDoc) {
+        noteDoc.doc.transact(() => {
+          rewriteWikilinksInFragment(noteDoc.content, fromId, toId);
+        });
+        crdtManager.markDirty(linkingNoteId);
+      }
+
+      if (!wasLoaded) {
+        await crdtManager.unloadNote(linkingNoteId);
+      }
+
+      // Rewrite DB contentText and update the note_links index
+      const newContentText = replaceWikilinkId(linkingNote.contentText, fromId, toId);
+      await database.upsertNote({ ...linkingNote, contentText: newContentText });
+      await syncNoteIndexes(database, linkingNoteId, newContentText);
+
+      // Notify other windows that this note's content changed
+      broadcastToAll('note:updated', { ...linkingNote, contentText: newContentText });
+    } catch (err) {
+      console.error(`[Migration] Failed to rewrite wikilinks in note ${linkingNoteId}:`, err);
+    }
+  }
+}
 
 /**
  * Rewrite media references in a content fragment from one note ID to another.

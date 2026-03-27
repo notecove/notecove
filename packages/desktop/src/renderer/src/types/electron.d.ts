@@ -229,7 +229,7 @@ declare global {
           targetFolderId?: string | null
         ) => Promise<string>;
         togglePin: (noteId: string) => Promise<void>;
-        move: (noteId: string, newFolderId: string | null) => Promise<void>;
+        move: (noteId: string, newFolderId: string | null, targetSdId?: string) => Promise<void>;
         getMetadata: (noteId: string) => Promise<NoteMetadata>;
         findByIdPrefix: (partialId: string, limit?: number) => Promise<NoteCache[]>;
         updateTitle: (noteId: string, title: string, contentText?: string) => Promise<void>;
@@ -687,6 +687,7 @@ declare global {
         ) => () => void;
         onInitialSyncComplete: (callback: (data: { sdId: string }) => void) => () => void;
         onAllInitialSyncsComplete: (callback: () => void) => () => void;
+        getGracePeriodEndedSdIds: () => Promise<string[]>;
       };
 
       app: {

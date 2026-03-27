@@ -30,8 +30,8 @@ export const noteApi = {
     ipcRenderer.invoke('note:duplicate', noteId, targetSdId, targetFolderId) as Promise<string>,
   togglePin: (noteId: string): Promise<void> =>
     ipcRenderer.invoke('note:togglePin', noteId) as Promise<void>,
-  move: (noteId: string, newFolderId: string): Promise<void> =>
-    ipcRenderer.invoke('note:move', noteId, newFolderId) as Promise<void>,
+  move: (noteId: string, newFolderId: string | null, targetSdId?: string): Promise<void> =>
+    ipcRenderer.invoke('note:move', noteId, newFolderId, targetSdId) as Promise<void>,
   getMetadata: (noteId: string): Promise<NoteMetadata> =>
     ipcRenderer.invoke('note:getMetadata', noteId) as Promise<NoteMetadata>,
   findByIdPrefix: (partialId: string, limit?: number): Promise<NoteCache[]> =>

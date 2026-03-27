@@ -614,14 +614,14 @@ void app.whenReady().then(async () => {
         // continuing and creating a stuck splash window.
         return;
       }
-      // Test mode without --profile arg: continue startup without a named profile.
-      // initializeDatabase falls back to the test userData directory.
-    } else {
-      selectedProfileId = profileResult.profileId;
-      selectedProfileName = profileResult.profileName;
-      setSelectedProfileMode(profileResult.profileMode);
-      profileLock = profileResult.profileLock;
+      // In test/e2e mode, null means "no profile selected" — continue with defaults.
+      // initializeDatabase will use the standard test database path (userData/notecove.db).
     }
+
+    selectedProfileId = profileResult?.profileId ?? null;
+    selectedProfileName = profileResult?.profileName ?? null;
+    setSelectedProfileMode(profileResult?.profileMode ?? 'local');
+    profileLock = profileResult?.profileLock ?? null;
     // Capture initialization data from wizard (username/handle only)
     // Note: initialStoragePath removed - SD is created during profile creation
     const initialUsername = profileResult?.initialUsername;
@@ -1250,6 +1250,11 @@ void app.whenReady().then(async () => {
         '/var/tmp/auto-cleanup.log',
         `${new Date().toISOString()} [Init] IPC handlers created\n`
       );
+      // Test-only: expose grace-period-ended state as a queryable endpoint.
+      // Polls avoid missing the broadcast event that fires when runInitialSync completes.
+      ipcMain.handle('test:getGracePeriodEndedSdIds', () => {
+        return sdWatcherManager?.getGracePeriodEndedSdIds() ?? [];
+      });
     }
 
     // Initialize spellchecker state from saved preference

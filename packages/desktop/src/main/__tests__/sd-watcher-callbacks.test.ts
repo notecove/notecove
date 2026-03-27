@@ -8,6 +8,8 @@
 import * as Y from 'yjs';
 import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from '../sd-watcher-callbacks';
 import type { ActivityCallbackContext, DeletionCallbackContext } from '../sd-watcher-callbacks';
+import { safeBroadcast } from '../safe-broadcast';
+import { existsSync } from 'fs';
 
 // Mock electron
 jest.mock('electron', () => ({
@@ -19,6 +21,11 @@ jest.mock('electron', () => ({
 // Mock sync-note-indexes
 jest.mock('../sync-note-indexes', () => ({
   syncNoteIndexes: jest.fn().mockResolvedValue(undefined),
+}));
+
+// Mock 'fs' so we can control existsSync in processRemoteDeletion
+jest.mock('fs', () => ({
+  existsSync: jest.fn().mockReturnValue(false),
 }));
 
 // Mock safe-broadcast to avoid Electron window dependency
@@ -394,6 +401,59 @@ describe('createActivitySyncCallbacks', () => {
     });
   });
 
+  describe('reloadNote - soft-deleted note title preservation', () => {
+    it('should preserve existing DB title when note is already soft-deleted (e.g. [Moved] prefix)', async () => {
+      const { context, crdtManager, database } = createMockContext();
+      const noteId = 'note-moved-preserve-title-01';
+      const sdId = 'test-sd';
+
+      // Existing note in DB is soft-deleted with a [Moved] prefix set by processRemoteDeletion
+      const existingNote = {
+        id: noteId,
+        sdId,
+        title: '[Moved] My Important Note',
+        folderId: 'folder-1',
+        created: 1000,
+        modified: 2000,
+        deleted: true, // soft-deleted
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      };
+      database.getNote.mockResolvedValue(existingNote);
+
+      // CRDT metadata has the original title (without [Moved] prefix) —
+      // this simulates a pending CRDT flush after forceUnloadNote
+      const metadata = {
+        isTask: false,
+        title: 'My Important Note',
+        folderId: 'folder-1',
+        created: 1000,
+        modified: 2000,
+        deleted: false, // CRDT doesn't know it was moved
+        pinned: false,
+      };
+      const mockNoteDoc = createMockNoteDoc(metadata);
+      // Use a real Y.Doc — reloadNoteImpl calls Y.encodeStateAsUpdate on existing note path
+      const realDoc = new Y.Doc();
+
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(realDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadNote(noteId, sdId);
+
+      // The [Moved] prefix title must be preserved — not overwritten by CRDT
+      expect(database.upsertNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: noteId,
+          title: '[Moved] My Important Note',
+          deleted: true,
+        })
+      );
+    });
+  });
+
   describe('checkItemExists', () => {
     // We need to mock fs.existsSync for these tests
     let mockExistsSync: jest.SpyInstance;
@@ -628,6 +688,180 @@ describe('createDeletionSyncCallbacks', () => {
 
       expect(mockWindow.close).not.toHaveBeenCalled();
       expect(projectWindowManager.closeProjectWindow).toHaveBeenCalledWith('proj-destroyed');
+    });
+  });
+
+  describe('processRemoteDeletion - note', () => {
+    const mockExistsSync = existsSync as jest.Mock;
+    const mockSafeBroadcast = safeBroadcast as jest.Mock;
+
+    beforeEach(() => {
+      mockExistsSync.mockReturnValue(false);
+      mockSafeBroadcast.mockClear();
+    });
+
+    it('should hard-delete note when no mapping file exists (normal deletion)', async () => {
+      const { context, database } = createMockContext();
+      database.getNote.mockResolvedValue({
+        id: 'note-abc',
+        title: 'My Note',
+        sdId: 'test-sd',
+        deleted: false,
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        pinned: false,
+        contentPreview: 'preview',
+        contentText: 'text',
+      });
+      database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
+      // No mapping file
+      mockExistsSync.mockReturnValue(false);
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('note', 'note-abc');
+
+      expect(result).toBe(true);
+      expect(database.deleteNote).toHaveBeenCalledWith('note-abc');
+      expect(mockSafeBroadcast).toHaveBeenCalledWith('note:permanentDeleted', 'note-abc');
+    });
+
+    it('should soft-delete note with [Moved] title when mapping file exists', async () => {
+      const { context, database } = createMockContext();
+      const existingNote = {
+        id: 'note-abc',
+        title: 'Valuable Note',
+        sdId: 'test-sd',
+        deleted: false,
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        pinned: false,
+        contentPreview: 'preview',
+        contentText: 'text',
+      };
+      database.getNote.mockResolvedValue(existingNote);
+      database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
+      database.upsertNote = jest.fn().mockResolvedValue(undefined);
+      // Mapping file exists
+      mockExistsSync.mockReturnValue(true);
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('note', 'note-abc');
+
+      expect(result).toBe(true);
+      // Should NOT hard-delete
+      expect(database.deleteNote).not.toHaveBeenCalled();
+      // Should soft-delete with [Moved] prefix
+      expect(database.upsertNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'note-abc',
+          deleted: true,
+          title: '[Moved] Valuable Note',
+        })
+      );
+      // Should broadcast note:deleted (not permanentDeleted)
+      expect(mockSafeBroadcast).toHaveBeenCalledWith('note:deleted', 'note-abc');
+      expect(mockSafeBroadcast).not.toHaveBeenCalledWith('note:permanentDeleted', 'note-abc');
+    });
+
+    it('should return false when note does not exist in database', async () => {
+      const { context, database } = createMockContext();
+      database.getNote.mockResolvedValue(null);
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('note', 'note-xyz');
+
+      expect(result).toBe(false);
+      expect(database.deleteNote).not.toHaveBeenCalled();
+    });
+
+    it('should skip already soft-deleted note to prevent double [Moved] prefix on restart', async () => {
+      // After app restart, processedDeletions is reset and tombstones are re-processed.
+      // If a note is already deleted=true (e.g. soft-deleted as "[Moved]"), we must
+      // skip it to avoid prepending "[Moved]" a second time.
+      const { context, database } = createMockContext();
+      database.getNote.mockResolvedValue({
+        id: 'note-already-deleted',
+        title: '[Moved] My Note',
+        sdId: 'test-sd',
+        deleted: true, // already soft-deleted
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+      database.upsertNote = jest.fn().mockResolvedValue(undefined);
+      // getStorageDir returns null — can't check CRDT files, skip gracefully
+      database.getStorageDir.mockResolvedValue(null);
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('note', 'note-already-deleted');
+
+      expect(result).toBe(false);
+      // Must not modify the note (prevents "[Moved] [Moved]" double-prefix)
+      expect(database.upsertNote).not.toHaveBeenCalled();
+      expect(database.deleteNote).not.toHaveBeenCalled();
+    });
+
+    it('should permanently delete soft-deleted note when CRDT files are absent (empty trash from another node)', async () => {
+      // When another node empties trash, it deletes the CRDT files.
+      // The deletion log entry re-arrives here for a note that is already soft-deleted.
+      // Check CRDT file existence: if files are gone → permanently delete.
+      const { context, database } = createMockContext();
+      database.getNote.mockResolvedValue({
+        id: 'note-emptied',
+        title: '[Moved] My Note',
+        sdId: 'test-sd',
+        deleted: true,
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+      database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
+      mockExistsSync.mockReturnValue(false); // CRDT files are gone
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('note', 'note-emptied');
+
+      expect(result).toBe(false);
+      expect(database.deleteNote).toHaveBeenCalledWith('note-emptied');
+      expect(mockSafeBroadcast).toHaveBeenCalledWith('note:permanentDeleted', 'note-emptied');
+    });
+
+    it('should skip already soft-deleted note when CRDT files still exist (tombstone re-processed on restart)', async () => {
+      // After app restart, if a note is already soft-deleted AND CRDT files still exist,
+      // this is a re-processed tombstone (not an empty-trash event) — skip it.
+      const { context, database } = createMockContext();
+      database.getNote.mockResolvedValue({
+        id: 'note-reprocessed',
+        title: '[Moved] My Note',
+        sdId: 'test-sd',
+        deleted: true,
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      });
+      database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
+      mockExistsSync.mockReturnValue(true); // CRDT files still exist
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('note', 'note-reprocessed');
+
+      expect(result).toBe(false);
+      expect(database.deleteNote).not.toHaveBeenCalled();
+      expect(mockSafeBroadcast).not.toHaveBeenCalledWith(
+        'note:permanentDeleted',
+        expect.anything()
+      );
     });
   });
 });

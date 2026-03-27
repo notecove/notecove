@@ -68,6 +68,13 @@ export function useNoteContextMenu({
   const [movePreSelectedSdId, setMovePreSelectedSdId] = useState<string>('');
   const [movePreSelectedFolderId, setMovePreSelectedFolderId] = useState<string | null>(null);
 
+  // Cross-SD move confirmation dialog state
+  const [crossSDConfirmOpen, setCrossSDConfirmOpen] = useState(false);
+  const [crossSDMoveTarget, setCrossSDMoveTarget] = useState<{
+    sdId: string;
+    folderId: string | null;
+  } | null>(null);
+
   // Duplicate to folder dialog state
   const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
   const [noteToDuplicate, setNoteToDuplicate] = useState<string | null>(null);
@@ -332,7 +339,7 @@ export function useNoteContextMenu({
     setNoteToDuplicate(null);
   }, []);
 
-  // Handle "Move to..." from context menu
+  // Handle "Move to..." from context menu — loads all SDs for cross-SD support
   const handleMoveToFromMenu = useCallback(async () => {
     if (!contextMenu) return;
 
@@ -343,14 +350,12 @@ export function useNoteContextMenu({
     const noteSdId = note?.sdId ?? activeSdId ?? '';
 
     try {
-      const folders = await window.electronAPI.folder.list(noteSdId);
-      setMoveFolders([
-        {
-          sdId: noteSdId,
-          sdName: '',
-          folders: folders.filter((f) => !f.deleted),
-        },
-      ]);
+      const allFolders = await window.electronAPI.folder.listAll();
+      const filtered = allFolders.map((sd) => ({
+        ...sd,
+        folders: sd.folders.filter((f: FolderInfo) => !f.deleted),
+      }));
+      setMoveFolders(filtered);
       setNoteToMove(noteId);
       setMovePreSelectedSdId(noteSdId);
       setMovePreSelectedFolderId(note?.folderId ?? null);
@@ -361,17 +366,27 @@ export function useNoteContextMenu({
     }
   }, [contextMenu, handleContextMenuClose, activeSdId, notes, setError]);
 
-  // Handle move confirmation
+  // Handle move confirmation — detects cross-SD and prompts for confirmation
   const handleConfirmMove = useCallback(
-    async (_sdId: string, folderId: string | null) => {
+    async (sdId: string, folderId: string | null) => {
       if (!noteToMove) return;
+
+      const note = notes.find((n) => n.id === noteToMove);
+      const noteSdId = note?.sdId ?? movePreSelectedSdId;
+      const isCrossSD = sdId !== noteSdId;
+
+      if (isCrossSD) {
+        // Show cross-SD confirmation dialog before proceeding
+        setMoveDialogOpen(false);
+        setCrossSDMoveTarget({ sdId, folderId });
+        setCrossSDConfirmOpen(true);
+        return;
+      }
 
       try {
         const notesToMove = selectedNoteIds.size > 0 ? Array.from(selectedNoteIds) : [noteToMove];
-
         await Promise.all(notesToMove.map((id) => window.electronAPI.note.move(id, folderId)));
         console.log('[NotesListPanel] Notes moved:', notesToMove, 'to', folderId);
-
         setMoveDialogOpen(false);
         setNoteToMove(null);
         setSelectedNoteIds(new Set());
@@ -380,8 +395,45 @@ export function useNoteContextMenu({
         setError(err instanceof Error ? err.message : 'Failed to move note');
       }
     },
-    [noteToMove, selectedNoteIds, setSelectedNoteIds, setError]
+    [noteToMove, notes, movePreSelectedSdId, selectedNoteIds, setSelectedNoteIds, setError]
   );
+
+  // Execute confirmed cross-SD move
+  const handleConfirmCrossSDMove = useCallback(async () => {
+    if (!noteToMove || !crossSDMoveTarget) return;
+
+    const { sdId: targetSdId, folderId } = crossSDMoveTarget;
+
+    try {
+      const notesToMove = selectedNoteIds.size > 0 ? Array.from(selectedNoteIds) : [noteToMove];
+      await Promise.all(
+        notesToMove.map((id) => window.electronAPI.note.move(id, folderId, targetSdId))
+      );
+      console.log(
+        '[NotesListPanel] Notes cross-SD moved:',
+        notesToMove,
+        'to SD',
+        targetSdId,
+        'folder',
+        folderId
+      );
+      setCrossSDConfirmOpen(false);
+      setCrossSDMoveTarget(null);
+      setNoteToMove(null);
+      setSelectedNoteIds(new Set());
+    } catch (err) {
+      console.error('Failed to cross-SD move note:', err);
+      setError(err instanceof Error ? err.message : 'Failed to move note');
+      setCrossSDConfirmOpen(false);
+    }
+  }, [noteToMove, crossSDMoveTarget, selectedNoteIds, setSelectedNoteIds, setError]);
+
+  const handleCancelCrossSDMove = useCallback(() => {
+    setCrossSDConfirmOpen(false);
+    setCrossSDMoveTarget(null);
+    // Re-open the folder picker so user can choose a different destination
+    setMoveDialogOpen(true);
+  }, []);
 
   // Handle move dialog close
   const handleCancelMove = useCallback(() => {
@@ -447,6 +499,12 @@ export function useNoteContextMenu({
     handleMoveToFromMenu,
     handleConfirmMove,
     handleCancelMove,
+
+    // Cross-SD move confirmation dialog
+    crossSDConfirmOpen,
+    crossSDMoveTarget,
+    handleConfirmCrossSDMove,
+    handleCancelCrossSDMove,
 
     // Open in new window
     handleOpenInNewWindowFromMenu,

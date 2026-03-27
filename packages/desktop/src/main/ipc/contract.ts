@@ -52,7 +52,10 @@ export interface IPCCommandContract {
     result: string;
   };
   'note:togglePin': { params: [noteId: string]; result: void };
-  'note:move': { params: [noteId: string, newFolderId: string]; result: void };
+  'note:move': {
+    params: [noteId: string, newFolderId: string | null, targetSdId?: string];
+    result: void;
+  };
   'note:getMetadata': { params: [noteId: string]; result: NoteMetadata };
   'note:updateTitle': {
     params: [noteId: string, title: string, contentText?: string];

@@ -687,6 +687,138 @@ export class TaskRepository {
   }
 
   /**
+   * Move a task to a project in a different Storage Directory (cross-SD migration).
+   *
+   * Creates a new task record Y with a caller-supplied ID, soft-deletes the old record X,
+   * and returns Y. File-level CRDT migration (CrdtMigrationService) must be called by
+   * the caller BEFORE this method — this method only handles the SQL layer.
+   *
+   * State and type are mapped by name; type is cleared when no match exists in the target.
+   * Created timestamp is preserved from X; modified is set to now.
+   */
+  async moveTaskToProjectCrossSD(
+    taskId: UUID,
+    newTaskId: UUID,
+    targetProjectId: UUID,
+    overrides?: { stateId?: string; typeId?: string | null }
+  ): Promise<TaskCache> {
+    const task = await this.getTask(taskId);
+    if (!task) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+
+    const targetProject = await this.adapter.get<{
+      sd_id: string;
+      default_folder_id: string | null;
+    }>('SELECT sd_id, default_folder_id FROM projects WHERE id = ? AND deleted = 0', [
+      targetProjectId,
+    ]);
+    if (!targetProject) {
+      throw new Error(`Target project not found: ${targetProjectId}`);
+    }
+
+    const targetStates = await this.adapter.all<{
+      id: string;
+      name: string;
+      is_terminal: number;
+      sort_order: number;
+    }>(
+      'SELECT id, name, is_terminal, sort_order FROM project_states WHERE project_id = ? ORDER BY sort_order',
+      [targetProjectId]
+    );
+    const targetTypes = await this.adapter.all<{ id: string; name: string }>(
+      'SELECT id, name FROM project_types WHERE project_id = ?',
+      [targetProjectId]
+    );
+
+    // Map state: override > name match > first non-terminal
+    let newStateId: string;
+    if (overrides?.stateId) {
+      newStateId = overrides.stateId;
+    } else {
+      const matchedState = targetStates.find((s) => s.name === task.stateName);
+      if (matchedState) {
+        newStateId = matchedState.id;
+      } else {
+        const firstNonTerminal = targetStates.find((s) => !s.is_terminal);
+        const fallbackId = firstNonTerminal?.id ?? targetStates[0]?.id;
+        if (!fallbackId) {
+          throw new Error('Target project has no states');
+        }
+        newStateId = fallbackId;
+      }
+    }
+
+    // Map type: override > name match > null
+    let newTypeId: string | null;
+    if (overrides?.typeId !== undefined) {
+      newTypeId = overrides.typeId;
+    } else if (task.typeId && task.typeName) {
+      const matchedType = targetTypes.find((t) => t.name === task.typeName);
+      newTypeId = matchedType?.id ?? null;
+    } else {
+      newTypeId = null;
+    }
+
+    const now = Date.now();
+    const newFolderId = targetProject.default_folder_id;
+
+    // Create Y's note record (preserve created; set modified to now; use target SD)
+    await this.adapter.exec(
+      `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      [
+        newTaskId,
+        task.title,
+        targetProject.sd_id,
+        newFolderId,
+        task.created,
+        now,
+        task.pinned ? 1 : 0,
+        task.contentPreview,
+        '',
+      ]
+    );
+
+    // Create Y's task record (position/parent cleared — cross-project move)
+    const initialListPosition = generateKeyBetween(null, null);
+    await this.adapter.exec(
+      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, parent_task_id, position, list_position, folder_list_position, created, modified)
+       VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?, ?)`,
+      [
+        newTaskId,
+        targetProjectId,
+        newStateId,
+        task.priority,
+        newTypeId,
+        initialListPosition,
+        task.created,
+        now,
+      ]
+    );
+
+    // FTS for Y
+    await this.adapter.exec('DELETE FROM tasks_fts WHERE note_id = ?', [newTaskId]);
+    await this.adapter.exec('INSERT INTO tasks_fts(note_id, title, content) VALUES (?, ?, ?)', [
+      newTaskId,
+      transformForFts(task.title),
+      transformForFts(''),
+    ]);
+
+    // Soft-delete X (tombstone via SQL; CRDT tombstone already written by CrdtMigrationService)
+    await this.adapter.exec('UPDATE notes SET deleted = 1, modified = ? WHERE id = ?', [
+      now,
+      taskId,
+    ]);
+
+    const result = await this.getTask(newTaskId);
+    if (!result) {
+      throw new Error('Failed to create migrated task');
+    }
+    return result;
+  }
+
+  /**
    * Soft delete a task
    */
   async deleteTask(taskId: UUID): Promise<void> {
@@ -864,21 +996,27 @@ export class TaskRepository {
         }
       }
 
-      // Update note record
-      await this.adapter.exec(
-        `UPDATE notes SET title = ?, folder_id = ?, modified = ?, deleted = ?, pinned = ?, content_preview = ?, content_text = ?
-         WHERE id = ?`,
-        [
-          input.title,
-          input.folderId,
-          input.modified,
-          deletedState ? 1 : 0,
-          input.pinned ? 1 : 0,
-          input.contentPreview,
-          input.contentText,
-          input.id,
-        ]
-      );
+      // Update note record — only if incoming is strictly newer (modified-timestamp guard).
+      // This prevents sdId rollback: if a stale SD-A activity log entry arrives after
+      // the item has already been migrated to SD-B, the guard keeps sdId=SD-B.
+      // See ADR/architecture/cross-sd-migration-protocol.md — NoSdIdRollback invariant.
+      if (input.modified > existingTask.modified) {
+        await this.adapter.exec(
+          `UPDATE notes SET title = ?, sd_id = ?, folder_id = ?, modified = ?, deleted = ?, pinned = ?, content_preview = ?, content_text = ?
+           WHERE id = ?`,
+          [
+            input.title,
+            input.sdId,
+            input.folderId,
+            input.modified,
+            deletedState ? 1 : 0,
+            input.pinned ? 1 : 0,
+            input.contentPreview,
+            input.contentText,
+            input.id,
+          ]
+        );
+      }
 
       // Update task record (only fields that can be synced)
       const taskUpdates: string[] = ['modified = ?'];
