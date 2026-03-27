@@ -10,6 +10,27 @@ import { RelationshipGroup } from '../RelationshipGroup';
 import type { TaskCache } from '../../../types/electron';
 import { getEmojiRegistry } from '@notecove/shared';
 
+// Mock CreateTaskDialog so we can inspect its props without rendering the full dialog
+jest.mock('../../CreateTaskDialog', () => ({
+  CreateTaskDialog: ({
+    open,
+    defaultParentTaskId,
+    defaultProjectId,
+  }: {
+    open: boolean;
+    defaultParentTaskId?: string;
+    defaultProjectId?: string;
+    onClose: () => void;
+  }) => (
+    <div
+      data-testid="create-task-dialog"
+      data-open={String(open)}
+      data-parent-task-id={defaultParentTaskId ?? ''}
+      data-project-id={defaultProjectId ?? ''}
+    />
+  ),
+}));
+
 beforeAll(() => {
   const registry = getEmojiRegistry();
   if (!registry.get('smile')) {
@@ -192,6 +213,39 @@ describe('RelationshipGroup', () => {
     );
 
     expect(screen.getByLabelText('Add blocker')).toBeInTheDocument();
+  });
+
+  it('shows second action button when onAdd2 provided', () => {
+    const onAdd2 = jest.fn();
+    render(
+      <RelationshipGroup
+        label="Subtasks"
+        onAdd2={onAdd2}
+        add2Tooltip="Create subtask"
+        add2Icon={<span data-testid="custom-icon" />}
+      >
+        <div>Content</div>
+      </RelationshipGroup>
+    );
+
+    expect(screen.getByLabelText('Create subtask')).toBeInTheDocument();
+  });
+
+  it('calls onAdd2 when second action button clicked', () => {
+    const onAdd2 = jest.fn();
+    render(
+      <RelationshipGroup
+        label="Subtasks"
+        onAdd2={onAdd2}
+        add2Tooltip="Create subtask"
+        add2Icon={<span data-testid="custom-icon" />}
+      >
+        <div>Content</div>
+      </RelationshipGroup>
+    );
+
+    fireEvent.click(screen.getByLabelText('Create subtask'));
+    expect(onAdd2).toHaveBeenCalledTimes(1);
   });
 
   it('calls onAdd when add button clicked', () => {
@@ -480,5 +534,39 @@ describe('TaskRelationshipsSection', () => {
     await waitFor(() => {
       expect(removeExposed).toHaveBeenCalledWith(EXPOSED_TASK_ID);
     });
+  });
+
+  it('shows Create Subtask and Link existing subtask buttons on Subtasks group even when empty', () => {
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
+
+    expect(screen.getByText('Subtasks')).toBeInTheDocument();
+    expect(screen.getByLabelText('Create subtask')).toBeInTheDocument();
+    expect(screen.getByLabelText('Link existing subtask')).toBeInTheDocument();
+  });
+
+  it('opens CreateTaskDialog with correct props when Create Subtask button clicked', () => {
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
+
+    fireEvent.click(screen.getByLabelText('Create subtask'));
+
+    const dialog = screen.getByTestId('create-task-dialog');
+    expect(dialog).toHaveAttribute('data-open', 'true');
+    expect(dialog).toHaveAttribute('data-parent-task-id', VALID_TASK_ID);
+    expect(dialog).toHaveAttribute('data-project-id', 'project-1');
+  });
+
+  it('CreateTaskDialog starts closed', () => {
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
+
+    const dialog = screen.getByTestId('create-task-dialog');
+    expect(dialog).toHaveAttribute('data-open', 'false');
+  });
+
+  it('opens task picker when Link existing subtask button clicked', () => {
+    render(<TaskRelationshipsSection taskId={VALID_TASK_ID} />);
+
+    fireEvent.click(screen.getByLabelText('Link existing subtask'));
+
+    expect(screen.getByText('Link Existing Subtask')).toBeInTheDocument();
   });
 });

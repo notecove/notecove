@@ -396,6 +396,66 @@ describe('CreateTaskDialog', () => {
     expect(mockElectronAPI.task.updateState).not.toHaveBeenCalled();
   });
 
+  it('passes parentTaskId to task.create when defaultParentTaskId is provided', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    mockElectronAPI.project.getStates.mockResolvedValue([mockState]);
+    mockElectronAPI.task.create.mockResolvedValue({
+      ...mockCreatedTask,
+      parentTaskId: 'parent-task-123',
+    });
+
+    render(
+      <CreateTaskDialog
+        open={true}
+        onClose={jest.fn()}
+        defaultProjectId="project-1"
+        defaultParentTaskId="parent-task-123"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText('Loading projects...')).not.toBeInTheDocument();
+    });
+
+    const titleInput = screen.getByRole('textbox');
+    setTitle(titleInput, 'Child Task');
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => {
+      expect(mockElectronAPI.task.create).toHaveBeenCalledWith(
+        expect.objectContaining({ parentTaskId: 'parent-task-123' })
+      );
+    });
+  });
+
+  it('disables project selector when defaultProjectId is provided (subtask flow)', async () => {
+    mockElectronAPI.project.list.mockResolvedValue([mockProject]);
+    mockElectronAPI.project.getStates.mockResolvedValue([mockState]);
+
+    render(
+      <CreateTaskDialog
+        open={true}
+        onClose={jest.fn()}
+        defaultProjectId="project-1"
+        defaultParentTaskId="parent-task-123"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText('Loading projects...')).not.toBeInTheDocument();
+    });
+
+    // Project selector should be disabled when defaultProjectId is provided.
+    // MUI Select renders a div[role="combobox"] so it uses aria-disabled rather than native disabled.
+    const projectCombobox = screen.getByRole('combobox', { name: /project/i });
+    expect(projectCombobox).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('includes terminal state in task.create when Done state is selected', async () => {
     mockElectronAPI.project.list.mockResolvedValue([mockProject]);
     mockElectronAPI.project.getStates.mockResolvedValue([

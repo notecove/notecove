@@ -23,6 +23,12 @@ interface RelationshipGroupProps {
   onAdd?: () => void;
   /** Add button tooltip text */
   addTooltip?: string;
+  /** Callback for an optional second action button */
+  onAdd2?: () => void;
+  /** Second action button tooltip text */
+  add2Tooltip?: string;
+  /** Icon for the second action button */
+  add2Icon?: React.ReactNode;
   /** Children to render in the group */
   children: React.ReactNode;
   /** Whether to show the group even if empty */
@@ -38,6 +44,9 @@ export function RelationshipGroup({
   defaultExpanded = true,
   onAdd,
   addTooltip = 'Add',
+  onAdd2,
+  add2Tooltip = 'Add',
+  add2Icon,
   children,
   showEmpty = true,
   emptyMessage = 'None',
@@ -102,6 +111,14 @@ export function RelationshipGroup({
             </Typography>
           )}
         </Typography>
+
+        {onAdd2 && (
+          <Tooltip title={add2Tooltip}>
+            <IconButton size="small" onClick={onAdd2} aria-label={add2Tooltip} sx={{ p: 0.25 }}>
+              {add2Icon ?? <AddIcon fontSize="small" />}
+            </IconButton>
+          </Tooltip>
+        )}
 
         {onAdd && (
           <Tooltip title={addTooltip}>

@@ -51,6 +51,8 @@ interface CreateTaskDialogProps {
   defaultProjectId?: string | undefined;
   /** Default state ID for the new task (overrides first non-terminal state) */
   defaultStateId?: string | undefined;
+  /** Parent task ID — when provided, the new task will be created as a subtask */
+  defaultParentTaskId?: string | undefined;
 }
 
 export function CreateTaskDialog({
@@ -61,6 +63,7 @@ export function CreateTaskDialog({
   activeSdId,
   defaultProjectId,
   defaultStateId,
+  defaultParentTaskId,
 }: CreateTaskDialogProps) {
   const [title, setTitle] = useState('');
   const [projectId, setProjectId] = useState<string>('');
@@ -142,6 +145,7 @@ export function CreateTaskDialog({
         ...(typeId && { typeId }),
         priority,
         ...(stateId && { stateId }),
+        ...(defaultParentTaskId && { parentTaskId: defaultParentTaskId }),
       });
 
       onCreated?.(task);
@@ -152,7 +156,17 @@ export function CreateTaskDialog({
     } finally {
       setCreating(false);
     }
-  }, [title, projectId, folderId, typeId, stateId, priority, onCreated, onClose]);
+  }, [
+    title,
+    projectId,
+    folderId,
+    typeId,
+    stateId,
+    priority,
+    defaultParentTaskId,
+    onCreated,
+    onClose,
+  ]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {

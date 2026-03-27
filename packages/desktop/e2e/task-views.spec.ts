@@ -551,4 +551,123 @@ test.describe('Task Relationships', () => {
       });
     }
   });
+
+  test('create subtask via Create Subtask button in task detail panel', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Add Subtask Project', 'asub');
+
+    const parentTask = await createTask(page, project.id, 'Parent Task For Subtask');
+
+    // Show tasks and click on parent task to open detail panel
+    const allButton = page.locator('button[value="all"]');
+    if (await allButton.isVisible()) {
+      await allButton.click();
+    }
+
+    await page.locator('text=Parent Task For Subtask').first().click();
+
+    const rightPanel = page.locator('#right-panel');
+
+    // The Subtasks group should show the Create subtask button even with no subtasks
+    const createSubtaskButton = rightPanel.locator('[aria-label="Create subtask"]');
+    await expect(createSubtaskButton).toBeVisible({ timeout: 5000 });
+
+    // Click Create subtask button
+    await createSubtaskButton.click();
+
+    // CreateTaskDialog should open
+    const dialog = page.locator('[role="dialog"]');
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await expect(dialog.locator('text=Create Task')).toBeVisible();
+
+    // Fill in the subtask title
+    const titleInput = dialog.locator('[role="textbox"]');
+    await titleInput.fill('My New Subtask');
+
+    // Wait for Create button to be enabled
+    const createButton = dialog.locator('button', { hasText: 'Create' });
+    await expect(createButton).not.toBeDisabled({ timeout: 5000 });
+
+    // Create the subtask
+    await createButton.click();
+
+    // Dialog should close
+    await expect(dialog).not.toBeVisible({ timeout: 5000 });
+
+    // The subtask should appear in the Subtasks section of the right panel
+    await expect(rightPanel.locator('text=My New Subtask').first()).toBeVisible({ timeout: 5000 });
+
+    // Verify the subtask has the correct parentTaskId via API
+    const subtasks = await page.evaluate(
+      async ({ parentTaskId }) => {
+        return (
+          window as unknown as {
+            electronAPI: {
+              task: {
+                children: (parentTaskId: string) => Promise<{ id: string; title: string }[]>;
+              };
+            };
+          }
+        ).electronAPI.task.children(parentTaskId);
+      },
+      { parentTaskId: parentTask.id }
+    );
+    expect(subtasks.some((t) => t.title === 'My New Subtask')).toBe(true);
+  });
+
+  test('link existing task as subtask via Link existing subtask button', async ({ page }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Link Subtask Project', 'lsub');
+
+    const parentTask = await createTask(page, project.id, 'Parent Task For Linking');
+    await createTask(page, project.id, 'Existing Task To Link');
+
+    // Show tasks and click on parent task
+    const allButton = page.locator('button[value="all"]');
+    if (await allButton.isVisible()) {
+      await allButton.click();
+    }
+
+    await page.locator('text=Parent Task For Linking').first().click();
+
+    const rightPanel = page.locator('#right-panel');
+
+    // Click the Link existing subtask (+) button
+    const linkSubtaskButton = rightPanel.locator('[aria-label="Link existing subtask"]');
+    await expect(linkSubtaskButton).toBeVisible({ timeout: 5000 });
+    await linkSubtaskButton.click();
+
+    // The picker dialog should open
+    const dialog = page.locator('[role="dialog"]');
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await expect(dialog.locator('text=Link Existing Subtask')).toBeVisible();
+
+    // Select the existing task from the picker
+    const pickerOption = dialog.locator('text=Existing Task To Link');
+    if (await pickerOption.isVisible()) {
+      await pickerOption.click();
+
+      // The linked task should appear in the Subtasks section
+      await expect(rightPanel.locator('text=Existing Task To Link').first()).toBeVisible({
+        timeout: 5000,
+      });
+
+      // Verify via API
+      const subtasks = await page.evaluate(
+        async ({ parentTaskId }) => {
+          return (
+            window as unknown as {
+              electronAPI: {
+                task: {
+                  children: (parentTaskId: string) => Promise<{ id: string; title: string }[]>;
+                };
+              };
+            }
+          ).electronAPI.task.children(parentTaskId);
+        },
+        { parentTaskId: parentTask.id }
+      );
+      expect(subtasks.some((t) => t.title === 'Existing Task To Link')).toBe(true);
+    }
+  });
 });

@@ -19,10 +19,12 @@ import {
   useDiscoveredFromTasks,
   useExposedTasks,
 } from '../../hooks/useTasks';
+import AddTaskIcon from '@mui/icons-material/AddTask';
 import { RelationshipGroup } from './RelationshipGroup';
 import { TaskLink } from './TaskLink';
 import { NestedTaskLink } from './NestedTaskLink';
 import { TaskPickerDialog } from './TaskPickerDialog';
+import { CreateTaskDialog } from '../CreateTaskDialog';
 
 interface TaskRelationshipsSectionProps {
   /** ID of the task to display relationships for */
@@ -31,7 +33,14 @@ interface TaskRelationshipsSectionProps {
   onTaskClick?: (taskId: string) => void;
 }
 
-type PickerMode = 'blocker' | 'blocks' | 'discovered' | 'discovered-tasks' | 'parent' | null;
+type PickerMode =
+  | 'blocker'
+  | 'blocks'
+  | 'discovered'
+  | 'discovered-tasks'
+  | 'parent'
+  | 'subtask-link'
+  | null;
 
 export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationshipsSectionProps) {
   const { task } = useTask(taskId);
@@ -44,6 +53,7 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
   const { exposedTasks, addExposed, removeExposed } = useExposedTasks(taskId);
 
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
+  const [showCreateSubtask, setShowCreateSubtask] = useState(false);
 
   // Check for circular blocking
   // A simple check - if any of our blockers have us as a blocker
@@ -200,6 +210,24 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
     return Array.from(excluded);
   }, [taskId, parent, children]);
 
+  // Exclude self and existing children from subtask link picker
+  const excludeFromSubtaskLinkPicker = useMemo(() => {
+    const excluded = new Set<string>([taskId]);
+    children.forEach((c) => excluded.add(c.id));
+    return Array.from(excluded);
+  }, [taskId, children]);
+
+  const handleLinkExistingSubtask = useCallback(
+    async (childTaskId: string) => {
+      try {
+        await window.electronAPI.task.update(childTaskId, { parentTaskId: taskId });
+      } catch (err) {
+        console.error('[TaskRelationshipsSection] Failed to link existing subtask:', err);
+      }
+    },
+    [taskId]
+  );
+
   if (!task) {
     return null;
   }
@@ -250,7 +278,17 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
         count={children.length}
         collapsible={children.length > 3}
         defaultExpanded={children.length <= 5}
-        showEmpty={false}
+        showEmpty={true}
+        emptyMessage="No subtasks"
+        onAdd2={() => {
+          setShowCreateSubtask(true);
+        }}
+        add2Tooltip="Create subtask"
+        add2Icon={<AddTaskIcon fontSize="small" />}
+        onAdd={() => {
+          setPickerMode('subtask-link');
+        }}
+        addTooltip="Link existing subtask"
       >
         {children.map((child) => (
           <NestedTaskLink
@@ -359,6 +397,16 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
         ))}
       </RelationshipGroup>
 
+      {/* Create Subtask Dialog */}
+      <CreateTaskDialog
+        open={showCreateSubtask}
+        onClose={() => {
+          setShowCreateSubtask(false);
+        }}
+        defaultParentTaskId={taskId}
+        defaultProjectId={task.projectId}
+      />
+
       {/* Task Picker Dialog */}
       <TaskPickerDialog
         open={pickerMode !== null}
@@ -370,9 +418,11 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
               ? excludeFromBlocksPicker
               : pickerMode === 'parent'
                 ? excludeFromParentPicker
-                : pickerMode === 'discovered-tasks'
-                  ? excludeFromDiscoveredTasksPicker
-                  : excludeFromDiscoveredPicker
+                : pickerMode === 'subtask-link'
+                  ? excludeFromSubtaskLinkPicker
+                  : pickerMode === 'discovered-tasks'
+                    ? excludeFromDiscoveredTasksPicker
+                    : excludeFromDiscoveredPicker
         }
         title={
           pickerMode === 'blocker'
@@ -381,9 +431,11 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
               ? 'Add Blocked Task'
               : pickerMode === 'parent'
                 ? 'Set Parent Task'
-                : pickerMode === 'discovered-tasks'
-                  ? 'Add Discovered Task'
-                  : 'Add Discovered From'
+                : pickerMode === 'subtask-link'
+                  ? 'Link Existing Subtask'
+                  : pickerMode === 'discovered-tasks'
+                    ? 'Add Discovered Task'
+                    : 'Add Discovered From'
         }
         onSelect={(selectedTaskId) => {
           if (pickerMode === 'blocker') {
@@ -392,6 +444,8 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
             void handleAddBlockedBy(selectedTaskId);
           } else if (pickerMode === 'parent') {
             void handleSetParent(selectedTaskId);
+          } else if (pickerMode === 'subtask-link') {
+            void handleLinkExistingSubtask(selectedTaskId);
           } else if (pickerMode === 'discovered-tasks') {
             void handleAddExposed(selectedTaskId);
           } else {
