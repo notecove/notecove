@@ -91,8 +91,8 @@ order: 1
 
 ## Import and print
 
-| Action          | macOS         | Windows/Linux  |
-| --------------- | ------------- | -------------- |
+| Action                | macOS         | Windows/Linux  |
+| --------------------- | ------------- | -------------- |
 | Import Markdown       | `Cmd+Shift+I` | `Ctrl+Shift+M` |
 | Export selected notes | `Cmd+Shift+E` | `Ctrl+Shift+E` |
 | Print                 | `Cmd+P`       | `Ctrl+P`       |

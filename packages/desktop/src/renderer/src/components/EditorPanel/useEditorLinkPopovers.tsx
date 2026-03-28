@@ -282,12 +282,15 @@ export function useEditorLinkPopovers(editor: Editor | null): UseEditorLinkPopov
           {...(initialUrl ? { initialUrl } : {})}
           onSubmit={(url: string) => {
             console.log('[useEditorLinkPopovers] Creating link with URL:', url);
-            // Select the original selection and apply link
+            // Select the original selection and apply link.
+            // Use setMark with displayMode: 'link' so the bake-in plugin does not
+            // convert the link to a chip/unfurl — the selected text is the link text
+            // and should remain visible as-is.
             editor
               .chain()
               .focus()
               .setTextSelection({ from: selectionFrom, to: selectionTo })
-              .setLink({ href: url })
+              .setMark('link', { href: url, displayMode: 'link' })
               .run();
             closePopover();
           }}

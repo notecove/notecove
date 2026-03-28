@@ -335,7 +335,7 @@ export function buildSetupScript(opts: SetupScriptOptions): string {
 
     parts.push(
       '# ─── CLI version check ───────────────────────────────────────────────────────',
-      `NC_CLI_PATH="$(bash -l -c 'which notecove 2>/dev/null || for p in ${commonLocations}; do [ -x \"$p\" ] && echo \"$p\" && break; done' 2>/dev/null || true)"`,
+      `NC_CLI_PATH="$(bash -l -c 'which notecove 2>/dev/null || for p in ${commonLocations}; do [ -x "$p" ] && echo "$p" && break; done' 2>/dev/null || true)"`,
       'if [ -z "$NC_CLI_PATH" ]; then',
       '  echo "⚠ notecove not found on remote. Run with --install-cli to auto-install." >&2',
       'else',

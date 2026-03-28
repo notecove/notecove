@@ -251,4 +251,71 @@ describe('WebLink Extension', () => {
       expect(html).not.toContain('data-display-mode');
     });
   });
+
+  describe('toolbar link creation with selected text', () => {
+    let selectionEditor: Editor;
+
+    beforeEach(() => {
+      selectionEditor = new Editor({
+        extensions: [StarterKit.configure({ undoRedo: false, link: false }), WebLink],
+        content: '<p>Hello world this is a test</p>',
+      });
+    });
+
+    afterEach(() => {
+      selectionEditor.destroy();
+    });
+
+    it('should create a link with displayMode link (not chip/unfurl) when applied to selected text', () => {
+      // Simulate the toolbar "link" button flow: select text, then apply link.
+      // The default global preference is 'unfurl', so using setLink({ href }) would
+      // cause the bake-in plugin to convert displayMode 'auto' → 'unfurl', hiding the
+      // selected text behind an unfurl card. The fix is to use setMark with an explicit
+      // displayMode: 'link' so the bake-in plugin leaves it alone.
+      selectionEditor.commands.setTextSelection({ from: 7, to: 12 });
+
+      // This is what the toolbar handler does after the fix:
+      selectionEditor
+        .chain()
+        .focus()
+        .setMark('link', { href: 'https://example.com', displayMode: 'link' })
+        .run();
+
+      let linkMark: Mark | undefined;
+      selectionEditor.state.doc.descendants((node) => {
+        const mark = node.marks.find((m) => m.type.name === 'link');
+        if (mark) {
+          linkMark = mark;
+          return false;
+        }
+        return true;
+      });
+
+      expect(linkMark).toBeDefined();
+      expect(linkMark?.attrs['href']).toBe('https://example.com');
+      expect(linkMark?.attrs['displayMode']).toBe('link');
+    });
+
+    it('should bake auto displayMode to unfurl when setLink is used (demonstrating the bug)', () => {
+      // This test documents the OLD broken behavior:
+      // setLink({ href }) creates displayMode 'auto', and the bake-in plugin converts
+      // it to 'unfurl' (the default global preference in tests), which hides the
+      // selected text. This is why the toolbar must use setMark with displayMode: 'link'.
+      selectionEditor.commands.setTextSelection({ from: 7, to: 12 });
+      selectionEditor.commands.setLink({ href: 'https://example.com' });
+
+      let linkMark: Mark | undefined;
+      selectionEditor.state.doc.descendants((node) => {
+        const mark = node.marks.find((m) => m.type.name === 'link');
+        if (mark) {
+          linkMark = mark;
+          return false;
+        }
+        return true;
+      });
+
+      // The bake-in plugin converts 'auto' → 'unfurl' (the default preference)
+      expect(linkMark?.attrs['displayMode']).toBe('unfurl');
+    });
+  });
 });
