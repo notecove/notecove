@@ -13,6 +13,7 @@ enum AddStorageStep {
 /// Sheet for adding additional storage directories after onboarding
 struct AddStorageView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var pickerHandler = FolderPickerHandler.shared
     @State private var currentStep: AddStorageStep = .locationChoice
     @State private var selectedLocation: StorageLocation = .cloud
@@ -34,7 +35,7 @@ struct AddStorageView: View {
                     completeView
                 }
             }
-            .animation(.easeInOut(duration: 0.3), value: currentStep)
+            .animation(reduceMotion ? .none : .easeInOut(duration: 0.3), value: currentStep)
             .navigationTitle("Add Storage")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -108,6 +109,7 @@ struct AddStorageView: View {
                     .font(.title)
                     .foregroundStyle(.blue)
                     .frame(width: 44)
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(location.title)
@@ -123,6 +125,7 @@ struct AddStorageView: View {
 
                 Image(systemName: "chevron.right")
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
             .padding()
             .background(
@@ -131,6 +134,8 @@ struct AddStorageView: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(location.title)
+        .accessibilityHint(location.subtitle)
     }
 
     // MARK: - Action Choice View
@@ -194,6 +199,7 @@ struct AddStorageView: View {
                     .font(.title2)
                     .foregroundStyle(.blue)
                     .frame(width: 44)
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(action.title)
@@ -209,6 +215,7 @@ struct AddStorageView: View {
 
                 Image(systemName: "chevron.right")
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
             .padding()
             .background(
@@ -217,6 +224,8 @@ struct AddStorageView: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(action.title)
+        .accessibilityHint(action.subtitle)
     }
 
     // MARK: - Create New Hint View
@@ -270,6 +279,8 @@ struct AddStorageView: View {
             }
             .glassButton(prominent: true)
             .padding(.horizontal, 40)
+            .accessibilityLabel("Open Files Picker")
+            .accessibilityHint("Choose a location to create your new storage folder")
 
             Spacer()
 
@@ -330,6 +341,8 @@ struct AddStorageView: View {
             .glassButton(prominent: true)
             .padding(.horizontal, 40)
             .padding(.bottom, 32)
+            .accessibilityLabel("Done")
+            .accessibilityHint("Close this sheet")
         }
     }
 }

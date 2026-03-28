@@ -448,6 +448,19 @@ struct NoteListView: View {
                 .keyboardShortcut("f", modifiers: .command)
             }
 
+            // Hidden button for Cmd+Delete: delete selected note
+            ToolbarItem(placement: .keyboard) {
+                Button(action: {
+                    if let note = selectedNote, !isViewingRecentlyDeleted {
+                        noteToDelete = note
+                        showingDeleteConfirmation = true
+                    }
+                }) {
+                    EmptyView()
+                }
+                .keyboardShortcut(.delete, modifiers: .command)
+            }
+
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: 12) {
                     // Sync status indicator

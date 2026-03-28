@@ -142,6 +142,8 @@ struct ProjectListView: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .accessibilityLabel("Create Project")
+                    .accessibilityHint("Create a new project")
                 }
             }
         }

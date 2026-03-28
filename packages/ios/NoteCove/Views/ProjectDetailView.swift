@@ -56,6 +56,8 @@ struct ProjectDetailView: View {
                         Image(systemName: isEditingName ? "checkmark.circle.fill" : "pencil")
                             .foregroundStyle(isEditingName ? .green : .secondary)
                     }
+                    .accessibilityLabel(isEditingName ? "Save Name" : "Edit Name")
+                    .accessibilityHint(isEditingName ? "Save the project name" : "Edit the project name")
                 }
 
                 // Description
@@ -74,6 +76,8 @@ struct ProjectDetailView: View {
                             Image(systemName: isEditingDescription ? "checkmark.circle.fill" : "pencil")
                                 .foregroundStyle(isEditingDescription ? .green : .secondary)
                         }
+                        .accessibilityLabel(isEditingDescription ? "Save Description" : "Edit Description")
+                        .accessibilityHint(isEditingDescription ? "Save the project description" : "Edit the project description")
                     }
 
                     if isEditingDescription {
@@ -146,6 +150,8 @@ struct ProjectDetailView: View {
                         Text("Edit")
                             .font(.subheadline)
                     }
+                    .accessibilityLabel("Edit Workflow States")
+                    .accessibilityHint("Edit the workflow states for this project")
                     .accessibilityIdentifier("EditStatesButton")
                 }
             } footer: {
@@ -173,6 +179,8 @@ struct ProjectDetailView: View {
                         Text("Edit")
                             .font(.subheadline)
                     }
+                    .accessibilityLabel("Edit Task Types")
+                    .accessibilityHint("Edit the task types for this project")
                     .accessibilityIdentifier("EditTypesButton")
                 }
             } footer: {

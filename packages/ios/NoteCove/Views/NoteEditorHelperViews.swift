@@ -44,8 +44,8 @@ struct EditorFormattingToolbar: View {
             HStack(spacing: 4) {
                 // Undo/Redo
                 Group {
-                    toolbarButton(icon: "arrow.uturn.backward", action: { TipTapWebView.undo(in: webView) })
-                    toolbarButton(icon: "arrow.uturn.forward", action: { TipTapWebView.redo(in: webView) })
+                    toolbarButton(icon: "arrow.uturn.backward", label: "Undo", hint: "Undo last change", action: { TipTapWebView.undo(in: webView) })
+                    toolbarButton(icon: "arrow.uturn.forward", label: "Redo", hint: "Redo last change", action: { TipTapWebView.redo(in: webView) })
                 }
 
                 Divider()
@@ -54,10 +54,10 @@ struct EditorFormattingToolbar: View {
 
                 // Text formatting
                 Group {
-                    toolbarButton(icon: "bold", action: { TipTapWebView.toggleBold(in: webView) })
-                    toolbarButton(icon: "italic", action: { TipTapWebView.toggleItalic(in: webView) })
-                    toolbarButton(icon: "underline", action: { TipTapWebView.toggleUnderline(in: webView) })
-                    toolbarButton(icon: "strikethrough", action: { TipTapWebView.toggleStrike(in: webView) })
+                    toolbarButton(icon: "bold", label: "Bold", hint: "Toggle bold formatting", action: { TipTapWebView.toggleBold(in: webView) })
+                    toolbarButton(icon: "italic", label: "Italic", hint: "Toggle italic formatting", action: { TipTapWebView.toggleItalic(in: webView) })
+                    toolbarButton(icon: "underline", label: "Underline", hint: "Toggle underline formatting", action: { TipTapWebView.toggleUnderline(in: webView) })
+                    toolbarButton(icon: "strikethrough", label: "Strikethrough", hint: "Toggle strikethrough formatting", action: { TipTapWebView.toggleStrike(in: webView) })
                 }
 
                 Divider()
@@ -74,6 +74,8 @@ struct EditorFormattingToolbar: View {
                     Image(systemName: "textformat.size")
                         .frame(width: 32, height: 32)
                 }
+                .accessibilityLabel("Heading Style")
+                .accessibilityHint("Choose paragraph or heading level")
 
                 Divider()
                     .frame(height: 24)
@@ -81,9 +83,9 @@ struct EditorFormattingToolbar: View {
 
                 // Lists
                 Group {
-                    toolbarButton(icon: "list.bullet", action: { TipTapWebView.toggleBulletList(in: webView) })
-                    toolbarButton(icon: "list.number", action: { TipTapWebView.toggleOrderedList(in: webView) })
-                    toolbarButton(icon: "checklist", action: { TipTapWebView.toggleTaskList(in: webView) })
+                    toolbarButton(icon: "list.bullet", label: "Bullet List", hint: "Toggle bullet list", action: { TipTapWebView.toggleBulletList(in: webView) })
+                    toolbarButton(icon: "list.number", label: "Numbered List", hint: "Toggle numbered list", action: { TipTapWebView.toggleOrderedList(in: webView) })
+                    toolbarButton(icon: "checklist", label: "Task List", hint: "Toggle task checklist", action: { TipTapWebView.toggleTaskList(in: webView) })
                 }
 
                 Divider()
@@ -92,8 +94,8 @@ struct EditorFormattingToolbar: View {
 
                 // Block formatting
                 Group {
-                    toolbarButton(icon: "text.quote", action: { TipTapWebView.toggleBlockquote(in: webView) })
-                    toolbarButton(icon: "chevron.left.forwardslash.chevron.right", action: { TipTapWebView.toggleCodeBlock(in: webView) })
+                    toolbarButton(icon: "text.quote", label: "Blockquote", hint: "Toggle blockquote", action: { TipTapWebView.toggleBlockquote(in: webView) })
+                    toolbarButton(icon: "chevron.left.forwardslash.chevron.right", label: "Code Block", hint: "Toggle code block", action: { TipTapWebView.toggleCodeBlock(in: webView) })
                 }
 
                 Divider()
@@ -116,27 +118,29 @@ struct EditorFormattingToolbar: View {
                     Image(systemName: "tablecells")
                         .frame(width: 32, height: 32)
                 }
+                .accessibilityLabel("Table")
+                .accessibilityHint("Insert or edit table")
 
                 Divider()
                     .frame(height: 24)
                     .padding(.horizontal, 4)
 
                 // Image
-                toolbarButton(icon: "photo", action: { onInsertImage?() })
+                toolbarButton(icon: "photo", label: "Insert Image", hint: "Insert an image", action: { onInsertImage?() })
 
                 Divider()
                     .frame(height: 24)
                     .padding(.horizontal, 4)
 
                 // Emoji
-                toolbarButton(icon: "face.smiling", action: { onOpenEmojiPicker?() })
+                toolbarButton(icon: "face.smiling", label: "Emoji", hint: "Open emoji picker", action: { onOpenEmojiPicker?() })
 
                 Divider()
                     .frame(height: 24)
                     .padding(.horizontal, 4)
 
                 // Comment
-                toolbarButton(icon: "bubble.left", action: { onAddComment?() })
+                toolbarButton(icon: "bubble.left", label: "Add Comment", hint: "Add a comment to selected text", action: { onAddComment?() })
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
@@ -150,14 +154,16 @@ struct EditorFormattingToolbar: View {
         )
     }
 
-    private func toolbarButton(icon: String, action: @escaping () -> Void) -> some View {
+    private func toolbarButton(icon: String, label: String, hint: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .regular))
+                .font(.body)
                 .frame(width: 32, height: 32)
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
+        .accessibilityLabel(label)
+        .accessibilityHint(hint ?? "")
     }
 }
 

@@ -103,6 +103,8 @@ struct CreateProjectView: View {
                         } label: {
                             Image(systemName: "plus.circle")
                         }
+                        .accessibilityLabel("Add State")
+                        .accessibilityHint("Add a new workflow state")
                     }
                 } footer: {
                     Text("States define your workflow. Terminal states (like Done) mark tasks as complete.")
@@ -128,6 +130,8 @@ struct CreateProjectView: View {
                         } label: {
                             Image(systemName: "plus.circle")
                         }
+                        .accessibilityLabel("Add Type")
+                        .accessibilityHint("Add a new task type")
                     }
                 } footer: {
                     Text("Types help categorize tasks (e.g., Bug, Feature, Task).")
@@ -189,6 +193,9 @@ struct CreateProjectView: View {
                                 .strokeBorder(Color.primary, lineWidth: state.wrappedValue.color == hex ? 2 : 0)
                         )
                         .onTapGesture { state.wrappedValue.color = hex }
+                        .accessibilityLabel("Color \(hex)")
+                        .accessibilityHint(state.wrappedValue.color == hex ? "Selected" : "Tap to select")
+                        .accessibilityAddTraits(state.wrappedValue.color == hex ? .isSelected : [])
                 }
             }
             .padding(.vertical, 4)
@@ -231,6 +238,9 @@ struct CreateProjectView: View {
                             ? Color.accentColor.opacity(0.2) : Color.clear)
                         .cornerRadius(6)
                         .onTapGesture { type.wrappedValue.icon = iconId }
+                        .accessibilityLabel(iconId.capitalized)
+                        .accessibilityHint(type.wrappedValue.icon == iconId ? "Selected" : "Tap to select")
+                        .accessibilityAddTraits(type.wrappedValue.icon == iconId ? .isSelected : [])
                 }
             }
             .padding(.vertical, 4)

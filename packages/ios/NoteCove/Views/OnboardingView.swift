@@ -272,6 +272,7 @@ struct OnboardingView: View {
     @State private var currentStep: OnboardingStep = .legalAcceptance
     @State private var selectedLocation: StorageLocation = .cloud
     @State private var selectedAction: OnboardingAction = .createNew
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // User settings state
     @State private var username: String = ""
@@ -298,7 +299,7 @@ struct OnboardingView: View {
                 userSettingsView
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: currentStep)
+        .animation(reduceMotion ? .none : .easeInOut(duration: 0.3), value: currentStep)
         .onChange(of: pickerHandler.isComplete) { _, isComplete in
             if isComplete {
                 currentStep = .complete
@@ -369,6 +370,8 @@ struct OnboardingView: View {
             }
             .glassButton(prominent: true)
             .padding(.horizontal, 40)
+            .accessibilityLabel("Get Started")
+            .accessibilityHint("Begin setting up your storage")
 
             Spacer()
         }
@@ -427,6 +430,7 @@ struct OnboardingView: View {
                     .font(.title)
                     .foregroundStyle(.blue)
                     .frame(width: 44)
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(location.title)
@@ -442,6 +446,7 @@ struct OnboardingView: View {
 
                 Image(systemName: "chevron.right")
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
             .padding()
             .background(
@@ -450,6 +455,8 @@ struct OnboardingView: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(location.title)
+        .accessibilityHint(location.subtitle)
     }
 
     // MARK: - Action Choice View
@@ -508,6 +515,7 @@ struct OnboardingView: View {
                     .font(.title2)
                     .foregroundStyle(.blue)
                     .frame(width: 44)
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(action.title)
@@ -528,6 +536,8 @@ struct OnboardingView: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(action.title)
+        .accessibilityHint(action.subtitle)
     }
 
     // MARK: - Processing View
@@ -581,6 +591,8 @@ struct OnboardingView: View {
             }
             .glassButton(prominent: true)
             .padding(.horizontal, 40)
+            .accessibilityLabel("Continue")
+            .accessibilityHint("Proceed to profile setup")
 
             Spacer()
         }
@@ -662,11 +674,15 @@ struct OnboardingView: View {
                 }
                 .glassButton(prominent: true)
                 .disabled(userHandleError != nil)
+                .accessibilityLabel("Start Taking Notes")
+                .accessibilityHint("Save profile settings and open the app")
 
                 Button("Skip for now") {
                     appState.completeOnboarding()
                 }
                 .foregroundStyle(.secondary)
+                .accessibilityLabel("Skip for now")
+                .accessibilityHint("Continue without setting up a profile")
             }
             .padding(.horizontal, 40)
             .padding(.bottom, 32)
