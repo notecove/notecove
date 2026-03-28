@@ -874,6 +874,10 @@ export function getTipTapEditorStyles(
         fontWeight: 500,
       },
       // Table styling
+      // TipTap v3 wraps resizable tables in a div.tableWrapper
+      '& .tableWrapper': {
+        overflowX: 'auto',
+      },
       '& table': {
         borderCollapse: 'collapse',
         width: '100%',
@@ -919,7 +923,11 @@ export function getTipTapEditorStyles(
         border: `2px solid ${theme.palette.primary.main}`,
         pointerEvents: 'none',
       },
-      // Column resize handle styling
+      // Column resize handle — only present in DOM while hovering within handleWidth (5px)
+      // of a column boundary; inserted by the columnResizing plugin as a Decoration.widget.
+      // right: -2px straddles the cell's right border (TipTap's canonical position).
+      // overflow: hidden on <table> does NOT clip absolute children of <td> in Chromium,
+      // so the handle is visible despite the table overflow setting.
       '& .column-resize-handle': {
         position: 'absolute',
         right: '-2px',
@@ -927,7 +935,8 @@ export function getTipTapEditorStyles(
         bottom: 0,
         width: '4px',
         backgroundColor: theme.palette.primary.main,
-        cursor: 'col-resize',
+        opacity: 0.8,
+        pointerEvents: 'none',
         zIndex: 20,
       },
       // Table selected state
@@ -935,8 +944,8 @@ export function getTipTapEditorStyles(
         outline: `2px solid ${theme.palette.primary.main}`,
         outlineOffset: '2px',
       },
-      // Resize cursor when dragging
-      '&.resize-cursor': {
+      // Resize cursor when dragging — the plugin adds resize-cursor to .ProseMirror
+      '& .ProseMirror.resize-cursor': {
         cursor: 'col-resize',
       },
       // Search result highlighting

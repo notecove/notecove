@@ -1626,15 +1626,28 @@ void app.whenReady().then(async () => {
       // Time out after 30s as a safety net for cases where the renderer
       // fails to load (e.g. dev server gone after app.relaunch()).
       if (rendererReadyPromise !== null) {
+        let timedOut = false;
         await Promise.race([
           rendererReadyPromise,
           new Promise<void>((resolve) =>
             setTimeout(() => {
+              timedOut = true;
               console.warn('[Init] Renderer ready timeout — closing splash without signal');
               resolve();
             }, 30_000)
           ),
         ]);
+        // If we timed out, the ipcMain.once('app:rendererReady') handler never ran.
+        // Show all pending windows ourselves so they aren't stuck hidden forever.
+        if (timedOut) {
+          for (const win of pendingShowWindows) {
+            if (!win.isDestroyed()) {
+              win.show();
+            }
+          }
+          pendingShowWindows.length = 0;
+          splashActive = false;
+        }
       }
 
       // Close splash — user-visible startup is done

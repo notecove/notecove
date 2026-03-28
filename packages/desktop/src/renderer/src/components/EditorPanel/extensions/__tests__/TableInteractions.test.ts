@@ -6,6 +6,7 @@
 
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
+import { columnResizingPluginKey } from 'prosemirror-tables';
 import { NotecoveTable, NotecoveTableRow, NotecoveTableHeader, NotecoveTableCell } from '../Table';
 
 describe('Table Column Resizing', () => {
@@ -28,11 +29,11 @@ describe('Table Column Resizing', () => {
     editor.destroy();
   });
 
-  it('should have resizing enabled on table extension', () => {
-    // The table extension should have resizable configured
-    const tableExtension = editor.extensionManager.extensions.find((ext) => ext.name === 'table');
-    expect(tableExtension).toBeDefined();
-    expect(tableExtension?.options?.resizable).toBe(true);
+  it('should have columnResizing plugin active', () => {
+    // columnResizing is added unconditionally in addProseMirrorPlugins (bypassing
+    // TipTap's isEditable gate). Verify the plugin is in the ProseMirror state.
+    const pluginState = columnResizingPluginKey.getState(editor.state);
+    expect(pluginState).toBeDefined();
   });
 
   it('should render table with colgroup for column widths', () => {

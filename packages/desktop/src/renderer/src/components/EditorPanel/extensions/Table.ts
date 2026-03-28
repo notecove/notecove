@@ -19,6 +19,7 @@
  */
 
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table';
+import { columnResizing } from 'prosemirror-tables';
 import type { Editor } from '@tiptap/core';
 import type { Transaction } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model';
@@ -59,12 +60,27 @@ export const TABLE_CONSTRAINTS = {
  * - Be a top-level block (no nesting)
  */
 export const NotecoveTable = Table.configure({
-  resizable: true,
-  // Allow last column to be resized
+  // resizable: false here so TipTap does NOT add columnResizing itself.
+  // TipTap gates addProseMirrorPlugins on `this.editor.isEditable` at creation time,
+  // but the editor starts non-editable during CRDT loading — so the plugin would
+  // never be added. We add it unconditionally below; the plugin itself checks
+  // `view.editable` on every mousemove, so it's safely inert in read-only mode.
+  resizable: false,
   lastColumnResizable: true,
-  // Handle cell selection
   allowTableNodeSelection: true,
 }).extend({
+  addProseMirrorPlugins() {
+    return [
+      ...(this.parent?.() ?? []),
+      // Always add columnResizing regardless of editor.isEditable at creation time.
+      columnResizing({
+        handleWidth: 5,
+        cellMinWidth: this.options.cellMinWidth ?? 25,
+        lastColumnResizable: this.options.lastColumnResizable ?? true,
+      }),
+    ];
+  },
+
   // Override to add debug logging
   onCreate() {
     debugLog('Table extension initialized');

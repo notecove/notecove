@@ -230,7 +230,7 @@ async function importTask(
     await database.upsertNote({
       id: taskId,
       title: resolvedTitle,
-      sdId: crdtMetadata.sdId,
+      sdId: crdtMetadata.sdId ?? sdId,
       folderId: crdtMetadata.folderId,
       created: crdtMetadata.created ?? Date.now(),
       modified: crdtMetadata.modified ?? Date.now(),
@@ -247,7 +247,9 @@ async function importTask(
     {
       id: taskId,
       title: resolvedTitle,
-      sdId: crdtMetadata.sdId,
+      // Fall back to the discovery sdId — crdtMetadata.sdId may be undefined for tasks
+      // created on a different device where the sdId field wasn't stored in the CRDT map.
+      sdId: crdtMetadata.sdId ?? sdId,
       folderId: crdtMetadata.folderId,
       created: crdtMetadata.created ?? Date.now(),
       modified: crdtMetadata.modified ?? Date.now(),
