@@ -161,6 +161,8 @@ struct NoteInfoView: View {
                         Image(systemName: "doc.on.doc")
                             .font(.caption)
                     }
+                    .accessibilityLabel("Copy vector clock")
+                    .accessibilityHint("Double tap to copy vector clock JSON to clipboard")
                 }
 
                 if info.vectorClock.isEmpty {
@@ -515,6 +517,8 @@ struct InfoRow: View {
                         Image(systemName: "doc.on.doc")
                             .font(.caption)
                     }
+                    .accessibilityLabel("Copy \(label)")
+                    .accessibilityHint("Double tap to copy \(label) to clipboard")
                 }
             }
         }

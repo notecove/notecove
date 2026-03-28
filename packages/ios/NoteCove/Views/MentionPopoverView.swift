@@ -9,6 +9,7 @@ import SwiftUI
 
 struct MentionPopoverView: View {
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorSchemeContrast) private var contrast
 
     let profileId: String
     let handle: String
@@ -29,6 +30,8 @@ struct MentionPopoverView: View {
                         .foregroundColor(.white)
                 }
                 .padding(.top, 24)
+                .accessibilityLabel("\(displayName) avatar")
+                .accessibilityHidden(true)
 
                 // Display name
                 Text(displayName)
@@ -38,7 +41,7 @@ struct MentionPopoverView: View {
                 // Handle
                 Text("@\(handle)")
                     .font(.body)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(contrast == .increased ? .primary : .secondary)
 
                 Spacer()
 
@@ -56,6 +59,8 @@ struct MentionPopoverView: View {
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 24)
+                .accessibilityLabel("Find notes mentioning \(displayName)")
+                .accessibilityHint("Double tap to search for notes that mention @\(handle)")
             }
             .navigationTitle("Mention")
             #if os(iOS)
@@ -66,6 +71,7 @@ struct MentionPopoverView: View {
                     Button("Close") {
                         dismiss()
                     }
+                    .accessibilityLabel("Close mention details")
                 }
             }
         }

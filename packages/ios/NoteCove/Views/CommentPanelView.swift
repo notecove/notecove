@@ -225,6 +225,7 @@ struct CommentThreadRow: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(.secondary)
+                .accessibilityLabel(replies.isEmpty ? "Reply to comment" : "\(replies.count) \(replies.count == 1 ? "reply" : "replies"), double tap to \(showReplies ? "hide" : "show")")
 
                 Button {
                     onResolveToggle()
@@ -237,6 +238,8 @@ struct CommentThreadRow: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(thread.resolved ? .orange : .green)
+                .accessibilityLabel(thread.resolved ? "Reopen comment" : "Resolve comment")
+                .accessibilityHint(thread.resolved ? "Double tap to reopen this comment thread" : "Double tap to mark this comment thread as resolved")
 
                 Spacer()
 
@@ -246,10 +249,13 @@ struct CommentThreadRow: View {
                     } label: {
                         Label("Delete Thread", systemImage: "trash")
                     }
+                    .accessibilityLabel("Delete comment")
                 } label: {
                     Image(systemName: "ellipsis")
                         .foregroundStyle(.secondary)
                 }
+                .accessibilityLabel("Comment options")
+                .accessibilityHint("Double tap to open options for this comment")
             }
 
             // Replies section
@@ -278,6 +284,7 @@ struct CommentThreadRow: View {
                                     Image(systemName: "paperplane.fill")
                                 }
                                 .disabled(replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                .accessibilityLabel("Send reply")
                             }
                         } else {
                             Button {
@@ -286,6 +293,8 @@ struct CommentThreadRow: View {
                                 Label("Add Reply", systemImage: "plus")
                                     .font(.caption)
                             }
+                            .accessibilityLabel("Add reply")
+                            .accessibilityHint("Double tap to open reply input field")
                         }
                     }
                 }

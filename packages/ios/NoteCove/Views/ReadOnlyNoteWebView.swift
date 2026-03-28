@@ -221,6 +221,32 @@ struct ReadOnlyNoteWebView: UIViewRepresentable {
                 @media (prefers-color-scheme: dark) {
                     mark { background-color: #665c00; color: #fff; }
                 }
+                @media (prefers-contrast: more) {
+                    :root {
+                        --blockquote-border: #767676;
+                        --link-color: #0000EE;
+                        --task-border: #767676;
+                    }
+                    @media (prefers-color-scheme: dark) {
+                        :root {
+                            --blockquote-border: #a0a0a0;
+                            --link-color: #6699ff;
+                        }
+                    }
+                    mark {
+                        background-color: #ffff00;
+                        color: #000000;
+                    }
+                    .task-content.completed {
+                        opacity: 1.0;
+                    }
+                    blockquote {
+                        opacity: 1.0;
+                    }
+                    figure.notecove-image figcaption {
+                        opacity: 1.0;
+                    }
+                }
                 sup { vertical-align: super; font-size: 0.8em; }
                 sub { vertical-align: sub; font-size: 0.8em; }
             </style>

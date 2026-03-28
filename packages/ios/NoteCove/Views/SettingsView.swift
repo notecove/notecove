@@ -309,6 +309,8 @@ struct SettingsView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                                .accessibilityLabel("Set \(dir.name) as active storage")
+                                .accessibilityHint("Double tap to make this the active storage location for new notes")
                             }
                         }
                         .contextMenu {
@@ -346,6 +348,7 @@ struct SettingsView: View {
                                 } label: {
                                     Label("Remove", systemImage: "xmark.circle")
                                 }
+                                .accessibilityLabel("Remove \(dir.name) storage location")
                             }
 
                             Button {
@@ -356,6 +359,7 @@ struct SettingsView: View {
                                 Label("Rename", systemImage: "pencil")
                             }
                             .tint(.blue)
+                            .accessibilityLabel("Rename \(dir.name) storage location")
                         }
                     }
 
@@ -377,6 +381,8 @@ struct SettingsView: View {
                     } label: {
                         Label("Re-sync All Notes", systemImage: "arrow.triangle.2.circlepath")
                     }
+                    .accessibilityLabel("Re-sync all notes")
+                    .accessibilityHint("Double tap to re-read all notes from storage files")
                 } header: {
                     Text("Data")
                 } footer: {

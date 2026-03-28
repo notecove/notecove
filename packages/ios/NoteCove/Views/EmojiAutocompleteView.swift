@@ -7,6 +7,8 @@ struct EmojiAutocompleteView: View {
     let onSelect: (String) -> Void
     let onDismiss: () -> Void
 
+    @Environment(\.colorSchemeContrast) private var contrast
+
     private let columns = Array(repeating: GridItem(.fixed(44), spacing: 4), count: 5)
 
     var body: some View {
@@ -21,6 +23,7 @@ struct EmojiAutocompleteView: View {
                             .frame(width: 40, height: 40)
                     }
                     .accessibilityLabel(item.shortcode)
+                    .accessibilityHint("Double tap to insert \(item.shortcode) emoji")
                 }
             }
             .padding(8)
@@ -32,15 +35,21 @@ struct EmojiAutocompleteView: View {
             } label: {
                 Text("Dismiss")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(contrast == .increased ? .primary : .secondary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
+            .accessibilityLabel("Dismiss emoji suggestions")
         }
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .background(
+            contrast == .increased
+                ? AnyShapeStyle(Color(uiColor: .systemBackground))
+                : AnyShapeStyle(.regularMaterial),
+            in: RoundedRectangle(cornerRadius: 10)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 10)
-                .stroke(Color(uiColor: .separator), lineWidth: 0.5)
+                .stroke(Color(uiColor: .separator), lineWidth: contrast == .increased ? 1.0 : 0.5)
         )
         .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
     }

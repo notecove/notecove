@@ -274,6 +274,13 @@ struct EmojiCell: View {
     let onTap: () -> Void
     let onLongPress: () -> Void
 
+    private var accessibilityName: String {
+        if let name = emoji.name, !name.isEmpty {
+            return name
+        }
+        return emoji.shortcode
+    }
+
     var body: some View {
         Button(action: onTap) {
             ZStack(alignment: .bottomTrailing) {
@@ -318,6 +325,8 @@ struct EmojiCell: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityName)
+        .accessibilityHint(emoji.hasVariants ? "Double tap to select, hold for skin tone variants" : "")
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.5)
                 .onEnded { _ in
@@ -354,6 +363,8 @@ struct CategoryTab: View {
                 .cornerRadius(16)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(title) category")
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 
@@ -445,6 +456,7 @@ struct EmojiVariantSheet: View {
                             .frame(width: 64, height: 64)
                             .background(Color(uiColor: .systemGray6))
                             .cornerRadius(8)
+                            .accessibilityLabel("\(emoji.name ?? emoji.shortcode), default")
 
                             Text("Default")
                                 .font(.caption)
@@ -475,6 +487,7 @@ struct EmojiVariantSheet: View {
                                     .frame(width: 64, height: 64)
                                     .background(Color(uiColor: .systemGray6))
                                     .cornerRadius(8)
+                                    .accessibilityLabel(variant.name ?? variant.shortcode)
 
                                     if let name = variant.name, name.contains("skin tone") {
                                         let toneName = name
