@@ -23,7 +23,7 @@ describe('Theme', () => {
 
       expect(darkTheme.palette.mode).toBe('dark');
       expect(darkTheme.palette.text.primary).toBe('#D4D4D4');
-      expect(darkTheme.palette.text.secondary).toBe('#9D9D9D');
+      expect(darkTheme.palette.text.secondary).toBe('#A8A8A8');
       expect(darkTheme.palette.background.default).toBe('#1E1E1E');
       expect(darkTheme.palette.background.paper).toBe('#252526');
       expect(darkTheme.palette.primary.main).toBe('#2196F3');
@@ -47,19 +47,20 @@ describe('Theme', () => {
 
       expect(darkTheme.palette.mode).toBe('dark');
       expect(darkTheme.palette.text.primary).toBe('#D6C9A8');
-      expect(darkTheme.palette.text.secondary).toBe('#9B9180');
+      expect(darkTheme.palette.text.secondary).toBe('#A8A098');
       expect(darkTheme.palette.background.default).toBe('#1C1814');
       expect(darkTheme.palette.background.paper).toBe('#241E18');
       expect(darkTheme.palette.primary.main).toBe('#E09B50');
     });
 
-    it('should have 4 presets defined', () => {
-      expect(THEME_PRESETS).toHaveLength(4);
+    it('should have 5 presets defined', () => {
+      expect(THEME_PRESETS).toHaveLength(5);
       const ids = THEME_PRESETS.map((p) => p.id);
       expect(ids).toContain('light');
       expect(ids).toContain('vs-code-dark');
       expect(ids).toContain('github-dark');
       expect(ids).toContain('warm-dark');
+      expect(ids).toContain('high-contrast');
     });
 
     it('should have custom font family', () => {

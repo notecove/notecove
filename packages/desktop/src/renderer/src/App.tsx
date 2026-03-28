@@ -177,6 +177,9 @@ function App(): React.ReactElement | null {
     handleCLIAuthDeny,
   } = useDialogState();
 
+  // Track which tab to open in SettingsDialog (undefined = first tab)
+  const [settingsInitialTab, setSettingsInitialTab] = useState<string | undefined>(undefined);
+
   // Progress dialogs
   const { sdInitProgress, shutdownProgress, reindexProgress } = useProgressDialogs();
 
@@ -196,6 +199,7 @@ function App(): React.ReactElement | null {
     selectedNoteSdId,
     selectedTaskId,
     setSettingsOpen,
+    setSettingsInitialTab,
     setFeatureFlagsOpen,
     setCliDialogOpen,
     setCliDialogMode,
@@ -895,8 +899,12 @@ function App(): React.ReactElement | null {
                             open={settingsOpen}
                             onClose={() => {
                               setSettingsOpen(false);
+                              setSettingsInitialTab(undefined);
                             }}
                             themePreset={themePreset.id}
+                            {...(settingsInitialTab !== undefined
+                              ? { initialTab: settingsInitialTab }
+                              : {})}
                           />
                         )}
                         {featureFlagsOpen && (

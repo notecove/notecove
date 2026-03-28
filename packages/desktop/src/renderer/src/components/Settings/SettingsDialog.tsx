@@ -29,9 +29,11 @@ import { TelemetrySettings } from './TelemetrySettings';
 import { OEmbedSettings } from './OEmbedSettings';
 import { AdvancedSettings } from './AdvancedSettings';
 import { CLIAuthSettings } from './CLIAuthSettings';
+import { KeyboardShortcutsSettings } from './KeyboardShortcutsSettings';
 import { isElectron } from '../../utils/platform';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useProfileMode } from '../../contexts/ProfileModeContext';
+import { type ThemePresetId } from '../../themePresets';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -65,7 +67,9 @@ function a11yProps(index: number) {
 interface SettingsDialogProps {
   open: boolean;
   onClose: () => void;
-  themePreset: 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark';
+  themePreset: ThemePresetId;
+  /** Optional tab label to open directly to (e.g. "Keyboard Shortcuts") */
+  initialTab?: string;
 }
 
 /**
@@ -82,7 +86,12 @@ interface TabConfig {
   component: React.ReactNode;
 }
 
-export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, themePreset }) => {
+export const SettingsDialog: React.FC<SettingsDialogProps> = ({
+  open,
+  onClose,
+  themePreset,
+  initialTab,
+}) => {
   const [tabValue, setTabValue] = useState(0);
   const inElectron = isElectron();
   const { isEnabled } = useFeatureFlags();
@@ -128,6 +137,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, t
         electronOnly: true,
         component: <AdvancedSettings />,
       },
+      {
+        label: 'Keyboard Shortcuts',
+        electronOnly: false,
+        component: <KeyboardShortcutsSettings />,
+      },
     ],
     [themePreset]
   );
@@ -147,12 +161,15 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, t
     [allTabs, inElectron, isEnabled, profileMode]
   );
 
-  // Reset to first tab when dialog closes
+  // Set initial tab when dialog opens, or reset to first tab when it closes
   useEffect(() => {
-    if (!open) {
+    if (open && initialTab) {
+      const idx = visibleTabs.findIndex((t) => t.label === initialTab);
+      setTabValue(idx >= 0 ? idx : 0);
+    } else if (!open) {
       setTabValue(0);
     }
-  }, [open]);
+  }, [open, initialTab, visibleTabs]);
 
   const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
@@ -169,11 +186,12 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, t
       onClose={handleClose}
       maxWidth="md"
       fullWidth
+      aria-labelledby="settings-dialog-title"
       PaperProps={{
         sx: { height: '600px' },
       }}
     >
-      <DialogTitle>
+      <DialogTitle id="settings-dialog-title">
         Settings
         <IconButton
           aria-label="close"

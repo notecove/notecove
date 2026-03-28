@@ -67,6 +67,27 @@ export const createAppTheme = (preset: ThemePreset) => {
           '::-webkit-scrollbar-corner': {
             backgroundColor: 'transparent',
           },
+          // Respect OS-level reduced motion preference (WCAG 2.1 AA — D-09)
+          '@media (prefers-reduced-motion: reduce)': {
+            '*, *::before, *::after': {
+              animationDuration: '0.01ms !important',
+              animationIterationCount: '1 !important',
+              transitionDuration: '0.01ms !important',
+              scrollBehavior: 'auto !important',
+            },
+          },
+          // Respect OS-level high contrast preference (WCAG 2.1 AA — D-09)
+          '@media (prefers-contrast: more)': {
+            // Boost scrollbar visibility under high-contrast mode
+            '::-webkit-scrollbar-track': {
+              backgroundColor:
+                mode === 'dark' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.15)',
+            },
+            '::-webkit-scrollbar-thumb': {
+              backgroundColor:
+                mode === 'dark' ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.8)',
+            },
+          },
         },
       },
     },
