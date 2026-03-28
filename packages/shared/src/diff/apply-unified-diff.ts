@@ -7,10 +7,31 @@
  */
 
 export class DiffApplyError extends Error {
-  constructor(message: string) {
+  /** Surrounding lines from the note content at the point of failure, for display in error output. */
+  readonly context?: string;
+
+  constructor(message: string, context?: string) {
     super(message);
     this.name = 'DiffApplyError';
+    this.context = context;
   }
+}
+
+/**
+ * Format a snippet of lines around a failing position for display in error output.
+ * Uses → to mark the failing line and includes up to 3 lines before/after.
+ */
+function buildContext(lines: string[], failPos: number): string {
+  const start = Math.max(0, failPos - 3);
+  const end = Math.min(lines.length - 1, failPos + 3);
+  const result: string[] = [];
+  for (let i = start; i <= end; i++) {
+    const lineNum = i + 1; // 1-based
+    const marker = i === failPos ? '→' : ' ';
+    const suffix = i === failPos ? '  <-- here' : '';
+    result.push(`${marker} ${lineNum}: ${lines[i]}${suffix}`);
+  }
+  return result.join('\n');
 }
 
 interface Hunk {
@@ -142,7 +163,8 @@ export function applyUnifiedDiff(original: string, diff: string): string {
         }
         if (resultLines[resultPos] !== hunkLine.text) {
           throw new DiffApplyError(
-            `Context mismatch at line ${resultPos + 1}: expected "${hunkLine.text}", got "${resultLines[resultPos]}"`
+            `Context mismatch at line ${resultPos + 1}: expected "${hunkLine.text}", got "${resultLines[resultPos]}"`,
+            buildContext(resultLines, resultPos)
           );
         }
         newHunkLines.push(hunkLine.text);
@@ -156,7 +178,8 @@ export function applyUnifiedDiff(original: string, diff: string): string {
         }
         if (resultLines[resultPos] !== hunkLine.text) {
           throw new DiffApplyError(
-            `Deletion mismatch at line ${resultPos + 1}: expected "${hunkLine.text}", got "${resultLines[resultPos]}"`
+            `Deletion mismatch at line ${resultPos + 1}: expected "${hunkLine.text}", got "${resultLines[resultPos]}"`,
+            buildContext(resultLines, resultPos)
           );
         }
         resultPos++;

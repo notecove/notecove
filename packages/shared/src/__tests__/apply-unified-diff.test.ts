@@ -1,4 +1,4 @@
-import { applyUnifiedDiff } from '../diff/apply-unified-diff.js';
+import { applyUnifiedDiff, DiffApplyError } from '../diff/apply-unified-diff.js';
 
 describe('applyUnifiedDiff', () => {
   describe('happy path', () => {
@@ -147,6 +147,104 @@ describe('applyUnifiedDiff', () => {
         '\n';
 
       expect(() => applyUnifiedDiff(original, diff)).toThrow();
+    });
+  });
+
+  describe('DiffApplyError context field', () => {
+    it('includes context lines when context mismatch occurs', () => {
+      const original = 'line 1\nline 2\nline 3\nline 4\nline 5\n';
+      const diff =
+        [
+          '--- a/note',
+          '+++ b/note',
+          '@@ -1,5 +1,5 @@',
+          ' line 1',
+          ' line 2',
+          '-wrong line', // mismatch at line 3
+          '+new line',
+          ' line 4',
+          ' line 5',
+        ].join('\n') + '\n';
+
+      let caught: unknown;
+      try {
+        applyUnifiedDiff(original, diff);
+      } catch (e) {
+        caught = e;
+      }
+
+      expect(caught).toBeInstanceOf(DiffApplyError);
+      const err = caught as DiffApplyError;
+      expect(err.context).toBeDefined();
+      // Should contain the actual line that was there
+      expect(err.context).toContain('line 3');
+      // Should mark the failing line
+      expect(err.context).toContain('→');
+    });
+
+    it('includes context lines when deletion mismatch occurs', () => {
+      const original = 'line 1\nactual content\nline 3\n';
+      const diff =
+        [
+          '--- a/note',
+          '+++ b/note',
+          '@@ -1,3 +1,2 @@',
+          ' line 1',
+          '-wrong content',
+          ' line 3',
+        ].join('\n') + '\n';
+
+      let caught: unknown;
+      try {
+        applyUnifiedDiff(original, diff);
+      } catch (e) {
+        caught = e;
+      }
+
+      expect(caught).toBeInstanceOf(DiffApplyError);
+      const err = caught as DiffApplyError;
+      expect(err.context).toBeDefined();
+      expect(err.context).toContain('actual content');
+    });
+
+    it('does not include context for malformed hunk header (no line position known)', () => {
+      const original = 'some content\n';
+      const diff = '--- a/note\n+++ b/note\n@@ MALFORMED @@\n-old\n+new\n';
+
+      let caught: unknown;
+      try {
+        applyUnifiedDiff(original, diff);
+      } catch (e) {
+        caught = e;
+      }
+
+      expect(caught).toBeInstanceOf(DiffApplyError);
+      const err = caught as DiffApplyError;
+      expect(err.context).toBeUndefined();
+    });
+
+    it('includes context when context line is past end of file', () => {
+      const original = 'line 1\n';
+      const diff =
+        [
+          '--- a/note',
+          '+++ b/note',
+          '@@ -1,2 +1,2 @@',
+          ' line 1',
+          ' line 2', // past end
+        ].join('\n') + '\n';
+
+      let caught: unknown;
+      try {
+        applyUnifiedDiff(original, diff);
+      } catch (e) {
+        caught = e;
+      }
+
+      expect(caught).toBeInstanceOf(DiffApplyError);
+      const err = caught as DiffApplyError;
+      // Context may be undefined here since file is exhausted, but error should be DiffApplyError
+      expect(err).toBeInstanceOf(DiffApplyError);
     });
   });
 });

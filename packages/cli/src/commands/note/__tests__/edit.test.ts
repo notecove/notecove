@@ -1,6 +1,7 @@
 import { createEditCommand } from '../edit';
 import * as utils from '../../../utils/index';
 import * as contentSource from '../../../utils/content-source';
+import { ApiError } from '../../../client/api-client';
 import type { Command } from 'commander';
 import fs from 'fs';
 import path from 'path';
@@ -591,6 +592,71 @@ describe('note edit command', () => {
         expect.stringContaining('Can only specify one of')
       );
       expect(processExitSpy).toHaveBeenCalledWith(1);
+    });
+  });
+
+  describe('ApiError error formatting', () => {
+    it('should print clean error message when ApiError is thrown (no JSON wrapper)', async () => {
+      mockClient.updateNote!.mockRejectedValue(
+        new ApiError('Failed to apply diff: Context mismatch at line 5: expected "foo", got "bar"')
+      );
+
+      await expect(
+        editCommand.parseAsync(['node', 'test', 'note-err', '--diff', '--- a\n+++ b\n'])
+      ).rejects.toThrow('process.exit called');
+
+      // Should show the clean message without "Request failed: 400 {..." wrapper
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        'Failed to apply diff: Context mismatch at line 5: expected "foo", got "bar"'
+      );
+      // Should NOT contain raw JSON wrapper
+      const allCalls = consoleErrorSpy.mock.calls.flat().join(' ');
+      expect(allCalls).not.toContain('Request failed: 400');
+      expect(allCalls).not.toContain('"error":');
+    });
+
+    it('should print context block when ApiError has context', async () => {
+      const ctx = '  3: before line\n→ 4: mismatched line  <-- here\n  5: after line';
+      mockClient.updateNote!.mockRejectedValue(
+        new ApiError('Failed to apply diff: Context mismatch at line 4', ctx)
+      );
+
+      await expect(
+        editCommand.parseAsync(['node', 'test', 'note-err', '--diff', '--- a\n+++ b\n'])
+      ).rejects.toThrow('process.exit called');
+
+      const allCalls = consoleErrorSpy.mock.calls.flat().join(' ');
+      expect(allCalls).toContain(ctx);
+    });
+
+    it('should print hint to re-fetch note when diff error occurs', async () => {
+      mockClient.updateNote!.mockRejectedValue(
+        new ApiError('Failed to apply diff: Hunk starts at line 10 but file only has 5 lines')
+      );
+
+      await expect(
+        editCommand.parseAsync(['node', 'test', 'note-hint', '--diff', '--- a\n+++ b\n'])
+      ).rejects.toThrow('process.exit called');
+
+      const allCalls = [...consoleErrorSpy.mock.calls, ...consoleLogSpy.mock.calls]
+        .flat()
+        .join(' ');
+      expect(allCalls).toContain('notecove note show');
+      expect(allCalls).toContain('--format markdown');
+    });
+
+    it('should not print hint for non-diff ApiErrors', async () => {
+      mockClient.updateNote!.mockRejectedValue(new ApiError('Note not found'));
+
+      await expect(
+        editCommand.parseAsync(['node', 'test', 'note-missing', '--title', 'New'])
+      ).rejects.toThrow('process.exit called');
+
+      const allCalls = [...consoleErrorSpy.mock.calls, ...consoleLogSpy.mock.calls]
+        .flat()
+        .join(' ');
+      expect(allCalls).not.toContain('notecove note show');
     });
   });
 });

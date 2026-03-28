@@ -3,6 +3,21 @@ import type { NotecoveConfig, CLIAccessScope } from '../config/types.js';
 import type { TaskResponse, CommentThreadResponse, ProjectResponse } from '../types.js';
 import { logRequest, logResponse, logError } from '../utils/logger.js';
 
+/**
+ * Thrown when the server returns a non-200 response with a JSON error body.
+ * Carries the extracted error message and optional context (e.g. surrounding
+ * note lines for diff failures).
+ */
+export class ApiError extends Error {
+  readonly context?: string;
+
+  constructor(message: string, context?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.context = context;
+  }
+}
+
 export class APIClient {
   constructor(
     private socketPath: string,
@@ -39,7 +54,18 @@ export class APIClient {
           logResponse(res.statusCode!, duration);
 
           if (res.statusCode !== 200) {
-            const error = new Error(`Request failed: ${res.statusCode} ${data}`);
+            let error: Error;
+            try {
+              const parsed = JSON.parse(data) as Record<string, unknown>;
+              if (typeof parsed.error === 'string') {
+                const context = typeof parsed.context === 'string' ? parsed.context : undefined;
+                error = new ApiError(parsed.error, context);
+              } else {
+                error = new Error(`Request failed: ${res.statusCode} ${data}`);
+              }
+            } catch {
+              error = new Error(`Request failed: ${res.statusCode} ${data}`);
+            }
             logError(error);
             reject(error);
             return;

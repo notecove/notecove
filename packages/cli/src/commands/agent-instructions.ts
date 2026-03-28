@@ -40,6 +40,14 @@ interface AgentInstructionsData {
     flags: Array<{ flag: string; description: string }>;
     markTextTip: string;
   };
+  diffEditing: {
+    description: string;
+    mcpFlag: string;
+    shellFlag: string;
+    mcpExample: string;
+    shellExample: string;
+    errorHint: string;
+  };
 }
 
 /**
@@ -162,6 +170,23 @@ export function buildAgentInstructions(): AgentInstructionsData {
         'The server validates it against the document and rejects the request if it ' +
         "doesn't match, catching line/column miscalculations before the comment is stored.",
     },
+    diffEditing: {
+      description:
+        'Use `note edit --diff` to apply a unified diff patch to a note. ' +
+        'The diff must be generated against `notecove note show --format markdown` output.',
+      mcpFlag:
+        '--diff <content>  (MCP-safe: pass diff inline as a string argument — ' +
+        'use this when invoking via MCP tool calls)',
+      shellFlag:
+        '--diff-file <path>  (shell/piping: read diff from a file or stdin via -; ' +
+        'NOTE: --diff-file - does NOT work via MCP because stdin is occupied by the MCP protocol)',
+      mcpExample:
+        '["note", "edit", "<id>", "--diff", "--- a/note\\n+++ b/note\\n@@ -1 +1 @@\\n-old\\n+new\\n"]',
+      shellExample: 'git diff HEAD | notecove note edit <id> --diff-file -',
+      errorHint:
+        'If the diff fails to apply (context mismatch), re-fetch the current note content ' +
+        'with `notecove note show <id> --format markdown` and regenerate the diff.',
+    },
   };
 }
 
@@ -249,6 +274,22 @@ function renderHumanReadable(data: AgentInstructionsData): string {
   }
   lines.push('');
   lines.push(`  Tip: ${data.inlineComments.markTextTip}`);
+
+  lines.push('');
+  lines.push('## Diff editing (note edit --diff / --diff-file)');
+  lines.push('');
+  lines.push(`  ${data.diffEditing.description}`);
+  lines.push('');
+  lines.push(`  ${data.diffEditing.mcpFlag}`);
+  lines.push(`  ${data.diffEditing.shellFlag}`);
+  lines.push('');
+  lines.push('  MCP example:');
+  lines.push(`    ${data.diffEditing.mcpExample}`);
+  lines.push('');
+  lines.push('  Shell example:');
+  lines.push(`    ${data.diffEditing.shellExample}`);
+  lines.push('');
+  lines.push(`  ${data.diffEditing.errorHint}`);
 
   return lines.join('\n');
 }

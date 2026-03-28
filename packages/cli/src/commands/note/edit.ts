@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { readContentFromPath } from '../../utils/content-source.js';
+import { ApiError } from '../../client/api-client.js';
 import chalk from 'chalk';
 import type { NoteCache } from '@notecove/shared';
 
@@ -145,8 +146,23 @@ export function createEditCommand() {
         console.log(chalk.dim(`ID: ${note.id}`));
         console.log(chalk.bold(note.title));
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error(chalk.red('Failed to edit note:'), message);
+        if (err instanceof ApiError) {
+          console.error(chalk.red('Failed to edit note:'), err.message);
+          if (err.context) {
+            console.error(chalk.dim('\nNote content around the mismatch:'));
+            console.error(chalk.dim(err.context));
+          }
+          if (err.message.startsWith('Failed to apply diff')) {
+            console.error(
+              chalk.dim(
+                `\nHint: re-fetch the note with: notecove note show ${id} --format markdown`
+              )
+            );
+          }
+        } else {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(chalk.red('Failed to edit note:'), message);
+        }
         process.exit(1);
       }
     });

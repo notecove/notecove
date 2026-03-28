@@ -3491,8 +3491,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
               applySurgicalDiff(contentFragment, diffContent);
             } catch (err) {
               await crdtManager.unloadNote(noteId);
-              const message = err instanceof DiffApplyError ? err.message : String(err);
-              reply.code(400).send({ error: `Failed to apply diff: ${message}` });
+              if (err instanceof DiffApplyError) {
+                const body: { error: string; context?: string } = {
+                  error: `Failed to apply diff: ${err.message}`,
+                };
+                if (err.context) body.context = err.context;
+                reply.code(400).send(body);
+              } else {
+                reply.code(400).send({ error: `Failed to apply diff: ${String(err)}` });
+              }
               return;
             }
           }

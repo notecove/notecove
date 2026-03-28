@@ -288,6 +288,63 @@ describe('agent-instructions', () => {
     });
   });
 
+  describe('diffEditing', () => {
+    it('buildAgentInstructions includes diffEditing section', () => {
+      const data = buildAgentInstructions();
+      expect(data.diffEditing).toBeDefined();
+    });
+
+    it('diffEditing documents --diff as MCP-safe flag', () => {
+      const data = buildAgentInstructions();
+      expect(data.diffEditing.mcpFlag).toContain('--diff');
+      expect(data.diffEditing.mcpFlag).toMatch(/mcp/i);
+    });
+
+    it('diffEditing warns that --diff-file - does not work via MCP', () => {
+      const data = buildAgentInstructions();
+      expect(data.diffEditing.shellFlag).toContain('--diff-file');
+      const text = data.diffEditing.shellFlag.toLowerCase();
+      expect(text).toMatch(/not work|does not|doesn't/i);
+      expect(text).toContain('mcp');
+    });
+
+    it('diffEditing includes MCP tool call example with --diff', () => {
+      const data = buildAgentInstructions();
+      expect(data.diffEditing.mcpExample).toContain('--diff');
+      expect(data.diffEditing.mcpExample).toContain('note');
+      expect(data.diffEditing.mcpExample).toContain('edit');
+    });
+
+    it('diffEditing error hint mentions re-fetching with --format markdown', () => {
+      const data = buildAgentInstructions();
+      expect(data.diffEditing.errorHint).toContain('--format markdown');
+    });
+
+    it('default human-readable output includes diff editing section', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync([], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      expect(output).toMatch(/diff editing/i);
+      expect(output).toContain('--diff');
+    });
+
+    it('--json output includes diffEditing field', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync(['--json'], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      const parsed = JSON.parse(output) as { diffEditing?: unknown };
+      expect(parsed).toHaveProperty('diffEditing');
+    });
+  });
+
   describe('noteFormats', () => {
     it('buildAgentInstructions includes noteFormats section', () => {
       const data = buildAgentInstructions();
