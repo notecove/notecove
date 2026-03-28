@@ -397,7 +397,9 @@ describe('buildRemoteConfigJson', () => {
 
   it('returns valid JSON', () => {
     const json = buildRemoteConfigJson(fullConfig);
-    expect(() => { JSON.parse(json); }).not.toThrow();
+    expect(() => {
+      JSON.parse(json);
+    }).not.toThrow();
   });
 });
 

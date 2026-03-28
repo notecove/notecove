@@ -58,7 +58,13 @@ CommentThread:
   content   string
   author    string
   created   number
-  replies   CommentThread[]`;
+  replies   CommentThread[]
+
+--format values:
+  markdown (default)        markdown text of the task description
+  markdown-with-comments    markdown + comment threads appended as a readable block
+  text                      plain text
+  json                      raw ProseMirror tree`;
 
 export const TASK_CREATE_FORMAT = `Returns: TaskSummary (the newly created task)
 

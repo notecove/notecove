@@ -150,7 +150,7 @@ export function getRemoteConfigPath(homeDir = '~'): string {
 }
 
 /** Options for narrowing the scope when copying config to remote. */
-export interface ScopeOverrides {
+interface ScopeOverrides {
   /** Restrict projects to these slugs (must be subset of original allowlist, or any slugs if mode is 'all'). */
   tasksProject?: string[];
   /** Strip notes/storage access entirely. */
@@ -237,7 +237,7 @@ export function buildConfigCleanupCommand(remotePath: string): string {
 
 // ─── Remote setup script (exported for testing) ───────────────────────────
 
-export interface SetupScriptOptions {
+interface SetupScriptOptions {
   instanceId: string;
   /** If true, unconditionally install the CLI (check node version unless force=true). */
   installCli?: boolean;
@@ -253,7 +253,7 @@ export interface SetupScriptOptions {
   authConfigJson?: string;
 }
 
-export interface SetupResult {
+interface SetupResult {
   platform: string;
   homeDir: string;
 }
@@ -408,7 +408,7 @@ export function buildControlMasterOpts(socketPath: string): string[] {
 }
 
 /** Auth forwarding options for serve command. */
-export interface AuthOptions {
+interface AuthOptions {
   withAuth: true;
   scopeOverrides: ScopeOverrides;
 }

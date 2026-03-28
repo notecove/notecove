@@ -45,6 +45,9 @@ describe('task show command', () => {
       getTask: jest.fn().mockResolvedValue(baseTask),
       getTaskHistoryTags: jest.fn().mockResolvedValue([]),
       getTaskComments: jest.fn().mockResolvedValue([]),
+      getChildTasks: jest.fn().mockResolvedValue([]),
+      getBlockingTasks: jest.fn().mockResolvedValue([]),
+      getDiscoveredFromTasks: jest.fn().mockResolvedValue([]),
     };
 
     (utils.getConfigOrFail as jest.Mock).mockReturnValue({
@@ -84,8 +87,45 @@ describe('task show command', () => {
 
     await showCommand.parseAsync(['node', 'test', 'TEST-1']);
 
-    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown');
+    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown', undefined);
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Test Task'));
+  });
+
+  it('should call getTask with markdown-with-comments format', async () => {
+    mockClient.getTask.mockResolvedValue({
+      ...baseTask,
+      description:
+        'Task body.\n\n---\n## Comments\n\n**Thread abc** (line 1, chars 1-4: "Task")\n- Drew: Looks good\n',
+    });
+
+    await showCommand.parseAsync([
+      'node',
+      'test',
+      'TEST-1',
+      '--format',
+      'markdown-with-comments',
+    ]);
+
+    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown-with-comments', undefined);
+  });
+
+  it('should display comment block from markdown-with-comments response', async () => {
+    mockClient.getTask.mockResolvedValue({
+      ...baseTask,
+      description:
+        'Task body.\n\n---\n## Comments\n\n**Thread abc** (line 1, chars 1-4: "Task")\n- Drew: Needs revision\n',
+    });
+
+    await showCommand.parseAsync([
+      'node',
+      'test',
+      'TEST-1',
+      '--format',
+      'markdown-with-comments',
+    ]);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('## Comments'));
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Drew: Needs revision'));
   });
 
   // ---------------------------------------------------------------------------

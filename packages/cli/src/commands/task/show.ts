@@ -9,7 +9,7 @@ import type { ShowTaskOptions, TaskResponse, CommentThreadResponse } from '../..
 import { TASK_SHOW_FORMAT } from '../../utils/json-format.js';
 import chalk from 'chalk';
 
-type ContentFormat = 'text' | 'markdown' | 'json';
+type ContentFormat = 'text' | 'markdown' | 'json' | 'markdown-with-comments';
 
 export const showCommand = new Command('show')
   .description('Show task details')
@@ -19,7 +19,7 @@ export const showCommand = new Command('show')
   .option('--project <slug>', 'Project slug prefix')
   .option(
     '--format <format>',
-    'Content format: text (plain), markdown (with formatting), json (raw structure)',
+    'Content format: text (plain), markdown (with formatting), json (raw structure), markdown-with-comments (markdown + comment threads in one call)',
     'markdown'
   )
   .option('--timestamp <timestamp>', 'View task at a historical point (ms epoch or ISO 8601)')

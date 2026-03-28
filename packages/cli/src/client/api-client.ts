@@ -101,7 +101,7 @@ export class APIClient {
 
   async getTask(
     taskId: string,
-    contentFormat: 'text' | 'markdown' | 'json' = 'markdown',
+    contentFormat: 'text' | 'markdown' | 'json' | 'markdown-with-comments' = 'markdown',
     timestamp?: number | string
   ): Promise<TaskResponse> {
     const params = new URLSearchParams({ format: contentFormat });
