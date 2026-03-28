@@ -2,6 +2,7 @@ import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import reactPlugin from 'eslint-plugin-react';
 import reactHooksPlugin from 'eslint-plugin-react-hooks';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
 import boundaries from 'eslint-plugin-boundaries';
 import globals from 'globals';
 import { createRequire } from 'module';
@@ -9,9 +10,20 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const exhaustiveUpdateOrigin = require('../eslint-rules/exhaustive-update-origin.cjs');
 
+// jsx-a11y rules are configured as 'warn' during the WCAG remediation effort
+// (Phase A agents fix violations file-by-file; 'error' would block parallel commits).
+// After all Phase A agents complete, upgrade to jsxA11y.flatConfigs.recommended.
+const jsxA11yWarnConfig = {
+  plugins: { 'jsx-a11y': jsxA11y },
+  rules: Object.fromEntries(
+    Object.entries(jsxA11y.configs.recommended.rules ?? {}).map(([rule, _]) => [rule, 'warn'])
+  ),
+};
+
 export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
+  jsxA11yWarnConfig,
   {
     files: ['**/*.{ts,tsx}'],
     plugins: {

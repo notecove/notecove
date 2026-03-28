@@ -84,7 +84,9 @@ export const showCommand = new Command('show')
           historicalTimestamp = matches[0].historyTimestamp ?? matches[0].createdAt;
         }
 
-        const task = await client.getTask(taskId, contentFormat, historicalTimestamp);
+        const task = historicalTimestamp
+          ? await client.getTask(taskId, contentFormat, historicalTimestamp)
+          : await client.getTask(taskId, contentFormat);
 
         if (options.json) {
           // Fetch all related data for JSON output
