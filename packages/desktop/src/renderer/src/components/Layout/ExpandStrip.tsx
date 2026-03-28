@@ -168,12 +168,10 @@ export const ExpandStrip: React.FC<ExpandStripProps> = ({
         borderLeft: position === 'right' ? `1px solid ${theme.palette.divider}` : 'none',
         cursor: onDrag ? 'col-resize' : 'pointer',
         transition: 'background-color 0.2s',
-        '&:focus': {
-          outline: `2px solid ${theme.palette.primary.main}`,
-          outlineOffset: -2,
-        },
-        '&:focus:not(:focus-visible)': {
-          outline: 'none',
+        '&:focus-visible': {
+          outline: '2px solid',
+          outlineColor: 'primary.main',
+          outlineOffset: '2px',
         },
       }}
     >

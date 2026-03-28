@@ -598,7 +598,6 @@ const stylesData = {
     fontSize: '14px',
     border: '1px solid #ddd',
     borderRadius: '6px',
-    outline: 'none',
   },
   checkbox: {
     display: 'flex',
@@ -703,7 +702,6 @@ const stylesData = {
     fontSize: '14px',
     border: '1px solid #0066cc',
     borderRadius: '4px',
-    outline: 'none',
   },
   wizardOverlay: {
     position: 'absolute',

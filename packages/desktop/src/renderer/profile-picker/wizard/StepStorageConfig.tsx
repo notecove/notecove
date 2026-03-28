@@ -190,7 +190,6 @@ export function StepStorageConfig({
             fontSize: '14px',
             borderRadius: '6px',
             border: '1px solid #ccc',
-            outline: 'none',
             width: '100%',
             boxSizing: 'border-box',
           }}
