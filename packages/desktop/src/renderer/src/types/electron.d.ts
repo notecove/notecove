@@ -221,7 +221,7 @@ declare global {
           update: Uint8Array,
           skipTimestampUpdate?: boolean
         ) => Promise<void>;
-        create: (sdId: string, folderId: string, initialContent: string) => Promise<string>;
+        create: (sdId: string, folderId: string | null, initialContent: string) => Promise<string>;
         delete: (noteId: string) => Promise<void>;
         restore: (noteId: string) => Promise<void>;
         permanentDelete: (noteId: string) => Promise<void>;

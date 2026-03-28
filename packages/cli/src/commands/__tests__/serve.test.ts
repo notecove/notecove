@@ -290,6 +290,20 @@ describe('getRemoteConfigPath', () => {
 
 // ─── buildRemoteConfigJson ────────────────────────────────────────────────
 
+type ParsedRemoteConfig = {
+  version?: number;
+  profileId?: string;
+  sharedSecret?: string;
+  scope?: {
+    projects?: { mode: string; allowedSlugs?: string[] };
+    storage?: { mode: string };
+    sdAdmin?: boolean;
+  };
+  mcpSecret?: unknown;
+  instanceId?: unknown;
+  projectSlugPrefix?: unknown;
+};
+
 describe('buildRemoteConfigJson', () => {
   const fullConfig = {
     version: 2 as const,
@@ -307,7 +321,7 @@ describe('buildRemoteConfigJson', () => {
 
   it('copies version, profileId, scope, and sharedSecret', () => {
     const json = buildRemoteConfigJson(fullConfig);
-    const parsed = JSON.parse(json);
+    const parsed = JSON.parse(json) as ParsedRemoteConfig;
     expect(parsed.version).toBe(2);
     expect(parsed.profileId).toBe('profile-xyz');
     expect(parsed.sharedSecret).toBe('test-secret-123');
@@ -316,25 +330,25 @@ describe('buildRemoteConfigJson', () => {
 
   it('excludes mcpSecret', () => {
     const json = buildRemoteConfigJson(fullConfig);
-    const parsed = JSON.parse(json);
+    const parsed = JSON.parse(json) as ParsedRemoteConfig;
     expect(parsed.mcpSecret).toBeUndefined();
   });
 
   it('excludes instanceId', () => {
     const json = buildRemoteConfigJson(fullConfig);
-    const parsed = JSON.parse(json);
+    const parsed = JSON.parse(json) as ParsedRemoteConfig;
     expect(parsed.instanceId).toBeUndefined();
   });
 
   it('excludes projectSlugPrefix (computed field)', () => {
     const json = buildRemoteConfigJson(fullConfig);
-    const parsed = JSON.parse(json);
+    const parsed = JSON.parse(json) as ParsedRemoteConfig;
     expect(parsed.projectSlugPrefix).toBeUndefined();
   });
 
   it('narrows projects from allowlist to a subset', () => {
     const json = buildRemoteConfigJson(fullConfig, { tasksProject: ['NOTE'] });
-    const parsed = JSON.parse(json);
+    const parsed = JSON.parse(json) as ParsedRemoteConfig;
     expect(parsed.scope.projects).toEqual({ mode: 'allowlist', allowedSlugs: ['NOTE'] });
   });
 
@@ -347,7 +361,7 @@ describe('buildRemoteConfigJson', () => {
       },
     };
     const json = buildRemoteConfigJson(allConfig, { tasksProject: ['CLAU'] });
-    const parsed = JSON.parse(json);
+    const parsed = JSON.parse(json) as ParsedRemoteConfig;
     expect(parsed.scope.projects).toEqual({ mode: 'allowlist', allowedSlugs: ['CLAU'] });
   });
 
@@ -359,13 +373,13 @@ describe('buildRemoteConfigJson', () => {
 
   it('strips notes access with noNotes override', () => {
     const json = buildRemoteConfigJson(fullConfig, { noNotes: true });
-    const parsed = JSON.parse(json);
+    const parsed = JSON.parse(json) as ParsedRemoteConfig;
     expect(parsed.scope.storage).toEqual({ mode: 'none' });
   });
 
   it('strips sdAdmin with noSdAdmin override', () => {
     const json = buildRemoteConfigJson(fullConfig, { noSdAdmin: true });
-    const parsed = JSON.parse(json);
+    const parsed = JSON.parse(json) as ParsedRemoteConfig;
     expect(parsed.scope.sdAdmin).toBeUndefined();
   });
 
@@ -375,7 +389,7 @@ describe('buildRemoteConfigJson', () => {
       noNotes: true,
       noSdAdmin: true,
     });
-    const parsed = JSON.parse(json);
+    const parsed = JSON.parse(json) as ParsedRemoteConfig;
     expect(parsed.scope.projects.allowedSlugs).toEqual(['CLAU']);
     expect(parsed.scope.storage).toEqual({ mode: 'none' });
     expect(parsed.scope.sdAdmin).toBeUndefined();
@@ -383,7 +397,7 @@ describe('buildRemoteConfigJson', () => {
 
   it('returns valid JSON', () => {
     const json = buildRemoteConfigJson(fullConfig);
-    expect(() => JSON.parse(json) as unknown).not.toThrow();
+    expect(() => { JSON.parse(json); }).not.toThrow();
   });
 });
 

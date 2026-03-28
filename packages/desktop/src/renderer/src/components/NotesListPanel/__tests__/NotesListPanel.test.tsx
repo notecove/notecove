@@ -255,7 +255,7 @@ describe('NotesListPanel', () => {
     createButton.click();
 
     await waitFor(() => {
-      expect(mockElectronAPI.note.create).toHaveBeenCalledWith('default', '', '');
+      expect(mockElectronAPI.note.create).toHaveBeenCalledWith('default', null, '');
       expect(onNoteSelect).toHaveBeenCalledWith('new-note-id');
     });
 
