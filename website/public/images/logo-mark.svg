@@ -20,16 +20,19 @@
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
 
   <!-- Mast -->
-  <rect x="249" y="71" width="14" height="300" rx="7" fill="#e8e0d0"/>
+  <rect x="244" y="71" width="24" height="300" rx="12" fill="#e8e0d0"/>
 
   <!-- Flag pointing left -->
   <path d="M 256,71 L 218,85 L 256,99 Z" fill="#1abc9c" opacity="0.9"/>
 
   <!-- Main sail -->
-  <path d="M 275,81 L 414,359 L 275,359 Z" fill="url(#sail)" opacity="0.95"/>
+  <path d="M 293,81 L 410,329 Q 414,338 404,338 L 309,338 Q 293,338 293,322 Z" fill="url(#sail)" opacity="0.95"/>
 
   <!-- Jib -->
-  <path d="M 238,140 L 98,359 L 238,359 Z" fill="white" opacity="0.18"/>
+  <path d="M 220,140 L 103,330 Q 98,338 108,338 L 204,338 Q 220,338 220,322 Z" fill="#16a085" opacity="0.68"/>
+
+  <!-- Rudder (behind hull) -->
+  <path d="M 115,385 C 100,400 95,432 102,462 C 107,478 148,478 152,462 C 158,432 152,400 140,385 Z" fill="#d4cbb8"/>
 
   <!-- Hull -->
   <path d="M 108,371

@@ -23,22 +23,25 @@
   <!-- Background -->
   <rect width="1200" height="630" fill="url(#bg)"/>
 
+  <!-- Rudder (behind waves and hull) -->
+  <path d="M 150,467 C 136,482 130,510 138,535 C 143,548 180,548 185,535 C 193,510 185,482 172,467 Z" fill="#d4cbb8"/>
+
   <!-- Waves at bottom -->
   <path d="M0 510 C100 480, 200 540, 300 510 S500 480, 600 510 S800 540, 900 510 S1100 480, 1200 510 V630 H0 Z" fill="url(#wave)" opacity="0.42"/>
   <path d="M0 545 C80 520, 160 570, 250 545 S400 520, 500 545 S650 570, 750 545 S900 520, 1000 545 S1150 570, 1200 545 V630 H0 Z" fill="url(#wave)" opacity="0.30"/>
 
   <!-- === SAILBOAT === -->
   <!-- Mast -->
-  <line x1="290" y1="173" x2="290" y2="459" stroke="#e8e0d0" stroke-width="10" stroke-linecap="round"/>
+  <line x1="290" y1="173" x2="290" y2="459" stroke="#e8e0d0" stroke-width="17" stroke-linecap="round"/>
 
   <!-- Flag pointing left -->
   <path d="M 290,173 L 255,186 L 290,199 Z" fill="#1abc9c" opacity="0.9"/>
 
   <!-- Main sail -->
-  <path d="M 306,183 L 432,443 L 306,443 Z" fill="url(#sail-main)" opacity="0.93"/>
+  <path d="M 316,183 L 428,421 Q 432,430 422,430 L 332,430 Q 316,430 316,414 Z" fill="url(#sail-main)" opacity="0.93"/>
 
   <!-- Jib sail -->
-  <path d="M 274,235 L 148,443 L 274,443 Z" fill="#16a085" opacity="0.68"/>
+  <path d="M 264,235 L 153,421 Q 148,430 158,430 L 248,430 Q 264,430 264,414 Z" fill="#16a085" opacity="0.68"/>
 
   <!-- Hull -->
   <path d="M 142,459
