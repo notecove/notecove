@@ -159,7 +159,7 @@ describe('note history command', () => {
       ]);
 
       expect(mockClient.getNoteHistoryDiff).toHaveBeenCalledWith('note-123', 1000, 2000);
-      const output = consoleLogSpy.mock.calls.map((c) => c[0]).join('\n');
+      const output = consoleLogSpy.mock.calls.map((c) => c[0] as string).join('\n');
       expect(output).toMatch(/^---/m);
       expect(output).toMatch(/^\+\+\+/m);
       expect(output).toMatch(/^@@/m);

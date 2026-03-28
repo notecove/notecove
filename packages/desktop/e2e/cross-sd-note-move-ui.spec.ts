@@ -241,7 +241,12 @@ test.describe('Cross-SD Note Move — UI', () => {
 
     await noteItem.dragTo(sd2AllNotesNode);
 
-    // Note should disappear from SD1 list (migration runs without confirmation for DnD)
+    // DnD cross-SD shows a confirmation dialog — click "Move Anyway" to proceed
+    const moveAnywayButton = page.locator('button', { hasText: 'Move Anyway' });
+    await expect(moveAnywayButton).toBeVisible({ timeout: 5000 });
+    await moveAnywayButton.click();
+
+    // Note should disappear from SD1 list after confirmation
     await expect(noteItem).not.toBeVisible({ timeout: 15000 });
 
     // Verify via API: original soft-deleted in SD1 with [Moved] prefix

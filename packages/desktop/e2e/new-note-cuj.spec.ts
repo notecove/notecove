@@ -12,6 +12,7 @@
 
 import { test, expect } from './fixtures';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { getFirstSdId } from './utils/sd-helpers';
 
 test.describe('New Note CUJ', () => {
   test.describe.configure({ mode: 'serial' });
@@ -43,15 +44,17 @@ test.describe('New Note CUJ', () => {
     await expect(selectedNote).toBeVisible({ timeout: 5000 });
   });
 
-  test('should create note from a folder view without error', async ({ page, sdId }) => {
+  test('should create note from a folder view without error', async ({ page }) => {
     await waitForEditorReady(page);
+
+    const sdId = await getFirstSdId(page);
 
     // Create a folder to test from
     const folderId = await page.evaluate(
       async ({ sdId }) => {
         const result = await (
           window as Window & { electronAPI: typeof window.electronAPI }
-        ).electronAPI.folder.create(sdId, 'Test Folder', null);
+        ).electronAPI.folder.create(sdId, null, 'Test Folder');
         return result;
       },
       { sdId }

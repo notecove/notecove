@@ -407,7 +407,7 @@ test.describe('Inter-Note Links - Database Indexing', () => {
 });
 
 test.describe('Inter-Note Links - Broken Links', () => {
-  test('should show broken link styling for non-existent note', async ({ page }) => {
+  test('should show "Note not found" text for non-existent note link', async ({ page }) => {
     // Create a note with a link to a non-existent note ID
     await page.click('button[title="Create note"]');
     await waitForEditorReady(page);
@@ -420,16 +420,14 @@ test.describe('Inter-Note Links - Broken Links', () => {
     const fakeNoteId = '00000000-0000-0000-0000-000000000000';
     await page.keyboard.type(`Broken link: [[${fakeNoteId}|Missing Note]]`);
 
-    // Check that link has the 'inter-note-link-broken' class
-    const brokenLinkElement = page.locator('.ProseMirror .inter-note-link-broken');
-    await expect(brokenLinkElement).toBeVisible();
+    // Notes not found in local DB are kept as regular inter-note-link (not broken)
+    // to stay navigable in case the note exists on another SD.
+    // Wait for async resolution and check the rendered link element.
+    const linkElement = page.locator(`.ProseMirror .inter-note-link[data-note-id="${fakeNoteId}"]`);
+    await expect(linkElement).toBeVisible({ timeout: 10000 });
 
-    // Verify the data-note-id attribute
-    const dataNoteId = await brokenLinkElement.getAttribute('data-note-id');
-    expect(dataNoteId).toBe(fakeNoteId);
-
-    // Verify it says "Note not found"
-    const linkText = await brokenLinkElement.textContent();
+    // Verify it displays "[Note not found]"
+    const linkText = await linkElement.textContent();
     expect(linkText).toContain('[Note not found]');
   });
 });
