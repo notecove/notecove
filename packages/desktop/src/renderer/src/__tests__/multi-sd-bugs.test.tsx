@@ -141,6 +141,7 @@ const mockElectronAPI = {
     onCliUninstall: jest.fn(() => () => {}),
     onCliStatus: jest.fn(() => () => {}),
     onRepairFolderTree: jest.fn(() => () => {}),
+    onKeyboardShortcuts: jest.fn(() => () => {}),
     setEnabled: jest.fn(),
     notifySelectionType: jest.fn(),
   },

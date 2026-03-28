@@ -119,7 +119,7 @@ describe('CommentPanel', () => {
     });
 
     // Find and click the close button
-    const closeButton = screen.getByTitle('Close comments');
+    const closeButton = screen.getByRole('button', { name: 'Close comments' });
     expect(closeButton).toBeInTheDocument();
     fireEvent.click(closeButton);
     expect(mockOnClose).toHaveBeenCalled();

@@ -1653,6 +1653,9 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       <Box
         ref={editorContainerRef}
         data-testid="editor-scroll-container"
+        role="textbox"
+        aria-label="Note editor"
+        aria-multiline="true"
         sx={{
           // In sticky-toolbar mode content flows into the outer scroll container,
           // so we must not create an inner scroll layer here.

@@ -176,3 +176,25 @@ describe('TipTapEditor empty state', () => {
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
   });
 });
+
+describe('TipTapEditor ARIA (D-03)', () => {
+  it('editor scroll container has role="textbox" with aria-label="Note editor"', () => {
+    renderWithTheme(<TipTapEditor noteId="test-note-id" />);
+
+    expect(screen.getByRole('textbox', { name: 'Note editor' })).toBeInTheDocument();
+  });
+
+  it('editor scroll container has aria-label="Note editor"', () => {
+    renderWithTheme(<TipTapEditor noteId="test-note-id" />);
+
+    const textbox = screen.getByTestId('editor-scroll-container');
+    expect(textbox).toHaveAttribute('aria-label', 'Note editor');
+  });
+
+  it('editor scroll container has aria-multiline="true"', () => {
+    renderWithTheme(<TipTapEditor noteId="test-note-id" />);
+
+    const textbox = screen.getByTestId('editor-scroll-container');
+    expect(textbox).toHaveAttribute('aria-multiline', 'true');
+  });
+});

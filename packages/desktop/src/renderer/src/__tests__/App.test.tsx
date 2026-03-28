@@ -221,6 +221,9 @@ const mockElectronAPI = {
     onRepairFolderTree: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onKeyboardShortcuts: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
     setEnabled: jest.fn(),
     notifySelectionType: jest.fn(),
   },
@@ -1683,6 +1686,39 @@ describe('App', () => {
         value: originalLocation,
         writable: true,
       });
+    });
+  });
+
+  describe('Accessibility - D-01 Landmark Regions', () => {
+    it('should render a skip navigation link at the top', async () => {
+      render(<App />);
+      await waitFor(() => {
+        const skipLink = document.querySelector('a[href="#main-editor"]');
+        expect(skipLink).toBeInTheDocument();
+        expect(skipLink).toHaveTextContent(/skip to main content/i);
+      });
+    });
+
+    it('should render the main content area with id main-editor', async () => {
+      const { container } = render(<App />);
+      await waitFor(() => {
+        const main = container.querySelector('#main-editor');
+        expect(main).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Accessibility - A6 System Theme', () => {
+    it('should call useSystemTheme to detect OS color scheme', async () => {
+      // After rendering, the theme system should have accessed matchMedia
+      const matchMediaSpy = jest.spyOn(window, 'matchMedia');
+      render(<App />);
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.get).toHaveBeenCalled();
+      });
+      // matchMedia for prefers-color-scheme should be queried
+      expect(matchMediaSpy).toHaveBeenCalledWith('(prefers-color-scheme: dark)');
+      matchMediaSpy.mockRestore();
     });
   });
 });

@@ -274,6 +274,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
 
   return (
     <Box
+      role="toolbar"
+      aria-label="Formatting"
       sx={{
         display: 'flex',
         flexWrap: 'wrap',
@@ -292,6 +294,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           size="small"
           onClick={() => editor.chain().focus().toggleBold().run()}
           color={isBold ? 'primary' : 'default'}
+          aria-label="Bold"
         >
           <FormatBold fontSize="small" />
         </IconButton>
@@ -302,6 +305,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           size="small"
           onClick={() => editor.chain().focus().toggleItalic().run()}
           color={isItalic ? 'primary' : 'default'}
+          aria-label="Italic"
         >
           <FormatItalic fontSize="small" />
         </IconButton>
@@ -312,6 +316,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           size="small"
           onClick={() => editor.chain().focus().toggleUnderline().run()}
           color={isUnderline ? 'primary' : 'default'}
+          aria-label="Underline"
         >
           <FormatUnderlined fontSize="small" />
         </IconButton>
@@ -322,6 +327,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           size="small"
           onClick={() => editor.chain().focus().toggleStrike().run()}
           color={isStrike ? 'primary' : 'default'}
+          aria-label="Strikethrough"
         >
           <FormatStrikethrough fontSize="small" />
         </IconButton>
@@ -332,6 +338,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           size="small"
           onClick={() => editor.chain().focus().toggleCode().run()}
           color={isCode ? 'primary' : 'default'}
+          aria-label="Inline code"
         >
           <Code fontSize="small" />
         </IconButton>
@@ -357,6 +364,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
           color={isHeading1 ? 'primary' : 'default'}
           sx={{ fontWeight: 'bold', fontSize: '0.9em' }}
+          aria-label="Heading 1"
         >
           H1
         </IconButton>
@@ -367,6 +375,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
           color={isHeading2 ? 'primary' : 'default'}
           sx={{ fontWeight: 'bold', fontSize: '0.9em' }}
+          aria-label="Heading 2"
         >
           H2
         </IconButton>
@@ -377,6 +386,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
           color={isHeading3 ? 'primary' : 'default'}
           sx={{ fontWeight: 'bold', fontSize: '0.9em' }}
+          aria-label="Heading 3"
         >
           H3
         </IconButton>
@@ -398,6 +408,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             }
           }}
           color={isBulletList ? 'primary' : 'default'}
+          aria-label="Bullet list"
         >
           <FormatListBulleted fontSize="small" />
         </IconButton>
@@ -416,6 +427,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             }
           }}
           color={isOrderedList ? 'primary' : 'default'}
+          aria-label="Numbered list"
         >
           <FormatListNumbered fontSize="small" />
         </IconButton>
@@ -426,6 +438,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           size="small"
           onClick={() => editor.chain().focus().toggleTaskItem().run()}
           color={isTaskItem ? 'primary' : 'default'}
+          aria-label="Task list"
         >
           <CheckBoxOutlineBlank fontSize="small" />
         </IconButton>
@@ -439,6 +452,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           size="small"
           onClick={() => editor.chain().focus().toggleBlockquote().run()}
           color={isBlockquote ? 'primary' : 'default'}
+          aria-label="Blockquote"
         >
           <FormatQuote fontSize="small" />
         </IconButton>
@@ -456,7 +470,11 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       </Tooltip>
 
       <Tooltip title="Horizontal Rule">
-        <IconButton size="small" onClick={() => editor.chain().focus().setHorizontalRule().run()}>
+        <IconButton
+          size="small"
+          onClick={() => editor.chain().focus().setHorizontalRule().run()}
+          aria-label="Horizontal rule"
+        >
           <HorizontalRule fontSize="small" />
         </IconButton>
       </Tooltip>

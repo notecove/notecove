@@ -186,10 +186,10 @@ describe('BacklinksPanel', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTitle('Close backlinks')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close backlinks' })).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTitle('Close backlinks'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close backlinks' }));
     expect(onClose).toHaveBeenCalled();
   });
 

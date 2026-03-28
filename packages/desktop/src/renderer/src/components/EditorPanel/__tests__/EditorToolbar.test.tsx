@@ -210,4 +210,126 @@ describe('EditorToolbar', () => {
       expect(screen.getByRole('button', { name: /add comment/i })).toBeInTheDocument();
     });
   });
+
+  describe('ARIA roles and labels (D-03, D-04)', () => {
+    it('toolbar container has role="toolbar"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('toolbar')).toBeInTheDocument();
+    });
+
+    it('toolbar container has aria-label="Formatting"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      const toolbar = screen.getByRole('toolbar');
+      expect(toolbar).toHaveAttribute('aria-label', 'Formatting');
+    });
+
+    it('Bold button has aria-label="Bold"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Bold' })).toBeInTheDocument();
+    });
+
+    it('Italic button has aria-label="Italic"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Italic' })).toBeInTheDocument();
+    });
+
+    it('H1 button has aria-label="Heading 1"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Heading 1' })).toBeInTheDocument();
+    });
+
+    it('H2 button has aria-label="Heading 2"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Heading 2' })).toBeInTheDocument();
+    });
+
+    it('H3 button has aria-label="Heading 3"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Heading 3' })).toBeInTheDocument();
+    });
+
+    it('Underline button has aria-label="Underline"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Underline' })).toBeInTheDocument();
+    });
+
+    it('Strikethrough button has aria-label="Strikethrough"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Strikethrough' })).toBeInTheDocument();
+    });
+
+    it('Inline code button has aria-label="Inline code"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Inline code' })).toBeInTheDocument();
+    });
+
+    it('Bullet list button has aria-label="Bullet list"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Bullet list' })).toBeInTheDocument();
+    });
+
+    it('Numbered list button has aria-label="Numbered list"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Numbered list' })).toBeInTheDocument();
+    });
+
+    it('Task list button has aria-label="Task list"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Task list' })).toBeInTheDocument();
+    });
+
+    it('Blockquote button has aria-label="Blockquote"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Blockquote' })).toBeInTheDocument();
+    });
+
+    it('Horizontal rule button has aria-label="Horizontal rule"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Horizontal rule' })).toBeInTheDocument();
+    });
+
+    it('Undo button has aria-label="Undo"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    });
+
+    it('Redo button has aria-label="Redo"', () => {
+      const editor = createMockEditor();
+      render(<EditorToolbar editor={editor} />);
+
+      expect(screen.getByRole('button', { name: 'Redo' })).toBeInTheDocument();
+    });
+  });
 });
