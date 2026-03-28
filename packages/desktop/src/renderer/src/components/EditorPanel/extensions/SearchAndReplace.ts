@@ -277,17 +277,18 @@ export function processSearches(
   };
 }
 
-const replaceFirst = (
+const replaceAtIndex = (
   replaceTerm: string,
   results: SearchMatch[],
+  resultIndex: number,
   { state, dispatch }: { state: EditorState; dispatch: Dispatch }
 ) => {
-  // Find first non-link result (link matches are not replaceable)
-  const firstReplaceableResult = results.find((r) => !r.isLink);
+  const result = results[resultIndex];
 
-  if (!firstReplaceableResult) return;
+  // No match at index, or it's a link match (not replaceable)
+  if (!result || result.isLink) return;
 
-  const { from, to } = firstReplaceableResult;
+  const { from, to } = result;
 
   if (dispatch) dispatch(state.tr.insertText(replaceTerm, from, to));
 };
@@ -461,9 +462,9 @@ export const SearchAndReplace = Extension.create<SearchAndReplaceOptions, Search
       replace:
         () =>
         ({ editor, state, dispatch }) => {
-          const { replaceTerm, results } = getStorage(editor);
+          const { replaceTerm, results, resultIndex } = getStorage(editor);
 
-          replaceFirst(replaceTerm, results, { state, dispatch });
+          replaceAtIndex(replaceTerm, results, resultIndex, { state, dispatch });
 
           return false;
         },

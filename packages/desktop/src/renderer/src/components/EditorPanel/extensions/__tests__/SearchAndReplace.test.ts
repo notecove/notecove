@@ -12,7 +12,7 @@
 
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { processSearches, getRegexForSearch } from '../SearchAndReplace';
+import { processSearches, getRegexForSearch, SearchAndReplace } from '../SearchAndReplace';
 
 // Full-length task IDs (26 char base32)
 const TASK_ID_1 = '7zjn42r72k7cgzy589m7jy7f7f';
@@ -232,5 +232,98 @@ describe('processSearches — multiple matches and resultIndex', () => {
     expect(results[1]!.isLink).toBe(true);
     // The two ranges should be different (different link positions)
     expect(results[0]!.from).not.toBe(results[1]!.from);
+  });
+});
+
+// ─── replace command ──────────────────────────────────────────────────────────
+
+type SearchStorage = {
+  results: Array<{ from: number; to: number; isLink: boolean }>;
+  resultIndex: number;
+  lastResultIndex: number;
+  replaceTerm: string;
+};
+
+function makeEditorWithSearch(html: string) {
+  return new Editor({
+    extensions: [StarterKit, SearchAndReplace],
+    content: html,
+  });
+}
+
+function getSearchStorage(editor: Editor): SearchStorage {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (editor.storage as any).searchAndReplace as SearchStorage;
+}
+
+/**
+ * Set up storage for replace command tests.
+ * Both resultIndex and lastResultIndex must be set together — if they differ,
+ * the plugin's apply() will re-run processSearches and clear results
+ * (since searchTerm is empty in these tests).
+ */
+function setupReplace(
+  editor: Editor,
+  results: Array<{ from: number; to: number; isLink: boolean }>,
+  resultIndex: number,
+  replaceTerm: string
+) {
+  const storage = getSearchStorage(editor);
+  storage.results = results;
+  storage.resultIndex = resultIndex;
+  storage.lastResultIndex = resultIndex;
+  storage.replaceTerm = replaceTerm;
+}
+
+describe('replace command', () => {
+  let editor: Editor;
+
+  afterEach(() => {
+    editor?.destroy();
+  });
+
+  it('replaces the match at resultIndex=0', () => {
+    editor = makeEditorWithSearch('<p>foo foo foo</p>');
+    const regex = getRegexForSearch('foo', true, false);
+    const { results } = processSearches(editor.state.doc, regex, 'search-result', 0);
+
+    setupReplace(editor, results, 0, 'bar');
+    editor.commands.replace();
+
+    expect(editor.state.doc.textContent).toBe('bar foo foo');
+  });
+
+  it('replaces the match at resultIndex=1, not the first match', () => {
+    editor = makeEditorWithSearch('<p>foo foo foo</p>');
+    const regex = getRegexForSearch('foo', true, false);
+    const { results } = processSearches(editor.state.doc, regex, 'search-result', 0);
+
+    setupReplace(editor, results, 1, 'bar');
+    editor.commands.replace();
+
+    expect(editor.state.doc.textContent).toBe('foo bar foo');
+  });
+
+  it('replaces the last match when at last index', () => {
+    editor = makeEditorWithSearch('<p>foo foo</p>');
+    const regex = getRegexForSearch('foo', true, false);
+    const { results } = processSearches(editor.state.doc, regex, 'search-result', 0);
+
+    setupReplace(editor, results, results.length - 1, 'bar');
+    editor.commands.replace();
+
+    expect(editor.state.doc.textContent).toBe('foo bar');
+  });
+
+  it('is a no-op when current match is a link', () => {
+    editor = makeEditorWithSearch(`<p>[[T:${TASK_ID_1}|My Task]]</p>`);
+    const regex = getRegexForSearch('My Task', true, false);
+    const { results } = processSearches(editor.state.doc, regex, 'search-result', 0);
+
+    setupReplace(editor, results, 0, 'New Task'); // results[0].isLink === true
+    const contentBefore = editor.state.doc.textContent;
+    editor.commands.replace();
+
+    expect(editor.state.doc.textContent).toBe(contentBefore);
   });
 });

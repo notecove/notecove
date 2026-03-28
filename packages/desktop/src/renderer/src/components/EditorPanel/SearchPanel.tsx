@@ -154,11 +154,22 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
     editor.commands.setReplaceTerm(replaceTerm);
     editor.commands.replace();
 
-    // Move to next match after replacing
-    setTimeout(() => {
-      handleNext();
-    }, 50);
-  }, [editor, searchTerm, replaceTerm, handleNext]);
+    // After replacing, the match at resultIndex is gone so the results array
+    // shifts down — resultIndex already points to the next match. No advance needed.
+    const storage = getSearchStorage(editor);
+    const results = storage?.results ?? [];
+    let resultIndex = storage?.resultIndex ?? 0;
+
+    // If we were on the last match, resultIndex is now out of bounds — wrap to start.
+    if (results.length > 0 && resultIndex >= results.length) {
+      editor.commands.resetIndex();
+      resultIndex = 0;
+    }
+
+    setTotalMatches(results.length);
+    setCurrentMatch(resultIndex >= 0 && results.length > 0 ? resultIndex + 1 : 0);
+    scrollToCurrentMatch();
+  }, [editor, searchTerm, replaceTerm, scrollToCurrentMatch]);
 
   const handleReplaceAll = useCallback(() => {
     if (!editor || !searchTerm) return;
