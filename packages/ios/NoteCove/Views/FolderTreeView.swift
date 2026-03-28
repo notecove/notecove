@@ -56,6 +56,8 @@ struct FolderTreeView: View {
     @State private var folders: [Folder] = []
     @State private var expandedSDs: Set<String> = []  // Which SDs are expanded
     @State private var expandedFolders: Set<String> = []
+
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var selection: FolderSelection? = .allNotes
@@ -133,6 +135,8 @@ struct FolderTreeView: View {
                 } label: {
                     Label("Add", systemImage: "plus")
                 }
+                .accessibilityLabel("New folder or storage")
+                .accessibilityHint("Double tap to create a new folder or add a storage location")
             }
         }
         .sheet(isPresented: $showingAddStorage) {
@@ -330,15 +334,18 @@ struct FolderTreeView: View {
                 toggleExpandSD(sd.id)
             } label: {
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(width: 20, height: 20)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(isExpanded ? "Collapse \(sd.name)" : "Expand \(sd.name)")
+            .accessibilityHint("Double tap to \(isExpanded ? "collapse" : "expand") this storage location")
 
             Label(sd.name, systemImage: sd.type == "icloud" ? "icloud" : "externaldrive")
                 .fontWeight(.medium)
         }
+        .background(colorSchemeContrast == .increased ? Color(.systemBackground) : Color.clear)
         .tag(FolderSelection(sdId: sd.id))
         .contextMenu {
             Button {
@@ -399,15 +406,18 @@ struct FolderTreeView: View {
 
             // Expand/collapse for folders with children
             if item.hasChildren {
+                let isFolderExpanded = expandedFolders.contains(item.folder.id)
                 Button {
                     toggleExpand(item.folder.id)
                 } label: {
-                    Image(systemName: expandedFolders.contains(item.folder.id) ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 12, weight: .medium))
+                    Image(systemName: isFolderExpanded ? "chevron.down" : "chevron.right")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(isFolderExpanded ? "Collapse folder" : "Expand folder")
+                .accessibilityHint("Double tap to \(isFolderExpanded ? "collapse" : "expand") \(item.folder.name)")
                 .accessibilityIdentifier("expand-folder-\(item.folder.name)")
             } else {
                 Spacer().frame(width: 20)

@@ -195,6 +195,8 @@ struct ContentView: View {
                         Button(action: { showingSettings = true }) {
                             Image(systemName: "gearshape")
                         }
+                        .accessibilityLabel("Settings")
+                        .accessibilityHint("Double tap to open app settings")
 
                         Spacer()
 
@@ -203,6 +205,8 @@ struct ContentView: View {
                             Image(systemName: "ant")
                                 .foregroundStyle(.tertiary)
                         }
+                        .accessibilityLabel("Debug")
+                        .accessibilityHint("Tap five times to open debug panel")
                     }
                 }
             }
@@ -305,6 +309,8 @@ struct ContentView: View {
                             Button("Done") {
                                 taskLinkDestination = nil
                             }
+                            .accessibilityLabel("Done")
+                            .accessibilityHint("Double tap to dismiss the task detail")
                         }
                     }
             }
@@ -466,6 +472,8 @@ struct ContentView: View {
             Image(systemName: errorIcon)
                 .font(.system(size: 60))
                 .foregroundStyle(errorColor)
+                .accessibilityLabel(errorTitle)
+                .accessibilityHidden(false)
 
             Text(errorTitle)
                 .font(.title2)
@@ -491,6 +499,8 @@ struct ContentView: View {
                 appState.resetOnboarding()
             }
             .glassButton(prominent: true)
+            .accessibilityLabel("Select folder again")
+            .accessibilityHint("Double tap to restart the folder selection process")
         }
         .padding()
     }
@@ -553,11 +563,14 @@ struct ContentView: View {
             Image(systemName: "doc.text")
                 .font(.system(size: 48))
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
 
             Text("Select a note")
                 .font(.title3)
                 .foregroundStyle(.secondary)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("No note selected. Select a note from the list.")
     }
 
     private var noProjectSelectedView: some View {
@@ -565,11 +578,14 @@ struct ContentView: View {
             Image(systemName: "folder.badge.gearshape")
                 .font(.system(size: 48))
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
 
             Text("Select a project")
                 .font(.title3)
                 .foregroundStyle(.secondary)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("No project selected. Select a project from the list.")
     }
 }
 

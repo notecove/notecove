@@ -10,24 +10,34 @@ struct SmartFoldersSidebarSection: View {
     @State private var editingFolder: SmartFolder?
     @State private var deletingFolder: SmartFolder?
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
     var body: some View {
         Group {
             // Section header (always show so user can create)
             HStack(spacing: 4) {
                 Button {
-                    withAnimation { isExpanded.toggle() }
+                    if reduceMotion {
+                        isExpanded.toggle()
+                    } else {
+                        withAnimation { isExpanded.toggle() }
+                    }
                 } label: {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(isExpanded ? "Collapse smart folders" : "Expand smart folders")
+                .accessibilityHint("Double tap to \(isExpanded ? "collapse" : "expand") the smart folders section")
 
                 Label("Smart Folders", systemImage: "line.3.horizontal.decrease")
                     .fontWeight(.medium)
                     .foregroundStyle(.secondary)
                     .font(.caption)
+                    .accessibilityLabel("Smart Folders section")
 
                 Spacer()
 
@@ -35,13 +45,16 @@ struct SmartFoldersSidebarSection: View {
                     showingCreateSheet = true
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("New smart folder")
+                .accessibilityHint("Double tap to create a new smart folder")
             }
             .padding(.leading, 20)
             .padding(.trailing, 8)
+            .background(colorSchemeContrast == .increased ? Color(.systemBackground) : Color.clear)
 
             if isExpanded {
                 ForEach(smartFolders) { folder in
