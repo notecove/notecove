@@ -4,7 +4,7 @@
 
 import { ipcRenderer } from 'electron';
 
-type ThemePresetId = 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark';
+type ThemePresetId = 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark' | 'high-contrast';
 
 export const themeApi = {
   /**

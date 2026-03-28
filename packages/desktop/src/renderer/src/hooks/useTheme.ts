@@ -22,7 +22,13 @@ interface ThemeState {
   themeLoaded: boolean;
 }
 
-const VALID_PRESET_IDS: readonly string[] = ['light', 'vs-code-dark', 'github-dark', 'warm-dark'];
+const VALID_PRESET_IDS: readonly string[] = [
+  'light',
+  'vs-code-dark',
+  'github-dark',
+  'warm-dark',
+  'high-contrast',
+];
 
 export function useTheme(): ThemeState {
   const [themePreset, setThemePresetState] = useState<ThemePreset>(
