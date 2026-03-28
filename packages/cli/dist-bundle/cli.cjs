@@ -38101,8 +38101,10 @@ var APIClient = class {
   async createTask(input2) {
     return this.request("POST", "/cli/tasks", input2);
   }
-  async getTask(taskId, contentFormat = "markdown") {
-    return this.request("GET", `/cli/tasks/${taskId}?format=${contentFormat}`);
+  async getTask(taskId, contentFormat = "markdown", timestamp2) {
+    const params = new URLSearchParams({ format: contentFormat });
+    if (timestamp2 !== void 0) params.set("timestamp", String(timestamp2));
+    return this.request("GET", `/cli/tasks/${taskId}?${params.toString()}`);
   }
   async updateTask(taskId, updates) {
     return this.request("PATCH", `/cli/tasks/${taskId}`, updates);
@@ -38290,8 +38292,10 @@ var APIClient = class {
     const query = params.toString();
     return this.request("GET", query ? `/cli/notes?${query}` : "/cli/notes");
   }
-  async getNote(noteId, format2 = "markdown") {
-    return this.request("GET", `/cli/notes/${noteId}?format=${format2}`);
+  async getNote(noteId, format2 = "markdown", timestamp2) {
+    const params = new URLSearchParams({ format: format2 });
+    if (timestamp2 !== void 0) params.set("timestamp", String(timestamp2));
+    return this.request("GET", `/cli/notes/${noteId}?${params.toString()}`);
   }
   async createNote(params) {
     return this.request("POST", "/cli/notes", params);
@@ -38364,13 +38368,13 @@ var APIClient = class {
   async getNoteHistoryTags(noteId) {
     return this.request("GET", `/cli/notes/${noteId}/history/tags`);
   }
-  async createNoteHistoryTag(noteId, name, at) {
+  async addNoteHistoryTag(noteId, name, at) {
     return this.request("POST", `/cli/notes/${noteId}/history/tags`, {
       name,
       ...at !== void 0 && { at }
     });
   }
-  async deleteNoteHistoryTag(noteId, tagId) {
+  async removeNoteHistoryTag(noteId, tagId) {
     return this.request("DELETE", `/cli/notes/${noteId}/history/tags/${tagId}`);
   }
   async restoreNoteAtTimestamp(noteId, at) {
@@ -38378,6 +38382,22 @@ var APIClient = class {
   }
   async duplicateNoteAtTimestamp(noteId, at, suffix) {
     return this.request("POST", `/cli/notes/${noteId}/history/duplicate`, { at, suffix });
+  }
+  // Task history operations
+  async getTaskHistorySessions(taskId) {
+    return this.request("GET", `/cli/tasks/${taskId}/history/sessions`);
+  }
+  async getTaskHistoryTags(taskId) {
+    return this.request("GET", `/cli/tasks/${taskId}/history/tags`);
+  }
+  async addTaskHistoryTag(taskId, name, at) {
+    return this.request("POST", `/cli/tasks/${taskId}/history/tags`, {
+      name,
+      ...at !== void 0 && { at }
+    });
+  }
+  async removeTaskHistoryTag(taskId, tagId) {
+    return this.request("DELETE", `/cli/tasks/${taskId}/history/tags/${tagId}`);
   }
 };
 
@@ -46949,6 +46969,436 @@ md.core.ruler.after("linkify", "filter-md-autolinks", (state) => {
   }
 });
 
+// ../../node_modules/.pnpm/diff@8.0.3/node_modules/diff/libesm/diff/base.js
+var Diff = class {
+  diff(oldStr, newStr, options = {}) {
+    let callback;
+    if (typeof options === "function") {
+      callback = options;
+      options = {};
+    } else if ("callback" in options) {
+      callback = options.callback;
+    }
+    const oldString = this.castInput(oldStr, options);
+    const newString = this.castInput(newStr, options);
+    const oldTokens = this.removeEmpty(this.tokenize(oldString, options));
+    const newTokens = this.removeEmpty(this.tokenize(newString, options));
+    return this.diffWithOptionsObj(oldTokens, newTokens, options, callback);
+  }
+  diffWithOptionsObj(oldTokens, newTokens, options, callback) {
+    var _a3;
+    const done = (value) => {
+      value = this.postProcess(value, options);
+      if (callback) {
+        setTimeout(function() {
+          callback(value);
+        }, 0);
+        return void 0;
+      } else {
+        return value;
+      }
+    };
+    const newLen = newTokens.length, oldLen = oldTokens.length;
+    let editLength = 1;
+    let maxEditLength = newLen + oldLen;
+    if (options.maxEditLength != null) {
+      maxEditLength = Math.min(maxEditLength, options.maxEditLength);
+    }
+    const maxExecutionTime = (_a3 = options.timeout) !== null && _a3 !== void 0 ? _a3 : Infinity;
+    const abortAfterTimestamp = Date.now() + maxExecutionTime;
+    const bestPath = [{ oldPos: -1, lastComponent: void 0 }];
+    let newPos = this.extractCommon(bestPath[0], newTokens, oldTokens, 0, options);
+    if (bestPath[0].oldPos + 1 >= oldLen && newPos + 1 >= newLen) {
+      return done(this.buildValues(bestPath[0].lastComponent, newTokens, oldTokens));
+    }
+    let minDiagonalToConsider = -Infinity, maxDiagonalToConsider = Infinity;
+    const execEditLength = () => {
+      for (let diagonalPath = Math.max(minDiagonalToConsider, -editLength); diagonalPath <= Math.min(maxDiagonalToConsider, editLength); diagonalPath += 2) {
+        let basePath;
+        const removePath = bestPath[diagonalPath - 1], addPath = bestPath[diagonalPath + 1];
+        if (removePath) {
+          bestPath[diagonalPath - 1] = void 0;
+        }
+        let canAdd = false;
+        if (addPath) {
+          const addPathNewPos = addPath.oldPos - diagonalPath;
+          canAdd = addPath && 0 <= addPathNewPos && addPathNewPos < newLen;
+        }
+        const canRemove = removePath && removePath.oldPos + 1 < oldLen;
+        if (!canAdd && !canRemove) {
+          bestPath[diagonalPath] = void 0;
+          continue;
+        }
+        if (!canRemove || canAdd && removePath.oldPos < addPath.oldPos) {
+          basePath = this.addToPath(addPath, true, false, 0, options);
+        } else {
+          basePath = this.addToPath(removePath, false, true, 1, options);
+        }
+        newPos = this.extractCommon(basePath, newTokens, oldTokens, diagonalPath, options);
+        if (basePath.oldPos + 1 >= oldLen && newPos + 1 >= newLen) {
+          return done(this.buildValues(basePath.lastComponent, newTokens, oldTokens)) || true;
+        } else {
+          bestPath[diagonalPath] = basePath;
+          if (basePath.oldPos + 1 >= oldLen) {
+            maxDiagonalToConsider = Math.min(maxDiagonalToConsider, diagonalPath - 1);
+          }
+          if (newPos + 1 >= newLen) {
+            minDiagonalToConsider = Math.max(minDiagonalToConsider, diagonalPath + 1);
+          }
+        }
+      }
+      editLength++;
+    };
+    if (callback) {
+      (function exec() {
+        setTimeout(function() {
+          if (editLength > maxEditLength || Date.now() > abortAfterTimestamp) {
+            return callback(void 0);
+          }
+          if (!execEditLength()) {
+            exec();
+          }
+        }, 0);
+      })();
+    } else {
+      while (editLength <= maxEditLength && Date.now() <= abortAfterTimestamp) {
+        const ret = execEditLength();
+        if (ret) {
+          return ret;
+        }
+      }
+    }
+  }
+  addToPath(path10, added, removed, oldPosInc, options) {
+    const last = path10.lastComponent;
+    if (last && !options.oneChangePerToken && last.added === added && last.removed === removed) {
+      return {
+        oldPos: path10.oldPos + oldPosInc,
+        lastComponent: { count: last.count + 1, added, removed, previousComponent: last.previousComponent }
+      };
+    } else {
+      return {
+        oldPos: path10.oldPos + oldPosInc,
+        lastComponent: { count: 1, added, removed, previousComponent: last }
+      };
+    }
+  }
+  extractCommon(basePath, newTokens, oldTokens, diagonalPath, options) {
+    const newLen = newTokens.length, oldLen = oldTokens.length;
+    let oldPos = basePath.oldPos, newPos = oldPos - diagonalPath, commonCount = 0;
+    while (newPos + 1 < newLen && oldPos + 1 < oldLen && this.equals(oldTokens[oldPos + 1], newTokens[newPos + 1], options)) {
+      newPos++;
+      oldPos++;
+      commonCount++;
+      if (options.oneChangePerToken) {
+        basePath.lastComponent = { count: 1, previousComponent: basePath.lastComponent, added: false, removed: false };
+      }
+    }
+    if (commonCount && !options.oneChangePerToken) {
+      basePath.lastComponent = { count: commonCount, previousComponent: basePath.lastComponent, added: false, removed: false };
+    }
+    basePath.oldPos = oldPos;
+    return newPos;
+  }
+  equals(left, right, options) {
+    if (options.comparator) {
+      return options.comparator(left, right);
+    } else {
+      return left === right || !!options.ignoreCase && left.toLowerCase() === right.toLowerCase();
+    }
+  }
+  removeEmpty(array2) {
+    const ret = [];
+    for (let i = 0; i < array2.length; i++) {
+      if (array2[i]) {
+        ret.push(array2[i]);
+      }
+    }
+    return ret;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  castInput(value, options) {
+    return value;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  tokenize(value, options) {
+    return Array.from(value);
+  }
+  join(chars) {
+    return chars.join("");
+  }
+  postProcess(changeObjects, options) {
+    return changeObjects;
+  }
+  get useLongestToken() {
+    return false;
+  }
+  buildValues(lastComponent, newTokens, oldTokens) {
+    const components = [];
+    let nextComponent;
+    while (lastComponent) {
+      components.push(lastComponent);
+      nextComponent = lastComponent.previousComponent;
+      delete lastComponent.previousComponent;
+      lastComponent = nextComponent;
+    }
+    components.reverse();
+    const componentLen = components.length;
+    let componentPos = 0, newPos = 0, oldPos = 0;
+    for (; componentPos < componentLen; componentPos++) {
+      const component = components[componentPos];
+      if (!component.removed) {
+        if (!component.added && this.useLongestToken) {
+          let value = newTokens.slice(newPos, newPos + component.count);
+          value = value.map(function(value2, i) {
+            const oldValue = oldTokens[oldPos + i];
+            return oldValue.length > value2.length ? oldValue : value2;
+          });
+          component.value = this.join(value);
+        } else {
+          component.value = this.join(newTokens.slice(newPos, newPos + component.count));
+        }
+        newPos += component.count;
+        if (!component.added) {
+          oldPos += component.count;
+        }
+      } else {
+        component.value = this.join(oldTokens.slice(oldPos, oldPos + component.count));
+        oldPos += component.count;
+      }
+    }
+    return components;
+  }
+};
+
+// ../../node_modules/.pnpm/diff@8.0.3/node_modules/diff/libesm/diff/line.js
+var LineDiff = class extends Diff {
+  constructor() {
+    super(...arguments);
+    this.tokenize = tokenize;
+  }
+  equals(left, right, options) {
+    if (options.ignoreWhitespace) {
+      if (!options.newlineIsToken || !left.includes("\n")) {
+        left = left.trim();
+      }
+      if (!options.newlineIsToken || !right.includes("\n")) {
+        right = right.trim();
+      }
+    } else if (options.ignoreNewlineAtEof && !options.newlineIsToken) {
+      if (left.endsWith("\n")) {
+        left = left.slice(0, -1);
+      }
+      if (right.endsWith("\n")) {
+        right = right.slice(0, -1);
+      }
+    }
+    return super.equals(left, right, options);
+  }
+};
+var lineDiff = new LineDiff();
+function diffLines(oldStr, newStr, options) {
+  return lineDiff.diff(oldStr, newStr, options);
+}
+function tokenize(value, options) {
+  if (options.stripTrailingCr) {
+    value = value.replace(/\r\n/g, "\n");
+  }
+  const retLines = [], linesAndNewlines = value.split(/(\n|\r\n)/);
+  if (!linesAndNewlines[linesAndNewlines.length - 1]) {
+    linesAndNewlines.pop();
+  }
+  for (let i = 0; i < linesAndNewlines.length; i++) {
+    const line = linesAndNewlines[i];
+    if (i % 2 && !options.newlineIsToken) {
+      retLines[retLines.length - 1] += line;
+    } else {
+      retLines.push(line);
+    }
+  }
+  return retLines;
+}
+
+// ../../node_modules/.pnpm/diff@8.0.3/node_modules/diff/libesm/patch/create.js
+var INCLUDE_HEADERS = {
+  includeIndex: true,
+  includeUnderline: true,
+  includeFileHeaders: true
+};
+function structuredPatch(oldFileName, newFileName, oldStr, newStr, oldHeader, newHeader, options) {
+  let optionsObj;
+  if (!options) {
+    optionsObj = {};
+  } else if (typeof options === "function") {
+    optionsObj = { callback: options };
+  } else {
+    optionsObj = options;
+  }
+  if (typeof optionsObj.context === "undefined") {
+    optionsObj.context = 4;
+  }
+  const context = optionsObj.context;
+  if (optionsObj.newlineIsToken) {
+    throw new Error("newlineIsToken may not be used with patch-generation functions, only with diffing functions");
+  }
+  if (!optionsObj.callback) {
+    return diffLinesResultToPatch(diffLines(oldStr, newStr, optionsObj));
+  } else {
+    const { callback } = optionsObj;
+    diffLines(oldStr, newStr, Object.assign(Object.assign({}, optionsObj), { callback: (diff) => {
+      const patch = diffLinesResultToPatch(diff);
+      callback(patch);
+    } }));
+  }
+  function diffLinesResultToPatch(diff) {
+    if (!diff) {
+      return;
+    }
+    diff.push({ value: "", lines: [] });
+    function contextLines(lines) {
+      return lines.map(function(entry) {
+        return " " + entry;
+      });
+    }
+    const hunks = [];
+    let oldRangeStart = 0, newRangeStart = 0, curRange = [], oldLine = 1, newLine = 1;
+    for (let i = 0; i < diff.length; i++) {
+      const current = diff[i], lines = current.lines || splitLines(current.value);
+      current.lines = lines;
+      if (current.added || current.removed) {
+        if (!oldRangeStart) {
+          const prev = diff[i - 1];
+          oldRangeStart = oldLine;
+          newRangeStart = newLine;
+          if (prev) {
+            curRange = context > 0 ? contextLines(prev.lines.slice(-context)) : [];
+            oldRangeStart -= curRange.length;
+            newRangeStart -= curRange.length;
+          }
+        }
+        for (const line of lines) {
+          curRange.push((current.added ? "+" : "-") + line);
+        }
+        if (current.added) {
+          newLine += lines.length;
+        } else {
+          oldLine += lines.length;
+        }
+      } else {
+        if (oldRangeStart) {
+          if (lines.length <= context * 2 && i < diff.length - 2) {
+            for (const line of contextLines(lines)) {
+              curRange.push(line);
+            }
+          } else {
+            const contextSize = Math.min(lines.length, context);
+            for (const line of contextLines(lines.slice(0, contextSize))) {
+              curRange.push(line);
+            }
+            const hunk = {
+              oldStart: oldRangeStart,
+              oldLines: oldLine - oldRangeStart + contextSize,
+              newStart: newRangeStart,
+              newLines: newLine - newRangeStart + contextSize,
+              lines: curRange
+            };
+            hunks.push(hunk);
+            oldRangeStart = 0;
+            newRangeStart = 0;
+            curRange = [];
+          }
+        }
+        oldLine += lines.length;
+        newLine += lines.length;
+      }
+    }
+    for (const hunk of hunks) {
+      for (let i = 0; i < hunk.lines.length; i++) {
+        if (hunk.lines[i].endsWith("\n")) {
+          hunk.lines[i] = hunk.lines[i].slice(0, -1);
+        } else {
+          hunk.lines.splice(i + 1, 0, "\\ No newline at end of file");
+          i++;
+        }
+      }
+    }
+    return {
+      oldFileName,
+      newFileName,
+      oldHeader,
+      newHeader,
+      hunks
+    };
+  }
+}
+function formatPatch(patch, headerOptions) {
+  if (!headerOptions) {
+    headerOptions = INCLUDE_HEADERS;
+  }
+  if (Array.isArray(patch)) {
+    if (patch.length > 1 && !headerOptions.includeFileHeaders) {
+      throw new Error("Cannot omit file headers on a multi-file patch. (The result would be unparseable; how would a tool trying to apply the patch know which changes are to which file?)");
+    }
+    return patch.map((p) => formatPatch(p, headerOptions)).join("\n");
+  }
+  const ret = [];
+  if (headerOptions.includeIndex && patch.oldFileName == patch.newFileName) {
+    ret.push("Index: " + patch.oldFileName);
+  }
+  if (headerOptions.includeUnderline) {
+    ret.push("===================================================================");
+  }
+  if (headerOptions.includeFileHeaders) {
+    ret.push("--- " + patch.oldFileName + (typeof patch.oldHeader === "undefined" ? "" : "	" + patch.oldHeader));
+    ret.push("+++ " + patch.newFileName + (typeof patch.newHeader === "undefined" ? "" : "	" + patch.newHeader));
+  }
+  for (let i = 0; i < patch.hunks.length; i++) {
+    const hunk = patch.hunks[i];
+    if (hunk.oldLines === 0) {
+      hunk.oldStart -= 1;
+    }
+    if (hunk.newLines === 0) {
+      hunk.newStart -= 1;
+    }
+    ret.push("@@ -" + hunk.oldStart + "," + hunk.oldLines + " +" + hunk.newStart + "," + hunk.newLines + " @@");
+    for (const line of hunk.lines) {
+      ret.push(line);
+    }
+  }
+  return ret.join("\n") + "\n";
+}
+function createTwoFilesPatch(oldFileName, newFileName, oldStr, newStr, oldHeader, newHeader, options) {
+  if (typeof options === "function") {
+    options = { callback: options };
+  }
+  if (!(options === null || options === void 0 ? void 0 : options.callback)) {
+    const patchObj = structuredPatch(oldFileName, newFileName, oldStr, newStr, oldHeader, newHeader, options);
+    if (!patchObj) {
+      return;
+    }
+    return formatPatch(patchObj, options === null || options === void 0 ? void 0 : options.headerOptions);
+  } else {
+    const { callback } = options;
+    structuredPatch(oldFileName, newFileName, oldStr, newStr, oldHeader, newHeader, Object.assign(Object.assign({}, options), { callback: (patchObj) => {
+      if (!patchObj) {
+        callback(void 0);
+      } else {
+        callback(formatPatch(patchObj, options.headerOptions));
+      }
+    } }));
+  }
+}
+function splitLines(text2) {
+  const hasTrailingNl = text2.endsWith("\n");
+  const result = text2.split("\n").map((line) => line + "\n");
+  if (hasTrailingNl) {
+    result.pop();
+  } else {
+    result.push(result.pop().slice(0, -1));
+  }
+  return result;
+}
+
 // ../shared/dist/esm/feature-flags/types.js
 var FeatureFlag;
 (function(FeatureFlag2) {
@@ -47315,7 +47765,13 @@ CommentThread:
   content   string
   author    string
   created   number
-  replies   CommentThread[]`;
+  replies   CommentThread[]
+
+--format values:
+  markdown (default)        markdown text of the task description
+  markdown-with-comments    markdown + comment threads appended as a readable block
+  text                      plain text
+  json                      raw ProseMirror tree`;
 var TASK_CREATE_FORMAT = `Returns: TaskSummary (the newly created task)
 
   id            string   internal task ID \u2014 save this to reference the task
@@ -47699,9 +48155,9 @@ Tasks (${tasks.length}):
 // src/commands/task/show.ts
 var showCommand = new Command("show").description("Show task details").argument("[slug]", "Task slug (e.g., ABC-123) or ID").option("--json", "Output as JSON").option("--json-format", "Describe the --json output schema and exit").option("--project <slug>", "Project slug prefix").option(
   "--format <format>",
-  "Content format: text (plain), markdown (with formatting), json (raw structure)",
+  "Content format: text (plain), markdown (with formatting), json (raw structure), markdown-with-comments (markdown + comment threads in one call)",
   "markdown"
-).action(
+).option("--timestamp <timestamp>", "View task at a historical point (ms epoch or ISO 8601)").option("--tag <name>", "View task at the state captured by a named revision tag").action(
   async (slug, options) => {
     if (options.jsonFormat) {
       console.log(TASK_SHOW_FORMAT);
@@ -47717,7 +48173,27 @@ var showCommand = new Command("show").description("Show task details").argument(
     const client = await getClient(config3);
     try {
       const taskId = await resolveSlugOrExit(client, slug, projectSlug);
-      const task = await client.getTask(taskId, contentFormat);
+      let historicalTimestamp;
+      if (options.timestamp !== void 0) {
+        historicalTimestamp = options.timestamp;
+      } else if (options.tag !== void 0) {
+        const tags = await client.getTaskHistoryTags(taskId);
+        const matches = tags.filter((t) => t.name === options.tag);
+        if (matches.length === 0) {
+          console.error(source_default.red(`No tag found with name "${options.tag}"`));
+          process.exit(1);
+        }
+        if (matches.length > 1) {
+          console.error(
+            source_default.red(
+              `ambiguous: ${matches.length} tags named "${options.tag}". Use --timestamp to specify.`
+            )
+          );
+          process.exit(1);
+        }
+        historicalTimestamp = matches[0].historyTimestamp ?? matches[0].createdAt;
+      }
+      const task = await (historicalTimestamp !== void 0 ? client.getTask(taskId, contentFormat, historicalTimestamp) : client.getTask(taskId, contentFormat));
       if (options.json) {
         const jsonOutput = { ...task };
         if (jsonOutput.contentJson !== void 0) {
@@ -47738,6 +48214,16 @@ var showCommand = new Command("show").description("Show task details").argument(
         jsonOutput.comments = await client.getTaskComments(taskId);
         console.log(JSON.stringify(jsonOutput, null, 2));
         return;
+      }
+      const taskWithMeta = task;
+      if (taskWithMeta.historicalAt !== void 0) {
+        console.log(
+          source_default.yellow(
+            `
+[Viewing historical state at ${new Date(taskWithMeta.historicalAt).toLocaleString()}]
+`
+          )
+        );
       }
       console.log(source_default.bold(`
 ${task.title}
@@ -48554,8 +49040,113 @@ Found ${mismatches.length} task(s) with SD mismatches:
   }
 });
 
+// src/commands/task/history.ts
+function parseTimestampOption(val) {
+  if (/^\d+$/.test(val)) return parseInt(val, 10);
+  if (isNaN(Date.parse(val))) throw new Error(`Invalid timestamp: "${val}"`);
+  return val;
+}
+function createTaskHistoryCommand() {
+  const historyCommand = new Command("history").description("View and manage task edit history");
+  historyCommand.command("list").description("List editing sessions for a task").argument("<task-id>", "Task ID").option("--json", "Output as JSON").action(async (taskId, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const sessions = await client.getTaskHistorySessions(taskId);
+    if (options.json) {
+      console.log(JSON.stringify(sessions, null, 2));
+      return;
+    }
+    if (sessions.length === 0) {
+      console.log(source_default.yellow("No history found for this task"));
+      return;
+    }
+    console.log(
+      source_default.bold(`
+History for task ${source_default.cyan(taskId)} (${sessions.length} sessions):
+`)
+    );
+    for (const session of sessions) {
+      const start = new Date(session.startTime).toLocaleString();
+      const end = new Date(session.endTime).toLocaleString();
+      const tagNames = session.tags.map((t) => t.name).join(", ");
+      console.log(source_default.gray(`Session: ${session.id}`));
+      console.log(`  ${start} \u2013 ${end}`);
+      console.log(`  ${session.updateCount} updates \xB7 ${session.instanceIds.join(", ")}`);
+      if (tagNames) {
+        console.log(`  ${source_default.cyan("Tags: " + tagNames)}`);
+      }
+      console.log();
+    }
+  });
+  const tagCommand = new Command("tag").description("Manage revision tags on a task");
+  historyCommand.addCommand(tagCommand);
+  tagCommand.command("list").description("List revision tags on a task").argument("<task-id>", "Task ID").option("--json", "Output as JSON").action(async (taskId, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const tags = await client.getTaskHistoryTags(taskId);
+    if (options.json) {
+      console.log(JSON.stringify(tags, null, 2));
+      return;
+    }
+    if (tags.length === 0) {
+      console.log(source_default.yellow("No tags found for this task"));
+      return;
+    }
+    console.log(source_default.bold(`
+Tags for task ${source_default.cyan(taskId)}:
+`));
+    for (const tag of tags) {
+      const date5 = new Date(tag.createdAt).toLocaleString();
+      console.log(`  ${source_default.cyan(tag.id)}  ${source_default.bold(tag.name)}  ${source_default.gray(date5)}`);
+    }
+  });
+  tagCommand.command("add").description("Add a revision tag").argument("<task-id>", "Task ID").argument("<name>", "Tag name").option("--at <timestamp>", "Timestamp to tag (ms epoch or ISO 8601)", parseTimestampOption).action(async (taskId, name, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const tag = options.at !== void 0 ? await client.addTaskHistoryTag(taskId, name, options.at) : await client.addTaskHistoryTag(taskId, name);
+    console.log(source_default.green(`Added tag: ${tag.id}  "${tag.name}"`));
+  });
+  tagCommand.command("remove").description("Remove a revision tag").argument("[task-id]", "Task ID").argument("[tag-id]", "Tag ID (mutually exclusive with --name)").option("--name <name>", "Remove tag by name (errors if ambiguous)").action(
+    async (taskId, tagId, options) => {
+      if (!taskId) {
+        console.error(source_default.red("Error: task-id is required"));
+        process.exit(1);
+      }
+      if (!tagId && !options.name) {
+        console.error(source_default.red("Error: either tag-id or --name is required"));
+        process.exit(1);
+      }
+      const { config: config3 } = getConfigOrFail();
+      const client = await getClient(config3);
+      let resolvedTagId;
+      if (options.name) {
+        const tags = await client.getTaskHistoryTags(taskId);
+        const matches = tags.filter((t) => t.name === options.name);
+        if (matches.length === 0) {
+          console.error(source_default.red(`No tag found with name "${options.name}"`));
+          process.exit(1);
+        }
+        if (matches.length > 1) {
+          console.error(
+            source_default.red(
+              `ambiguous: ${matches.length} tags named "${options.name}". Use tag-id to specify.`
+            )
+          );
+          process.exit(1);
+        }
+        resolvedTagId = matches[0].id;
+      } else {
+        resolvedTagId = tagId;
+      }
+      await client.removeTaskHistoryTag(taskId, resolvedTagId);
+      console.log(source_default.green(`Removed tag ${resolvedTagId}`));
+    }
+  );
+  return historyCommand;
+}
+
 // src/commands/task/index.ts
-var taskCommand = new Command("task").description("Task management commands").addCommand(createCommand2).addCommand(listCommand).addCommand(showCommand).addCommand(changeCommand).addCommand(deleteCommand).addCommand(searchCommand).addCommand(readyCommand).addCommand(commentsCommand).addCommand(treeCommand).addCommand(openCommand).addCommand(migrateSdMismatchesCommand);
+var taskCommand = new Command("task").description("Task management commands").addCommand(createCommand2).addCommand(listCommand).addCommand(showCommand).addCommand(changeCommand).addCommand(deleteCommand).addCommand(searchCommand).addCommand(readyCommand).addCommand(commentsCommand).addCommand(treeCommand).addCommand(openCommand).addCommand(migrateSdMismatchesCommand).addCommand(createTaskHistoryCommand());
 
 // src/commands/note/list.ts
 function createListCommand() {
@@ -48615,7 +49206,7 @@ var showCommand2 = new Command("show").description("Show note details").argument
   "--format <format>",
   "Content format: text (plain), markdown (with formatting), json (raw structure), markdown-with-comments (markdown + comment threads in one call)",
   "markdown"
-).action(async (id, options) => {
+).option("--timestamp <timestamp>", "View note at a historical point (ms epoch or ISO 8601)").option("--tag <name>", "View note at the state captured by a named revision tag").action(async (id, options) => {
   if (options.jsonFormat) {
     console.log(NOTE_SHOW_FORMAT);
     return;
@@ -48627,14 +49218,49 @@ var showCommand2 = new Command("show").description("Show note details").argument
   const contentFormat = options.json ? "json" : options.format || "markdown";
   const { config: config3 } = getConfigOrFail();
   const client = await getClient(config3);
+  let historicalTimestamp;
+  if (options.timestamp !== void 0) {
+    historicalTimestamp = options.timestamp;
+  } else if (options.tag !== void 0) {
+    const tags = await client.getNoteHistoryTags(id);
+    const matches = tags.filter((t) => t.name === options.tag);
+    if (matches.length === 0) {
+      console.error(source_default.red(`No tag found with name "${options.tag}"`));
+      process.exit(1);
+    }
+    if (matches.length > 1) {
+      console.error(
+        source_default.red(
+          `ambiguous: ${matches.length} tags named "${options.tag}". Use --timestamp to specify.`
+        )
+      );
+      process.exit(1);
+    }
+    historicalTimestamp = matches[0].historyTimestamp ?? matches[0].createdAt;
+  }
   try {
-    const note = await client.getNote(id, contentFormat);
+    const note = await (historicalTimestamp !== void 0 ? client.getNote(id, contentFormat, historicalTimestamp) : client.getNote(id, contentFormat));
     if (options.json) {
       if (note.contentJson !== void 0) {
         delete note.content;
       }
       console.log(JSON.stringify(note, null, 2));
       return;
+    }
+    if (contentFormat === "text") {
+      if (note.content) {
+        console.log(note.content);
+      }
+      return;
+    }
+    if (note.historicalAt !== void 0) {
+      console.log(
+        source_default.yellow(
+          `
+[Viewing historical state at ${new Date(note.historicalAt).toLocaleString()}]
+`
+        )
+      );
     }
     console.log(source_default.bold(`
 ${note.title}
@@ -48718,8 +49344,11 @@ var createCommand3 = createCreateCommand2();
 // src/commands/note/edit.ts
 function createEditCommand() {
   return new Command("edit").description("Edit a note").argument("<id>", "Note ID (full or prefix)").option("--title <title>", "New title").option("--folder <id>", "Move to folder (use empty string for root)").option("--content <text>", "Replace content").option("--content-file <path>", "Replace content from file").option("--append <text>", "Append content").option("--append-file <path>", "Append content from file").option(
+    "--diff <content>",
+    "Apply a unified diff patch to the note inline (diff must be generated against `notecove note show --format markdown` output)"
+  ).option(
     "--diff-file <path>",
-    "Apply a unified diff patch to the note (diff must be generated against `notecove note show --format markdown` output)"
+    "Apply a unified diff patch to the note from a file (diff must be generated against `notecove note show --format markdown` output)"
   ).option(
     "--format <format>",
     "Content format: text, markdown, json (ignored with --diff-file)",
@@ -48736,12 +49365,13 @@ function createEditCommand() {
         options.contentFile,
         options.append,
         options.appendFile,
+        options.diff,
         options.diffFile
       ].filter(Boolean).length;
       if (contentSources > 1) {
         console.error(
           source_default.red(
-            "Error: Can only specify one of --content, --content-file, --append, --append-file, or --diff-file"
+            "Error: Can only specify one of --content, --content-file, --append, --append-file, --diff, or --diff-file"
           )
         );
         process.exit(1);
@@ -48770,6 +49400,9 @@ function createEditCommand() {
         }
       } else if (options.append) {
         appendContent = options.append;
+      }
+      if (options.diff) {
+        diffContent = options.diff;
       }
       if (options.diffFile) {
         try {
@@ -49209,8 +49842,212 @@ Comments on note ${source_default.cyan(noteId)} (${comments.length}):
 }
 var noteCommentsCommand = createNoteCommentsCommand();
 
+// src/commands/note/history.ts
+function parseTimestampOption2(val) {
+  if (/^\d+$/.test(val)) return parseInt(val, 10);
+  return val;
+}
+async function resolveTimestampOrTag(value, getTags) {
+  if (typeof value === "number") return value;
+  if (!isNaN(Date.parse(value))) return value;
+  const tags = await getTags();
+  const matches = tags.filter((t) => t.name === value);
+  if (matches.length === 0)
+    throw Object.assign(new Error(`No tag found with name "${value}"`), {
+      isTagError: true,
+      kind: "not-found",
+      tagName: value
+    });
+  if (matches.length > 1)
+    throw Object.assign(new Error(`ambiguous: ${matches.length} tags named "${value}"`), {
+      isTagError: true,
+      kind: "ambiguous",
+      tagName: value
+    });
+  return matches[0].historyTimestamp ?? matches[0].createdAt;
+}
+function createNoteHistoryCommand() {
+  const historyCommand = new Command("history").description("View and manage note edit history");
+  historyCommand.command("list").description("List editing sessions for a note").argument("<note-id>", "Note ID").option("--json", "Output as JSON").action(async (noteId, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const sessions = await client.getNoteHistorySessions(noteId);
+    if (options.json) {
+      console.log(JSON.stringify(sessions, null, 2));
+      return;
+    }
+    if (sessions.length === 0) {
+      console.log(source_default.yellow("No history found for this note"));
+      return;
+    }
+    console.log(
+      source_default.bold(`
+History for note ${source_default.cyan(noteId)} (${sessions.length} sessions):
+`)
+    );
+    for (const session of sessions) {
+      const start = new Date(session.startTime).toLocaleString();
+      const end = new Date(session.endTime).toLocaleString();
+      const tagNames = session.tags.map((t) => t.name).join(", ");
+      console.log(source_default.gray(`Session: ${session.id}`));
+      console.log(`  ${start} \u2013 ${end}`);
+      console.log(`  ${session.updateCount} updates \xB7 ${session.instanceIds.join(", ")}`);
+      if (tagNames) {
+        console.log(`  ${source_default.cyan("Tags: " + tagNames)}`);
+      }
+      console.log();
+    }
+  });
+  historyCommand.command("diff").description("Show diff between two history points").argument("<note-id>", "Note ID").requiredOption(
+    "--from <timestamp>",
+    "Starting timestamp (ms epoch or ISO 8601)",
+    parseTimestampOption2
+  ).requiredOption(
+    "--to <timestamp>",
+    "Ending timestamp (ms epoch or ISO 8601)",
+    parseTimestampOption2
+  ).option("--json", "Output as JSON").action(
+    async (noteId, options) => {
+      const { config: config3 } = getConfigOrFail();
+      const client = await getClient(config3);
+      let tagsCache;
+      const getTags = async () => {
+        if (!tagsCache) tagsCache = await client.getNoteHistoryTags(noteId);
+        return tagsCache;
+      };
+      let fromTs;
+      let toTs;
+      try {
+        [fromTs, toTs] = await Promise.all([
+          resolveTimestampOrTag(options.from, getTags),
+          resolveTimestampOrTag(options.to, getTags)
+        ]);
+      } catch (err) {
+        const e = err;
+        if (e.isTagError) {
+          console.error(source_default.red(e.message));
+          process.exit(1);
+        }
+        throw err;
+      }
+      const diff = await client.getNoteHistoryDiff(noteId, fromTs, toTs);
+      if (options.json) {
+        console.log(JSON.stringify(diff, null, 2));
+        return;
+      }
+      const fromLabel = String(options.from);
+      const toLabel = String(options.to);
+      const patch = createTwoFilesPatch(
+        `note/${noteId}`,
+        `note/${noteId}`,
+        diff.markdownA,
+        diff.markdownB,
+        fromLabel,
+        toLabel
+      );
+      console.log(patch);
+    }
+  );
+  const tagCommand = new Command("tag").description("Manage revision tags on a note");
+  historyCommand.addCommand(tagCommand);
+  tagCommand.command("list").description("List revision tags on a note").argument("<note-id>", "Note ID").option("--json", "Output as JSON").action(async (noteId, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const tags = await client.getNoteHistoryTags(noteId);
+    if (options.json) {
+      console.log(JSON.stringify(tags, null, 2));
+      return;
+    }
+    if (tags.length === 0) {
+      console.log(source_default.yellow("No tags found for this note"));
+      return;
+    }
+    console.log(source_default.bold(`
+Tags for note ${source_default.cyan(noteId)}:
+`));
+    for (const tag of tags) {
+      const date5 = new Date(tag.createdAt).toLocaleString();
+      console.log(`  ${source_default.cyan(tag.id)}  ${source_default.bold(tag.name)}  ${source_default.gray(date5)}`);
+    }
+  });
+  tagCommand.command("add").description("Add a revision tag").argument("<note-id>", "Note ID").argument("<name>", "Tag name").option("--at <timestamp>", "Timestamp to tag (ms epoch or ISO 8601)", parseTimestampOption2).action(async (noteId, name, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const tag = options.at !== void 0 ? await client.addNoteHistoryTag(noteId, name, options.at) : await client.addNoteHistoryTag(noteId, name);
+    console.log(source_default.green(`Added tag: ${tag.id}  "${tag.name}"`));
+  });
+  tagCommand.command("remove").description("Remove a revision tag").argument("[note-id]", "Note ID").argument("[tag-id]", "Tag ID (mutually exclusive with --name)").option("--name <name>", "Remove tag by name (errors if ambiguous)").action(
+    async (noteId, tagId, options) => {
+      if (!noteId) {
+        console.error(source_default.red("Error: note-id is required"));
+        process.exit(1);
+      }
+      if (!tagId && !options.name) {
+        console.error(source_default.red("Error: either tag-id or --name is required"));
+        process.exit(1);
+      }
+      const { config: config3 } = getConfigOrFail();
+      const client = await getClient(config3);
+      let resolvedTagId;
+      if (options.name) {
+        const tags = await client.getNoteHistoryTags(noteId);
+        const matches = tags.filter((t) => t.name === options.name);
+        if (matches.length === 0) {
+          console.error(source_default.red(`No tag found with name "${options.name}"`));
+          process.exit(1);
+        }
+        if (matches.length > 1) {
+          console.error(
+            source_default.red(
+              `ambiguous: ${matches.length} tags named "${options.name}". Use tag-id to specify.`
+            )
+          );
+          process.exit(1);
+        }
+        resolvedTagId = matches[0].id;
+      } else {
+        resolvedTagId = tagId;
+      }
+      await client.removeNoteHistoryTag(noteId, resolvedTagId);
+      console.log(source_default.green(`Removed tag ${resolvedTagId}`));
+    }
+  );
+  historyCommand.command("restore").description("Restore note to a historical state").argument("<note-id>", "Note ID").requiredOption(
+    "--at <timestamp>",
+    "Timestamp to restore to (ms since epoch)",
+    (val) => parseInt(val, 10)
+  ).option("--force", "Skip confirmation prompt").action(async (noteId, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    if (!options.force) {
+      const date5 = new Date(options.at).toLocaleString();
+      console.log(
+        source_default.yellow(
+          `Warning: This will restore note ${noteId} to state at ${date5}. Use --force to confirm.`
+        )
+      );
+      process.exit(1);
+    }
+    await client.restoreNoteAtTimestamp(noteId, options.at);
+    console.log(
+      source_default.green(`Restored note ${noteId} to state at ${new Date(options.at).toLocaleString()}`)
+    );
+  });
+  historyCommand.command("duplicate").description("Duplicate a note at a historical state").argument("<note-id>", "Note ID").requiredOption(
+    "--at <timestamp>",
+    "Timestamp to duplicate from (ms since epoch)",
+    (val) => parseInt(val, 10)
+  ).option("--suffix <str>", "Title suffix for the duplicate", " (copy)").action(async (noteId, options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const result = await client.duplicateNoteAtTimestamp(noteId, options.at, options.suffix);
+    console.log(source_default.green(`Created duplicate: ${result.id}`));
+  });
+  return historyCommand;
+}
+
 // src/commands/note/index.ts
-var noteCommand = new Command("note").description("Note operations").addCommand(listCommand2).addCommand(showCommand2).addCommand(createCommand3).addCommand(editCommand).addCommand(deleteCommand2).addCommand(openCommand2).addCommand(editorCommand).addCommand(pinCommand).addCommand(unpinCommand).addCommand(noteCommentsCommand);
+var noteCommand = new Command("note").description("Note operations").addCommand(listCommand2).addCommand(showCommand2).addCommand(createCommand3).addCommand(editCommand).addCommand(deleteCommand2).addCommand(openCommand2).addCommand(editorCommand).addCommand(pinCommand).addCommand(unpinCommand).addCommand(noteCommentsCommand).addCommand(createNoteHistoryCommand());
 
 // src/commands/folder/list.ts
 function createListCommand2() {

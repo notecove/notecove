@@ -17,6 +17,7 @@
     "build": "electron-vite build",
     "build:browser": "vite build --config vite.browser.config.ts && mv dist-browser/index-browser.html dist-browser/index.html",
     "build:cli": "pnpm --filter @notecove/cli build:bundle",
+    "build:admin-cli": "pnpm --filter @notecove/admin-cli build:bundle",
     "build:all": "pnpm build && pnpm build:browser && pnpm build:cli && electron-builder --mac --win --linux",
     "build:mac": "pnpm build && pnpm build:browser && pnpm build:cli && electron-builder --mac",
     "build:mac:arm": "pnpm build && pnpm build:browser && pnpm build:cli && electron-builder --mac --config electron-builder.arm64.json5",

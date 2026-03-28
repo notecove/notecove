@@ -103,11 +103,11 @@ cd packages/desktop
 echo "  Building electron-vite..."
 pnpm build
 
-echo "  Building browser bundle..."
-pnpm build:browser
-
 echo "  Building CLI bundle..."
 pnpm build:cli
+
+echo "  Building Admin CLI bundle..."
+pnpm build:admin-cli
 
 echo "  Building MCP package (.mcpb)..."
 cd "$REPO_ROOT"
