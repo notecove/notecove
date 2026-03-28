@@ -27,8 +27,8 @@ describe('note history command', () => {
       getNoteHistorySessions: jest.fn(),
       getNoteHistoryDiff: jest.fn(),
       getNoteHistoryTags: jest.fn(),
-      createNoteHistoryTag: jest.fn(),
-      deleteNoteHistoryTag: jest.fn(),
+      addNoteHistoryTag: jest.fn(),
+      removeNoteHistoryTag: jest.fn(),
       restoreNoteAtTimestamp: jest.fn(),
       duplicateNoteAtTimestamp: jest.fn(),
     });
@@ -130,10 +130,12 @@ describe('note history command', () => {
   // ---------------------------------------------------------------------------
 
   describe('diff', () => {
-    it('should compute and display diff between two timestamps', async () => {
+    it('should output unified diff format with --- and +++ headers', async () => {
       const mockDiff = {
         textA: 'Hello world',
         textB: 'Hello beautiful world',
+        markdownA: 'Hello world\n',
+        markdownB: 'Hello beautiful world\n',
         hunks: [
           { type: 'equal', text: 'Hello ' },
           { type: 'insert', text: 'beautiful ' },
@@ -157,13 +159,52 @@ describe('note history command', () => {
       ]);
 
       expect(mockClient.getNoteHistoryDiff).toHaveBeenCalledWith('note-123', 1000, 2000);
-      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('beautiful'));
+      const output = consoleLogSpy.mock.calls.map((c) => c[0]).join('\n');
+      expect(output).toMatch(/^---/m);
+      expect(output).toMatch(/^\+\+\+/m);
+      expect(output).toMatch(/^@@/m);
+    });
+
+    it('should accept ISO 8601 timestamps in --from and --to', async () => {
+      const mockDiff = {
+        textA: 'old',
+        textB: 'new',
+        markdownA: 'old\n',
+        markdownB: 'new\n',
+        hunks: [
+          { type: 'delete', text: 'old' },
+          { type: 'insert', text: 'new' },
+        ],
+      };
+
+      mockClient.getNoteHistoryDiff.mockResolvedValue(mockDiff);
+
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'history',
+        'diff',
+        'note-123',
+        '--from',
+        '2024-01-01T10:00:00.000Z',
+        '--to',
+        '2024-01-01T11:00:00.000Z',
+      ]);
+
+      expect(mockClient.getNoteHistoryDiff).toHaveBeenCalledWith(
+        'note-123',
+        '2024-01-01T10:00:00.000Z',
+        '2024-01-01T11:00:00.000Z'
+      );
     });
 
     it('should output JSON diff when --json flag is used', async () => {
       const mockDiff = {
         textA: 'old',
         textB: 'new',
+        markdownA: 'old\n',
+        markdownB: 'new\n',
         hunks: [
           { type: 'delete', text: 'old' },
           { type: 'insert', text: 'new' },
@@ -187,6 +228,107 @@ describe('note history command', () => {
       ]);
 
       expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"textA"'));
+    });
+
+    describe('tag name resolution in --from / --to', () => {
+      const mockDiff = {
+        textA: 'v1 content',
+        textB: 'v2 content',
+        markdownA: 'v1 content\n',
+        markdownB: 'v2 content\n',
+        hunks: [],
+      };
+
+      it('should resolve a tag name in --from and --to to its historyTimestamp', async () => {
+        mockClient.getNoteHistoryTags.mockResolvedValue([
+          { id: 'tag-1', name: 'v1.0', createdAt: 1000000, historyTimestamp: 900000 },
+          { id: 'tag-2', name: 'v2.0', createdAt: 2000000, historyTimestamp: 1900000 },
+        ]);
+        mockClient.getNoteHistoryDiff.mockResolvedValue(mockDiff);
+
+        const cmd = createTestCommand();
+        await cmd.parseAsync([
+          'node',
+          'test',
+          'history',
+          'diff',
+          'note-123',
+          '--from',
+          'v1.0',
+          '--to',
+          'v2.0',
+        ]);
+
+        expect(mockClient.getNoteHistoryTags).toHaveBeenCalledWith('note-123');
+        expect(mockClient.getNoteHistoryDiff).toHaveBeenCalledWith('note-123', 900000, 1900000);
+      });
+
+      it('should fall back to createdAt when tag has no historyTimestamp', async () => {
+        mockClient.getNoteHistoryTags.mockResolvedValue([
+          { id: 'tag-1', name: 'baseline', createdAt: 5000000 },
+        ]);
+        mockClient.getNoteHistoryDiff.mockResolvedValue(mockDiff);
+
+        const cmd = createTestCommand();
+        await cmd.parseAsync([
+          'node',
+          'test',
+          'history',
+          'diff',
+          'note-123',
+          '--from',
+          'baseline',
+          '--to',
+          '9000000',
+        ]);
+
+        expect(mockClient.getNoteHistoryDiff).toHaveBeenCalledWith('note-123', 5000000, 9000000);
+      });
+
+      it('should error when a tag name is not found', async () => {
+        mockClient.getNoteHistoryTags.mockResolvedValue([
+          { id: 'tag-1', name: 'v2.0', createdAt: 2000000 },
+        ]);
+
+        await expect(
+          createTestCommand().parseAsync([
+            'node',
+            'test',
+            'history',
+            'diff',
+            'note-123',
+            '--from',
+            'v1.0',
+            '--to',
+            '2000000',
+          ])
+        ).rejects.toThrow();
+
+        expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('No tag'));
+      });
+
+      it('should error when a tag name is ambiguous', async () => {
+        mockClient.getNoteHistoryTags.mockResolvedValue([
+          { id: 'tag-1', name: 'v1.0', createdAt: 1000 },
+          { id: 'tag-2', name: 'v1.0', createdAt: 2000 },
+        ]);
+
+        await expect(
+          createTestCommand().parseAsync([
+            'node',
+            'test',
+            'history',
+            'diff',
+            'note-123',
+            '--from',
+            'v1.0',
+            '--to',
+            '2000000',
+          ])
+        ).rejects.toThrow();
+
+        expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('ambiguous'));
+      });
     });
   });
 
@@ -232,22 +374,22 @@ describe('note history command', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // tag create
+  // tag add
   // ---------------------------------------------------------------------------
 
-  describe('tag create', () => {
-    it('should create a revision tag at the current state', async () => {
-      mockClient.createNoteHistoryTag.mockResolvedValue({ id: 'tag-new', name: 'v3.0' });
+  describe('tag add', () => {
+    it('should add a revision tag at the current state', async () => {
+      mockClient.addNoteHistoryTag.mockResolvedValue({ id: 'tag-new', name: 'v3.0' });
 
       const cmd = createTestCommand();
-      await cmd.parseAsync(['node', 'test', 'history', 'tag', 'create', 'note-123', 'v3.0']);
+      await cmd.parseAsync(['node', 'test', 'history', 'tag', 'add', 'note-123', 'v3.0']);
 
-      expect(mockClient.createNoteHistoryTag).toHaveBeenCalledWith('note-123', 'v3.0');
+      expect(mockClient.addNoteHistoryTag).toHaveBeenCalledWith('note-123', 'v3.0');
       expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('tag-new'));
     });
 
-    it('should create a tag at a specific timestamp', async () => {
-      mockClient.createNoteHistoryTag.mockResolvedValue({ id: 'tag-new', name: 'v3.0' });
+    it('should add a tag at a specific timestamp', async () => {
+      mockClient.addNoteHistoryTag.mockResolvedValue({ id: 'tag-new', name: 'v3.0' });
 
       const cmd = createTestCommand();
       await cmd.parseAsync([
@@ -255,30 +397,87 @@ describe('note history command', () => {
         'test',
         'history',
         'tag',
-        'create',
+        'add',
         'note-123',
         'v3.0',
         '--at',
         '1500000',
       ]);
 
-      expect(mockClient.createNoteHistoryTag).toHaveBeenCalledWith('note-123', 'v3.0', 1500000);
+      expect(mockClient.addNoteHistoryTag).toHaveBeenCalledWith('note-123', 'v3.0', 1500000);
     });
   });
 
   // ---------------------------------------------------------------------------
-  // tag delete
+  // tag remove
   // ---------------------------------------------------------------------------
 
-  describe('tag delete', () => {
-    it('should delete a revision tag', async () => {
-      mockClient.deleteNoteHistoryTag.mockResolvedValue({ success: true });
+  describe('tag remove', () => {
+    it('should remove a revision tag by ID', async () => {
+      mockClient.removeNoteHistoryTag.mockResolvedValue({ success: true });
 
       const cmd = createTestCommand();
-      await cmd.parseAsync(['node', 'test', 'history', 'tag', 'delete', 'note-123', 'tag-1']);
+      await cmd.parseAsync(['node', 'test', 'history', 'tag', 'remove', 'note-123', 'tag-1']);
 
-      expect(mockClient.deleteNoteHistoryTag).toHaveBeenCalledWith('note-123', 'tag-1');
-      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Deleted'));
+      expect(mockClient.removeNoteHistoryTag).toHaveBeenCalledWith('note-123', 'tag-1');
+      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Removed'));
+    });
+
+    it('should remove a revision tag by --name when unambiguous', async () => {
+      mockClient.getNoteHistoryTags.mockResolvedValue([
+        { id: 'tag-1', name: 'v1.0', createdAt: 1000 },
+        { id: 'tag-2', name: 'v2.0', createdAt: 2000 },
+      ]);
+      mockClient.removeNoteHistoryTag.mockResolvedValue({ success: true });
+
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'history',
+        'tag',
+        'remove',
+        'note-123',
+        '--name',
+        'v1.0',
+      ]);
+
+      expect(mockClient.removeNoteHistoryTag).toHaveBeenCalledWith('note-123', 'tag-1');
+      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Removed'));
+    });
+
+    it('should error when --name matches multiple tags', async () => {
+      mockClient.getNoteHistoryTags.mockResolvedValue([
+        { id: 'tag-1', name: 'v1.0', createdAt: 1000 },
+        { id: 'tag-2', name: 'v1.0', createdAt: 2000 },
+      ]);
+
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync(['node', 'test', 'history', 'tag', 'remove', 'note-123', '--name', 'v1.0'])
+      ).rejects.toThrow();
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('ambiguous'));
+    });
+
+    it('should error when --name matches no tags', async () => {
+      mockClient.getNoteHistoryTags.mockResolvedValue([
+        { id: 'tag-1', name: 'v2.0', createdAt: 1000 },
+      ]);
+
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync(['node', 'test', 'history', 'tag', 'remove', 'note-123', '--name', 'v1.0'])
+      ).rejects.toThrow();
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('No tag'));
+    });
+
+    it('should error when neither tag-id nor --name is provided', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync(['node', 'test', 'history', 'tag', 'remove', 'note-123'])
+      ).rejects.toThrow();
     });
   });
 

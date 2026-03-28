@@ -21,6 +21,7 @@ describe('note show command', () => {
       getNote: jest
         .fn<ReturnType<APIClient['getNote']>, Parameters<APIClient['getNote']>>()
         .mockResolvedValue({}),
+      getNoteHistoryTags: jest.fn().mockResolvedValue([]),
     };
 
     // Mock utils
@@ -289,5 +290,109 @@ describe('note show command', () => {
 
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('## Comments'));
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Drew: This needs work'));
+  });
+
+  // ---------------------------------------------------------------------------
+  // Historical view: --timestamp and --tag
+  // ---------------------------------------------------------------------------
+
+  describe('--timestamp', () => {
+    beforeEach(() => {
+      // Reset Commander option state that may leak from previous tests
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (showCommand as any)._optionValues = {};
+    });
+
+    it('should pass timestamp to getNote and show historical header', async () => {
+      const mockNote = {
+        id: 'note-ts-1',
+        title: 'Historical Note',
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        pinned: false,
+        content: 'Old content',
+        historicalAt: 1500000,
+      };
+      mockClient.getNote.mockResolvedValue(mockNote);
+
+      await showCommand.parseAsync(['node', 'test', 'note-ts-1', '--timestamp', '1500000']);
+
+      expect(mockClient.getNote).toHaveBeenCalledWith('note-ts-1', 'markdown', '1500000');
+      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('historical'));
+    });
+  });
+
+  describe('--tag', () => {
+    beforeEach(() => {
+      // Reset Commander option state that may leak from previous tests
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (showCommand as any)._optionValues = {};
+    });
+
+    it('should resolve tag by name and pass historyTimestamp to getNote', async () => {
+      mockClient.getNoteHistoryTags.mockResolvedValue([
+        { id: 'tag-1', name: 'v1.0', createdAt: 1000000, historyTimestamp: 900000 },
+      ]);
+      mockClient.getNote.mockResolvedValue({
+        id: 'note-tag-1',
+        title: 'Tagged Note',
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        pinned: false,
+        content: 'Content at v1.0',
+        historicalAt: 900000,
+      });
+
+      await showCommand.parseAsync(['node', 'test', 'note-tag-1', '--tag', 'v1.0']);
+
+      expect(mockClient.getNoteHistoryTags).toHaveBeenCalledWith('note-tag-1');
+      expect(mockClient.getNote).toHaveBeenCalledWith('note-tag-1', 'markdown', 900000);
+    });
+
+    it('should use createdAt when tag has no historyTimestamp', async () => {
+      mockClient.getNoteHistoryTags.mockResolvedValue([
+        { id: 'tag-2', name: 'current', createdAt: 2000000 },
+      ]);
+      mockClient.getNote.mockResolvedValue({
+        id: 'note-tag-2',
+        title: 'Note',
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        pinned: false,
+        historicalAt: 2000000,
+      });
+
+      await showCommand.parseAsync(['node', 'test', 'note-tag-2', '--tag', 'current']);
+
+      expect(mockClient.getNote).toHaveBeenCalledWith('note-tag-2', 'markdown', 2000000);
+    });
+
+    it('should error when tag name is not found', async () => {
+      mockClient.getNoteHistoryTags.mockResolvedValue([
+        { id: 'tag-1', name: 'v2.0', createdAt: 1000 },
+      ]);
+
+      await expect(
+        showCommand.parseAsync(['node', 'test', 'note-notag', '--tag', 'v1.0'])
+      ).rejects.toThrow();
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('No tag'));
+    });
+
+    it('should error when tag name is ambiguous', async () => {
+      mockClient.getNoteHistoryTags.mockResolvedValue([
+        { id: 'tag-1', name: 'v1.0', createdAt: 1000 },
+        { id: 'tag-2', name: 'v1.0', createdAt: 2000 },
+      ]);
+
+      await expect(
+        showCommand.parseAsync(['node', 'test', 'note-ambig', '--tag', 'v1.0'])
+      ).rejects.toThrow();
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('ambiguous'));
+    });
   });
 });

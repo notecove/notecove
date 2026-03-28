@@ -101,9 +101,12 @@ export class APIClient {
 
   async getTask(
     taskId: string,
-    contentFormat: 'text' | 'markdown' | 'json' = 'markdown'
+    contentFormat: 'text' | 'markdown' | 'json' = 'markdown',
+    timestamp?: number | string
   ): Promise<TaskResponse> {
-    return this.request<TaskResponse>('GET', `/cli/tasks/${taskId}?format=${contentFormat}`);
+    const params = new URLSearchParams({ format: contentFormat });
+    if (timestamp !== undefined) params.set('timestamp', String(timestamp));
+    return this.request<TaskResponse>('GET', `/cli/tasks/${taskId}?${params.toString()}`);
   }
 
   async updateTask(
@@ -417,9 +420,12 @@ export class APIClient {
 
   async getNote(
     noteId: string,
-    format: 'text' | 'markdown' | 'json' | 'markdown-with-comments' = 'markdown'
+    format: 'text' | 'markdown' | 'json' | 'markdown-with-comments' = 'markdown',
+    timestamp?: number | string
   ): Promise<unknown> {
-    return this.request<unknown>('GET', `/cli/notes/${noteId}?format=${format}`);
+    const params = new URLSearchParams({ format });
+    if (timestamp !== undefined) params.set('timestamp', String(timestamp));
+    return this.request<unknown>('GET', `/cli/notes/${noteId}?${params.toString()}`);
   }
 
   async createNote(params: {
@@ -647,9 +653,15 @@ export class APIClient {
 
   async getNoteHistoryDiff(
     noteId: string,
-    from: number,
-    to: number
-  ): Promise<{ hunks: Array<{ type: 'insert' | 'delete' | 'context'; text: string }> }> {
+    from: number | string,
+    to: number | string
+  ): Promise<{
+    textA: string;
+    textB: string;
+    markdownA: string;
+    markdownB: string;
+    hunks: Array<{ type: 'insert' | 'delete' | 'equal'; text: string }>;
+  }> {
     return this.request('GET', `/cli/notes/${noteId}/history/diff?from=${from}&to=${to}`);
   }
 
@@ -659,10 +671,10 @@ export class APIClient {
     return this.request('GET', `/cli/notes/${noteId}/history/tags`);
   }
 
-  async createNoteHistoryTag(
+  async addNoteHistoryTag(
     noteId: string,
     name: string,
-    at?: number
+    at?: number | string
   ): Promise<{ id: string; name: string }> {
     return this.request('POST', `/cli/notes/${noteId}/history/tags`, {
       name,
@@ -670,7 +682,7 @@ export class APIClient {
     });
   }
 
-  async deleteNoteHistoryTag(noteId: string, tagId: string): Promise<{ success: boolean }> {
+  async removeNoteHistoryTag(noteId: string, tagId: string): Promise<{ success: boolean }> {
     return this.request('DELETE', `/cli/notes/${noteId}/history/tags/${tagId}`);
   }
 
@@ -684,5 +696,40 @@ export class APIClient {
     suffix: string
   ): Promise<{ id: string }> {
     return this.request('POST', `/cli/notes/${noteId}/history/duplicate`, { at, suffix });
+  }
+
+  // Task history operations
+  async getTaskHistorySessions(taskId: string): Promise<
+    Array<{
+      id: string;
+      startTime: number;
+      endTime: number;
+      tags: Array<{ name: string }>;
+      updateCount: number;
+      instanceIds: string[];
+    }>
+  > {
+    return this.request('GET', `/cli/tasks/${taskId}/history/sessions`);
+  }
+
+  async getTaskHistoryTags(
+    taskId: string
+  ): Promise<Array<{ id: string; name: string; createdAt: number }>> {
+    return this.request('GET', `/cli/tasks/${taskId}/history/tags`);
+  }
+
+  async addTaskHistoryTag(
+    taskId: string,
+    name: string,
+    at?: number | string
+  ): Promise<{ id: string; name: string }> {
+    return this.request('POST', `/cli/tasks/${taskId}/history/tags`, {
+      name,
+      ...(at !== undefined && { at }),
+    });
+  }
+
+  async removeTaskHistoryTag(taskId: string, tagId: string): Promise<{ success: boolean }> {
+    return this.request('DELETE', `/cli/tasks/${taskId}/history/tags/${tagId}`);
   }
 }

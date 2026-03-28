@@ -12,7 +12,6 @@ import { handleCLIAuthRequest } from '../cli-auth/cli-auth-handler.js';
 import { resolveAccessScope, ResolvedAccessScope } from '../cli-auth/cli-scope-resolver.js';
 import { validateAndResolveScope } from '../cli-auth/cli-scope-validation.js';
 import type { HandlerContext } from '../ipc/handlers/types';
-import type { NoteDoc } from '@shared/crdt';
 import { withTaskCrdt, initializeTaskCrdt } from '../ipc/handlers/task-handlers.js';
 import { CrdtMigrationService } from '../services/crdt-migration-service.js';
 import type { SqliteDatabase } from '../database';
@@ -36,6 +35,15 @@ import {
   validateSlugPrefix,
 } from '@notecove/shared';
 import { FolderTreeDoc } from '@shared/crdt';
+import { RevisionTagsDoc, type RevisionTag, NoteDoc } from '@shared/crdt';
+import {
+  TimelineBuilder,
+  computeTextDiff,
+  type ActivitySession,
+  type DiffResult,
+} from '@notecove/shared/history';
+import { NodeFileSystemAdapter } from '../storage/node-fs-adapter.js';
+import { getShardedPath, LogWriter } from '@notecove/shared';
 import { syncNoteIndexes } from '../sync-note-indexes.js';
 import {
   resolveAnchorToCharOffset,
@@ -60,6 +68,141 @@ interface CLIServerOptions {
 
 // Context is set after server creation when IPCHandlers is initialized
 let handlerContext: HandlerContext | null = null;
+
+// ---------------------------------------------------------------------------
+// History helpers (shared between note and task history routes)
+// ---------------------------------------------------------------------------
+
+/**
+ * Get the logs directory for a note or task using the sharded storage layout.
+ */
+function getItemLogsDir(sdPath: string, itemId: string, isTask: boolean): string {
+  const baseDir = isTask ? 'tasks' : 'notes';
+  const shardedPath = getShardedPath(baseDir, itemId);
+  return path.join(sdPath, shardedPath.replace(/\/$/, ''), 'logs');
+}
+
+/**
+ * Parse a timestamp value that may be either a numeric ms-since-epoch string
+ * or an ISO 8601 date string. Returns the ms timestamp, or null if unparseable.
+ */
+function parseTimestampParam(val: string): number | null {
+  if (/^\d+$/.test(val)) {
+    const n = parseInt(val, 10);
+    return isNaN(n) ? null : n;
+  }
+  const ts = new Date(val).getTime();
+  return isNaN(ts) ? null : ts;
+}
+
+/**
+ * Load a note or task from the database. Checks tasks first (tasks are also
+ * stored in the notes table as CRDT bodies, so we must not misidentify them).
+ * Returns { sdId, isTask } or null if not found.
+ */
+async function resolveHistoryItem(
+  database: HandlerContext['database'],
+  id: string
+): Promise<{ sdId: string; isTask: boolean } | null> {
+  const task = await (database as SqliteDatabase).getTaskRepository().getTask(id);
+  if (task) return { sdId: task.sdId, isTask: true };
+  const note = await (database as SqliteDatabase).getNoteRepository().getNote(id);
+  if (note) return { sdId: note.sdId, isTask: false };
+  return null;
+}
+
+/** Deep-clone a Y.XmlText or Y.XmlElement node for insertion into a different doc. */
+function cloneXmlNode(node: Y.XmlText | Y.XmlElement): Y.XmlText | Y.XmlElement {
+  if (node instanceof Y.XmlText) {
+    const newText = new Y.XmlText();
+    const delta = node.toDelta() as { insert: string; attributes?: Record<string, unknown> }[];
+    if (delta.length > 0) newText.applyDelta(delta);
+    return newText;
+  } else {
+    const newElem = new Y.XmlElement(node.nodeName);
+    const attrs = node.getAttributes() as Record<string, string>;
+    for (const [key, val] of Object.entries(attrs)) newElem.setAttribute(key, val);
+    const children = collectClonedChildren(node);
+    if (children.length > 0) newElem.insert(0, children);
+    return newElem;
+  }
+}
+
+function collectClonedChildren(node: Y.XmlFragment | Y.XmlElement): (Y.XmlText | Y.XmlElement)[] {
+  const children: (Y.XmlText | Y.XmlElement)[] = [];
+  node.forEach((child) => {
+    if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
+      children.push(cloneXmlNode(child));
+    }
+  });
+  return children;
+}
+
+/**
+ * Reconstruct a Y.Doc from log files up to (inclusive) the given timestamp.
+ */
+async function buildHistoricalDoc(logsDir: string, timestamp: number): Promise<Y.Doc> {
+  const fsAdapter = new NodeFileSystemAdapter();
+  const timelineBuilder = new TimelineBuilder(fsAdapter);
+  const sessions = await timelineBuilder.buildTimeline(logsDir);
+  const doc = new Y.Doc();
+  for (const session of sessions) {
+    for (const update of session.updates) {
+      if (update.timestamp <= timestamp) {
+        Y.applyUpdate(doc, update.data);
+      }
+    }
+  }
+  return doc;
+}
+
+/**
+ * Extract content from a Y.Doc in the requested format.
+ * For historical views, comments are read from the CRDT doc itself (not SQLite cache).
+ */
+function extractContentFromDoc(
+  doc: Y.Doc,
+  noteId: string,
+  format: string
+): { content: string | undefined; contentJson: unknown } {
+  const contentFragment = doc.getXmlFragment('content');
+  let content: string | undefined;
+  let contentJson: unknown;
+
+  switch (format) {
+    case 'json': {
+      contentJson = doc.toJSON();
+      break;
+    }
+    case 'markdown-with-comments': {
+      const jsonContent = xmlFragmentToJson(contentFragment);
+      const markdown = prosemirrorToMarkdown(jsonContent);
+      // For historical views, read comments from the reconstructed CRDT doc
+      const noteDoc = new NoteDoc(noteId, doc);
+      const threads = noteDoc.getCommentThreads();
+      // Build a simple comment block from historical threads
+      if (threads.length > 0) {
+        const commentLines = threads.map((t) => `<!-- thread: ${t.id} - ${t.content} -->`);
+        content = `${markdown}\n\n${commentLines.join('\n')}`;
+      } else {
+        content = markdown;
+      }
+      break;
+    }
+    case 'markdown': {
+      const jsonContent = xmlFragmentToJson(contentFragment);
+      content = prosemirrorToMarkdown(jsonContent);
+      break;
+    }
+    case 'text':
+    default: {
+      content = extractTextFromFragment(contentFragment);
+      break;
+    }
+  }
+
+  return { content, contentJson };
+}
 
 export function setCLIServerContext(ctx: HandlerContext): void {
   handlerContext = ctx;
@@ -554,7 +697,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Get task by ID
   fastify.get<{
     Params: { taskId: string };
-    Querystring: { format?: 'text' | 'markdown' | 'json' };
+    Querystring: { format?: 'text' | 'markdown' | 'json'; timestamp?: string };
   }>('/cli/tasks/:taskId', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -563,9 +706,20 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     const { taskId } = request.params;
     const format = request.query.format || 'markdown';
+    const timestampParam = request.query.timestamp;
+
+    // Parse optional historical timestamp
+    let historicalTs: number | null = null;
+    if (timestampParam !== undefined) {
+      historicalTs = parseTimestampParam(timestampParam);
+      if (historicalTs === null) {
+        reply.code(400).send({ error: `Invalid timestamp: ${timestampParam}` });
+        return;
+      }
+    }
 
     try {
-      const { database, crdtManager } = handlerContext;
+      const { database, crdtManager, storageManager } = handlerContext;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
       const projectRepo = (database as SqliteDatabase).getProjectRepository();
       const task = await taskRepo.getTask(taskId);
@@ -584,6 +738,27 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Note: Title is stored as metadata only, NOT in CRDT content
       let description: string | undefined;
       let contentJson: unknown;
+
+      if (historicalTs !== null) {
+        // Historical view: reconstruct doc at the given timestamp
+        const sdPath = storageManager.getSDPath(task.sdId);
+        const logsDir = getItemLogsDir(sdPath, task.id, true);
+        const historicalDoc = await buildHistoricalDoc(logsDir, historicalTs);
+        const { content, contentJson: hContentJson } = extractContentFromDoc(
+          historicalDoc,
+          task.id,
+          format
+        );
+        description = content || undefined;
+        contentJson = hContentJson;
+        return {
+          ...formatOneSingleTask(task, projectRepo),
+          description,
+          ...(contentJson !== undefined ? { contentJson } : {}),
+          historicalAt: historicalTs,
+        };
+      }
+
       try {
         await crdtManager.loadNote(task.id, task.sdId, true);
         const doc = crdtManager.getDocument(task.id);
@@ -1864,6 +2039,199 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // ---------------------------------------------------------------------------
+  // Task history routes
+  // ---------------------------------------------------------------------------
+
+  // List history sessions for a task
+  fastify.get<{
+    Params: { taskId: string };
+  }>('/cli/tasks/:taskId/history/sessions', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    const { taskId } = request.params;
+    try {
+      const db = handlerContext.database as SqliteDatabase;
+      const task = await db.getTaskRepository().getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+      const item = await resolveHistoryItem(handlerContext.database, taskId);
+      if (!item) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      const sdPath = handlerContext.storageManager.getSDPath(item.sdId);
+      const logsDir = getItemLogsDir(sdPath, taskId, item.isTask);
+      const fsAdapter = new NodeFileSystemAdapter();
+      const timelineBuilder = new TimelineBuilder(fsAdapter);
+      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(logsDir);
+      return sessions;
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // List revision tags for a task
+  fastify.get<{
+    Params: { taskId: string };
+  }>('/cli/tasks/:taskId/history/tags', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    const { taskId } = request.params;
+    try {
+      const db = handlerContext.database as SqliteDatabase;
+      const task = await db.getTaskRepository().getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+      const item = await resolveHistoryItem(handlerContext.database, taskId);
+      if (!item) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      const { crdtManager } = handlerContext;
+      await crdtManager.loadNote(taskId, item.sdId, item.isTask);
+      const noteDoc = crdtManager.getNoteDoc(taskId);
+      if (!noteDoc) {
+        reply.code(500).send({ error: 'Failed to load CRDT doc' });
+        return;
+      }
+      const tagsDoc = new RevisionTagsDoc(noteDoc);
+      const tags: RevisionTag[] = tagsDoc.getTags();
+      await crdtManager.unloadNote(taskId);
+      return tags;
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // Add a revision tag to a task
+  fastify.post<{
+    Params: { taskId: string };
+    Body: { name: string; at?: number };
+  }>('/cli/tasks/:taskId/history/tags', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    const { taskId } = request.params;
+    const { name, at: atTs } = request.body;
+    if (!name) {
+      reply.code(400).send({ error: 'name is required' });
+      return;
+    }
+    try {
+      const db = handlerContext.database as SqliteDatabase;
+      const task = await db.getTaskRepository().getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+      const item = await resolveHistoryItem(handlerContext.database, taskId);
+      if (!item) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      const { crdtManager, storageManager } = handlerContext;
+      await crdtManager.loadNote(taskId, item.sdId, item.isTask);
+      const noteDoc = crdtManager.getNoteDoc(taskId);
+      if (!noteDoc) {
+        reply.code(500).send({ error: 'Failed to load CRDT doc' });
+        return;
+      }
+
+      let stateVector: Uint8Array;
+      if (atTs !== undefined) {
+        const sdPath = storageManager.getSDPath(item.sdId);
+        const logsDir = getItemLogsDir(sdPath, taskId, item.isTask);
+        const historicalDoc = await buildHistoricalDoc(logsDir, atTs);
+        stateVector = Y.encodeStateVector(historicalDoc);
+      } else {
+        stateVector = Y.encodeStateVector(noteDoc.doc);
+      }
+
+      const tagsDoc = new RevisionTagsDoc(noteDoc);
+      const tagId = tagsDoc.createTag(name, stateVector, atTs);
+      await crdtManager.unloadNote(taskId);
+
+      const tags = tagsDoc.getTags();
+      const created = tags.find((t) => t.id === tagId);
+      reply.code(201).send(created ?? { id: tagId, name, createdAt: Date.now() });
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // Remove a revision tag from a task by ID
+  fastify.delete<{
+    Params: { taskId: string; tagId: string };
+  }>('/cli/tasks/:taskId/history/tags/:tagId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    const { taskId, tagId } = request.params;
+    try {
+      const db = handlerContext.database as SqliteDatabase;
+      const task = await db.getTaskRepository().getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      if (!isTaskAuthorized(request, task)) {
+        reply.code(403).send({ error: 'Not authorized for this task' });
+        return;
+      }
+      const item = await resolveHistoryItem(handlerContext.database, taskId);
+      if (!item) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+      const { crdtManager } = handlerContext;
+      await crdtManager.loadNote(taskId, item.sdId, item.isTask);
+      const noteDoc = crdtManager.getNoteDoc(taskId);
+      if (!noteDoc) {
+        reply.code(500).send({ error: 'Failed to load CRDT doc' });
+        return;
+      }
+      const tagsDoc = new RevisionTagsDoc(noteDoc);
+      try {
+        tagsDoc.deleteTag(tagId);
+      } catch {
+        await crdtManager.unloadNote(taskId);
+        reply.code(404).send({ error: `Tag not found: ${tagId}` });
+        return;
+      }
+      await crdtManager.unloadNote(taskId);
+      return { success: true };
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
   // Storage directory operations — list
   fastify.get('/cli/storage-dirs', async (request, reply) => {
     if (!handlerContext) {
@@ -2500,9 +2868,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Get note by ID (includes content by default)
+  // Supports ?timestamp=<ms|ISO> for historical content retrieval.
   fastify.get<{
     Params: { noteId: string };
-    Querystring: { format?: 'text' | 'markdown' | 'json' | 'markdown-with-comments' };
+    Querystring: {
+      format?: 'text' | 'markdown' | 'json' | 'markdown-with-comments';
+      timestamp?: string;
+    };
   }>('/cli/notes/:noteId', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -2511,6 +2883,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     const { noteId } = request.params;
     const format = request.query.format || 'markdown';
+    const timestampParam = request.query.timestamp;
+
+    // Validate timestamp if provided
+    let historicalTs: number | null = null;
+    if (timestampParam !== undefined) {
+      historicalTs = parseTimestampParam(timestampParam);
+      if (historicalTs === null) {
+        reply.code(400).send({ error: `Invalid timestamp: ${timestampParam}` });
+        return;
+      }
+    }
 
     // Require notes access
     if (!hasNotesAccess(request)) {
@@ -2549,92 +2932,100 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       let contentJson: unknown;
 
       try {
-        await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
-        const doc = crdtManager.getDocument(noteId);
-        if (doc) {
-          switch (format) {
-            case 'json': {
-              // Serialize the entire Y.doc
-              contentJson = doc.toJSON();
-              break;
-            }
-            case 'markdown-with-comments': {
-              const contentFragment = doc.getXmlFragment('content');
-              const jsonContent = xmlFragmentToJson(contentFragment);
-              const markdown = prosemirrorToMarkdown(jsonContent);
-              const plainText = extractTextFromFragment(contentFragment);
+        if (historicalTs !== null) {
+          // Historical view: reconstruct doc at timestamp from log files
+          const sdPath = handlerContext.storageManager.getSDPath(note.sdId);
+          const logsDir = getItemLogsDir(sdPath, noteId, false);
+          const historicalDoc = await buildHistoricalDoc(logsDir, historicalTs);
+          ({ content, contentJson } = extractContentFromDoc(historicalDoc, noteId, format));
+        } else {
+          await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
+          const doc = crdtManager.getDocument(noteId);
+          if (doc) {
+            switch (format) {
+              case 'json': {
+                // Serialize the entire Y.doc
+                contentJson = doc.toJSON();
+                break;
+              }
+              case 'markdown-with-comments': {
+                const contentFragment = doc.getXmlFragment('content');
+                const jsonContent = xmlFragmentToJson(contentFragment);
+                const markdown = prosemirrorToMarkdown(jsonContent);
+                const plainText = extractTextFromFragment(contentFragment);
 
-              // Fetch comment threads with replies
-              const db = database as SqliteDatabase;
-              const rawThreads = await db.getCommentThreadsForNote(noteId);
-              const threadsWithReplies = await Promise.all(
-                rawThreads.map(async (thread: CommentThreadCache) => {
-                  const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
-                  return { ...thread, replies };
-                })
-              );
+                // Fetch comment threads with replies
+                const db = database as SqliteDatabase;
+                const rawThreads = await db.getCommentThreadsForNote(noteId);
+                const threadsWithReplies = await Promise.all(
+                  rawThreads.map(async (thread: CommentThreadCache) => {
+                    const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
+                    return { ...thread, replies };
+                  })
+                );
 
-              // Resolve each thread's anchor to line/col
-              const resolved: ResolvedThread[] = threadsWithReplies.map(
-                (thread: CommentThreadCache & { replies: CommentReplyCache[] }) => {
-                  const startOffset = resolveAnchorToCharOffset(
-                    thread.anchorStart,
-                    contentFragment,
-                    doc
-                  );
-                  const endOffset = resolveAnchorToCharOffset(
-                    thread.anchorEnd,
-                    contentFragment,
-                    doc
-                  );
+                // Resolve each thread's anchor to line/col
+                const resolved: ResolvedThread[] = threadsWithReplies.map(
+                  (thread: CommentThreadCache & { replies: CommentReplyCache[] }) => {
+                    const startOffset = resolveAnchorToCharOffset(
+                      thread.anchorStart,
+                      contentFragment,
+                      doc
+                    );
+                    const endOffset = resolveAnchorToCharOffset(
+                      thread.anchorEnd,
+                      contentFragment,
+                      doc
+                    );
 
-                  let line: number | null = null;
-                  let col: number | null = null;
-                  let endCol: number | null = null;
+                    let line: number | null = null;
+                    let col: number | null = null;
+                    let endCol: number | null = null;
 
-                  if (startOffset !== null) {
-                    const startInfo = charOffsetToLineInfo(plainText, startOffset);
-                    line = startInfo.line;
-                    col = startInfo.col;
-                    if (endOffset !== null) {
-                      const endInfo = charOffsetToLineInfo(plainText, endOffset);
-                      endCol = endInfo.col;
+                    if (startOffset !== null) {
+                      const startInfo = charOffsetToLineInfo(plainText, startOffset);
+                      line = startInfo.line;
+                      col = startInfo.col;
+                      if (endOffset !== null) {
+                        const endInfo = charOffsetToLineInfo(plainText, endOffset);
+                        endCol = endInfo.col;
+                      }
                     }
+
+                    return {
+                      id: thread.id,
+                      authorName: thread.authorName,
+                      content: thread.content,
+                      originalText: thread.originalText,
+                      resolved: thread.resolved,
+                      line,
+                      col,
+                      endCol,
+                      replies: thread.replies,
+                    };
                   }
+                );
 
-                  return {
-                    id: thread.id,
-                    authorName: thread.authorName,
-                    content: thread.content,
-                    originalText: thread.originalText,
-                    resolved: thread.resolved,
-                    line,
-                    col,
-                    endCol,
-                    replies: thread.replies,
-                  };
-                }
-              );
-
-              const commentBlock = buildCommentBlock(resolved);
-              content = commentBlock ? `${markdown}\n\n${commentBlock}` : markdown;
-              break;
-            }
-            case 'markdown': {
-              const contentFragment = doc.getXmlFragment('content');
-              const jsonContent = xmlFragmentToJson(contentFragment);
-              content = prosemirrorToMarkdown(jsonContent);
-              break;
-            }
-            case 'text':
-            default: {
-              const contentFragment = doc.getXmlFragment('content');
-              content = extractTextFromFragment(contentFragment);
-              break;
+                const commentBlock = buildCommentBlock(resolved);
+                content = commentBlock ? `${markdown}\n\n${commentBlock}` : markdown;
+                break;
+              }
+              case 'markdown': {
+                const contentFragment = doc.getXmlFragment('content');
+                const jsonContent = xmlFragmentToJson(contentFragment);
+                content = prosemirrorToMarkdown(jsonContent);
+                break;
+              }
+              case 'text':
+              default: {
+                const contentFragment = doc.getXmlFragment('content');
+                content = extractTextFromFragment(contentFragment);
+                break;
+              }
             }
           }
+          await crdtManager.unloadNote(noteId);
         }
-        await crdtManager.unloadNote(noteId);
       } catch (err) {
         console.error(`Failed to load CRDT for note ${noteId}:`, err);
       }
@@ -2643,6 +3034,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         ...note,
         content,
         ...(contentJson !== undefined ? { contentJson } : {}),
+        ...(historicalTs !== null ? { historicalAt: historicalTs } : {}),
       };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -3156,6 +3548,367 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Note history routes
+  // ---------------------------------------------------------------------------
+
+  // List history sessions for a note
+  fastify.get<{
+    Params: { noteId: string };
+  }>('/cli/notes/:noteId/history/sessions', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+    const { noteId } = request.params;
+    try {
+      const item = await resolveHistoryItem(handlerContext.database, noteId);
+      if (!item) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+      const sdPath = handlerContext.storageManager.getSDPath(item.sdId);
+      const logsDir = getItemLogsDir(sdPath, noteId, item.isTask);
+      const fsAdapter = new NodeFileSystemAdapter();
+      const timelineBuilder = new TimelineBuilder(fsAdapter);
+      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(logsDir);
+      return sessions;
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // Compute diff between two history points
+  fastify.get<{
+    Params: { noteId: string };
+    Querystring: { from?: string; to?: string };
+  }>('/cli/notes/:noteId/history/diff', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+    const { noteId } = request.params;
+    const { from: fromStr, to: toStr } = request.query;
+    if (!fromStr || !toStr) {
+      reply.code(400).send({ error: 'Missing required query params: from, to' });
+      return;
+    }
+    const fromTs = parseTimestampParam(fromStr);
+    const toTs = parseTimestampParam(toStr);
+    if (fromTs === null || toTs === null) {
+      reply.code(400).send({ error: 'Invalid timestamp in from or to' });
+      return;
+    }
+    try {
+      const item = await resolveHistoryItem(handlerContext.database, noteId);
+      if (!item) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+      const sdPath = handlerContext.storageManager.getSDPath(item.sdId);
+      const logsDir = getItemLogsDir(sdPath, noteId, item.isTask);
+      const docA = await buildHistoricalDoc(logsDir, fromTs);
+      const docB = await buildHistoricalDoc(logsDir, toTs);
+      const diff: DiffResult = computeTextDiff(docA, docB);
+      return diff;
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // List revision tags for a note
+  fastify.get<{
+    Params: { noteId: string };
+  }>('/cli/notes/:noteId/history/tags', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+    const { noteId } = request.params;
+    try {
+      const item = await resolveHistoryItem(handlerContext.database, noteId);
+      if (!item) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+      const { crdtManager } = handlerContext;
+      await crdtManager.loadNote(noteId, item.sdId, item.isTask);
+      const noteDoc = crdtManager.getNoteDoc(noteId);
+      if (!noteDoc) {
+        reply.code(500).send({ error: 'Failed to load CRDT doc' });
+        return;
+      }
+      const tagsDoc = new RevisionTagsDoc(noteDoc);
+      const tags: RevisionTag[] = tagsDoc.getTags();
+      await crdtManager.unloadNote(noteId);
+      return tags;
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // Add a revision tag to a note
+  fastify.post<{
+    Params: { noteId: string };
+    Body: { name: string; at?: number };
+  }>('/cli/notes/:noteId/history/tags', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+    const { noteId } = request.params;
+    const { name, at: atTs } = request.body;
+    if (!name) {
+      reply.code(400).send({ error: 'name is required' });
+      return;
+    }
+    try {
+      const item = await resolveHistoryItem(handlerContext.database, noteId);
+      if (!item) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+      const { crdtManager, storageManager } = handlerContext;
+      await crdtManager.loadNote(noteId, item.sdId, item.isTask);
+      const noteDoc = crdtManager.getNoteDoc(noteId);
+      if (!noteDoc) {
+        reply.code(500).send({ error: 'Failed to load CRDT doc' });
+        return;
+      }
+
+      let stateVector: Uint8Array;
+      if (atTs !== undefined) {
+        // Tag a historical point: reconstruct doc at timestamp, extract state vector
+        const sdPath = storageManager.getSDPath(item.sdId);
+        const logsDir = getItemLogsDir(sdPath, noteId, item.isTask);
+        const historicalDoc = await buildHistoricalDoc(logsDir, atTs);
+        stateVector = Y.encodeStateVector(historicalDoc);
+      } else {
+        // Tag current state
+        stateVector = Y.encodeStateVector(noteDoc.doc);
+      }
+
+      const tagsDoc = new RevisionTagsDoc(noteDoc);
+      const tagId = tagsDoc.createTag(name, stateVector, atTs);
+      await crdtManager.unloadNote(noteId);
+
+      const tags = tagsDoc.getTags();
+      const created = tags.find((t) => t.id === tagId);
+      reply.code(201).send(created ?? { id: tagId, name, createdAt: Date.now() });
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // Remove a revision tag from a note by ID
+  fastify.delete<{
+    Params: { noteId: string; tagId: string };
+  }>('/cli/notes/:noteId/history/tags/:tagId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+    const { noteId, tagId } = request.params;
+    try {
+      const item = await resolveHistoryItem(handlerContext.database, noteId);
+      if (!item) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+      const { crdtManager } = handlerContext;
+      await crdtManager.loadNote(noteId, item.sdId, item.isTask);
+      const noteDoc = crdtManager.getNoteDoc(noteId);
+      if (!noteDoc) {
+        reply.code(500).send({ error: 'Failed to load CRDT doc' });
+        return;
+      }
+      const tagsDoc = new RevisionTagsDoc(noteDoc);
+      try {
+        tagsDoc.deleteTag(tagId);
+      } catch {
+        await crdtManager.unloadNote(noteId);
+        reply.code(404).send({ error: `Tag not found: ${tagId}` });
+        return;
+      }
+      await crdtManager.unloadNote(noteId);
+      return { success: true };
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // Restore a note to a historical state
+  fastify.post<{
+    Params: { noteId: string };
+    Body: { at?: number };
+  }>('/cli/notes/:noteId/history/restore', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+    const { noteId } = request.params;
+    const { at: atTs } = request.body;
+    if (atTs === undefined) {
+      reply.code(400).send({ error: 'at (timestamp) is required' });
+      return;
+    }
+    try {
+      const item = await resolveHistoryItem(handlerContext.database, noteId);
+      if (!item) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+      const { crdtManager, storageManager } = handlerContext;
+      const sdPath = storageManager.getSDPath(item.sdId);
+      const logsDir = getItemLogsDir(sdPath, noteId, item.isTask);
+      const historicalDoc = await buildHistoricalDoc(logsDir, atTs);
+      await crdtManager.loadNote(noteId, item.sdId, item.isTask);
+      const currentDoc = crdtManager.getDocument(noteId);
+      if (!currentDoc) {
+        reply.code(500).send({ error: 'Failed to load live doc' });
+        return;
+      }
+      const historicalContent = historicalDoc.getXmlFragment('content');
+      const clonedChildren = collectClonedChildren(historicalContent);
+      currentDoc.transact(() => {
+        const liveContent = currentDoc.getXmlFragment('content');
+        if (liveContent.length > 0) liveContent.delete(0, liveContent.length);
+        if (clonedChildren.length > 0) liveContent.insert(0, clonedChildren);
+      });
+      await crdtManager.unloadNote(noteId);
+      return { success: true };
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // Duplicate a note at a historical state
+  fastify.post<{
+    Params: { noteId: string };
+    Body: { at?: number; suffix?: string };
+  }>('/cli/notes/:noteId/history/duplicate', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+    const { noteId } = request.params;
+    const { at: atTs, suffix = ' (copy)' } = request.body;
+    if (atTs === undefined) {
+      reply.code(400).send({ error: 'at (timestamp) is required' });
+      return;
+    }
+    try {
+      const db = handlerContext.database as SqliteDatabase;
+      const note = await db.getNoteRepository().getNote(noteId);
+      if (!note) {
+        reply.code(404).send({ error: 'Note not found (duplicate only supported for notes)' });
+        return;
+      }
+      const { crdtManager, storageManager, broadcastToAll, profileId } = handlerContext;
+      const sdPath = storageManager.getSDPath(note.sdId);
+      const logsDir = getItemLogsDir(sdPath, noteId, false);
+      const fsAdapter = new NodeFileSystemAdapter();
+      const timelineBuilder = new TimelineBuilder(fsAdapter);
+      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(logsDir);
+      const reconstructedDoc = await buildHistoricalDoc(logsDir, atTs);
+      const newNoteId = generateBase32Id();
+      await crdtManager.loadNote(newNoteId, note.sdId);
+      const newDoc = crdtManager.getDocument(newNoteId);
+      if (newDoc) {
+        Y.applyUpdate(newDoc, Y.encodeStateAsUpdate(reconstructedDoc));
+        const contentFragment = newDoc.getXmlFragment('content');
+        if (contentFragment.length > 0) {
+          const firstElement = contentFragment.get(0);
+          if (firstElement instanceof Y.XmlElement) {
+            const firstText = firstElement.get(0);
+            if (firstText instanceof Y.XmlText) {
+              const prefix = suffix.trim();
+              if (prefix && !String(firstText.toString()).startsWith(prefix)) {
+                firstText.insert(0, prefix + ' ');
+              }
+            }
+          }
+        }
+      }
+      const now = Date.now();
+      const prefix = suffix.trim();
+      const newTitle = prefix ? `${prefix} ${note.title}` : note.title;
+      await db.getNoteRepository().upsertNote({
+        id: newNoteId,
+        title: newTitle,
+        sdId: note.sdId,
+        folderId: note.folderId,
+        created: now,
+        modified: now,
+        deleted: false,
+        pinned: false,
+        contentPreview: note.contentPreview ?? '',
+        contentText: note.contentText ?? '',
+        headingsJson: note.headingsJson ?? null,
+      });
+      // Seed history log for the duplicate
+      const newLogsDir = getItemLogsDir(sdPath, newNoteId, false);
+      const seedWriter = new LogWriter(
+        newLogsDir,
+        profileId,
+        storageManager.getInstanceId(),
+        fsAdapter
+      );
+      let seedSeq = 1;
+      for (const session of sessions) {
+        for (const update of session.updates) {
+          if (update.timestamp <= atTs) {
+            await seedWriter.appendRecord(update.timestamp, seedSeq++, update.data);
+          }
+        }
+      }
+      await seedWriter.finalize();
+      broadcastToAll('note:created', {
+        sdId: note.sdId,
+        noteId: newNoteId,
+        folderId: note.folderId,
+      });
+      return { id: newNoteId };
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
       return;
     }
   });

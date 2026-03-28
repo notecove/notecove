@@ -22,10 +22,18 @@ export const showCommand = new Command('show')
     'Content format: text (plain), markdown (with formatting), json (raw structure)',
     'markdown'
   )
+  .option('--timestamp <timestamp>', 'View task at a historical point (ms epoch or ISO 8601)')
+  .option('--tag <name>', 'View task at the state captured by a named revision tag')
   .action(
     async (
       slug: string | undefined,
-      options: ShowTaskOptions & { format?: string; project?: string; jsonFormat?: boolean }
+      options: ShowTaskOptions & {
+        format?: string;
+        project?: string;
+        jsonFormat?: boolean;
+        timestamp?: string;
+        tag?: string;
+      }
     ) => {
       if (options.jsonFormat) {
         console.log(TASK_SHOW_FORMAT);
@@ -46,7 +54,39 @@ export const showCommand = new Command('show')
       try {
         // Resolve slug to task ID
         const taskId = await resolveSlugOrExit(client, slug, projectSlug);
-        const task = await client.getTask(taskId, contentFormat);
+
+        // Resolve historical timestamp from --timestamp or --tag
+        let historicalTimestamp: number | string | undefined;
+        if (options.timestamp !== undefined) {
+          historicalTimestamp = options.timestamp;
+        } else if (options.tag !== undefined) {
+          const tags = await client.getTaskHistoryTags(taskId);
+          const matches = (
+            tags as Array<{
+              id: string;
+              name: string;
+              createdAt: number;
+              historyTimestamp?: number;
+            }>
+          ).filter((t) => t.name === options.tag);
+          if (matches.length === 0) {
+            console.error(chalk.red(`No tag found with name "${options.tag}"`));
+            process.exit(1);
+          }
+          if (matches.length > 1) {
+            console.error(
+              chalk.red(
+                `ambiguous: ${matches.length} tags named "${options.tag}". Use --timestamp to specify.`
+              )
+            );
+            process.exit(1);
+          }
+          historicalTimestamp = matches[0].historyTimestamp ?? matches[0].createdAt;
+        }
+
+        const task = await (historicalTimestamp !== undefined
+          ? client.getTask(taskId, contentFormat, historicalTimestamp)
+          : client.getTask(taskId, contentFormat));
 
         if (options.json) {
           // Fetch all related data for JSON output
@@ -89,6 +129,15 @@ export const showCommand = new Command('show')
 
           console.log(JSON.stringify(jsonOutput, null, 2));
           return;
+        }
+
+        const taskWithMeta = task as TaskResponse & { historicalAt?: number };
+        if (taskWithMeta.historicalAt !== undefined) {
+          console.log(
+            chalk.yellow(
+              `\n[Viewing historical state at ${new Date(taskWithMeta.historicalAt).toLocaleString()}]\n`
+            )
+          );
         }
 
         console.log(chalk.bold(`\n${task.title}\n`));

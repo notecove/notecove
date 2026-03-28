@@ -10,6 +10,8 @@ interface ShowNoteOptions {
   json?: boolean;
   format?: string;
   jsonFormat?: boolean;
+  timestamp?: string;
+  tag?: string;
 }
 
 export const showCommand = new Command('show')
@@ -22,6 +24,8 @@ export const showCommand = new Command('show')
     'Content format: text (plain), markdown (with formatting), json (raw structure), markdown-with-comments (markdown + comment threads in one call)',
     'markdown'
   )
+  .option('--timestamp <timestamp>', 'View note at a historical point (ms epoch or ISO 8601)')
+  .option('--tag <name>', 'View note at the state captured by a named revision tag')
   .action(async (id: string | undefined, options: ShowNoteOptions) => {
     if (options.jsonFormat) {
       console.log(NOTE_SHOW_FORMAT);
@@ -36,10 +40,37 @@ export const showCommand = new Command('show')
     const { config } = getConfigOrFail();
     const client = await getClient(config);
 
+    // Resolve historical timestamp from --timestamp or --tag
+    let historicalTimestamp: number | string | undefined;
+    if (options.timestamp !== undefined) {
+      historicalTimestamp = options.timestamp;
+    } else if (options.tag !== undefined) {
+      const tags = await client.getNoteHistoryTags(id);
+      const matches = (
+        tags as Array<{ id: string; name: string; createdAt: number; historyTimestamp?: number }>
+      ).filter((t) => t.name === options.tag);
+      if (matches.length === 0) {
+        console.error(chalk.red(`No tag found with name "${options.tag}"`));
+        process.exit(1);
+      }
+      if (matches.length > 1) {
+        console.error(
+          chalk.red(
+            `ambiguous: ${matches.length} tags named "${options.tag}". Use --timestamp to specify.`
+          )
+        );
+        process.exit(1);
+      }
+      historicalTimestamp = matches[0].historyTimestamp ?? matches[0].createdAt;
+    }
+
     try {
-      const note = (await client.getNote(id, contentFormat)) as NoteCache & {
+      const note = (await (historicalTimestamp !== undefined
+        ? client.getNote(id, contentFormat, historicalTimestamp)
+        : client.getNote(id, contentFormat))) as NoteCache & {
         content?: string;
         contentJson?: unknown;
+        historicalAt?: number;
       };
 
       if (options.json) {
@@ -57,6 +88,14 @@ export const showCommand = new Command('show')
           console.log(note.content);
         }
         return;
+      }
+
+      if (note.historicalAt !== undefined) {
+        console.log(
+          chalk.yellow(
+            `\n[Viewing historical state at ${new Date(note.historicalAt).toLocaleString()}]\n`
+          )
+        );
       }
 
       console.log(chalk.bold(`\n${note.title}\n`));

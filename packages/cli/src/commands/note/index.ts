@@ -8,6 +8,7 @@ import { openCommand } from './open.js';
 import { editorCommand } from './editor.js';
 import { pinCommand, unpinCommand } from './pin.js';
 import { noteCommentsCommand } from './comments.js';
+import { createNoteHistoryCommand } from './history.js';
 
 export const noteCommand = new Command('note')
   .description('Note operations')
@@ -20,4 +21,5 @@ export const noteCommand = new Command('note')
   .addCommand(editorCommand)
   .addCommand(pinCommand)
   .addCommand(unpinCommand)
-  .addCommand(noteCommentsCommand);
+  .addCommand(noteCommentsCommand)
+  .addCommand(createNoteHistoryCommand());

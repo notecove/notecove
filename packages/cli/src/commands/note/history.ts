@@ -1,6 +1,49 @@
 import { Command } from 'commander';
+import { createTwoFilesPatch } from 'diff';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+
+/**
+ * Parse a timestamp option value:
+ *   - Pure digits → number (ms epoch)
+ *   - Valid ISO 8601 string → pass through as string (server resolves it)
+ *   - Anything else → pass through as string (treated as a tag name at call time)
+ */
+function parseTimestampOption(val: string): number | string {
+  if (/^\d+$/.test(val)) return parseInt(val, 10);
+  return val;
+}
+
+type TagRecord = { id: string; name: string; createdAt: number; historyTimestamp?: number };
+
+/**
+ * Resolve a --from/--to value to a concrete timestamp or ISO string.
+ * Numbers and ISO strings are passed through; everything else is resolved
+ * as a tag name against the note's revision tags.
+ */
+async function resolveTimestampOrTag(
+  value: number | string,
+  getTags: () => Promise<TagRecord[]>
+): Promise<number | string> {
+  if (typeof value === 'number') return value;
+  if (!isNaN(Date.parse(value))) return value;
+  // Tag name lookup
+  const tags = await getTags();
+  const matches = tags.filter((t) => t.name === value);
+  if (matches.length === 0)
+    throw Object.assign(new Error(`No tag found with name "${value}"`), {
+      isTagError: true,
+      kind: 'not-found',
+      tagName: value,
+    });
+  if (matches.length > 1)
+    throw Object.assign(new Error(`ambiguous: ${matches.length} tags named "${value}"`), {
+      isTagError: true,
+      kind: 'ambiguous',
+      tagName: value,
+    });
+  return matches[0].historyTimestamp ?? matches[0].createdAt;
+}
 
 /**
  * Factory: creates a fresh Command instance each call.
@@ -63,36 +106,67 @@ export function createNoteHistoryCommand(): Command {
     .command('diff')
     .description('Show diff between two history points')
     .argument('<note-id>', 'Note ID')
-    .requiredOption('--from <timestamp>', 'Starting timestamp (ms since epoch)', (val: string) =>
-      parseInt(val, 10)
+    .requiredOption(
+      '--from <timestamp>',
+      'Starting timestamp (ms epoch or ISO 8601)',
+      parseTimestampOption
     )
-    .requiredOption('--to <timestamp>', 'Ending timestamp (ms since epoch)', (val: string) =>
-      parseInt(val, 10)
+    .requiredOption(
+      '--to <timestamp>',
+      'Ending timestamp (ms epoch or ISO 8601)',
+      parseTimestampOption
     )
     .option('--json', 'Output as JSON')
-    .action(async (noteId: string, options: { from: number; to: number; json?: boolean }) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
+    .action(
+      async (
+        noteId: string,
+        options: { from: number | string; to: number | string; json?: boolean }
+      ) => {
+        const { config } = getConfigOrFail();
+        const client = await getClient(config);
 
-      const diff = await client.getNoteHistoryDiff(noteId, options.from, options.to);
+        let tagsCache: TagRecord[] | undefined;
+        const getTags = async (): Promise<TagRecord[]> => {
+          if (!tagsCache) tagsCache = (await client.getNoteHistoryTags(noteId)) as TagRecord[];
+          return tagsCache;
+        };
 
-      if (options.json) {
-        console.log(JSON.stringify(diff, null, 2));
-        return;
-      }
-
-      console.log(chalk.bold(`\nDiff for note ${chalk.cyan(noteId)}:\n`));
-
-      for (const hunk of diff.hunks) {
-        if (hunk.type === 'insert') {
-          console.log(chalk.green(hunk.text));
-        } else if (hunk.type === 'delete') {
-          console.log(chalk.red(hunk.text));
-        } else {
-          console.log(hunk.text);
+        let fromTs: number | string;
+        let toTs: number | string;
+        try {
+          [fromTs, toTs] = await Promise.all([
+            resolveTimestampOrTag(options.from, getTags),
+            resolveTimestampOrTag(options.to, getTags),
+          ]);
+        } catch (err) {
+          const e = err as Error & { isTagError?: boolean };
+          if (e.isTagError) {
+            console.error(chalk.red(e.message));
+            process.exit(1);
+          }
+          throw err;
         }
+
+        const diff = await client.getNoteHistoryDiff(noteId, fromTs, toTs);
+
+        if (options.json) {
+          console.log(JSON.stringify(diff, null, 2));
+          return;
+        }
+
+        const fromLabel = String(options.from);
+        const toLabel = String(options.to);
+        const patch = createTwoFilesPatch(
+          `note/${noteId}`,
+          `note/${noteId}`,
+          diff.markdownA,
+          diff.markdownB,
+          fromLabel,
+          toLabel
+        );
+        console.log(patch);
       }
-    });
+    );
 
   // ---------------------------------------------------------------------------
   // tag
@@ -130,39 +204,70 @@ export function createNoteHistoryCommand(): Command {
       }
     });
 
-  // tag create
+  // tag add
   tagCommand
-    .command('create')
-    .description('Create a revision tag')
+    .command('add')
+    .description('Add a revision tag')
     .argument('<note-id>', 'Note ID')
     .argument('<name>', 'Tag name')
-    .option('--at <timestamp>', 'Timestamp to tag (defaults to current state)', (val: string) =>
-      parseInt(val, 10)
-    )
-    .action(async (noteId: string, name: string, options: { at?: number }) => {
+    .option('--at <timestamp>', 'Timestamp to tag (ms epoch or ISO 8601)', parseTimestampOption)
+    .action(async (noteId: string, name: string, options: { at?: number | string }) => {
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
       const tag =
         options.at !== undefined
-          ? await client.createNoteHistoryTag(noteId, name, options.at)
-          : await client.createNoteHistoryTag(noteId, name);
-      console.log(chalk.green(`Created tag: ${tag.id}  "${tag.name}"`));
+          ? await client.addNoteHistoryTag(noteId, name, options.at)
+          : await client.addNoteHistoryTag(noteId, name);
+      console.log(chalk.green(`Added tag: ${tag.id}  "${tag.name}"`));
     });
 
-  // tag delete
+  // tag remove
   tagCommand
-    .command('delete')
-    .description('Delete a revision tag')
-    .argument('<note-id>', 'Note ID')
-    .argument('<tag-id>', 'Tag ID')
-    .action(async (noteId: string, tagId: string) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
+    .command('remove')
+    .description('Remove a revision tag')
+    .argument('[note-id]', 'Note ID')
+    .argument('[tag-id]', 'Tag ID (mutually exclusive with --name)')
+    .option('--name <name>', 'Remove tag by name (errors if ambiguous)')
+    .action(
+      async (noteId: string | undefined, tagId: string | undefined, options: { name?: string }) => {
+        if (!noteId) {
+          console.error(chalk.red('Error: note-id is required'));
+          process.exit(1);
+        }
+        if (!tagId && !options.name) {
+          console.error(chalk.red('Error: either tag-id or --name is required'));
+          process.exit(1);
+        }
 
-      await client.deleteNoteHistoryTag(noteId, tagId);
-      console.log(chalk.green(`Deleted tag ${tagId}`));
-    });
+        const { config } = getConfigOrFail();
+        const client = await getClient(config);
+
+        let resolvedTagId: string;
+        if (options.name) {
+          const tags = await client.getNoteHistoryTags(noteId);
+          const matches = tags.filter((t: { name: string }) => t.name === options.name);
+          if (matches.length === 0) {
+            console.error(chalk.red(`No tag found with name "${options.name}"`));
+            process.exit(1);
+          }
+          if (matches.length > 1) {
+            console.error(
+              chalk.red(
+                `ambiguous: ${matches.length} tags named "${options.name}". Use tag-id to specify.`
+              )
+            );
+            process.exit(1);
+          }
+          resolvedTagId = (matches[0] as { id: string }).id;
+        } else {
+          resolvedTagId = tagId!;
+        }
+
+        await client.removeNoteHistoryTag(noteId, resolvedTagId);
+        console.log(chalk.green(`Removed tag ${resolvedTagId}`));
+      }
+    );
 
   // ---------------------------------------------------------------------------
   // restore
