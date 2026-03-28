@@ -598,6 +598,16 @@ export function useChildTasks(parentTaskId: string | null) {
     void loadChildren();
 
     // Subscribe to updates
+    const cleanupCreated = window.electronAPI.task.onCreated((data) => {
+      if (!isActive) return;
+      if (data.task.parentTaskId === parentTaskId) {
+        setChildren((prev) => {
+          if (prev.some((t) => t.id === data.task.id)) return prev;
+          return [...prev, data.task];
+        });
+      }
+    });
+
     const cleanupUpdated = window.electronAPI.task.onUpdated((data) => {
       if (!isActive) return;
       setChildren((prev) => {
@@ -638,6 +648,7 @@ export function useChildTasks(parentTaskId: string | null) {
 
     return () => {
       isActive = false;
+      cleanupCreated();
       cleanupUpdated();
       cleanupStateChanged();
       cleanupDeleted();

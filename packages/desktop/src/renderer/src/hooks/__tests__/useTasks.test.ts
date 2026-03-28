@@ -11,6 +11,7 @@ import {
   useDiscoveredFromTasks,
   useExposedTasks,
   useBlockedByTasks,
+  useChildTasks,
 } from '../useTasks';
 import type { TaskCache } from '../../types/electron';
 
@@ -29,6 +30,7 @@ let onDiscoveredFromRemovedCallbacks: Array<
 let onBlockerAddedCallbacks: Array<(data: { taskId: string; blockerTaskId: string }) => void> = [];
 let onBlockerRemovedCallbacks: Array<(data: { taskId: string; blockerTaskId: string }) => void> =
   [];
+let onStateChangedCallbacks: Array<(data: { task: TaskCache }) => void> = [];
 
 const mockTaskList = jest.fn();
 const mockTaskSearch = jest.fn();
@@ -86,8 +88,15 @@ const mockOnBlockerRemoved = jest.fn().mockImplementation((cb) => {
     onBlockerRemovedCallbacks = onBlockerRemovedCallbacks.filter((c) => c !== cb);
   };
 });
+const mockOnStateChanged = jest.fn().mockImplementation((cb) => {
+  onStateChangedCallbacks.push(cb);
+  return () => {
+    onStateChangedCallbacks = onStateChangedCallbacks.filter((c) => c !== cb);
+  };
+});
 
 const mockGetDiscoveredFrom = jest.fn();
+const mockGetChildren = jest.fn();
 const mockAddDiscoveredFrom = jest.fn();
 const mockRemoveDiscoveredFrom = jest.fn();
 const mockGetExposed = jest.fn();
@@ -109,10 +118,12 @@ Object.defineProperty(window, 'electronAPI', {
       onDeleted: mockOnDeleted,
       onPinned: mockOnPinned,
       onPermanentDeleted: mockOnPermanentDeleted,
+      onStateChanged: mockOnStateChanged,
       onDiscoveredFromAdded: mockOnDiscoveredFromAdded,
       onDiscoveredFromRemoved: mockOnDiscoveredFromRemoved,
       onBlockerAdded: mockOnBlockerAdded,
       onBlockerRemoved: mockOnBlockerRemoved,
+      getChildren: mockGetChildren,
       getDiscoveredFrom: mockGetDiscoveredFrom,
       addDiscoveredFrom: mockAddDiscoveredFrom,
       removeDiscoveredFrom: mockRemoveDiscoveredFrom,
@@ -168,6 +179,7 @@ function resetCallbacks() {
   onDiscoveredFromRemovedCallbacks = [];
   onBlockerAddedCallbacks = [];
   onBlockerRemovedCallbacks = [];
+  onStateChangedCallbacks = [];
 }
 
 describe('useFolderTasks', () => {
@@ -740,5 +752,106 @@ describe('useBlockedByTasks mutations', () => {
 
     expect(mockRemoveBlocker).toHaveBeenCalledWith(BLOCKED_ID, TASK_ID);
     expect(result.current.blockedTasks).toHaveLength(0);
+  });
+});
+
+describe('useChildTasks', () => {
+  const PARENT_ID = 'parent-task-1';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetCallbacks();
+    mockGetChildren.mockResolvedValue([]);
+  });
+
+  it('loads children on mount', async () => {
+    const child = createMockTask({ id: 'child-1', parentTaskId: PARENT_ID });
+    mockGetChildren.mockResolvedValue([child]);
+
+    const { result } = renderHook(() => useChildTasks(PARENT_ID));
+
+    await waitFor(() => {
+      expect(result.current.children).toHaveLength(1);
+    });
+    expect(result.current.children[0].id).toBe('child-1');
+  });
+
+  it('adds new child when task:created fires with matching parentTaskId', async () => {
+    mockGetChildren.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useChildTasks(PARENT_ID));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    const newChild = createMockTask({ id: 'child-new', parentTaskId: PARENT_ID });
+
+    act(() => {
+      for (const cb of onCreatedCallbacks) {
+        cb({ projectId: 'project-1', task: newChild });
+      }
+    });
+
+    expect(result.current.children).toHaveLength(1);
+    expect(result.current.children[0].id).toBe('child-new');
+  });
+
+  it('does not add child when task:created fires with different parentTaskId', async () => {
+    mockGetChildren.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useChildTasks(PARENT_ID));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    const unrelated = createMockTask({ id: 'child-other', parentTaskId: 'other-parent' });
+
+    act(() => {
+      for (const cb of onCreatedCallbacks) {
+        cb({ projectId: 'project-1', task: unrelated });
+      }
+    });
+
+    expect(result.current.children).toHaveLength(0);
+  });
+
+  it('does not duplicate child if task:created fires for already-loaded child', async () => {
+    const existing = createMockTask({ id: 'child-1', parentTaskId: PARENT_ID });
+    mockGetChildren.mockResolvedValue([existing]);
+
+    const { result } = renderHook(() => useChildTasks(PARENT_ID));
+
+    await waitFor(() => {
+      expect(result.current.children).toHaveLength(1);
+    });
+
+    act(() => {
+      for (const cb of onCreatedCallbacks) {
+        cb({ projectId: 'project-1', task: existing });
+      }
+    });
+
+    expect(result.current.children).toHaveLength(1);
+  });
+
+  it('removes child when task:deleted fires', async () => {
+    const child = createMockTask({ id: 'child-1', parentTaskId: PARENT_ID });
+    mockGetChildren.mockResolvedValue([child]);
+
+    const { result } = renderHook(() => useChildTasks(PARENT_ID));
+
+    await waitFor(() => {
+      expect(result.current.children).toHaveLength(1);
+    });
+
+    act(() => {
+      for (const cb of onDeletedCallbacks) {
+        cb({ taskId: 'child-1' });
+      }
+    });
+
+    expect(result.current.children).toHaveLength(0);
   });
 });

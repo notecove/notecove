@@ -62,7 +62,7 @@ test.describe('New Note CUJ', () => {
     expect(folderId).toBeTruthy();
 
     // Navigate to the folder by clicking it in the sidebar
-    const folderItem = page.locator(`[data-testid="folder-item-${folderId}"]`);
+    const folderItem = page.locator(`[data-testid="folder-tree-node-${folderId}"]`);
     await expect(folderItem).toBeVisible({ timeout: 5000 });
     await folderItem.click();
 

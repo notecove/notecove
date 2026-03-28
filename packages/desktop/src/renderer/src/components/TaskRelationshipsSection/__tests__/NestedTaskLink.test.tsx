@@ -73,6 +73,7 @@ function createMockTask(id: string, overrides: Partial<TaskCache> = {}): TaskCac
 
 describe('NestedTaskLink', () => {
   let mockGetChildren: jest.Mock;
+  let mockOnCreated: jest.Mock;
   let mockOnUpdated: jest.Mock;
   let mockOnStateChanged: jest.Mock;
   let mockOnDeleted: jest.Mock;
@@ -88,6 +89,7 @@ describe('NestedTaskLink', () => {
     capturedOnDeleted = null;
 
     mockGetChildren = jest.fn().mockResolvedValue([]);
+    mockOnCreated = jest.fn().mockReturnValue(mockCleanup);
     mockOnUpdated = jest.fn().mockImplementation((cb: (payload: TaskUpdatedPayload) => void) => {
       capturedOnUpdated = cb;
       return mockCleanup;
@@ -107,6 +109,7 @@ describe('NestedTaskLink', () => {
       value: {
         task: {
           getChildren: mockGetChildren,
+          onCreated: mockOnCreated,
           onUpdated: mockOnUpdated,
           onStateChanged: mockOnStateChanged,
           onDeleted: mockOnDeleted,

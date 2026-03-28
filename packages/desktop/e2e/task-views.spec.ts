@@ -659,11 +659,11 @@ test.describe('Task Relationships', () => {
             window as unknown as {
               electronAPI: {
                 task: {
-                  children: (parentTaskId: string) => Promise<{ id: string; title: string }[]>;
+                  getChildren: (parentTaskId: string) => Promise<{ id: string; title: string }[]>;
                 };
               };
             }
-          ).electronAPI.task.children(parentTaskId);
+          ).electronAPI.task.getChildren(parentTaskId);
         },
         { parentTaskId: parentTask.id }
       );
