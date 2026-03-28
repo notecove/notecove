@@ -697,7 +697,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Get task by ID
   fastify.get<{
     Params: { taskId: string };
-    Querystring: { format?: 'text' | 'markdown' | 'json' | 'markdown-with-comments'; timestamp?: string };
+    Querystring: {
+      format?: 'text' | 'markdown' | 'json' | 'markdown-with-comments';
+      timestamp?: string;
+    };
   }>('/cli/tasks/:taskId', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });

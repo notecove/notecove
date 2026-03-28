@@ -98,15 +98,13 @@ describe('task show command', () => {
         'Task body.\n\n---\n## Comments\n\n**Thread abc** (line 1, chars 1-4: "Task")\n- Drew: Looks good\n',
     });
 
-    await showCommand.parseAsync([
-      'node',
-      'test',
-      'TEST-1',
-      '--format',
-      'markdown-with-comments',
-    ]);
+    await showCommand.parseAsync(['node', 'test', 'TEST-1', '--format', 'markdown-with-comments']);
 
-    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown-with-comments', undefined);
+    expect(mockClient.getTask).toHaveBeenCalledWith(
+      'task-id-123',
+      'markdown-with-comments',
+      undefined
+    );
   });
 
   it('should display comment block from markdown-with-comments response', async () => {
@@ -116,13 +114,7 @@ describe('task show command', () => {
         'Task body.\n\n---\n## Comments\n\n**Thread abc** (line 1, chars 1-4: "Task")\n- Drew: Needs revision\n',
     });
 
-    await showCommand.parseAsync([
-      'node',
-      'test',
-      'TEST-1',
-      '--format',
-      'markdown-with-comments',
-    ]);
+    await showCommand.parseAsync(['node', 'test', 'TEST-1', '--format', 'markdown-with-comments']);
 
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('## Comments'));
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Drew: Needs revision'));
