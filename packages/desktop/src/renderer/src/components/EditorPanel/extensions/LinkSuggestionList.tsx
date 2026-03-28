@@ -269,7 +269,12 @@ export const LinkSuggestionList = forwardRef<LinkSuggestionListRef, LinkSuggesti
         )}
         <List dense disablePadding>
           {props.items.map((item, index) => (
-            <ListItem key={`${item.type}-${item.id}`} disablePadding role="option" aria-selected={index === selectedIndex}>
+            <ListItem
+              key={`${item.type}-${item.id}`}
+              disablePadding
+              role="option"
+              aria-selected={index === selectedIndex}
+            >
               <ListItemButton
                 selected={index === selectedIndex}
                 onClick={() => {

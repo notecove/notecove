@@ -175,7 +175,12 @@ export const TaskSuggestionList = forwardRef<TaskSuggestionListRef, TaskSuggesti
       >
         <List dense disablePadding>
           {props.items.map((item, index) => (
-            <ListItem key={item.id} disablePadding role="option" aria-selected={index === selectedIndex}>
+            <ListItem
+              key={item.id}
+              disablePadding
+              role="option"
+              aria-selected={index === selectedIndex}
+            >
               <ListItemButton
                 selected={index === selectedIndex}
                 onClick={() => {

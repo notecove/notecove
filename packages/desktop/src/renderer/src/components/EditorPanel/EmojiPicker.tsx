@@ -195,7 +195,9 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
           pb: 1,
         }}
       >
-        <Typography variant="h6" id="emoji-picker-dialog-title">Select Emoji</Typography>
+        <Typography variant="h6" id="emoji-picker-dialog-title">
+          Select Emoji
+        </Typography>
         <IconButton onClick={handleClose} size="small" aria-label="Close emoji picker">
           <Close />
         </IconButton>

@@ -7,7 +7,12 @@
 
 import type { PaletteMode } from '@mui/material';
 
-export type ThemePresetId = 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark' | 'high-contrast';
+export type ThemePresetId =
+  | 'light'
+  | 'vs-code-dark'
+  | 'github-dark'
+  | 'warm-dark'
+  | 'high-contrast';
 
 export interface ThemePreset {
   id: ThemePresetId;
