@@ -13,6 +13,7 @@ interface MenuHandlerDeps {
   selectedNoteSdId: string | null | undefined;
   selectedTaskId: string | null;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
+  setSettingsInitialTab: Dispatch<SetStateAction<string | undefined>>;
   setFeatureFlagsOpen: Dispatch<SetStateAction<boolean>>;
   setCliDialogOpen: Dispatch<SetStateAction<boolean>>;
   setCliDialogMode: Dispatch<SetStateAction<'install' | 'uninstall' | 'status'>>;
@@ -34,6 +35,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     selectedNoteSdId,
     selectedTaskId,
     setSettingsOpen,
+    setSettingsInitialTab,
     setFeatureFlagsOpen,
     setCliDialogOpen,
     setCliDialogMode,
@@ -101,11 +103,22 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
   // Listen for menu command to open Settings
   useEffect(() => {
     const cleanup = window.electronAPI.sd.onOpenSettings(() => {
+      setSettingsInitialTab(undefined);
       setSettingsOpen(true);
     });
 
     return cleanup;
-  }, [setSettingsOpen]);
+  }, [setSettingsOpen, setSettingsInitialTab]);
+
+  // Listen for Help > Keyboard Shortcuts menu command
+  useEffect(() => {
+    const cleanup = window.electronAPI.menu.onKeyboardShortcuts(() => {
+      setSettingsInitialTab('Keyboard Shortcuts');
+      setSettingsOpen(true);
+    });
+
+    return cleanup;
+  }, [setSettingsOpen, setSettingsInitialTab]);
 
   // Listen for menu commands
   useEffect(() => {

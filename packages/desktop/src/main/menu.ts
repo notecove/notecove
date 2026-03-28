@@ -795,6 +795,19 @@ export function createMenu(deps: MenuDependencies): void {
         },
         { type: 'separator' as const },
         {
+          label: 'Keyboard Shortcuts',
+          accelerator: isMac ? 'Cmd+Shift+/' : 'Ctrl+Shift+/',
+          click: () => {
+            const focusedWindow = BrowserWindow.getFocusedWindow();
+            if (focusedWindow) {
+              focusedWindow.webContents.send('menu:keyboardShortcuts');
+            } else if (mainWindow) {
+              mainWindow.webContents.send('menu:keyboardShortcuts');
+            }
+          },
+        },
+        { type: 'separator' as const },
+        {
           label: 'Documentation',
           click: () => {
             void shell.openExternal('https://notecove.io/docs/guide/getting-started/');

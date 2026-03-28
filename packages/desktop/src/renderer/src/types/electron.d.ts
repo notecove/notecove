@@ -536,6 +536,7 @@ declare global {
         onCliInstall: (callback: () => void) => () => void;
         onCliUninstall: (callback: () => void) => () => void;
         onCliStatus: (callback: () => void) => () => void;
+        onKeyboardShortcuts: (callback: () => void) => () => void;
         /** Enable or disable a named menu item by its id in the menu template. */
         setEnabled: (id: string, enabled: boolean) => void;
         /** Notify main process of selected item type to update "View History" label. */
@@ -1069,9 +1070,13 @@ declare global {
       };
 
       theme: {
-        set: (presetId: 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark') => Promise<void>;
+        set: (
+          presetId: 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark' | 'high-contrast'
+        ) => Promise<void>;
         onChanged: (
-          callback: (presetId: 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark') => void
+          callback: (
+            presetId: 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark' | 'high-contrast'
+          ) => void
         ) => () => void;
       };
 

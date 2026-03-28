@@ -229,6 +229,57 @@ describe('SettingsDialog', () => {
     });
   }, 10000);
 
+  describe('Accessibility', () => {
+    it('should have aria-labelledby on the Dialog pointing to the title', () => {
+      const onClose = jest.fn();
+      render(<SettingsDialog open={true} onClose={onClose} themePreset="light" />);
+
+      // MUI Dialog renders in a portal, so use document.querySelector
+      const dialog = document.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      expect(dialog?.getAttribute('aria-labelledby')).toBe('settings-dialog-title');
+
+      const title = document.querySelector('#settings-dialog-title');
+      expect(title).not.toBeNull();
+      expect(title?.textContent).toMatch(/Settings/i);
+    });
+  });
+
+  describe('Keyboard Shortcuts tab', () => {
+    it('should include a Keyboard Shortcuts tab', async () => {
+      const onClose = jest.fn();
+      render(
+        <TestWrapper>
+          <SettingsDialog open={true} onClose={onClose} themePreset="light" />
+        </TestWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('tab', { name: 'Keyboard Shortcuts' })).toBeInTheDocument();
+      });
+    });
+
+    it('should show keyboard shortcuts content when tab is clicked', async () => {
+      const onClose = jest.fn();
+      render(
+        <TestWrapper>
+          <SettingsDialog open={true} onClose={onClose} themePreset="light" />
+        </TestWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('tab', { name: 'Keyboard Shortcuts' })).toBeInTheDocument();
+      });
+
+      const shortcutsTab = screen.getByRole('tab', { name: 'Keyboard Shortcuts' });
+      fireEvent.click(shortcutsTab);
+
+      await waitFor(() => {
+        expect(screen.getByText('Bold')).toBeInTheDocument();
+      });
+    });
+  });
+
   describe('Theme Preset Picker', () => {
     it('should call theme.set IPC when a dark preset is clicked', async () => {
       const onClose = jest.fn();
