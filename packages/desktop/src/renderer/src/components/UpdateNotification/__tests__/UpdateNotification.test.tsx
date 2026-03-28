@@ -202,3 +202,62 @@ describe('UpdateNotification', () => {
     expect(unsubError).toHaveBeenCalled();
   });
 });
+
+describe('UpdateNotification error auto-dismiss', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    Object.keys(listeners).forEach((key) => delete listeners[key]);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('should auto-dismiss error banner after 10 seconds', () => {
+    render(<UpdateNotification />);
+
+    act(() => {
+      listeners['error']?.('404 Not Found');
+    });
+
+    expect(screen.getByText(/404 not found/i)).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(10_000);
+    });
+
+    expect(screen.queryByText(/404 not found/i)).not.toBeInTheDocument();
+  });
+
+  it('should not auto-dismiss error before 10 seconds', () => {
+    render(<UpdateNotification />);
+
+    act(() => {
+      listeners['error']?.('Connection failed');
+    });
+
+    act(() => {
+      jest.advanceTimersByTime(9_999);
+    });
+
+    expect(screen.getByText(/connection failed/i)).toBeInTheDocument();
+  });
+
+  it('should clear auto-dismiss timer on unmount', () => {
+    const { unmount } = render(<UpdateNotification />);
+
+    act(() => {
+      listeners['error']?.('Some error');
+    });
+
+    unmount();
+
+    // Should not throw when timer fires after unmount
+    expect(() => {
+      act(() => {
+        jest.advanceTimersByTime(10_000);
+      });
+    }).not.toThrow();
+  });
+});

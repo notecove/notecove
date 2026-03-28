@@ -78,6 +78,13 @@ export function UpdateNotification(): React.ReactElement | null {
     };
   }, []);
 
+  // Auto-dismiss the error banner after 10 seconds
+  useEffect(() => {
+    if (state !== 'error') return;
+    const timer = setTimeout(() => setDismissed(true), 10_000);
+    return () => clearTimeout(timer);
+  }, [state]);
+
   const handleRestart = useCallback(() => {
     void window.electronAPI?.update?.installUpdate();
   }, []);

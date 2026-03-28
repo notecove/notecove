@@ -51,6 +51,10 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
     // Configure autoUpdater
     autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;
+    // Force channel to 'latest' so nightly builds (which have a pre-release version
+    // like 0.3.11-nightly.20250328) don't cause electron-updater to look for
+    // nightly-mac.yml — a file that doesn't exist on the update server.
+    autoUpdater.channel = 'latest';
 
     // Wire electron-updater's logger to ours so we can see URLs and debug info
     autoUpdater.logger = {

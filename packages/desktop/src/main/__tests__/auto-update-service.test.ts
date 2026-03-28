@@ -14,6 +14,7 @@ const mockAutoUpdater = Object.assign(new EventEmitter(), {
   quitAndInstall: jest.fn(),
   autoDownload: true,
   autoInstallOnAppQuit: true,
+  channel: undefined as string | undefined,
   logger: null as unknown,
 });
 
@@ -59,6 +60,10 @@ describe('AutoUpdateService', () => {
 
     it('should not start checks automatically', () => {
       expect(mockAutoUpdater.checkForUpdates).not.toHaveBeenCalled();
+    });
+
+    it('should force channel to latest so nightly builds do not look for nightly-mac.yml', () => {
+      expect(mockAutoUpdater.channel).toBe('latest');
     });
   });
 
