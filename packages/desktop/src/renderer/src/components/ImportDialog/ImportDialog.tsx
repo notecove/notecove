@@ -630,8 +630,9 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
       maxWidth="sm"
       fullWidth
       disableEscapeKeyDown={step === 'importing'}
+      aria-labelledby="import-dialog-title"
     >
-      <DialogTitle>
+      <DialogTitle id="import-dialog-title">
         Import Markdown
         {step !== 'importing' && (
           <IconButton

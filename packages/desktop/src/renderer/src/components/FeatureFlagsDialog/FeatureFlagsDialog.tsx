@@ -96,6 +96,7 @@ export const FeatureFlagsDialog: React.FC<FeatureFlagsDialogProps> = ({ open, on
           minHeight: 300,
         },
       }}
+      aria-labelledby="feature-flags-dialog-title"
     >
       <DialogTitle
         sx={{
@@ -107,7 +108,9 @@ export const FeatureFlagsDialog: React.FC<FeatureFlagsDialogProps> = ({ open, on
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <ScienceIcon color="primary" />
-          <Typography variant="h6">Feature Flags</Typography>
+          <Typography variant="h6" id="feature-flags-dialog-title">
+            Feature Flags
+          </Typography>
         </Box>
         <IconButton aria-label="close" onClick={handleClose} sx={{ color: 'text.secondary' }}>
           <CloseIcon />

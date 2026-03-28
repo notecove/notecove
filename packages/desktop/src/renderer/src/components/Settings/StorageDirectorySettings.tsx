@@ -477,8 +477,9 @@ export const StorageDirectorySettings: React.FC = () => {
         }}
         maxWidth="sm"
         fullWidth
+        aria-labelledby="add-sd-dialog-title"
       >
-        <DialogTitle>Add Storage Space</DialogTitle>
+        <DialogTitle id="add-sd-dialog-title">Add Storage Space</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             A Storage Space keeps your notes in a dedicated folder. Choose where to put it and give
@@ -545,8 +546,9 @@ export const StorageDirectorySettings: React.FC = () => {
         onClose={() => {
           setRemoveDialogOpen(false);
         }}
+        aria-labelledby="remove-sd-dialog-title"
       >
-        <DialogTitle>Remove Storage Directory?</DialogTitle>
+        <DialogTitle id="remove-sd-dialog-title">Remove Storage Directory?</DialogTitle>
         <DialogContent>
           <Typography>Are you sure you want to remove &quot;{sdToRemove?.name}&quot;?</Typography>
           <Alert severity="warning" sx={{ mt: 2 }}>
@@ -580,8 +582,14 @@ export const StorageDirectorySettings: React.FC = () => {
       </Menu>
 
       {/* Rename SD Dialog */}
-      <Dialog open={renameDialog.open} onClose={handleRenameCancel} maxWidth="xs" fullWidth>
-        <DialogTitle>Rename Storage Directory</DialogTitle>
+      <Dialog
+        open={renameDialog.open}
+        onClose={handleRenameCancel}
+        maxWidth="xs"
+        fullWidth
+        aria-labelledby="rename-sd-dialog-title"
+      >
+        <DialogTitle id="rename-sd-dialog-title">Rename Storage Directory</DialogTitle>
         <DialogContent>
           <TextField
             autoFocus

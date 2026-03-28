@@ -74,8 +74,14 @@ export const FolderPickerDialog: React.FC<FolderPickerDialogProps> = ({
     selection.folderId === preSelectedFolderId;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{title}</DialogTitle>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="sm"
+      fullWidth
+      aria-labelledby="folder-picker-dialog-title"
+    >
+      <DialogTitle id="folder-picker-dialog-title">{title}</DialogTitle>
       <DialogContent sx={{ p: 0 }}>
         <FolderPickerList
           folders={folders}

@@ -32,8 +32,14 @@ export const ReindexProgressDialog: React.FC<ReindexProgressDialogProps> = ({
   const progress = total > 0 ? (current / total) * 100 : 0;
 
   return (
-    <Dialog open={open} maxWidth="sm" fullWidth disableEscapeKeyDown>
-      <DialogTitle>Reindexing Notes</DialogTitle>
+    <Dialog
+      open={open}
+      maxWidth="sm"
+      fullWidth
+      disableEscapeKeyDown
+      aria-labelledby="reindex-dialog-title"
+    >
+      <DialogTitle id="reindex-dialog-title">Reindexing Notes</DialogTitle>
       <DialogContent>
         <Box sx={{ width: '100%', mb: 2 }}>
           {error ? (

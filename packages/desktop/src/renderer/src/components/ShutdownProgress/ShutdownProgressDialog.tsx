@@ -22,8 +22,14 @@ export const ShutdownProgressDialog: React.FC<ShutdownProgressDialogProps> = ({
   const progress = total > 0 ? (current / total) * 100 : 0;
 
   return (
-    <Dialog open={open} maxWidth="sm" fullWidth disableEscapeKeyDown>
-      <DialogTitle>Saving Your Work</DialogTitle>
+    <Dialog
+      open={open}
+      maxWidth="sm"
+      fullWidth
+      disableEscapeKeyDown
+      aria-labelledby="shutdown-dialog-title"
+    >
+      <DialogTitle id="shutdown-dialog-title">Saving Your Work</DialogTitle>
       <DialogContent>
         <Box sx={{ width: '100%', mb: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>

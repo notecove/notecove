@@ -88,7 +88,7 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
             <Chip label={backlinks.length} size="small" sx={{ height: 20, minWidth: 20 }} />
           )}
         </Box>
-        <IconButton size="small" onClick={onClose} title="Close backlinks">
+        <IconButton size="small" onClick={onClose} aria-label="Close backlinks">
           <CloseIcon sx={{ fontSize: 18 }} />
         </IconButton>
       </Box>

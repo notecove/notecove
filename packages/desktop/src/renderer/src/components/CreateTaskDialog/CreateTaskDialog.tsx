@@ -181,8 +181,14 @@ export function CreateTaskDialog({
   const canCreate = title.trim().length > 0 && projectId && !creating;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Create Task</DialogTitle>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="sm"
+      fullWidth
+      aria-labelledby="create-task-dialog-title"
+    >
+      <DialogTitle id="create-task-dialog-title">Create Task</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
           {/* Title Field */}

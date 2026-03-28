@@ -113,6 +113,7 @@ export function PDFViewer({ open, onClose, file, title }: PDFViewerProps) {
           flexDirection: 'column',
         },
       }}
+      aria-labelledby="pdf-viewer-dialog-title"
     >
       <Box
         sx={{
@@ -124,10 +125,10 @@ export function PDFViewer({ open, onClose, file, title }: PDFViewerProps) {
           borderColor: 'divider',
         }}
       >
-        <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
+        <Typography variant="h6" component="div" id="pdf-viewer-dialog-title" sx={{ flexGrow: 1 }}>
           {title || 'PDF Viewer'}
         </Typography>
-        <IconButton onClick={handleClose} size="small">
+        <IconButton onClick={handleClose} size="small" aria-label="Close PDF viewer">
           <CloseIcon />
         </IconButton>
       </Box>

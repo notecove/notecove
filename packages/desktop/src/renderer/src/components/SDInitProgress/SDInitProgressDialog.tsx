@@ -41,8 +41,14 @@ export const SDInitProgressDialog: React.FC<SDInitProgressDialogProps> = ({
   const itemProgress = hasItemProgress && itemTotal ? ((itemCurrent ?? 0) / itemTotal) * 100 : 0;
 
   return (
-    <Dialog open={open} maxWidth="sm" fullWidth disableEscapeKeyDown>
-      <DialogTitle>Initializing Storage Directory</DialogTitle>
+    <Dialog
+      open={open}
+      maxWidth="sm"
+      fullWidth
+      disableEscapeKeyDown
+      aria-labelledby="sd-init-dialog-title"
+    >
+      <DialogTitle id="sd-init-dialog-title">Initializing Storage Directory</DialogTitle>
       <DialogContent>
         <Box sx={{ width: '100%', mb: 2 }}>
           {error ? (

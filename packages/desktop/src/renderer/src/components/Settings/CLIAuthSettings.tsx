@@ -296,8 +296,12 @@ export function CLIAuthSettings(): React.ReactElement {
       )}
 
       {/* Revoke Single Confirmation Dialog */}
-      <Dialog open={revokeTarget !== null} onClose={() => setRevokeTarget(null)}>
-        <DialogTitle>Revoke CLI Authorization</DialogTitle>
+      <Dialog
+        open={revokeTarget !== null}
+        onClose={() => setRevokeTarget(null)}
+        aria-labelledby="revoke-cli-dialog-title"
+      >
+        <DialogTitle id="revoke-cli-dialog-title">Revoke CLI Authorization</DialogTitle>
         <DialogContent>
           <DialogContentText>
             Are you sure you want to revoke the CLI key for <strong>{revokeTarget}</strong>? The CLI
@@ -319,8 +323,12 @@ export function CLIAuthSettings(): React.ReactElement {
       </Dialog>
 
       {/* Revoke All Confirmation Dialog */}
-      <Dialog open={revokeAllOpen} onClose={() => setRevokeAllOpen(false)}>
-        <DialogTitle>Revoke All CLI Authorizations</DialogTitle>
+      <Dialog
+        open={revokeAllOpen}
+        onClose={() => setRevokeAllOpen(false)}
+        aria-labelledby="revoke-all-cli-dialog-title"
+      >
+        <DialogTitle id="revoke-all-cli-dialog-title">Revoke All CLI Authorizations</DialogTitle>
         <DialogContent>
           <DialogContentText>
             Are you sure you want to revoke all {authorizations.length} CLI authorization

@@ -184,7 +184,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
     <Box>
       {/* Header */}
       <Box display="flex" alignItems="center" mb={2}>
-        <IconButton onClick={onClose} sx={{ mr: 1 }}>
+        <IconButton onClick={onClose} sx={{ mr: 1 }} aria-label="Back">
           <ArrowBackIcon />
         </IconButton>
         <Typography variant="h6" sx={{ flexGrow: 1 }}>

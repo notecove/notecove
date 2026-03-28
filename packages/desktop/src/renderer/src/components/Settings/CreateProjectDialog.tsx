@@ -228,8 +228,14 @@ export const CreateProjectDialog: React.FC<CreateProjectDialogProps> = ({
   const canCreate = name.trim().length > 0 && slugPrefix.trim().length > 0 && sdId && !creating;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Create Project</DialogTitle>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="sm"
+      fullWidth
+      aria-labelledby="create-project-dialog-title"
+    >
+      <DialogTitle id="create-project-dialog-title">Create Project</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
           {error && (

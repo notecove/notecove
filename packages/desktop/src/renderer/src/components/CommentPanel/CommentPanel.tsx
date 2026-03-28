@@ -499,7 +499,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
             <Chip label={threads.length} size="small" sx={{ height: 20, minWidth: 20 }} />
           )}
         </Box>
-        <IconButton size="small" onClick={onClose} title="Close comments">
+        <IconButton size="small" onClick={onClose} aria-label="Close comments">
           <CloseIcon sx={{ fontSize: 18 }} />
         </IconButton>
       </Box>

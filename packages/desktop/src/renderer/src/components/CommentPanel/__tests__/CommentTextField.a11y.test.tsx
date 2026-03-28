@@ -31,13 +31,7 @@ describe('CommentTextField - D-06 focus-visible accessibility', () => {
   });
 
   it('should visually change border style when focused', () => {
-    renderWithTheme(
-      <CommentTextField
-        value=""
-        onChange={jest.fn()}
-        placeholder="Add a comment"
-      />
-    );
+    renderWithTheme(<CommentTextField value="" onChange={jest.fn()} placeholder="Add a comment" />);
 
     const textbox = screen.getByRole('textbox');
 
