@@ -216,18 +216,28 @@ export function TaskDetailPanel({
             sx={{
               flex: 1,
               overflow: 'auto',
-              p: 2,
+              // No padding-top: sticky toolbar must align with the scroll
+              // container's border-box top. Padding-top would create a gap
+              // between the container edge and the stuck toolbar where content
+              // bleeds through. Top spacing is applied to the metadata wrapper.
+              pt: 0,
+              px: 2,
+              pb: 2,
             }}
           >
-            <TaskDetailMetadata
-              task={task}
-              states={states}
-              types={types}
-              onUpdate={handleUpdate}
-              fieldVisibility={fieldVisibility}
-            />
+            <Box sx={{ pt: 2 }}>
+              <TaskDetailMetadata
+                task={task}
+                states={states}
+                types={types}
+                onUpdate={handleUpdate}
+                fieldVisibility={fieldVisibility}
+              />
+            </Box>
 
-            {/* Task description editor - uses the same TipTap editor as notes */}
+            {/* Task description editor — overflow:clip allows the sticky toolbar to
+                escape the wrapper and stick to the scroll container, while still
+                visually clipping content to the border-radius corners. */}
             <Box
               sx={{
                 mt: 3,
@@ -235,7 +245,7 @@ export function TaskDetailPanel({
                 borderColor: 'divider',
                 borderRadius: 1,
                 minHeight: 200,
-                overflow: 'hidden',
+                overflow: 'clip',
               }}
             >
               <TipTapEditor
@@ -246,6 +256,7 @@ export function TaskDetailPanel({
                 onEditorReady={handleEditorReady}
                 hideCommentButtons={true}
                 skipWindowStateReport={true}
+                stickyToolbar={true}
               />
             </Box>
 

@@ -116,6 +116,9 @@ interface TipTapEditorProps {
   /** When true, skip reporting this note to the window state manager (used in task editors
    *  where the task is reported separately via reportCurrentTask) */
   skipWindowStateReport?: boolean;
+  /** When true, toolbar uses position:sticky so it stays visible when the editor
+   *  is embedded inside a scroll container (e.g. task detail panel). */
+  stickyToolbar?: boolean;
 }
 
 export const TipTapEditor: React.FC<TipTapEditorProps> = ({
@@ -138,6 +141,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   onTaskClick,
   onEditorReady,
   skipWindowStateReport = false,
+  stickyToolbar = false,
 }) => {
   const theme = useTheme();
   const { strikethrough } = useCheckboxSettings();
@@ -1566,6 +1570,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       sx={getTipTapEditorStyles(theme, {
         strikethroughEnabled: strikethrough,
         fontFamily: fontFamilyCss,
+        stickyToolbar,
       })}
     >
       <EditorToolbar
@@ -1581,6 +1586,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         hasTextSelection={hasTextSelection}
         commentCount={openCommentCount}
         hideCommentButtons={hideCommentButtons}
+        sticky={stickyToolbar}
       />
       {/* Sync indicator - shows briefly when external updates arrive */}
       <Fade in={showSyncIndicator}>
@@ -1647,7 +1653,13 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       <Box
         ref={editorContainerRef}
         data-testid="editor-scroll-container"
-        sx={{ flex: 1, overflow: 'auto', padding: 2, cursor: isLoading ? 'wait' : 'text' }}
+        sx={{
+          // In sticky-toolbar mode content flows into the outer scroll container,
+          // so we must not create an inner scroll layer here.
+          ...(stickyToolbar ? {} : { flex: 1, overflow: 'auto' }),
+          padding: 2,
+          cursor: isLoading ? 'wait' : 'text',
+        }}
         onClick={(e) => {
           // Only handle clicks on the Box itself (empty space), not on the editor content
           // Don't allow focus while loading

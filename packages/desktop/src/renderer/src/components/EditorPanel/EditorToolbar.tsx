@@ -112,6 +112,11 @@ interface EditorToolbarProps {
    * Used in task editors where comments are managed separately.
    */
   hideCommentButtons?: boolean;
+  /**
+   * When true, toolbar uses position:sticky so it stays visible as the
+   * surrounding scroll container scrolls past the editor metadata.
+   */
+  sticky?: boolean;
 }
 
 /**
@@ -157,6 +162,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   hasTextSelection = false,
   commentCount = 0,
   hideCommentButtons = false,
+  sticky = false,
 }) => {
   // Use useEditorState to efficiently track formatting state
   // Only re-renders when these specific values change, not on every transaction
@@ -277,6 +283,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         borderBottom: 1,
         borderColor: 'divider',
         backgroundColor: 'background.paper',
+        ...(sticky && { position: 'sticky', top: 0, zIndex: 10 }),
       }}
     >
       {/* Text Formatting */}

@@ -23,6 +23,13 @@ interface TipTapEditorStyleOptions {
   strikethroughEnabled?: boolean;
   /** CSS font-family value for body text (default: inherit from theme) */
   fontFamily?: string;
+  /**
+   * When true, omits `height: 100%` so the editor grows to fit its content
+   * rather than filling a fixed-height parent. Used when the editor is embedded
+   * in a scroll container (task detail panel) so content flows into the outer
+   * scroll instead of creating an inner scroll layer beneath the sticky toolbar.
+   */
+  stickyToolbar?: boolean;
 }
 
 /**
@@ -37,7 +44,7 @@ export function getTipTapEditorStyles(
   theme: Theme,
   options?: TipTapEditorStyleOptions
 ): SxProps<Theme> {
-  const { strikethroughEnabled = true, fontFamily } = options ?? {};
+  const { strikethroughEnabled = true, fontFamily, stickyToolbar = false } = options ?? {};
 
   // Styles for completed checkbox content (checked and nope states)
   const completedContentStyles = strikethroughEnabled
@@ -51,7 +58,11 @@ export function getTipTapEditorStyles(
         opacity: 1,
       };
   return {
-    height: '100%',
+    // In sticky-toolbar mode the editor is embedded in an external scroll
+    // container and must grow to fit its content rather than filling a fixed
+    // parent. Omitting height:100% lets ProseMirror content flow into the
+    // outer scroll so nothing creates an inner scroll layer under the toolbar.
+    ...(stickyToolbar ? {} : { height: '100%' }),
     display: 'flex',
     flexDirection: 'column',
     position: 'relative',

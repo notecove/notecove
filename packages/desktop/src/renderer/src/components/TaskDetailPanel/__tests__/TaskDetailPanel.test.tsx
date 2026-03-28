@@ -33,13 +33,19 @@ const mockEditor = {
   },
 } as unknown as Editor;
 
+// Capture the last props passed to TipTapEditor for assertion in tests.
+let lastTipTapEditorProps: Record<string, unknown> = {};
+
 jest.mock('../../EditorPanel/TipTapEditor', () => ({
-  TipTapEditor: ({ onEditorReady }: { onEditorReady?: (editor: Editor | null) => void }) => {
+  TipTapEditor: (
+    props: Record<string, unknown> & { onEditorReady?: (editor: Editor | null) => void }
+  ) => {
+    lastTipTapEditorProps = props;
     React.useEffect(() => {
-      if (onEditorReady) {
-        onEditorReady(mockEditor);
+      if (props.onEditorReady) {
+        props.onEditorReady(mockEditor);
       }
-    }, [onEditorReady]);
+    }, [props.onEditorReady]);
     return <div data-testid="tiptap-editor" />;
   },
 }));
@@ -157,6 +163,7 @@ jest.mock('../../../hooks/useTasks', () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  lastTipTapEditorProps = {};
   mockUseProjectFieldVisibility.mockReturnValue({
     fieldVisibility: allOn,
     loading: false,
@@ -270,6 +277,15 @@ describe('TaskDetailPanel', () => {
       const closeBtn = screen.getByText('Close backlinks');
       closeBtn.click();
       expect(onBacklinksPanelClose).toHaveBeenCalled();
+    });
+  });
+
+  describe('editor toolbar scroll behavior', () => {
+    it('passes stickyToolbar=true to TipTapEditor so the toolbar stays visible when scrolling', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      // The task editor must request a sticky toolbar so it doesn't scroll off
+      // screen as the task description grows.
+      expect(lastTipTapEditorProps['stickyToolbar']).toBe(true);
     });
   });
 
