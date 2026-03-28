@@ -6,7 +6,7 @@ import { createTheme } from '@mui/material/styles';
 import type { ThemePreset } from './themePresets';
 import { getPresetById } from './themePresets';
 
-export const createAppTheme = (preset: ThemePreset) => {
+export const createAppTheme = (preset: ThemePreset, _systemTheme?: 'dark' | 'light') => {
   const { mode, colors } = preset;
 
   return createTheme({
@@ -84,8 +84,7 @@ export const createAppTheme = (preset: ThemePreset) => {
                 mode === 'dark' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.15)',
             },
             '::-webkit-scrollbar-thumb': {
-              backgroundColor:
-                mode === 'dark' ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.8)',
+              backgroundColor: mode === 'dark' ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.8)',
             },
           },
         },

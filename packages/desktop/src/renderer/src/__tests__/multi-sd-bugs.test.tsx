@@ -6,6 +6,21 @@
  * 2. Folder structure shared between SDs
  */
 
+// Mock window.matchMedia for useSystemTheme hook
+Object.defineProperty(window, 'matchMedia', {
+  writable: true,
+  value: jest.fn().mockImplementation((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: jest.fn(),
+    removeListener: jest.fn(),
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+    dispatchEvent: jest.fn(),
+  })),
+});
+
 // Mock i18n before any imports
 jest.mock('../i18n', () => ({}));
 

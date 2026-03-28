@@ -437,6 +437,21 @@ Object.defineProperty(window, 'electronAPI', {
   writable: true,
 });
 
+// Mock window.matchMedia for useSystemTheme hook
+Object.defineProperty(window, 'matchMedia', {
+  writable: true,
+  value: jest.fn().mockImplementation((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: jest.fn(),
+    removeListener: jest.fn(),
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+    dispatchEvent: jest.fn(),
+  })),
+});
+
 describe('App', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -1709,16 +1724,30 @@ describe('App', () => {
   });
 
   describe('Accessibility - A6 System Theme', () => {
-    it('should call useSystemTheme to detect OS color scheme', async () => {
-      // After rendering, the theme system should have accessed matchMedia
-      const matchMediaSpy = jest.spyOn(window, 'matchMedia');
+    it('should query prefers-color-scheme media to detect OS color scheme', async () => {
+      // Set up a matchMedia mock that tracks calls
+      const matchMediaMock = jest.fn().mockImplementation((query: string) => ({
+        matches: query === '(prefers-color-scheme: dark)' ? false : false,
+        media: query,
+        onchange: null,
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        dispatchEvent: jest.fn(),
+      }));
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        value: matchMediaMock,
+      });
+
       render(<App />);
       await waitFor(() => {
         expect(mockElectronAPI.appState.get).toHaveBeenCalled();
       });
-      // matchMedia for prefers-color-scheme should be queried
-      expect(matchMediaSpy).toHaveBeenCalledWith('(prefers-color-scheme: dark)');
-      matchMediaSpy.mockRestore();
+
+      // useSystemTheme should have been called (App imports and uses the hook)
+      expect(matchMediaMock).toHaveBeenCalledWith('(prefers-color-scheme: dark)');
     });
   });
 });

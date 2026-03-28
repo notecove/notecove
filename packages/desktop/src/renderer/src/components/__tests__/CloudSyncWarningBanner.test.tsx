@@ -212,4 +212,22 @@ describe('CloudSyncWarningBanner', () => {
       expect(screen.getByText(/Google Drive/i)).toBeInTheDocument();
     });
   });
+
+  describe('Accessibility - D-02 ARIA live regions', () => {
+    it('should have role="alert" on the banner element', () => {
+      render(<CloudSyncWarningBanner />);
+      fireWarning(ICLOUD_WARNING);
+      // MUI Alert renders role="alert" by default for severity="info" in assertive context
+      // We need to ensure aria-live="assertive" is set
+      const alert = screen.getByRole('alert');
+      expect(alert).toBeInTheDocument();
+    });
+
+    it('should have aria-live="assertive" on the banner element', () => {
+      const { container } = render(<CloudSyncWarningBanner />);
+      fireWarning(ICLOUD_WARNING);
+      const alert = container.querySelector('[aria-live="assertive"]');
+      expect(alert).toBeInTheDocument();
+    });
+  });
 });

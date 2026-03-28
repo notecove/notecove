@@ -108,4 +108,28 @@ describe('SyncStatusIndicator', () => {
 
     expect(unsubscribeMock).toHaveBeenCalledTimes(1);
   });
+
+  describe('Accessibility - D-02 ARIA live regions', () => {
+    it('should have role="status" when active syncs are present', async () => {
+      mockGetActiveSyncs.mockResolvedValue([{ sdId: 'sd1', noteId: 'note1' }]);
+
+      renderWithTheme(<SyncStatusIndicator />);
+
+      await waitFor(() => {
+        const indicator = screen.getByTestId('sync-status-indicator');
+        expect(indicator).toHaveAttribute('role', 'status');
+      });
+    });
+
+    it('should have aria-live="polite" when active syncs are present', async () => {
+      mockGetActiveSyncs.mockResolvedValue([{ sdId: 'sd1', noteId: 'note1' }]);
+
+      renderWithTheme(<SyncStatusIndicator />);
+
+      await waitFor(() => {
+        const indicator = screen.getByTestId('sync-status-indicator');
+        expect(indicator).toHaveAttribute('aria-live', 'polite');
+      });
+    });
+  });
 });

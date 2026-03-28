@@ -83,6 +83,8 @@ export function CloudSyncWarningBanner() {
       severity="info"
       onClose={() => void handleDismiss()}
       aria-label="Cloud sync warning"
+      role="alert"
+      aria-live="assertive"
       sx={{
         borderRadius: 0,
         position: 'fixed',

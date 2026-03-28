@@ -102,6 +102,8 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
           collapsedSize={0}
         >
           <Box
+            component="nav"
+            aria-label="Primary navigation"
             sx={{
               height: '100%',
               overflow: 'auto',
@@ -175,6 +177,9 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
         {/* Right Panel - Editor */}
         <Panel id="right-panel" order={3} defaultSize={rightSize} minSize={30}>
           <Box
+            component="main"
+            id="main-editor"
+            aria-label="Main editor"
             sx={{
               height: '100%',
               overflow: 'auto',

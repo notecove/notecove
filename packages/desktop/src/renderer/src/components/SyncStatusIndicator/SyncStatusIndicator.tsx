@@ -65,6 +65,8 @@ export const SyncStatusIndicator: React.FC = () => {
     <Tooltip title={tooltipContent} placement="right">
       <Box
         data-testid="sync-status-indicator"
+        role="status"
+        aria-live="polite"
         sx={{
           display: 'flex',
           alignItems: 'center',

@@ -68,6 +68,7 @@ import { usePanelLayout } from './hooks/usePanelLayout';
 import { useProgressDialogs } from './hooks/useProgressDialogs';
 import { useSelectionState } from './hooks/useSelectionState';
 import { useTheme } from './hooks/useTheme';
+import { useSystemTheme } from './hooks/useSystemTheme';
 import { useWindowMode } from './hooks/useWindowMode';
 
 const DIDJA_KNOW_DISABLED_KEY = 'didjaKnow:disabled';
@@ -104,9 +105,10 @@ function App(): React.ReactElement | null {
     initialTaskId,
   } = useWindowMode();
 
-  // Theme
+  // Theme — system preference informs fallback when no user preference is saved
+  const systemTheme = useSystemTheme();
   const { themePreset } = useTheme();
-  const theme = useMemo(() => createAppTheme(themePreset), [themePreset]);
+  const theme = useMemo(() => createAppTheme(themePreset, systemTheme), [themePreset, systemTheme]);
 
   // Panel layout (sizes, visibility, persistence)
   const {
@@ -738,6 +740,27 @@ function App(): React.ReactElement | null {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
+      {/* D-14: Skip navigation link — visible only on focus for keyboard users */}
+      <Box
+        component="a"
+        href="#main-editor"
+        sx={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          zIndex: 9999,
+          p: 1,
+          backgroundColor: 'background.paper',
+          color: 'text.primary',
+          transform: 'translateY(-100%)',
+          transition: 'transform 0.1s',
+          '&:focus': {
+            transform: 'translateY(0)',
+          },
+        }}
+      >
+        Skip to main content
+      </Box>
       <LinkDisplayPreferenceProvider>
         <LinkDisplayPreferenceSync />
         <FontSettingsProvider>

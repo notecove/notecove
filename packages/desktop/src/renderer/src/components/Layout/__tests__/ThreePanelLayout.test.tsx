@@ -118,4 +118,56 @@ describe('ThreePanelLayout', () => {
     // Right panel should still be visible
     expect(container.textContent).toContain('Right');
   });
+
+  describe('Accessibility - D-01 Landmark Regions', () => {
+    it('should wrap the left panel in a nav landmark', () => {
+      const { container } = render(
+        <ThreePanelLayout
+          leftPanel={<div>Left Panel</div>}
+          middlePanel={<div>Middle Panel</div>}
+          rightPanel={<div>Right Panel</div>}
+        />
+      );
+      const nav = container.querySelector('nav');
+      expect(nav).toBeInTheDocument();
+      expect(nav).toHaveTextContent('Left Panel');
+    });
+
+    it('should give the nav an aria-label of Primary navigation', () => {
+      const { container } = render(
+        <ThreePanelLayout
+          leftPanel={<div>Left Panel</div>}
+          middlePanel={<div>Middle Panel</div>}
+          rightPanel={<div>Right Panel</div>}
+        />
+      );
+      const nav = container.querySelector('nav[aria-label="Primary navigation"]');
+      expect(nav).toBeInTheDocument();
+    });
+
+    it('should wrap the right panel in a main landmark with id main-editor', () => {
+      const { container } = render(
+        <ThreePanelLayout
+          leftPanel={<div>Left Panel</div>}
+          middlePanel={<div>Middle Panel</div>}
+          rightPanel={<div>Right Panel</div>}
+        />
+      );
+      const main = container.querySelector('main#main-editor');
+      expect(main).toBeInTheDocument();
+      expect(main).toHaveTextContent('Right Panel');
+    });
+
+    it('should give the main landmark an aria-label of Main editor', () => {
+      const { container } = render(
+        <ThreePanelLayout
+          leftPanel={<div>Left Panel</div>}
+          middlePanel={<div>Middle Panel</div>}
+          rightPanel={<div>Right Panel</div>}
+        />
+      );
+      const main = container.querySelector('main[aria-label="Main editor"]');
+      expect(main).toBeInTheDocument();
+    });
+  });
 });
