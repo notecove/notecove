@@ -396,6 +396,8 @@ struct TaskDetailView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("RemoveParentButton")
+                        .accessibilityLabel("Remove parent task")
+                        .accessibilityHint("Removes the parent task relationship")
                     }
                 }
 
@@ -404,6 +406,7 @@ struct TaskDetailView: View {
                         NavigationLink(destination: TaskDetailView(task: parent, project: project)) {
                             TaskLinkRow(task: parent, project: project)
                         }
+                        .accessibilityHint("Tap to view parent task")
                     }
                     .background(Color.secondary.opacity(0.05))
                     .cornerRadius(8)
@@ -419,6 +422,7 @@ struct TaskDetailView: View {
                         .foregroundStyle(.blue)
                     }
                     .accessibilityIdentifier("SetParentButton")
+                    .accessibilityHint("Opens a picker to select a parent task for this task")
                     .padding(.vertical, 8)
                 }
             }
@@ -458,6 +462,8 @@ struct TaskDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("AddBlockerButton")
+                    .accessibilityLabel("Add blocker")
+                    .accessibilityHint("Opens a picker to select a task that blocks this task")
                 }
 
                 if !blockerTasks.isEmpty {
@@ -467,6 +473,7 @@ struct TaskDetailView: View {
                                 NavigationLink(destination: TaskDetailView(task: blocker, project: project)) {
                                     TaskLinkRow(task: blocker, project: project)
                                 }
+                                .accessibilityHint("Tap to view blocker task")
 
                                 Button {
                                     removeBlocker(blocker)
@@ -477,6 +484,8 @@ struct TaskDetailView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("RemoveBlocker_\(blocker.id)")
+                                .accessibilityLabel("Remove blocker")
+                                .accessibilityHint("Removes this task as a blocker")
                             }
                         }
                     }
@@ -514,6 +523,8 @@ struct TaskDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("AddDiscoveredFromButton")
+                    .accessibilityLabel("Add discovered-from source")
+                    .accessibilityHint("Opens a picker to select a task this was discovered from")
                 }
 
                 if !discoveredFromTasks.isEmpty {
@@ -523,6 +534,7 @@ struct TaskDetailView: View {
                                 NavigationLink(destination: TaskDetailView(task: source, project: project)) {
                                     TaskLinkRow(task: source, project: project)
                                 }
+                                .accessibilityHint("Tap to view source task")
 
                                 Button {
                                     removeDiscoveredFrom(source)
@@ -533,6 +545,8 @@ struct TaskDetailView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("RemoveDiscoveredFrom_\(source.id)")
+                                .accessibilityLabel("Remove source task")
+                                .accessibilityHint("Removes this task as a discovered-from source")
                             }
                         }
                     }
@@ -614,6 +628,8 @@ struct TaskDetailView: View {
                     Image(systemName: "paperplane.fill")
                 }
                 .disabled(newCommentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel("Send comment")
+                .accessibilityHint("Submits the comment")
             }
 
             if commentThreads.isEmpty {

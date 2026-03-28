@@ -117,10 +117,12 @@ struct TaskListView: View {
                     }) {
                         Label("New Task", systemImage: "plus")
                     }
+                    .accessibilityLabel("Add task")
 
                     NavigationLink(destination: ProjectDetailView(project: project)) {
                         Label("Settings", systemImage: "gearshape")
                     }
+                    .accessibilityLabel("Project settings")
 
                     Button(action: {
                         Task {
@@ -543,7 +545,7 @@ struct TaskRowView: View {
         case .p2: return .orange
         case .p3: return .blue
         case .p4: return .gray
-        case .p5: return .gray.opacity(0.6)
+        case .p5: return Color.secondary
         }
     }
 

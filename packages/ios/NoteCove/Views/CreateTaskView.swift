@@ -108,6 +108,7 @@ struct CreateTaskView: View {
                     Button("Cancel") {
                         dismiss()
                     }
+                    .accessibilityHint("Dismisses the new task form without saving")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {
@@ -115,6 +116,7 @@ struct CreateTaskView: View {
                         createTask()
                     }
                     .disabled(title.isEmpty || isCreating)
+                    .accessibilityHint("Creates the new task with the entered details")
                     .onAppear {
                         NSLog("[CreateTaskView] Create button appeared - disabled: \(title.isEmpty || isCreating)")
                     }

@@ -140,6 +140,8 @@ struct TaskPickerView: View {
                                         TaskPickerRow(task: task, project: group.project)
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityLabel(task.title.isEmpty ? "Untitled Task" : task.title)
+                                    .accessibilityHint("Select this task")
                                 }
                             }
                         }

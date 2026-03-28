@@ -6,6 +6,8 @@ struct KanbanTaskCard: View {
     let project: Project
     var onMoveToState: ((String) -> Void)?
 
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
+
     var state: StateConfig? {
         project.states.first { $0.id == task.stateId }
     }
@@ -42,7 +44,7 @@ struct KanbanTaskCard: View {
                     HStack(spacing: 2) {
                         Text(EmojiRenderer.render(task.title.isEmpty ? "Untitled Task" : task.title))
                             .font(.subheadline)
-                            .lineLimit(2)
+                            .lineLimit(dynamicTypeSize >= .accessibility1 ? nil : 2)
                             .foregroundStyle(.primary)
 
                         if task.hasDescription {
@@ -88,6 +90,8 @@ struct KanbanTaskCard: View {
             .shadow(color: .black.opacity(0.08), radius: 2, x: 0, y: 1)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(task.title.isEmpty ? "Untitled Task" : task.title)
+        .accessibilityHint("Tap to view task details")
         .contextMenu {
             if let onMove = onMoveToState {
                 let otherStates = project.states
@@ -115,7 +119,7 @@ struct KanbanTaskCard: View {
         case .p2: return .orange
         case .p3: return .blue
         case .p4: return .gray
-        case .p5: return .gray.opacity(0.6)
+        case .p5: return Color.secondary
         }
     }
 

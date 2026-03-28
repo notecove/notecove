@@ -24,6 +24,8 @@ struct DeletedTaskRowView: View {
                 .foregroundStyle(.blue)
                 .frame(width: 44, height: 44)
                 .padding(.trailing, 4)
+                .accessibilityLabel("Task")
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 6) {
                 // Header row: slug, priority, state
@@ -97,7 +99,7 @@ struct DeletedTaskRowView: View {
         case .p2: return .orange
         case .p3: return .blue
         case .p4: return .gray
-        case .p5: return .gray.opacity(0.6)
+        case .p5: return Color.secondary
         }
     }
 
