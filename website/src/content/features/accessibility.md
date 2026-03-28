@@ -73,10 +73,10 @@ NoteCove reads your OS color scheme preference (`prefers-color-scheme`) on start
 
 All interactive elements are reachable by keyboard. Focus rings use `focus-visible` so they only appear during keyboard navigation (not on mouse clicks).
 
-| Action | macOS | Windows/Linux |
-|---|---|---|
-| Skip to main content | Tab (on first focus) | Tab (on first focus) |
-| Open Keyboard Shortcuts | `Cmd+Shift+/` | `Ctrl+Shift+/` |
+| Action                  | macOS                | Windows/Linux        |
+| ----------------------- | -------------------- | -------------------- |
+| Skip to main content    | Tab (on first focus) | Tab (on first focus) |
+| Open Keyboard Shortcuts | `Cmd+Shift+/`        | `Ctrl+Shift+/`       |
 
 A full keyboard shortcut reference is available at **Settings → Keyboard Shortcuts**.
 
@@ -84,13 +84,13 @@ A full keyboard shortcut reference is available at **Settings → Keyboard Short
 
 Common actions have hardware keyboard shortcuts when a keyboard is connected:
 
-| Action | Shortcut |
-|---|---|
-| New note | `Cmd+N` |
-| Find notes | `Cmd+F` |
-| Delete note | `Cmd+Delete` |
+| Action         | Shortcut            |
+| -------------- | ------------------- |
+| New note       | `Cmd+N`             |
+| Find notes     | `Cmd+F`             |
+| Delete note    | `Cmd+Delete`        |
 | Dismiss / Back | `Cmd+[` or `Escape` |
-| Save / Done | `Cmd+Return` |
+| Save / Done    | `Cmd+Return`        |
 
 ## Font Sizes
 

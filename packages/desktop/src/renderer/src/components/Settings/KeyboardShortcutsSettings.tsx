@@ -90,7 +90,6 @@ const SHORTCUT_CATEGORIES: ShortcutCategory[] = [
     category: 'Tools',
     shortcuts: [
       { action: 'View History', mac: 'Cmd+Alt+H', win: 'Ctrl+Alt+H' },
-      { action: 'View Backlinks', mac: 'Cmd+Shift+B', win: 'Ctrl+Shift+B' },
       { action: 'Close Window', mac: 'Cmd+W', win: 'Ctrl+W' },
       { action: 'New Window', mac: 'Cmd+Shift+W', win: 'Ctrl+Shift+W' },
     ],

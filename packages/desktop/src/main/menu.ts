@@ -530,7 +530,6 @@ export function createMenu(deps: MenuDependencies): void {
         },
         {
           label: 'View Backlinks',
-          accelerator: 'CmdOrCtrl+Shift+B',
           click: () => {
             const focusedWindow = BrowserWindow.getFocusedWindow();
             if (focusedWindow) {
