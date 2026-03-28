@@ -165,6 +165,8 @@ export const TaskSuggestionList = forwardRef<TaskSuggestionListRef, TaskSuggesti
     return (
       <Paper
         elevation={3}
+        role="listbox"
+        aria-label="Task suggestions"
         sx={{
           maxHeight: '300px',
           overflow: 'auto',
@@ -173,7 +175,7 @@ export const TaskSuggestionList = forwardRef<TaskSuggestionListRef, TaskSuggesti
       >
         <List dense disablePadding>
           {props.items.map((item, index) => (
-            <ListItem key={item.id} disablePadding>
+            <ListItem key={item.id} disablePadding role="option" aria-selected={index === selectedIndex}>
               <ListItemButton
                 selected={index === selectedIndex}
                 onClick={() => {

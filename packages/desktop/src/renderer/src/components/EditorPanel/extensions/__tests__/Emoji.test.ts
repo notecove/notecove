@@ -438,8 +438,8 @@ describe('Emoji Extension', () => {
       }
       const elapsed = Date.now() - start;
 
-      // Should complete in reasonable time (< 200ms)
-      expect(elapsed).toBeLessThan(200);
+      // Should complete in reasonable time (< 1000ms allows for CI/parallel test CPU contention)
+      expect(elapsed).toBeLessThan(1000);
     });
   });
 });

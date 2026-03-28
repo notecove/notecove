@@ -108,7 +108,7 @@ export function UpdateNotification(): React.ReactElement | null {
     alignItems: 'center',
     justifyContent: 'center',
     gap: '12px',
-    fontSize: '13px',
+    fontSize: '0.8125rem',
     zIndex: 9999,
     backgroundColor: state === 'error' ? '#fef2f2' : '#f0f9ff',
     borderTop: state === 'error' ? '1px solid #fecaca' : '1px solid #bae6fd',
@@ -120,7 +120,7 @@ export function UpdateNotification(): React.ReactElement | null {
     borderRadius: '4px',
     border: 'none',
     cursor: 'pointer',
-    fontSize: '13px',
+    fontSize: '0.8125rem',
   };
 
   const primaryButtonStyle: React.CSSProperties = {

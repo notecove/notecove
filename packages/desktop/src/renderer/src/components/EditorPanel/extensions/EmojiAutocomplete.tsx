@@ -124,7 +124,7 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, EmojiAutocompl
             boxShadow: theme.shadows[3],
           }}
         >
-          <div style={{ color: theme.palette.text.secondary, fontSize: '14px' }}>
+          <div style={{ color: theme.palette.text.secondary, fontSize: '0.875rem' }}>
             No emojis found
           </div>
         </div>
@@ -172,7 +172,7 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, EmojiAutocompl
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '24px',
+              fontSize: '1.5rem',
               transition: 'background-color 0.1s',
             }}
             title={`:${item.shortcode}:`}
@@ -181,7 +181,7 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, EmojiAutocompl
               // Unicode emoji
               <span
                 style={{
-                  fontSize: '24px',
+                  fontSize: '1.5rem',
                   lineHeight: '1',
                 }}
               >
@@ -228,7 +228,7 @@ export const EmojiAutocomplete = forwardRef<EmojiAutocompleteRef, EmojiAutocompl
               borderRadius: '4px',
               backgroundColor: 'transparent',
               color: theme.palette.text.secondary,
-              fontSize: '12px',
+              fontSize: '0.75rem',
               cursor: 'pointer',
               textAlign: 'center',
               transition: 'background-color 0.1s',

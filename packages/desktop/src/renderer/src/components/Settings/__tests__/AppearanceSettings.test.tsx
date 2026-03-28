@@ -111,6 +111,41 @@ describe('AppearanceSettings', () => {
         expect(mockElectronAPI.theme.set).not.toHaveBeenCalled();
       });
     });
+
+    it('WCAG D-10: should render High Contrast theme preset', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByText('High Contrast')).toBeInTheDocument();
+      });
+    });
+
+    it('WCAG D-10: High Contrast preset button should be keyboard accessible (Enter)', async () => {
+      renderWithProvider('light');
+
+      await waitFor(() => {
+        const hcButton = screen.getByRole('button', { name: /High Contrast/i });
+        expect(hcButton).toBeInTheDocument();
+        fireEvent.keyDown(hcButton, { key: 'Enter' });
+      });
+
+      await waitFor(() => {
+        expect(mockElectronAPI.theme.set).toHaveBeenCalledWith('high-contrast');
+      });
+    });
+
+    it('WCAG D-05: theme preset buttons should respond to Space keydown', async () => {
+      renderWithProvider('light');
+
+      await waitFor(() => {
+        const vsDarkButton = screen.getByRole('button', { name: /VS Code Dark/i });
+        fireEvent.keyDown(vsDarkButton, { key: ' ' });
+      });
+
+      await waitFor(() => {
+        expect(mockElectronAPI.theme.set).toHaveBeenCalledWith('vs-code-dark');
+      });
+    });
   });
 
   describe('Checkbox settings toggles', () => {

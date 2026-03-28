@@ -143,7 +143,7 @@ const printStyles = `
     border-radius: 3px;
     margin-right: 8px;
     margin-top: 2px;
-    font-size: 11px;
+    font-size: 0.6875rem;
     font-weight: 700;
     line-height: 1;
   }

@@ -286,5 +286,47 @@ describe('TaskDetailMetadata', () => {
       fireEvent.blur(input);
       expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ assigneeId: 'claude' }));
     });
+
+    describe('WCAG D-05: keyboard accessibility for priority buttons', () => {
+      it('priority buttons should respond to Enter key (calls onUpdate)', async () => {
+        const onUpdate = jest.fn().mockResolvedValue(undefined);
+        render(
+          <TaskDetailMetadata
+            task={mockTask}
+            states={mockStates}
+            types={mockTypes}
+            onUpdate={onUpdate}
+            fieldVisibility={allOn}
+          />
+        );
+        const priorityButtons = screen.getAllByRole('button', { name: /Set priority to/i });
+        const highButton = priorityButtons.find(
+          (btn) =>
+            btn.getAttribute('aria-label')?.includes('High') &&
+            !btn.getAttribute('aria-label')?.includes('Highest')
+        );
+        expect(highButton).toBeDefined();
+        fireEvent.keyDown(highButton!, { key: 'Enter' });
+        await waitFor(() => {
+          expect(onUpdate).toHaveBeenCalledWith({ priority: 2 });
+        });
+      });
+
+      it('priority buttons should have tabIndex={0}', () => {
+        render(
+          <TaskDetailMetadata
+            task={mockTask}
+            states={mockStates}
+            types={mockTypes}
+            onUpdate={jest.fn()}
+            fieldVisibility={allOn}
+          />
+        );
+        const priorityButtons = screen.getAllByRole('button', { name: /Set priority to/i });
+        priorityButtons.forEach((btn) => {
+          expect(btn).toHaveAttribute('tabindex', '0');
+        });
+      });
+    });
   });
 });

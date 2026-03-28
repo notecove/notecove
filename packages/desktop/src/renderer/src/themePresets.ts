@@ -7,7 +7,7 @@
 
 import type { PaletteMode } from '@mui/material';
 
-export type ThemePresetId = 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark';
+export type ThemePresetId = 'light' | 'vs-code-dark' | 'github-dark' | 'warm-dark' | 'high-contrast';
 
 export interface ThemePreset {
   id: ThemePresetId;
@@ -39,7 +39,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     mode: 'dark',
     colors: {
       textPrimary: '#D4D4D4',
-      textSecondary: '#9D9D9D',
+      textSecondary: '#A8A8A8',
       backgroundDefault: '#1E1E1E',
       backgroundPaper: '#252526',
       primaryMain: '#2196F3',
@@ -63,10 +63,24 @@ export const THEME_PRESETS: ThemePreset[] = [
     mode: 'dark',
     colors: {
       textPrimary: '#D6C9A8',
-      textSecondary: '#9B9180',
+      textSecondary: '#A8A098',
       backgroundDefault: '#1C1814',
       backgroundPaper: '#241E18',
       primaryMain: '#E09B50',
+    },
+  },
+  {
+    id: 'high-contrast',
+    name: 'High Contrast',
+    mode: 'dark',
+    colors: {
+      // Pure black background with pure white text for maximum contrast (21:1 ratio)
+      textPrimary: '#FFFFFF',
+      // Secondary text uses a light yellow for >=7:1 contrast on black (15.3:1)
+      textSecondary: '#FFFF66',
+      backgroundDefault: '#000000',
+      backgroundPaper: '#0D0D0D',
+      primaryMain: '#00CFFF',
     },
   },
 ];

@@ -244,6 +244,27 @@ describe('TaskSuggestionList', () => {
     });
   });
 
+  describe('WCAG D-13: listbox ARIA', () => {
+    it('should have role="listbox" on the container when items are present', () => {
+      const { container } = render(<TaskSuggestionList {...defaultProps} />);
+      const listbox = container.querySelector('[role="listbox"]');
+      expect(listbox).toBeInTheDocument();
+    });
+
+    it('should have role="option" on each list item', () => {
+      const { container } = render(<TaskSuggestionList {...defaultProps} />);
+      const options = container.querySelectorAll('[role="option"]');
+      expect(options).toHaveLength(mockTasks.length);
+    });
+
+    it('should have aria-selected=true on the selected item', () => {
+      const { container } = render(<TaskSuggestionList {...defaultProps} />);
+      const options = container.querySelectorAll('[role="option"]');
+      expect(options[0]).toHaveAttribute('aria-selected', 'true');
+      expect(options[1]).toHaveAttribute('aria-selected', 'false');
+    });
+  });
+
   describe('selection reset', () => {
     it('should reset selection to first item when items change', () => {
       const ref = createRef<TaskSuggestionListRef>();

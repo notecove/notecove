@@ -90,7 +90,7 @@ export const ReactionPicker: React.FC<ReactionPickerProps> = ({
               void handleAddReaction(emoji);
             }}
             sx={{
-              fontSize: '14px',
+              fontSize: '0.875rem',
               padding: '2px',
               minWidth: '24px',
               '&:hover': {

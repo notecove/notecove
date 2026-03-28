@@ -135,8 +135,15 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
               key={preset.id}
               component="button"
               role="button"
+              aria-label={preset.name}
               aria-pressed={isSelected}
               onClick={() => handlePresetSelect(preset.id)}
+              onKeyDown={(e: React.KeyboardEvent) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handlePresetSelect(preset.id);
+                }
+              }}
               sx={{
                 display: 'flex',
                 flexDirection: 'column',

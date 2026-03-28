@@ -185,6 +185,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
           maxHeight: '80vh',
         },
       }}
+      aria-labelledby="emoji-picker-dialog-title"
     >
       <DialogTitle
         sx={{
@@ -194,7 +195,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
           pb: 1,
         }}
       >
-        <Typography variant="h6">Select Emoji</Typography>
+        <Typography variant="h6" id="emoji-picker-dialog-title">Select Emoji</Typography>
         <IconButton onClick={handleClose} size="small" aria-label="Close emoji picker">
           <Close />
         </IconButton>
@@ -288,7 +289,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
                     justifyContent: 'center',
                     cursor: 'pointer',
                     borderRadius: 1,
-                    fontSize: '28px',
+                    fontSize: '1.75rem',
                     position: 'relative',
                     transition: 'background-color 0.2s',
                     '&:hover': {
@@ -322,7 +323,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
                         target.style.display = 'none';
                         if (target.parentElement) {
                           target.parentElement.textContent = `:${emoji.shortcode}:`;
-                          target.parentElement.style.fontSize = '10px';
+                          target.parentElement.style.fontSize = '0.625rem';
                         }
                       }}
                     />

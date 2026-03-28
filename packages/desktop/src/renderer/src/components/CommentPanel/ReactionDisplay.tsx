@@ -131,7 +131,7 @@ export const ReactionDisplay: React.FC<ReactionDisplayProps> = ({
             sx={{
               cursor: 'pointer',
               height: '22px',
-              fontSize: '12px',
+              fontSize: '0.75rem',
               '& .MuiChip-label': {
                 px: 0.75,
               },

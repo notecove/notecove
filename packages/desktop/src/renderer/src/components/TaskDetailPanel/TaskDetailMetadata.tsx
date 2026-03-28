@@ -179,8 +179,15 @@ export function TaskDetailMetadata({
                     },
                   }}
                   role="button"
+                  tabIndex={0}
                   aria-label={`Set priority to ${PRIORITY_LABELS[p]}`}
                   aria-pressed={task.priority === p}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handlePriorityChange(p);
+                    }
+                  }}
                 >
                   <PriorityIndicator priority={p} size="small" />
                   <Typography variant="caption" color="text.secondary">

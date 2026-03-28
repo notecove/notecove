@@ -244,6 +244,8 @@ export const LinkSuggestionList = forwardRef<LinkSuggestionListRef, LinkSuggesti
     return (
       <Paper
         elevation={3}
+        role="listbox"
+        aria-label="Link suggestions"
         sx={{
           maxHeight: '300px',
           overflow: 'auto',
@@ -267,7 +269,7 @@ export const LinkSuggestionList = forwardRef<LinkSuggestionListRef, LinkSuggesti
         )}
         <List dense disablePadding>
           {props.items.map((item, index) => (
-            <ListItem key={`${item.type}-${item.id}`} disablePadding>
+            <ListItem key={`${item.type}-${item.id}`} disablePadding role="option" aria-selected={index === selectedIndex}>
               <ListItemButton
                 selected={index === selectedIndex}
                 onClick={() => {

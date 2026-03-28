@@ -70,6 +70,12 @@ export const EmojiVariantPopover: React.FC<EmojiVariantPopoverProps> = ({
         {/* Base emoji (no variant) */}
         <Box
           onClick={() => handleVariantClick(emoji)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleVariantClick(emoji);
+            }
+          }}
           sx={{
             width: 48,
             height: 48,
@@ -78,7 +84,7 @@ export const EmojiVariantPopover: React.FC<EmojiVariantPopoverProps> = ({
             justifyContent: 'center',
             cursor: 'pointer',
             borderRadius: 1,
-            fontSize: '28px',
+            fontSize: '1.75rem',
             transition: 'background-color 0.2s',
             '&:hover': {
               backgroundColor: theme.palette.action.hover,
@@ -110,6 +116,12 @@ export const EmojiVariantPopover: React.FC<EmojiVariantPopoverProps> = ({
           <Box
             key={`${variant.shortcode}-${index}`}
             onClick={() => handleVariantClick(variant)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleVariantClick(variant);
+              }
+            }}
             sx={{
               width: 48,
               height: 48,
@@ -118,7 +130,7 @@ export const EmojiVariantPopover: React.FC<EmojiVariantPopoverProps> = ({
               justifyContent: 'center',
               cursor: 'pointer',
               borderRadius: 1,
-              fontSize: '28px',
+              fontSize: '1.75rem',
               transition: 'background-color 0.2s',
               '&:hover': {
                 backgroundColor: theme.palette.action.hover,
