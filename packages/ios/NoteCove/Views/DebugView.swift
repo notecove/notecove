@@ -50,6 +50,8 @@ struct DebugView: View {
                     Button(action: refresh) {
                         Image(systemName: "arrow.clockwise")
                     }
+                    .accessibilityLabel("Refresh")
+                    .accessibilityHint("Reloads the current debug view")
                 }
             }
             .onAppear {

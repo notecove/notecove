@@ -37,6 +37,7 @@ struct BoardEditorView: View {
                 // Board settings
                 Section("Board Settings") {
                     TextField("Board Name", text: $boardName)
+                        .accessibilityLabel("Board name")
 
                     Picker("Board Type", selection: $boardType) {
                         Text("State-Based").tag("state-based")
@@ -61,6 +62,8 @@ struct BoardEditorView: View {
                     } label: {
                         Label("Add Column", systemImage: "plus.circle")
                     }
+                    .accessibilityLabel("Add column")
+                    .accessibilityHint("Adds a new column to the board")
                 }
 
                 if let error = errorMessage {
@@ -78,6 +81,8 @@ struct BoardEditorView: View {
                         } label: {
                             Label("Delete Board", systemImage: "trash")
                         }
+                        .accessibilityLabel("Delete board")
+                        .accessibilityHint("Permanently removes the board and all column configurations")
                     }
                 }
             }
@@ -86,10 +91,12 @@ struct BoardEditorView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { onCancel() }
+                        .accessibilityLabel("Cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .disabled(boardName.isEmpty || isSaving)
+                        .accessibilityLabel("Save board")
                 }
             }
             .environment(\.editMode, .constant(.active))
@@ -145,6 +152,8 @@ struct BoardEditorView: View {
                 Spacer()
             }
         }
+        .accessibilityLabel("Column: " + (column.wrappedValue.name.isEmpty ? "Untitled Column" : column.wrappedValue.name))
+        .accessibilityHint("Tap to edit column settings")
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 if let index = columns.firstIndex(where: { $0.id == column.wrappedValue.id }) {
@@ -153,6 +162,7 @@ struct BoardEditorView: View {
             } label: {
                 Label("Delete", systemImage: "trash")
             }
+            .accessibilityLabel("Delete column")
         }
     }
 

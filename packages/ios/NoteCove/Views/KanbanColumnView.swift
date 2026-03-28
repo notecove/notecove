@@ -17,6 +17,7 @@ struct KanbanColumnView: View {
                     Circle()
                         .fill(color)
                         .frame(width: 10, height: 10)
+                        .accessibilityHidden(true)
                 }
 
                 Text(columnName)
@@ -30,12 +31,15 @@ struct KanbanColumnView: View {
                     .padding(.vertical, 2)
                     .background(Color.secondary.opacity(0.15))
                     .cornerRadius(10)
+                    .accessibilityHidden(true)
 
                 Spacer()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(Color(.secondarySystemBackground))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(columnName) column, \(tasks.count) task" + (tasks.count == 1 ? "" : "s"))
 
             Divider()
 

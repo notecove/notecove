@@ -34,6 +34,7 @@ struct TagsPanelView: View {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
 
                     Text("Tags")
                         .font(.headline)
@@ -48,12 +49,16 @@ struct TagsPanelView: View {
                             .padding(.vertical, 2)
                             .background(Color.blue)
                             .clipShape(Capsule())
+                            .accessibilityHidden(true)
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(isExpanded ? "Tags, expanded" : "Tags, collapsed")
+            .accessibilityHint("Tap to " + (isExpanded ? "collapse" : "expand") + " the tags panel")
+            .accessibilityValue(activeFilterCount > 0 ? "\(activeFilterCount) active filter" + (activeFilterCount == 1 ? "" : "s") : "")
 
             if isExpanded {
                 if tagCounts.isEmpty {
@@ -81,6 +86,8 @@ struct TagsPanelView: View {
                                 .buttonStyle(.plain)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 4)
+                                .accessibilityLabel("Clear Filters")
+                                .accessibilityHint("Removes all active tag filters")
                             }
                         }
                         .padding(.vertical, 8)
@@ -108,6 +115,7 @@ struct TagsPanelView: View {
                     Text("(\(count))")
                         .font(.caption)
                         .foregroundStyle(state == .none ? Color.secondary : Color.white.opacity(0.8))
+                        .accessibilityHidden(true)
                 }
 
                 Spacer()
@@ -117,6 +125,7 @@ struct TagsPanelView: View {
                     Image(systemName: filterIcon(for: state))
                         .font(.caption)
                         .foregroundStyle(.white)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 12)
@@ -126,6 +135,9 @@ struct TagsPanelView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 8)
+        .accessibilityLabel("#\(tag), \(count) note" + (count == 1 ? "" : "s"))
+        .accessibilityValue(state == .none ? "Not filtered" : state == .include ? "Included" : "Excluded")
+        .accessibilityHint("Tap to cycle filter: not filtered, include, exclude")
     }
 
     private func toggleTagFilter(_ tag: String) {

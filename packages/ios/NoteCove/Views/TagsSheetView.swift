@@ -28,6 +28,8 @@ struct TagsSheetView: View {
                     Button("Done") {
                         dismiss()
                     }
+                    .accessibilityLabel("Done")
+                    .accessibilityHint("Closes the tag filter sheet")
                 }
 
                 if activeFilterCount > 0 {
@@ -35,6 +37,8 @@ struct TagsSheetView: View {
                         Button("Clear All") {
                             clearAllFilters()
                         }
+                        .accessibilityLabel("Clear All")
+                        .accessibilityHint("Removes all active tag filters")
                     }
                 }
             }
@@ -53,6 +57,7 @@ struct TagsSheetView: View {
                     Text("(\(count))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
 
                 Spacer()
@@ -62,6 +67,7 @@ struct TagsSheetView: View {
                         .font(.caption)
                         .foregroundStyle(filterColor(for: state))
                         .labelStyle(.iconOnly)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.vertical, 4)
@@ -69,6 +75,9 @@ struct TagsSheetView: View {
         }
         .buttonStyle(.plain)
         .listRowBackground(filterBackground(for: tagFilters[tag] ?? .none))
+        .accessibilityLabel("#\(tag), \(count) note" + (count == 1 ? "" : "s"))
+        .accessibilityValue(tagFilters[tag].map { filterLabel(for: $0) } ?? "Not filtered")
+        .accessibilityHint("Tap to cycle filter: not filtered, include, exclude")
     }
 
     private func toggleTagFilter(_ tag: String) {

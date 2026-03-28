@@ -110,6 +110,9 @@ struct SmartFolderEditorView: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Icon: \(icon.rawValue)")
+                        .accessibilityHint(selectedIcon == icon ? "Currently selected" : "Tap to use this icon")
+                        .accessibilityAddTraits(selectedIcon == icon ? .isSelected : [])
                     }
                 }
             }
@@ -183,6 +186,7 @@ struct SmartFolderEditorView: View {
                 if selectedFolderIds.contains(folder.id) {
                     Image(systemName: "checkmark")
                         .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
@@ -193,6 +197,9 @@ struct SmartFolderEditorView: View {
                     selectedFolderIds.insert(folder.id)
                 }
             }
+            .accessibilityLabel(folder.name)
+            .accessibilityHint(selectedFolderIds.contains(folder.id) ? "Tap to deselect" : "Tap to select")
+            .accessibilityAddTraits(selectedFolderIds.contains(folder.id) ? .isSelected : [])
         }
     }
 
@@ -214,18 +221,24 @@ struct SmartFolderEditorView: View {
                 if includedTagIds.contains(tag.id) {
                     Image(systemName: "plus.circle.fill")
                         .foregroundStyle(.green)
+                        .accessibilityHidden(true)
                 } else if excludedTagIds.contains(tag.id) {
                     Image(systemName: "minus.circle.fill")
                         .foregroundStyle(.red)
+                        .accessibilityHidden(true)
                 } else {
                     Image(systemName: "circle")
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
             .onTapGesture {
                 cycleTagState(tagId: tag.id)
             }
+            .accessibilityLabel(tag.name)
+            .accessibilityValue(includedTagIds.contains(tag.id) ? "Include" : excludedTagIds.contains(tag.id) ? "Exclude" : "Not filtered")
+            .accessibilityHint("Tap to cycle: not filtered, include, exclude")
         }
         if !includedTagIds.isEmpty || !excludedTagIds.isEmpty {
             Text("Tap to cycle: neutral → include → exclude")
@@ -262,6 +275,8 @@ struct SmartFolderEditorView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear \(label) date")
+                .accessibilityHint("Removes this date filter")
             } else {
                 Button("Set") {
                     date.wrappedValue = Date()

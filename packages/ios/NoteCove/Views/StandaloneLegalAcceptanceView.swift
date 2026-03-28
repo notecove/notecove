@@ -71,6 +71,8 @@ struct LegalAcceptanceContentView: View {
                                     .background(Color(.systemGray6))
                                     .cornerRadius(8)
                             }
+                            .accessibilityLabel("Terms of Service")
+                            .accessibilityHint("Opens the Terms of Service in your browser")
 
                             Link(destination: urls.privacyPolicy) {
                                 Label("Privacy Policy", systemImage: "hand.raised")
@@ -79,6 +81,8 @@ struct LegalAcceptanceContentView: View {
                                     .background(Color(.systemGray6))
                                     .cornerRadius(8)
                             }
+                            .accessibilityLabel("Privacy Policy")
+                            .accessibilityHint("Opens the Privacy Policy in your browser")
                         }
                     }
                 }
@@ -96,6 +100,8 @@ struct LegalAcceptanceContentView: View {
                         .cornerRadius(10)
                 }
                 .glassButton(prominent: true)
+                .accessibilityLabel("Accept")
+                .accessibilityHint("Accepts the Terms of Service and Privacy Policy")
 
                 Button(action: onDecline) {
                     Text("Decline")
@@ -103,6 +109,8 @@ struct LegalAcceptanceContentView: View {
                         .padding()
                         .foregroundColor(.secondary)
                 }
+                .accessibilityLabel("Decline")
+                .accessibilityHint("Declines the Terms of Service")
             }
             .padding()
         }

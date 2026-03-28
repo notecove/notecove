@@ -61,6 +61,8 @@ struct StateEditorView: View {
                     } label: {
                         Label("Add State", systemImage: "plus.circle")
                     }
+                    .accessibilityLabel("Add state")
+                    .accessibilityHint("Adds a new workflow state")
                 } header: {
                     Text("Workflow States")
                 } footer: {
@@ -236,18 +238,24 @@ struct StateRowEditor: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Color: \(state.color)")
+                .accessibilityHint("Tap to open color picker")
 
                 // Name field
                 TextField("State Name", text: $state.name)
+                    .accessibilityLabel("State name")
 
                 // Terminal toggle
                 Toggle("", isOn: $state.isTerminal)
                     .labelsHidden()
                     .scaleEffect(0.8)
+                    .accessibilityLabel("Terminal state")
+                    .accessibilityHint("Terminal states mark tasks as complete")
 
                 Text("Terminal")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
 
                 // Delete button
                 Button(role: .destructive) {
@@ -257,6 +265,8 @@ struct StateRowEditor: View {
                         .foregroundStyle(.red)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Delete state")
+                .accessibilityHint("Removes this workflow state")
             }
 
             // Color palette
@@ -275,10 +285,14 @@ struct StateRowEditor: View {
                                         Image(systemName: "checkmark")
                                             .foregroundStyle(.white)
                                             .font(.caption.bold())
+                                            .accessibilityHidden(true)
                                     }
                                 }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Color: \(color)")
+                        .accessibilityHint(color == state.color ? "Currently selected" : "Tap to select this color")
+                        .accessibilityAddTraits(color == state.color ? .isSelected : [])
                     }
                 }
                 .padding(.top, 4)

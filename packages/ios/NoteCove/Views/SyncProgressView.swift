@@ -10,6 +10,7 @@ struct SyncProgressView: View {
             Text("Syncing your notes and tasks...")
                 .font(.title2)
                 .fontWeight(.semibold)
+                .accessibilityAddTraits(.isHeader)
 
             progressContent
 
@@ -23,6 +24,8 @@ struct SyncProgressView: View {
                     onContinue?()
                 }
                 .glassButton()
+                .accessibilityLabel("Continue in background")
+                .accessibilityHint("Dismisses this screen and continues syncing in the background")
             }
         }
         .padding(32)
@@ -34,16 +37,21 @@ struct SyncProgressView: View {
         switch syncService.syncState {
         case .notStarted:
             ProgressView()
+                .accessibilityLabel("Sync progress")
+                .accessibilityValue("Preparing to sync")
 
         case .syncing(let progress):
             VStack(spacing: 12) {
                 ProgressView(value: progress.fractionComplete)
                     .progressViewStyle(.linear)
                     .frame(width: 250)
+                    .accessibilityLabel("Sync progress")
+                    .accessibilityValue("Syncing \(progress.syncedItems) of \(progress.totalItems) items")
 
                 Text("\(progress.syncedItems)/\(progress.totalItems)")
                     .font(.headline)
                     .monospacedDigit()
+                    .accessibilityHidden(true)
             }
 
         case .complete:
@@ -51,6 +59,7 @@ struct SyncProgressView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.largeTitle)
                     .foregroundStyle(.green)
+                    .accessibilityHidden(true)
                 Text("Sync complete")
                     .font(.headline)
             }
@@ -60,6 +69,7 @@ struct SyncProgressView: View {
                 Image(systemName: "icloud.and.arrow.down")
                     .font(.largeTitle)
                     .foregroundStyle(.blue)
+                    .accessibilityHidden(true)
                 Text("\(count) note\(count == 1 ? "" : "s") downloading from iCloud")
                     .font(.headline)
                 Text("Notes will appear as they sync")
@@ -73,10 +83,13 @@ struct SyncProgressView: View {
         HStack(spacing: 8) {
             Image(systemName: "icloud.and.arrow.down")
                 .foregroundStyle(.blue)
+                .accessibilityHidden(true)
             Text("Downloading from iCloud - this may take some time")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Downloading from iCloud, this may take some time")
     }
 
     private var showContinueButton: Bool {

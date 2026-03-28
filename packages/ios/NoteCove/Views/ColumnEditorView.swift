@@ -19,6 +19,7 @@ struct ColumnEditorView: View {
             // Column name
             Section("Column Name") {
                 TextField("Column Name", text: $column.name)
+                    .accessibilityLabel("Column name")
             }
 
             // Color
@@ -35,6 +36,9 @@ struct ColumnEditorView: View {
                             .onTapGesture {
                                 column.color = hex
                             }
+                            .accessibilityLabel("Color: \(hex)")
+                            .accessibilityHint(column.color == hex ? "Currently selected" : "Tap to select this color")
+                            .accessibilityAddTraits(column.color == hex ? .isSelected : [])
                     }
                 }
                 .padding(.vertical, 4)

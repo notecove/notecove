@@ -35,6 +35,8 @@ struct DatePickerSheet: View {
                             .background(Color(uiColor: .systemGray5))
                             .cornerRadius(8)
                     }
+                    .accessibilityLabel("Today")
+                    .accessibilityHint("Sets the date to today")
 
                     Button {
                         selectedDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
@@ -45,6 +47,8 @@ struct DatePickerSheet: View {
                             .background(Color(uiColor: .systemGray5))
                             .cornerRadius(8)
                     }
+                    .accessibilityLabel("Tomorrow")
+                    .accessibilityHint("Sets the date to tomorrow")
                 }
                 .padding()
 
@@ -76,6 +80,8 @@ struct DatePickerSheet: View {
                         dismiss()
                     }
                     .fontWeight(.semibold)
+                    .accessibilityLabel("Select date")
+                    .accessibilityHint("Confirms the selected date")
                 }
             }
         }

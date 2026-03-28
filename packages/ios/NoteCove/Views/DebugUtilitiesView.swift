@@ -73,6 +73,8 @@ struct TagExtractionTester: View {
                     extractTags(from: inputText)
                 }
                 .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Extract tags")
+                .accessibilityHint("Extracts hashtags from the input text")
             }
 
             Section("Extracted Tags (\(extractedTags.count))") {
@@ -191,9 +193,13 @@ struct FolderPathTester: View {
                             if selectedFolderId == folder.id {
                                 Image(systemName: "checkmark")
                                     .foregroundColor(.blue)
+                                    .accessibilityHidden(true)
                             }
                         }
                     }
+                    .accessibilityLabel(folder.name)
+                    .accessibilityHint("Select this folder to build its path")
+                    .accessibilityAddTraits(selectedFolderId == folder.id ? .isSelected : [])
                 }
             }
 
@@ -485,6 +491,8 @@ struct DebugPathRegistration: View {
                     registerPath()
                 }
                 .disabled(pathInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityLabel("Register path")
+                .accessibilityHint("Registers the entered filesystem path as a storage directory")
             }
 
             if !statusMessage.isEmpty {

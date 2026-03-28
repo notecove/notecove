@@ -53,6 +53,8 @@ struct TypeEditorView: View {
                     } label: {
                         Label("Add Type", systemImage: "plus.circle")
                     }
+                    .accessibilityLabel("Add type")
+                    .accessibilityHint("Adds a new task type")
                 } header: {
                     Text("Task Types")
                 } footer: {
@@ -215,9 +217,12 @@ struct TypeRowEditor: View {
                         .cornerRadius(6)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Icon: \(type.icon)")
+                .accessibilityHint("Tap to change the type icon")
 
                 // Name field
                 TextField("Type Name", text: $type.name)
+                    .accessibilityLabel("Type name")
 
                 Spacer()
 
@@ -229,6 +234,8 @@ struct TypeRowEditor: View {
                         .foregroundStyle(.red)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Delete type")
+                .accessibilityHint("Removes this task type")
             }
 
             // Icon palette
@@ -246,6 +253,9 @@ struct TypeRowEditor: View {
                                 .cornerRadius(6)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Icon: \(icon)")
+                        .accessibilityHint(icon == type.icon ? "Currently selected" : "Tap to select this icon")
+                        .accessibilityAddTraits(icon == type.icon ? .isSelected : [])
                     }
                 }
                 .padding(.top, 4)

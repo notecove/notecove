@@ -22,10 +22,12 @@ struct TagsListSection: View {
                             Image(systemName: "magnifyingglass")
                                 .foregroundStyle(.secondary)
                                 .font(.caption)
+                                .accessibilityHidden(true)
 
                             TextField("Search tags", text: $searchText)
                                 .textFieldStyle(.plain)
                                 .font(.subheadline)
+                                .accessibilityLabel("Search tags")
 
                             if !searchText.isEmpty {
                                 Button(action: { searchText = "" }) {
@@ -34,6 +36,8 @@ struct TagsListSection: View {
                                         .font(.caption)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("Clear search")
+                                .accessibilityHint("Clears the tag search field")
                             }
                         }
                         .padding(.horizontal, 8)
@@ -57,6 +61,8 @@ struct TagsListSection: View {
                             }
                             .buttonStyle(.plain)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityLabel("Clear Filters")
+                            .accessibilityHint("Removes all active tag filters")
                         }
                     }
                     .padding(.vertical, 4)
@@ -67,6 +73,7 @@ struct TagsListSection: View {
                 HStack {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.caption)
+                        .accessibilityHidden(true)
 
                     Text("Tags")
                         .font(.headline)
@@ -81,10 +88,14 @@ struct TagsListSection: View {
                             .padding(.vertical, 2)
                             .background(Color.blue)
                             .clipShape(Capsule())
+                            .accessibilityHidden(true)
                     }
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(isExpanded ? "Tags, expanded" : "Tags, collapsed")
+            .accessibilityHint("Tap to " + (isExpanded ? "collapse" : "expand") + " the tags section")
+            .accessibilityValue(activeFilterCount > 0 ? "\(activeFilterCount) active filter" + (activeFilterCount == 1 ? "" : "s") : "")
         }
     }
 
@@ -158,6 +169,7 @@ private struct TagPill: View {
                     Image(systemName: iconName)
                         .font(.caption2)
                         .foregroundStyle(.white)
+                        .accessibilityHidden(true)
                 }
 
                 Text("#\(tag)")
@@ -167,6 +179,7 @@ private struct TagPill: View {
                 Text("(\(count))")
                     .font(.caption2)
                     .foregroundStyle(state == .none ? Color.secondary : Color.white.opacity(0.7))
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -178,6 +191,9 @@ private struct TagPill: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("#\(tag), \(count) note" + (count == 1 ? "" : "s"))
+        .accessibilityValue(state == .none ? "Not filtered" : state == .include ? "Included" : "Excluded")
+        .accessibilityHint("Tap to cycle filter: not filtered, include, exclude")
     }
 
     private var iconName: String {
