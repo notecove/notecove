@@ -387,16 +387,18 @@ export function createActivitySyncCallbacks(
           const newFolderId = crdtMetadata?.folderId ?? existingNote.folderId;
           const folderChanged = oldFolderId !== newFolderId;
 
-          // Preserve deleted state from database if already deleted.
-          // This prevents the sync from "undeleting" notes when CRDT writes
-          // didn't complete before shutdown. Once a note is deleted locally,
-          // it should stay deleted unless explicitly restored.
-          const deletedState = existingNote.deleted ? true : (crdtMetadata?.deleted ?? false);
+          // Trust CRDT deleted state — it is authoritative.
+          // If the remote instance restored a note (markRestored → deleted: false),
+          // we must honor that. Previously this line preserved local deleted=true
+          // unconditionally, which blocked restore sync across instances.
+          const deletedState = crdtMetadata?.deleted ?? existingNote.deleted;
 
-          // When a note is already soft-deleted, preserve its DB title rather than
-          // overwriting from CRDT. processRemoteDeletion sets a "[Moved] <title>"
-          // prefix; pending CRDT flushes after forceUnloadNote would otherwise clobber it.
-          const titleToSave = existingNote.deleted ? existingNote.title : resolvedTitle;
+          // When a note is soft-deleted AND staying deleted, preserve its DB title
+          // (processRemoteDeletion may have set a "[Moved] <title>" prefix).
+          // But if the note is being restored (deletedState changed to false),
+          // use the CRDT title.
+          const titleToSave =
+            existingNote.deleted && deletedState ? existingNote.title : resolvedTitle;
 
           // Extract headings from CRDT for DB cache (data-flow ADR compliance)
           const headings = extractHeadingsFromFragment(content);
@@ -485,6 +487,10 @@ export function createActivitySyncCallbacks(
             // Note was just soft-deleted by another instance
             console.log(`[ActivitySync] Note ${noteId} was soft-deleted by another instance`);
             safeBroadcast('note:deleted', noteId);
+          } else if (wasDeletedBefore && !deletedState) {
+            // Note was just restored by another instance
+            console.log(`[ActivitySync] Note ${noteId} was restored by another instance`);
+            safeBroadcast('note:restored', noteId);
           } else {
             // Broadcast title update to all windows (include modified for list reordering)
             const syncedModified = crdtMetadata?.modified ?? Date.now();
