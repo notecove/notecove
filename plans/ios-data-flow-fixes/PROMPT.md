@@ -1,1 +1,0 @@
-NOTE-ag0: Fix iOS data flow ADR violations - Two parts: (1) Add headings_json caching to notes DB table so autocomplete reads from DB instead of replaying CRDT logs. (2) Audit and fix all other iOS codebase violations of the data flow ADR (ADR/architecture/data-flow.md) where UI code reads from CRDTManager instead of the database.

@@ -1,1 +1,0 @@
-I want tags to be able to contain hyphens like #this-thing where it currently isn't supported. Along the lines of hashtags, currently hastag filtering in notes lists don't filter tasks, and they should.

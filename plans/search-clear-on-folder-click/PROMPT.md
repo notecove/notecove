@@ -1,3 +1,0 @@
-When clicking on a folder in the folder view, it should clear the search in the note list. Similarly it should clear when pressing cmd-shift-f or otherwise activating "Find Note" in the edit menu
-
-Separately, If you have search active and the note list is thus filtered, if a note is created or other kinds of note modifications in the folder selected in the folder tree, the note list will be updated to ignore the search and just show the updated contents of the folder. In this case, the search criteria in the folder should not be ignored, and so the only way the list of items in the note list should change is if the change to the note that was received in made it either leave the list (because it no longer matched) or to appear in the list (because it now does match).

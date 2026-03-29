@@ -1,2 +1,0 @@
-If I add an image to a note, rather than going to the media directory as they do now, I'd rather they are stored as an attachment (see relevant ADRs about this) where the attachments are stored in the item directory (task or note).
-Second, if I use the toolbar button to add an image it works, but dragging an image from the finder and dropping on the note yields a broken image. these images should also be stored like an attachment metioned above.

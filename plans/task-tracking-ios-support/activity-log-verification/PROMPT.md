@@ -1,1 +1,0 @@
-Activity Log Verification on Restart - ensure vector clocks are persisted for all item types and add activity log backward-scan verification to re-populate polling groups on restart. Stay on current branch (task-tracking-ios-support). Plan directory: plans/task-tracking-ios-support/activity-log-verification/

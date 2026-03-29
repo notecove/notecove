@@ -1,1 +1,0 @@
-some commits ago, we added special caputuring of Cmd-` to cycle between task windows. That turned out to be a mistake, as Cmd-` normally cycles between application windows on mac anyway, but this restricted it to project windows, not all notecove windows. Anyway, let's remove the special handling of Cmd-`

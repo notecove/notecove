@@ -1,1 +1,0 @@
-on ios, I want to have @mentions and @today, @date, and the other @ stuff work like it does on desktop. Reuse as much of the code as possible between the two, as I really like the way desktop turned out.

@@ -1,1 +1,0 @@
-Audit iOS storage code against ADRs and create cross-platform sync tests. Read all storage ADRs (ADR/storage/), then audit the iOS CRDT code to find where it diverges from the spec. Create tests that verify iOS<->desktop sync for folders, projects, notes, and tasks. When done, return to the task-tracking-ios-support branch.

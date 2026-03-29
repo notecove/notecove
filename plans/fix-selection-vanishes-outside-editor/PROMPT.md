@@ -1,1 +1,0 @@
-when selecting in the note buffer by mouse, if the cursor is outside the editor when the mouse button is released, the selection vanishes (not the text that is selected, just the selection itself) and sometimes the note scrolls to unexpected places. The selection should not vanish, nor should the buffer scroll in such cases.

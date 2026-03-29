@@ -1,1 +1,0 @@
-Task `ag024aj99m0p77kq82bn53ajm8` (NOTE-ag0) shows stale state ("Next Up" instead of "Doing") in the dev profile because `loadFromDisk()` in `crdt-storage-engine.ts` doesn't pass `decompress` to `SnapshotReader`, so all `.snapshot.zst` files are silently skipped. Fix the snapshot decompression pipeline so compressed snapshots are properly loaded.

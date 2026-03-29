@@ -1,2 +1,0 @@
-Attempting to link to a heading a notes that have the `→` character in their titles doesn't allow you to link to the heading, only to the note itself. I suspect it's because of the rendered form of the link?
-While we're here, clicking on a note link from a task (in project or normal windows) doesn't do anything. Double clicking brings up a note editor, but with the wrong note loaded. When it loads, it shows the right note in the breadcrumbs for a bit and then the wrong note loads.

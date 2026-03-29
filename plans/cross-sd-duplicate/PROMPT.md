@@ -1,1 +1,0 @@
-Remove cross-SD move functionality and replace it with cross-SD duplicate. When using the context menu's "duplicate note" option, pop up a folder list (like the existing move dialog) where the note can be duplicated to, including folders in different SDs. This effectively replaces cross-SD moves with cross-SD duplicates.
