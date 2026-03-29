@@ -34,6 +34,53 @@
       </div>
     </div>
 
+    <!-- Hero video: facade pattern (thumbnail → inline iframe on click) -->
+    <div class="mt-12 flex justify-center">
+      <div class="w-full max-w-3xl">
+        <p class="mb-3 text-center text-sm font-medium tracking-wide text-navy-400 uppercase">
+          Watch: Building NoteCove with NoteCove
+        </p>
+        <div
+          id="hero-video"
+          role="button"
+          tabindex="0"
+          aria-label="Play video: Building NoteCove with NoteCove"
+          class="group relative cursor-pointer overflow-hidden rounded-xl border border-navy-700 bg-navy-800 shadow-2xl"
+          style="aspect-ratio: 16/9;"
+        >
+          <img
+            src="https://i.ytimg.com/vi/SAmejhaNZxk/hqdefault.jpg"
+            alt="Building NoteCove with NoteCove — video thumbnail"
+            class="h-full w-full object-cover"
+            loading="eager"
+          />
+          <div class="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors group-hover:bg-black/35">
+            <div class="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 shadow-lg transition-transform group-hover:scale-110 sm:h-20 sm:w-20">
+              <svg class="ml-1 h-7 w-7 text-navy-900 sm:h-8 sm:w-8" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            </div>
+          </div>
+        </div>
+        <script>
+          function playHeroVideo() {
+            const el = document.getElementById('hero-video');
+            if (!el) return;
+            el.innerHTML = '<iframe src="https://www.youtube.com/embed/SAmejhaNZxk?autoplay=1&rel=0" title="Building NoteCove with NoteCove" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen class="h-full w-full" style="aspect-ratio:16/9;"></iframe>';
+            el.removeAttribute('role');
+            el.removeAttribute('tabindex');
+            el.removeAttribute('aria-label');
+            el.classList.remove('cursor-pointer', 'group');
+          }
+          const heroVideo = document.getElementById('hero-video');
+          heroVideo?.addEventListener('click', playHeroVideo);
+          heroVideo?.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playHeroVideo(); }
+          });
+        </script>
+      </div>
+    </div>
+
     <!-- Hero image: desktop + mobile composite -->
     <div class="mt-16 flex justify-center">
       <div class="relative w-full max-w-5xl">
