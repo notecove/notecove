@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 2560 1440" width="2560" height="1440" fill="none">
+  <defs>
+    <!-- Background gradient: dark navy -->
+    <linearGradient id="bg" x1="0" y1="0" x2="0.15" y2="1">
+      <stop offset="0%" stop-color="#0f3460"/>
+      <stop offset="100%" stop-color="#071a35"/>
+    </linearGradient>
+
+    <!-- Wave gradient -->
+    <linearGradient id="wave-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.35"/>
+      <stop offset="50%" stop-color="#1abc9c" stop-opacity="0.50"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.35"/>
+    </linearGradient>
+
+    <!-- Sail gradient (teal) -->
+    <linearGradient id="sail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1abc9c"/>
+      <stop offset="100%" stop-color="#16a085"/>
+    </linearGradient>
+
+    <!-- Radial glow behind boat -->
+    <radialGradient id="boat-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1abc9c" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#1abc9c" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Screenshot shadow filter -->
+    <filter id="ss-blur" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+
+    <!--
+      Screenshot clip path in local group space (both screenshots are 560×350).
+      Applied to inner <g> so coords are in the outer rotated group's local space.
+      Size chosen so that at ±7° rotation the screenshots fit within the 423px
+      desktop-viewable zone (y=508–931).
+    -->
+    <clipPath id="ss-clip">
+      <rect x="0" y="0" width="560" height="350" rx="10"/>
+    </clipPath>
+  </defs>
+
+  <!-- ==================== BACKGROUND ==================== -->
+  <rect width="2560" height="1440" fill="url(#bg)"/>
+
+  <!-- Subtle radial glow behind boat (left side) -->
+  <ellipse cx="240" cy="620" rx="520" ry="580" fill="url(#boat-glow)"/>
+
+  <!-- ==================== WAVE DECORATIONS ==================== -->
+  <!-- Wave 1 (deeper) -->
+  <path d="M0 1140 C213 1098, 427 1182, 640 1140
+            S1067 1098, 1280 1140
+            S1707 1182, 2048 1140
+            S2347 1098, 2560 1140
+            V1440 H0 Z"
+        fill="url(#wave-grad)" opacity="0.38"/>
+
+  <!-- Wave 2 (shallower) -->
+  <path d="M0 1260 C170 1228, 340 1292, 510 1260
+            S810 1228, 1020 1260
+            S1320 1292, 1540 1260
+            S1840 1228, 2060 1260
+            S2360 1292, 2560 1260
+            V1440 H0 Z"
+        fill="url(#wave-grad)" opacity="0.22"/>
+
+  <!-- ==================== GHOST BOAT (large, centered, translucent) ==================== -->
+  <!--
+    Scale 3.67 → mast top at y≈60 (near top of image),
+                   hull bottom at y≈1381 (sitting in the wave/water area).
+    translate(216, -575): centers mast at x=1280.
+    Hull spans x≈737–1860 (covers most of the canvas width).
+    Rendered as a soft teal silhouette at opacity 0.11.
+  -->
+  <g transform="translate(333, -480) scale(3.267)" opacity="0.11">
+    <!-- Rudder -->
+    <path d="M 150,467 C 136,482 130,510 138,535
+             C 143,548 180,548 185,535
+             C 193,510 185,482 172,467 Z"
+          fill="#1abc9c"/>
+    <!-- Mast -->
+    <line x1="290" y1="173" x2="290" y2="459"
+          stroke="#c8e8e0" stroke-width="17" stroke-linecap="round"/>
+    <!-- Flag -->
+    <path d="M 290,173 L 255,186 L 290,199 Z" fill="#1abc9c"/>
+    <!-- Main sail -->
+    <path d="M 316,183 L 428,421 Q 432,430 422,430 L 332,430 Q 316,430 316,414 Z"
+          fill="#1abc9c"/>
+    <!-- Jib sail -->
+    <path d="M 264,235 L 153,421 Q 148,430 158,430 L 248,430 Q 264,430 264,414 Z"
+          fill="#16a085"/>
+    <!-- Hull -->
+    <path d="M 142,459
+             C 134,479 138,501 168,513
+             C 202,527 238,533 290,533
+             C 346,533 390,521 428,501
+             C 444,491 454,471 448,457
+             C 404,447 290,445 142,459 Z"
+          fill="#e0f4f0"/>
+  </g>
+
+  <!-- ==================== SAILBOAT (small, solid, desktop zone) ==================== -->
+  <!--
+    Scale 0.944 → boat fits within desktop zone y=508–931.
+    translate(50, 397): mast top at (324, 560), hull bottom at (184–473, 900).
+    Fully visible on desktop and all-devices views.
+  -->
+  <g transform="translate(50, 397) scale(0.944)">
+    <!-- Rudder (behind hull) -->
+    <path d="M 150,467 C 136,482 130,510 138,535
+             C 143,548 180,548 185,535
+             C 193,510 185,482 172,467 Z"
+          fill="#d4cbb8"/>
+
+    <!-- Mast -->
+    <line x1="290" y1="173" x2="290" y2="459"
+          stroke="#e8e0d0" stroke-width="17" stroke-linecap="round"/>
+
+    <!-- Flag (pointing left) -->
+    <path d="M 290,173 L 255,186 L 290,199 Z" fill="#1abc9c" opacity="0.9"/>
+
+    <!-- Main sail -->
+    <path d="M 316,183 L 428,421 Q 432,430 422,430 L 332,430 Q 316,430 316,414 Z"
+          fill="url(#sail)" opacity="0.93"/>
+
+    <!-- Jib sail -->
+    <path d="M 264,235 L 153,421 Q 148,430 158,430 L 248,430 Q 264,430 264,414 Z"
+          fill="#16a085" opacity="0.68"/>
+
+    <!-- Hull -->
+    <path d="M 142,459
+             C 134,479 138,501 168,513
+             C 202,527 238,533 290,533
+             C 346,533 390,521 428,501
+             C 444,491 454,471 448,457
+             C 404,447 290,445 142,459 Z"
+          fill="#f5f0e8"/>
+
+    <!-- Hull underside shadow -->
+    <path d="M 168,513 Q 290,541 428,501 L 414,511 Q 290,547 178,523 Z"
+          fill="#d4cbb8" opacity="0.72"/>
+  </g>
+
+  <!-- ==================== BRANDING BLOCK ==================== -->
+  <!--
+    Safe area: x=507–2053, y=508–931 (1546×423, centered in 2560×1440)
+    All brand text is placed within this zone.
+  -->
+
+  <!-- "NoteCove" wordmark — large -->
+  <text x="556" y="685"
+        font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="172" font-weight="800" letter-spacing="-2">
+    <tspan fill="white">Note</tspan><tspan fill="#1abc9c">Cove</tspan>
+  </text>
+
+  <!-- Tagline line 1 -->
+  <text x="562" y="782"
+        font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="52" font-weight="400" fill="#8dafc8">
+    Your workspace.
+  </text>
+
+  <!-- Tagline line 2 -->
+  <text x="562" y="846"
+        font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="52" font-weight="400" fill="#1abc9c">
+    Your AI&#x2019;s too.
+  </text>
+
+  <!-- Teal accent divider -->
+  <line x1="562" y1="878" x2="782" y2="878"
+        stroke="#1abc9c" stroke-width="2" opacity="0.45"/>
+
+  <!-- Channel name "LossyBrain" -->
+  <text x="562" y="918"
+        font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="30" font-weight="400" fill="#4a6a8a" letter-spacing="1.5">
+    LossyBrain
+  </text>
+
+
+  <!-- ==================== DESKTOP SCREENSHOTS (fanned) ==================== -->
+  <!--
+    Both screenshots sized 560×350 and centered at y≈720 (desktop zone center).
+    At ±7° rotation the rotated height ≈ 560·sin7° + 350·cos7° ≈ 416px,
+    which fits within the 423px desktop-viewable strip (y=508–931).
+
+    Back  (0323.png):            x=1490, rotated +7° clockwise
+    Front (desktop-hero-light):  x=1940, rotated -7° anticlockwise
+
+    Overlap in x ≈ 110px — gives the fanned-cards look without losing either view.
+    Clip-path on inner <g> works in outer group's local space (0,0,560,350).
+  -->
+
+  <!-- Back screenshot: 0323.png — clockwise tilt, desktop zone -->
+  <g transform="translate(1490, 545) rotate(7, 280, 175)">
+    <rect x="10" y="12" width="560" height="350" rx="10"
+          fill="#000000" opacity="0.50" filter="url(#ss-blur)"/>
+    <g clip-path="url(#ss-clip)">
+      <image href="0323.png" xlink:href="0323.png"
+             x="0" y="0" width="560" height="350"
+             preserveAspectRatio="xMidYMid slice"/>
+    </g>
+  </g>
+
+  <!-- Front screenshot: desktop-hero-light.png — anticlockwise tilt, desktop zone -->
+  <g transform="translate(1940, 545) rotate(-7, 280, 175)">
+    <rect x="10" y="12" width="560" height="350" rx="10"
+          fill="#000000" opacity="0.50" filter="url(#ss-blur)"/>
+    <g clip-path="url(#ss-clip)">
+      <image href="screenshots/desktop-hero-light.png"
+             xlink:href="screenshots/desktop-hero-light.png"
+             x="0" y="0" width="560" height="350"
+             preserveAspectRatio="xMidYMid slice"/>
+    </g>
+  </g>
+
+</svg>
