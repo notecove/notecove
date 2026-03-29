@@ -25,6 +25,10 @@ import {
 import { IPCHandlers } from './ipc';
 import type { SyncStatus } from './ipc/types';
 import { mainLogger } from './logger';
+import { loopRecorder } from './loop-recorder';
+
+// Install loop recorder early — captures all console output into circular buffer
+loopRecorder.install();
 import { CRDTManagerImpl, CRDTCommentObserver, type CRDTManager } from './crdt';
 import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
 import * as fs from 'fs/promises';

@@ -1165,7 +1165,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         );
 
         // Rewrite all SQL-layer references from X to Y.
-        await rewriteTaskReferencesForMove(existingTask.id, newTaskId, database);
+        await rewriteTaskReferencesForMove(
+          existingTask.id,
+          newTaskId,
+          database as unknown as { getAdapter(): import('@notecove/shared').DatabaseAdapter }
+        );
 
         // Rewrite CRDT content for notes and task bodies that link to the old task ID.
         await rewriteTaskLinksInCrdts(
@@ -3636,19 +3640,19 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      // Soft delete in database
+      // Mark deleted in CRDT before SQL — CRDT is source of truth
       const now = Date.now();
-      note.deleted = true;
-      note.modified = now;
-      await noteRepo.upsertNote(note);
-
-      // Update CRDT
       await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
       const noteDoc = crdtManager.getNoteDoc(noteId);
       if (noteDoc) {
         noteDoc.updateMetadata({ deleted: true, modified: now });
       }
       await crdtManager.unloadNote(noteId);
+
+      // Update SQL cache after CRDT
+      note.deleted = true;
+      note.modified = now;
+      await noteRepo.upsertNote(note);
 
       // Broadcast event
       broadcastToAll('note:deleted', noteId);

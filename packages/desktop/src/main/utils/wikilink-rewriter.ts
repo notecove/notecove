@@ -71,6 +71,63 @@ export function rewriteWikilinksInFragment(
  * Finds all positions where fromId appears in a wikilink context and
  * replaces the ID characters via delete+insert.
  */
+/**
+ * Rewrite all task links ([[T:fromId|...]] / [[t:fromId|...]]) in a Y.XmlFragment.
+ *
+ * This is the task-link counterpart of rewriteWikilinksInFragment (which
+ * handles note links but intentionally skips task links).
+ */
+export function rewriteTaskLinksInFragment(
+  fragment: Y.XmlFragment,
+  fromId: string,
+  toId: string
+): void {
+  function traverse(element: Y.XmlElement | Y.XmlFragment): void {
+    for (let i = 0; i < element.length; i++) {
+      const child = element.get(i);
+      if (child instanceof Y.XmlText) {
+        rewriteTaskLinkTextNode(child, fromId, toId);
+      } else if (child instanceof Y.XmlElement) {
+        traverse(child);
+      }
+    }
+  }
+
+  traverse(fragment);
+}
+
+/**
+ * Rewrite task links in a single Y.XmlText node.
+ * Matches [[T:fromId|...]] and [[t:fromId|...]] patterns.
+ */
+function rewriteTaskLinkTextNode(textNode: Y.XmlText, fromId: string, toId: string): void {
+  const text = textNode.toString();
+  if (!text.includes(fromId)) return;
+
+  const escaped = fromId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Match [[T:fromId| or [[t:fromId| or [[T:fromId# or [[t:fromId#
+  const pattern = new RegExp(`\\[\\[[Tt]:${escaped}(?:\\||#)`, 'g');
+
+  const idPositions: number[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    // idStart = position right after [[T: prefix = match.index + 4
+    const idStart = match.index + 4; // [[T: is 4 chars
+    idPositions.push(idStart);
+  }
+
+  for (let i = idPositions.length - 1; i >= 0; i--) {
+    const idStart = idPositions[i]!;
+    textNode.delete(idStart, fromId.length);
+    textNode.insert(idStart, toId);
+  }
+}
+
+/**
+ * Rewrite a single Y.XmlText node in place (note links only).
+ * Finds all positions where fromId appears in a wikilink context and
+ * replaces the ID characters via delete+insert.
+ */
 function rewriteTextNode(textNode: Y.XmlText, fromId: string, toId: string): void {
   const text = textNode.toString();
   if (!text.includes(fromId)) return;

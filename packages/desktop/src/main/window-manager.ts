@@ -6,6 +6,7 @@
 import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'path';
 import { is } from '@electron-toolkit/utils';
+import { loopRecorder } from './loop-recorder';
 
 /**
  * Check if app.getAppPath() returns dist-electron/main (vs package root or asar).
@@ -226,6 +227,11 @@ export function createWindow(
   }
 
   const newWindow = new BrowserWindow(windowOptions);
+
+  // Capture renderer console output into the loop recorder
+  newWindow.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+    loopRecorder.recordRendererLog(level, message, line, sourceId, newWindow.id);
+  });
 
   // Remove menu bar for About windows on Windows/Linux
   // (On macOS, the app menu is global so this only affects Windows/Linux)

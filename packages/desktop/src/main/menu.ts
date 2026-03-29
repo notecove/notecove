@@ -690,6 +690,31 @@ export function createMenu(deps: MenuDependencies): void {
             },
             { type: 'separator' as const },
             {
+              label: 'Export Diagnostic Logs...',
+              accelerator: 'CmdOrCtrl+Alt+L',
+              click: () => {
+                void (async () => {
+                  const { loopRecorder } = await import('./loop-recorder');
+                  const { dialog, shell } = await import('electron');
+                  const { writeFile } = await import('fs/promises');
+
+                  const dump = loopRecorder.dump();
+                  const filename = `notecove-diagnostics-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+
+                  const result = await dialog.showSaveDialog({
+                    title: 'Export Diagnostic Logs',
+                    defaultPath: filename,
+                    filters: [{ name: 'JSON', extensions: ['json'] }],
+                  });
+
+                  if (!result.canceled && result.filePath) {
+                    await writeFile(result.filePath, JSON.stringify(dump, null, 2));
+                    shell.showItemInFolder(result.filePath);
+                  }
+                })();
+              },
+            },
+            {
               label: 'Feature Flags...',
               click: () => {
                 const focusedWindow = BrowserWindow.getFocusedWindow();

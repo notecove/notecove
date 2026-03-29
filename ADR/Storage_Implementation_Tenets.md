@@ -139,6 +139,22 @@ Implementation approach:
 3. Delete snapshots that don't fit any retention window
 4. The algorithm should use consistent time boundaries (e.g., ISO week numbers, month starts) rather than relative offsets
 
+### Object Creation and Mutation Invariant
+
+**Every mutation to shared state MUST follow this sequence:**
+
+1. **CRDT write** — The CRDT document is the source of truth. All creates, updates, soft-deletes, and restores must be written to the CRDT first.
+2. **Activity log entry** — After the CRDT write, record an activity log entry so other instances discover the change via the fast path. This applies to **all** mutations including creation of new items. Skipping this forces other instances to rely on file watching or polling (slow, unreliable).
+3. **SQL cache update** — Update the database cache last. The database is a read-only projection of CRDT state.
+
+**This applies to all platforms** (desktop, iOS, CLI) and all entity types (notes, tasks, folders, projects, smart folders).
+
+**Anti-pattern — SQL-only writes:** Writing to the database without a corresponding CRDT write means the change exists only on the local instance and will never sync. This is a data loss scenario if the local database is rebuilt from CRDT files.
+
+**Anti-pattern — CRDT write without activity log:** The CRDT files will eventually be discovered via file watching or the 30-minute full repoll, but this can be very slow. Always write the activity log entry to enable fast cross-instance sync.
+
+See also: `ADR/storage/object-creation-lifecycle.md` for the detailed creation sequence per entity type.
+
 ### Activity Logs
 
 1. For activity logs, they are stored in `{SD}/activity/{profile_id}.{instance_id}.{timestamp}.log`

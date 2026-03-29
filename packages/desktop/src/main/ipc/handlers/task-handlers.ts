@@ -933,7 +933,11 @@ async function handleMoveTaskToProjectCrossSD(args: {
 
   // Rewrite all SQL-layer references from X to Y (note links, task body links,
   // task_relationships, parent_task_id).
-  await rewriteTaskReferencesForMove(existingTask.id, newTaskId, database);
+  await rewriteTaskReferencesForMove(
+    existingTask.id,
+    newTaskId,
+    database as unknown as { getAdapter(): import('@notecove/shared').DatabaseAdapter }
+  );
 
   // Rewrite CRDT content for notes and task bodies that link to the old task ID.
   await rewriteTaskLinksInCrdts(crdtLinkItems, existingTask.id, newTaskId, crdtManager, ctx.logger);

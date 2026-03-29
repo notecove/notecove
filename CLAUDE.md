@@ -117,7 +117,9 @@ When working on features or fixing bugs, you may need context from our ADRs loca
 
 **When to read ADRs:**
 
-- **Storage/CRDT/Sync work**: Read `ADR/storage/` (format-design.md, supplemental.md, yjs-sync-architecture.md)
+- **Storage/CRDT/Sync work**: Read `ADR/storage/` + `ADR/Storage_Implementation_Tenets.md`
+- **Adding or modifying write paths** (create, update, delete): Read `ADR/Storage_Implementation_Tenets.md` (write invariant section) + `ADR/storage/object-creation-lifecycle.md`
+- **Adding new entity types**: Read `ADR/testing/sync-test-guardrails.md` (mandatory 10-step checklist)
 - **Data flow / UI-reads-from-DB pattern**: Read `ADR/architecture/data-flow.md`
 - **Cross-SD operations** (move, copy): Read `ADR/architecture/cross-sd-move-state-machine.md`
 - **IPC/Electron work**: Read `ADR/integration/ipc-protocol.md`

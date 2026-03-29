@@ -52,6 +52,8 @@ interface MigrationInput {
    * For tasks: same as CRDT metadata title.
    */
   title?: string;
+  /** Target project ID (for cross-SD task moves) */
+  projectId?: UUID;
 }
 
 /**
