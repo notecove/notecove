@@ -1,18 +1,16 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Hero from '../components/Hero.astro';
-import UseCases from '../components/UseCases.astro';
-import Features from '../components/Features.astro';
 import Comparison from '../components/Comparison.astro';
-import MailingListSignup from '../components/MailingListSignup.astro';
+import Features from '../components/Features.astro';
+import UseCases from '../components/UseCases.astro';
 import SignupForm from '../components/SignupForm.astro';
 ---
 
-<BaseLayout title="NoteCove — A safe harbor for what matters">
+<BaseLayout title="NoteCove — Your notes. Your devices. No one else's servers.">
   <Hero />
-  <MailingListSignup />
+  <Comparison />
   <Features />
   <UseCases />
-  <Comparison />
   <SignupForm />
 </BaseLayout>
