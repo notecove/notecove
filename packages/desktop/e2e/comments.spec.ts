@@ -284,6 +284,58 @@ test.describe('Comments - Reactions', () => {
     );
     // Reaction UI should be present on comments
   });
+
+  test('should open full emoji picker and allow selecting a blob emoji as a reaction', async ({
+    page,
+  }) => {
+    // Create a comment to react to
+    await typeInEditor(page, 'Blob emoji reaction test.');
+    await page.keyboard.press('Meta+a');
+    await page.keyboard.press('Meta+Alt+m');
+
+    const textarea = page.locator('textarea').first();
+    await expect(textarea).toBeVisible({ timeout: 5000 });
+    await textarea.fill('React with a blobmoji');
+
+    const submitBtn = page.locator('button:has-text("Add"), button:has-text("Comment")').first();
+    await expect(submitBtn).toBeVisible();
+    await submitBtn.click();
+
+    // Wait for comment to appear
+    await expect(page.locator('text=React with a blobmoji')).toBeVisible({ timeout: 5000 });
+
+    // Hover over the comment thread to reveal reaction picker
+    const commentThread = page.locator('text=React with a blobmoji').first();
+    await commentThread.hover();
+
+    // Click the "More reactions" button (AddReaction icon button)
+    const moreReactionsBtn = page.locator('button[aria-label="More reactions"]');
+    await expect(moreReactionsBtn).toBeVisible({ timeout: 3000 });
+    await moreReactionsBtn.click();
+
+    // The full EmojiPicker dialog should open
+    const emojiPickerDialog = page.locator('[role="dialog"]').filter({ hasText: /blob/i });
+    await expect(emojiPickerDialog).toBeVisible({ timeout: 3000 });
+
+    // Switch to the Blob category tab
+    const blobTab = page.locator('[role="tab"]').filter({ hasText: /blob/i });
+    await expect(blobTab).toBeVisible();
+    await blobTab.click();
+
+    // Click the first emoji in the blob category grid
+    const firstBlobEmoji = page
+      .locator('[role="dialog"] img[alt*="blob"], [role="dialog"] img[src*="blob-emoji"]')
+      .first();
+    await expect(firstBlobEmoji).toBeVisible({ timeout: 3000 });
+    await firstBlobEmoji.click();
+
+    // The picker should close and a reaction chip should appear
+    await expect(emojiPickerDialog).not.toBeVisible({ timeout: 3000 });
+
+    // A reaction chip with an img (not raw shortcode text) should appear
+    const reactionChip = page.locator('[class*="MuiChip"] img[src*="blob-emoji"]').first();
+    await expect(reactionChip).toBeVisible({ timeout: 3000 });
+  });
 });
 
 test.describe('Comments - @Mentions', () => {

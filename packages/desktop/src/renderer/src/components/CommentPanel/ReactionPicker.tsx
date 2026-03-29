@@ -2,11 +2,14 @@
  * ReactionPicker Component
  *
  * Displays quick reaction buttons for adding emoji reactions to comments.
+ * The "More reactions" button opens the full EmojiPicker for custom emoji support.
  */
 
 import React, { useState, useEffect } from 'react';
 import { Box, IconButton, Tooltip } from '@mui/material';
 import { AddReaction as AddReactionIcon } from '@mui/icons-material';
+import { type Emoji } from '@notecove/shared';
+import { EmojiPicker } from '../EditorPanel/EmojiPicker';
 
 const QUICK_REACTIONS = ['👍', '👎', '❤️', '🎉', '😄', '🤔'];
 
@@ -32,6 +35,7 @@ export const ReactionPicker: React.FC<ReactionPickerProps> = ({
   onReactionAdded,
 }) => {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   // Fetch user profile on mount and subscribe to changes
   useEffect(() => {
@@ -71,6 +75,14 @@ export const ReactionPicker: React.FC<ReactionPickerProps> = ({
     }
   };
 
+  const handlePickerSelect = (emoji: Emoji) => {
+    // Unicode emojis: store as the actual unicode character (per ADR)
+    // Custom emojis (blob/image-based): store as ':shortcode:' (per ADR)
+    const emojiString = emoji.unicode ?? `:${emoji.shortcode}:`;
+    setPickerOpen(false);
+    void handleAddReaction(emojiString);
+  };
+
   return (
     <Box
       sx={{
@@ -102,9 +114,13 @@ export const ReactionPicker: React.FC<ReactionPickerProps> = ({
           </IconButton>
         </Tooltip>
       ))}
-      <Tooltip title="More reactions (Ctrl+Cmd+Space)" placement="top">
+      <Tooltip title="More reactions" placement="top">
         <IconButton
           size="small"
+          aria-label="More reactions"
+          onClick={() => {
+            setPickerOpen(true);
+          }}
           sx={{
             padding: '2px',
             minWidth: '24px',
@@ -113,6 +129,11 @@ export const ReactionPicker: React.FC<ReactionPickerProps> = ({
           <AddReactionIcon sx={{ fontSize: 16 }} />
         </IconButton>
       </Tooltip>
+      <EmojiPicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onSelect={handlePickerSelect}
+      />
     </Box>
   );
 };

@@ -7,6 +7,7 @@
 import React, { useState, useEffect } from 'react';
 import { Box, Chip, Tooltip } from '@mui/material';
 import { aggregateReactions, type CommentReaction } from '@notecove/shared/comments';
+import { EmojiText } from '../EmojiText/EmojiText';
 
 /**
  * User profile for reaction authorship
@@ -122,7 +123,15 @@ export const ReactionDisplay: React.FC<ReactionDisplayProps> = ({
           placement="top"
         >
           <Chip
-            label={`${reaction.emoji} ${reaction.count}`}
+            label={
+              <Box
+                component="span"
+                sx={{ display: 'inline-flex', alignItems: 'center', gap: '0.2em' }}
+              >
+                <EmojiText text={reaction.emoji} />
+                {reaction.count}
+              </Box>
+            }
             size="small"
             variant={reaction.currentUserReacted ? 'filled' : 'outlined'}
             onClick={() => {
