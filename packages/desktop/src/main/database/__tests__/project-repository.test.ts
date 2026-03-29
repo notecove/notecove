@@ -63,14 +63,14 @@ describe('ProjectRepository', () => {
     it('should create a project with valid input', async () => {
       const project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
       expect(project).toBeDefined();
       expect(project.id).toBeDefined();
       expect(project.name).toBe('My Project');
-      expect(project.slugPrefix).toBe('myproj');
+      expect(project.slugPrefix).toBe('MYPROJ');
       expect(project.sdId).toBe(testSdId);
       expect(project.deleted).toBe(false);
     });
@@ -78,7 +78,7 @@ describe('ProjectRepository', () => {
     it('should create default states', async () => {
       const project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
@@ -90,7 +90,7 @@ describe('ProjectRepository', () => {
     it('should create default types', async () => {
       const project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
@@ -107,7 +107,7 @@ describe('ProjectRepository', () => {
 
       const project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
         states: customStates,
       });
@@ -117,20 +117,20 @@ describe('ProjectRepository', () => {
       expect(states.map((s) => s.name)).toEqual(['New', 'Closed']);
     });
 
-    it('should lowercase slug prefix', async () => {
+    it('should uppercase slug prefix', async () => {
       const project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'MyProj',
+        slugPrefix: 'myproj',
         sdId: testSdId,
       });
 
-      expect(project.slugPrefix).toBe('myproj');
+      expect(project.slugPrefix).toBe('MYPROJ');
     });
 
     it('should set default folder', async () => {
       const project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
         defaultFolderId: testFolderId,
       });
@@ -148,27 +148,26 @@ describe('ProjectRepository', () => {
       ).rejects.toThrow('at most 10 characters');
     });
 
-    it('should reject invalid slug prefix - contains hyphen', async () => {
-      await expect(
-        repository.createProject({
-          name: 'My Project',
-          slugPrefix: 'my-proj',
-          sdId: testSdId,
-        })
-      ).rejects.toThrow('lowercase letters, numbers, and underscores');
+    it('should strip hyphens (auto-transform to uppercase)', async () => {
+      const project = await repository.createProject({
+        name: 'My Project',
+        slugPrefix: 'my-proj',
+        sdId: testSdId,
+      });
+      expect(project.slugPrefix).toBe('MYPROJ');
     });
 
     it('should reject duplicate slug prefix in same SD', async () => {
       await repository.createProject({
         name: 'Project 1',
-        slugPrefix: 'proj',
+        slugPrefix: 'PROJ',
         sdId: testSdId,
       });
 
       await expect(
         repository.createProject({
           name: 'Project 2',
-          slugPrefix: 'proj',
+          slugPrefix: 'PROJ',
           sdId: testSdId,
         })
       ).rejects.toThrow('already in use');
@@ -183,17 +182,17 @@ describe('ProjectRepository', () => {
 
       await repository.createProject({
         name: 'Project 1',
-        slugPrefix: 'proj',
+        slugPrefix: 'PROJ',
         sdId: testSdId,
       });
 
       const project2 = await repository.createProject({
         name: 'Project 2',
-        slugPrefix: 'proj',
+        slugPrefix: 'PROJ',
         sdId: otherSdId,
       });
 
-      expect(project2.slugPrefix).toBe('proj');
+      expect(project2.slugPrefix).toBe('PROJ');
     });
   });
 
@@ -201,7 +200,7 @@ describe('ProjectRepository', () => {
     it('should get project by ID', async () => {
       const created = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
@@ -220,7 +219,7 @@ describe('ProjectRepository', () => {
     it('should include counts', async () => {
       const project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
@@ -235,24 +234,24 @@ describe('ProjectRepository', () => {
     it('should get project by slug prefix', async () => {
       const created = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
-      const retrieved = await repository.getProjectBySlug(testSdId, 'myproj');
+      const retrieved = await repository.getProjectBySlug(testSdId, 'MYPROJ');
 
       expect(retrieved).toBeDefined();
       expect(retrieved!.id).toBe(created.id);
     });
 
-    it('should be case insensitive', async () => {
+    it('should be case insensitive (auto-uppercases lookup)', async () => {
       await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
-      const retrieved = await repository.getProjectBySlug(testSdId, 'MYPROJ');
+      const retrieved = await repository.getProjectBySlug(testSdId, 'myproj');
 
       expect(retrieved).toBeDefined();
     });
@@ -260,13 +259,13 @@ describe('ProjectRepository', () => {
     it('should not return deleted projects', async () => {
       const project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
       await repository.deleteProject(project.id);
 
-      const retrieved = await repository.getProjectBySlug(testSdId, 'myproj');
+      const retrieved = await repository.getProjectBySlug(testSdId, 'MYPROJ');
       expect(retrieved).toBeNull();
     });
   });
@@ -275,7 +274,7 @@ describe('ProjectRepository', () => {
     it('should update project name', async () => {
       const project = await repository.createProject({
         name: 'Old Name',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
@@ -287,7 +286,7 @@ describe('ProjectRepository', () => {
     it('should update default folder', async () => {
       const project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
@@ -309,7 +308,7 @@ describe('ProjectRepository', () => {
     it('should soft delete a project', async () => {
       const project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
@@ -323,7 +322,7 @@ describe('ProjectRepository', () => {
     it('should restore a deleted project', async () => {
       const project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
 
@@ -338,12 +337,12 @@ describe('ProjectRepository', () => {
     beforeEach(async () => {
       await repository.createProject({
         name: 'Project 1',
-        slugPrefix: 'proj1',
+        slugPrefix: 'PROJ1',
         sdId: testSdId,
       });
       await repository.createProject({
         name: 'Project 2',
-        slugPrefix: 'proj2',
+        slugPrefix: 'PROJ2',
         sdId: testSdId,
       });
     });
@@ -355,7 +354,7 @@ describe('ProjectRepository', () => {
 
     it('should exclude deleted projects by default', async () => {
       const projects = await repository.listProjects(testSdId);
-      const project1 = projects.find((p) => p.slugPrefix === 'proj1')!;
+      const project1 = projects.find((p) => p.slugPrefix === 'PROJ1')!;
       await repository.deleteProject(project1.id);
 
       const activeProjects = await repository.listProjects(testSdId);
@@ -364,7 +363,7 @@ describe('ProjectRepository', () => {
 
     it('should include deleted projects when requested', async () => {
       const projects = await repository.listProjects(testSdId);
-      const project1 = projects.find((p) => p.slugPrefix === 'proj1')!;
+      const project1 = projects.find((p) => p.slugPrefix === 'PROJ1')!;
       await repository.deleteProject(project1.id);
 
       const allProjects = await repository.listProjects(testSdId, true);
@@ -378,7 +377,7 @@ describe('ProjectRepository', () => {
     beforeEach(async () => {
       project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
     });
@@ -465,7 +464,7 @@ describe('ProjectRepository', () => {
     beforeEach(async () => {
       project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
     });
@@ -543,7 +542,7 @@ describe('ProjectRepository', () => {
     beforeEach(async () => {
       project = await repository.createProject({
         name: 'My Project',
-        slugPrefix: 'myproj',
+        slugPrefix: 'MYPROJ',
         sdId: testSdId,
       });
       taskRepository = new TaskRepository(adapter);

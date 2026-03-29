@@ -73,7 +73,7 @@ export class ProjectRepository {
    * Create a new project with default states and types
    */
   async createProject(input: CreateProjectInput): Promise<ProjectCache> {
-    const slugPrefix = input.slugPrefix.toLowerCase();
+    const slugPrefix = input.slugPrefix.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
     // Validate slug prefix
     const validationError = validateSlugPrefix(slugPrefix);
@@ -156,7 +156,7 @@ export class ProjectRepository {
   async getProjectBySlug(sdId: UUID, slugPrefix: string): Promise<ProjectCache | null> {
     const row = await this.adapter.get<ProjectRow>(
       this.buildProjectQuery('WHERE p.sd_id = ? AND p.slug_prefix = ? AND p.deleted = 0'),
-      [sdId, slugPrefix.toLowerCase()]
+      [sdId, slugPrefix.toUpperCase()]
     );
     return row ? this.mapProjectRow(row) : null;
   }

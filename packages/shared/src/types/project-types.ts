@@ -211,11 +211,12 @@ export const DEFAULT_TYPES: TypeConfig[] = [
 
 /**
  * Slug prefix validation regex
- * - Lowercase letters, numbers, and underscores only
+ * - Uppercase letters and numbers only
  * - 1-10 characters
  * - No hyphens (reserved for separator in slug format)
+ * - No underscores (for consistency with desktop app)
  */
-export const SLUG_PREFIX_REGEX = /^[a-z0-9_]{1,10}$/;
+export const SLUG_PREFIX_REGEX = /^[A-Z0-9]{1,10}$/;
 
 /**
  * Maximum length for slug prefix
@@ -234,7 +235,7 @@ export function validateSlugPrefix(prefix: string): string | null {
     return `Slug prefix must be at most ${SLUG_PREFIX_MAX_LENGTH} characters`;
   }
   if (!SLUG_PREFIX_REGEX.test(prefix)) {
-    return 'Slug prefix must contain only lowercase letters, numbers, and underscores';
+    return 'Slug prefix must contain only uppercase letters and numbers';
   }
   return null;
 }

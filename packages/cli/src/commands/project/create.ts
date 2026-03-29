@@ -5,7 +5,7 @@ import chalk from 'chalk';
 export const createCommand = new Command('create')
   .description('Create a new project')
   .argument('<name>', 'Project name')
-  .requiredOption('--slug <prefix>', 'Slug prefix (lowercase letters, numbers, underscores)')
+  .requiredOption('--slug <prefix>', 'Slug prefix (uppercase letters and numbers, auto-converted)')
   .option('--sd <id>', 'Storage directory ID (defaults to first available SD)')
   .option('--description <text>', 'Project description')
   .action(async (name: string, options: { slug: string; sd?: string; description?: string }) => {
@@ -15,7 +15,7 @@ export const createCommand = new Command('create')
     try {
       const result = await client.createProject({
         name,
-        slugPrefix: options.slug,
+        slugPrefix: options.slug.toUpperCase().replace(/[^A-Z0-9]/g, ''),
         sdId: options.sd,
         description: options.description,
       });
