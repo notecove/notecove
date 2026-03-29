@@ -25,6 +25,7 @@ import {
   AddPhotoAlternate,
   PictureAsPdf,
   Videocam,
+  AttachFile,
   TableChart,
   // Table manipulation icons
   AddCircleOutline,
@@ -79,6 +80,11 @@ interface EditorToolbarProps {
    * Opens file picker to select and attach video
    */
   onVideoButtonClick?: () => void;
+  /**
+   * Callback when the file attachment button is clicked
+   * Opens file picker to select and attach an arbitrary file
+   */
+  onFileButtonClick?: () => void;
   /**
    * Callback when the table button is clicked
    * Called with the button element for popover positioning
@@ -155,6 +161,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   onImageButtonClick,
   onPDFButtonClick,
   onVideoButtonClick,
+  onFileButtonClick,
   onTableButtonClick,
   onEmojiButtonClick,
   onCommentButtonClick,
@@ -260,6 +267,15 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const handleVideoClick = () => {
     if (onVideoButtonClick) {
       onVideoButtonClick();
+    }
+  };
+
+  /**
+   * Handle file attachment button click
+   */
+  const handleFileClick = () => {
+    if (onFileButtonClick) {
+      onFileButtonClick();
     }
   };
 
@@ -509,6 +525,17 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           data-testid="video-button"
         >
           <Videocam fontSize="small" />
+        </IconButton>
+      </Tooltip>
+
+      <Tooltip title="Attach file">
+        <IconButton
+          size="small"
+          onClick={handleFileClick}
+          aria-label="Attach file"
+          data-testid="file-button"
+        >
+          <AttachFile fontSize="small" />
         </IconButton>
       </Tooltip>
 

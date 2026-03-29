@@ -16,15 +16,21 @@ import * as fs from 'fs/promises';
 import type { HandlerContext } from './types';
 import {
   ImageStorage,
+  MediaStorage,
   SyncDirectoryStructure,
   type AttachmentMetadata,
   type AttachmentInfo,
   type AttachmentItemType,
   type ActivityLogger,
+  type MediaMetadata,
 } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import { PDFStorageService, type StorePDFResult } from '../../services/pdf-storage';
 import { VideoStorageService, type StoreVideoResult } from '../../services/video-storage';
+import {
+  FileAttachmentStorage,
+  type StoreFileResult,
+} from '../../services/file-attachment-storage';
 
 /**
  * Register all attachment IPC handlers
@@ -59,6 +65,13 @@ export function registerAttachmentHandlers(
   ipcMain.handle('attachment:getVideoThumbnailDataUrl', handleGetVideoThumbnailDataUrl(ctx));
   ipcMain.handle('attachment:deleteVideo', handleDeleteVideo(ctx));
 
+  // File attachment handlers
+  ipcMain.handle('attachment:addFile', handleAddFile(ctx, getActivityLogger));
+  ipcMain.handle('attachment:pickAndAddFile', handlePickAndAddFile(ctx, getActivityLogger));
+  ipcMain.handle('attachment:getFilePath', handleGetFilePath(ctx));
+  ipcMain.handle('attachment:exportFile', handleExportFile(ctx));
+  ipcMain.handle('attachment:deleteFile', handleDeleteFile(ctx));
+
   // Utility handlers for E2E tests
   ipcMain.handle('attachment:getAttachment', handleGetAttachment(ctx));
 }
@@ -92,6 +105,13 @@ export function unregisterAttachmentHandlers(): void {
   ipcMain.removeHandler('attachment:exportVideo');
   ipcMain.removeHandler('attachment:getVideoThumbnailDataUrl');
   ipcMain.removeHandler('attachment:deleteVideo');
+
+  // File attachment handlers
+  ipcMain.removeHandler('attachment:addFile');
+  ipcMain.removeHandler('attachment:pickAndAddFile');
+  ipcMain.removeHandler('attachment:getFilePath');
+  ipcMain.removeHandler('attachment:exportFile');
+  ipcMain.removeHandler('attachment:deleteFile');
 
   // Utility handlers for E2E tests
   ipcMain.removeHandler('attachment:getAttachment');
@@ -920,6 +940,265 @@ function handleDeleteVideo(ctx: HandlerContext) {
     console.log('[Video] Deleted video attachment:', { attachmentId });
   };
 }
+
+// =============================================================================
+// File Attachment Handler Factories
+// =============================================================================
+
+/**
+ * Add a generic file attachment to a note or task
+ */
+function handleAddFile(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    filePath: string,
+    mimeType: string
+  ): Promise<StoreFileResult> => {
+    const { database, configManager } = ctx;
+
+    // Enforce hard file size limit
+    const { maxMB } = await configManager.getFileSizeSettings();
+    const stat = await fs.stat(filePath);
+    const sizeMB = stat.size / (1024 * 1024);
+    if (sizeMB > maxMB) {
+      throw new Error(
+        `FILE_TOO_LARGE: File exceeds the ${maxMB} MB limit (${sizeMB.toFixed(1)} MB)`
+      );
+    }
+
+    // Derive MIME type from extension if not provided (e.g. for dropped files on macOS)
+    let resolvedMimeType = mimeType;
+    if (!resolvedMimeType) {
+      const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
+      const { getMimeTypeFromExtension } = await import('@notecove/shared');
+      resolvedMimeType = getMimeTypeFromExtension(`.${ext}`) ?? 'application/octet-stream';
+    }
+
+    const fileService = new FileAttachmentStorage(database, getActivityLogger);
+
+    const result = await fileService.storeFile({
+      itemType,
+      itemId,
+      sdId,
+      filePath,
+      mimeType: resolvedMimeType,
+    });
+
+    console.log('[File] Added file attachment:', {
+      itemType,
+      itemId,
+      attachmentId: result.attachmentId,
+      mimeType: result.mimeType,
+    });
+
+    return result;
+  };
+}
+
+/**
+ * Open file picker and add file attachment
+ */
+function handlePickAndAddFile(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string
+  ): Promise<StoreFileResult | null> => {
+    const { database, configManager } = ctx;
+
+    // Show file picker dialog
+    const result = await dialog.showOpenDialog({
+      title: 'Select File',
+      buttonLabel: 'Insert',
+      properties: ['openFile'],
+    });
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return null;
+    }
+
+    const filePath = result.filePaths[0];
+    if (!filePath) {
+      return null;
+    }
+
+    // Enforce hard file size limit
+    const { maxMB } = await configManager.getFileSizeSettings();
+    const stat = await fs.stat(filePath);
+    const sizeMB = stat.size / (1024 * 1024);
+    if (sizeMB > maxMB) {
+      throw new Error(
+        `FILE_TOO_LARGE: File exceeds the ${maxMB} MB limit (${sizeMB.toFixed(1)} MB)`
+      );
+    }
+
+    // Derive MIME type from extension
+    const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
+    const { getMimeTypeFromExtension } = await import('@notecove/shared');
+    const mimeType = getMimeTypeFromExtension(`.${ext}`) ?? 'application/octet-stream';
+
+    const fileService = new FileAttachmentStorage(database, getActivityLogger);
+
+    const fileResult = await fileService.storeFile({
+      itemType,
+      itemId,
+      sdId,
+      filePath,
+      mimeType,
+    });
+
+    console.log('[File] Picked and added file:', {
+      itemType,
+      itemId,
+      attachmentId: fileResult.attachmentId,
+    });
+
+    return fileResult;
+  };
+}
+
+/**
+ * Get file path for a generic file attachment
+ */
+function handleGetFilePath(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<string | null> => {
+    const { database } = ctx;
+
+    const sd = await database.getStorageDir(sdId);
+    if (!sd) {
+      return null;
+    }
+
+    const fsAdapter = new NodeFileSystemAdapter();
+    const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+      id: sdId,
+      path: sd.path,
+      label: sd.name,
+    });
+
+    let attachment = await database.getAttachment(attachmentId);
+
+    // If not in DB (e.g. cross-instance sync: file arrived via filesystem but DB not yet populated),
+    // try reading the metadata sidecar from disk and lazily populate the DB.
+    if (!attachment || attachment.type !== 'file') {
+      const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
+      const metadataPath = mediaStorage.getMediaMetadataPath(itemType, itemId, attachmentId);
+      try {
+        const raw = await fs.readFile(metadataPath, 'utf-8');
+        const metadata = JSON.parse(raw) as MediaMetadata;
+        await database.upsertAttachment({
+          id: attachmentId,
+          sdId,
+          filename: metadata.filename,
+          mimeType: metadata.mimeType,
+          type: 'file',
+          size: metadata.size,
+          created: metadata.created,
+          deletedAt: null,
+          width: null,
+          height: null,
+          pageCount: null,
+          pdfTitle: null,
+          pdfAuthor: null,
+          duration: null,
+          codec: null,
+        });
+        attachment = await database.getAttachment(attachmentId);
+      } catch {
+        // Metadata file not on disk either — attachment truly unavailable
+        return null;
+      }
+    }
+
+    if (!attachment) return null;
+
+    const itemPaths =
+      itemType === 'note' ? sdStructure.getNotePaths(itemId) : sdStructure.getTaskPaths(itemId);
+    const attachmentsPath = fsAdapter.joinPath(itemPaths.root, 'attachments');
+
+    // Derive extension from filename
+    const ext = attachment.filename.includes('.') ? attachment.filename.split('.').pop()! : 'bin';
+    const filePath = fsAdapter.joinPath(attachmentsPath, `${attachmentId}.${ext}`);
+
+    const exists = await fsAdapter.exists(filePath);
+    return exists ? filePath : null;
+  };
+}
+
+/**
+ * Export file attachment to user-selected location
+ */
+function handleExportFile(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<boolean> => {
+    const { database } = ctx;
+
+    const filePath = await handleGetFilePath(ctx)(_event, itemType, itemId, sdId, attachmentId);
+    if (!filePath) {
+      return false;
+    }
+
+    const attachment = await database.getAttachment(attachmentId);
+    if (!attachment) {
+      return false;
+    }
+
+    const result = await dialog.showSaveDialog({
+      title: 'Export File',
+      defaultPath: attachment.filename,
+    });
+
+    if (result.canceled || !result.filePath) {
+      return false;
+    }
+
+    const fsAdapter = new NodeFileSystemAdapter();
+    const fileData = await fsAdapter.readFile(filePath);
+    await fsAdapter.writeFile(result.filePath, fileData);
+
+    console.log('[File] Exported file to:', result.filePath);
+    return true;
+  };
+}
+
+/**
+ * Delete file attachment (soft delete)
+ */
+function handleDeleteFile(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, attachmentId: string): Promise<void> => {
+    const { database } = ctx;
+    const fileService = new FileAttachmentStorage(database);
+
+    await fileService.deleteFile(attachmentId);
+
+    console.log('[File] Deleted file attachment:', { attachmentId });
+  };
+}
+
+// =============================================================================
+// Utility handlers
+// =============================================================================
 
 /**
  * Get attachment by ID (for E2E tests)

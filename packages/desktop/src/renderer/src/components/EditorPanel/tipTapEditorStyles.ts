@@ -873,6 +873,51 @@ export function getTipTapEditorStyles(
         fontSize: '0.875rem',
         fontWeight: 500,
       },
+      // NotecoveFile styling
+      '& .notecove-file': {
+        margin: '8px 0',
+        padding: '10px 14px',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '10px',
+        backgroundColor: theme.palette.action.hover,
+        borderRadius: '8px',
+        border: `1px solid ${theme.palette.divider}`,
+        cursor: 'pointer',
+        transition: 'all 0.2s ease',
+        userSelect: 'none',
+        '&:hover': {
+          backgroundColor: theme.palette.action.selected,
+          borderColor: theme.palette.primary.main,
+        },
+        '&.ProseMirror-selectednode': {
+          outline: `2px solid ${theme.palette.primary.main}`,
+          outlineOffset: '2px',
+        },
+      },
+      '& .notecove-file-icon': {
+        fontSize: '1.5rem',
+        lineHeight: 1,
+        flexShrink: 0,
+      },
+      '& .notecove-file-info': {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '2px',
+        minWidth: 0,
+      },
+      '& .notecove-file-filename': {
+        fontSize: '0.9375rem',
+        fontWeight: 500,
+        color: theme.palette.text.primary,
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+      },
+      '& .notecove-file-size': {
+        fontSize: '0.8125rem',
+        color: theme.palette.text.secondary,
+      },
       // Table styling
       // TipTap v3 wraps resizable tables in a div.tableWrapper
       '& .tableWrapper': {

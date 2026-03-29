@@ -5,7 +5,7 @@
  * and the renderer's DOM. It exposes safe IPC methods to the renderer.
  */
 
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 // Import all API modules
 import { noteApi, historyApi, tagApi, linkApi } from './api/note-api';
@@ -184,6 +184,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Auto-update operations
   update: updateApi,
+
+  // File system utilities
+  // getPathForFile: returns the native FS path for a dropped File object (Electron 32+)
+  getPathForFile: (file: File): string => webUtils.getPathForFile(file),
+
+  // File size settings
+  fileSizeSettings: {
+    get: (): Promise<{ warnMB: number; maxMB: number }> =>
+      ipcRenderer.invoke('settings:getFileSizes') as Promise<{ warnMB: number; maxMB: number }>,
+    set: (settings: { warnMB?: number; maxMB?: number }): Promise<void> =>
+      ipcRenderer.invoke('settings:setFileSizes', settings) as Promise<void>,
+  },
 
   // Internal testing operations (only available in NODE_ENV=test)
   internal: internalApi,

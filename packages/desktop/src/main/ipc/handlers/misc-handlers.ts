@@ -109,6 +109,10 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
   // Font operations (for cross-window sync)
   ipcMain.handle('font:set', handleSetFont(ctx));
 
+  // File size settings
+  ipcMain.handle('settings:getFileSizes', handleGetFileSizes(ctx));
+  ipcMain.handle('settings:setFileSizes', handleSetFileSizes(ctx));
+
   // Test-only operations (only available in NODE_ENV=test)
   if (process.env['NODE_ENV'] === 'test') {
     ipcMain.handle('test:setNoteTimestamp', handleSetNoteTimestamp(ctx));
@@ -147,6 +151,9 @@ export function unregisterMiscHandlers(): void {
 
   ipcMain.removeHandler('theme:set');
   ipcMain.removeHandler('font:set');
+
+  ipcMain.removeHandler('settings:getFileSizes');
+  ipcMain.removeHandler('settings:setFileSizes');
 
   // Test handlers (always try to remove, safe if not registered)
   ipcMain.removeHandler('test:setNoteTimestamp');
@@ -697,5 +704,24 @@ function handleLoadTaskCRDT(ctx: HandlerContext) {
     await crdtManager.loadNote(taskId, task.sdId, true);
 
     console.log(`[Test] Task CRDT loaded for ${taskId.substring(0, 8)}...`);
+  };
+}
+
+// =============================================================================
+// File Size Settings Handler Factories
+// =============================================================================
+
+function handleGetFileSizes(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent): Promise<{ warnMB: number; maxMB: number }> => {
+    return await ctx.configManager.getFileSizeSettings();
+  };
+}
+
+function handleSetFileSizes(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    settings: { warnMB?: number; maxMB?: number }
+  ): Promise<void> => {
+    await ctx.configManager.setFileSizeSettings(settings);
   };
 }

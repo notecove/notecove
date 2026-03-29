@@ -131,37 +131,41 @@ export function useEditorImages(
         }
       }
 
-      // Collect files to process (with their MIME types)
+      // Collect files to process — separate images from other files
       // We use getImageMimeType which checks both file.type and filename extension,
       // since files dropped from Finder on macOS often have empty file.type
       const imageFiles: { file: File; mimeType: string }[] = [];
+      const otherFiles: File[] = [];
+
+      const classifyFile = (file: File): void => {
+        const mimeType = getImageMimeType(file);
+        if (mimeType) {
+          imageFiles.push({ file, mimeType });
+        } else {
+          otherFiles.push(file);
+        }
+      };
 
       // First try files (preferred for native drops)
       if (files.length > 0) {
         for (const file of files) {
-          const mimeType = getImageMimeType(file);
-          if (mimeType) {
-            imageFiles.push({ file, mimeType });
-          }
+          classifyFile(file);
         }
       }
 
       // If no files found, try items (works better in synthetic events)
-      if (imageFiles.length === 0 && items.length > 0) {
+      if (imageFiles.length === 0 && otherFiles.length === 0 && items.length > 0) {
         for (const item of items) {
           if (item.kind === 'file') {
             const file = item.getAsFile();
             if (file) {
-              const mimeType = getImageMimeType(file);
-              if (mimeType) {
-                imageFiles.push({ file, mimeType });
-              }
+              classifyFile(file);
             }
           }
         }
       }
 
-      if (imageFiles.length === 0) return;
+      if (imageFiles.length === 0 && otherFiles.length === 0) return;
 
       // Prevent default drop handling
       event.preventDefault();
@@ -249,6 +253,69 @@ export function useEditorImages(
           }
         } catch (err) {
           console.error('[useEditorImages] Failed to save dropped image:', err);
+        }
+      }
+
+      // Process non-image files as generic file attachments
+      for (const file of otherFiles) {
+        console.log('[useEditorImages] DOM drop handler: Non-image file detected:', file.name);
+        try {
+          // In Electron 32+, file.path is not available; use webUtils.getPathForFile instead
+          const filePath = window.electronAPI.getPathForFile(file);
+          if (!filePath) {
+            console.warn('[useEditorImages] No file path available for dropped file:', file.name);
+            continue;
+          }
+
+          const sdId = await window.electronAPI.sd.getActive();
+          if (!sdId) {
+            console.error('[useEditorImages] No active SD, cannot save dropped file');
+            return;
+          }
+
+          if (!noteId) {
+            console.error('[useEditorImages] No noteId, cannot save dropped file');
+            return;
+          }
+
+          const fileData = await window.electronAPI.attachment.addFile(
+            'note',
+            noteId,
+            sdId,
+            filePath,
+            file.type // may be empty string; IPC handler derives from extension if so
+          );
+
+          // Insert the file node
+          let state, dispatch;
+          try {
+            ({ state, dispatch } = editor.view);
+          } catch {
+            console.error('[useEditorImages] Editor view not available');
+            return;
+          }
+          const fileNode = state.schema.nodes['notecoveFile'];
+          if (fileNode) {
+            const node = fileNode.create({
+              attachmentId: fileData.attachmentId,
+              sdId,
+              filename: fileData.filename,
+              mimeType: fileData.mimeType,
+              size: fileData.size,
+            });
+
+            let tr;
+            if (insertAtEnd) {
+              const endPos = state.doc.content.size;
+              tr = state.tr.insert(endPos, node);
+            } else {
+              tr = state.tr.replaceSelectionWith(node);
+            }
+            dispatch(tr);
+            console.log('[useEditorImages] Dropped file node inserted:', fileData.filename);
+          }
+        } catch (err) {
+          console.error('[useEditorImages] Failed to save dropped file:', err);
         }
       }
     };

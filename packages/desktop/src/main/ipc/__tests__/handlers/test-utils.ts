@@ -182,6 +182,8 @@ export interface MockConfigManager {
   getFeatureFlag: jest.Mock;
   setFeatureFlag: jest.Mock;
   setFeatureFlags: jest.Mock;
+  getFileSizeSettings: jest.Mock;
+  setFileSizeSettings: jest.Mock;
 }
 
 export interface MockAppendLogManager {
@@ -507,6 +509,8 @@ export function createMockConfigManager(): MockConfigManager {
     getFeatureFlag: jest.fn().mockResolvedValue(false),
     setFeatureFlag: jest.fn().mockResolvedValue(undefined),
     setFeatureFlags: jest.fn().mockResolvedValue(undefined),
+    getFileSizeSettings: jest.fn().mockResolvedValue({ warnMB: 50, maxMB: 500 }),
+    setFileSizeSettings: jest.fn().mockResolvedValue(undefined),
   };
 }
 

@@ -989,6 +989,44 @@ declare global {
           attachmentId: string
         ) => Promise<boolean>;
         deleteVideo: (attachmentId: string) => Promise<void>;
+        // File attachment methods
+        addFile: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          sourcePath: string,
+          mimeType: string
+        ) => Promise<{
+          attachmentId: string;
+          filename: string;
+          metadataFilename: string;
+          mimeType: string;
+          size: number;
+        }>;
+        pickAndAddFile: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string
+        ) => Promise<{
+          attachmentId: string;
+          filename: string;
+          metadataFilename: string;
+          mimeType: string;
+          size: number;
+        } | null>;
+        getFilePath: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          attachmentId: string
+        ) => Promise<string | null>;
+        exportFile: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          attachmentId: string
+        ) => Promise<boolean>;
+        deleteFile: (attachmentId: string) => Promise<void>;
       };
 
       comment: {
@@ -1460,6 +1498,14 @@ declare global {
           }) => void
         ) => () => void;
         onUpdateError: (cb: (message: string) => void) => () => void;
+      };
+
+      /** Returns the native file system path for a dropped File object (Electron 32+) */
+      getPathForFile: (file: File) => string;
+
+      fileSizeSettings: {
+        get: () => Promise<{ warnMB: number; maxMB: number }>;
+        set: (settings: { warnMB?: number; maxMB?: number }) => Promise<void>;
       };
     };
   }

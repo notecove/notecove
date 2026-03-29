@@ -23,7 +23,16 @@ export interface AppConfig {
   lastSeenVersion?: string; // Last app version the user has seen the What's New dialog for
   /** Per-SD cloud sync warning dismissal timestamps (sdId -> ms epoch). Used to suppress re-showing for 7 days. */
   cloudSyncWarnings?: Record<string, number>;
+  /** File size threshold (MB) above which a warning is shown when inserting attachments. Default: 50 */
+  fileSizeWarnMB?: number;
+  /** Hard file size limit (MB); attachments larger than this are rejected. Default: 500 */
+  fileSizeMaxMB?: number;
 }
+
+export const FILE_SIZE_DEFAULTS = {
+  warnMB: 50,
+  maxMB: 500,
+} as const;
 
 export class ConfigManager {
   private configPath: string;
@@ -140,6 +149,27 @@ export class ConfigManager {
   async setFeatureFlags(flags: Partial<FeatureFlagConfig>): Promise<void> {
     const config = await this.load();
     config.featureFlags = { ...config.featureFlags, ...flags };
+    await this.save(config);
+  }
+
+  /**
+   * Get file size settings with defaults applied
+   */
+  async getFileSizeSettings(): Promise<{ warnMB: number; maxMB: number }> {
+    const config = await this.load();
+    return {
+      warnMB: config.fileSizeWarnMB ?? FILE_SIZE_DEFAULTS.warnMB,
+      maxMB: config.fileSizeMaxMB ?? FILE_SIZE_DEFAULTS.maxMB,
+    };
+  }
+
+  /**
+   * Update file size settings (partial update — omitted fields retain their current value)
+   */
+  async setFileSizeSettings(settings: { warnMB?: number; maxMB?: number }): Promise<void> {
+    const config = await this.load();
+    if (settings.warnMB !== undefined) config.fileSizeWarnMB = settings.warnMB;
+    if (settings.maxMB !== undefined) config.fileSizeMaxMB = settings.maxMB;
     await this.save(config);
   }
 }

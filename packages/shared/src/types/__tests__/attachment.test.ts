@@ -9,9 +9,13 @@ import {
   EXTENSION_TO_MIME_TYPE,
   MIME_TYPE_TO_EXTENSION,
   SUPPORTED_EXTENSIONS,
+  BLOCKED_EXTENSIONS,
   isImageAttachment,
   isPDFAttachment,
   isVideoAttachment,
+  isFileAttachment,
+  isBlockedExtension,
+  getFileIconCategory,
   getAttachmentTypeFromMimeType,
   getAttachmentTypeFromExtension,
   isSupportedMimeType,
@@ -21,6 +25,8 @@ import {
   type ImageAttachment,
   type PDFAttachment,
   type VideoAttachment,
+  type FileAttachment,
+  type FileIconCategory,
   type Attachment,
 } from '../attachment.js';
 
@@ -30,6 +36,7 @@ describe('attachment types', () => {
       expect(AttachmentType.Image).toBe('image');
       expect(AttachmentType.PDF).toBe('pdf');
       expect(AttachmentType.Video).toBe('video');
+      expect(AttachmentType.File).toBe('file');
     });
   });
 
@@ -53,9 +60,20 @@ describe('attachment types', () => {
       expect(MIME_TYPE_TO_ATTACHMENT_TYPE['video/quicktime']).toBe(AttachmentType.Video);
     });
 
-    it('should not contain unsupported MIME types', () => {
-      expect(MIME_TYPE_TO_ATTACHMENT_TYPE['application/zip']).toBeUndefined();
-      expect(MIME_TYPE_TO_ATTACHMENT_TYPE['text/plain']).toBeUndefined();
+    it('should map common file MIME types to File', () => {
+      expect(MIME_TYPE_TO_ATTACHMENT_TYPE['application/zip']).toBe(AttachmentType.File);
+      expect(MIME_TYPE_TO_ATTACHMENT_TYPE['text/plain']).toBe(AttachmentType.File);
+      expect(
+        MIME_TYPE_TO_ATTACHMENT_TYPE[
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        ]
+      ).toBe(AttachmentType.File);
+      expect(MIME_TYPE_TO_ATTACHMENT_TYPE['audio/mpeg']).toBe(AttachmentType.File);
+    });
+
+    it('should not contain truly unsupported MIME types', () => {
+      expect(MIME_TYPE_TO_ATTACHMENT_TYPE['application/x-msdownload']).toBeUndefined();
+      expect(MIME_TYPE_TO_ATTACHMENT_TYPE['application/x-sh']).toBeUndefined();
     });
   });
 
@@ -64,6 +82,14 @@ describe('attachment types', () => {
       expect(ATTACHMENT_TYPE_TO_MIME_TYPES[AttachmentType.Image]).toBeInstanceOf(Array);
       expect(ATTACHMENT_TYPE_TO_MIME_TYPES[AttachmentType.PDF]).toBeInstanceOf(Array);
       expect(ATTACHMENT_TYPE_TO_MIME_TYPES[AttachmentType.Video]).toBeInstanceOf(Array);
+      expect(ATTACHMENT_TYPE_TO_MIME_TYPES[AttachmentType.File]).toBeInstanceOf(Array);
+    });
+
+    it('should include common file MIME types', () => {
+      const fileMimes = ATTACHMENT_TYPE_TO_MIME_TYPES[AttachmentType.File];
+      expect(fileMimes).toContain('application/zip');
+      expect(fileMimes).toContain('text/plain');
+      expect(fileMimes).toContain('audio/mpeg');
     });
 
     it('should include all standard image formats', () => {
@@ -261,9 +287,15 @@ describe('attachment types', () => {
         expect(getAttachmentTypeFromMimeType('video/webm')).toBe(AttachmentType.Video);
       });
 
-      it('should return null for unsupported MIME types', () => {
-        expect(getAttachmentTypeFromMimeType('application/zip')).toBeNull();
-        expect(getAttachmentTypeFromMimeType('text/plain')).toBeNull();
+      it('should return File for common file MIME types', () => {
+        expect(getAttachmentTypeFromMimeType('application/zip')).toBe(AttachmentType.File);
+        expect(getAttachmentTypeFromMimeType('text/plain')).toBe(AttachmentType.File);
+        expect(getAttachmentTypeFromMimeType('audio/mpeg')).toBe(AttachmentType.File);
+      });
+
+      it('should return null for blocked/unknown MIME types', () => {
+        expect(getAttachmentTypeFromMimeType('application/x-msdownload')).toBeNull();
+        expect(getAttachmentTypeFromMimeType('totally/fake')).toBeNull();
       });
     });
 
@@ -288,9 +320,16 @@ describe('attachment types', () => {
         expect(getAttachmentTypeFromExtension('.MP4')).toBe(AttachmentType.Video);
       });
 
-      it('should return null for unsupported extensions', () => {
-        expect(getAttachmentTypeFromExtension('.zip')).toBeNull();
-        expect(getAttachmentTypeFromExtension('.txt')).toBeNull();
+      it('should return File for common file extensions', () => {
+        expect(getAttachmentTypeFromExtension('.zip')).toBe(AttachmentType.File);
+        expect(getAttachmentTypeFromExtension('.txt')).toBe(AttachmentType.File);
+        expect(getAttachmentTypeFromExtension('.docx')).toBe(AttachmentType.File);
+        expect(getAttachmentTypeFromExtension('.mp3')).toBe(AttachmentType.File);
+      });
+
+      it('should return null for blocked/unknown extensions', () => {
+        expect(getAttachmentTypeFromExtension('.exe')).toBeNull();
+        expect(getAttachmentTypeFromExtension('.xyz_unknown')).toBeNull();
       });
     });
 
@@ -301,9 +340,15 @@ describe('attachment types', () => {
         expect(isSupportedMimeType('video/mp4')).toBe(true);
       });
 
-      it('should return false for unsupported MIME types', () => {
-        expect(isSupportedMimeType('application/zip')).toBe(false);
-        expect(isSupportedMimeType('text/plain')).toBe(false);
+      it('should return true for common file MIME types', () => {
+        expect(isSupportedMimeType('application/zip')).toBe(true);
+        expect(isSupportedMimeType('text/plain')).toBe(true);
+        expect(isSupportedMimeType('audio/mpeg')).toBe(true);
+      });
+
+      it('should return false for blocked/unknown MIME types', () => {
+        expect(isSupportedMimeType('application/x-msdownload')).toBe(false);
+        expect(isSupportedMimeType('totally/fake')).toBe(false);
       });
     });
 
@@ -320,9 +365,15 @@ describe('attachment types', () => {
         expect(isSupportedExtension('.MP4')).toBe(true);
       });
 
-      it('should return false for unsupported extensions', () => {
-        expect(isSupportedExtension('.zip')).toBe(false);
-        expect(isSupportedExtension('.txt')).toBe(false);
+      it('should return true for common file extensions', () => {
+        expect(isSupportedExtension('.zip')).toBe(true);
+        expect(isSupportedExtension('.txt')).toBe(true);
+        expect(isSupportedExtension('.docx')).toBe(true);
+      });
+
+      it('should return false for blocked/unknown extensions', () => {
+        expect(isSupportedExtension('.exe')).toBe(false);
+        expect(isSupportedExtension('.xyz_unknown')).toBe(false);
       });
     });
 
@@ -341,9 +392,14 @@ describe('attachment types', () => {
         expect(getExtensionFromMimeType('video/quicktime')).toBe('.mov');
       });
 
-      it('should return null for unsupported MIME types', () => {
-        expect(getExtensionFromMimeType('application/zip')).toBeNull();
-        expect(getExtensionFromMimeType('text/plain')).toBeNull();
+      it('should return extension for common file MIME types', () => {
+        expect(getExtensionFromMimeType('application/zip')).toBe('.zip');
+        expect(getExtensionFromMimeType('text/plain')).toBe('.txt');
+        expect(getExtensionFromMimeType('audio/mpeg')).toBe('.mp3');
+      });
+
+      it('should return null for blocked/unknown MIME types', () => {
+        expect(getExtensionFromMimeType('totally/fake')).toBeNull();
       });
     });
 
@@ -368,10 +424,170 @@ describe('attachment types', () => {
         expect(getMimeTypeFromExtension('.MP4')).toBe('video/mp4');
       });
 
-      it('should return null for unsupported extensions', () => {
-        expect(getMimeTypeFromExtension('.zip')).toBeNull();
-        expect(getMimeTypeFromExtension('.txt')).toBeNull();
+      it('should return MIME type for common file extensions', () => {
+        expect(getMimeTypeFromExtension('.zip')).toBe('application/zip');
+        expect(getMimeTypeFromExtension('.txt')).toBe('text/plain');
+        expect(getMimeTypeFromExtension('.docx')).toBe(
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        );
       });
+
+      it('should return null for blocked/unknown extensions', () => {
+        expect(getMimeTypeFromExtension('.exe')).toBeNull();
+        expect(getMimeTypeFromExtension('.xyz_unknown')).toBeNull();
+      });
+    });
+  });
+
+  describe('FileAttachment type guard', () => {
+    const fileAttachment: FileAttachment = {
+      id: 'test-file-id',
+      type: AttachmentType.File,
+      filename: 'report.zip',
+      mimeType: 'application/zip',
+      size: 8192,
+      created: Date.now(),
+      sdId: 'test-sd-id',
+    };
+
+    it('isFileAttachment should return true for file attachments', () => {
+      expect(isFileAttachment(fileAttachment)).toBe(true);
+    });
+
+    it('isFileAttachment should return false for non-file attachments', () => {
+      const image: ImageAttachment = {
+        id: 'img',
+        type: AttachmentType.Image,
+        filename: 'photo.jpg',
+        mimeType: 'image/jpeg',
+        size: 1024,
+        created: Date.now(),
+        sdId: 'sd',
+      };
+      expect(isFileAttachment(image)).toBe(false);
+    });
+
+    it('FileAttachment should be included in the Attachment union', () => {
+      const attachment: Attachment = fileAttachment;
+      expect(attachment.type).toBe(AttachmentType.File);
+    });
+  });
+
+  describe('BLOCKED_EXTENSIONS', () => {
+    it('should be a Set', () => {
+      expect(BLOCKED_EXTENSIONS).toBeInstanceOf(Set);
+    });
+
+    it('should contain Windows executables', () => {
+      expect(BLOCKED_EXTENSIONS.has('.exe')).toBe(true);
+      expect(BLOCKED_EXTENSIONS.has('.bat')).toBe(true);
+      expect(BLOCKED_EXTENSIONS.has('.cmd')).toBe(true);
+      expect(BLOCKED_EXTENSIONS.has('.com')).toBe(true);
+      expect(BLOCKED_EXTENSIONS.has('.scr')).toBe(true);
+    });
+
+    it('should contain shell scripts', () => {
+      expect(BLOCKED_EXTENSIONS.has('.sh')).toBe(true);
+      expect(BLOCKED_EXTENSIONS.has('.bash')).toBe(true);
+      expect(BLOCKED_EXTENSIONS.has('.zsh')).toBe(true);
+      expect(BLOCKED_EXTENSIONS.has('.command')).toBe(true);
+    });
+
+    it('should contain macOS application types', () => {
+      expect(BLOCKED_EXTENSIONS.has('.app')).toBe(true);
+      expect(BLOCKED_EXTENSIONS.has('.dmg')).toBe(true);
+      expect(BLOCKED_EXTENSIONS.has('.pkg')).toBe(true);
+    });
+
+    it('should contain PowerShell and Windows scripting', () => {
+      expect(BLOCKED_EXTENSIONS.has('.ps1')).toBe(true);
+      expect(BLOCKED_EXTENSIONS.has('.vbs')).toBe(true);
+      expect(BLOCKED_EXTENSIONS.has('.msi')).toBe(true);
+    });
+
+    it('should not contain safe file types', () => {
+      expect(BLOCKED_EXTENSIONS.has('.zip')).toBe(false);
+      expect(BLOCKED_EXTENSIONS.has('.pdf')).toBe(false);
+      expect(BLOCKED_EXTENSIONS.has('.docx')).toBe(false);
+      expect(BLOCKED_EXTENSIONS.has('.txt')).toBe(false);
+    });
+  });
+
+  describe('isBlockedExtension', () => {
+    it('should return true for blocked extensions', () => {
+      expect(isBlockedExtension('.exe')).toBe(true);
+      expect(isBlockedExtension('.sh')).toBe(true);
+      expect(isBlockedExtension('.app')).toBe(true);
+      expect(isBlockedExtension('.dmg')).toBe(true);
+      expect(isBlockedExtension('.ps1')).toBe(true);
+    });
+
+    it('should return true for blocked extensions regardless of case', () => {
+      expect(isBlockedExtension('.EXE')).toBe(true);
+      expect(isBlockedExtension('.SH')).toBe(true);
+      expect(isBlockedExtension('.DMG')).toBe(true);
+    });
+
+    it('should return false for safe extensions', () => {
+      expect(isBlockedExtension('.zip')).toBe(false);
+      expect(isBlockedExtension('.pdf')).toBe(false);
+      expect(isBlockedExtension('.docx')).toBe(false);
+      expect(isBlockedExtension('.mp3')).toBe(false);
+      expect(isBlockedExtension('.txt')).toBe(false);
+    });
+  });
+
+  describe('getFileIconCategory', () => {
+    it('should return correct category for document types', () => {
+      const category: FileIconCategory = getFileIconCategory(
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      );
+      expect(category).toBe('document');
+      expect(getFileIconCategory('application/vnd.oasis.opendocument.text')).toBe('document');
+      expect(getFileIconCategory('text/rtf')).toBe('document');
+    });
+
+    it('should return correct category for spreadsheet types', () => {
+      expect(
+        getFileIconCategory('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      ).toBe('spreadsheet');
+      expect(getFileIconCategory('text/csv')).toBe('spreadsheet');
+    });
+
+    it('should return correct category for presentation types', () => {
+      expect(
+        getFileIconCategory(
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+        )
+      ).toBe('presentation');
+    });
+
+    it('should return correct category for archive types', () => {
+      expect(getFileIconCategory('application/zip')).toBe('archive');
+      expect(getFileIconCategory('application/x-tar')).toBe('archive');
+      expect(getFileIconCategory('application/gzip')).toBe('archive');
+    });
+
+    it('should return correct category for audio types', () => {
+      expect(getFileIconCategory('audio/mpeg')).toBe('audio');
+      expect(getFileIconCategory('audio/wav')).toBe('audio');
+      expect(getFileIconCategory('audio/flac')).toBe('audio');
+    });
+
+    it('should return correct category for text types', () => {
+      expect(getFileIconCategory('text/plain')).toBe('text');
+      expect(getFileIconCategory('text/markdown')).toBe('text');
+    });
+
+    it('should return correct category for code types', () => {
+      expect(getFileIconCategory('text/javascript')).toBe('code');
+      expect(getFileIconCategory('application/typescript')).toBe('code');
+      expect(getFileIconCategory('text/x-python')).toBe('code');
+    });
+
+    it('should return generic for unknown types', () => {
+      expect(getFileIconCategory('application/octet-stream')).toBe('generic');
+      expect(getFileIconCategory('totally/unknown')).toBe('generic');
     });
   });
 });

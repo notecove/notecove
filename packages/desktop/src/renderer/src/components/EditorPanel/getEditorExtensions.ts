@@ -21,12 +21,14 @@ import { InterNoteLink } from './extensions/InterNoteLink';
 import { TaskLinkExtension } from './extensions/TaskLink';
 import { type PDFNodeAttrs } from './extensions/PDF';
 import { type VideoNodeAttrs } from './extensions/Video';
+import { type FileNodeAttrs } from './extensions/NotecoveFile';
 import { TriStateTaskItem } from './extensions/TriStateTaskItem';
 import { WebLink } from './extensions/WebLink';
 import { CommentMark } from './extensions/CommentMark';
 import { NotecoveImage } from './extensions/Image';
 import { NotecovePDF } from './extensions/PDF';
 import { NotecoveVideo } from './extensions/Video';
+import { NotecoveFile } from './extensions/NotecoveFile';
 import { OEmbedUnfurl } from './extensions/OEmbedUnfurl';
 import {
   NotecoveTable,
@@ -77,6 +79,14 @@ export interface EditorExtensionCallbacks {
     mouseY: number,
     attrs: VideoNodeAttrs,
     onUpdateAttrs: (attrs: Partial<VideoNodeAttrs>) => void,
+    onDelete: () => void
+  ) => void;
+  /** Called when a file attachment context menu is requested */
+  onFileContextMenu?: (
+    mouseX: number,
+    mouseY: number,
+    attrs: FileNodeAttrs,
+    onUpdateAttrs: (attrs: Partial<FileNodeAttrs>) => void,
     onDelete: () => void
   ) => void;
   /** Get current item type (note or task) */
@@ -182,6 +192,12 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
     // Add NotecoveVideo extension for video attachments
     NotecoveVideo.configure({
       ...(callbacks.onVideoContextMenu && { onContextMenu: callbacks.onVideoContextMenu }),
+      ...(callbacks.getItemType && { getItemType: callbacks.getItemType }),
+      ...(callbacks.getItemId && { getItemId: callbacks.getItemId }),
+    }),
+    // Add NotecoveFile extension for arbitrary file attachments
+    NotecoveFile.configure({
+      ...(callbacks.onFileContextMenu && { onContextMenu: callbacks.onFileContextMenu }),
       ...(callbacks.getItemType && { getItemType: callbacks.getItemType }),
       ...(callbacks.getItemId && { getItemId: callbacks.getItemId }),
     }),

@@ -452,7 +452,7 @@ export interface AttachmentCache {
   sdId: string; // Which sync directory this attachment belongs to
   filename: string; // Full filename with extension (e.g., "document.pdf")
   mimeType: string; // e.g., "application/pdf", "image/png", "video/mp4"
-  type: 'image' | 'pdf' | 'video'; // Attachment type
+  type: 'image' | 'pdf' | 'video' | 'file'; // Attachment type
   size: number; // File size in bytes
   created: number; // Unix milliseconds when attachment was created/added
   deletedAt: number | null; // Soft deletion timestamp (null if not deleted)

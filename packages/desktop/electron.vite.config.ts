@@ -1,5 +1,5 @@
 import { resolve } from 'path';
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
@@ -14,24 +14,36 @@ import type { Plugin } from 'vite';
  * That binding is set inside init_createTheme3/__esm, but the chunk never calls
  * init_createTheme3() before using it — so createTheme_default is undefined.
  *
- * Fix: intercept the served chunk at request time, detect the broken pattern,
- * and inject the missing init_createTheme2 import + call. This is a pure
- * dev-server patch; production builds use Rollup and are unaffected.
+ * Fix: detect the broken pattern on the first request for each chunk, patch the
+ * file ON DISK, then call next() so Vite serves it through its own pipeline.
+ * This preserves Vite's version-hash URL transforms on all imports within the
+ * chunk — critical for preventing duplicate React module instances.
+ *
+ * Previous approach used res.end(patched) which bypassed Vite's pipeline, causing
+ * the same chunk to be loaded twice (once without version hash via this middleware,
+ * once with version hash via Vite's normal serving), producing two React copies.
  */
 function fixMuiBoxInitOrderPlugin(): Plugin {
+  const patchedChunks = new Set<string>();
+
   return {
     name: 'fix-mui-box-init-order',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const url = req.url;
-        // Only handle .vite/deps/chunk-*.js requests
+        // Only handle unversioned .vite/deps/chunk-*.js requests
         if (!url?.match(/\/node_modules\/\.vite\/deps\/chunk-[^?.]+\.js/)) {
           return next();
         }
 
         const chunkName = url.replace(/\?.*$/, '').replace(/.*\//, '');
         const chunkPath = resolve(__dirname, 'node_modules', '.vite', 'deps', chunkName);
+
+        // Already patched this session — let Vite serve normally
+        if (patchedChunks.has(chunkPath)) {
+          return next();
+        }
 
         let content: string;
         try {
@@ -58,11 +70,13 @@ function fixMuiBoxInitOrderPlugin(): Plugin {
               'init_createTheme2();\nvar defaultTheme = createTheme_default();'
             );
 
-          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-          res.end(patched);
-          return;
+          // Write patch to disk so Vite serves the fixed content through its
+          // own pipeline (preserving version-hash transforms on imports).
+          writeFileSync(chunkPath, patched, 'utf-8');
+          console.log(`[fix-mui-box-init-order] Patched ${chunkName}`);
         }
 
+        patchedChunks.add(chunkPath);
         next();
       });
     },

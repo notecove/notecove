@@ -63,6 +63,7 @@ import { useFontSettings } from '../../contexts/FontSettingsContext';
 import { useSpellcheckSettings } from '../../contexts/SpellcheckSettingsContext';
 import { ImageContextMenu } from './ImageContextMenu';
 import { PDFContextMenu, openPDFContextMenu } from './PDFContextMenu';
+import { FileAttachmentContextMenu, openFileContextMenu } from './FileAttachmentContextMenu';
 import { TableSizePickerDialog } from './TableSizePickerDialog';
 import { EmojiPicker } from './EmojiPicker';
 import { SearchPanel } from './SearchPanel';
@@ -398,6 +399,21 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
           return;
         }
         openPDFContextMenu({
+          mouseX,
+          mouseY,
+          attrs,
+          itemType: 'note', // TODO: Detect if this is a task
+          itemId: noteId,
+          onUpdateAttrs,
+          onDelete,
+        });
+      },
+      onFileContextMenu: (mouseX, mouseY, attrs, onUpdateAttrs, onDelete) => {
+        if (!noteId) {
+          console.error('[File] Cannot open context menu: no active note');
+          return;
+        }
+        openFileContextMenu({
           mouseX,
           mouseY,
           attrs,
@@ -1462,6 +1478,54 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   };
 
   /**
+   * Handle file attachment button click from toolbar
+   * Opens file picker and inserts selected file as a file attachment node
+   */
+  const handleFileButtonClick = async () => {
+    if (!editor || !noteId) return;
+
+    try {
+      const sdId = await window.electronAPI.sd.getActive();
+      if (!sdId) {
+        console.error('[TipTapEditor] No active SD, cannot pick file');
+        return;
+      }
+
+      const fileData = await window.electronAPI.attachment.pickAndAddFile('note', noteId, sdId);
+
+      if (!fileData) {
+        // User canceled or no valid file selected
+        return;
+      }
+
+      let state, dispatch;
+      try {
+        ({ state, dispatch } = editor.view);
+      } catch {
+        console.error('[TipTapEditor] Editor view not available');
+        return;
+      }
+      const fileNode = state.schema.nodes['notecoveFile'];
+      if (!fileNode) return;
+
+      const { tr } = state;
+      const node = fileNode.create({
+        attachmentId: fileData.attachmentId,
+        sdId,
+        filename: fileData.filename,
+        mimeType: fileData.mimeType,
+        size: fileData.size,
+      });
+      const newTr = tr.replaceSelectionWith(node);
+      dispatch(newTr);
+
+      console.log('[TipTapEditor] Inserted file from toolbar button:', fileData.filename);
+    } catch (err) {
+      console.error('[TipTapEditor] Failed to pick and insert file:', err);
+    }
+  };
+
+  /**
    * Handle table button click from toolbar
    * Opens the table size picker dialog
    */
@@ -1579,6 +1643,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         onImageButtonClick={() => void handleImageButtonClick()}
         onPDFButtonClick={() => void handlePDFButtonClick()}
         onVideoButtonClick={() => void handleVideoButtonClick()}
+        onFileButtonClick={() => void handleFileButtonClick()}
         onTableButtonClick={handleTableButtonClick}
         onEmojiButtonClick={handleEmojiButtonClick}
         onCommentButtonClick={handleCommentButtonClick}
@@ -1711,6 +1776,8 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       <ImageContextMenu />
       {/* PDF context menu */}
       <PDFContextMenu />
+      {/* File attachment context menu */}
+      <FileAttachmentContextMenu />
       {/* Table size picker dialog */}
       <TableSizePickerDialog
         open={Boolean(tableSizePickerAnchor)}

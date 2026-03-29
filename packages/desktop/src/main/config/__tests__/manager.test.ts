@@ -122,4 +122,44 @@ describe('ConfigManager', () => {
       expect(dbPath).toBe('/new/db.sqlite');
     });
   });
+
+  describe('getFileSizeSettings', () => {
+    it('should return defaults when not configured', async () => {
+      const settings = await configManager.getFileSizeSettings();
+      expect(settings.warnMB).toBe(50);
+      expect(settings.maxMB).toBe(500);
+    });
+
+    it('should return stored values when configured', async () => {
+      await configManager.setFileSizeSettings({ warnMB: 100, maxMB: 1000 });
+
+      const newManager = new ConfigManager(configPath);
+      const settings = await newManager.getFileSizeSettings();
+      expect(settings.warnMB).toBe(100);
+      expect(settings.maxMB).toBe(1000);
+    });
+
+    it('should apply defaults for missing fields', async () => {
+      await configManager.setFileSizeSettings({ warnMB: 25 });
+
+      const newManager = new ConfigManager(configPath);
+      const settings = await newManager.getFileSizeSettings();
+      expect(settings.warnMB).toBe(25);
+      expect(settings.maxMB).toBe(500); // default
+    });
+  });
+
+  describe('setFileSizeSettings', () => {
+    it('should persist warnMB', async () => {
+      await configManager.setFileSizeSettings({ warnMB: 75 });
+      const settings = await configManager.getFileSizeSettings();
+      expect(settings.warnMB).toBe(75);
+    });
+
+    it('should persist maxMB', async () => {
+      await configManager.setFileSizeSettings({ maxMB: 200 });
+      const settings = await configManager.getFileSizeSettings();
+      expect(settings.maxMB).toBe(200);
+    });
+  });
 });

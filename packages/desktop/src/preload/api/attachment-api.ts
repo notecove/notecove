@@ -321,4 +321,95 @@ export const attachmentApi = {
       id: string;
       deleted_at: number | null;
     } | null>,
+
+  // File attachment methods
+
+  /**
+   * Add a generic file attachment from file path
+   */
+  addFile: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    sourcePath: string,
+    mimeType: string
+  ): Promise<{
+    attachmentId: string;
+    filename: string;
+    metadataFilename: string;
+    mimeType: string;
+    size: number;
+  }> =>
+    ipcRenderer.invoke(
+      'attachment:addFile',
+      itemType,
+      itemId,
+      sdId,
+      sourcePath,
+      mimeType
+    ) as Promise<{
+      attachmentId: string;
+      filename: string;
+      metadataFilename: string;
+      mimeType: string;
+      size: number;
+    }>,
+
+  /**
+   * Pick and add file via file picker
+   */
+  pickAndAddFile: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string
+  ): Promise<{
+    attachmentId: string;
+    filename: string;
+    metadataFilename: string;
+    mimeType: string;
+    size: number;
+  } | null> =>
+    ipcRenderer.invoke('attachment:pickAndAddFile', itemType, itemId, sdId) as Promise<{
+      attachmentId: string;
+      filename: string;
+      metadataFilename: string;
+      mimeType: string;
+      size: number;
+    } | null>,
+
+  /**
+   * Get file path for a generic file attachment
+   */
+  getFilePath: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<string | null> =>
+    ipcRenderer.invoke('attachment:getFilePath', itemType, itemId, sdId, attachmentId) as Promise<
+      string | null
+    >,
+
+  /**
+   * Export file to user-selected location
+   */
+  exportFile: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<boolean> =>
+    ipcRenderer.invoke(
+      'attachment:exportFile',
+      itemType,
+      itemId,
+      sdId,
+      attachmentId
+    ) as Promise<boolean>,
+
+  /**
+   * Delete a file attachment
+   */
+  deleteFile: (attachmentId: string): Promise<void> =>
+    ipcRenderer.invoke('attachment:deleteFile', attachmentId) as Promise<void>,
 };

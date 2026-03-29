@@ -124,3 +124,27 @@ export interface CreateStorageDirParams {
 export * from './types/task-types.js';
 export * from './types/project-types.js';
 export * from './types/smart-folder-types.js';
+export {
+  AttachmentType,
+  type ImageAttachment,
+  type PDFAttachment,
+  type VideoAttachment,
+  type FileAttachment,
+  type Attachment,
+  MIME_TYPE_TO_ATTACHMENT_TYPE,
+  ATTACHMENT_TYPE_TO_MIME_TYPES,
+  EXTENSION_TO_MIME_TYPE,
+  MIME_TYPE_TO_EXTENSION,
+  SUPPORTED_EXTENSIONS,
+  BLOCKED_EXTENSIONS,
+  type FileIconCategory,
+  isImageAttachment,
+  isPDFAttachment,
+  isVideoAttachment,
+  isFileAttachment,
+  getAttachmentTypeFromMimeType,
+  getAttachmentTypeFromExtension,
+  isSupportedExtension,
+  isBlockedExtension,
+  getFileIconCategory,
+} from './types/attachment.js';

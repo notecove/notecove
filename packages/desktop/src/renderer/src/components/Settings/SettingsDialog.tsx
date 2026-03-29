@@ -30,6 +30,7 @@ import { OEmbedSettings } from './OEmbedSettings';
 import { AdvancedSettings } from './AdvancedSettings';
 import { CLIAuthSettings } from './CLIAuthSettings';
 import { KeyboardShortcutsSettings } from './KeyboardShortcutsSettings';
+import { AttachmentSettings } from './AttachmentSettings';
 import { isElectron } from '../../utils/platform';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useProfileMode } from '../../contexts/ProfileModeContext';
@@ -131,6 +132,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         label: 'CLI Keys',
         electronOnly: true,
         component: <CLIAuthSettings />,
+      },
+      {
+        label: 'Attachments',
+        electronOnly: true,
+        component: <AttachmentSettings />,
       },
       {
         label: 'Advanced',
