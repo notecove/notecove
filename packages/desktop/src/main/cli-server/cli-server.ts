@@ -12,8 +12,14 @@ import { handleCLIAuthRequest } from '../cli-auth/cli-auth-handler.js';
 import { resolveAccessScope, ResolvedAccessScope } from '../cli-auth/cli-scope-resolver.js';
 import { validateAndResolveScope } from '../cli-auth/cli-scope-validation.js';
 import type { HandlerContext } from '../ipc/handlers/types';
-import { withTaskCrdt, initializeTaskCrdt } from '../ipc/handlers/task-handlers.js';
+import {
+  withTaskCrdt,
+  initializeTaskCrdt,
+  collectCrdtLinkItems,
+  rewriteTaskLinksInCrdts,
+} from '../ipc/handlers/task-handlers.js';
 import { CrdtMigrationService } from '../services/crdt-migration-service.js';
+import { rewriteTaskReferencesForMove } from '../utils/task-reference-rewriter.js';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
@@ -1128,6 +1134,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           sourceSdId: existingTask.sdId,
           targetSdId: targetProject.sdId,
           targetFolderId: null,
+          projectId: targetProject.id, // Update Y's CRDT so other instances can import it correctly
         });
 
         const newTask = await taskRepo.moveTaskToProjectCrossSD(
@@ -1135,6 +1142,38 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           newTaskId,
           targetProject.id,
           overrides
+        );
+
+        // Update X's title to "[Moved] <title>" on the local instance.
+        const movedTitle = `[Moved] ${existingTask.title}`;
+        const existingNote = await database.getNote(existingTask.id);
+        if (existingNote) {
+          await database.upsertNote({
+            ...existingNote,
+            title: movedTitle,
+            deleted: true,
+            modified: Date.now(),
+          });
+        }
+
+        // Collect CRDT link items BEFORE SQL rewrite: rewriteTaskReferencesForMove
+        // updates note_task_links to point to newTaskId, so querying by oldTaskId
+        // afterwards would return nothing.
+        const crdtLinkItems = await collectCrdtLinkItems(
+          existingTask.id,
+          database as SqliteDatabase
+        );
+
+        // Rewrite all SQL-layer references from X to Y.
+        await rewriteTaskReferencesForMove(existingTask.id, newTaskId, database);
+
+        // Rewrite CRDT content for notes and task bodies that link to the old task ID.
+        await rewriteTaskLinksInCrdts(
+          crdtLinkItems,
+          existingTask.id,
+          newTaskId,
+          crdtManager,
+          handlerContext.logger
         );
 
         broadcastToAll('task:deleted', { taskId: existingTask.id });

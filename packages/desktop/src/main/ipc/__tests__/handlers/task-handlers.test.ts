@@ -18,6 +18,7 @@ import {
   type AllMocks,
 } from './test-utils';
 import type { CreateTaskInput, UpdateTaskInput } from '@notecove/shared';
+import { collectCrdtLinkItems, rewriteTaskLinksInCrdts } from '../../handlers/task-handlers';
 
 // Mock electron with handler registry
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -665,5 +666,136 @@ describe('Task Handlers (Phase 5)', () => {
         callOrder.indexOf('insertPreparedTask')
       );
     });
+  });
+});
+
+describe('rewriteTaskLinksInCrdts', () => {
+  it('loads notes with isTask=false to use the correct notes/ storage path', async () => {
+    const Y = await import('yjs');
+    const doc = new Y.Doc();
+    const items = [{ id: 'note-1', sdId: 'sd-1', isTask: false }];
+    const mockNoteDoc = { doc, content: doc.getXmlFragment('content') };
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest.fn().mockReturnValue(mockNoteDoc),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+    };
+    const logger = { error: jest.fn() };
+
+    await rewriteTaskLinksInCrdts(items, 'old-id', 'new-id', crdtManager as any, logger as any);
+
+    expect(crdtManager.loadNote).toHaveBeenCalledWith('note-1', 'sd-1', false);
+  });
+
+  it('loads task bodies with isTask=true to use the correct tasks/ storage path', async () => {
+    const Y = await import('yjs');
+    const doc = new Y.Doc();
+    const items = [{ id: 'task-body-1', sdId: 'sd-1', isTask: true }];
+    const mockNoteDoc = { doc, content: doc.getXmlFragment('content') };
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest.fn().mockReturnValue(mockNoteDoc),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+    };
+    const logger = { error: jest.fn() };
+
+    await rewriteTaskLinksInCrdts(items, 'old-id', 'new-id', crdtManager as any, logger as any);
+
+    expect(crdtManager.loadNote).toHaveBeenCalledWith('task-body-1', 'sd-1', true);
+  });
+
+  it('rewrites [[T:oldId|title]] links in CRDT content', async () => {
+    const Y = await import('yjs');
+    const doc = new Y.Doc();
+    const oldTaskId = '01arb3trfkh4ey5tzm2g00000a';
+    const newTaskId = '01arb3trfkh4ey5tzm2g00000b';
+
+    doc.transact(() => {
+      const content = doc.getXmlFragment('content');
+      const para = new Y.XmlElement('paragraph');
+      const text = new Y.XmlText();
+      text.insert(0, `See [[T:${oldTaskId}|My Task]] for context`);
+      para.insert(0, [text]);
+      content.insert(0, [para]);
+    });
+
+    const items = [{ id: 'note-1', sdId: 'sd-1', isTask: false }];
+    const mockNoteDoc = { doc, content: doc.getXmlFragment('content') };
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest.fn().mockReturnValue(mockNoteDoc),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+    };
+    const logger = { error: jest.fn() };
+
+    await rewriteTaskLinksInCrdts(items, oldTaskId, newTaskId, crdtManager as any, logger as any);
+
+    const content = doc.getXmlFragment('content');
+    const para = content.get(0) as InstanceType<typeof Y.XmlElement>;
+    const textNode = para.get(0) as InstanceType<typeof Y.XmlText>;
+    expect(textNode.toString()).toBe(`See [[T:${newTaskId}|My Task]] for context`);
+  });
+});
+
+describe('collectCrdtLinkItems', () => {
+  it('returns notes from note_task_links with isTask=false for actual notes', async () => {
+    const adapter = {
+      get: jest.fn().mockResolvedValue(null), // not a task
+      all: jest.fn().mockResolvedValue([]), // no task bodies
+    };
+    const mockDb = {
+      getNotesLinkingToTask: jest.fn().mockResolvedValue(['note-1']),
+      getNote: jest
+        .fn()
+        .mockResolvedValue({ id: 'note-1', sdId: 'sd-1', title: 'My Note', deleted: false }),
+      getAdapter: jest.fn().mockReturnValue(adapter),
+    };
+
+    const result = await collectCrdtLinkItems('task-a', mockDb as any);
+
+    expect(result).toEqual([{ id: 'note-1', sdId: 'sd-1', isTask: false }]);
+  });
+
+  it('returns task bodies from LIKE query with isTask=true', async () => {
+    const adapter = {
+      get: jest.fn().mockResolvedValue(null), // unused in this path
+      all: jest.fn().mockResolvedValue([{ id: 'task-body-1' }]),
+    };
+    const mockDb = {
+      getNotesLinkingToTask: jest.fn().mockResolvedValue([]),
+      getNote: jest
+        .fn()
+        .mockResolvedValue({ id: 'task-body-1', sdId: 'sd-2', title: 'Task B', deleted: false }),
+      getAdapter: jest.fn().mockReturnValue(adapter),
+    };
+
+    const result = await collectCrdtLinkItems('task-a', mockDb as any);
+
+    expect(result).toEqual([{ id: 'task-body-1', sdId: 'sd-2', isTask: true }]);
+    // Verify LIKE query was used to find task bodies
+    expect(adapter.all).toHaveBeenCalledWith(
+      expect.stringContaining('LIKE'),
+      expect.arrayContaining(['%task-a%'])
+    );
+  });
+
+  it('deduplicates items that appear in both note_task_links and LIKE query', async () => {
+    // A task body that's also indexed in note_task_links should only appear once
+    const adapter = {
+      get: jest.fn().mockResolvedValue({ note_id: 'task-body-1' }), // IS a task
+      all: jest.fn().mockResolvedValue([{ id: 'task-body-1' }]),
+    };
+    const mockDb = {
+      getNotesLinkingToTask: jest.fn().mockResolvedValue(['task-body-1']),
+      getNote: jest
+        .fn()
+        .mockResolvedValue({ id: 'task-body-1', sdId: 'sd-1', title: 'Task B', deleted: false }),
+      getAdapter: jest.fn().mockReturnValue(adapter),
+    };
+
+    const result = await collectCrdtLinkItems('task-a', mockDb as any);
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual({ id: 'task-body-1', sdId: 'sd-1', isTask: true });
   });
 });

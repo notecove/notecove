@@ -6,7 +6,7 @@
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { dirname } from 'path';
+import { dirname, join } from 'path';
 import { safeBroadcast } from '../../safe-broadcast';
 import * as Y from 'yjs';
 import type { HandlerContext } from './types';
@@ -16,6 +16,7 @@ import {
   MediaStorage,
   generateBase32Id,
   SyncDirectoryStructure,
+  getShardedPath,
 } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
@@ -81,19 +82,26 @@ function handleDuplicateNote(ctx: HandlerContext) {
 
     const newNoteId = generateBase32Id();
 
-    let sourceDoc = crdtManager.getDocument(sourceNoteId);
-    const wasSourceLoaded = sourceDoc != null;
+    // Copy CRDT directory from source to destination before loading the new note.
+    // Y.applyUpdate() is not safe here: it triggers handleUpdate →
+    // assertNotFullStateSnapshot which throws for multi-client notes (and the
+    // error is silently swallowed, leaving the new note's CRDT directory empty).
+    // Filesystem copy preserves logs+snapshots intact; we then apply only
+    // incremental mutations (heading prefix, media refs, metadata) on top.
+    const fsp = await import('fs/promises');
+    const sourceSd = await database.getStorageDir(sourceNote.sdId);
+    const destSd = isCrossSD ? await database.getStorageDir(destSdId) : sourceSd;
 
-    if (!wasSourceLoaded) {
-      await crdtManager.loadNote(sourceNoteId, sourceNote.sdId);
-      sourceDoc = crdtManager.getDocument(sourceNoteId);
+    if (sourceSd && destSd) {
+      const sourceCrdtDir = join(sourceSd.path, getShardedPath('notes', sourceNoteId));
+      const destCrdtDir = join(destSd.path, getShardedPath('notes', newNoteId));
+      try {
+        await fsp.cp(sourceCrdtDir, destCrdtDir, { recursive: true });
+      } catch {
+        // Source CRDT dir may not exist (e.g. test environment or brand-new note) —
+        // proceed with empty doc; incremental mutations will still be applied.
+      }
     }
-
-    if (!sourceDoc) {
-      throw new Error(`Failed to load CRDT document for source note ${sourceNoteId}`);
-    }
-
-    const sourceState = Y.encodeStateAsUpdate(sourceDoc);
 
     await crdtManager.loadNote(newNoteId, destSdId);
 
@@ -103,8 +111,6 @@ function handleDuplicateNote(ctx: HandlerContext) {
     }
 
     try {
-      Y.applyUpdate(newDoc, sourceState);
-
       // Update content to include "Copy of" prefix
       const contentFragment = newDoc.getXmlFragment('content');
       if (contentFragment.length > 0) {
@@ -134,11 +140,15 @@ function handleDuplicateNote(ctx: HandlerContext) {
       }
 
       const now = Date.now();
+      const duplicateTitle = sourceNote.title.startsWith('Copy of ')
+        ? sourceNote.title
+        : `Copy of ${sourceNote.title}`;
+
       const newNoteDoc = crdtManager.getNoteDoc(newNoteId);
       if (newNoteDoc) {
         newNoteDoc.initializeNote({
           id: newNoteId,
-          title: null, // Title will be extracted from content
+          title: duplicateTitle, // Set title in CRDT so other instances see correct title
           created: now,
           modified: now,
           sdId: destSdId,
@@ -161,8 +171,6 @@ function handleDuplicateNote(ctx: HandlerContext) {
       }
 
       // Initialize filesystem directories and copy attachments
-      const sourceSd = await database.getStorageDir(sourceNote.sdId);
-
       if (isCrossSD) {
         // Cross-SD: copy attachments based on CRDT references (not just disk listing).
         // Images may reference SDs other than sourceNote.sdId if the note was moved.
@@ -303,9 +311,11 @@ function handleDuplicateNote(ctx: HandlerContext) {
         }
       }
 
-      const duplicateTitle = sourceNote.title.startsWith('Copy of ')
-        ? sourceNote.title
-        : `Copy of ${sourceNote.title}`;
+      // Flush CRDT to disk BEFORE SQL and broadcast.
+      // unloadNote waits for all pending async writes to complete,
+      // ensuring remote instances that receive note:created can load
+      // the full CRDT content from disk (not an empty document).
+      await crdtManager.unloadNote(newNoteId);
 
       const duplicateContentText = sourceNote.contentText.startsWith('Copy of ')
         ? sourceNote.contentText
@@ -336,13 +346,9 @@ function handleDuplicateNote(ctx: HandlerContext) {
 
       return newNoteId;
     } catch (error) {
-      // Clean up the newly created CRDT document on failure
+      // Clean up the newly created CRDT document on failure (if not already unloaded)
       await crdtManager.unloadNote(newNoteId);
       throw error;
-    } finally {
-      if (!wasSourceLoaded) {
-        await crdtManager.unloadNote(sourceNoteId);
-      }
     }
   };
 }

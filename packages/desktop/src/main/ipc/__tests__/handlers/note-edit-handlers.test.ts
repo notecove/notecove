@@ -416,9 +416,6 @@ describe('Note Edit Handlers', () => {
         modified: Date.now(),
       };
 
-      // Create a real Y.Doc for the source note (needed for Y.encodeStateAsUpdate)
-      const sourceDoc = new (await import('yjs')).Doc();
-
       // Create a real Y.Doc for the new note
       const newDoc = new (await import('yjs')).Doc();
       const newNoteDoc = createMockNoteDoc({
@@ -426,8 +423,7 @@ describe('Note Edit Handlers', () => {
       });
 
       mocks.database.getNote.mockResolvedValue(mockNote);
-      // Return source doc, then new doc when called
-      mocks.crdtManager.getDocument.mockReturnValueOnce(sourceDoc).mockReturnValueOnce(newDoc);
+      mocks.crdtManager.getDocument.mockReturnValueOnce(newDoc);
       mocks.crdtManager.getNoteDoc.mockReturnValueOnce(newNoteDoc);
 
       const duplicateId = await invokeHandler('note:duplicate', mockEvent, originalNoteId);
@@ -443,6 +439,86 @@ describe('Note Edit Handlers', () => {
           folderId: 'folder-123',
           pinned: false,
         })
+      );
+    });
+
+    it('should unload (flush) the new note CRDT to disk before SQL insert', async () => {
+      // Regression test: previously unloadNote was only called on error, never on success.
+      // This meant CRDT writes were still pending when note:created fired, so remote instances
+      // loading the CRDT from disk would see an empty document (no content, no title).
+      const originalNoteId = 'note-flush-test';
+      const mockNote = {
+        id: originalNoteId,
+        title: 'My Note',
+        sdId: 'test-sd',
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'My Note',
+        contentText: 'My Note',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      const Y = await import('yjs');
+      const newDoc = new Y.Doc();
+      const newNoteDoc = createMockNoteDoc({ initializeNote: jest.fn() });
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.crdtManager.getDocument.mockReturnValueOnce(newDoc);
+      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(newNoteDoc);
+
+      // Track call order between unloadNote and database.upsertNote
+      const callOrder: string[] = [];
+      mocks.crdtManager.unloadNote.mockImplementation(async () => {
+        callOrder.push('unloadNote');
+      });
+      mocks.database.upsertNote.mockImplementation(async () => {
+        callOrder.push('upsertNote');
+      });
+
+      const duplicateId = await invokeHandler('note:duplicate', {} as any, originalNoteId);
+      expect(duplicateId).toBeTruthy();
+
+      // unloadNote for the new note must happen BEFORE database.upsertNote
+      // This guarantees the CRDT is flushed to disk before SQL + broadcast.
+      const unloadIndex = callOrder.indexOf('unloadNote');
+      const upsertIndex = callOrder.indexOf('upsertNote');
+      expect(unloadIndex).toBeGreaterThanOrEqual(0);
+      expect(upsertIndex).toBeGreaterThanOrEqual(0);
+      expect(unloadIndex).toBeLessThan(upsertIndex);
+    });
+
+    it('should set the correct title in CRDT metadata (not null) so other instances see the title', async () => {
+      const originalNoteId = 'note-title-test';
+      const mockNote = {
+        id: originalNoteId,
+        title: 'My Note',
+        sdId: 'test-sd',
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'My Note',
+        contentText: 'My Note',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      const Y = await import('yjs');
+      const newDoc = new Y.Doc();
+      const initializeNote = jest.fn();
+      const newNoteDoc = createMockNoteDoc({ initializeNote });
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.crdtManager.getDocument.mockReturnValueOnce(newDoc);
+      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(newNoteDoc);
+
+      await invokeHandler('note:duplicate', {} as any, originalNoteId);
+
+      // initializeNote must be called with the actual title, NOT null.
+      // If title is null, other instances syncing the CRDT will see "Untitled Note".
+      expect(initializeNote).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Copy of My Note' })
       );
     });
 
@@ -462,11 +538,11 @@ describe('Note Edit Handlers', () => {
         modified: Date.now(),
       };
 
-      // Build source doc with a heading structure as TipTap's Collaboration extension creates:
-      // XmlFragment('content') -> XmlElement('heading') -> XmlText('My Note Title')
-      const sourceDoc = new Y.Doc();
-      sourceDoc.transact(() => {
-        const content = sourceDoc.getXmlFragment('content');
+      // Pre-populate newDoc as if the filesystem CRDT copy had already happened.
+      // The mutation code (heading prefix) operates on whatever content is in newDoc.
+      const newDoc = new Y.Doc();
+      newDoc.transact(() => {
+        const content = newDoc.getXmlFragment('content');
         const heading = new Y.XmlElement('heading');
         heading.setAttribute('level', '1');
         const text = new Y.XmlText();
@@ -475,11 +551,10 @@ describe('Note Edit Handlers', () => {
         content.insert(0, [heading]);
       });
 
-      const newDoc = new Y.Doc();
       const newNoteDoc = createMockNoteDoc({ initializeNote: jest.fn() });
 
       mocks.database.getNote.mockResolvedValue(mockNote);
-      mocks.crdtManager.getDocument.mockReturnValueOnce(sourceDoc).mockReturnValueOnce(newDoc);
+      mocks.crdtManager.getDocument.mockReturnValueOnce(newDoc);
       mocks.crdtManager.getNoteDoc.mockReturnValueOnce(newNoteDoc);
 
       await invokeHandler('note:duplicate', {} as any, originalNoteId);
@@ -536,14 +611,12 @@ describe('Note Edit Handlers', () => {
       );
     }
 
-    async function createSourceDocWithImage(): Promise<{
-      sourceDoc: InstanceType<typeof import('yjs').Doc>;
-      newDoc: InstanceType<typeof import('yjs').Doc>;
-    }> {
+    async function createNewDocWithImage(): Promise<InstanceType<typeof import('yjs').Doc>> {
+      // Pre-populate newDoc as if the filesystem CRDT copy had already happened.
       const Y = await import('yjs');
-      const sourceDoc = new Y.Doc();
-      sourceDoc.transact(() => {
-        const content = sourceDoc.getXmlFragment('content');
+      const newDoc = new Y.Doc();
+      newDoc.transact(() => {
+        const content = newDoc.getXmlFragment('content');
         const paragraph = new Y.XmlElement('paragraph');
         const text = new Y.XmlText('Original text');
         paragraph.insert(0, [text]);
@@ -553,11 +626,10 @@ describe('Note Edit Handlers', () => {
         imageNode.setAttribute('sdId', sdId);
         content.insert(1, [imageNode]);
       });
-      const newDoc = new Y.Doc();
-      return { sourceDoc, newDoc };
+      return newDoc;
     }
 
-    function setupMocksForDuplicate(sourceDoc: unknown, newDoc: unknown): void {
+    function setupMocksForDuplicate(newDoc: unknown): void {
       mocks.database.getNote.mockResolvedValue({
         id: sourceNoteId,
         title: 'Note With Image',
@@ -578,7 +650,7 @@ describe('Note Edit Handlers', () => {
         created: Date.now(),
         isActive: true,
       });
-      mocks.crdtManager.getDocument.mockReturnValueOnce(sourceDoc).mockReturnValueOnce(newDoc);
+      mocks.crdtManager.getDocument.mockReturnValueOnce(newDoc);
       mocks.crdtManager.getNoteDoc.mockReturnValueOnce(
         createMockNoteDoc({ initializeNote: jest.fn() })
       );
@@ -586,8 +658,8 @@ describe('Note Edit Handlers', () => {
 
     it('should copy attachments when duplicating a note with images', async () => {
       await setupSourceAttachments();
-      const { sourceDoc, newDoc } = await createSourceDocWithImage();
-      setupMocksForDuplicate(sourceDoc, newDoc);
+      const newDoc = await createNewDocWithImage();
+      setupMocksForDuplicate(newDoc);
 
       const duplicateId = await invokeHandler<string>('note:duplicate', {} as any, sourceNoteId);
 
@@ -605,8 +677,8 @@ describe('Note Edit Handlers', () => {
 
     it('should rewrite media references in duplicated note content', async () => {
       await setupSourceAttachments();
-      const { sourceDoc, newDoc } = await createSourceDocWithImage();
-      setupMocksForDuplicate(sourceDoc, newDoc);
+      const newDoc = await createNewDocWithImage();
+      setupMocksForDuplicate(newDoc);
 
       const duplicateId = await invokeHandler<string>('note:duplicate', {} as any, sourceNoteId);
 
@@ -636,9 +708,8 @@ describe('Note Edit Handlers', () => {
 
     it('should initialize filesystem directories when duplicating', async () => {
       const Y = await import('yjs');
-      const sourceDoc = new Y.Doc();
       const newDoc = new Y.Doc();
-      setupMocksForDuplicate(sourceDoc, newDoc);
+      setupMocksForDuplicate(newDoc);
 
       const duplicateId = await invokeHandler<string>('note:duplicate', {} as any, sourceNoteId);
 
@@ -665,16 +736,15 @@ describe('Note Edit Handlers', () => {
 
     it('should duplicate note without attachments when SD is available', async () => {
       const Y = await import('yjs');
-      const sourceDoc = new Y.Doc();
-      sourceDoc.transact(() => {
-        const content = sourceDoc.getXmlFragment('content');
+      const newDoc = new Y.Doc();
+      newDoc.transact(() => {
+        const content = newDoc.getXmlFragment('content');
         const paragraph = new Y.XmlElement('paragraph');
         const text = new Y.XmlText('Just text, no images');
         paragraph.insert(0, [text]);
         content.insert(0, [paragraph]);
       });
-      const newDoc = new Y.Doc();
-      setupMocksForDuplicate(sourceDoc, newDoc);
+      setupMocksForDuplicate(newDoc);
 
       const duplicateId = await invokeHandler('note:duplicate', {} as any, sourceNoteId);
 
@@ -727,14 +797,12 @@ describe('Note Edit Handlers', () => {
       );
     }
 
-    async function createSourceDocWithImage(): Promise<{
-      sourceDoc: InstanceType<typeof import('yjs').Doc>;
-      newDoc: InstanceType<typeof import('yjs').Doc>;
-    }> {
+    async function createNewDocWithImage(): Promise<InstanceType<typeof import('yjs').Doc>> {
+      // Pre-populate newDoc as if the filesystem CRDT copy had already happened.
       const Y = await import('yjs');
-      const sourceDoc = new Y.Doc();
-      sourceDoc.transact(() => {
-        const content = sourceDoc.getXmlFragment('content');
+      const newDoc = new Y.Doc();
+      newDoc.transact(() => {
+        const content = newDoc.getXmlFragment('content');
         const paragraph = new Y.XmlElement('paragraph');
         const text = new Y.XmlText('Original text');
         paragraph.insert(0, [text]);
@@ -744,11 +812,10 @@ describe('Note Edit Handlers', () => {
         imageNode.setAttribute('sdId', sourceSdId);
         content.insert(1, [imageNode]);
       });
-      const newDoc = new Y.Doc();
-      return { sourceDoc, newDoc };
+      return newDoc;
     }
 
-    function setupMocksForCrossSD(sourceDoc: unknown, newDoc: unknown): void {
+    function setupMocksForCrossSD(newDoc: unknown): void {
       mocks.database.getNote.mockResolvedValue({
         id: sourceNoteId,
         title: 'Note With Image',
@@ -786,15 +853,15 @@ describe('Note Edit Handlers', () => {
         }
         return null;
       });
-      mocks.crdtManager.getDocument.mockReturnValueOnce(sourceDoc).mockReturnValueOnce(newDoc);
+      mocks.crdtManager.getDocument.mockReturnValueOnce(newDoc);
       mocks.crdtManager.getNoteDoc.mockReturnValueOnce(
         createMockNoteDoc({ initializeNote: jest.fn() })
       );
     }
 
     it('should duplicate note to a different SD and folder', async () => {
-      const { sourceDoc, newDoc } = await createSourceDocWithImage();
-      setupMocksForCrossSD(sourceDoc, newDoc);
+      const newDoc = await createNewDocWithImage();
+      setupMocksForCrossSD(newDoc);
       await setupSourceAttachments();
 
       const duplicateId = await invokeHandler<string>(
@@ -824,8 +891,8 @@ describe('Note Edit Handlers', () => {
 
     it('should copy attachments to the target SD', async () => {
       await setupSourceAttachments();
-      const { sourceDoc, newDoc } = await createSourceDocWithImage();
-      setupMocksForCrossSD(sourceDoc, newDoc);
+      const newDoc = await createNewDocWithImage();
+      setupMocksForCrossSD(newDoc);
 
       const duplicateId = await invokeHandler<string>(
         'note:duplicate',
@@ -865,8 +932,8 @@ describe('Note Edit Handlers', () => {
 
     it('should rewrite sdId attributes on notecoveImage nodes to target SD', async () => {
       await setupSourceAttachments();
-      const { sourceDoc, newDoc } = await createSourceDocWithImage();
-      setupMocksForCrossSD(sourceDoc, newDoc);
+      const newDoc = await createNewDocWithImage();
+      setupMocksForCrossSD(newDoc);
 
       await invokeHandler<string>(
         'note:duplicate',
@@ -901,8 +968,8 @@ describe('Note Edit Handlers', () => {
 
     it('should rewrite imageId refs to new note ID in cross-SD duplicate', async () => {
       await setupSourceAttachments();
-      const { sourceDoc, newDoc } = await createSourceDocWithImage();
-      setupMocksForCrossSD(sourceDoc, newDoc);
+      const newDoc = await createNewDocWithImage();
+      setupMocksForCrossSD(newDoc);
 
       const duplicateId = await invokeHandler<string>(
         'note:duplicate',
@@ -943,20 +1010,20 @@ describe('Note Edit Handlers', () => {
       const thirdSdPath = '/test/sd-original';
 
       const Y = await import('yjs');
-      const sourceDoc = new Y.Doc();
-      sourceDoc.transact(() => {
-        const content = sourceDoc.getXmlFragment('content');
+      // Pre-populate newDoc as if the filesystem CRDT copy had already happened.
+      // The CRDT references SD-A (thirdSdId), NOT sourceSdId (sd-source / SD-B).
+      const newDoc = new Y.Doc();
+      newDoc.transact(() => {
+        const content = newDoc.getXmlFragment('content');
         const paragraph = new Y.XmlElement('paragraph');
         const text = new Y.XmlText('Moved note text');
         paragraph.insert(0, [text]);
         content.insert(0, [paragraph]);
         const imageNode = new Y.XmlElement('notecoveImage');
-        // CRDT references SD-A (thirdSdId), NOT sourceSdId (sd-source / SD-B)
         imageNode.setAttribute('imageId', mediaRef);
         imageNode.setAttribute('sdId', thirdSdId);
         content.insert(1, [imageNode]);
       });
-      const newDoc = new Y.Doc();
 
       // Source note is in sourceSdId (SD-B), but CRDT points to thirdSdId (SD-A)
       mocks.database.getNote.mockResolvedValue({
@@ -1004,7 +1071,7 @@ describe('Note Edit Handlers', () => {
         }
         return null;
       });
-      mocks.crdtManager.getDocument.mockReturnValueOnce(sourceDoc).mockReturnValueOnce(newDoc);
+      mocks.crdtManager.getDocument.mockReturnValueOnce(newDoc);
       mocks.crdtManager.getNoteDoc.mockReturnValueOnce(
         createMockNoteDoc({ initializeNote: jest.fn() })
       );
@@ -1092,9 +1159,8 @@ describe('Note Edit Handlers', () => {
 
     it('should duplicate to target SD root when targetFolderId is null', async () => {
       const Y = await import('yjs');
-      const sourceDoc = new Y.Doc();
       const newDoc = new Y.Doc();
-      setupMocksForCrossSD(sourceDoc, newDoc);
+      setupMocksForCrossSD(newDoc);
 
       const duplicateId = await invokeHandler<string>(
         'note:duplicate',

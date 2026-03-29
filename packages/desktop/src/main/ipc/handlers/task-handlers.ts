@@ -30,6 +30,8 @@ import type { SqliteDatabase } from '../../database';
 import { getShardedPath } from '@notecove/shared';
 import { TaskDeletionService } from '../../services/task-deletion-service.js';
 import { CrdtMigrationService } from '../../services/crdt-migration-service.js';
+import { rewriteTaskReferencesForMove } from '../../utils/task-reference-rewriter.js';
+import { rewriteTaskLinksInFragment } from '../../utils/wikilink-rewriter.js';
 
 /**
  * After a task is created or deleted, check if other tasks in the project
@@ -742,6 +744,89 @@ function handleMoveTaskToProject(ctx: HandlerContext) {
 }
 
 /**
+ * Collect all notes and task bodies that contain [[T:taskId|...]] links, for
+ * CRDT rewriting after a cross-SD task move.
+ *
+ * MUST be called BEFORE rewriteTaskReferencesForMove: that call updates
+ * note_task_links to point to the new task ID, so querying by oldTaskId
+ * afterwards would return nothing.
+ *
+ * Uses two sources:
+ * 1. note_task_links index — accurate when syncNoteIndexes has been called
+ * 2. LIKE query on task bodies — belt-and-suspenders for unindexed task bodies
+ */
+export async function collectCrdtLinkItems(
+  taskId: string,
+  database: import('../../database').SqliteDatabase
+): Promise<Array<{ id: string; sdId: string; isTask: boolean }>> {
+  const items = new Map<string, { id: string; sdId: string; isTask: boolean }>();
+  const adapter = database.getAdapter();
+
+  // 1. From note_task_links index (covers notes and indexed task bodies)
+  const linkingIds = await database.getNotesLinkingToTask(taskId);
+  for (const id of linkingIds) {
+    const note = await database.getNote(id);
+    if (!note) continue;
+    // NoteCache doesn't include isTask; check tasks table directly
+    const taskRow = await adapter.get<{ note_id: string }>(
+      'SELECT note_id FROM tasks WHERE note_id = ?',
+      [id]
+    );
+    items.set(id, { id, sdId: note.sdId, isTask: !!taskRow });
+  }
+
+  // 2. Belt-and-suspenders: task bodies via LIKE query
+  // Catches task bodies whose content wasn't indexed via syncNoteIndexes
+  const taskBodyRows = await adapter.all<{ id: string }>(
+    `SELECT n.id FROM notes n INNER JOIN tasks t ON t.note_id = n.id
+     WHERE n.content_text LIKE ? AND n.deleted = 0`,
+    [`%${taskId}%`]
+  );
+  for (const row of taskBodyRows) {
+    if (items.has(row.id)) continue; // already covered by note_task_links
+    const note = await database.getNote(row.id);
+    if (!note) continue;
+    items.set(row.id, { id: row.id, sdId: note.sdId, isTask: true });
+  }
+
+  return Array.from(items.values());
+}
+
+/**
+ * Rewrite [[T:oldTaskId|...]] links in CRDT content for all given items.
+ *
+ * Each item carries isTask so crdtManager.loadNote uses the correct storage
+ * directory (notes/ for notes, tasks/ for task bodies).
+ */
+export async function rewriteTaskLinksInCrdts(
+  items: Array<{ id: string; sdId: string; isTask: boolean }>,
+  oldTaskId: string,
+  newTaskId: string,
+  crdtManager: HandlerContext['crdtManager'],
+  logger: HandlerContext['logger']
+): Promise<void> {
+  for (const item of items) {
+    try {
+      await crdtManager.loadNote(item.id, item.sdId, item.isTask);
+      const noteDoc = crdtManager.getNoteDoc(item.id);
+
+      if (noteDoc) {
+        noteDoc.doc.transact(() => {
+          rewriteTaskLinksInFragment(noteDoc.content, oldTaskId, newTaskId);
+        }, 'task-ref-rewrite');
+      }
+
+      await crdtManager.unloadNote(item.id);
+    } catch (err) {
+      logger.error(
+        `[Task] Failed to rewrite task links in CRDT ${item.id}:`,
+        err instanceof Error ? err : undefined
+      );
+    }
+  }
+}
+
+/**
  * Cross-SD task migration handler.
  * Called when task:moveToProject targets a project in a different Storage Directory.
  *
@@ -813,6 +898,7 @@ async function handleMoveTaskToProjectCrossSD(args: {
     sourceSdId: existingTask.sdId,
     targetSdId,
     targetFolderId: null, // moveTaskToProjectCrossSD uses project's default_folder_id
+    projectId: targetProjectId, // Update Y's CRDT so other instances can import it correctly
   });
 
   // SQL: create Y, soft-delete X
@@ -826,6 +912,31 @@ async function handleMoveTaskToProjectCrossSD(args: {
   ctx.logger.info(
     `[Task] Cross-SD migration complete: ${existingTask.id} → ${newTaskId} (${existingTask.sdId} → ${targetSdId})`
   );
+
+  // Update X's title to "[Moved] <title>" on the local instance so it appears
+  // correctly in Recently Deleted without waiting for the tombstone watcher.
+  const movedTitle = `[Moved] ${existingTask.title}`;
+  const existingNote = await database.getNote(existingTask.id);
+  if (existingNote) {
+    await database.upsertNote({
+      ...existingNote,
+      title: movedTitle,
+      deleted: true,
+      modified: Date.now(),
+    });
+  }
+
+  // Collect CRDT link items BEFORE SQL rewrite: rewriteTaskReferencesForMove
+  // updates note_task_links to point to newTaskId, so querying by oldTaskId
+  // afterwards would return nothing.
+  const crdtLinkItems = await collectCrdtLinkItems(existingTask.id, database);
+
+  // Rewrite all SQL-layer references from X to Y (note links, task body links,
+  // task_relationships, parent_task_id).
+  await rewriteTaskReferencesForMove(existingTask.id, newTaskId, database);
+
+  // Rewrite CRDT content for notes and task bodies that link to the old task ID.
+  await rewriteTaskLinksInCrdts(crdtLinkItems, existingTask.id, newTaskId, crdtManager, ctx.logger);
 
   // Notify UI: old task is deleted, new task arrived in target project
   broadcastToAll('task:deleted', { taskId: existingTask.id });

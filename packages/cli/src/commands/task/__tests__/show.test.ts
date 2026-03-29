@@ -87,7 +87,7 @@ describe('task show command', () => {
 
     await showCommand.parseAsync(['node', 'test', 'TEST-1']);
 
-    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown');
+    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown', undefined);
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Test Task'));
   });
 
@@ -100,7 +100,7 @@ describe('task show command', () => {
 
     await showCommand.parseAsync(['node', 'test', 'TEST-1', '--format', 'markdown-with-comments']);
 
-    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown-with-comments');
+    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown-with-comments', undefined);
   });
 
   it('should display comment block from markdown-with-comments response', async () => {
