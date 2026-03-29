@@ -87,7 +87,6 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
   const loadStatus = useCallback(async () => {
     setLoading(true);
     setError(null);
-    setActionResult(null);
     setWindowsResults(null);
     try {
       const cliStatus = await window.electronAPI.cliIntegration.getStatus();
@@ -296,11 +295,11 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
             </Box>
           )}
 
-          {status.installPath && !status.localBinInPath && (
-            <Alert severity="warning" icon={<WarningIcon />}>
+          {status.installPath && (
+            <Alert severity="info" icon={<WarningIcon />}>
               <Typography variant="body2">
-                <code>~/.local/bin</code> is not in your PATH. Add it to your shell profile to use
-                the <code>notecove</code> command:
+                Ensure <code>~/.local/bin</code> is in your $PATH to use the <code>notecove</code>{' '}
+                command from the terminal:
               </Typography>
               <Box
                 component="pre"
@@ -325,11 +324,11 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
     // Install / Uninstall mode
     const isInstallMode = mode === 'install';
 
-    if (isInstallMode && status.installed) {
+    if (isInstallMode && status.installed && !actionResult) {
       return <Alert severity="info">CLI is already installed at {status.installPath}.</Alert>;
     }
 
-    if (!isInstallMode && !status.installed) {
+    if (!isInstallMode && !status.installed && !actionResult) {
       return <Alert severity="info">CLI is not currently installed.</Alert>;
     }
 
@@ -345,28 +344,26 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
               that forwards to the bundled CLI.
             </Typography>
 
-            {!status.localBinInPath && (
-              <Alert severity="warning" icon={<WarningIcon />} sx={{ mb: 2 }}>
-                <Typography variant="body2">
-                  <code>~/.local/bin</code> is not in your PATH. After installing, add it to your
-                  shell profile:
-                </Typography>
-                <Box
-                  component="pre"
-                  sx={{
-                    fontFamily: 'monospace',
-                    fontSize: 11,
-                    bgcolor: 'action.hover',
-                    p: 1,
-                    borderRadius: 1,
-                    mt: 1,
-                    mb: 0,
-                  }}
-                >
-                  {'export PATH="$PATH:$HOME/.local/bin"'}
-                </Box>
-              </Alert>
-            )}
+            <Alert severity="info" icon={<WarningIcon />} sx={{ mb: 2 }}>
+              <Typography variant="body2">
+                Ensure <code>~/.local/bin</code> is in your $PATH to use the <code>notecove</code>{' '}
+                command from the terminal:
+              </Typography>
+              <Box
+                component="pre"
+                sx={{
+                  fontFamily: 'monospace',
+                  fontSize: 11,
+                  bgcolor: 'action.hover',
+                  p: 1,
+                  borderRadius: 1,
+                  mt: 1,
+                  mb: 0,
+                }}
+              >
+                {'export PATH="$PATH:$HOME/.local/bin"'}
+              </Box>
+            </Alert>
           </Box>
         ) : (
           <Typography variant="body2" color="text.secondary" paragraph>
