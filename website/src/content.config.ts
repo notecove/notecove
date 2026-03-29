@@ -28,7 +28,7 @@ const docSchema = z.object({
 });
 
 const tutorials = defineCollection({
-  loader: glob({ pattern: '**/*.md', base: './src/content/tutorials' }),
+  loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/tutorials' }),
   schema: docSchema,
 });
 

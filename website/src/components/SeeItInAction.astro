@@ -1,0 +1,39 @@
+---
+import VideoCard from './VideoCard.astro';
+
+const videos = [
+  {
+    videoId: 'HqrYdpEfPQs',
+    title: 'Connecting NoteCove to an AI Agent using MCP',
+  },
+  {
+    videoId: 'tFyVPaX97MI',
+    title: 'Connecting NoteCove and Claude Desktop',
+  },
+  {
+    videoId: 'BimxhrMzk9U',
+    title: 'Connecting NoteCove to an AI Coding Agent via CLI',
+  },
+];
+---
+
+<section id="see-it-in-action" class="bg-navy-50 py-20 sm:py-28">
+  <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div class="text-center">
+      <h2 class="section-heading">See it in action</h2>
+      <p class="section-subheading mx-auto max-w-2xl">
+        Watch how AI agents connect to and work with NoteCove.
+      </p>
+    </div>
+
+    <div class="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {videos.map((video) => (
+        <VideoCard videoId={video.videoId} title={video.title} />
+      ))}
+    </div>
+
+    <p class="mt-8 text-center text-xs text-navy-400">
+      Videos from the <a href="https://www.youtube.com/@LossyBrain" target="_blank" rel="noopener noreferrer" class="text-navy-500 hover:text-ocean-600">@LossyBrain</a> YouTube channel
+    </p>
+  </div>
+</section>
