@@ -83,18 +83,8 @@ export function TaskDetailPanel({
   const handleEditorReady = useCallback((editor: Editor | null) => {
     setTaskEditor(editor);
   }, []);
-  // Expand/collapse side panel based on showBacklinksPanel
-  useEffect(() => {
-    const panel = sidePanelRef.current;
-    if (!panel) return;
-    if (showBacklinksPanel) {
-      panel.expand();
-      panel.resize(savedPanelSize);
-    } else {
-      panel.collapse();
-    }
-  }, [showBacklinksPanel, savedPanelSize]);
 
+  // Data hooks — must be above the expand/collapse effect so `loading` is in scope
   const { task, loading: taskLoading, error: taskError } = useTask(taskId);
   const { project, loading: projectLoading } = useProject(task?.projectId ?? null);
   const { states, loading: statesLoading } = useProjectStates(task?.projectId ?? null);
@@ -102,6 +92,27 @@ export function TaskDetailPanel({
   const { fieldVisibility } = useProjectFieldVisibility(task?.projectId ?? null);
 
   const loading = taskLoading || projectLoading || statesLoading || typesLoading;
+
+  // Expand/collapse side panel based on showBacklinksPanel.
+  //
+  // This effect handles toggling while viewing a task (showBacklinksPanel
+  // changes without a remount).  The initial-mount case is handled by
+  // `defaultSize` on the Panel, which sets the correct layout when the
+  // PanelGroup first initialises after loading completes.
+  //
+  // `loading` is in the dep array so the effect re-runs when the loading
+  // spinner is replaced by the PanelGroup: during loading sidePanelRef is
+  // null (Panel not in the tree), so the effect returns early; once loading
+  // completes the Panel mounts and the ref becomes valid.
+  useEffect(() => {
+    const panel = sidePanelRef.current;
+    if (!panel) return;
+    if (showBacklinksPanel) {
+      panel.resize(savedPanelSize);
+    } else {
+      panel.collapse();
+    }
+  }, [showBacklinksPanel, savedPanelSize, loading]);
 
   if (loading) {
     return (
@@ -306,7 +317,7 @@ export function TaskDetailPanel({
           id="task-side-panel"
           order={2}
           ref={sidePanelRef}
-          defaultSize={0}
+          defaultSize={showBacklinksPanel ? savedPanelSize : 0}
           minSize={0}
           maxSize={50}
           collapsible

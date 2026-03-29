@@ -102,6 +102,55 @@ export class NoteRepository {
     }
   }
 
+  /**
+   * Update only the content-derived cache columns for a note.
+   *
+   * Unlike upsertNote(), this never touches the title column. This prevents a
+   * race between concurrent note:applyUpdate calls (which read the note early,
+   * before the title debounce fires) and note:updateTitle (which writes the
+   * correct title). Using a targeted UPDATE means a stale applyUpdate that
+   * completes after updateTitle can't overwrite the correct title.
+   */
+  async updateNoteContentCache(
+    noteId: string,
+    contentPreview: string,
+    contentText: string,
+    headingsJson: string | null
+  ): Promise<void> {
+    await this.adapter.exec(
+      `UPDATE notes SET content_preview = ?, content_text = ?, headings_json = ? WHERE id = ?`,
+      [contentPreview, contentText, headingsJson, noteId]
+    );
+
+    // Keep FTS in sync — read the current (correct) title from DB for FTS indexing
+    try {
+      const row = await this.adapter.get<{ rowid: number; title: string }>(
+        'SELECT rowid, title FROM notes WHERE id = ?',
+        [noteId]
+      );
+      if (!row) return;
+
+      const linkResolver = async (linkNoteId: string) => {
+        try {
+          const linkedNote = await this.getNote(linkNoteId);
+          return linkedNote?.title ?? null;
+        } catch {
+          return null;
+        }
+      };
+      const resolvedTitle = await resolveLinks(row.title, linkResolver);
+      const resolvedNoteLinks = await resolveLinks(contentText, linkResolver);
+      const resolvedContent = await this.resolveTaskLinksForFts(resolvedNoteLinks);
+
+      await this.adapter.exec(
+        'INSERT OR REPLACE INTO notes_fts(rowid, note_id, title, content) VALUES (?, ?, ?, ?)',
+        [row.rowid, noteId, transformForFts(resolvedTitle), transformForFts(resolvedContent)]
+      );
+    } catch (err) {
+      console.error(`[NoteRepository] Failed to update FTS for note ${noteId}:`, err);
+    }
+  }
+
   async getNote(noteId: UUID): Promise<NoteCache | null> {
     const row = await this.adapter.get<{
       id: string;

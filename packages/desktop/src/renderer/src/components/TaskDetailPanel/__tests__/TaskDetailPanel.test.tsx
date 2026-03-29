@@ -15,6 +15,33 @@ import { setWindowElectronAPI } from '../../../__tests__/test-utils';
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
+// Spy functions for the resizable panel imperative handle
+const mockExpand = jest.fn();
+const mockCollapse = jest.fn();
+const mockResize = jest.fn();
+
+// Mock react-resizable-panels so we can capture expand/collapse calls via the
+// imperative handle. The side panel (task-side-panel) passes a ref; the main
+// panel (task-main) does not. useImperativeHandle is a no-op for null refs.
+jest.mock('react-resizable-panels', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const ReactModule = require('react') as typeof import('react');
+  return {
+    PanelGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Panel: ReactModule.forwardRef(
+      ({ children }: { children: React.ReactNode }, ref: React.Ref<unknown>) => {
+        ReactModule.useImperativeHandle(ref, () => ({
+          expand: mockExpand,
+          collapse: mockCollapse,
+          resize: mockResize,
+        }));
+        return <div>{children}</div>;
+      }
+    ),
+    PanelResizeHandle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  };
+});
+
 // Mock TipTapEditor: calls onEditorReady (new prop) with a minimal mock editor.
 // This simulates the post-implementation behavior where TipTapEditor exposes
 // the editor instance so the parent can render SearchPanel externally.
@@ -151,11 +178,17 @@ const mockUseProjectFieldVisibility = jest.fn((_projectId: string | null) => ({
   setField: jest.fn(),
 }));
 
+// Wrapping jest.fn() lets individual tests override return values via mockReturnValue
+const mockUseTask = jest.fn();
+const mockUseProject = jest.fn();
+const mockUseProjectStates = jest.fn();
+const mockUseProjectTypes = jest.fn();
+
 jest.mock('../../../hooks/useTasks', () => ({
-  useTask: () => ({ task: mockTask, loading: false, error: null }),
-  useProject: () => ({ project: mockProject, loading: false }),
-  useProjectStates: () => ({ states: mockStates, loading: false }),
-  useProjectTypes: () => ({ types: mockTypes, loading: false }),
+  useTask: (...args: unknown[]) => mockUseTask(...args),
+  useProject: (...args: unknown[]) => mockUseProject(...args),
+  useProjectStates: (...args: unknown[]) => mockUseProjectStates(...args),
+  useProjectTypes: (...args: unknown[]) => mockUseProjectTypes(...args),
   useProjectFieldVisibility: (projectId: string | null) => mockUseProjectFieldVisibility(projectId),
 }));
 
@@ -164,6 +197,10 @@ jest.mock('../../../hooks/useTasks', () => ({
 beforeEach(() => {
   jest.clearAllMocks();
   lastTipTapEditorProps = {};
+  mockUseTask.mockReturnValue({ task: mockTask, loading: false, error: null });
+  mockUseProject.mockReturnValue({ project: mockProject, loading: false });
+  mockUseProjectStates.mockReturnValue({ states: mockStates, loading: false });
+  mockUseProjectTypes.mockReturnValue({ types: mockTypes, loading: false });
   mockUseProjectFieldVisibility.mockReturnValue({
     fieldVisibility: allOn,
     loading: false,
@@ -262,6 +299,53 @@ describe('TaskDetailPanel', () => {
     it('does not render backlinks panel when showBacklinksPanel=false', () => {
       render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
       expect(screen.queryByTestId('backlinks-panel')).not.toBeInTheDocument();
+    });
+
+    it('resizes the side panel after loading completes when showBacklinksPanel=true', async () => {
+      // Start with all hooks returning loading=true (panel ref not yet mounted)
+      mockUseTask.mockReturnValue({ task: null, loading: true, error: null });
+      mockUseProject.mockReturnValue({ project: null, loading: true });
+      mockUseProjectStates.mockReturnValue({ states: [], loading: true });
+      mockUseProjectTypes.mockReturnValue({ types: [], loading: true });
+
+      const { rerender } = render(
+        <TaskDetailPanel taskId={MOCK_TASK_ID} showBacklinksPanel={true} />
+      );
+
+      // Panel is loading — side panel ref not available yet, resize not called
+      expect(mockResize).not.toHaveBeenCalled();
+
+      // Simulate loading completing
+      mockUseTask.mockReturnValue({ task: mockTask, loading: false, error: null });
+      mockUseProject.mockReturnValue({ project: mockProject, loading: false });
+      mockUseProjectStates.mockReturnValue({ states: mockStates, loading: false });
+      mockUseProjectTypes.mockReturnValue({ types: mockTypes, loading: false });
+      rerender(<TaskDetailPanel taskId={MOCK_TASK_ID} showBacklinksPanel={true} />);
+
+      // After loading, the effect re-runs and resize() must be called
+      await waitFor(() => {
+        expect(mockResize).toHaveBeenCalled();
+      });
+    });
+
+    it('does not call resize when showBacklinksPanel=false and loading completes', async () => {
+      mockUseTask.mockReturnValue({ task: null, loading: true, error: null });
+      mockUseProject.mockReturnValue({ project: null, loading: true });
+      mockUseProjectStates.mockReturnValue({ states: [], loading: true });
+      mockUseProjectTypes.mockReturnValue({ types: [], loading: true });
+
+      const { rerender } = render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      mockUseTask.mockReturnValue({ task: mockTask, loading: false, error: null });
+      mockUseProject.mockReturnValue({ project: mockProject, loading: false });
+      mockUseProjectStates.mockReturnValue({ states: mockStates, loading: false });
+      mockUseProjectTypes.mockReturnValue({ types: mockTypes, loading: false });
+      rerender(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      await waitFor(() => {
+        expect(mockCollapse).toHaveBeenCalled();
+      });
+      expect(mockResize).not.toHaveBeenCalled();
     });
 
     it('calls onBacklinksPanelClose when close button is clicked', async () => {

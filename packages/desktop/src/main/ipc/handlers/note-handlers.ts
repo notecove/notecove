@@ -342,12 +342,13 @@ function handleApplyUpdate(ctx: HandlerContext) {
             note.headingsJson !== headingsJson ||
             note.contentText !== contentText
           ) {
-            await database.upsertNote({
-              ...note,
-              contentPreview,
-              contentText,
-              headingsJson,
-            });
+            // Use a targeted UPDATE that only touches content-derived columns.
+            // Spreading `note` into upsertNote() would clobber any title update
+            // that arrived concurrently (title debounce vs. many fire-and-forget
+            // applyUpdate calls read the note early, before the title is set).
+            await (database as SqliteDatabase)
+              .getNoteRepository()
+              .updateNoteContentCache(noteId, contentPreview, contentText, headingsJson);
 
             // If this is a task, broadcast task:updated so kanban/project views refresh
             if (taskCache) {
