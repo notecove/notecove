@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import WebKit
 
@@ -23,8 +24,34 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
     /// The URL scheme this handler responds to
     static let scheme = "notecove"
 
+    /// Thread-safe cache of the active SD URL.
+    /// Updated on the main thread; read from WKURLSchemeHandler background threads.
+    private let sdURLLock = NSLock()
+    private var _cachedSDURL: URL?
+    private var sdURLCancellable: AnyCancellable?
+
     private override init() {
         super.init()
+    }
+
+    /// Subscribe to StorageDirectoryManager active directory changes so we can cache
+    /// the URL without blocking background threads on a DispatchQueue.main.sync call.
+    /// Must be called from the main actor (e.g., app startup).
+    @MainActor
+    func setupSDURLCache() {
+        // Seed with current value
+        sdURLLock.lock()
+        _cachedSDURL = StorageDirectoryManager.shared.activeDirectory?.url
+        sdURLLock.unlock()
+
+        // Keep in sync with future changes
+        sdURLCancellable = StorageDirectoryManager.shared.$activeDirectory
+            .sink { [weak self] activeDir in
+                guard let self else { return }
+                self.sdURLLock.lock()
+                self._cachedSDURL = activeDir?.url
+                self.sdURLLock.unlock()
+            }
     }
 
     // MARK: - WKURLSchemeHandler
@@ -272,17 +299,12 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
 
     // MARK: - Helper Methods
 
-    /// Get the storage directory URL (thread-safe)
+    /// Get the storage directory URL (thread-safe, non-blocking).
+    /// Returns the cached URL updated via setupSDURLCache().
     private func getStorageDirectoryURL() -> URL? {
-        var sdURL: URL?
-        if Thread.isMainThread {
-            sdURL = StorageDirectoryManager.shared.activeDirectory?.url
-        } else {
-            DispatchQueue.main.sync {
-                sdURL = StorageDirectoryManager.shared.activeDirectory?.url
-            }
-        }
-        return sdURL
+        sdURLLock.lock()
+        defer { sdURLLock.unlock() }
+        return _cachedSDURL
     }
 
     /// Find the legacy hash-based image file in the media directory

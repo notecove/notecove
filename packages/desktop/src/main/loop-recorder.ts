@@ -207,9 +207,13 @@ class LoopRecorder {
 
   private evict(now: number): void {
     const cutoff = now - MAX_AGE_MS;
-    while (this.buffer.length > 0 && this.buffer[0]!.epoch < cutoff) {
-      this.buffer.shift();
-      this.droppedCount++;
+    let count = 0;
+    while (count < this.buffer.length && this.buffer[count]!.epoch < cutoff) {
+      count++;
+    }
+    if (count > 0) {
+      this.buffer.splice(0, count);
+      this.droppedCount += count;
     }
   }
 }

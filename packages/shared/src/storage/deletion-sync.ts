@@ -225,6 +225,11 @@ export class DeletionSync {
   // Profile ID for this instance (used for new format files)
   private profileId: string | null = null;
 
+  // Stat-size optimization: cache last-seen file sizes to avoid re-reading unchanged files.
+  // Deletion logs are append-only, so unchanged byte count means no new entries.
+  // Key: filename (not full path), Value: last observed byte count
+  private lastSeenFileSize = new Map<string, number>();
+
   constructor(
     private fs: FileSystemAdapter,
     private instanceId: string,
@@ -308,7 +313,21 @@ export class DeletionSync {
         const filePath = this.fs.joinPath(directory, file);
 
         try {
+          // Optimization: stat the file first and skip reading if size hasn't changed.
+          // Deletion logs are append-only, so unchanged size means no new entries.
+          if (this.fs.stat) {
+            const stats = await this.fs.stat(filePath);
+            const cachedSize = this.lastSeenFileSize.get(file);
+            if (cachedSize !== undefined && stats.size === cachedSize) {
+              continue; // No new data — skip the read entirely
+            }
+          }
+
           const data = await this.fs.readFile(filePath);
+
+          // Cache file size after reading so next call can skip if unchanged
+          this.lastSeenFileSize.set(file, data.byteLength);
+
           const content = new TextDecoder().decode(data);
 
           // IMPORTANT: Handle partial sync - ignore lines without trailing \n

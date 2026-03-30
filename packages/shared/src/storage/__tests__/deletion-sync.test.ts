@@ -724,4 +724,106 @@ describe('DeletionSync', () => {
       expect(mockCallbacks.processRemoteDeletion).toHaveBeenCalledWith('note', 'note-json');
     });
   });
+
+  describe('stat-size optimization', () => {
+    it('should read file on first sync', async () => {
+      const fileContent = new TextEncoder().encode('note-1|1700000000000\n');
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
+      mockFs.readFile.mockResolvedValue(fileContent);
+      (mockFs as jest.Mocked<FileSystemAdapter> & { stat: jest.Mock }).stat = jest
+        .fn()
+        .mockResolvedValue({
+          size: fileContent.byteLength,
+          mtimeMs: 0,
+          ctimeMs: 0,
+          isDirectory: false,
+        });
+
+      await sync.syncFromOtherInstances();
+
+      expect(mockFs.readFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('should skip readFile when file size is unchanged on subsequent syncs', async () => {
+      const fileContent = new TextEncoder().encode('note-1|1700000000000\n');
+      const statMock = jest.fn().mockResolvedValue({
+        size: fileContent.byteLength,
+        mtimeMs: 0,
+        ctimeMs: 0,
+        isDirectory: false,
+      });
+      (mockFs as jest.Mocked<FileSystemAdapter> & { stat: jest.Mock }).stat = statMock;
+
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
+      mockFs.readFile.mockResolvedValue(fileContent);
+
+      // First sync — reads the file and caches the size
+      await sync.syncFromOtherInstances();
+      expect(mockFs.readFile).toHaveBeenCalledTimes(1);
+
+      mockFs.readFile.mockClear();
+
+      // Second sync — same size, should skip readFile entirely
+      await sync.syncFromOtherInstances();
+      expect(mockFs.readFile).not.toHaveBeenCalled();
+    });
+
+    it('should re-read file when size increases on subsequent syncs', async () => {
+      const fileContent1 = new TextEncoder().encode('note-1|1700000000000\n');
+      const fileContent2 = new TextEncoder().encode('note-1|1700000000000\nnote-2|1700000001000\n');
+      const statMock = jest
+        .fn()
+        .mockResolvedValueOnce({
+          size: fileContent1.byteLength,
+          mtimeMs: 0,
+          ctimeMs: 0,
+          isDirectory: false,
+        })
+        .mockResolvedValueOnce({
+          size: fileContent2.byteLength,
+          mtimeMs: 0,
+          ctimeMs: 0,
+          isDirectory: false,
+        });
+      (mockFs as jest.Mocked<FileSystemAdapter> & { stat: jest.Mock }).stat = statMock;
+
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
+      mockFs.readFile.mockResolvedValueOnce(fileContent1).mockResolvedValueOnce(fileContent2);
+
+      // First sync — reads initial content
+      await sync.syncFromOtherInstances();
+      expect(mockFs.readFile).toHaveBeenCalledTimes(1);
+
+      mockFs.readFile.mockClear();
+
+      // Second sync — file grew, should re-read
+      await sync.syncFromOtherInstances();
+      expect(mockFs.readFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('should fall back to always reading when stat is not available', async () => {
+      // No stat method on fs
+      const fileContent = new TextEncoder().encode('note-1|1700000000000\n');
+      mockFs.listFiles.mockImplementation(async (dir: string) => {
+        if (dir === deletionDir) return ['other-instance.log'];
+        return [];
+      });
+      mockFs.readFile.mockResolvedValue(fileContent);
+
+      await sync.syncFromOtherInstances();
+      await sync.syncFromOtherInstances();
+
+      // Without stat, readFile is called every time
+      expect(mockFs.readFile).toHaveBeenCalledTimes(2);
+    });
+  });
 });

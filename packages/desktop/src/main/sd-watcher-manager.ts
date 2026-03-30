@@ -72,6 +72,8 @@ export class SDWatcherManager {
   private sdActivitySyncs = new Map<string, ActivitySync>();
   private sdActivityLoggers = new Map<string, ActivityLogger>();
   private sdActivityPollIntervals = new Map<string, NodeJS.Timeout>();
+  // Concurrent sync guard: prevents overlapping syncFromOtherInstances calls per SD
+  private sdSyncInProgress = new Set<string>();
 
   // Deletion sync support: track permanent deletions across instances
   private sdDeletionLoggers = new Map<string, DeletionLogger>();
@@ -493,7 +495,7 @@ export class SDWatcherManager {
 
       try {
         // Trigger a full sync - this will reload any items (notes, tasks) that have changes
-        const reloadedItems = await activitySync.syncFromOtherInstances();
+        const reloadedItems = await this.runActivitySyncForSD(sdId);
 
         // Track active syncs for UI (only when actual changes detected)
         if (reloadedItems.size > 0) {
@@ -805,6 +807,25 @@ export class SDWatcherManager {
    */
   getActivitySyncs(): Map<string, ActivitySync> {
     return this.sdActivitySyncs;
+  }
+
+  /**
+   * Run activity sync for a single SD, guarding against concurrent calls.
+   * If a sync is already in progress for this SD, returns an empty set immediately.
+   */
+  private async runActivitySyncForSD(sdId: string): Promise<Set<string>> {
+    if (this.sdSyncInProgress.has(sdId)) {
+      return new Set<string>();
+    }
+    const activitySync = this.sdActivitySyncs.get(sdId);
+    if (!activitySync) return new Set<string>();
+
+    this.sdSyncInProgress.add(sdId);
+    try {
+      return await activitySync.syncFromOtherInstances();
+    } finally {
+      this.sdSyncInProgress.delete(sdId);
+    }
   }
 
   /**
@@ -1381,7 +1402,7 @@ export class SDWatcherManager {
                 );
               }
 
-              const affectedNotes = await activitySync.syncFromOtherInstances();
+              const affectedNotes = await this.runActivitySyncForSD(sdId);
 
               if (affectedNotes.size > 0) {
                 // Track active syncs for UI

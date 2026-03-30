@@ -347,4 +347,109 @@ describe('SDWatcherManager Active Sync Tracking', () => {
       expect(status?.totalEntries).toBe(0);
     });
   });
+
+  describe('concurrent sync guard', () => {
+    it('should not run overlapping syncFromOtherInstances calls for the same SD', async () => {
+      let syncCallCount = 0;
+      let firstSyncResolve: ((value: Set<string>) => void) | null = null;
+
+      const slowActivitySync = {
+        syncFromOtherInstances: jest.fn().mockImplementation(() => {
+          syncCallCount++;
+          return new Promise<Set<string>>((resolve) => {
+            firstSyncResolve = resolve;
+          });
+        }),
+        waitForPendingSyncs: jest.fn().mockResolvedValue(undefined),
+      };
+
+      // Inject mock activity sync into manager internals
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (manager as any).sdActivitySyncs.set('sd1', slowActivitySync);
+
+      // Start two concurrent calls before the first one resolves
+      const call1 = (manager as any).runActivitySyncForSD('sd1') as Promise<Set<string>>;
+      const call2 = (manager as any).runActivitySyncForSD('sd1') as Promise<Set<string>>;
+
+      // Allow microtasks to run so call2 can see call1 is in-progress
+      await Promise.resolve();
+
+      // Resolve the first sync
+      firstSyncResolve!(new Set());
+
+      const [result1, result2] = await Promise.all([call1, call2]);
+
+      // Only one actual sync call should have been made
+      expect(syncCallCount).toBe(1);
+      // The skipped call should return an empty set
+      expect(result1.size).toBe(0);
+      expect(result2.size).toBe(0);
+    });
+
+    it('should allow a new sync for the same SD after the previous one completes', async () => {
+      let syncCallCount = 0;
+
+      const fastActivitySync = {
+        syncFromOtherInstances: jest.fn().mockImplementation(() => {
+          syncCallCount++;
+          return Promise.resolve(new Set<string>());
+        }),
+        waitForPendingSyncs: jest.fn().mockResolvedValue(undefined),
+      };
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (manager as any).sdActivitySyncs.set('sd1', fastActivitySync);
+
+      // Sequential calls should both execute
+      await (manager as any).runActivitySyncForSD('sd1');
+      await (manager as any).runActivitySyncForSD('sd1');
+
+      expect(syncCallCount).toBe(2);
+    });
+
+    it('should allow concurrent syncs for different SDs', async () => {
+      let sd1SyncCallCount = 0;
+      let sd2SyncCallCount = 0;
+      let sd1Resolve: ((value: Set<string>) => void) | null = null;
+      let sd2Resolve: ((value: Set<string>) => void) | null = null;
+
+      const sd1Sync = {
+        syncFromOtherInstances: jest.fn().mockImplementation(() => {
+          sd1SyncCallCount++;
+          return new Promise<Set<string>>((resolve) => {
+            sd1Resolve = resolve;
+          });
+        }),
+        waitForPendingSyncs: jest.fn().mockResolvedValue(undefined),
+      };
+      const sd2Sync = {
+        syncFromOtherInstances: jest.fn().mockImplementation(() => {
+          sd2SyncCallCount++;
+          return new Promise<Set<string>>((resolve) => {
+            sd2Resolve = resolve;
+          });
+        }),
+        waitForPendingSyncs: jest.fn().mockResolvedValue(undefined),
+      };
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (manager as any).sdActivitySyncs.set('sd1', sd1Sync);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (manager as any).sdActivitySyncs.set('sd2', sd2Sync);
+
+      const call1 = (manager as any).runActivitySyncForSD('sd1') as Promise<Set<string>>;
+      const call2 = (manager as any).runActivitySyncForSD('sd2') as Promise<Set<string>>;
+
+      await Promise.resolve();
+
+      sd1Resolve!(new Set());
+      sd2Resolve!(new Set());
+
+      await Promise.all([call1, call2]);
+
+      // Both SDs should have been synced concurrently
+      expect(sd1SyncCallCount).toBe(1);
+      expect(sd2SyncCallCount).toBe(1);
+    });
+  });
 });

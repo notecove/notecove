@@ -45,6 +45,9 @@ struct NoteCoveApp: App {
                     // Restore storage directory access on launch
                     storageManager.restoreAccess()
 
+                    // Wire up thread-safe SD URL cache for ImageSchemeHandler
+                    ImageSchemeHandler.shared.setupSDURLCache()
+
                     // Create test data if requested (for UI testing)
                     if CommandLine.arguments.contains("--create-test-data") {
                         Task {
