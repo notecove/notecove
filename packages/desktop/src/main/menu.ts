@@ -216,7 +216,7 @@ export function createMenu(deps: MenuDependencies): void {
               },
               {
                 label: 'Check for Updates...',
-                enabled: !!autoUpdateService,
+                visible: !!autoUpdateService,
                 click: () => {
                   if (autoUpdateService) {
                     void checkForUpdatesWithDialog(autoUpdateService);

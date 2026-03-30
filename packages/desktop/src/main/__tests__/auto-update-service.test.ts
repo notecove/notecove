@@ -342,6 +342,31 @@ describe('AutoUpdateService', () => {
     });
   });
 
+  describe('nightly builds', () => {
+    // The fix for nightly builds offering to "downgrade" to the current release
+    // lives in index.ts: AutoUpdateService is not created when buildInfo.isNightly
+    // is true, so autoUpdateService stays null and no update checks run.
+    //
+    // The service itself has no nightly-awareness — it is never instantiated for
+    // nightly builds. The tests below document that if it WERE created, it would
+    // still relay whatever electron-updater emits (including a "downgrade" offer).
+    // That is why the guard belongs one level up at initialization time.
+
+    it('relays update-available even when the offered version is semver-lower than current (demonstrates why init guard is needed)', async () => {
+      // This is intentional behavior of the service — it trusts electron-updater's
+      // comparison. The nightly fix is that the service is never instantiated.
+      const listener = jest.fn();
+      service.on('update-available', listener);
+
+      const check = service.checkForUpdates();
+      // electron-updater would offer "0.3.11" to a "0.3.11-nightly.X" app
+      mockAutoUpdater.emit('update-available', { version: '0.3.11' });
+      await check;
+
+      expect(listener).toHaveBeenCalledWith(expect.objectContaining({ version: '0.3.11' }));
+    });
+  });
+
   describe('linux non-AppImage behavior', () => {
     const originalPlatform = process.platform;
     const originalEnv = process.env['APPIMAGE'];

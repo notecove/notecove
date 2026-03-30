@@ -1512,8 +1512,12 @@ void app.whenReady().then(async () => {
       return results;
     });
 
-    // Initialize auto-update service (production only)
-    if (app.isPackaged) {
+    // Initialize auto-update service (production only, not for nightly builds).
+    // Nightly versions use semver pre-release suffixes (e.g. 0.3.11-nightly.20260329)
+    // which are considered older than the same base release by semver spec, causing
+    // electron-updater to offer a "downgrade" to the current release. Skipping the
+    // service for nightly builds avoids this entirely.
+    if (app.isPackaged && !buildInfo.isNightly) {
       autoUpdateService = new AutoUpdateService(mainLogger);
       registerUpdateHandlers(autoUpdateService, ipcHandlers.broadcastToAll.bind(ipcHandlers));
 
