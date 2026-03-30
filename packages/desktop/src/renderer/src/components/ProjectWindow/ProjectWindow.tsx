@@ -22,6 +22,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchPanelOpen, setSearchPanelOpen] = useState(false);
+  const [backlinksOpen, setBacklinksOpen] = useState(false);
   const hasLoadedInitialViewMode = React.useRef(false);
 
   // Open a note in a new minimal window (project windows don't have a note editor pane)
@@ -190,6 +191,22 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
     return cleanup;
   }, [selectedTaskId]);
 
+  // Listen for menu "View Backlinks" command
+  useEffect(() => {
+    const cleanup = window.electronAPI.menu.onViewBacklinks(() => {
+      if (selectedTaskId) {
+        setBacklinksOpen((prev) => !prev);
+      }
+    });
+
+    return cleanup;
+  }, [selectedTaskId]);
+
+  // Close backlinks panel when selected task changes
+  useEffect(() => {
+    setBacklinksOpen(false);
+  }, [selectedTaskId]);
+
   return (
     <Box
       sx={{
@@ -256,6 +273,8 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
                 onClose={() => handleTaskSelect(null)}
                 showSearchPanel={searchPanelOpen}
                 onSearchPanelClose={() => setSearchPanelOpen(false)}
+                showBacklinksPanel={backlinksOpen}
+                onBacklinksPanelClose={() => setBacklinksOpen(false)}
               />
             </Box>
           </>

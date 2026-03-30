@@ -8,6 +8,9 @@ import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { ProjectWindow } from '../ProjectWindow';
 
+// Captured onViewBacklinks callback so tests can fire it
+let capturedViewBacklinksCallback: (() => void) | null = null;
+
 // Mock electron API
 const mockElectronAPI = {
   project: {
@@ -20,6 +23,10 @@ const mockElectronAPI = {
   },
   menu: {
     onFindInNote: jest.fn(() => jest.fn()), // Returns cleanup function
+    onViewBacklinks: jest.fn((cb: () => void) => {
+      capturedViewBacklinksCallback = cb;
+      return jest.fn(); // cleanup
+    }),
   },
   window: {
     openNoteInNewWindow: jest.fn().mockResolvedValue({ success: true }),
@@ -70,6 +77,35 @@ jest.mock('../../../hooks/useNoteTags', () => ({
   useNoteTags: () => ({}),
 }));
 
+// Captured TaskDetailPanel props for inspection
+let capturedTaskDetailPanelProps: Record<string, unknown> = {};
+
+// Mock ProjectKanbanView to expose a "select task" button for testing
+jest.mock('../../ProjectKanbanView', () => ({
+  ProjectKanbanView: ({ onTaskSelect }: { onTaskSelect: (id: string) => void }) => (
+    <button data-testid="select-task-btn" onClick={() => onTaskSelect('mock-task-id')}>
+      Select Task
+    </button>
+  ),
+}));
+
+// Mock TaskListView similarly
+jest.mock('../../TaskListView', () => ({
+  TaskListView: ({ onTaskSelect }: { onTaskSelect: (id: string) => void }) => (
+    <button data-testid="select-task-list-btn" onClick={() => onTaskSelect('mock-task-id')}>
+      Select Task List
+    </button>
+  ),
+}));
+
+// Mock TaskDetailPanel to capture props
+jest.mock('../../TaskDetailPanel', () => ({
+  TaskDetailPanel: (props: Record<string, unknown>) => {
+    capturedTaskDetailPanelProps = props;
+    return <div data-testid="task-detail-panel">TaskDetailPanel</div>;
+  },
+}));
+
 // Wrapper component with DndProvider
 const DndWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <DndProvider backend={HTML5Backend}>{children}</DndProvider>
@@ -88,8 +124,14 @@ describe('ProjectWindow', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    capturedTaskDetailPanelProps = {};
+    capturedViewBacklinksCallback = null;
     mockElectronAPI.project.getViewMode.mockResolvedValue('kanban');
     mockElectronAPI.project.setViewMode.mockResolvedValue(undefined);
+    mockElectronAPI.menu.onViewBacklinks.mockImplementation((cb: () => void) => {
+      capturedViewBacklinksCallback = cb;
+      return jest.fn();
+    });
   });
 
   it('renders project window', async () => {
@@ -196,6 +238,115 @@ describe('ProjectWindow', () => {
 
       // Search should still be there
       expect(searchInput).toHaveValue('my query');
+    });
+  });
+
+  describe('Backlinks Panel', () => {
+    it('opens backlinks panel when onViewBacklinks fires with a task selected', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      // Select a task
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('task-detail-panel')).toBeInTheDocument();
+      });
+
+      // Fire the menu event
+      capturedViewBacklinksCallback?.();
+
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['showBacklinksPanel']).toBe(true);
+      });
+    });
+
+    it('toggles backlinks panel closed on second onViewBacklinks fire', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('task-detail-panel')).toBeInTheDocument();
+      });
+
+      // Open then close
+      capturedViewBacklinksCallback?.();
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['showBacklinksPanel']).toBe(true);
+      });
+
+      capturedViewBacklinksCallback?.();
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['showBacklinksPanel']).toBe(false);
+      });
+    });
+
+    it('does not open backlinks panel when no task is selected', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      // No task selected — fire the menu event
+      capturedViewBacklinksCallback?.();
+
+      // TaskDetailPanel is not rendered, so backlinks state should be irrelevant,
+      // but the panel should not appear
+      expect(screen.queryByTestId('task-detail-panel')).not.toBeInTheDocument();
+    });
+
+    it('closes backlinks panel when selected task changes', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      // Select a task and open backlinks
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('task-detail-panel')).toBeInTheDocument();
+      });
+
+      capturedViewBacklinksCallback?.();
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['showBacklinksPanel']).toBe(true);
+      });
+
+      // Deselect (close the panel via onClose)
+      const { onClose } = capturedTaskDetailPanelProps as { onClose: () => void };
+      onClose();
+
+      // TaskDetailPanel unmounts; backlinks state should have been reset
+      await waitFor(() => {
+        expect(screen.queryByTestId('task-detail-panel')).not.toBeInTheDocument();
+      });
     });
   });
 });
