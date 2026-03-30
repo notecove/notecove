@@ -2371,10 +2371,12 @@ export class TaskRepository {
 
   /**
    * Get all task IDs for a project (lightweight query for slug computation).
+   * Only returns non-deleted tasks so that slug prefix lengths are computed
+   * against the live task set rather than accumulated historical records.
    */
   async getTaskIdsForProject(projectId: UUID): Promise<string[]> {
     const rows = await this.adapter.all<{ note_id: string }>(
-      'SELECT note_id FROM tasks WHERE project_id = ?',
+      'SELECT t.note_id FROM tasks t JOIN notes n ON t.note_id = n.id WHERE t.project_id = ? AND n.deleted = 0',
       [projectId]
     );
     return rows.map((row) => row.note_id);

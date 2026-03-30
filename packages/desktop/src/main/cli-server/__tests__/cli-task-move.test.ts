@@ -124,6 +124,7 @@ function buildMockContext() {
     getTypes: jest.fn().mockResolvedValue([]),
     listProjects: jest.fn().mockResolvedValue(projectList),
     getTaskIdsForProject: jest.fn().mockResolvedValue([]),
+    getActiveTaskIdsForProject: jest.fn().mockResolvedValue([]),
   };
 
   const database = {

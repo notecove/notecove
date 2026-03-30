@@ -183,10 +183,12 @@ export class APIClient {
   async getTask(
     taskId: string,
     contentFormat: 'text' | 'markdown' | 'json' | 'markdown-with-comments' = 'markdown',
-    timestamp?: number | string
+    timestamp?: number | string,
+    includeContent = false
   ): Promise<TaskResponse> {
     const params = new URLSearchParams({ format: contentFormat });
     if (timestamp !== undefined) params.set('timestamp', String(timestamp));
+    if (includeContent) params.set('includeContent', 'true');
     return this.request<TaskResponse>('GET', `/cli/tasks/${taskId}?${params.toString()}`);
   }
 

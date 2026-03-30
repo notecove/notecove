@@ -121,6 +121,67 @@ export async function resolveSlugOrExit(
 }
 
 /**
+ * Resolve a slug or task ID to the full TaskResponse, calling process.exit on failure.
+ * For complete slugs this makes a single getTask call (no redundant lookup).
+ * Use in commands that immediately need both the task ID and task metadata (e.g. delete).
+ */
+export async function resolveTaskOrExit(
+  client: APIClient,
+  slugOrId: string,
+  _projectSlugPrefix: string
+): Promise<import('../types.js').TaskResponse> {
+  const parsed = parseTaskSlug(slugOrId);
+
+  if (parsed) {
+    if (parsed.isComplete) {
+      const taskId = parsedSlugToUuid(parsed);
+      if (taskId) {
+        try {
+          return await client.getTask(taskId);
+        } catch {
+          // Task doesn't exist, fall through to search
+        }
+      }
+    }
+
+    const tasks = await client.listTasks({
+      projectSlugPrefix: parsed.projectSlugPrefix,
+      limit: 10000,
+    });
+
+    const matcher = createSlugMatcher(parsed.projectSlugPrefix, tasks);
+    const result = matcher(slugOrId);
+
+    if (result.type === 'not_found') {
+      console.error(chalk.red(`Task not found: ${slugOrId}`));
+      process.exit(1);
+    }
+
+    if (result.type === 'exact') {
+      return await client.getTask(result.matches[0].taskId);
+    }
+
+    if (process.stdin.isTTY) {
+      const taskId = await pickFromMatches(result.matches);
+      return await client.getTask(taskId);
+    }
+    console.error(chalk.yellow('\nAmbiguous slug. Multiple tasks match:\n'));
+    for (const match of result.matches) {
+      console.error(`  ${highlightSlug(match.slug)}  ${match.title}`);
+    }
+    console.error(chalk.yellow('\nPlease use a more specific slug.\n'));
+    process.exit(1);
+  }
+
+  try {
+    return await client.getTask(slugOrId);
+  } catch {
+    console.error(chalk.red(`Invalid task slug or ID: ${slugOrId}`));
+    process.exit(1);
+  }
+}
+
+/**
  * Resolve a slug or task ID to a task ID without calling process.exit.
  * Returns { taskId } on success or { error } on failure (not found, ambiguous).
  * Use this in batch contexts where a single failure should not abort the process.

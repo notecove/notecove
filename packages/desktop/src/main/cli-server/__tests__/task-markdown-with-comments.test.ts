@@ -112,6 +112,7 @@ function buildMockContext(
 
   const projectRepo = {
     getTaskIdsForProject: jest.fn().mockResolvedValue([]),
+    getActiveTaskIdsForProject: jest.fn().mockResolvedValue([]),
   };
 
   const database = {
@@ -169,7 +170,7 @@ describe('GET /cli/tasks/:taskId?format=markdown-with-comments', () => {
 
     const res = await server.inject({
       method: 'GET',
-      url: `/cli/tasks/${TASK_ID}?format=markdown-with-comments`,
+      url: `/cli/tasks/${TASK_ID}?format=markdown-with-comments&includeContent=true`,
       headers: { authorization: AUTH_HEADER },
     });
 
@@ -192,7 +193,7 @@ describe('GET /cli/tasks/:taskId?format=markdown-with-comments', () => {
 
     const res = await server.inject({
       method: 'GET',
-      url: `/cli/tasks/${TASK_ID}?format=markdown-with-comments`,
+      url: `/cli/tasks/${TASK_ID}?format=markdown-with-comments&includeContent=true`,
       headers: { authorization: AUTH_HEADER },
     });
 
@@ -215,7 +216,7 @@ describe('GET /cli/tasks/:taskId?format=markdown-with-comments', () => {
 
     const res = await server.inject({
       method: 'GET',
-      url: `/cli/tasks/${TASK_ID}?format=markdown-with-comments`,
+      url: `/cli/tasks/${TASK_ID}?format=markdown-with-comments&includeContent=true`,
       headers: { authorization: AUTH_HEADER },
     });
 
@@ -248,7 +249,7 @@ describe('GET /cli/tasks/:taskId?format=markdown-with-comments', () => {
 
     const res = await server.inject({
       method: 'GET',
-      url: `/cli/tasks/${TASK_ID}?format=markdown-with-comments`,
+      url: `/cli/tasks/${TASK_ID}?format=markdown-with-comments&includeContent=true`,
       headers: { authorization: AUTH_HEADER },
     });
 
@@ -269,7 +270,7 @@ describe('GET /cli/tasks/:taskId?format=markdown-with-comments', () => {
 
     const res = await server.inject({
       method: 'GET',
-      url: `/cli/tasks/${TASK_ID}?format=markdown`,
+      url: `/cli/tasks/${TASK_ID}?format=markdown&includeContent=true`,
       headers: { authorization: AUTH_HEADER },
     });
 
@@ -286,7 +287,7 @@ describe('GET /cli/tasks/:taskId?format=markdown-with-comments', () => {
 
     const res = await server.inject({
       method: 'GET',
-      url: `/cli/tasks/nonexistent?format=markdown-with-comments`,
+      url: `/cli/tasks/nonexistent?format=markdown-with-comments&includeContent=true`,
       headers: { authorization: AUTH_HEADER },
     });
 

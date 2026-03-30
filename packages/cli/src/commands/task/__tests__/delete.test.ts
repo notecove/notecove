@@ -15,6 +15,7 @@ jest.mock('../../../utils/index', () => ({
   getClient: jest.fn(),
   getProjectSlug: jest.fn(),
   resolveSlugOrExit: jest.fn(),
+  resolveTaskOrExit: jest.fn(),
 }));
 
 const mockConfig = {
@@ -60,6 +61,7 @@ describe('task delete command', () => {
     (utils.getClient as jest.Mock).mockResolvedValue(mockClient);
     (utils.getProjectSlug as jest.Mock).mockReturnValue('TEST');
     (utils.resolveSlugOrExit as jest.Mock).mockResolvedValue('task-abc123');
+    (utils.resolveTaskOrExit as jest.Mock).mockResolvedValue(mockTask);
 
     consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
     consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();

@@ -707,6 +707,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     Querystring: {
       format?: 'text' | 'markdown' | 'json' | 'markdown-with-comments';
       timestamp?: string;
+      includeContent?: string;
     };
   }>('/cli/tasks/:taskId', async (request, reply) => {
     if (!handlerContext) {
@@ -717,6 +718,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     const { taskId } = request.params;
     const format = request.query.format || 'markdown';
     const timestampParam = request.query.timestamp;
+    const includeContent = request.query.includeContent === 'true';
 
     // Parse optional historical timestamp
     let historicalTs: number | null = null;
@@ -769,98 +771,100 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         };
       }
 
-      try {
-        await crdtManager.loadNote(task.id, task.sdId, true);
-        const doc = crdtManager.getDocument(task.id);
-        if (doc) {
-          switch (format) {
-            case 'json': {
-              // Serialize the entire Y.doc
-              contentJson = doc.toJSON();
-              break;
-            }
-            case 'markdown-with-comments': {
-              const contentFragment = doc.getXmlFragment('content');
-              const jsonContent = xmlFragmentToJson(contentFragment);
-              const markdown = prosemirrorToMarkdown(jsonContent);
-              const plainText = extractTextFromFragment(contentFragment);
-
-              const db = database as SqliteDatabase;
-              const rawThreads = await db.getCommentThreadsForNote(task.id);
-              const threadsWithReplies = await Promise.all(
-                rawThreads.map(async (thread: CommentThreadCache) => {
-                  const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
-                  return { ...thread, replies };
-                })
-              );
-
-              const resolved: ResolvedThread[] = threadsWithReplies.map(
-                (thread: CommentThreadCache & { replies: CommentReplyCache[] }) => {
-                  const startOffset = resolveAnchorToCharOffset(
-                    thread.anchorStart,
-                    contentFragment,
-                    doc
-                  );
-                  const endOffset = resolveAnchorToCharOffset(
-                    thread.anchorEnd,
-                    contentFragment,
-                    doc
-                  );
-
-                  let line: number | null = null;
-                  let col: number | null = null;
-                  let endCol: number | null = null;
-
-                  if (startOffset !== null) {
-                    const startInfo = charOffsetToLineInfo(plainText, startOffset);
-                    line = startInfo.line;
-                    col = startInfo.col;
-                    if (endOffset !== null) {
-                      const endInfo = charOffsetToLineInfo(plainText, endOffset);
-                      endCol = endInfo.col;
-                    }
-                  }
-
-                  return {
-                    id: thread.id,
-                    authorName: thread.authorName,
-                    content: thread.content,
-                    originalText: thread.originalText,
-                    resolved: thread.resolved,
-                    line,
-                    col,
-                    endCol,
-                    replies: thread.replies,
-                  };
-                }
-              );
-
-              const commentBlock = buildCommentBlock(resolved);
-              description = commentBlock ? `${markdown}\n\n${commentBlock}` : markdown;
-              break;
-            }
-            case 'markdown': {
-              const contentFragment = doc.getXmlFragment('content');
-              const jsonContent = xmlFragmentToJson(contentFragment);
-              description = prosemirrorToMarkdown(jsonContent);
-              break;
-            }
-            case 'text':
-            default: {
-              const contentFragment = doc.getXmlFragment('content');
-              const fullText = extractTextFromFragment(contentFragment);
-              const nonEmptyLines = fullText.split('\n').filter((line) => line.trim().length > 0);
-              if (nonEmptyLines.length > 0) {
-                description = nonEmptyLines.join('\n');
+      if (includeContent) {
+        try {
+          await crdtManager.loadNote(task.id, task.sdId, true);
+          const doc = crdtManager.getDocument(task.id);
+          if (doc) {
+            switch (format) {
+              case 'json': {
+                // Serialize the entire Y.doc
+                contentJson = doc.toJSON();
+                break;
               }
-              break;
+              case 'markdown-with-comments': {
+                const contentFragment = doc.getXmlFragment('content');
+                const jsonContent = xmlFragmentToJson(contentFragment);
+                const markdown = prosemirrorToMarkdown(jsonContent);
+                const plainText = extractTextFromFragment(contentFragment);
+
+                const db = database as SqliteDatabase;
+                const rawThreads = await db.getCommentThreadsForNote(task.id);
+                const threadsWithReplies = await Promise.all(
+                  rawThreads.map(async (thread: CommentThreadCache) => {
+                    const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
+                    return { ...thread, replies };
+                  })
+                );
+
+                const resolved: ResolvedThread[] = threadsWithReplies.map(
+                  (thread: CommentThreadCache & { replies: CommentReplyCache[] }) => {
+                    const startOffset = resolveAnchorToCharOffset(
+                      thread.anchorStart,
+                      contentFragment,
+                      doc
+                    );
+                    const endOffset = resolveAnchorToCharOffset(
+                      thread.anchorEnd,
+                      contentFragment,
+                      doc
+                    );
+
+                    let line: number | null = null;
+                    let col: number | null = null;
+                    let endCol: number | null = null;
+
+                    if (startOffset !== null) {
+                      const startInfo = charOffsetToLineInfo(plainText, startOffset);
+                      line = startInfo.line;
+                      col = startInfo.col;
+                      if (endOffset !== null) {
+                        const endInfo = charOffsetToLineInfo(plainText, endOffset);
+                        endCol = endInfo.col;
+                      }
+                    }
+
+                    return {
+                      id: thread.id,
+                      authorName: thread.authorName,
+                      content: thread.content,
+                      originalText: thread.originalText,
+                      resolved: thread.resolved,
+                      line,
+                      col,
+                      endCol,
+                      replies: thread.replies,
+                    };
+                  }
+                );
+
+                const commentBlock = buildCommentBlock(resolved);
+                description = commentBlock ? `${markdown}\n\n${commentBlock}` : markdown;
+                break;
+              }
+              case 'markdown': {
+                const contentFragment = doc.getXmlFragment('content');
+                const jsonContent = xmlFragmentToJson(contentFragment);
+                description = prosemirrorToMarkdown(jsonContent);
+                break;
+              }
+              case 'text':
+              default: {
+                const contentFragment = doc.getXmlFragment('content');
+                const fullText = extractTextFromFragment(contentFragment);
+                const nonEmptyLines = fullText.split('\n').filter((line) => line.trim().length > 0);
+                if (nonEmptyLines.length > 0) {
+                  description = nonEmptyLines.join('\n');
+                }
+                break;
+              }
             }
           }
+          await crdtManager.unloadNote(task.id);
+        } catch (err) {
+          // If we can't load CRDT, just continue without description
+          console.error(`Failed to load CRDT for task ${task.id}:`, err);
         }
-        await crdtManager.unloadNote(task.id);
-      } catch (err) {
-        // If we can't load CRDT, just continue without description
-        console.error(`Failed to load CRDT for task ${task.id}:`, err);
       }
 
       return {
@@ -1598,7 +1602,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         : authorizedTasks.slice(offsetNum);
 
       const allProjectTaskIds = projectId
-        ? await projectRepo.getTaskIdsForProject(projectId)
+        ? await projectRepo.getActiveTaskIdsForProject(projectId)
         : pagedTasks.map((t) => t.id);
       return formatTasksForCLI(pagedTasks, allProjectTaskIds);
     } catch (error: unknown) {
@@ -1677,7 +1681,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const limitedTasks = limitNum ? authorizedTasks.slice(0, limitNum) : authorizedTasks;
 
       const allProjectTaskIds = projectId
-        ? await projectRepo.getTaskIdsForProject(projectId)
+        ? await projectRepo.getActiveTaskIdsForProject(projectId)
         : limitedTasks.map((t) => t.id);
       return formatTasksForCLI(limitedTasks, allProjectTaskIds);
     } catch (error: unknown) {
@@ -1736,7 +1740,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const limitedTasks = limitNum ? authorizedTasks.slice(0, limitNum) : authorizedTasks;
 
       const allProjectTaskIds = filter.projectId
-        ? await projectRepo.getTaskIdsForProject(filter.projectId)
+        ? await projectRepo.getActiveTaskIdsForProject(filter.projectId)
         : limitedTasks.map((t) => t.id);
       return formatTasksForCLI(limitedTasks, allProjectTaskIds);
     } catch (error: unknown) {
@@ -2036,7 +2040,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const children = await taskRepo.getChildTasks(taskId);
 
       const projectRepo = (database as SqliteDatabase).getProjectRepository();
-      const allProjectTaskIds = await projectRepo.getTaskIdsForProject(task.projectId);
+      const allProjectTaskIds = await projectRepo.getActiveTaskIdsForProject(task.projectId);
       return formatTasksForCLI(children, allProjectTaskIds);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -2073,7 +2077,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const blockers = await taskRepo.getBlockingTasks(taskId);
 
       const projectRepo = (database as SqliteDatabase).getProjectRepository();
-      const allProjectTaskIds = await projectRepo.getTaskIdsForProject(task.projectId);
+      const allProjectTaskIds = await projectRepo.getActiveTaskIdsForProject(task.projectId);
       return formatTasksForCLI(blockers, allProjectTaskIds);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -2204,7 +2208,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const discoveredFromTasks = await taskRepo.getDiscoveredFromTasks(taskId);
 
       const projectRepo = (database as SqliteDatabase).getProjectRepository();
-      const allProjectTaskIds = await projectRepo.getTaskIdsForProject(task.projectId);
+      const allProjectTaskIds = await projectRepo.getActiveTaskIdsForProject(task.projectId);
       return formatTasksForCLI(discoveredFromTasks, allProjectTaskIds);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);

@@ -87,7 +87,7 @@ describe('task show command', () => {
 
     await showCommand.parseAsync(['node', 'test', 'TEST-1']);
 
-    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown');
+    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown', undefined, true);
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Test Task'));
   });
 
@@ -100,7 +100,12 @@ describe('task show command', () => {
 
     await showCommand.parseAsync(['node', 'test', 'TEST-1', '--format', 'markdown-with-comments']);
 
-    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown-with-comments');
+    expect(mockClient.getTask).toHaveBeenCalledWith(
+      'task-id-123',
+      'markdown-with-comments',
+      undefined,
+      true
+    );
   });
 
   it('should display comment block from markdown-with-comments response', async () => {
@@ -130,7 +135,7 @@ describe('task show command', () => {
 
       await showCommand.parseAsync(['node', 'test', 'TEST-1', '--timestamp', '1500000']);
 
-      expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown', '1500000');
+      expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown', '1500000', true);
       expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('historical'));
     });
   });
@@ -149,7 +154,7 @@ describe('task show command', () => {
       await showCommand.parseAsync(['node', 'test', 'TEST-1', '--tag', 'v1.0']);
 
       expect(mockClient.getTaskHistoryTags).toHaveBeenCalledWith('task-id-123');
-      expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown', 900000);
+      expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown', 900000, true);
     });
 
     it('should use createdAt when tag has no historyTimestamp', async () => {
@@ -160,7 +165,7 @@ describe('task show command', () => {
 
       await showCommand.parseAsync(['node', 'test', 'TEST-1', '--tag', 'current']);
 
-      expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown', 2000000);
+      expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown', 2000000, true);
     });
 
     it('should error when tag name is not found', async () => {

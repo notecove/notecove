@@ -1501,4 +1501,31 @@ describe('TaskRepository', () => {
       ).rejects.toThrow();
     });
   });
+
+  describe('getTaskIdsForProject', () => {
+    it('should only return IDs for non-deleted tasks', async () => {
+      // Create two tasks
+      const activeTask = await repository.createTask(createTestTaskInput({ title: 'Active Task' }));
+      const deletedTask = await repository.createTask(
+        createTestTaskInput({ title: 'Deleted Task' })
+      );
+
+      // Soft-delete one of them
+      await repository.deleteTask(deletedTask.id);
+
+      // getTaskIdsForProject should only return the active task
+      const ids = await repository.getTaskIdsForProject(testProjectId);
+
+      expect(ids).toContain(activeTask.id);
+      expect(ids).not.toContain(deletedTask.id);
+    });
+
+    it('should return an empty array when all tasks are deleted', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'To Delete' }));
+      await repository.deleteTask(task.id);
+
+      const ids = await repository.getTaskIdsForProject(testProjectId);
+      expect(ids).toHaveLength(0);
+    });
+  });
 });

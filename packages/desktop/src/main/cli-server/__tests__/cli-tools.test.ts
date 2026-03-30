@@ -35,6 +35,7 @@ function buildMockContext(notes: { id: string; content_text: string }[]) {
       getStates: jest.fn().mockResolvedValue([]),
       getTypes: jest.fn().mockResolvedValue([]),
       getTaskIdsForProject: jest.fn().mockResolvedValue([]),
+      getActiveTaskIdsForProject: jest.fn().mockResolvedValue([]),
     }),
   };
 

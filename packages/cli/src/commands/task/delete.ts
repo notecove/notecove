@@ -3,7 +3,7 @@ import {
   getConfigOrFail,
   getClient,
   getProjectSlug,
-  resolveSlugOrExit,
+  resolveTaskOrExit,
 } from '../../utils/index.js';
 import chalk from 'chalk';
 import * as readline from 'readline/promises';
@@ -30,11 +30,9 @@ export function createDeleteCommand() {
       const client = await getClient(config);
 
       try {
-        // Resolve slug to task ID
-        const taskId = await resolveSlugOrExit(client, slug, projectSlug);
-
-        // Get task to show what we're deleting
-        const task = await client.getTask(taskId);
+        // Resolve slug and fetch task metadata in a single call
+        const task = await resolveTaskOrExit(client, slug, projectSlug);
+        const taskId = task.id;
 
         // Confirmation prompt unless --force, --yes, --json, or stdin is not a TTY
         if (!options.force && !options.yes && !options.json && process.stdin.isTTY) {

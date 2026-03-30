@@ -123,6 +123,7 @@ function buildMockContext(): {
       getStates: jest.fn().mockResolvedValue([]),
       getTypes: jest.fn().mockResolvedValue([]),
       getTaskIdsForProject: jest.fn().mockResolvedValue([]),
+      getActiveTaskIdsForProject: jest.fn().mockResolvedValue([]),
     }),
     getAdapter: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(undefined) }),
   };
@@ -523,6 +524,7 @@ function buildCreateMockContext() {
     getStates: jest.fn().mockResolvedValue([]),
     getTypes: jest.fn().mockResolvedValue([]),
     getTaskIdsForProject: jest.fn().mockResolvedValue([]),
+    getActiveTaskIdsForProject: jest.fn().mockResolvedValue([]),
   };
 
   const database = {
@@ -765,5 +767,49 @@ describe('PUT /cli/tasks/:taskId/content — CRDT markdown format', () => {
       }
     }
     expect(hasHeadingElement).toBe(true);
+  });
+});
+
+describe('GET /cli/tasks/:taskId — CRDT loading behaviour', () => {
+  let server: FastifyInstance;
+
+  beforeEach(async () => {
+    process.env['NODE_ENV'] = 'test';
+    const socketPath = `/tmp/test-get-crdt-${Date.now()}.sock`;
+    server = await createCLIServer({ socketPath });
+    await server.ready();
+  });
+
+  afterEach(async () => {
+    await server.close();
+    jest.clearAllMocks();
+  });
+
+  it('does NOT call crdtManager.loadNote when ?includeContent is absent', async () => {
+    const { ctx, mocks } = buildMockContext();
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'GET',
+      url: `/cli/tasks/${TASK_ID}`,
+      headers: { authorization: AUTH_HEADER },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(mocks.crdtManager.loadNote).not.toHaveBeenCalled();
+  });
+
+  it('calls crdtManager.loadNote when ?includeContent=true', async () => {
+    const { ctx, mocks } = buildMockContext();
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'GET',
+      url: `/cli/tasks/${TASK_ID}?includeContent=true`,
+      headers: { authorization: AUTH_HEADER },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(mocks.crdtManager.loadNote).toHaveBeenCalled();
   });
 });

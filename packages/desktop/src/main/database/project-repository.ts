@@ -246,12 +246,24 @@ export class ProjectRepository {
   }
 
   /**
-   * Get all task IDs (note_id) for a project.
+   * Get all task IDs (note_id) for a project, including deleted tasks.
    * Used by purge to enumerate tasks before permanent deletion.
    */
   async getTaskIdsForProject(projectId: UUID): Promise<string[]> {
     const rows = await this.adapter.all<{ note_id: string }>(
       'SELECT note_id FROM tasks WHERE project_id = ?',
+      [projectId]
+    );
+    return rows.map((row) => row.note_id);
+  }
+
+  /**
+   * Get task IDs for non-deleted tasks in a project.
+   * Used for slug prefix computation so accumulated deleted tasks don't inflate prefix lengths.
+   */
+  async getActiveTaskIdsForProject(projectId: UUID): Promise<string[]> {
+    const rows = await this.adapter.all<{ note_id: string }>(
+      'SELECT t.note_id FROM tasks t JOIN notes n ON t.note_id = n.id WHERE t.project_id = ? AND n.deleted = 0',
       [projectId]
     );
     return rows.map((row) => row.note_id);
