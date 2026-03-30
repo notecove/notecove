@@ -175,6 +175,16 @@ export const NOTE_CREATE_FORMAT = `Returns: NoteSummary (the newly created note)
   sdId      string
   created   number   unix ms timestamp`;
 
+export const NOTE_HEADINGS_FORMAT = `Returns: { headings: Heading[] }
+
+  headings[].id     string   heading ID in h_XXXXXXXX format (8 alphanumeric chars)
+  headings[].text   string   heading text (plain text, no markdown)
+  headings[].level  number   heading level (1–6)
+
+Note: headings are populated when the desktop editor opens the note.
+      If the note has never been opened, headings will be an empty array.
+      Use these IDs to construct same-note heading links: [[#h_XXXXXXXX|display text]]`;
+
 export const FOLDER_LIST_FORMAT = `Returns: Folder[] (flat list across all storage directories)
 
   id          string   folder ID — use this for --folder args in note/task commands

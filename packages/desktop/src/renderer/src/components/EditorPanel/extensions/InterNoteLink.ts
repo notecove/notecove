@@ -11,6 +11,7 @@
  */
 
 import { Extension } from '@tiptap/react';
+import { scrollToHeadingById } from './headingUtils';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -88,6 +89,9 @@ export function setPendingNoteSelection(
 export function getNoteDisplayTextForSearch(noteId: string, embeddedTitle: string): string {
   return noteTitleCache.get(noteId) ?? embeddedTitle;
 }
+
+// Re-export for consumers that import scrollToHeadingById from InterNoteLink
+export { scrollToHeadingById };
 
 /**
  * Clear the title cache for a specific note ID
@@ -1107,6 +1111,20 @@ function findLinksInRange(
             // Mark same-note links for click handler
             if (capturedIsSameNoteLink) {
               span.setAttribute('data-same-note', 'true');
+              // Handle same-note heading link clicks directly on the span so
+              // the scroll works in all environments (including tests) without
+              // depending on ProseMirror's handleClick routing.
+              if (headingId) {
+                const capturedHeadingId = headingId;
+                span.addEventListener('click', (e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  const editorDom = (e.target as HTMLElement).closest('[contenteditable]');
+                  if (editorDom) {
+                    scrollToHeadingById(editorDom, capturedHeadingId);
+                  }
+                });
+              }
             }
             span.setAttribute('role', isNoteBroken ? 'text' : 'link');
 

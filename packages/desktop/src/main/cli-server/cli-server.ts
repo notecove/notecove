@@ -3630,6 +3630,35 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Get headings for a note
+  // Returns the heading list stored in the database (populated when the editor opens a note).
+  fastify.get<{
+    Params: { noteId: string };
+  }>('/cli/notes/:noteId/headings', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    const { noteId } = request.params;
+    const { database } = handlerContext;
+    const noteRepo = (database as SqliteDatabase).getNoteRepository();
+
+    const note = await noteRepo.getNote(noteId);
+    if (!note) {
+      reply.code(404).send({ error: 'Note not found' });
+      return;
+    }
+
+    const headings = await noteRepo.getHeadingsForNote(noteId);
+    return { headings };
+  });
+
   // List attachments for a note
   fastify.get<{
     Params: { noteId: string };

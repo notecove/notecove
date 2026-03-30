@@ -11,6 +11,7 @@ import { noteCommentsCommand } from './comments.js';
 import { createNoteHistoryCommand } from './history.js';
 import { attachmentsCommand } from './attachments.js';
 import { attachmentCommand } from './attachment-get.js';
+import { headingsCommand } from './headings.js';
 
 export const noteCommand = new Command('note')
   .description('Note operations')
@@ -26,4 +27,5 @@ export const noteCommand = new Command('note')
   .addCommand(noteCommentsCommand)
   .addCommand(createNoteHistoryCommand())
   .addCommand(attachmentsCommand)
-  .addCommand(attachmentCommand);
+  .addCommand(attachmentCommand)
+  .addCommand(headingsCommand);

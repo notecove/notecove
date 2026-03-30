@@ -37,6 +37,7 @@ import { DatePickerDialog } from './DatePickerDialog';
 import { MentionPopover } from './MentionPopover';
 // clearNoteTitleCache and prefetchNoteTitles are used by useNoteSync
 import { setWebLinkCallbacks } from './extensions/WebLink';
+import { scrollToHeadingById } from './extensions/headingUtils';
 import { getTipTapEditorStyles } from './tipTapEditorStyles';
 import { getEditorExtensions, type EditorExtensionCallbacks } from './getEditorExtensions';
 import { useNoteSync, type UseNoteSyncRefs, type UseNoteSyncState } from './useNoteSync';
@@ -915,19 +916,8 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       const container = editorContainerRef.current;
       if (!container) return;
 
-      // Find the heading element with matching data-heading-id
-      const headingElement = container.querySelector(`[data-heading-id="${pendingHeadingId}"]`);
-
-      if (headingElement) {
-        // Scroll the heading into view
-        headingElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
-        // Add a temporary highlight class for visual feedback
-        headingElement.classList.add('heading-target-highlight');
-        setTimeout(() => {
-          headingElement.classList.remove('heading-target-highlight');
-        }, 2000);
-
+      const found = scrollToHeadingById(container, pendingHeadingId);
+      if (found) {
         console.log('[TipTapEditor] Scrolled to heading:', pendingHeadingId);
       } else {
         console.warn('[TipTapEditor] Heading not found:', pendingHeadingId);

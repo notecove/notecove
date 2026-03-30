@@ -541,6 +541,12 @@ export class APIClient {
     return this.request<{ success: boolean }>('DELETE', `/cli/notes/${noteId}`);
   }
 
+  async getNoteHeadings(noteId: string): Promise<{
+    headings: Array<{ id: string; text: string; level: number }>;
+  }> {
+    return this.request(`GET`, `/cli/notes/${noteId}/headings`);
+  }
+
   async getNoteAttachments(noteId: string): Promise<{
     attachments: Array<{
       type: string;

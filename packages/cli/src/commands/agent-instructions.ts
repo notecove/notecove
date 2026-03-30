@@ -48,6 +48,12 @@ interface AgentInstructionsData {
     shellExample: string;
     errorHint: string;
   };
+  headingLinkWorkflow: {
+    description: string;
+    steps: string[];
+    example: string;
+    caveat: string;
+  };
 }
 
 /**
@@ -170,6 +176,26 @@ export function buildAgentInstructions(): AgentInstructionsData {
         'The server validates it against the document and rejects the request if it ' +
         "doesn't match, catching line/column miscalculations before the comment is stored.",
     },
+    headingLinkWorkflow: {
+      description:
+        'Heading IDs (h_XXXXXXXX format) are assigned by the desktop editor when a note is first ' +
+        'opened. To write heading links in a note, use this 4-step workflow:',
+      steps: [
+        '1. Create the note without any heading links (use placeholder text if needed)',
+        '2. Run `notecove open <noteId>` to open the note in the desktop editor — this triggers ' +
+          'heading ID assignment and saves IDs to the database',
+        '3. Run `notecove note headings <noteId> --json` to retrieve the heading IDs',
+        '4. Edit the note to replace placeholders with correct [[#h_XXXXXXXX|display text]] links',
+      ],
+      example:
+        '# After step 3, headings --json returns:\n' +
+        '# { "headings": [{ "id": "h_aBcDeFgH", "text": "Introduction", "level": 1 }] }\n' +
+        '# Use in note content as: [[#h_aBcDeFgH|Introduction]]',
+      caveat:
+        'If notecove note headings returns an empty array, the note has not been opened in the ' +
+        'desktop editor yet. You must run `notecove open <noteId>` and wait for the editor to ' +
+        'load before heading IDs are populated.',
+    },
     diffEditing: {
       description:
         'Use `note edit --diff` to apply a unified diff patch to a note. ' +
@@ -274,6 +300,22 @@ function renderHumanReadable(data: AgentInstructionsData): string {
   }
   lines.push('');
   lines.push(`  Tip: ${data.inlineComments.markTextTip}`);
+
+  lines.push('');
+  lines.push('## Heading link workflow (note headings)');
+  lines.push('');
+  lines.push(`  ${data.headingLinkWorkflow.description}`);
+  lines.push('');
+  for (const step of data.headingLinkWorkflow.steps) {
+    lines.push(`    ${step}`);
+  }
+  lines.push('');
+  lines.push('  Example:');
+  for (const line of data.headingLinkWorkflow.example.split('\n')) {
+    lines.push(`    ${line}`);
+  }
+  lines.push('');
+  lines.push(`  Note: ${data.headingLinkWorkflow.caveat}`);
 
   lines.push('');
   lines.push('## Diff editing (note edit --diff / --diff-file)');

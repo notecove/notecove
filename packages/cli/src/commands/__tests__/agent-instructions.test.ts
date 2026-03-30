@@ -345,6 +345,60 @@ describe('agent-instructions', () => {
     });
   });
 
+  describe('headingLinkWorkflow', () => {
+    it('buildAgentInstructions includes headingLinkWorkflow section', () => {
+      const data = buildAgentInstructions();
+      expect(data.headingLinkWorkflow).toBeDefined();
+    });
+
+    it('headingLinkWorkflow describes using note headings command', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.headingLinkWorkflow);
+      expect(text).toMatch(/note headings/i);
+    });
+
+    it('headingLinkWorkflow mentions notecove open to populate heading IDs', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.headingLinkWorkflow);
+      expect(text).toMatch(/notecove open|open.*note|note.*open/i);
+    });
+
+    it('headingLinkWorkflow explains the h_XXXXXXXX heading ID format', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.headingLinkWorkflow);
+      expect(text).toMatch(/h_/);
+    });
+
+    it('headingLinkWorkflow explains [[#headingId|text]] link syntax', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.headingLinkWorkflow);
+      expect(text).toContain('[[#');
+    });
+
+    it('default human-readable output includes heading link workflow section', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync([], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      expect(output).toMatch(/heading link|note headings/i);
+    });
+
+    it('--json output includes headingLinkWorkflow field', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync(['--json'], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      const parsed = JSON.parse(output) as { headingLinkWorkflow?: unknown };
+      expect(parsed).toHaveProperty('headingLinkWorkflow');
+    });
+  });
+
   describe('noteFormats', () => {
     it('buildAgentInstructions includes noteFormats section', () => {
       const data = buildAgentInstructions();

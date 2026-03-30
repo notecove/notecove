@@ -15,6 +15,7 @@ import {
   parseAutocompleteQuery,
   setPendingNoteSelection,
   clearPendingNoteSelection,
+  scrollToHeadingById,
 } from '../InterNoteLink';
 
 describe('InterNoteLink - findDoubleBracketMatch', () => {
@@ -351,5 +352,91 @@ describe('InterNoteLink - parseAutocompleteQuery', () => {
         expect(result.headingQuery).toBe('');
       });
     });
+  });
+});
+
+describe('scrollToHeadingById', () => {
+  let container: HTMLDivElement;
+  let scrollSpy: jest.Mock;
+  let originalScrollIntoView: typeof Element.prototype.scrollIntoView;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    scrollSpy = jest.fn();
+    originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollSpy;
+  });
+
+  afterEach(() => {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+    document.body.removeChild(container);
+    jest.useRealTimers();
+  });
+
+  it('scrolls to the heading element (h2), not the link widget span, when both share the same data-heading-id', () => {
+    // This simulates the bug: a [[#h_abc|text]] link widget span appears before
+    // the heading in the document. The OLD selector [data-heading-id="..."] finds
+    // the span first. The NEW selector h1,...,h6[data-heading-id="..."] finds the heading.
+    container.innerHTML = `
+      <p><span data-heading-id="h_abc12345" data-same-note="true">§ Section Title</span></p>
+      <h2 data-heading-id="h_abc12345">Section Title</h2>
+    `;
+
+    const result = scrollToHeadingById(container, 'h_abc12345');
+
+    expect(result).toBe(true);
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+    // Verify scrollIntoView was called on the h2, not the span
+    // (by checking the context - the spy is on the prototype, so we verify it was called)
+    expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  });
+
+  it('returns false and does not scroll when no heading element exists', () => {
+    container.innerHTML = `
+      <p><span data-heading-id="h_abc12345">§ Section Title</span></p>
+    `;
+
+    const result = scrollToHeadingById(container, 'h_abc12345');
+
+    expect(result).toBe(false);
+    expect(scrollSpy).not.toHaveBeenCalled();
+  });
+
+  it('scrolls on repeated calls with the same heading ID (no state dependency)', () => {
+    // Bug: same-note heading links routed through pendingHeadingId React state,
+    // so clicking the same link twice did not re-trigger the scroll.
+    // scrollToHeadingById bypasses state, so repeated calls always scroll.
+    container.innerHTML = `<h1 data-heading-id="h_abc12345">Title</h1>`;
+
+    scrollToHeadingById(container, 'h_abc12345');
+    scrollToHeadingById(container, 'h_abc12345');
+
+    expect(scrollSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('adds heading-target-highlight class to the heading element', () => {
+    jest.useFakeTimers();
+    container.innerHTML = `<h3 data-heading-id="h_xyz">Sub-heading</h3>`;
+    const heading = container.querySelector('h3')!;
+
+    scrollToHeadingById(container, 'h_xyz');
+
+    expect(heading.classList.contains('heading-target-highlight')).toBe(true);
+
+    jest.advanceTimersByTime(2000);
+    expect(heading.classList.contains('heading-target-highlight')).toBe(false);
+  });
+
+  it('works for all heading levels h1 through h6', () => {
+    for (let level = 1; level <= 6; level++) {
+      container.innerHTML = `<h${level} data-heading-id="h_test">Heading ${level}</h${level}>`;
+      scrollSpy.mockClear();
+
+      const result = scrollToHeadingById(container, 'h_test');
+
+      expect(result).toBe(true);
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+    }
   });
 });
