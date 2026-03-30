@@ -98,6 +98,9 @@
     "notarize": true
   },
   "dmg": {
+    // Use the rounded-corner icon for DMG — macOS does not squircle-clip icons
+    // in all DMG display contexts, so bake the rounding in.
+    "icon": "build/icon-rounded.icns",
     "contents": [
       {
         "x": 130,

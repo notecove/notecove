@@ -37,11 +37,11 @@
   <!-- Flag pointing left -->
   <path d="M 290,173 L 255,186 L 290,199 Z" fill="#1abc9c" opacity="0.9"/>
 
-  <!-- Main sail -->
-  <path d="M 316,183 L 428,421 Q 432,430 422,430 L 332,430 Q 316,430 316,414 Z" fill="url(#sail-main)" opacity="0.93"/>
+  <!-- Main sail: lowered 5px for visual balance -->
+  <path d="M 316,188 L 428,426 Q 432,435 422,435 L 332,435 Q 316,435 316,419 Z" fill="url(#sail-main)" opacity="0.93"/>
 
-  <!-- Jib sail -->
-  <path d="M 264,235 L 153,421 Q 148,430 158,430 L 248,430 Q 264,430 264,414 Z" fill="#16a085" opacity="0.68"/>
+  <!-- Jib sail: lowered 5px -->
+  <path d="M 264,240 L 153,426 Q 148,435 158,435 L 248,435 Q 264,435 264,419 Z" fill="#16a085" opacity="0.68"/>
 
   <!-- Hull -->
   <path d="M 142,459

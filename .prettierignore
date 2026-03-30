@@ -20,3 +20,5 @@ packages/shared/src/__tests__/ios-editor-bundle.js
 packages/ios/NoteCove/Editor/Resources/ios-editor.html
 # Astro generated files
 website/.astro
+# Generated at build time
+packages/desktop/src/changelogs.json
