@@ -48,7 +48,7 @@ console.log(greeting);
 
 NoteCove can display links in different ways:
 
-- [Plain link](https://notecove.io/docs/guide/getting-started/){.link} — Simple clickable text
+- [Plain link](https://notecove.io/docs/tutorials/getting-started/){.link} — Simple clickable text
 - [The Onion](https://theonion.com/heroic-dog-saves-family-of-5-from-herb-roasted-chicken/){.chip} — Compact chip with favicon
 
 Rich preview with thumbnail:
