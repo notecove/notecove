@@ -84,6 +84,7 @@ describe('createActivitySyncCallbacks', () => {
       getNote: jest.fn().mockResolvedValue(null),
       upsertNote: jest.fn().mockResolvedValue(undefined),
       getLinksToNote: jest.fn().mockResolvedValue([]),
+      getNotes: jest.fn().mockResolvedValue([]),
       getTaskRepository: jest.fn().mockReturnValue(taskRepo),
     };
 
@@ -422,15 +423,16 @@ describe('createActivitySyncCallbacks', () => {
       };
       database.getNote.mockResolvedValue(existingNote);
 
-      // CRDT metadata has the original title (without [Moved] prefix) —
-      // this simulates a pending CRDT flush after forceUnloadNote
+      // CRDT metadata has the original title (without [Moved] prefix) but
+      // agrees the note is deleted — title preservation triggers when both
+      // DB and CRDT agree the note stays deleted.
       const metadata = {
         isTask: false,
         title: 'My Important Note',
         folderId: 'folder-1',
         created: 1000,
         modified: 2000,
-        deleted: false, // CRDT doesn't know it was moved
+        deleted: true, // CRDT also sees the note as deleted
         pinned: false,
       };
       const mockNoteDoc = createMockNoteDoc(metadata);

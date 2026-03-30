@@ -1127,6 +1127,7 @@ function handleGetFilePath(ctx: HandlerContext) {
     }
 
     if (!attachment) return null;
+    if (attachment.deletedAt !== null) return null;
 
     const itemPaths =
       itemType === 'note' ? sdStructure.getNotePaths(itemId) : sdStructure.getTaskPaths(itemId);

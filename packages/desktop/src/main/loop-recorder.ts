@@ -13,7 +13,7 @@
 
 import { app } from 'electron';
 
-export interface LogEntry {
+interface LogEntry {
   /** ISO timestamp */
   ts: string;
   /** Millisecond epoch (for sorting/filtering) */
@@ -28,7 +28,7 @@ export interface LogEntry {
   windowId?: number;
 }
 
-export interface DiagnosticDump {
+interface DiagnosticDump {
   /** When the dump was created */
   dumpedAt: string;
   /** App version */

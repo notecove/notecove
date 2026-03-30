@@ -118,6 +118,7 @@ struct TaskListView: View {
                         Label("New Task", systemImage: "plus")
                     }
                     .accessibilityLabel("Add task")
+                    .accessibilityIdentifier("New Task")
 
                     NavigationLink(destination: ProjectDetailView(project: project)) {
                         Label("Settings", systemImage: "gearshape")

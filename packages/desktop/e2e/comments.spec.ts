@@ -293,11 +293,12 @@ test.describe('Comments - Reactions', () => {
     await page.keyboard.press('Meta+a');
     await page.keyboard.press('Meta+Alt+m');
 
-    const textarea = page.locator('textarea').first();
-    await expect(textarea).toBeVisible({ timeout: 5000 });
-    await textarea.fill('React with a blobmoji');
+    const commentInput = page.locator('div[contenteditable][data-placeholder]').first();
+    await expect(commentInput).toBeVisible({ timeout: 5000 });
+    await commentInput.fill('React with a blobmoji');
 
-    const submitBtn = page.locator('button:has-text("Add"), button:has-text("Comment")').first();
+    // Comment thread is created immediately with empty content; panel opens in edit mode with a Save button
+    const submitBtn = page.locator('button:has-text("Save")').first();
     await expect(submitBtn).toBeVisible();
     await submitBtn.click();
 

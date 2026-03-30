@@ -29,7 +29,7 @@ export interface AppConfig {
   fileSizeMaxMB?: number;
 }
 
-export const FILE_SIZE_DEFAULTS = {
+const FILE_SIZE_DEFAULTS = {
   warnMB: 50,
   maxMB: 500,
 } as const;

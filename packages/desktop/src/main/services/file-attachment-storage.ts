@@ -41,7 +41,7 @@ export interface StoreFileResult {
 /**
  * Options for storing a file attachment
  */
-export interface StoreFileOptions {
+interface StoreFileOptions {
   /** Item type ('note' or 'task') */
   itemType: MediaItemType;
   /** Note or task ID */
