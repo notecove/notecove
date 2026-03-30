@@ -31,7 +31,7 @@ test.describe('Auto-Update', () => {
           return {
             exists: true,
             label: checkForUpdatesItem.label,
-            enabled: checkForUpdatesItem.enabled,
+            visible: checkForUpdatesItem.visible,
             parentMenu: topItem.label,
           };
         }
@@ -40,16 +40,16 @@ test.describe('Auto-Update', () => {
       return {
         exists: false,
         label: null,
-        enabled: null,
+        visible: null,
         parentMenu: null,
       };
     });
 
     expect(menuItemInfo.exists).toBe(true);
     expect(menuItemInfo.label).toBe('Check for Updates...');
-    // In dev/test mode (not packaged), the menu item should be disabled
+    // In dev/test mode (not packaged), the menu item should be hidden
     // because AutoUpdateService is only created when app.isPackaged
-    expect(menuItemInfo.enabled).toBe(false);
+    expect(menuItemInfo.visible).toBe(false);
   });
 
   test('UpdateNotification shows "checking" state when update:checking event fires', async ({

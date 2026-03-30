@@ -41,7 +41,7 @@ interface TaskAttachmentGetOptions {
   output?: string;
 }
 
-export const taskAttachmentGetCommand = new Command('get')
+const taskAttachmentGetCommand = new Command('get')
   .description('Download an attachment from a task')
   .argument('<taskId>', 'Task ID')
   .argument('<attachmentId>', 'Attachment ID')

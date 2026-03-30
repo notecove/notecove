@@ -7,7 +7,7 @@ interface AttachmentGetOptions {
   output?: string;
 }
 
-export const attachmentGetCommand = new Command('get')
+const attachmentGetCommand = new Command('get')
   .description('Download an attachment from a note')
   .argument('<noteId>', 'Note ID')
   .argument('<attachmentId>', 'Attachment ID')
