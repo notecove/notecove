@@ -13,6 +13,98 @@ export interface JSONContent {
   marks?: { type: string; attrs?: Record<string, unknown> }[];
 }
 
+export type ProsemirrorAttachmentType = 'image' | 'pdf' | 'video' | 'file';
+
+export interface ProsemirrorAttachment {
+  type: ProsemirrorAttachmentType;
+  attachmentId: string;
+  filename?: string;
+  alt?: string;
+  caption?: string;
+  mimeType?: string;
+}
+
+/**
+ * Extract the bare attachment ID from a notecoveImage imageId.
+ * imageId format: "notes_<noteId>_<attachmentId>" — strip the prefix.
+ * Falls back to the full string if the format is unexpected.
+ */
+function extractAttachmentId(imageId: string): string {
+  // Format: notes_<noteId>_<attachmentId> — take everything after the second underscore
+  const parts = imageId.split('_');
+  if (parts.length >= 3 && parts[0] === 'notes') {
+    return parts.slice(2).join('_');
+  }
+  return imageId;
+}
+
+/**
+ * Extract all attachment nodes from a ProseMirror document tree.
+ * Walks the full tree recursively, including nested content.
+ */
+export function extractAttachmentsFromProsemirror(content: JSONContent): ProsemirrorAttachment[] {
+  const results: ProsemirrorAttachment[] = [];
+  collectAttachments(content, results);
+  return results;
+}
+
+function collectAttachments(node: JSONContent, results: ProsemirrorAttachment[]): void {
+  switch (node.type) {
+    case 'notecoveImage': {
+      const imageId = (node.attrs?.['imageId'] as string) ?? '';
+      const alt = (node.attrs?.['alt'] as string) ?? '';
+      const caption = (node.attrs?.['caption'] as string) ?? '';
+      results.push({
+        type: 'image',
+        attachmentId: extractAttachmentId(imageId),
+        ...(alt ? { alt } : {}),
+        ...(caption ? { caption } : {}),
+      });
+      return;
+    }
+    case 'notecovePdf': {
+      const attachmentId = (node.attrs?.['attachmentId'] as string) ?? '';
+      const filename = (node.attrs?.['filename'] as string | null) ?? null;
+      results.push({
+        type: 'pdf',
+        attachmentId,
+        ...(filename ? { filename } : {}),
+      });
+      return;
+    }
+    case 'notecoveVideo': {
+      const attachmentId = (node.attrs?.['attachmentId'] as string) ?? '';
+      const filename = (node.attrs?.['filename'] as string | null) ?? null;
+      results.push({
+        type: 'video',
+        attachmentId,
+        ...(filename ? { filename } : {}),
+      });
+      return;
+    }
+    case 'notecoveFile': {
+      const attachmentId = (node.attrs?.['attachmentId'] as string) ?? '';
+      const filename = (node.attrs?.['filename'] as string | null) ?? null;
+      const mimeType = (node.attrs?.['mimeType'] as string | null) ?? null;
+      results.push({
+        type: 'file',
+        attachmentId,
+        ...(filename ? { filename } : {}),
+        ...(mimeType ? { mimeType } : {}),
+      });
+      return;
+    }
+    default:
+      break;
+  }
+
+  if (node.content) {
+    for (const child of node.content) {
+      collectAttachments(child, results);
+    }
+  }
+}
+
 /**
  * Convert ProseMirror JSON content to Markdown string
  */
@@ -73,6 +165,18 @@ function convertNode(node: JSONContent, listDepth: number): string | null {
 
     case 'hardBreak':
       return '\n';
+
+    case 'notecoveImage':
+      return convertNotecoveImage(node);
+
+    case 'notecovePdf':
+      return convertNotecoveAttachment(node, 'pdf');
+
+    case 'notecoveVideo':
+      return convertNotecoveAttachment(node, 'video');
+
+    case 'notecoveFile':
+      return convertNotecoveAttachment(node, 'file');
 
     default:
       // For unknown nodes, try to extract text content
@@ -261,6 +365,24 @@ function convertTextNode(node: JSONContent): string {
   }
 
   return text;
+}
+
+function convertNotecoveImage(node: JSONContent): string {
+  const imageId = (node.attrs?.['imageId'] as string) ?? '';
+  const alt = (node.attrs?.['alt'] as string) ?? '';
+  const caption = (node.attrs?.['caption'] as string) ?? '';
+  const attachmentId = extractAttachmentId(imageId);
+  if (caption) {
+    return `![${alt}](${attachmentId} "${caption}")`;
+  }
+  return `![${alt}](${attachmentId})`;
+}
+
+function convertNotecoveAttachment(node: JSONContent, _type: string): string {
+  const attachmentId = (node.attrs?.['attachmentId'] as string) ?? '';
+  const filename = (node.attrs?.['filename'] as string | null) ?? null;
+  const label = filename || 'attachment';
+  return `[${label}](${attachmentId})`;
 }
 
 function applyMark(text: string, mark: { type: string; attrs?: Record<string, unknown> }): string {

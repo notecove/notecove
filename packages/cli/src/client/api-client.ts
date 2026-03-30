@@ -93,6 +93,61 @@ export class APIClient {
     });
   }
 
+  async requestBinary(path: string): Promise<{ data: Buffer; contentType: string }> {
+    const startTime = Date.now();
+    logRequest('GET', path);
+
+    return new Promise((resolve, reject) => {
+      const options: http.RequestOptions = {
+        socketPath: this.socketPath,
+        path,
+        method: 'GET',
+        headers: {
+          ...(this.config ? { Authorization: `Bearer ${this.config.sharedSecret}` } : {}),
+        },
+      };
+
+      const req = http.request(options, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          const duration = Date.now() - startTime;
+          logResponse(res.statusCode!, duration);
+
+          if (res.statusCode !== 200) {
+            const body = Buffer.concat(chunks).toString('utf8');
+            let error: Error;
+            try {
+              const parsed = JSON.parse(body) as Record<string, unknown>;
+              error =
+                typeof parsed.error === 'string'
+                  ? new ApiError(parsed.error)
+                  : new Error(`Request failed: ${res.statusCode} ${body}`);
+            } catch {
+              error = new Error(`Request failed: ${res.statusCode} ${body}`);
+            }
+            logError(error);
+            reject(error);
+            return;
+          }
+
+          resolve({
+            data: Buffer.concat(chunks),
+            contentType: (res.headers['content-type'] as string) || 'application/octet-stream',
+          });
+        });
+      });
+
+      req.on('error', (err) => {
+        const error = new Error(`Connection failed: ${err.message}`);
+        logError(error);
+        reject(error);
+      });
+
+      req.end();
+    });
+  }
+
   async requestCLIAccess(params: {
     projectSlugPrefix: string;
     cwd: string;
@@ -481,6 +536,26 @@ export class APIClient {
 
   async deleteNote(noteId: string): Promise<{ success: boolean }> {
     return this.request<{ success: boolean }>('DELETE', `/cli/notes/${noteId}`);
+  }
+
+  async getNoteAttachments(noteId: string): Promise<{
+    attachments: Array<{
+      type: string;
+      attachmentId: string;
+      filename?: string;
+      alt?: string;
+      caption?: string;
+      mimeType?: string;
+    }>;
+  }> {
+    return this.request(`GET`, `/cli/notes/${noteId}/attachments`);
+  }
+
+  async downloadNoteAttachment(
+    noteId: string,
+    attachmentId: string
+  ): Promise<{ data: Buffer; contentType: string }> {
+    return this.requestBinary(`/cli/notes/${noteId}/attachments/${attachmentId}`);
   }
 
   // Search operations (Phase 9.2.1)

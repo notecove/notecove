@@ -29,6 +29,7 @@ import {
   extractTextFromFragment,
   xmlFragmentToJson,
   prosemirrorToMarkdown,
+  extractAttachmentsFromProsemirror,
   markdownToProsemirror,
   prosemirrorJsonToYXmlFragment,
   appendProsemirrorJsonToYXmlFragment,
@@ -49,7 +50,7 @@ import {
   type DiffResult,
 } from '@notecove/shared/history';
 import { NodeFileSystemAdapter } from '../storage/node-fs-adapter.js';
-import { getShardedPath, LogWriter } from '@notecove/shared';
+import { getShardedPath, LogWriter, getMimeTypeFromExtension } from '@notecove/shared';
 import { syncNoteIndexes } from '../sync-note-indexes.js';
 import {
   resolveAnchorToCharOffset,
@@ -966,6 +967,121 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       });
 
       return formatOneSingleTask(task, projectRepo);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // List attachments for a task
+  fastify.get<{
+    Params: { taskId: string };
+  }>('/cli/tasks/:taskId/attachments', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+    const { database, crdtManager } = handlerContext;
+    const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+    const task = await taskRepo.getTask(taskId);
+    if (!task) {
+      reply.code(404).send({ error: 'Task not found' });
+      return;
+    }
+
+    if (!isTaskAuthorized(request, task)) {
+      reply.code(403).send({ error: 'Not authorized for this task' });
+      return;
+    }
+
+    try {
+      await crdtManager.loadNote(taskId, task.sdId, true);
+      const doc = crdtManager.getDocument(taskId);
+      let attachments: ReturnType<typeof extractAttachmentsFromProsemirror> = [];
+      if (doc) {
+        const contentFragment = doc.getXmlFragment('content');
+        const jsonContent = xmlFragmentToJson(contentFragment);
+        attachments = extractAttachmentsFromProsemirror(jsonContent);
+      }
+      await crdtManager.unloadNote(taskId);
+      return { attachments };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Download attachment for a task
+  fastify.get<{
+    Params: { taskId: string; attachmentId: string };
+  }>('/cli/tasks/:taskId/attachments/:attachmentId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId, attachmentId } = request.params;
+    const { database, storageManager } = handlerContext;
+    const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+    const task = await taskRepo.getTask(taskId);
+    if (!task) {
+      reply.code(404).send({ error: 'Task not found' });
+      return;
+    }
+
+    if (!isTaskAuthorized(request, task)) {
+      reply.code(403).send({ error: 'Not authorized for this task' });
+      return;
+    }
+
+    try {
+      const sdPath = storageManager.getSDPath(task.sdId);
+      const shardedRel = getShardedPath('tasks', taskId);
+      const attachmentsDir = path.join(sdPath, shardedRel, 'attachments');
+
+      let filePath: string | null = null;
+      let mimeType = 'application/octet-stream';
+
+      const db = database as SqliteDatabase;
+      const attachmentRecord = await db.getAttachment(attachmentId);
+      if (attachmentRecord) {
+        const ext = attachmentRecord.mimeType
+          ? (attachmentRecord.mimeType.split('/').pop() ?? '')
+          : '';
+        const candidate = path.join(attachmentsDir, `${attachmentId}.${ext}`);
+        if (fs.existsSync(candidate)) {
+          filePath = candidate;
+          mimeType = attachmentRecord.mimeType ?? 'application/octet-stream';
+        }
+      }
+
+      if (!filePath && fs.existsSync(attachmentsDir)) {
+        const entries = fs.readdirSync(attachmentsDir);
+        const match = entries.find(
+          (f) => f.startsWith(attachmentId + '.') && !f.endsWith('.meta.json')
+        );
+        if (match) {
+          filePath = path.join(attachmentsDir, match);
+          const ext = path.extname(match).slice(1);
+          mimeType = getMimeTypeFromExtension(ext) ?? 'application/octet-stream';
+        }
+      }
+
+      if (!filePath) {
+        reply.code(404).send({ error: 'Attachment not found' });
+        return;
+      }
+
+      const data = fs.readFileSync(filePath);
+      reply.header('Content-Type', mimeType);
+      reply.header('Content-Length', data.length);
+      reply.send(data);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -3142,6 +3258,151 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         ...(contentJson !== undefined ? { contentJson } : {}),
         ...(historicalTs !== null ? { historicalAt: historicalTs } : {}),
       };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // List attachments for a note
+  fastify.get<{
+    Params: { noteId: string };
+  }>('/cli/notes/:noteId/attachments', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    const { noteId } = request.params;
+    const { database, crdtManager } = handlerContext;
+    const noteRepo = (database as SqliteDatabase).getNoteRepository();
+    const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+    const note = await noteRepo.getNote(noteId);
+    if (!note) {
+      reply.code(404).send({ error: 'Note not found' });
+      return;
+    }
+
+    const task = await taskRepo.getTask(noteId);
+    if (task) {
+      reply.code(404).send({ error: 'Note not found (this is a task, use /cli/tasks)' });
+      return;
+    }
+
+    if (!isNoteAuthorized(request, note)) {
+      reply.code(403).send({ error: 'Not authorized for this note' });
+      return;
+    }
+
+    try {
+      await crdtManager.loadNote(noteId, note.sdId, false);
+      const doc = crdtManager.getDocument(noteId);
+      let attachments: ReturnType<typeof extractAttachmentsFromProsemirror> = [];
+      if (doc) {
+        const contentFragment = doc.getXmlFragment('content');
+        const jsonContent = xmlFragmentToJson(contentFragment);
+        attachments = extractAttachmentsFromProsemirror(jsonContent);
+      }
+      await crdtManager.unloadNote(noteId);
+      return { attachments };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Download attachment for a note
+  fastify.get<{
+    Params: { noteId: string; attachmentId: string };
+  }>('/cli/notes/:noteId/attachments/:attachmentId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    const { noteId, attachmentId } = request.params;
+    const { database, storageManager } = handlerContext;
+    const noteRepo = (database as SqliteDatabase).getNoteRepository();
+    const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+    const note = await noteRepo.getNote(noteId);
+    if (!note) {
+      reply.code(404).send({ error: 'Note not found' });
+      return;
+    }
+
+    const task = await taskRepo.getTask(noteId);
+    if (task) {
+      reply.code(404).send({ error: 'Note not found (this is a task, use /cli/tasks)' });
+      return;
+    }
+
+    if (!isNoteAuthorized(request, note)) {
+      reply.code(403).send({ error: 'Not authorized for this note' });
+      return;
+    }
+
+    try {
+      const sdPath = storageManager.getSDPath(note.sdId);
+      const shardedRel = getShardedPath('notes', noteId);
+      const attachmentsDir = path.join(sdPath, shardedRel, 'attachments');
+
+      // Try to find the file: first look up in DB for the extension, then scan the directory
+      let filePath: string | null = null;
+      let mimeType = 'application/octet-stream';
+
+      const db = database as SqliteDatabase;
+      const attachmentRecord = await db.getAttachment(attachmentId);
+      if (attachmentRecord) {
+        // We know the MIME type from the DB — derive extension
+        const ext = attachmentRecord.mimeType
+          ? (attachmentRecord.mimeType.split('/').pop() ?? '')
+          : '';
+        // Try known extension variants
+        const candidate = path.join(attachmentsDir, `${attachmentId}.${ext}`);
+        if (fs.existsSync(candidate)) {
+          filePath = candidate;
+          mimeType = attachmentRecord.mimeType ?? 'application/octet-stream';
+        }
+      }
+
+      if (!filePath) {
+        // Fallback: scan the directory for any file starting with the attachmentId
+        if (fs.existsSync(attachmentsDir)) {
+          const entries = fs.readdirSync(attachmentsDir);
+          const match = entries.find(
+            (f) => f.startsWith(attachmentId + '.') && !f.endsWith('.meta.json')
+          );
+          if (match) {
+            filePath = path.join(attachmentsDir, match);
+            const ext = path.extname(match).slice(1);
+            mimeType = getMimeTypeFromExtension(ext) ?? 'application/octet-stream';
+          }
+        }
+      }
+
+      if (!filePath) {
+        reply.code(404).send({ error: 'Attachment not found' });
+        return;
+      }
+
+      const data = fs.readFileSync(filePath);
+      reply.header('Content-Type', mimeType);
+      reply.header('Content-Length', data.length);
+      reply.send(data);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

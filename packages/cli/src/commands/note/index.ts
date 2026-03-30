@@ -9,6 +9,8 @@ import { editorCommand } from './editor.js';
 import { pinCommand, unpinCommand } from './pin.js';
 import { noteCommentsCommand } from './comments.js';
 import { createNoteHistoryCommand } from './history.js';
+import { attachmentsCommand } from './attachments.js';
+import { attachmentCommand } from './attachment-get.js';
 
 export const noteCommand = new Command('note')
   .description('Note operations')
@@ -22,4 +24,6 @@ export const noteCommand = new Command('note')
   .addCommand(pinCommand)
   .addCommand(unpinCommand)
   .addCommand(noteCommentsCommand)
-  .addCommand(createNoteHistoryCommand());
+  .addCommand(createNoteHistoryCommand())
+  .addCommand(attachmentsCommand)
+  .addCommand(attachmentCommand);

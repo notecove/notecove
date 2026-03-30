@@ -992,9 +992,10 @@ export function getTipTapEditorStyles(
       // Resize cursor when dragging — the plugin adds resize-cursor to .ProseMirror.
       // Use !important because Electron's UA stylesheet sets cursor:text on contenteditable
       // elements with higher effective priority than author styles in some Chromium builds.
-      '& .ProseMirror.resize-cursor, & .ProseMirror.resize-cursor th, & .ProseMirror.resize-cursor td': {
-        cursor: 'col-resize !important' as 'col-resize',
-      },
+      '& .ProseMirror.resize-cursor, & .ProseMirror.resize-cursor th, & .ProseMirror.resize-cursor td':
+        {
+          cursor: 'col-resize !important' as 'col-resize',
+        },
       // Search result highlighting
       '& .search-result': {
         backgroundColor:
