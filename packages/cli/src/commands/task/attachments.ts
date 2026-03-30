@@ -1,0 +1,98 @@
+import { Command } from 'commander';
+import { getConfigOrFail, getClient } from '../../utils/index.js';
+import fs from 'fs';
+import path from 'path';
+import { createAttachmentAddCommand, buildMarkdownRef } from '../note/attachment-add.js';
+
+interface TaskAttachmentsOptions {
+  json?: boolean;
+}
+
+export const taskAttachmentsCommand = new Command('attachments')
+  .description('List attachments on a task')
+  .argument('<id>', 'Task ID')
+  .option('--json', 'Output as JSON')
+  .action(async (id: string, options: TaskAttachmentsOptions) => {
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
+
+    const result = await client.getTaskAttachments(id);
+
+    if (options.json) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+
+    if (result.attachments.length === 0) {
+      console.log('No attachments');
+      return;
+    }
+
+    for (const att of result.attachments) {
+      const filename = att.filename ?? att.alt ?? att.attachmentId;
+      const mimeType = att.mimeType ?? 'application/octet-stream';
+      const ref = att.markdownRef ?? buildMarkdownRef(filename, mimeType, att.attachmentId);
+      const anchorStatus = att.anchored === false ? 'unanchored' : 'anchored';
+      console.log(`${att.type}\t${att.attachmentId}\t${filename}\t${ref}\t${anchorStatus}`);
+    }
+  });
+
+interface TaskAttachmentGetOptions {
+  output?: string;
+}
+
+export const taskAttachmentGetCommand = new Command('get')
+  .description('Download an attachment from a task')
+  .argument('<taskId>', 'Task ID')
+  .argument('<attachmentId>', 'Attachment ID')
+  .option(
+    '--output <path>',
+    'Write to this file path (default: attachment filename in current directory)'
+  )
+  .action(async (taskId: string, attachmentId: string, options: TaskAttachmentGetOptions) => {
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
+
+    const { data, contentType } = await client.downloadTaskAttachment(taskId, attachmentId);
+
+    let outputPath: string;
+    if (options.output) {
+      outputPath = options.output;
+    } else {
+      let filename: string | undefined;
+      try {
+        const list = await client.getTaskAttachments(taskId);
+        const att = list.attachments.find((a) => a.attachmentId === attachmentId);
+        filename = att?.filename;
+      } catch {
+        // ignore — fall back to deriving from Content-Type
+      }
+
+      if (!filename) {
+        const mimeToExt: Record<string, string> = {
+          'image/png': 'png',
+          'image/jpeg': 'jpg',
+          'image/gif': 'gif',
+          'image/webp': 'webp',
+          'image/heic': 'heic',
+          'application/pdf': 'pdf',
+          'video/mp4': 'mp4',
+          'video/quicktime': 'mov',
+          'video/webm': 'webm',
+        };
+        const baseMime = contentType.split(';')[0].trim();
+        const ext = mimeToExt[baseMime] ?? 'bin';
+        filename = `${attachmentId}.${ext}`;
+      }
+
+      outputPath = path.join(process.cwd(), filename);
+    }
+
+    fs.writeFileSync(outputPath, data);
+    console.log(outputPath);
+  });
+
+export const taskAttachmentCommand = new Command('attachment')
+  .description('Task attachment operations')
+  .addCommand(taskAttachmentGetCommand)
+  .addCommand(createAttachmentAddCommand('task'));

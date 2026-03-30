@@ -1,0 +1,102 @@
+import { Command } from 'commander';
+import chalk from 'chalk';
+import fs from 'fs';
+import path from 'path';
+import { getConfigOrFail, getClient } from '../../utils/index.js';
+
+/** Map common file extensions to MIME types. */
+const EXT_TO_MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  csv: 'text/csv',
+  json: 'application/json',
+  zip: 'application/zip',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
+const IMAGE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'image/svg+xml',
+]);
+
+/** Produce the markdown reference string for an uploaded attachment. */
+export function buildMarkdownRef(filename: string, mimeType: string, attachmentId: string): string {
+  if (IMAGE_MIMES.has(mimeType)) {
+    return `![${filename}](${attachmentId})`;
+  }
+  return `[${filename}](${attachmentId})`;
+}
+
+interface AttachmentAddOptions {
+  mimeType?: string;
+  json?: boolean;
+}
+
+/**
+ * Shared factory for `note attachment add` and `task attachment add` commands.
+ * @param itemType 'note' | 'task'
+ */
+export function createAttachmentAddCommand(itemType: 'note' | 'task'): Command {
+  return new Command('add')
+    .description(`Upload a file attachment to a ${itemType}`)
+    .argument(`<${itemType}Id>`, `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} ID`)
+    .argument('<file>', 'Path to file to upload')
+    .option('--mime-type <type>', 'Override MIME type (detected from extension by default)')
+    .option('--json', 'Output as JSON')
+    .action(async (itemId: string, filePath: string, options: AttachmentAddOptions) => {
+      if (!fs.existsSync(filePath)) {
+        console.error(chalk.red(`Error: File not found: ${filePath}`));
+        process.exit(1);
+      }
+
+      const ext = path.extname(filePath).toLowerCase().slice(1);
+      const mimeType = options.mimeType ?? EXT_TO_MIME[ext] ?? 'application/octet-stream';
+
+      const { config } = getConfigOrFail();
+      const client = await getClient(config);
+
+      const result =
+        itemType === 'note'
+          ? await client.uploadNoteAttachment(itemId, filePath, mimeType)
+          : await client.uploadTaskAttachment(itemId, filePath, mimeType);
+
+      const markdownRef = buildMarkdownRef(result.filename, result.mimeType, result.attachmentId);
+
+      if (options.json) {
+        console.log(
+          JSON.stringify(
+            {
+              attachmentId: result.attachmentId,
+              filename: result.filename,
+              mimeType: result.mimeType,
+              size: result.size,
+              markdownRef,
+            },
+            null,
+            2
+          )
+        );
+      } else {
+        console.log(markdownRef);
+      }
+    });
+}

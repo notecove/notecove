@@ -1,4 +1,5 @@
 import http from 'http';
+import fs from 'fs';
 import type { NotecoveConfig, CLIAccessScope } from '../config/types.js';
 import type { TaskResponse, CommentThreadResponse, ProjectResponse } from '../types.js';
 import { logRequest, logResponse, logError } from '../utils/logger.js';
@@ -558,6 +559,48 @@ export class APIClient {
     attachmentId: string
   ): Promise<{ data: Buffer; contentType: string }> {
     return this.requestBinary(`/cli/notes/${noteId}/attachments/${attachmentId}`);
+  }
+
+  async uploadNoteAttachment(
+    noteId: string,
+    filePath: string,
+    mimeType: string
+  ): Promise<{ attachmentId: string; filename: string; mimeType: string; size: number }> {
+    const filename = filePath.split('/').pop() ?? filePath.split('\\').pop() ?? 'file';
+    const data = fs.readFileSync(filePath).toString('base64');
+    return this.request('POST', `/cli/notes/${noteId}/attachments`, { filename, mimeType, data });
+  }
+
+  async getTaskAttachments(taskId: string): Promise<{
+    attachments: Array<{
+      type: string;
+      attachmentId: string;
+      filename?: string;
+      alt?: string;
+      caption?: string;
+      mimeType?: string;
+      anchored?: boolean;
+      markdownRef?: string;
+    }>;
+  }> {
+    return this.request('GET', `/cli/tasks/${taskId}/attachments`);
+  }
+
+  async downloadTaskAttachment(
+    taskId: string,
+    attachmentId: string
+  ): Promise<{ data: Buffer; contentType: string }> {
+    return this.requestBinary(`/cli/tasks/${taskId}/attachments/${attachmentId}`);
+  }
+
+  async uploadTaskAttachment(
+    taskId: string,
+    filePath: string,
+    mimeType: string
+  ): Promise<{ attachmentId: string; filename: string; mimeType: string; size: number }> {
+    const filename = filePath.split('/').pop() ?? filePath.split('\\').pop() ?? 'file';
+    const data = fs.readFileSync(filePath).toString('base64');
+    return this.request('POST', `/cli/tasks/${taskId}/attachments`, { filename, mimeType, data });
   }
 
   // Search operations (Phase 9.2.1)

@@ -8,6 +8,9 @@
  * - Handles notecoveImage, notecovePdf, notecoveVideo, notecoveFile
  * - Returns 404 for unknown note
  * - Returns 403 for unauthorized access
+ * - anchored: true for content-referenced attachments
+ * - anchored: false for disk-only (unanchored) attachments
+ * - markdownRef included in each attachment
  */
 
 // Mock electron before any imports
@@ -21,6 +24,10 @@ jest.mock('../../sync-note-indexes.js', () => ({
 }));
 
 import * as Y from 'yjs';
+import { mkdir, writeFile, rm } from 'fs/promises';
+import { join } from 'path';
+import { tmpdir } from 'os';
+import { getShardedPath } from '@notecove/shared';
 import { createCLIServer, setCLIServerContext } from '../cli-server.js';
 import type { HandlerContext } from '../../ipc/handlers/types.js';
 import type { FastifyInstance } from 'fastify';
@@ -44,7 +51,11 @@ function makeNote(overrides = {}) {
   };
 }
 
-function buildMockContext(doc: Y.Doc) {
+function buildMockContext(
+  doc: Y.Doc,
+  sdPath = '/nonexistent/path',
+  knownAttachmentIds: string[] = []
+) {
   const noteRepo = {
     getNote: jest.fn().mockResolvedValue(makeNote()),
     upsertNote: jest.fn().mockResolvedValue(undefined),
@@ -59,6 +70,21 @@ function buildMockContext(doc: Y.Doc) {
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
     getCommentThreadsForNote: jest.fn().mockResolvedValue([]),
     getRepliesForThread: jest.fn().mockResolvedValue([]),
+    getAttachment: jest.fn().mockImplementation((id: string) => {
+      if (knownAttachmentIds.includes(id)) {
+        return Promise.resolve({
+          id,
+          sdId: 'sd-1',
+          filename: `${id}.png`,
+          mimeType: 'image/png',
+          type: 'image',
+          size: 100,
+          created: 1000,
+          deletedAt: null,
+        });
+      }
+      return Promise.resolve(null);
+    }),
   };
 
   const crdtManager = {
@@ -68,9 +94,14 @@ function buildMockContext(doc: Y.Doc) {
     unloadNote: jest.fn().mockResolvedValue(undefined),
   };
 
+  const storageManager = {
+    getSDPath: jest.fn().mockReturnValue(sdPath),
+  };
+
   const ctx = {
     database,
     crdtManager,
+    storageManager,
     broadcastToAll: jest.fn(),
     logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
     profileId: 'profile-1',
@@ -292,5 +323,140 @@ describe('GET /cli/notes/:noteId/attachments', () => {
     });
 
     expect(res.statusCode).toBe(401);
+  });
+
+  it('includes anchored: true for content-referenced attachments', async () => {
+    const ATTACHMENT_ID = 'abc123def456ghi789jkl012mn';
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('content');
+    addImageNode(fragment, `notes_${NOTE_ID}_${ATTACHMENT_ID}`, 'My photo', '');
+
+    const { ctx } = buildMockContext(doc, '/nonexistent', [ATTACHMENT_ID]);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'GET',
+      url: `/cli/notes/${NOTE_ID}/attachments`,
+      headers: { authorization: AUTH_HEADER },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body) as {
+      attachments: { attachmentId: string; anchored: boolean }[];
+    };
+    expect(body.attachments).toHaveLength(1);
+    expect(body.attachments[0]!.attachmentId).toBe(ATTACHMENT_ID);
+    expect(body.attachments[0]!.anchored).toBe(true);
+  });
+
+  it('includes markdownRef for image attachment', async () => {
+    const ATTACHMENT_ID = 'abc123def456ghi789jkl012mn';
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('content');
+    addImageNode(fragment, `notes_${NOTE_ID}_${ATTACHMENT_ID}`, 'My photo', '');
+
+    const { ctx } = buildMockContext(doc, '/nonexistent', [ATTACHMENT_ID]);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'GET',
+      url: `/cli/notes/${NOTE_ID}/attachments`,
+      headers: { authorization: AUTH_HEADER },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body) as {
+      attachments: { markdownRef: string }[];
+    };
+    expect(body.attachments[0]!.markdownRef).toMatch(/^!\[.*\]\(.*\)$/);
+  });
+
+  it('includes disk-only (unanchored) attachment with anchored: false', async () => {
+    const UNANCHORED_ID = 'disk0nlyattachment00000001';
+    const tempSdPath = join(tmpdir(), `test-sd-unanchored-${Date.now()}`);
+    const shardedPath = getShardedPath('notes', NOTE_ID).replace(/\/$/, '');
+    const attachmentsDir = join(tempSdPath, shardedPath, 'attachments');
+
+    await mkdir(attachmentsDir, { recursive: true });
+    await writeFile(join(attachmentsDir, `${UNANCHORED_ID}.png`), 'fake image data');
+    await writeFile(
+      join(attachmentsDir, `${UNANCHORED_ID}.meta.json`),
+      JSON.stringify({ filename: 'unanchored.png', mimeType: 'image/png', size: 15, created: 1000 })
+    );
+
+    try {
+      const doc = new Y.Doc();
+      // No content attachments — only disk attachment
+      const { ctx } = buildMockContext(doc, tempSdPath);
+      setCLIServerContext(ctx);
+
+      const res = await server.inject({
+        method: 'GET',
+        url: `/cli/notes/${NOTE_ID}/attachments`,
+        headers: { authorization: AUTH_HEADER },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = JSON.parse(res.body) as {
+        attachments: { attachmentId: string; anchored: boolean; markdownRef: string }[];
+      };
+
+      const unanchored = body.attachments.find((a) => a.attachmentId === UNANCHORED_ID);
+      expect(unanchored).toBeDefined();
+      expect(unanchored!.anchored).toBe(false);
+      expect(unanchored!.markdownRef).toMatch(/^!\[.*\]\(.*\)$/);
+    } finally {
+      await rm(tempSdPath, { recursive: true, force: true });
+    }
+  });
+
+  it('merges content-anchored and disk-only attachments in one list', async () => {
+    const CONTENT_ID = 'contentanchoredid000000001';
+    const DISK_ID = 'diskonlyattachmentid000001';
+    const tempSdPath = join(tmpdir(), `test-sd-merged-${Date.now()}`);
+    const shardedPath = getShardedPath('notes', NOTE_ID).replace(/\/$/, '');
+    const attachmentsDir = join(tempSdPath, shardedPath, 'attachments');
+
+    await mkdir(attachmentsDir, { recursive: true });
+    // Also create the content-anchored attachment file on disk (as would happen after upload)
+    await writeFile(join(attachmentsDir, `${CONTENT_ID}.png`), 'content image');
+    await writeFile(
+      join(attachmentsDir, `${CONTENT_ID}.meta.json`),
+      JSON.stringify({ filename: 'content.png', mimeType: 'image/png', size: 13, created: 1000 })
+    );
+    await writeFile(join(attachmentsDir, `${DISK_ID}.pdf`), 'disk pdf');
+    await writeFile(
+      join(attachmentsDir, `${DISK_ID}.meta.json`),
+      JSON.stringify({ filename: 'disk.pdf', mimeType: 'application/pdf', size: 8, created: 1000 })
+    );
+
+    try {
+      const doc = new Y.Doc();
+      const fragment = doc.getXmlFragment('content');
+      // Only CONTENT_ID is in the CRDT content
+      addImageNode(fragment, `notes_${NOTE_ID}_${CONTENT_ID}`, '', '');
+
+      const { ctx } = buildMockContext(doc, tempSdPath, [CONTENT_ID]);
+      setCLIServerContext(ctx);
+
+      const res = await server.inject({
+        method: 'GET',
+        url: `/cli/notes/${NOTE_ID}/attachments`,
+        headers: { authorization: AUTH_HEADER },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = JSON.parse(res.body) as {
+        attachments: { attachmentId: string; anchored: boolean }[];
+      };
+
+      expect(body.attachments).toHaveLength(2);
+      const contentItem = body.attachments.find((a) => a.attachmentId === CONTENT_ID);
+      const diskItem = body.attachments.find((a) => a.attachmentId === DISK_ID);
+      expect(contentItem!.anchored).toBe(true);
+      expect(diskItem!.anchored).toBe(false);
+    } finally {
+      await rm(tempSdPath, { recursive: true, force: true });
+    }
   });
 });

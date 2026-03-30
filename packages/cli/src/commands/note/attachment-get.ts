@@ -61,6 +61,9 @@ export const attachmentGetCommand = new Command('get')
     console.log(outputPath);
   });
 
+import { createAttachmentAddCommand } from './attachment-add.js';
+
 export const attachmentCommand = new Command('attachment')
   .description('Attachment operations')
-  .addCommand(attachmentGetCommand);
+  .addCommand(attachmentGetCommand)
+  .addCommand(createAttachmentAddCommand('note'));

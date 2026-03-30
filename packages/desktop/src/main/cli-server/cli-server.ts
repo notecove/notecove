@@ -1,7 +1,10 @@
 import Fastify, { FastifyInstance } from 'fastify';
 import * as Y from 'yjs';
 import fs from 'fs';
+import fsPromises from 'fs/promises';
 import path from 'path';
+import os from 'os';
+import { FileAttachmentStorage } from '../services/file-attachment-storage.js';
 import {
   getCLIAuthorization,
   touchCLIAuthorizationLastUsed,
@@ -33,6 +36,8 @@ import {
   markdownToProsemirror,
   prosemirrorJsonToYXmlFragment,
   appendProsemirrorJsonToYXmlFragment,
+  resolveImportImages,
+  liftImagesToBlockLevel,
   DiffApplyError,
   applySurgicalDiff,
   applySurgicalContentUpdate,
@@ -50,7 +55,12 @@ import {
   type DiffResult,
 } from '@notecove/shared/history';
 import { NodeFileSystemAdapter } from '../storage/node-fs-adapter.js';
-import { getShardedPath, LogWriter, getMimeTypeFromExtension } from '@notecove/shared';
+import {
+  getShardedPath,
+  LogWriter,
+  getMimeTypeFromExtension,
+  isBlockedExtension,
+} from '@notecove/shared';
 import { syncNoteIndexes } from '../sync-note-indexes.js';
 import {
   resolveAnchorToCharOffset,
@@ -75,6 +85,205 @@ interface CLIServerOptions {
 
 // Context is set after server creation when IPCHandlers is initialized
 let handlerContext: HandlerContext | null = null;
+
+// ---------------------------------------------------------------------------
+// Attachment helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Validate that all attachment IDs referenced in a ProseMirror document exist
+ * in the database. Returns a list of missing attachment IDs.
+ *
+ * Checks:
+ * - importImage nodes: src value (bare attachment ID)
+ * - notecoveImage nodes: imageId stripped of "notes_<id>_" or "tasks_<id>_" prefix
+ * - notecovePdf, notecoveVideo, notecoveFile nodes: attachmentId attribute
+ */
+async function validateContentAttachments(
+  doc: ProseMirrorNode,
+  db: SqliteDatabase
+): Promise<string[]> {
+  const idsToCheck = new Set<string>();
+
+  function collectIds(node: ProseMirrorNode): void {
+    switch (node.type) {
+      case 'importImage': {
+        const src = (node.attrs?.['src'] as string) ?? '';
+        if (src) idsToCheck.add(src);
+        break;
+      }
+      case 'notecoveImage': {
+        const imageId = (node.attrs?.['imageId'] as string) ?? '';
+        if (imageId) {
+          // Format: "notes_<noteId>_<attachmentId>" or "tasks_<taskId>_<attachmentId>"
+          const parts = imageId.split('_');
+          if (parts.length >= 3 && (parts[0] === 'notes' || parts[0] === 'tasks')) {
+            idsToCheck.add(parts.slice(2).join('_'));
+          }
+        }
+        break;
+      }
+      case 'notecovePdf':
+      case 'notecoveVideo':
+      case 'notecoveFile': {
+        const attachmentId = (node.attrs?.['attachmentId'] as string) ?? '';
+        if (attachmentId) idsToCheck.add(attachmentId);
+        break;
+      }
+    }
+    if (node.content) {
+      for (const child of node.content) collectIds(child);
+    }
+  }
+  collectIds(doc);
+
+  if (idsToCheck.size === 0) return [];
+
+  const missing: string[] = [];
+  for (const id of idsToCheck) {
+    const attachment = await db.getAttachment(id);
+    if (!attachment) missing.push(id);
+  }
+  return missing;
+}
+
+interface AttachmentListItem {
+  type: string;
+  attachmentId: string;
+  filename?: string;
+  mimeType?: string;
+  alt?: string;
+  caption?: string;
+  anchored: boolean;
+  markdownRef: string;
+}
+
+/**
+ * Build a markdown reference for an attachment.
+ * Images → `![label](attachmentId)`, everything else → `[label](attachmentId)`.
+ */
+function buildAttachmentMarkdownRef(
+  filename: string,
+  mimeType: string,
+  attachmentId: string
+): string {
+  return mimeType.startsWith('image/')
+    ? `![${filename}](${attachmentId})`
+    : `[${filename}](${attachmentId})`;
+}
+
+/**
+ * Scan the filesystem attachments directory for a note/task and return a list of
+ * attachment IDs found on disk.  Returns an empty array if the directory doesn't exist.
+ *
+ * Files ending in `.meta.json` are metadata sidecars and are excluded.
+ * Each returned entry includes the parsed ID and the sidecar metadata (if available).
+ */
+async function scanDiskAttachments(
+  sdPath: string,
+  itemType: 'note' | 'task',
+  itemId: string
+): Promise<{ attachmentId: string; filename: string; mimeType: string }[]> {
+  const baseDir = itemType === 'note' ? 'notes' : 'tasks';
+  const shardedPath = getShardedPath(baseDir, itemId).replace(/\/$/, '');
+  const attachmentsDir = path.join(sdPath, shardedPath, 'attachments');
+
+  let entries: string[];
+  try {
+    entries = await fsPromises.readdir(attachmentsDir);
+  } catch {
+    return [];
+  }
+
+  const results: { attachmentId: string; filename: string; mimeType: string }[] = [];
+  for (const entry of entries) {
+    if (entry.endsWith('.meta.json')) continue;
+    const dotIndex = entry.indexOf('.');
+    if (dotIndex === -1) continue;
+    const attachmentId = entry.substring(0, dotIndex);
+    if (!attachmentId) continue;
+
+    // Try to read the sidecar metadata
+    const metaPath = path.join(attachmentsDir, `${attachmentId}.meta.json`);
+    let filename = entry;
+    let mimeType = 'application/octet-stream';
+    try {
+      const metaRaw = await fsPromises.readFile(metaPath, 'utf-8');
+      const meta = JSON.parse(metaRaw) as { filename?: string; mimeType?: string };
+      if (meta.filename) filename = meta.filename;
+      if (meta.mimeType) mimeType = meta.mimeType;
+    } catch {
+      // No sidecar — derive mimeType from extension
+      const ext = path.extname(entry).toLowerCase().slice(1);
+      const extMime: Record<string, string> = {
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        gif: 'image/gif',
+        webp: 'image/webp',
+        heic: 'image/heic',
+        pdf: 'application/pdf',
+        mp4: 'video/mp4',
+        mov: 'video/quicktime',
+        webm: 'video/webm',
+      };
+      mimeType = extMime[ext] ?? 'application/octet-stream';
+    }
+    results.push({ attachmentId, filename, mimeType });
+  }
+  return results;
+}
+
+/**
+ * Resolve importImage nodes in a ProseMirror document whose `src` is a bare
+ * attachment ID (26-char base32) into proper notecoveImage nodes.
+ *
+ * After markdownToProsemirror(), image nodes created from `![alt](attachmentId)`
+ * are stored as `importImage { src: attachmentId }`. This function looks up each
+ * src in the DB; if found, converts it to a `notecoveImage` node with the correct
+ * `imageId` ("notes_{itemId}_{attachmentId}" or "tasks_{itemId}_{attachmentId}") and `sdId`.
+ *
+ * Unknown srcs (not in DB) are left as-is.
+ */
+async function resolveAttachmentImages(
+  doc: ProseMirrorNode,
+  itemType: 'note' | 'task',
+  itemId: string,
+  db: SqliteDatabase
+): Promise<void> {
+  // Collect all importImage src values
+  const srcs = new Set<string>();
+  function collectSrcs(node: ProseMirrorNode): void {
+    if (node.type === 'importImage') {
+      const src = (node.attrs?.['src'] as string) ?? '';
+      if (src) srcs.add(src);
+    }
+    if (node.content) {
+      for (const child of node.content) collectSrcs(child);
+    }
+  }
+  collectSrcs(doc);
+
+  if (srcs.size === 0) return;
+
+  // Look up each src in DB
+  const imageMap = new Map<string, { imageId: string; sdId: string }>();
+  for (const src of srcs) {
+    const attachment = await db.getAttachment(src);
+    if (attachment) {
+      const prefix = itemType === 'note' ? 'notes' : 'tasks';
+      imageMap.set(src, {
+        imageId: `${prefix}_${itemId}_${src}`,
+        sdId: attachment.sdId,
+      });
+    }
+  }
+
+  if (imageMap.size === 0) return;
+
+  resolveImportImages(doc, imageMap);
+  liftImagesToBlockLevel(doc);
+}
 
 // ---------------------------------------------------------------------------
 // History helpers (shared between note and task history routes)
@@ -557,8 +766,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
-      const taskRepo = (database as SqliteDatabase).getTaskRepository();
-      const projectRepo = (database as SqliteDatabase).getProjectRepository();
+      const db = database as SqliteDatabase;
+      const taskRepo = db.getTaskRepository();
+      const projectRepo = db.getProjectRepository();
 
       // Find project by slug prefix
       const projects = await projectRepo.listProjects();
@@ -644,6 +854,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           const contentFragment = doc.getXmlFragment('content');
           if (contentFormat === 'markdown') {
             const prosemirrorDoc = markdownToProsemirror(content);
+            const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+            if (missingIds.length > 0) {
+              await crdtManager.unloadNote(prepared.id);
+              reply.code(400).send({
+                error:
+                  'Missing attachments: content references attachment IDs not found in the database',
+                context: missingIds.join(', '),
+              });
+              return;
+            }
+            await resolveAttachmentImages(prosemirrorDoc, 'task', prepared.id, db);
             prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
           } else {
             // json
@@ -653,6 +874,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             } catch {
               await crdtManager.unloadNote(prepared.id);
               reply.code(400).send({ error: 'Invalid JSON content' });
+              return;
+            }
+            const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+            if (missingIds.length > 0) {
+              await crdtManager.unloadNote(prepared.id);
+              reply.code(400).send({
+                error:
+                  'Missing attachments: content references attachment IDs not found in the database',
+                context: missingIds.join(', '),
+              });
               return;
             }
             prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
@@ -1003,16 +1234,58 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     try {
+      const { storageManager } = handlerContext;
+
+      // Extract content-anchored attachments from CRDT
       await crdtManager.loadNote(taskId, task.sdId, true);
       const doc = crdtManager.getDocument(taskId);
-      let attachments: ReturnType<typeof extractAttachmentsFromProsemirror> = [];
+      let contentAttachments: ReturnType<typeof extractAttachmentsFromProsemirror> = [];
       if (doc) {
         const contentFragment = doc.getXmlFragment('content');
         const jsonContent = xmlFragmentToJson(contentFragment);
-        attachments = extractAttachmentsFromProsemirror(jsonContent);
+        contentAttachments = extractAttachmentsFromProsemirror(jsonContent);
       }
       await crdtManager.unloadNote(taskId);
-      return { attachments };
+
+      const contentIdSet = new Set(contentAttachments.map((a) => a.attachmentId));
+      const db = database as SqliteDatabase;
+
+      const enrichedContent: AttachmentListItem[] = await Promise.all(
+        contentAttachments.map(async (att) => {
+          const record = await db.getAttachment(att.attachmentId);
+          const filename = record?.filename ?? att.attachmentId;
+          const mimeType =
+            record?.mimeType ?? ('alt' in att ? 'image/png' : 'application/octet-stream');
+          return {
+            ...att,
+            anchored: true as const,
+            markdownRef: buildAttachmentMarkdownRef(filename, mimeType, att.attachmentId),
+          };
+        })
+      );
+
+      const diskItems = storageManager
+        ? await scanDiskAttachments(storageManager.getSDPath(task.sdId), 'task', taskId)
+        : [];
+
+      const unanchored: AttachmentListItem[] = diskItems
+        .filter((d) => !contentIdSet.has(d.attachmentId))
+        .map((d) => ({
+          type: d.mimeType.startsWith('image/')
+            ? 'image'
+            : d.mimeType === 'application/pdf'
+              ? 'pdf'
+              : d.mimeType.startsWith('video/')
+                ? 'video'
+                : 'file',
+          attachmentId: d.attachmentId,
+          filename: d.filename,
+          mimeType: d.mimeType,
+          anchored: false as const,
+          markdownRef: buildAttachmentMarkdownRef(d.filename, d.mimeType, d.attachmentId),
+        }));
+
+      return { attachments: [...enrichedContent, ...unanchored] };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -1086,6 +1359,72 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.header('Content-Type', mimeType);
       reply.header('Content-Length', data.length);
       reply.send(data);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Upload attachment for a task
+  fastify.post<{
+    Params: { taskId: string };
+    Body: { filename?: string; mimeType?: string; data?: string };
+  }>('/cli/tasks/:taskId/attachments', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+    const { filename, mimeType, data: base64Data } = request.body ?? {};
+
+    if (!filename) {
+      reply.code(400).send({ error: 'filename is required' });
+      return;
+    }
+    if (!base64Data) {
+      reply.code(400).send({ error: 'data is required' });
+      return;
+    }
+
+    const ext = path.extname(filename).toLowerCase();
+    if (isBlockedExtension(ext)) {
+      reply.code(400).send({ error: `Blocked file type: ${ext}` });
+      return;
+    }
+
+    try {
+      const { database } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+      const task = await taskRepo.getTask(taskId);
+      if (!task) {
+        reply.code(404).send({ error: 'Task not found' });
+        return;
+      }
+
+      const fileData = Buffer.from(base64Data, 'base64');
+      const tmpDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'nc-attach-'));
+      const tmpFile = path.join(tmpDir, filename);
+      try {
+        await fsPromises.writeFile(tmpFile, fileData);
+        const storage = new FileAttachmentStorage(database);
+        const result = await storage.storeFile({
+          itemType: 'task',
+          itemId: taskId,
+          sdId: task.sdId,
+          filePath: tmpFile,
+          mimeType: mimeType ?? 'application/octet-stream',
+        });
+        return {
+          attachmentId: result.attachmentId,
+          filename: result.filename,
+          mimeType: result.mimeType,
+          size: result.size,
+        };
+      } finally {
+        await fsPromises.rm(tmpDir, { recursive: true, force: true });
+      }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -1414,7 +1753,19 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       let taskNewNodes: ProseMirrorNode[];
 
       if (format === 'markdown') {
-        taskNewNodes = markdownToProsemirror(content).content ?? [];
+        const parsedTaskDoc = markdownToProsemirror(content);
+        const missingIds = await validateContentAttachments(parsedTaskDoc, db);
+        if (missingIds.length > 0) {
+          await crdtManager.unloadNote(taskId);
+          reply.code(400).send({
+            error:
+              'Missing attachments: content references attachment IDs not found in the database',
+            context: missingIds.join(', '),
+          });
+          return;
+        }
+        await resolveAttachmentImages(parsedTaskDoc, 'task', taskId, db);
+        taskNewNodes = parsedTaskDoc.content ?? [];
       } else if (format === 'json') {
         let prosemirrorDoc: ProseMirrorNode;
         try {
@@ -1422,6 +1773,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         } catch {
           await crdtManager.unloadNote(taskId);
           reply.code(400).send({ error: 'Invalid JSON content' });
+          return;
+        }
+        const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+        if (missingIds.length > 0) {
+          await crdtManager.unloadNote(taskId);
+          reply.code(400).send({
+            error:
+              'Missing attachments: content references attachment IDs not found in the database',
+            context: missingIds.join(', '),
+          });
           return;
         }
         taskNewNodes = prosemirrorDoc.content ?? [];
@@ -3306,16 +3667,61 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     try {
+      const { storageManager } = handlerContext;
+
+      // Extract content-anchored attachments from CRDT
       await crdtManager.loadNote(noteId, note.sdId, false);
       const doc = crdtManager.getDocument(noteId);
-      let attachments: ReturnType<typeof extractAttachmentsFromProsemirror> = [];
+      let contentAttachments: ReturnType<typeof extractAttachmentsFromProsemirror> = [];
       if (doc) {
         const contentFragment = doc.getXmlFragment('content');
         const jsonContent = xmlFragmentToJson(contentFragment);
-        attachments = extractAttachmentsFromProsemirror(jsonContent);
+        contentAttachments = extractAttachmentsFromProsemirror(jsonContent);
       }
       await crdtManager.unloadNote(noteId);
-      return { attachments };
+
+      const contentIdSet = new Set(contentAttachments.map((a) => a.attachmentId));
+      const db = database as SqliteDatabase;
+
+      // Build enhanced list with anchored + markdownRef for content-anchored
+      const enrichedContent: AttachmentListItem[] = await Promise.all(
+        contentAttachments.map(async (att) => {
+          // Look up DB for filename/mimeType to build markdownRef
+          const record = await db.getAttachment(att.attachmentId);
+          const filename = record?.filename ?? att.attachmentId;
+          const mimeType =
+            record?.mimeType ?? ('alt' in att ? 'image/png' : 'application/octet-stream');
+          return {
+            ...att,
+            anchored: true as const,
+            markdownRef: buildAttachmentMarkdownRef(filename, mimeType, att.attachmentId),
+          };
+        })
+      );
+
+      // Scan disk for unanchored attachments
+      const diskItems = storageManager
+        ? await scanDiskAttachments(storageManager.getSDPath(note.sdId), 'note', noteId)
+        : [];
+
+      const unanchored: AttachmentListItem[] = diskItems
+        .filter((d) => !contentIdSet.has(d.attachmentId))
+        .map((d) => ({
+          type: d.mimeType.startsWith('image/')
+            ? 'image'
+            : d.mimeType === 'application/pdf'
+              ? 'pdf'
+              : d.mimeType.startsWith('video/')
+                ? 'video'
+                : 'file',
+          attachmentId: d.attachmentId,
+          filename: d.filename,
+          mimeType: d.mimeType,
+          anchored: false as const,
+          markdownRef: buildAttachmentMarkdownRef(d.filename, d.mimeType, d.attachmentId),
+        }));
+
+      return { attachments: [...enrichedContent, ...unanchored] };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -3407,6 +3813,72 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.header('Content-Type', mimeType);
       reply.header('Content-Length', data.length);
       reply.send(data);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Upload attachment for a note
+  fastify.post<{
+    Params: { noteId: string };
+    Body: { filename?: string; mimeType?: string; data?: string };
+  }>('/cli/notes/:noteId/attachments', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { noteId } = request.params;
+    const { filename, mimeType, data: base64Data } = request.body ?? {};
+
+    if (!filename) {
+      reply.code(400).send({ error: 'filename is required' });
+      return;
+    }
+    if (!base64Data) {
+      reply.code(400).send({ error: 'data is required' });
+      return;
+    }
+
+    const ext = path.extname(filename).toLowerCase();
+    if (isBlockedExtension(ext)) {
+      reply.code(400).send({ error: `Blocked file type: ${ext}` });
+      return;
+    }
+
+    try {
+      const { database } = handlerContext;
+      const noteRepo = (database as SqliteDatabase).getNoteRepository();
+      const note = await noteRepo.getNote(noteId);
+      if (!note) {
+        reply.code(404).send({ error: 'Note not found' });
+        return;
+      }
+
+      const fileData = Buffer.from(base64Data, 'base64');
+      const tmpDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'nc-attach-'));
+      const tmpFile = path.join(tmpDir, filename);
+      try {
+        await fsPromises.writeFile(tmpFile, fileData);
+        const storage = new FileAttachmentStorage(database);
+        const result = await storage.storeFile({
+          itemType: 'note',
+          itemId: noteId,
+          sdId: note.sdId,
+          filePath: tmpFile,
+          mimeType: mimeType ?? 'application/octet-stream',
+        });
+        return {
+          attachmentId: result.attachmentId,
+          filename: result.filename,
+          mimeType: result.mimeType,
+          size: result.size,
+        };
+      } finally {
+        await fsPromises.rm(tmpDir, { recursive: true, force: true });
+      }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -3551,6 +4023,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           switch (contentFormat) {
             case 'markdown': {
               const prosemirrorDoc = markdownToProsemirror(content);
+              const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+              if (missingIds.length > 0) {
+                await crdtManager.unloadNote(noteId);
+                reply.code(400).send({
+                  error:
+                    'Missing attachments: content references attachment IDs not found in the database',
+                  context: missingIds.join(', '),
+                });
+                return;
+              }
+              await resolveAttachmentImages(prosemirrorDoc, 'note', noteId, db);
               prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
               break;
             }
@@ -3562,6 +4045,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
               } catch {
                 await crdtManager.unloadNote(noteId);
                 reply.code(400).send({ error: 'Invalid JSON content' });
+                return;
+              }
+              const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+              if (missingIds.length > 0) {
+                await crdtManager.unloadNote(noteId);
+                reply.code(400).send({
+                  error:
+                    'Missing attachments: content references attachment IDs not found in the database',
+                  context: missingIds.join(', '),
+                });
                 return;
               }
               prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
@@ -3752,9 +4245,31 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
                 reply.code(400).send({ error: 'Invalid JSON content' });
                 return;
               }
+              const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+              if (missingIds.length > 0) {
+                await crdtManager.unloadNote(noteId);
+                reply.code(400).send({
+                  error:
+                    'Missing attachments: content references attachment IDs not found in the database',
+                  context: missingIds.join(', '),
+                });
+                return;
+              }
               newNodes = prosemirrorDoc.content ?? [];
             } else if (contentFormat === 'markdown') {
-              newNodes = markdownToProsemirror(content).content ?? [];
+              const parsedDoc = markdownToProsemirror(content);
+              const missingIds = await validateContentAttachments(parsedDoc, db);
+              if (missingIds.length > 0) {
+                await crdtManager.unloadNote(noteId);
+                reply.code(400).send({
+                  error:
+                    'Missing attachments: content references attachment IDs not found in the database',
+                  context: missingIds.join(', '),
+                });
+                return;
+              }
+              await resolveAttachmentImages(parsedDoc, 'note', noteId, db);
+              newNodes = parsedDoc.content ?? [];
             } else {
               // text: single paragraph containing the full content string
               const textContent: ProseMirrorNode[] =
@@ -3775,6 +4290,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             switch (contentFormat) {
               case 'markdown': {
                 const prosemirrorDoc = markdownToProsemirror(appendContent);
+                const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+                if (missingIds.length > 0) {
+                  await crdtManager.unloadNote(noteId);
+                  reply.code(400).send({
+                    error:
+                      'Missing attachments: content references attachment IDs not found in the database',
+                    context: missingIds.join(', '),
+                  });
+                  return;
+                }
+                await resolveAttachmentImages(prosemirrorDoc, 'note', noteId, db);
                 appendProsemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
                 break;
               }
