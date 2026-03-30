@@ -43,6 +43,8 @@ const mockElectronAPI = {
     onProgress: jest.fn().mockReturnValue(() => {}),
     execute: jest.fn(),
     cancel: jest.fn(),
+    getPendingOpenFile: jest.fn().mockResolvedValue(null),
+    onOpenFile: jest.fn().mockReturnValue(() => {}),
   },
 };
 
@@ -125,6 +127,17 @@ describe('ImportDialog - folder picker', () => {
     expect(personalItem).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('should show select buttons when no initialFilePath provided', async () => {
+    render(<ImportDialog open={true} onClose={jest.fn()} />);
+
+    await waitFor(() => {
+      expect(mockElectronAPI.folder.listAll).toHaveBeenCalled();
+    });
+
+    expect(screen.getByRole('button', { name: /select file/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /select folder/i })).toBeInTheDocument();
+  });
+
   it('should show multi-SD tree with SD headers when multiple SDs exist', async () => {
     // Override mock to return multiple SDs
     const multiSdFolders = [
@@ -159,5 +172,93 @@ describe('ImportDialog - folder picker', () => {
     // No combobox for SD selection should exist
     const comboboxes = screen.queryAllByRole('combobox');
     expect(comboboxes).toHaveLength(0);
+  });
+});
+
+describe('ImportDialog - initialFilePath prop', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockElectronAPI.import.scanSource.mockResolvedValue({
+      success: true,
+      result: {
+        rootPath: '/Users/drew/notes/meeting.md',
+        isDirectory: false,
+        totalFiles: 1,
+        totalSize: 512,
+      },
+    });
+    Object.defineProperty(window, 'electronAPI', {
+      value: mockElectronAPI,
+      writable: true,
+    });
+  });
+
+  it('auto-scans the initialFilePath when dialog opens', async () => {
+    render(
+      <ImportDialog
+        open={true}
+        onClose={jest.fn()}
+        initialFilePath="/Users/drew/notes/meeting.md"
+      />
+    );
+
+    await waitFor(() => {
+      expect(mockElectronAPI.import.scanSource).toHaveBeenCalledWith(
+        '/Users/drew/notes/meeting.md'
+      );
+    });
+  });
+
+  it('skips to the configure step (shows Source section, not Select buttons)', async () => {
+    render(
+      <ImportDialog
+        open={true}
+        onClose={jest.fn()}
+        initialFilePath="/Users/drew/notes/meeting.md"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Source')).toBeInTheDocument();
+    });
+
+    // Select step buttons must NOT be present
+    expect(screen.queryByRole('button', { name: /select file/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /select folder/i })).not.toBeInTheDocument();
+  });
+
+  it('does not auto-scan when initialFilePath is not provided', async () => {
+    render(<ImportDialog open={true} onClose={jest.fn()} />);
+
+    await waitFor(() => {
+      expect(mockElectronAPI.folder.listAll).toHaveBeenCalled();
+    });
+
+    expect(mockElectronAPI.import.scanSource).not.toHaveBeenCalled();
+  });
+
+  it('resets to select step when dialog is closed and reopened without initialFilePath', async () => {
+    const { rerender } = render(
+      <ImportDialog
+        open={true}
+        onClose={jest.fn()}
+        initialFilePath="/Users/drew/notes/meeting.md"
+      />
+    );
+
+    // Confirm configure step reached
+    await waitFor(() => {
+      expect(screen.getByText('Source')).toBeInTheDocument();
+    });
+
+    // Close dialog
+    rerender(<ImportDialog open={false} onClose={jest.fn()} />);
+
+    // Reopen without initialFilePath
+    rerender(<ImportDialog open={true} onClose={jest.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /select file/i })).toBeInTheDocument();
+    });
   });
 });

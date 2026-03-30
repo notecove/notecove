@@ -93,6 +93,7 @@ import { AutoUpdateService } from './auto-update-service';
 import { registerUpdateHandlers, unregisterUpdateHandlers } from './ipc/handlers/update-handlers';
 import { StartupStageTracker } from './startup-stage-tracker';
 import { SplashWindow } from './splash-window';
+import { createOpenFileHandler } from './open-file-handler';
 
 // Build info is injected at bundle time by electron.vite.config.ts via Vite define().
 // See tools/gen-build-info.js and src/main/env.d.ts for details.
@@ -108,6 +109,26 @@ registerProtocolHandlers();
 // Register window-all-closed handler early (before app.whenReady)
 // so it's active during the profile picker → main window transition
 registerWindowAllClosedHandler();
+
+// Create the open-file handler. Pre-seed it with any file path supplied via argv
+// (e.g. `notecove /path/to/file.md` from the terminal). This must happen before
+// app.whenReady so the path is available when the first window is created.
+const openFileHandler = createOpenFileHandler({
+  initialFilePath: parseCliArgs(process.argv).filePath,
+});
+
+// Register the macOS open-file handler early (before app.whenReady) so we never
+// miss a path that fires during startup.
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  if (app.isReady() && BrowserWindow.getAllWindows().length > 0) {
+    // App is already up — broadcast directly to all renderer windows.
+    safeBroadcast('import:openFile', filePath);
+  } else {
+    // App is still starting up — queue the path for consumption after startup.
+    openFileHandler.queuePath(filePath);
+  }
+});
 
 // Disable crash reporter dialogs in test mode to prevent blocking e2e tests
 if (process.env['NODE_ENV'] === 'test') {
@@ -1358,6 +1379,14 @@ void app.whenReady().then(async () => {
     // Register IPC handler for opening sync status window
     ipcMain.handle('sync:openWindow', () => {
       createWindow({ syncStatus: true });
+    });
+
+    // Register IPC handler for the renderer to pull any pending open-file path.
+    // The renderer calls this once on startup; if a file was queued (via argv or
+    // an open-file event that fired before the window was ready), it is returned
+    // and cleared. Returns null if no path is pending.
+    ipcMain.handle('import:getPendingOpenFile', () => {
+      return openFileHandler.consumePath();
     });
 
     // Allow the renderer to enable/disable named menu items (e.g. graying out

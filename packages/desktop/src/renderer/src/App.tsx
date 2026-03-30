@@ -149,6 +149,8 @@ function App(): React.ReactElement | null {
     setExportTrigger,
     importDialogOpen,
     setImportDialogOpen,
+    initialImportFilePath,
+    setInitialImportFilePath,
     handleNoteSelect,
     handleTaskSelect,
     handleNavigateToNote,
@@ -216,6 +218,23 @@ function App(): React.ReactElement | null {
     setBacklinksPanelOpen,
     setCommentPanelOpen,
   });
+
+  // Handle "Open With" from macOS Finder: pull any pending file on startup, and
+  // subscribe for hot-path pushes (when the app is already running).
+  useEffect(() => {
+    const openFile = (filePath: string) => {
+      setInitialImportFilePath(filePath);
+      setImportDialogOpen(true);
+    };
+
+    // Cold-start path: file was queued before the window was ready
+    void window.electronAPI.import.getPendingOpenFile().then((filePath) => {
+      if (filePath) openFile(filePath);
+    });
+
+    // Hot path: app was already running when user opened a file via Finder
+    return window.electronAPI.import.onOpenFile(openFile);
+  }, [setInitialImportFilePath, setImportDialogOpen]);
 
   // Keep the "View History" menu label in sync with the current selection type
   // so it reads "View Note History" or "View Task History" as appropriate.
@@ -949,8 +968,12 @@ function App(): React.ReactElement | null {
                         )}
                         <ImportDialog
                           open={importDialogOpen}
+                          {...(initialImportFilePath
+                            ? { initialFilePath: initialImportFilePath }
+                            : {})}
                           onClose={() => {
                             setImportDialogOpen(false);
+                            setInitialImportFilePath(null);
                           }}
                           onImportComplete={(result) => {
                             console.log('[App] Import complete:', result);

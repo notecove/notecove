@@ -205,6 +205,25 @@ export const importApi = {
     }>,
   cancel: (): Promise<{ success: boolean }> =>
     ipcRenderer.invoke('import:cancel') as Promise<{ success: boolean }>,
+  /**
+   * Pull any file path that was queued before the window was ready (cold start).
+   * Call once on renderer startup. Returns null if no pending file.
+   */
+  getPendingOpenFile: (): Promise<string | null> =>
+    ipcRenderer.invoke('import:getPendingOpenFile') as Promise<string | null>,
+  /**
+   * Subscribe to file-open events pushed from the main process (hot path — app
+   * was already running when the user opened a file via Finder "Open With").
+   */
+  onOpenFile: (callback: (filePath: string) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, filePath: string): void => {
+      callback(filePath);
+    };
+    ipcRenderer.on('import:openFile', handler);
+    return () => {
+      ipcRenderer.removeListener('import:openFile', handler);
+    };
+  },
   onProgress: (
     callback: (progress: {
       phase: 'scanning' | 'folders' | 'notes' | 'complete' | 'cancelled' | 'error';

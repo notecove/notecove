@@ -36,6 +36,9 @@ interface ImportDialogProps {
     folderIds: string[];
     sdId: string;
   }) => void;
+  /** Pre-supply a file path (e.g. from macOS "Open With"). When set, the dialog
+   * skips the "select" step and auto-scans this path on open. */
+  initialFilePath?: string;
 }
 
 interface ScanResult {
@@ -58,7 +61,12 @@ interface ImportProgress {
 
 type DialogStep = 'select' | 'configure' | 'importing' | 'complete';
 
-export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImportComplete }) => {
+export const ImportDialog: React.FC<ImportDialogProps> = ({
+  open,
+  onClose,
+  onImportComplete,
+  initialFilePath,
+}) => {
   // Dialog state
   const [step, setStep] = useState<DialogStep>('select');
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +114,13 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
       setResult(null);
     }
   }, [open]);
+
+  // When opened with a pre-supplied file path, auto-scan and skip to configure step
+  useEffect(() => {
+    if (!open || !initialFilePath) return;
+    void scanSource(initialFilePath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialFilePath]);
 
   // Load all folders (multi-SD) and pre-select active SD when dialog opens
   useEffect(() => {

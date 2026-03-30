@@ -653,6 +653,8 @@ declare global {
           }
         ) => Promise<ImportResult>;
         cancel: () => Promise<{ success: boolean }>;
+        getPendingOpenFile: () => Promise<string | null>;
+        onOpenFile: (callback: (filePath: string) => void) => () => void;
         onProgress: (callback: (progress: ImportProgress) => void) => () => void;
       };
 

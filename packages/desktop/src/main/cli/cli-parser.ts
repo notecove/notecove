@@ -17,6 +17,8 @@ export interface CliArgs {
   resetPicker: boolean;
   /** Skip window state restoration (fresh start) */
   freshStart: boolean;
+  /** File path to open (from "Open With" or command-line argument) */
+  filePath: string | null;
 }
 
 /**
@@ -33,7 +35,18 @@ export function parseCliArgs(argv: string[]): CliArgs {
     debugProfiles: false,
     resetPicker: false,
     freshStart: false,
+    filePath: null,
   };
+
+  // Detect file path: skip argv[0] (executable), .js scripts (dev mode), and flags.
+  // The first remaining absolute path is the file to open.
+  for (let i = 1; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg.startsWith('/') && !arg.endsWith('.js') && !arg.endsWith('.cjs')) {
+      result.filePath = arg;
+      break;
+    }
+  }
 
   for (const arg of argv) {
     // Parse --profile=<name>

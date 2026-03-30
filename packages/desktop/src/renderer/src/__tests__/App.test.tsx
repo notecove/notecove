@@ -249,6 +249,19 @@ const mockElectronAPI = {
     noteToDocx: jest.fn(() => Promise.resolve(null)),
     notesToDocx: jest.fn(() => Promise.resolve(null)),
   },
+  import: {
+    selectSource: jest.fn(() => Promise.resolve(null)),
+    scanSource: jest.fn(() => Promise.resolve({ success: false })),
+    execute: jest.fn(() => Promise.resolve({ success: false })),
+    cancel: jest.fn(() => Promise.resolve({ success: false })),
+    getPendingOpenFile: jest.fn(() => Promise.resolve(null)),
+    onOpenFile: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onProgress: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+  },
   shutdown: {
     onProgress: jest.fn(() => () => {
       /* unsubscribe */

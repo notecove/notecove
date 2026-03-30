@@ -40,6 +40,8 @@ interface SelectionStateResult {
   >;
   importDialogOpen: boolean;
   setImportDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  initialImportFilePath: string | null;
+  setInitialImportFilePath: React.Dispatch<React.SetStateAction<string | null>>;
   handleNoteSelect: (noteId: string | null) => void;
   handleTaskSelect: (taskId: string | null) => void;
   handleNavigateToNote: (noteId: string, headingId?: string) => void;
@@ -90,6 +92,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     null
   );
   const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [initialImportFilePath, setInitialImportFilePath] = useState<string | null>(null);
 
   // Expose setSearchPanelOpen for E2E tests
   useEffect(() => {
@@ -509,6 +512,8 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     setExportTrigger,
     importDialogOpen,
     setImportDialogOpen,
+    initialImportFilePath,
+    setInitialImportFilePath,
     handleNoteSelect,
     handleTaskSelect,
     handleNavigateToNote,

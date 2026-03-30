@@ -17,6 +17,7 @@ describe('CLI Parser', () => {
         debugProfiles: false,
         resetPicker: false,
         freshStart: false,
+        filePath: null,
       });
     });
 
@@ -93,6 +94,79 @@ describe('CLI Parser', () => {
     it('uses last profile if specified multiple times', () => {
       const result = parseCliArgs(['--profile=First', '--profile=Second']);
       expect(result.profileName).toBe('Second');
+    });
+  });
+
+  describe('filePath parsing', () => {
+    it('returns null filePath when no file path in argv', () => {
+      const result = parseCliArgs(['--profile=Test', '--skip-picker']);
+      expect(result.filePath).toBeNull();
+    });
+
+    it('captures absolute .md file path', () => {
+      const result = parseCliArgs([
+        '/Applications/NoteCove.app/Contents/MacOS/NoteCove',
+        '/Users/drew/notes/todo.md',
+      ]);
+      expect(result.filePath).toBe('/Users/drew/notes/todo.md');
+    });
+
+    it('captures file path alongside other flags', () => {
+      const result = parseCliArgs([
+        '/Applications/NoteCove.app/Contents/MacOS/NoteCove',
+        '--profile=Work',
+        '/Users/drew/notes/meeting.md',
+      ]);
+      expect(result.profileName).toBe('Work');
+      expect(result.filePath).toBe('/Users/drew/notes/meeting.md');
+    });
+
+    it('does not capture argv[0] (electron binary) as filePath', () => {
+      const result = parseCliArgs(['/Applications/NoteCove.app/Contents/MacOS/NoteCove']);
+      expect(result.filePath).toBeNull();
+    });
+
+    it('does not capture .js script path (dev mode argv[1]) as filePath', () => {
+      const result = parseCliArgs([
+        '/path/to/electron',
+        '/path/to/app/dist-electron/main.js',
+        '--profile=Dev',
+      ]);
+      expect(result.filePath).toBeNull();
+    });
+
+    it('captures .md file when present after dev script path', () => {
+      const result = parseCliArgs([
+        '/path/to/electron',
+        '/path/to/app/dist-electron/main.js',
+        '/Users/drew/notes/todo.md',
+      ]);
+      expect(result.filePath).toBe('/Users/drew/notes/todo.md');
+    });
+
+    it('captures non-.md absolute path (any file type is valid)', () => {
+      const result = parseCliArgs([
+        '/Applications/NoteCove.app/Contents/MacOS/NoteCove',
+        '/Users/drew/notes/readme.markdown',
+      ]);
+      expect(result.filePath).toBe('/Users/drew/notes/readme.markdown');
+    });
+
+    it('uses first file path if multiple absolute paths provided', () => {
+      const result = parseCliArgs([
+        '/Applications/NoteCove.app/Contents/MacOS/NoteCove',
+        '/Users/drew/notes/first.md',
+        '/Users/drew/notes/second.md',
+      ]);
+      expect(result.filePath).toBe('/Users/drew/notes/first.md');
+    });
+
+    it('handles file path with spaces', () => {
+      const result = parseCliArgs([
+        '/Applications/NoteCove.app/Contents/MacOS/NoteCove',
+        '/Users/drew/My Notes/meeting notes.md',
+      ]);
+      expect(result.filePath).toBe('/Users/drew/My Notes/meeting notes.md');
     });
   });
 
