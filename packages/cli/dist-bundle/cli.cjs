@@ -38037,6 +38037,13 @@ function logError(error48) {
 }
 
 // src/client/api-client.ts
+var ApiError = class extends Error {
+  constructor(message, context) {
+    super(message);
+    this.name = "ApiError";
+    this.context = context;
+  }
+};
 var APIClient = class {
   constructor(socketPath, config3) {
     this.socketPath = socketPath;
@@ -38066,7 +38073,18 @@ var APIClient = class {
           const duration3 = Date.now() - startTime;
           logResponse(res.statusCode, duration3);
           if (res.statusCode !== 200) {
-            const error48 = new Error(`Request failed: ${res.statusCode} ${data}`);
+            let error48;
+            try {
+              const parsed = JSON.parse(data);
+              if (typeof parsed.error === "string") {
+                const context = typeof parsed.context === "string" ? parsed.context : void 0;
+                error48 = new ApiError(parsed.error, context);
+              } else {
+                error48 = new Error(`Request failed: ${res.statusCode} ${data}`);
+              }
+            } catch {
+              error48 = new Error(`Request failed: ${res.statusCode} ${data}`);
+            }
             logError(error48);
             reject(error48);
             return;
@@ -38735,6 +38753,197 @@ async function showAvailableProfiles() {
   }
 }
 
+// ../shared/dist/esm/types/attachment.js
+var AttachmentType;
+(function(AttachmentType2) {
+  AttachmentType2["Image"] = "image";
+  AttachmentType2["PDF"] = "pdf";
+  AttachmentType2["Video"] = "video";
+  AttachmentType2["File"] = "file";
+})(AttachmentType || (AttachmentType = {}));
+var MIME_TYPE_TO_ATTACHMENT_TYPE = {
+  // Images
+  "image/jpeg": AttachmentType.Image,
+  "image/jpg": AttachmentType.Image,
+  "image/png": AttachmentType.Image,
+  "image/gif": AttachmentType.Image,
+  "image/webp": AttachmentType.Image,
+  "image/svg+xml": AttachmentType.Image,
+  "image/heic": AttachmentType.Image,
+  "image/heif": AttachmentType.Image,
+  // PDFs
+  "application/pdf": AttachmentType.PDF,
+  // Videos
+  "video/mp4": AttachmentType.Video,
+  "video/webm": AttachmentType.Video,
+  "video/quicktime": AttachmentType.Video,
+  // Documents
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": AttachmentType.File,
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.template": AttachmentType.File,
+  "application/msword": AttachmentType.File,
+  "application/vnd.oasis.opendocument.text": AttachmentType.File,
+  "application/rtf": AttachmentType.File,
+  "text/rtf": AttachmentType.File,
+  "application/vnd.apple.pages": AttachmentType.File,
+  // Spreadsheets
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": AttachmentType.File,
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.template": AttachmentType.File,
+  "application/vnd.ms-excel": AttachmentType.File,
+  "application/vnd.oasis.opendocument.spreadsheet": AttachmentType.File,
+  "text/csv": AttachmentType.File,
+  "application/vnd.apple.numbers": AttachmentType.File,
+  // Presentations
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": AttachmentType.File,
+  "application/vnd.openxmlformats-officedocument.presentationml.template": AttachmentType.File,
+  "application/vnd.ms-powerpoint": AttachmentType.File,
+  "application/vnd.oasis.opendocument.presentation": AttachmentType.File,
+  "application/vnd.apple.keynote": AttachmentType.File,
+  // Archives
+  "application/zip": AttachmentType.File,
+  "application/x-zip-compressed": AttachmentType.File,
+  "application/x-tar": AttachmentType.File,
+  "application/gzip": AttachmentType.File,
+  "application/x-gzip": AttachmentType.File,
+  "application/x-bzip2": AttachmentType.File,
+  "application/x-7z-compressed": AttachmentType.File,
+  "application/x-rar-compressed": AttachmentType.File,
+  "application/vnd.rar": AttachmentType.File,
+  // Text and code
+  "text/plain": AttachmentType.File,
+  "text/markdown": AttachmentType.File,
+  "text/x-markdown": AttachmentType.File,
+  "text/html": AttachmentType.File,
+  "text/css": AttachmentType.File,
+  "text/javascript": AttachmentType.File,
+  "application/javascript": AttachmentType.File,
+  "application/typescript": AttachmentType.File,
+  "text/typescript": AttachmentType.File,
+  "text/x-python": AttachmentType.File,
+  "text/x-java-source": AttachmentType.File,
+  "text/x-csrc": AttachmentType.File,
+  "text/x-c++src": AttachmentType.File,
+  "text/x-go": AttachmentType.File,
+  "text/x-ruby": AttachmentType.File,
+  "text/x-rust": AttachmentType.File,
+  "application/json": AttachmentType.File,
+  "application/xml": AttachmentType.File,
+  "text/xml": AttachmentType.File,
+  "application/x-yaml": AttachmentType.File,
+  "text/yaml": AttachmentType.File,
+  // Audio
+  "audio/mpeg": AttachmentType.File,
+  "audio/mp3": AttachmentType.File,
+  "audio/wav": AttachmentType.File,
+  "audio/x-wav": AttachmentType.File,
+  "audio/aac": AttachmentType.File,
+  "audio/ogg": AttachmentType.File,
+  "audio/flac": AttachmentType.File,
+  "audio/x-flac": AttachmentType.File,
+  "audio/x-m4a": AttachmentType.File,
+  "audio/mp4": AttachmentType.File,
+  // Other common types
+  "application/octet-stream": AttachmentType.File
+};
+var ATTACHMENT_TYPE_TO_MIME_TYPES = {
+  [AttachmentType.Image]: [
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/gif",
+    "image/webp",
+    "image/svg+xml",
+    "image/heic",
+    "image/heif"
+  ],
+  [AttachmentType.PDF]: ["application/pdf"],
+  [AttachmentType.Video]: ["video/mp4", "video/webm", "video/quicktime"],
+  [AttachmentType.File]: Object.entries(MIME_TYPE_TO_ATTACHMENT_TYPE).filter(([, type2]) => type2 === AttachmentType.File).map(([mime]) => mime)
+};
+var EXTENSION_TO_MIME_TYPE = {
+  // Images
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".heic": "image/heic",
+  ".heif": "image/heif",
+  // PDFs
+  ".pdf": "application/pdf",
+  // Videos
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  // Documents
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".dotx": "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+  ".doc": "application/msword",
+  ".odt": "application/vnd.oasis.opendocument.text",
+  ".rtf": "application/rtf",
+  ".pages": "application/vnd.apple.pages",
+  // Spreadsheets
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".xltx": "application/vnd.openxmlformats-officedocument.spreadsheetml.template",
+  ".xls": "application/vnd.ms-excel",
+  ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+  ".csv": "text/csv",
+  ".numbers": "application/vnd.apple.numbers",
+  // Presentations
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".potx": "application/vnd.openxmlformats-officedocument.presentationml.template",
+  ".ppt": "application/vnd.ms-powerpoint",
+  ".odp": "application/vnd.oasis.opendocument.presentation",
+  ".key": "application/vnd.apple.keynote",
+  // Archives
+  ".zip": "application/zip",
+  ".tar": "application/x-tar",
+  ".gz": "application/gzip",
+  ".tgz": "application/gzip",
+  ".bz2": "application/x-bzip2",
+  ".7z": "application/x-7z-compressed",
+  ".rar": "application/vnd.rar",
+  // Text and code
+  ".txt": "text/plain",
+  ".md": "text/markdown",
+  ".markdown": "text/markdown",
+  ".html": "text/html",
+  ".htm": "text/html",
+  ".css": "text/css",
+  ".js": "text/javascript",
+  ".mjs": "text/javascript",
+  ".ts": "application/typescript",
+  ".tsx": "application/typescript",
+  ".py": "text/x-python",
+  ".java": "text/x-java-source",
+  ".c": "text/x-csrc",
+  ".cpp": "text/x-c++src",
+  ".cc": "text/x-c++src",
+  ".go": "text/x-go",
+  ".rb": "text/x-ruby",
+  ".rs": "text/x-rust",
+  ".json": "application/json",
+  ".xml": "application/xml",
+  ".yaml": "application/x-yaml",
+  ".yml": "application/x-yaml",
+  // Audio
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".aac": "audio/aac",
+  ".ogg": "audio/ogg",
+  ".flac": "audio/flac",
+  ".m4a": "audio/x-m4a"
+};
+var SUPPORTED_EXTENSIONS = {
+  [AttachmentType.Image]: [".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".heic", ".heif"],
+  [AttachmentType.PDF]: [".pdf"],
+  [AttachmentType.Video]: [".mp4", ".webm", ".mov"],
+  [AttachmentType.File]: Object.keys(EXTENSION_TO_MIME_TYPE).filter((ext) => {
+    const mime = EXTENSION_TO_MIME_TYPE[ext];
+    return mime !== void 0 && MIME_TYPE_TO_ATTACHMENT_TYPE[mime] === AttachmentType.File;
+  })
+};
+
 // ../shared/dist/esm/utils/id-generation.js
 var CROCKFORD_BASE32_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 function isValidBase32Id(id) {
@@ -38908,7 +39117,7 @@ var EXTENSION_TO_MIME = {
   heic: "image/heic",
   heif: "image/heif"
 };
-var SUPPORTED_EXTENSIONS = Object.keys(EXTENSION_TO_MIME);
+var SUPPORTED_EXTENSIONS2 = Object.keys(EXTENSION_TO_MIME);
 
 // ../shared/dist/esm/storage/media-storage.js
 var EXTENSION_TO_MIME2 = {
@@ -38928,7 +39137,7 @@ var EXTENSION_TO_MIME2 = {
   webm: "video/webm",
   mov: "video/quicktime"
 };
-var SUPPORTED_EXTENSIONS2 = Object.keys(EXTENSION_TO_MIME2);
+var SUPPORTED_EXTENSIONS3 = Object.keys(EXTENSION_TO_MIME2);
 
 // ../shared/dist/esm/storage/binary-format.js
 var textEncoder = new TextEncoder();
@@ -48193,7 +48402,7 @@ var showCommand = new Command("show").description("Show task details").argument(
         }
         historicalTimestamp = matches[0].historyTimestamp ?? matches[0].createdAt;
       }
-      const task = await (historicalTimestamp !== void 0 ? client.getTask(taskId, contentFormat, historicalTimestamp) : client.getTask(taskId, contentFormat));
+      const task = historicalTimestamp ? await client.getTask(taskId, contentFormat, historicalTimestamp) : await client.getTask(taskId, contentFormat);
       if (options.json) {
         const jsonOutput = { ...task };
         if (jsonOutput.contentJson !== void 0) {
@@ -49435,8 +49644,24 @@ function createEditCommand() {
       console.log(source_default.dim(`ID: ${note.id}`));
       console.log(source_default.bold(note.title));
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error(source_default.red("Failed to edit note:"), message);
+      if (err instanceof ApiError) {
+        console.error(source_default.red("Failed to edit note:"), err.message);
+        if (err.context) {
+          console.error(source_default.dim("\nNote content around the mismatch:"));
+          console.error(source_default.dim(err.context));
+        }
+        if (err.message.startsWith("Failed to apply diff")) {
+          console.error(
+            source_default.dim(
+              `
+Hint: re-fetch the note with: notecove note show ${id} --format markdown`
+            )
+          );
+        }
+      } else {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(source_default.red("Failed to edit note:"), message);
+      }
       process.exit(1);
     }
   });
@@ -50315,13 +50540,13 @@ function createFolderCommand() {
 var folderCommand = createFolderCommand();
 
 // src/commands/project/create.ts
-var createCommand5 = new Command("create").description("Create a new project").argument("<name>", "Project name").requiredOption("--slug <prefix>", "Slug prefix (lowercase letters, numbers, underscores)").option("--sd <id>", "Storage directory ID (defaults to first available SD)").option("--description <text>", "Project description").action(async (name, options) => {
+var createCommand5 = new Command("create").description("Create a new project").argument("<name>", "Project name").requiredOption("--slug <prefix>", "Slug prefix (uppercase letters and numbers, auto-converted)").option("--sd <id>", "Storage directory ID (defaults to first available SD)").option("--description <text>", "Project description").action(async (name, options) => {
   const { config: config3 } = getConfigOrFail();
   const client = await getClient(config3);
   try {
     const result = await client.createProject({
       name,
-      slugPrefix: options.slug,
+      slugPrefix: options.slug.toUpperCase().replace(/[^A-Z0-9]/g, ""),
       sdId: options.sd,
       description: options.description
     });
@@ -50882,7 +51107,7 @@ var REMOTE_WRAPPER = `${REMOTE_LIB_DIR}/notecove`;
 var REMOTE_BUNDLE = `${REMOTE_LIB_DIR}/cli.cjs`;
 
 // src/version.ts
-var CLI_VERSION = "0.3.11";
+var CLI_VERSION = "0.3.12";
 
 // src/commands/serve.ts
 function getRemotePaths(platform, instanceId, homeDir = "~") {
@@ -76552,6 +76777,14 @@ function buildAgentInstructions() {
         }
       ],
       markTextTip: "Always pass --mark-text with the exact string you expect at the selection. The server validates it against the document and rejects the request if it doesn't match, catching line/column miscalculations before the comment is stored."
+    },
+    diffEditing: {
+      description: "Use `note edit --diff` to apply a unified diff patch to a note. The diff must be generated against `notecove note show --format markdown` output.",
+      mcpFlag: "--diff <content>  (MCP-safe: pass diff inline as a string argument \u2014 use this when invoking via MCP tool calls)",
+      shellFlag: "--diff-file <path>  (shell/piping: read diff from a file or stdin via -; NOTE: --diff-file - does NOT work via MCP because stdin is occupied by the MCP protocol)",
+      mcpExample: '["note", "edit", "<id>", "--diff", "--- a/note\\n+++ b/note\\n@@ -1 +1 @@\\n-old\\n+new\\n"]',
+      shellExample: "git diff HEAD | notecove note edit <id> --diff-file -",
+      errorHint: "If the diff fails to apply (context mismatch), re-fetch the current note content with `notecove note show <id> --format markdown` and regenerate the diff."
     }
   };
 }
@@ -76626,6 +76859,21 @@ function renderHumanReadable(data) {
   }
   lines.push("");
   lines.push(`  Tip: ${data.inlineComments.markTextTip}`);
+  lines.push("");
+  lines.push("## Diff editing (note edit --diff / --diff-file)");
+  lines.push("");
+  lines.push(`  ${data.diffEditing.description}`);
+  lines.push("");
+  lines.push(`  ${data.diffEditing.mcpFlag}`);
+  lines.push(`  ${data.diffEditing.shellFlag}`);
+  lines.push("");
+  lines.push("  MCP example:");
+  lines.push(`    ${data.diffEditing.mcpExample}`);
+  lines.push("");
+  lines.push("  Shell example:");
+  lines.push(`    ${data.diffEditing.shellExample}`);
+  lines.push("");
+  lines.push(`  ${data.diffEditing.errorHint}`);
   return lines.join("\n");
 }
 function createAgentInstructionsCommand() {

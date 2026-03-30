@@ -1,6 +1,6 @@
 {
   "name": "notecove",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "private": true,
   "description": "Cross-platform notes application with offline-first CRDT synchronization",
   "author": "NoteCove Contributors",
