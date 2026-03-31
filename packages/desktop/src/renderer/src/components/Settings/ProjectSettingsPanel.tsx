@@ -8,15 +8,11 @@
  * - Type configurations
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
   TextField,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
   Typography,
   CircularProgress,
   Alert,
@@ -24,7 +20,6 @@ import {
   IconButton,
   Switch,
   FormControlLabel,
-  type SelectChangeEvent,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import {
@@ -34,16 +29,14 @@ import {
   useProjectFieldVisibility,
 } from '../../hooks/useTasks';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
+import {
+  FolderPickerList,
+  type FolderData,
+  type SDFolders,
+} from '../FolderPickerDialog/FolderPickerList';
 import { StateConfigList } from './StateConfigList';
 import { TypeConfigList } from './TypeConfigList';
 import type { TaskFieldVisibilityConfig } from '../../types/electron';
-
-interface Folder {
-  id: string;
-  name: string;
-  parentId: string | null;
-  sdId: string;
-}
 
 interface ProjectSettingsPanelProps {
   projectId: string;
@@ -78,8 +71,9 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   const [description, setDescription] = useState('');
   const [defaultFolderId, setDefaultFolderId] = useState<string>('');
 
-  const [folders, setFolders] = useState<Folder[]>([]);
+  const [folders, setFolders] = useState<FolderData[]>([]);
   const [loadingFolders, setLoadingFolders] = useState(false);
+  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
@@ -144,20 +138,15 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
     }
   }, [project, name, description, defaultFolderId, hasChanges]);
 
-  // Build folder path for display
-  const folderOptions = useMemo(() => {
-    const buildPath = (folderId: string): string => {
-      const folder = folders.find((f) => f.id === folderId);
-      if (!folder) return '';
-      if (!folder.parentId) return folder.name;
-      return `${buildPath(folder.parentId)} / ${folder.name}`;
-    };
-
-    return folders.map((f) => ({
-      id: f.id,
-      path: buildPath(f.id),
-    }));
-  }, [folders]);
+  const sdFolders: SDFolders[] = project
+    ? [
+        {
+          sdId: project.sdId,
+          sdName: getSdName(project.sdId) ?? project.sdId,
+          folders,
+        },
+      ]
+    : [];
 
   const loading = projectLoading || statesLoading || typesLoading;
 
@@ -253,33 +242,46 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
           disabled={saving}
         />
 
-        <FormControl fullWidth disabled={saving || loadingFolders}>
-          <InputLabel id="folder-select-label">Default Folder</InputLabel>
-          <Select
-            labelId="folder-select-label"
-            value={defaultFolderId}
-            label="Default Folder"
-            onChange={(e: SelectChangeEvent) => {
-              setDefaultFolderId(e.target.value);
+        <Box>
+          <Typography variant="body2" color="text.secondary" mb={0.5}>
+            Default Folder
+          </Typography>
+          <Button
+            variant="outlined"
+            size="small"
+            aria-label="Default Folder"
+            disabled={saving || loadingFolders}
+            onClick={() => {
+              setFolderPickerOpen((prev) => !prev);
             }}
+            sx={{ textTransform: 'none', justifyContent: 'flex-start', width: '100%' }}
           >
-            <MenuItem value="">
-              <em>None</em>
-            </MenuItem>
             {loadingFolders ? (
-              <MenuItem value="" disabled>
-                <CircularProgress size={20} sx={{ mr: 1 }} />
-                Loading...
-              </MenuItem>
+              <Box display="flex" alignItems="center" gap={1}>
+                <CircularProgress size={14} />
+                Loading…
+              </Box>
+            ) : defaultFolderId ? (
+              (folders.find((f) => f.id === defaultFolderId)?.name ?? 'Unknown folder')
             ) : (
-              folderOptions.map((folder) => (
-                <MenuItem key={folder.id} value={folder.id}>
-                  {folder.path}
-                </MenuItem>
-              ))
+              <Typography component="span" color="text.secondary" variant="body2">
+                None
+              </Typography>
             )}
-          </Select>
-        </FormControl>
+          </Button>
+          {folderPickerOpen && (
+            <FolderPickerList
+              folders={sdFolders}
+              selectedSdId={defaultFolderId ? project.sdId : undefined}
+              selectedFolderId={defaultFolderId || null}
+              onSelect={(_sdId, folderId) => {
+                setDefaultFolderId(folderId ?? '');
+                setFolderPickerOpen(false);
+              }}
+              maxHeight={240}
+            />
+          )}
+        </Box>
 
         {hasChanges && (
           <Box display="flex" justifyContent="flex-end">

@@ -3,7 +3,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ProjectSettingsDialog } from '../ProjectSettingsDialog';
 import { StorageDirectoryProvider } from '../../../contexts/StorageDirectoryContext';
@@ -107,5 +107,41 @@ describe('ProjectSettingsDialog', () => {
     await waitFor(() => {
       expect(screen.getByText('My SD')).toBeInTheDocument();
     });
+  });
+
+  it('should show current folder display and only reveal tree picker on click', async () => {
+    mockElectronAPI.folder.list.mockResolvedValueOnce([
+      { id: 'f1', name: 'Work', parentId: null, sdId: 'sd-1', order: 0, deleted: false },
+      { id: 'f2', name: 'Personal', parentId: null, sdId: 'sd-1', order: 1, deleted: false },
+    ]);
+
+    renderWithProvider(
+      <ProjectSettingsDialog open={true} projectId="proj-1" onClose={jest.fn()} />
+    );
+
+    // Wait for the panel to load
+    await waitFor(() => {
+      expect(screen.getByText('Test Project Settings')).toBeInTheDocument();
+    });
+
+    // Tree should NOT be visible before clicking
+    expect(screen.queryByRole('tree')).not.toBeInTheDocument();
+
+    // The current folder display should be visible (project has no default folder → "None")
+    const folderDisplay = await screen.findByRole('button', { name: /default folder/i });
+    expect(folderDisplay).toBeInTheDocument();
+
+    // Click to open the picker
+    fireEvent.click(folderDisplay);
+
+    // Now the tree should be visible
+    await waitFor(() => {
+      expect(screen.getByRole('tree')).toBeInTheDocument();
+      expect(screen.getByText('Work')).toBeInTheDocument();
+      expect(screen.getByText('Personal')).toBeInTheDocument();
+    });
+
+    // MUI Select dropdown should NOT be present
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 });

@@ -381,6 +381,71 @@ test.describe('Type Configuration', () => {
 });
 
 // ============================================================================
+// Default Folder Selection Test
+// ============================================================================
+
+test.describe('Default Folder Selection', () => {
+  test('folder picker is a tree selector, not a flat dropdown', async ({ page }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Folder Picker Test', 'FLDR');
+
+    // Create a folder to select
+    await page.evaluate(
+      async ({ sdId }) => {
+        const api = window as unknown as {
+          electronAPI: {
+            folder: {
+              create: (input: {
+                name: string;
+                sdId: string;
+                parentId: string | null;
+              }) => Promise<{ id: string }>;
+            };
+          };
+        };
+        await api.electronAPI.folder.create({ name: 'MyTestFolder', sdId, parentId: null });
+      },
+      { sdId }
+    );
+
+    await openProjectsTab(page);
+    await openProjectSettings(page, 'Folder Picker Test');
+
+    // Tree should not be visible before clicking the folder button
+    await expect(page.getByRole('tree')).not.toBeVisible();
+    await expect(page.getByRole('combobox')).not.toBeVisible();
+
+    // Click the Default Folder button to open the picker
+    const folderButton = page.getByRole('button', { name: /default folder/i });
+    await expect(folderButton).toBeVisible({ timeout: 5000 });
+    await folderButton.click();
+
+    // Now the tree should be visible with our folder
+    await expect(page.getByRole('tree')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('MyTestFolder')).toBeVisible({ timeout: 5000 });
+
+    // Select the folder by clicking it
+    await page.getByText('MyTestFolder').click();
+
+    // Save
+    const saveButton = page.locator('button', { hasText: 'Save Changes' });
+    await expect(saveButton).toBeVisible({ timeout: 3000 });
+    await saveButton.click();
+
+    // Navigate away and back — verify defaultFolderId persisted
+    const backButton = page.locator('button[aria-label="Back"]');
+    await backButton.click();
+    await openProjectSettings(page, 'Folder Picker Test');
+
+    // The Default Folder button should display the saved folder name
+    await expect(page.getByRole('button', { name: /default folder/i })).toContainText(
+      'MyTestFolder',
+      { timeout: 5000 }
+    );
+  });
+});
+
+// ============================================================================
 // Project Description Test
 // ============================================================================
 
