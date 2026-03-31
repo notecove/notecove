@@ -110,8 +110,14 @@ export const Hashtag = Extension.create<HashtagOptions, HashtagStorage>({
 
             onKeyDown(props) {
               if (props.event.key === 'Escape') {
+                // Hide the popup immediately for instant visual feedback, then return
+                // false so TipTap's default Escape handling runs: it calls onExit() and
+                // dispatches an exit transaction that sets active=false on the suggestion
+                // plugin. Returning true here (the previous behaviour) prevented that
+                // deactivation, leaving the suggestion active after dismissal so that
+                // subsequent ArrowDown/Up events were still intercepted by the dropdown.
                 popup?.hide();
-                return true;
+                return false;
               }
 
               return (
@@ -130,11 +136,14 @@ export const Hashtag = Extension.create<HashtagOptions, HashtagStorage>({
   },
 
   addProseMirrorPlugins() {
-    // Closure variable tracking whether the user has made a local document change.
-    // This is set inside the decoration plugin's state.apply (which runs BEFORE the
-    // Suggestion plugin's state.apply in ProseMirror's plugin ordering), ensuring
-    // that allow() sees the updated value on the same transaction.
-    let userHasTypedSinceLoad = false;
+    // True only on transactions where the user actively changed the document (typed).
+    // Set in the decoration plugin's apply (which runs BEFORE the Suggestion plugin's
+    // apply in ProseMirror's plugin ordering) so allow() sees the correct value on
+    // the same transaction.
+    // Used by allow() to distinguish "user is typing a hashtag" (activate suggestion)
+    // from "user navigated cursor into an existing hashtag" (don't activate, so
+    // ArrowDown/Up perform line navigation instead of being consumed by the dropdown).
+    let lastTransactionChangedDoc = false;
 
     return [
       // Decoration plugin for styling existing hashtags
@@ -153,11 +162,16 @@ export const Hashtag = Extension.create<HashtagOptions, HashtagStorage>({
               | { isChangeOrigin?: boolean }
               | undefined;
             const isYjsTransaction = ySyncMeta?.isChangeOrigin === true;
-            if (transaction.docChanged && !isYjsTransaction) {
-              userHasTypedSinceLoad = true;
+            const isLocalDocChange = transaction.docChanged && !isYjsTransaction;
+            if (isLocalDocChange) {
               // Keep storage in sync for external introspection (e.g., tests)
               this.storage.userHasTypedSinceLoad = true;
             }
+            // Track whether THIS specific transaction was a local doc change.
+            // allow() uses this to gate activation: the suggestion only activates
+            // when the user is currently typing (doc changed), not when they merely
+            // navigate the cursor into an existing hashtag (selection-only tx).
+            lastTransactionChangedDoc = isLocalDocChange;
 
             // No document change - just return old state
             if (!transaction.docChanged) {
@@ -184,12 +198,21 @@ export const Hashtag = Extension.create<HashtagOptions, HashtagStorage>({
         },
       }),
       // Suggestion plugin for autocomplete.
-      // allow() uses the closure variable (not storage) so it reads the value
-      // set earlier in this same transaction by the decoration plugin above.
+      // allow() reads lastTransactionChangedDoc (set by the decoration plugin above
+      // on the same transaction) to gate activation on actual typing vs. navigation.
       Suggestion({
         editor: this.editor,
         ...this.options.suggestion,
-        allow: () => userHasTypedSinceLoad,
+        // Activate only when:
+        // - Already active (user is mid-typing a hashtag) — keeps the suggestion
+        //   alive as the user continues adding characters after the trigger; OR
+        // - The current transaction changed the document (user is actively typing).
+        //
+        // This prevents the suggestion from activating on cursor navigation into an
+        // existing hashtag (selection-only transactions where lastTransactionChangedDoc
+        // is false), which was causing ArrowDown/Up to be consumed by the dropdown
+        // instead of moving the cursor to the next/previous line.
+        allow: ({ isActive }) => isActive || lastTransactionChangedDoc,
       }),
     ];
   },
