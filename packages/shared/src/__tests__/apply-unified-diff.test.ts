@@ -148,6 +148,20 @@ describe('applyUnifiedDiff', () => {
 
       expect(() => applyUnifiedDiff(original, diff)).toThrow();
     });
+
+    it('throws DiffApplyError when diff uses <<<===>>> format (no @@ hunks)', () => {
+      const original = '[[T:abc123|My Task]]\n';
+      const diff = '<<<\n[[T:abc123|My Task]]\n===\n[[T:xyz789|New Task]]\n>>>\n';
+
+      expect(() => applyUnifiedDiff(original, diff)).toThrow(DiffApplyError);
+    });
+
+    it('throws DiffApplyError for any non-empty diff with no @@ hunks', () => {
+      const original = 'some content\n';
+      const diff = 'just some text without @@ headers\n';
+
+      expect(() => applyUnifiedDiff(original, diff)).toThrow(DiffApplyError);
+    });
   });
 
   describe('DiffApplyError context field', () => {

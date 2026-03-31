@@ -273,4 +273,37 @@ describe('applySurgicalDiff — error handling', () => {
 
     expect(() => applySurgicalDiff(fragment, badDiff)).toThrow(DiffApplyError);
   });
+
+  it('throws DiffApplyError when diff uses <<<===>>> format instead of unified diff', async () => {
+    const { DiffApplyError } = await import('../diff/apply-unified-diff.js');
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('content');
+    prosemirrorJsonToYXmlFragment(markdownToProsemirror('[[T:abc123|My Task]]\n'), fragment);
+
+    const conflictDiff = '<<<\n[[T:abc123|My Task]]\n===\n[[T:xyz789|New Task]]\n>>>\n';
+
+    expect(() => applySurgicalDiff(fragment, conflictDiff)).toThrow(DiffApplyError);
+  });
+
+  it('correctly replaces a task link using a properly formatted unified diff', async () => {
+    const { prosemirrorToMarkdown } = await import('../utils/prosemirror-to-markdown.js');
+    const { xmlFragmentToJson } = await import('../utils/xml-fragment-to-json.js');
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('content');
+    prosemirrorJsonToYXmlFragment(markdownToProsemirror('[[T:abc123|Old Task]]\n'), fragment);
+
+    const diff =
+      [
+        '--- a/note',
+        '+++ b/note',
+        '@@ -1,1 +1,1 @@',
+        '-[[T:abc123|Old Task]]',
+        '+[[T:xyz789|New Task]]',
+      ].join('\n') + '\n';
+
+    applySurgicalDiff(fragment, diff);
+
+    const result = prosemirrorToMarkdown(xmlFragmentToJson(fragment));
+    expect(result.trim()).toBe('[[T:xyz789|New Task]]');
+  });
 });
