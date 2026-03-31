@@ -7,7 +7,7 @@ import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types'
  * Check whether a running instance's CLI server is accepting requests.
  * Uses the unauthenticated /cli/health endpoint with a short timeout.
  */
-export async function pingInstance(socketPath: string, timeoutMs = 2000): Promise<boolean> {
+async function pingInstance(socketPath: string, timeoutMs = 2000): Promise<boolean> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       req.destroy();
@@ -38,7 +38,7 @@ export async function pingInstance(socketPath: string, timeoutMs = 2000): Promis
  * Send a file path to a running NoteCove instance via its CLI server socket.
  * POSTs to the /instance/open-file endpoint (no auth required).
  */
-export async function sendFileToInstance(socketPath: string, filePath: string): Promise<void> {
+async function sendFileToInstance(socketPath: string, filePath: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify({ filePath });
     const req = http.request(

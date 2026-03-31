@@ -6,7 +6,7 @@
  * initialized, so they are queued and consumed once the renderer is ready.
  */
 
-export interface OpenFileHandler {
+interface OpenFileHandler {
   /** Returns the currently queued file path without consuming it. */
   getQueuedPath(): string | null;
   /** Queue a file path, replacing any previously queued path. */
@@ -15,7 +15,7 @@ export interface OpenFileHandler {
   consumePath(): string | null;
 }
 
-export interface OpenFileHandlerOptions {
+interface OpenFileHandlerOptions {
   /** Pre-queue a file path supplied via CLI argv. */
   initialFilePath?: string | null;
 }

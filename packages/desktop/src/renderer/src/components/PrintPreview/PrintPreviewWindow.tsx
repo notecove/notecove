@@ -5,12 +5,16 @@
  * Shows the note content formatted for printing with comments as endnotes.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
   Button,
   Checkbox,
   FormControlLabel,
+  InputAdornment,
+  MenuItem,
+  Select,
+  TextField,
   Typography,
   CircularProgress,
 } from '@mui/material';
@@ -18,6 +22,13 @@ import PrintIcon from '@mui/icons-material/Print';
 import CloseIcon from '@mui/icons-material/Close';
 import type { JSONContent } from '@tiptap/core';
 import { generatePrintHtml } from '../../services/print';
+import {
+  getPageCss,
+  getDefaultPaperSize,
+  getDefaultMargin,
+  type PaperSize,
+  type PrintPageOptions,
+} from '../../services/print';
 
 interface PrintPreviewWindowProps {
   /** Note ID to preview for printing */
@@ -36,6 +47,12 @@ const printStyles = `
     font-size: 11pt;
     line-height: 1.5;
     color: #000;
+  }
+  /* Prevent the first element's margin-top from doubling the page margin.
+     The container already provides the full margin via padding (preview) or
+     @page margin (print); the first child's margin-top would add on top of that. */
+  .print-content > :first-child {
+    margin-top: 0;
   }
   .print-content h1 {
     font-size: 22pt;
@@ -422,6 +439,9 @@ const printStyles = `
       color: black !important;
       color-scheme: light;
     }
+    .print-preview-header {
+      display: none !important;
+    }
     .print-content h1, .print-content h2, .print-content h3,
     .print-content h4, .print-content h5, .print-content h6 {
       page-break-after: avoid;
@@ -443,19 +463,63 @@ const printStyles = `
   }
 `;
 
+/** Paper width and height for preview display */
+const PAPER_DIMENSIONS: Record<PaperSize, { width: string; minHeight: string }> = {
+  letter: { width: '8.5in', minHeight: '11in' },
+  a4: { width: '210mm', minHeight: '297mm' },
+};
+
+/** Unit label for each paper size */
+const MARGIN_UNIT: Record<PaperSize, string> = {
+  letter: 'in',
+  a4: 'mm',
+};
+
+/** Reasonable max margin per paper size */
+const MARGIN_MAX: Record<PaperSize, number> = {
+  letter: 3,
+  a4: 75,
+};
+
 /**
  * PrintPreviewWindow displays a print-ready view of a note.
  *
  * Features:
+ * - Paper size selector (Letter / A4, defaulting to system locale)
+ * - Configurable margin (uniform, in inches or mm)
+ * - Page numbers toggle ("Page X of Y", bottom center)
  * - Resolved comments toggle
  * - Print button (triggers window.print())
  * - Close button
+ * - Accurate on-screen margin representation
  */
 export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.ReactElement {
   const [includeResolvedComments, setIncludeResolvedComments] = useState(false);
   const [loading, setLoading] = useState(true);
   const [printHtml, setPrintHtml] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
+
+  // Print page options
+  const [paperSize, setPaperSize] = useState<PaperSize>(getDefaultPaperSize);
+  const [margin, setMargin] = useState<number>(() => getDefaultMargin(getDefaultPaperSize()));
+  const [showPageNumbers, setShowPageNumbers] = useState(true);
+
+  // Generated @page CSS (memoized to avoid thrashing)
+  const pageCss = useMemo<string>(() => {
+    const options: PrintPageOptions = { paperSize, margin, showPageNumbers };
+    return getPageCss(options);
+  }, [paperSize, margin, showPageNumbers]);
+
+  // When paper size changes, reset margin to the new default
+  const handlePaperSizeChange = useCallback((newSize: PaperSize) => {
+    setPaperSize(newSize);
+    setMargin(getDefaultMargin(newSize));
+  }, []);
+
+  const { width: paperWidth, minHeight: paperMinHeight } = PAPER_DIMENSIONS[paperSize];
+  const marginUnit = MARGIN_UNIT[paperSize];
+  const marginMax = MARGIN_MAX[paperSize];
+  const marginCssValue = `${margin}${marginUnit}`;
 
   // Load note content and generate print HTML
   useEffect(() => {
@@ -584,8 +648,9 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
         bgcolor: 'grey.100',
       }}
     >
-      {/* Inject print styles */}
+      {/* Inject print styles and dynamic @page rule */}
       <style>{printStyles}</style>
+      <style>{pageCss}</style>
 
       {/* Header bar - hidden when printing */}
       <Box
@@ -599,13 +664,77 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
           bgcolor: 'background.paper',
           borderBottom: 1,
           borderColor: 'divider',
+          flexWrap: 'wrap',
+          gap: 1,
           '@media print': {
             display: 'none',
           },
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        {/* Left side: page options */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
           <Typography variant="h6">Print Preview</Typography>
+
+          {/* Paper size selector */}
+          <Select
+            value={paperSize}
+            onChange={(e) => {
+              handlePaperSizeChange(e.target.value as PaperSize);
+            }}
+            size="small"
+            inputProps={{ 'data-testid': 'paper-size-select' }}
+            SelectDisplayProps={
+              { 'data-testid': 'paper-size-select' } as React.HTMLAttributes<HTMLDivElement>
+            }
+          >
+            <MenuItem value="letter">Letter (8.5 × 11 in)</MenuItem>
+            <MenuItem value="a4">A4 (210 × 297 mm)</MenuItem>
+          </Select>
+
+          {/* Margin input */}
+          <TextField
+            type="number"
+            label="Margins"
+            value={margin}
+            onChange={(e) => {
+              const val = parseFloat(e.target.value);
+              if (!isNaN(val) && val >= 0 && val <= marginMax) {
+                setMargin(val);
+              }
+            }}
+            size="small"
+            inputProps={{
+              min: 0,
+              max: marginMax,
+              step: paperSize === 'letter' ? 0.1 : 1,
+              'data-testid': 'margin-input',
+            }}
+            InputProps={{
+              endAdornment: (
+                <InputAdornment position="end">
+                  <span data-testid="margin-unit">{marginUnit}</span>
+                </InputAdornment>
+              ),
+            }}
+            sx={{ width: 120 }}
+          />
+
+          {/* Page numbers toggle */}
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={showPageNumbers}
+                onChange={(e) => {
+                  setShowPageNumbers(e.target.checked);
+                }}
+                size="small"
+                data-testid="page-numbers-checkbox"
+              />
+            }
+            label="Page numbers"
+          />
+
+          {/* Resolved comments toggle */}
           <FormControlLabel
             control={
               <Checkbox
@@ -619,6 +748,8 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
             label="Include resolved comments"
           />
         </Box>
+
+        {/* Right side: action buttons */}
         <Box sx={{ display: 'flex', gap: 1 }}>
           <Button
             variant="contained"
@@ -661,15 +792,18 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
           <Box
             className="print-content"
             sx={{
-              width: '8.5in',
-              height: 'fit-content',
+              // Show full paper size with margin as padding to accurately represent layout
+              width: paperWidth,
+              minHeight: paperMinHeight,
               bgcolor: 'background.paper',
               boxShadow: 3,
-              p: 4,
-              mb: 3, // Add margin at bottom so shadow extends past content
-              // Content auto-sizes, page breaks handled by browser during printing
+              p: marginCssValue,
+              mb: 3,
+              boxSizing: 'border-box',
+              // When printing: padding is handled by @page margin rule
               '@media print': {
                 width: '100%',
+                minHeight: 'unset',
                 height: 'auto',
                 boxShadow: 'none',
                 p: 0,
