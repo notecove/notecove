@@ -11,7 +11,7 @@
 
 import { Extension } from '@tiptap/core';
 import { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import Suggestion from '@tiptap/suggestion';
 import type {
@@ -318,6 +318,30 @@ export const iOSEmoji = Extension.create({
 
   addKeyboardShortcuts() {
     return {
+      ArrowLeft: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+        if (!selection.empty) return false;
+        const range = findEmojiRangeAt(state, selection.from, 'left');
+        if (range) {
+          view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, range.from)));
+          return true;
+        }
+        return false;
+      },
+
+      ArrowRight: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+        if (!selection.empty) return false;
+        const range = findEmojiRangeAt(state, selection.from, 'right');
+        if (range) {
+          view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, range.to)));
+          return true;
+        }
+        return false;
+      },
+
       Backspace: () => {
         const { state, dispatch } = this.editor.view;
         const { selection } = state;
@@ -395,3 +419,49 @@ export const iOSEmoji = Extension.create({
     ];
   },
 });
+
+/**
+ * Find an emoji shortcode range at or containing the given document position.
+ *
+ * Walks the parent textblock's children by actual node size (not textContent)
+ * to compute correct document positions even in paragraphs that contain
+ * atomic inline nodes.
+ *
+ * direction='right': intercept if pos is at or inside the emoji (pos >= from && pos < to)
+ * direction='left':  intercept if pos is at or inside the emoji (pos > from && pos <= to)
+ */
+function findEmojiRangeAt(
+  state: EditorState,
+  pos: number,
+  direction: 'left' | 'right'
+): { from: number; to: number } | null {
+  const $pos = state.doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return null;
+
+  const registry = getEmojiRegistry();
+  const parentStart = $pos.start();
+  let childOffset = 0;
+
+  for (let i = 0; i < $pos.parent.childCount; i++) {
+    const child = $pos.parent.child(i);
+    if (child.isText && child.text) {
+      const text = child.text;
+      const regex = new RegExp(EMOJI_PATTERN.source, EMOJI_PATTERN.flags);
+      let match: RegExpExecArray | null;
+      while ((match = regex.exec(text)) !== null) {
+        const shortcode = match[1];
+        if (!shortcode || !registry.get(shortcode)) continue;
+        const from = parentStart + childOffset + match.index;
+        const to = from + match[0].length;
+        if (direction === 'right' && pos >= from && pos < to) {
+          return { from, to };
+        }
+        if (direction === 'left' && pos > from && pos <= to) {
+          return { from, to };
+        }
+      }
+    }
+    childOffset += child.nodeSize;
+  }
+  return null;
+}

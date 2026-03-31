@@ -4,7 +4,9 @@
  * Tests for date pattern detection and decoration.
  */
 
-import { findDateMatches, DATE_PATTERN, findTimestampMatches } from '../DateChip';
+import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { findDateMatches, DATE_PATTERN, findTimestampMatches, DateChip } from '../DateChip';
 
 describe('DateChip utilities', () => {
   describe('DATE_PATTERN', () => {
@@ -113,5 +115,87 @@ describe('DateChip utilities', () => {
     it('should return empty array for text without timestamps', () => {
       expect(findTimestampMatches('No timestamps here')).toHaveLength(0);
     });
+  });
+});
+
+describe('DateChip Extension — Arrow key navigation', () => {
+  let editor: Editor;
+
+  beforeEach(() => {
+    editor = new Editor({
+      extensions: [StarterKit, DateChip],
+      content: '',
+    });
+  });
+
+  afterEach(() => {
+    editor.destroy();
+  });
+
+  function pressArrow(key: 'ArrowLeft' | 'ArrowRight') {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    editor.view.someProp('handleKeyDown', (f) => f(editor.view, event));
+  }
+
+  // For <p>2025-12-19</p>:
+  // parentStart=1, "2025-12-19"=10 chars → date from=1, to=11
+
+  it('ArrowRight from before date chip jumps cursor to after chip', () => {
+    editor.commands.setContent('<p>2025-12-19</p>');
+    editor.commands.setTextSelection(1); // before date
+    pressArrow('ArrowRight');
+    expect(editor.state.selection.from).toBe(11);
+  });
+
+  it('ArrowRight from inside date chip jumps cursor to after chip', () => {
+    editor.commands.setContent('<p>2025-12-19</p>');
+    editor.commands.setTextSelection(5); // inside date
+    pressArrow('ArrowRight');
+    expect(editor.state.selection.from).toBe(11);
+  });
+
+  it('ArrowLeft from after date chip jumps cursor to before chip', () => {
+    editor.commands.setContent('<p>2025-12-19</p>');
+    editor.commands.setTextSelection(11); // after date
+    pressArrow('ArrowLeft');
+    expect(editor.state.selection.from).toBe(1);
+  });
+
+  it('ArrowLeft from inside date chip jumps cursor to before chip', () => {
+    editor.commands.setContent('<p>2025-12-19</p>');
+    editor.commands.setTextSelection(5); // inside date
+    pressArrow('ArrowLeft');
+    expect(editor.state.selection.from).toBe(1);
+  });
+
+  it('ArrowRight after date chip does not intercept', () => {
+    editor.commands.setContent('<p>2025-12-19</p>');
+    editor.commands.setTextSelection(11); // after date
+    pressArrow('ArrowRight');
+    expect(editor.state.selection.from).toBe(11);
+  });
+
+  it('ArrowLeft before date chip does not intercept', () => {
+    editor.commands.setContent('<p>2025-12-19</p>');
+    editor.commands.setTextSelection(1); // before date
+    pressArrow('ArrowLeft');
+    expect(editor.state.selection.from).toBe(1);
+  });
+
+  // For <p>10:30:00</p>:
+  // "10:30:00" = 8 chars → timestamp from=1, to=9
+
+  it('ArrowRight from before timestamp chip jumps cursor to after chip', () => {
+    editor.commands.setContent('<p>10:30:00</p>');
+    editor.commands.setTextSelection(1);
+    pressArrow('ArrowRight');
+    expect(editor.state.selection.from).toBe(9);
+  });
+
+  it('ArrowLeft from after timestamp chip jumps cursor to before chip', () => {
+    editor.commands.setContent('<p>10:30:00</p>');
+    editor.commands.setTextSelection(9);
+    pressArrow('ArrowLeft');
+    expect(editor.state.selection.from).toBe(1);
   });
 });

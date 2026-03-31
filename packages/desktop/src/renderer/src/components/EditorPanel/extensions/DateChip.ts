@@ -9,7 +9,7 @@
  */
 
 import { Extension } from '@tiptap/react';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import {
@@ -30,6 +30,34 @@ const dateChipPluginKey = new PluginKey('dateChip');
 
 export const DateChip = Extension.create<DateChipOptions>({
   name: 'dateChip',
+
+  addKeyboardShortcuts() {
+    return {
+      ArrowLeft: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+        if (!selection.empty) return false;
+        const range = findDateChipRangeAt(state, selection.from, 'left');
+        if (range) {
+          view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, range.from)));
+          return true;
+        }
+        return false;
+      },
+
+      ArrowRight: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+        if (!selection.empty) return false;
+        const range = findDateChipRangeAt(state, selection.from, 'right');
+        if (range) {
+          view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, range.to)));
+          return true;
+        }
+        return false;
+      },
+    };
+  },
 
   addOptions(): DateChipOptions {
     return {
@@ -136,4 +164,50 @@ function findDates(doc: PMNode): DecorationSet {
   });
 
   return DecorationSet.create(doc, decorations);
+}
+
+/**
+ * Find a date or timestamp chip range at or containing the given document position.
+ *
+ * Walks the parent textblock's children by actual node size to compute correct
+ * document positions in mixed-content paragraphs.
+ *
+ * direction='right': intercept if pos is at or inside chip (pos >= from && pos < to)
+ * direction='left':  intercept if pos is at or inside chip (pos > from && pos <= to)
+ */
+function findDateChipRangeAt(
+  state: EditorState,
+  pos: number,
+  direction: 'left' | 'right'
+): { from: number; to: number } | null {
+  const $pos = state.doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return null;
+
+  const parentStart = $pos.start();
+  let childOffset = 0;
+
+  for (let i = 0; i < $pos.parent.childCount; i++) {
+    const child = $pos.parent.child(i);
+    if (child.isText && child.text) {
+      const text = child.text;
+
+      // Check date matches
+      for (const match of findDateMatches(text)) {
+        const from = parentStart + childOffset + match.index;
+        const to = from + match.date.length;
+        if (direction === 'right' && pos >= from && pos < to) return { from, to };
+        if (direction === 'left' && pos > from && pos <= to) return { from, to };
+      }
+
+      // Check timestamp matches
+      for (const match of findTimestampMatches(text)) {
+        const from = parentStart + childOffset + match.index;
+        const to = from + match.timestamp.length;
+        if (direction === 'right' && pos >= from && pos < to) return { from, to };
+        if (direction === 'left' && pos > from && pos <= to) return { from, to };
+      }
+    }
+    childOffset += child.nodeSize;
+  }
+  return null;
 }

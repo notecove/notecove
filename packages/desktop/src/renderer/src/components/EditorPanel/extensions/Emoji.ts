@@ -12,13 +12,19 @@
  */
 
 import { Extension } from '@tiptap/react';
-import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
+import {
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import Suggestion from '@tiptap/suggestion';
 import type { SuggestionOptions } from '@tiptap/suggestion';
 import { ReactRenderer } from '@tiptap/react';
-import { getChangedRanges, isFullDocumentReload } from './utils/transaction-ranges';
+import { getChangedRanges, isFullDocumentReload, expandRanges } from './utils/transaction-ranges';
 import { EmojiAutocomplete, type EmojiAutocompleteRef } from './EmojiAutocomplete';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
 import { getEmojiRegistry, handleEmojiImageError, type EmojiSearchResult } from '@notecove/shared';
@@ -38,6 +44,30 @@ export const Emoji = Extension.create<EmojiOptions>({
 
   addKeyboardShortcuts() {
     return {
+      ArrowLeft: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+        if (!selection.empty) return false;
+        const range = findEmojiRangeAt(state, selection.from, 'left');
+        if (range) {
+          view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, range.from)));
+          return true;
+        }
+        return false;
+      },
+
+      ArrowRight: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+        if (!selection.empty) return false;
+        const range = findEmojiRangeAt(state, selection.from, 'right');
+        if (range) {
+          view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, range.to)));
+          return true;
+        }
+        return false;
+      },
+
       Backspace: () => {
         const { state, dispatch } = this.editor.view;
         const { selection } = state;
@@ -346,6 +376,11 @@ function findEmojisInRange(doc: PMNode, rangeFrom: number, rangeTo: number): Dec
   return decorations;
 }
 
+// Maximum length of an emoji shortcode pattern including surrounding colons (e.g. ":shortcode:")
+// Used to expand changed ranges so we always remove+rescan any emoji whose range straddles a
+// transaction boundary, preventing orphaned widget decorations from causing visual duplicates.
+const MAX_EMOJI_SHORTCODE_LENGTH = 50;
+
 /**
  * Update emojis incrementally based on transaction changes
  */
@@ -361,12 +396,29 @@ function updateEmojisIncrementally(
     return oldState.map(transaction.mapping, transaction.doc);
   }
 
+  // Expand ranges to fully cover any emoji pattern that straddles a boundary.
+  //
+  // Without expansion, inserting at pos == emoji.to causes the mapped inline
+  // decoration (to: emoji.to → to: emoji.to+1) to overlap the changed range,
+  // so it gets removed. But the widget at emoji.from is outside the changed
+  // range and is NOT removed. findEmojisInRange then re-adds all three
+  // decorations, leaving an extra orphaned widget = visual duplicate emoji.
+  //
+  // Expanding by MAX_EMOJI_SHORTCODE_LENGTH guarantees that any emoji touching
+  // the changed range is covered, so its widget is also found and removed before
+  // the rescan adds a fresh set of decorations.
+  const expandedRanges = expandRanges(
+    changedRanges,
+    MAX_EMOJI_SHORTCODE_LENGTH,
+    transaction.doc.content.size
+  );
+
   // Map old decorations to new positions
   let decorations = oldState.map(transaction.mapping, transaction.doc);
 
-  // Remove decorations in changed ranges and re-scan those ranges
-  for (const range of changedRanges) {
-    // Remove old decorations in this range
+  // Remove decorations in expanded ranges and re-scan those ranges
+  for (const range of expandedRanges) {
+    // Remove old decorations in this range (includes any widget at emoji.from)
     decorations = decorations.remove(decorations.find(range.from, range.to));
 
     // Find new emojis in this range
@@ -377,4 +429,50 @@ function updateEmojisIncrementally(
   }
 
   return decorations;
+}
+
+/**
+ * Find an emoji shortcode range at or containing the given document position.
+ *
+ * Walks the parent textblock's children by actual node size (not textContent)
+ * to compute correct document positions even in paragraphs that contain
+ * atomic inline nodes (e.g. MentionNode).
+ *
+ * direction='right': intercept if pos is at or inside the emoji (pos >= from && pos < to)
+ * direction='left':  intercept if pos is at or inside the emoji (pos > from && pos <= to)
+ */
+function findEmojiRangeAt(
+  state: EditorState,
+  pos: number,
+  direction: 'left' | 'right'
+): { from: number; to: number } | null {
+  const $pos = state.doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return null;
+
+  const registry = getEmojiRegistry();
+  const parentStart = $pos.start();
+  let childOffset = 0;
+
+  for (let i = 0; i < $pos.parent.childCount; i++) {
+    const child = $pos.parent.child(i);
+    if (child.isText && child.text) {
+      const text = child.text;
+      const regex = new RegExp(EMOJI_PATTERN.source, EMOJI_PATTERN.flags);
+      let match: RegExpExecArray | null;
+      while ((match = regex.exec(text)) !== null) {
+        const shortcode = match[1];
+        if (!shortcode || !registry.get(shortcode)) continue;
+        const from = parentStart + childOffset + match.index;
+        const to = from + match[0].length;
+        if (direction === 'right' && pos >= from && pos < to) {
+          return { from, to };
+        }
+        if (direction === 'left' && pos > from && pos <= to) {
+          return { from, to };
+        }
+      }
+    }
+    childOffset += child.nodeSize;
+  }
+  return null;
 }

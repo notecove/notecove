@@ -266,6 +266,118 @@ describe('Emoji Extension', () => {
     });
   });
 
+  describe('Arrow key navigation', () => {
+    let editor: Editor;
+
+    beforeAll(() => {
+      const registry = getEmojiRegistry();
+      registry.register({
+        shortcode: 'smile',
+        unicode: '😊',
+        category: 'smileys',
+        tags: ['smile'],
+        name: 'Smiling Face',
+      });
+    });
+
+    beforeEach(() => {
+      editor = new Editor({
+        extensions: [StarterKit, Emoji],
+        content: '',
+      });
+    });
+
+    afterEach(() => {
+      editor.destroy();
+    });
+
+    function pressArrow(key: 'ArrowLeft' | 'ArrowRight') {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      // Use someProp to directly invoke ProseMirror's keydown handler chain
+      // (more reliable than dispatchEvent in jsdom)
+      editor.view.someProp('handleKeyDown', (f) => f(editor.view, event));
+    }
+
+    // For <p>before :smile: after</p>:
+    // "before " = 7 chars → emoji starts at doc pos 8, ends at doc pos 15 (":smile:" = 7 chars)
+
+    it('ArrowRight from before emoji jumps cursor to after emoji', () => {
+      editor.commands.setContent('<p>before :smile: after</p>');
+      editor.commands.setTextSelection(8); // just before :smile:
+      pressArrow('ArrowRight');
+      expect(editor.state.selection.from).toBe(15);
+    });
+
+    it('ArrowRight from inside emoji jumps cursor to after emoji', () => {
+      editor.commands.setContent('<p>before :smile: after</p>');
+      editor.commands.setTextSelection(11); // inside :smile:
+      pressArrow('ArrowRight');
+      expect(editor.state.selection.from).toBe(15);
+    });
+
+    it('ArrowLeft from after emoji jumps cursor to before emoji', () => {
+      editor.commands.setContent('<p>before :smile: after</p>');
+      editor.commands.setTextSelection(15); // just after :smile:
+      pressArrow('ArrowLeft');
+      expect(editor.state.selection.from).toBe(8);
+    });
+
+    it('ArrowLeft from inside emoji jumps cursor to before emoji', () => {
+      editor.commands.setContent('<p>before :smile: after</p>');
+      editor.commands.setTextSelection(11); // inside :smile:
+      pressArrow('ArrowLeft');
+      expect(editor.state.selection.from).toBe(8);
+    });
+
+    it('ArrowRight after emoji does not intercept (cursor stays — no native movement in jsdom)', () => {
+      editor.commands.setContent('<p>before :smile: after</p>');
+      editor.commands.setTextSelection(15); // just after :smile:
+      pressArrow('ArrowRight');
+      // Our handler should not intercept; cursor stays (native movement doesn't fire in jsdom)
+      expect(editor.state.selection.from).toBe(15);
+    });
+
+    it('ArrowLeft before emoji does not intercept (cursor stays — no native movement in jsdom)', () => {
+      editor.commands.setContent('<p>before :smile: after</p>');
+      editor.commands.setTextSelection(8); // just before :smile:
+      pressArrow('ArrowLeft');
+      // Our handler should not intercept; cursor stays
+      expect(editor.state.selection.from).toBe(8);
+    });
+
+    it('ArrowRight does not intercept unrecognized shortcode', () => {
+      editor.commands.setContent('<p>:unknown_xyz_abc:</p>');
+      editor.commands.setTextSelection(1); // before the shortcode
+      pressArrow('ArrowRight');
+      // Our handler should not intercept; cursor stays
+      expect(editor.state.selection.from).toBe(1);
+    });
+
+    it('typing after ArrowRight over emoji does not duplicate emoji widget', () => {
+      // Regression test: ArrowRight jumps cursor to range.to (end of :smile:).
+      // Inserting a char there triggered incremental decoration update with a range
+      // straddling the emoji boundary, causing the widget to be re-added while
+      // the old widget was never removed — producing a visual duplicate emoji.
+      editor.commands.setContent('<p>:smile:</p>');
+      // :smile: is at pos 1-8 in <p>:smile:</p>
+      editor.commands.setTextSelection(1); // before :smile:
+      pressArrow('ArrowRight'); // jumps to pos 8
+      expect(editor.state.selection.from).toBe(8);
+
+      // Insert 'S' via transaction (simulates typing immediately after the jump)
+      editor.view.dispatch(editor.state.tr.insertText('S', 8));
+
+      // Document text must be exactly :smile:S — no text duplication
+      expect(editor.state.doc.textContent).toBe(':smile:S');
+
+      // DOM must have exactly one emoji widget span (the visible 😊)
+      const emojiWidgets = Array.from(
+        editor.view.dom.querySelectorAll('span[data-shortcode="smile"]')
+      ).filter((el) => (el as HTMLElement).textContent === '😊');
+      expect(emojiWidgets).toHaveLength(1);
+    });
+  });
+
   describe('Emoji autocomplete', () => {
     let editor: Editor;
     let registry: any;
