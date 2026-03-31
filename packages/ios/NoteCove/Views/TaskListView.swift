@@ -336,7 +336,7 @@ struct TaskListView: View {
                 let taskBridge = TaskDataBridge.shared
 
                 if !taskBridge.isInitialized {
-                    try taskBridge.initialize()
+                    try await taskBridge.initialize()
                 }
 
                 // Soft delete the task
@@ -381,7 +381,7 @@ struct TaskListView: View {
                 let taskBridge = TaskDataBridge.shared
 
                 if !taskBridge.isInitialized {
-                    try taskBridge.initialize()
+                    try await taskBridge.initialize()
                 }
 
                 // Restore the task

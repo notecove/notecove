@@ -16,12 +16,12 @@ final class MediaSyncHarnessTests: XCTestCase {
 
     var testSD: TestSD!
 
-    override func setUpWithError() throws {
-        testSD = try TestSDFactory.create(label: "MediaSyncHarness")
+    override func setUp() async throws {
+        testSD = try await TestSDFactory.create(label: "MediaSyncHarness")
     }
 
-    override func tearDownWithError() throws {
-        testSD?.tearDown()
+    override func tearDown() async throws {
+        await testSD?.tearDown()
     }
 
     // MARK: - Helpers
@@ -41,7 +41,7 @@ final class MediaSyncHarnessTests: XCTestCase {
 
     /// Test that saving a media attachment produces an activity log entry.
     /// Expected: PASS — MediaStorage calls ActivityLogger.recordActivity.
-    func testMediaSaveProducesActivityEntry() throws {
+    func testMediaSaveProducesActivityEntry() async throws {
         let noteId = "media-act-\(UUID().uuidString.prefix(8))"
         let image = createTestImage()
 
@@ -66,7 +66,7 @@ final class MediaSyncHarnessTests: XCTestCase {
     /// Expected: FAIL — activity entries use sequence number, not attachment ID.
     /// Per ADR, media activity format should be: `media-note|{noteId}|{attachmentId}`
     /// so sync knows WHICH attachment to fetch.
-    func testMediaActivityEntryContainsAttachmentId() throws {
+    func testMediaActivityEntryContainsAttachmentId() async throws {
         let noteId = "media-aid-\(UUID().uuidString.prefix(8))"
         let image = createTestImage()
 
@@ -126,13 +126,13 @@ final class MediaSyncHarnessTests: XCTestCase {
     }
 
     /// Test that media activity entries for tasks use media-task type.
-    func testTaskMediaActivityType() throws {
+    func testTaskMediaActivityType() async throws {
         let crdtManager = testSD.crdtManager!
 
         // Set up project and task
-        _ = try crdtManager.loadProjectsInfo(sdId: testSD.sdId)
-        _ = try crdtManager.createProject(sdId: testSD.sdId, name: "Media Project", slugPrefix: "MDP")
-        let taskId = try crdtManager.createNewTask()
+        _ = try await crdtManager.loadProjectsInfo(sdId: testSD.sdId)
+        _ = try await crdtManager.createProject(sdId: testSD.sdId, name: "Media Project", slugPrefix: "MDP")
+        let taskId = try await crdtManager.createNewTask()
 
         let image = createTestImage()
         let result = try MediaStorage.shared.saveMedia(
@@ -154,7 +154,7 @@ final class MediaSyncHarnessTests: XCTestCase {
 
     /// Test that media metadata file contains core fields.
     /// Expected: PASS — MediaMetadata stores filename, mimeType, size, created.
-    func testMediaMetadataContainsCoreFields() throws {
+    func testMediaMetadataContainsCoreFields() async throws {
         let noteId = "meta-core-\(UUID().uuidString.prefix(8))"
         let image = createTestImage()
 
@@ -180,7 +180,7 @@ final class MediaSyncHarnessTests: XCTestCase {
 
     /// Test that .meta.json contains extended image fields (width, height) in pixel dimensions.
     /// MediaStorage stores pixel dimensions (size * scale), not point dimensions.
-    func testMediaMetadataContainsImageDimensions() throws {
+    func testMediaMetadataContainsImageDimensions() async throws {
         let noteId = "meta-dims-\(UUID().uuidString.prefix(8))"
         let image = createTestImage() // 10x10 points; pixel size = 10 * image.scale
 
@@ -193,7 +193,7 @@ final class MediaSyncHarnessTests: XCTestCase {
 
         // Read the raw .meta.json to check for extended fields
         let crdtManager = testSD.crdtManager!
-        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
         let attachmentsDir = noteDir.appendingPathComponent("attachments")
         let metaFile = attachmentsDir.appendingPathComponent("\(result.attachmentId).meta.json")
 
@@ -233,7 +233,7 @@ final class MediaSyncHarnessTests: XCTestCase {
 
         // Create the note's attachments directory so the handler has something to work with
         let crdtManager = testSD.crdtManager!
-        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
         let attachmentsDir = noteDir.appendingPathComponent("attachments")
         try FileManager.default.createDirectory(at: attachmentsDir, withIntermediateDirectories: true)
 
@@ -268,7 +268,7 @@ final class MediaSyncHarnessTests: XCTestCase {
 
         // Create the task's attachments directory
         let crdtManager = testSD.crdtManager!
-        let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: testSD.tempDir)
+        let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: testSD.tempDir)
         let attachmentsDir = taskDir.appendingPathComponent("attachments")
         try FileManager.default.createDirectory(at: attachmentsDir, withIntermediateDirectories: true)
 
@@ -290,7 +290,7 @@ final class MediaSyncHarnessTests: XCTestCase {
 
     /// Test that FakeInstanceWriter can produce valid media activity entries.
     /// Expected: PASS — FakeInstanceWriter handles media types correctly.
-    func testFakeInstanceWriterProducesMediaEntries() throws {
+    func testFakeInstanceWriterProducesMediaEntries() async throws {
         let writer = FakeInstanceWriter(
             sdDir: testSD.tempDir,
             profileId: "fake-media-profile",

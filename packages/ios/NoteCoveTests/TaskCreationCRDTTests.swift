@@ -14,7 +14,7 @@ final class TaskCreationCRDTTests: XCTestCase {
     var testDatabaseURL: URL!
     var sdId: String!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         // Set up an isolated database so CRDTManager's DB writes (updateTaskTitle etc.)
         // don't fail due to another test suite having deleted its own temp DB file.
         testDatabaseURL = FileManager.default.temporaryDirectory
@@ -42,12 +42,12 @@ final class TaskCreationCRDTTests: XCTestCase {
         // Initialize CRDT manager
         crdtManager = CRDTManager.shared
         if !crdtManager.isInitialized {
-            try crdtManager.initialize()
+            try await crdtManager.initialize()
         }
     }
 
-    override func tearDownWithError() throws {
-        crdtManager?.clearCache()
+    override func tearDown() async throws {
+        await crdtManager?.clearCache()
 
         if let tempDir = tempDir {
             try? FileManager.default.removeItem(at: tempDir)
@@ -59,28 +59,28 @@ final class TaskCreationCRDTTests: XCTestCase {
 
     // MARK: - Tests
 
-    func testCreateNewTaskSetsIsTaskTrue() throws {
+    func testCreateNewTaskSetsIsTaskTrue() async throws {
         let projectId = "test-project-\(UUID().uuidString.prefix(8))"
 
-        let taskId = try crdtManager.createNewTask(projectId: projectId)
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
 
         XCTAssertFalse(taskId.isEmpty, "Task ID should not be empty")
 
         // Load the task CRDT and verify metadata
-        let stateBase64 = try crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+        let stateBase64 = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
         XCTAssertFalse(stateBase64.isEmpty, "Task state should not be empty")
 
         // Extract task info — this throws "Note is not a task" if isTask=false
-        let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
+        let taskInfo = try await crdtManager.loadTaskInfo(taskId: taskId)
         XCTAssertTrue(taskInfo.taskInfo.isTask, "isTask must be true after createNewTask")
     }
 
-    func testCreateNewTaskSetsProjectId() throws {
+    func testCreateNewTaskSetsProjectId() async throws {
         let projectId = "test-project-\(UUID().uuidString.prefix(8))"
 
-        let taskId = try crdtManager.createNewTask(projectId: projectId)
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
 
-        let taskInfo = try crdtManager.loadTaskInfo(taskId: taskId)
+        let taskInfo = try await crdtManager.loadTaskInfo(taskId: taskId)
         XCTAssertEqual(
             taskInfo.taskInfo.projectId,
             projectId,
@@ -88,12 +88,12 @@ final class TaskCreationCRDTTests: XCTestCase {
         )
     }
 
-    func testCreateNewTaskWritesCRDTLogFile() throws {
+    func testCreateNewTaskWritesCRDTLogFile() async throws {
         let projectId = "test-project-\(UUID().uuidString.prefix(8))"
 
-        let taskId = try crdtManager.createNewTask(projectId: projectId)
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
 
-        let taskDir = crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: tempDir)
+        let taskDir = await crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: tempDir)
         let logsDir = taskDir.appendingPathComponent("logs")
 
         XCTAssertTrue(
@@ -114,24 +114,24 @@ final class TaskCreationCRDTTests: XCTestCase {
     ///
     /// Bug observed: task title appeared empty on iOS kanban after creation, even though
     /// the user had typed a title into the CreateTaskView form.
-    func testCreateTaskTitlePersistedInCRDT() throws {
+    func testCreateTaskTitlePersistedInCRDT() async throws {
         let projectId = "test-project-\(UUID().uuidString.prefix(8))"
         let expectedTitle = "My Created Task"
 
         // Step 1: Create task (writes initial CRDT log with title=null)
-        let taskId = try crdtManager.createNewTask(projectId: projectId)
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
 
         // Step 2: Open task for editing (mirrors CreateTaskView.createTask())
-        _ = try crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+        _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
 
         // Step 3: Set title (mirrors CreateTaskView calling updateTaskTitle)
-        try crdtManager.updateTaskTitle(taskId: taskId, title: expectedTitle)
+        try await crdtManager.updateTaskTitle(taskId: taskId, title: expectedTitle)
 
         // Step 4: Close task explicitly
-        crdtManager.closeTask(taskId: taskId)
+        await crdtManager.closeTask(taskId: taskId)
 
         // Step 5: Load task info fresh from disk (mirrors ProjectsSyncManager.syncTask)
-        let result = try crdtManager.loadTaskInfo(taskId: taskId)
+        let result = try await crdtManager.loadTaskInfo(taskId: taskId)
 
         XCTAssertEqual(
             result.taskInfo.title,
@@ -144,13 +144,13 @@ final class TaskCreationCRDTTests: XCTestCase {
     /// component must be exactly 3 characters (MIN_UNIQUE_PREFIX_LENGTH).
     ///
     /// Bug observed: slug showed one MORE character than necessary (e.g. 4 chars instead of 3).
-    func testSlugHasExactlyThreeCharsForSingleTaskProject() throws {
+    func testSlugHasExactlyThreeCharsForSingleTaskProject() async throws {
         let projectId = "test-project-\(UUID().uuidString.prefix(8))"
 
-        let taskId = try crdtManager.createNewTask(projectId: projectId)
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
 
         // Compute slug with only this task (no siblings)
-        guard let slug = crdtManager.computeTaskSlug(
+        guard let slug = await crdtManager.computeTaskSlug(
             taskId: taskId,
             projectSlugPrefix: "TST",
             allProjectTaskIds: [taskId]
@@ -176,27 +176,27 @@ final class TaskCreationCRDTTests: XCTestCase {
     ///
     /// This tests that the CRDT log append mechanism correctly persists title updates
     /// and they survive a close/reopen cycle.
-    func testUpdateTaskTitleSurvivesCloseAndReopen() throws {
+    func testUpdateTaskTitleSurvivesCloseAndReopen() async throws {
         let projectId = "test-project-\(UUID().uuidString.prefix(8))"
 
-        let taskId = try crdtManager.createNewTask(projectId: projectId)
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
 
         // First open: set title
-        _ = try crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
-        try crdtManager.updateTaskTitle(taskId: taskId, title: "First Title")
-        crdtManager.closeTask(taskId: taskId)
+        _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+        try await crdtManager.updateTaskTitle(taskId: taskId, title: "First Title")
+        await crdtManager.closeTask(taskId: taskId)
 
         // Verify after first close
-        var result = try crdtManager.loadTaskInfo(taskId: taskId)
+        var result = try await crdtManager.loadTaskInfo(taskId: taskId)
         XCTAssertEqual(result.taskInfo.title, "First Title", "Title must persist after first close")
 
         // Second open: update title again
-        _ = try crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
-        try crdtManager.updateTaskTitle(taskId: taskId, title: "Second Title")
-        crdtManager.closeTask(taskId: taskId)
+        _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+        try await crdtManager.updateTaskTitle(taskId: taskId, title: "Second Title")
+        await crdtManager.closeTask(taskId: taskId)
 
         // Verify after second close
-        result = try crdtManager.loadTaskInfo(taskId: taskId)
+        result = try await crdtManager.loadTaskInfo(taskId: taskId)
         XCTAssertEqual(result.taskInfo.title, "Second Title", "Updated title must persist after second close")
     }
 }

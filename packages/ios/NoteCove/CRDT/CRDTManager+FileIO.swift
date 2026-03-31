@@ -112,7 +112,7 @@ extension CRDTManager {
     // MARK: - Path Resolution
 
     /// Convert a simple glob pattern to regex
-    func globToRegex(_ pattern: String) -> String {
+    nonisolated func globToRegex(_ pattern: String) -> String {
         var regex = "^"
         for char in pattern {
             switch char {
@@ -131,9 +131,11 @@ extension CRDTManager {
     }
 
     /// Resolve a path to a URL with security scoped access
-    func resolveSecurityScopedPath(_ path: String) -> URL? {
+    nonisolated func resolveSecurityScopedPath(_ path: String) -> URL? {
         // If it's an absolute path within the storage directory, use that
-        if let activeDir = storageManager.activeDirectory,
+        // Access StorageDirectoryManager.sharedForCRDT directly (nonisolated(unsafe) static)
+        // to avoid crossing actor isolation boundary from this nonisolated method.
+        if let activeDir = StorageDirectoryManager.sharedForCRDT?.concurrentActiveDirectory,
            let sdURL = activeDir.url {
             let sdPath = sdURL.path
             if path.hasPrefix(sdPath) {
@@ -390,7 +392,7 @@ extension CRDTManager {
     }
 }
 
-// MARK: - File I/O helpers (outside class to avoid @MainActor isolation from ObservableObject)
+// MARK: - File I/O helpers (free functions — called from Task.detached, outside actor isolation)
 
 /// Prepare log files for the JavaScript bridge (returns array of {path, base64} objects)
 func prepareLogFilesForBridge(logsDir: URL) throws -> [[String: String]] {

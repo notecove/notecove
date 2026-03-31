@@ -312,7 +312,7 @@ struct NoteListView: View {
                                                 Task { @MainActor in
                                                     do {
                                                         if !TaskDataBridge.shared.isInitialized {
-                                                            try TaskDataBridge.shared.initialize()
+                                                            try await TaskDataBridge.shared.initialize()
                                                         }
                                                         try await TaskDataBridge.shared.deleteTask(taskId: task.id, sdId: task.sdId)
                                                         NotificationCenter.default.post(name: .notesDidChange, object: nil)
@@ -912,7 +912,7 @@ struct NoteListView: View {
 
                 // Initialize if needed
                 if !noteBridge.isInitialized {
-                    try noteBridge.initialize()
+                    try await noteBridge.initialize()
                 }
 
                 // Create the new note with the current folder
@@ -1059,7 +1059,7 @@ struct NoteListView: View {
         Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
-                    try NoteDataBridge.shared.initialize()
+                    try await NoteDataBridge.shared.initialize()
                 }
 
                 // Move the note
@@ -1082,7 +1082,7 @@ struct NoteListView: View {
         Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
-                    try NoteDataBridge.shared.initialize()
+                    try await NoteDataBridge.shared.initialize()
                 }
 
                 try await NoteDataBridge.shared.togglePinNote(noteId: note.id, sdId: note.sdId)
@@ -1101,7 +1101,7 @@ struct NoteListView: View {
         Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
-                    try NoteDataBridge.shared.initialize()
+                    try await NoteDataBridge.shared.initialize()
                 }
 
                 // Soft delete the note
@@ -1127,7 +1127,7 @@ struct NoteListView: View {
         Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
-                    try NoteDataBridge.shared.initialize()
+                    try await NoteDataBridge.shared.initialize()
                 }
 
                 // Restore the note
@@ -1148,11 +1148,11 @@ struct NoteListView: View {
         Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
-                    try NoteDataBridge.shared.initialize()
+                    try await NoteDataBridge.shared.initialize()
                 }
 
                 // Permanently delete the note
-                try NoteDataBridge.shared.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
+                try await NoteDataBridge.shared.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
 
                 print("[NoteListView] Permanently deleted note \(note.id)")
 
@@ -1174,7 +1174,7 @@ struct NoteListView: View {
         Task { @MainActor in
             do {
                 if !TaskDataBridge.shared.isInitialized {
-                    try TaskDataBridge.shared.initialize()
+                    try await TaskDataBridge.shared.initialize()
                 }
 
                 // Restore the task
@@ -1195,11 +1195,11 @@ struct NoteListView: View {
         Task { @MainActor in
             do {
                 if !TaskDataBridge.shared.isInitialized {
-                    try TaskDataBridge.shared.initialize()
+                    try await TaskDataBridge.shared.initialize()
                 }
 
                 // Permanently delete the task
-                try TaskDataBridge.shared.permanentlyDeleteTask(taskId: task.id, sdId: task.sdId)
+                try await TaskDataBridge.shared.permanentlyDeleteTask(taskId: task.id, sdId: task.sdId)
 
                 print("[NoteListView] Permanently deleted task \(task.id)")
 
@@ -1216,10 +1216,10 @@ struct NoteListView: View {
         Task { @MainActor in
             do {
                 if !NoteDataBridge.shared.isInitialized {
-                    try NoteDataBridge.shared.initialize()
+                    try await NoteDataBridge.shared.initialize()
                 }
                 if !TaskDataBridge.shared.isInitialized {
-                    try TaskDataBridge.shared.initialize()
+                    try await TaskDataBridge.shared.initialize()
                 }
 
                 // Get all deleted items (notes and tasks)
@@ -1234,10 +1234,10 @@ struct NoteListView: View {
                 for item in itemsToDelete {
                     switch item {
                     case .note(let note):
-                        try NoteDataBridge.shared.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
+                        try await NoteDataBridge.shared.permanentlyDeleteNote(noteId: note.id, sdId: note.sdId)
                         notesDeleted += 1
                     case .task(let task, _):
-                        try TaskDataBridge.shared.permanentlyDeleteTask(taskId: task.id, sdId: task.sdId)
+                        try await TaskDataBridge.shared.permanentlyDeleteTask(taskId: task.id, sdId: task.sdId)
                         tasksDeleted += 1
                     }
                 }
@@ -1270,7 +1270,7 @@ struct NoteListView: View {
                 let tInit = CFAbsoluteTimeGetCurrent()
                 #endif
                 if !folderBridge.isInitialized {
-                    try folderBridge.initialize()
+                    try await folderBridge.initialize()
                 }
                 #if DEBUG
                 let initMs = (CFAbsoluteTimeGetCurrent() - tInit) * 1000
@@ -1286,10 +1286,10 @@ struct NoteListView: View {
                 #endif
                 var allFolders: [FolderInfo] = []
                 for sd in storageDirs {
-                    _ = try folderBridge.loadFolderTreeState(sdId: sd.id)
-                    let folders = try folderBridge.getVisibleFolders(sdId: sd.id)
+                    _ = try await folderBridge.loadFolderTreeState(sdId: sd.id)
+                    let folders = try await folderBridge.getVisibleFolders(sdId: sd.id)
                     allFolders.append(contentsOf: folders)
-                    folderBridge.closeFolderTree(sdId: sd.id)
+                    await folderBridge.closeFolderTree(sdId: sd.id)
                 }
                 #if DEBUG
                 let foldersMs = (CFAbsoluteTimeGetCurrent() - tFolders) * 1000

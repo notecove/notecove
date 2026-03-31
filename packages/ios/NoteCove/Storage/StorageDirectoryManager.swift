@@ -10,12 +10,44 @@ final class StorageDirectoryManager: ObservableObject {
     /// Shared instance
     static let shared = StorageDirectoryManager()
 
+    /// nonisolated(unsafe) reference to the singleton for use from non-MainActor
+    /// contexts (e.g., CRDTManager actor). Set in init() before any concurrent use.
+    /// Thread-safety: written once during app init, read-only thereafter.
+    nonisolated(unsafe) static var sharedForCRDT: StorageDirectoryManager? = nil
+
+    // MARK: - Concurrent Read Support (for CRDT actor)
+
+    /// Lock protecting the concurrent-safe snapshots below.
+    private let snapshotLock = NSLock()
+
+    /// Concurrent-safe snapshot of registeredDirectories.
+    /// nonisolated(unsafe): written on main thread under snapshotLock,
+    /// read from CRDT actor queue under same lock. StorageDirectoryInfo is a
+    /// value type — copies are safe.
+    nonisolated(unsafe) private var _registeredSnapshot: [StorageDirectoryInfo] = []
+
+    /// Concurrent-safe snapshot of activeDirectory.
+    /// Same thread-safety guarantees as _registeredSnapshot.
+    nonisolated(unsafe) private var _activeSnapshot: StorageDirectoryInfo?
+
+    // MARK: - Published Properties
+
     /// All registered storage directories
-    @Published private(set) var registeredDirectories: [StorageDirectoryInfo] = []
+    @Published private(set) var registeredDirectories: [StorageDirectoryInfo] = [] {
+        didSet {
+            let v = registeredDirectories
+            snapshotLock.withLock { _registeredSnapshot = v }
+        }
+    }
 
     /// The currently active (focused) storage directory
     /// This is used for note creation context and legacy compatibility
-    @Published private(set) var activeDirectory: StorageDirectoryInfo?
+    @Published private(set) var activeDirectory: StorageDirectoryInfo? {
+        didSet {
+            let v = activeDirectory
+            snapshotLock.withLock { _activeSnapshot = v }
+        }
+    }
 
     /// Whether we currently have access to at least one storage directory
     @Published private(set) var hasAccess: Bool = false
@@ -36,6 +68,8 @@ final class StorageDirectoryManager: ObservableObject {
     private init() {
         // Set up periodic profile presence refresh (every 5 minutes)
         startProfilePresenceRefresh()
+        // Set nonisolated reference for CRDTManager actor access
+        Self.sharedForCRDT = self
     }
 
     // MARK: - Public API
@@ -256,6 +290,23 @@ final class StorageDirectoryManager: ObservableObject {
     /// Get a storage directory by ID
     func getDirectory(id: String) -> StorageDirectoryInfo? {
         registeredDirectories.first { $0.id == id }
+    }
+
+    // MARK: - Nonisolated Readers (for CRDT actor queue)
+
+    /// Get a storage directory by ID from non-MainActor contexts (e.g., CRDTManager actor).
+    nonisolated func getConcurrentDirectory(id: String) -> StorageDirectoryInfo? {
+        snapshotLock.withLock { _registeredSnapshot.first { $0.id == id } }
+    }
+
+    /// The active directory, readable from non-MainActor contexts.
+    nonisolated var concurrentActiveDirectory: StorageDirectoryInfo? {
+        snapshotLock.withLock { _activeSnapshot }
+    }
+
+    /// All registered directories, readable from non-MainActor contexts.
+    nonisolated var concurrentRegisteredDirectories: [StorageDirectoryInfo] {
+        snapshotLock.withLock { _registeredSnapshot }
     }
 
     /// Current SD format version

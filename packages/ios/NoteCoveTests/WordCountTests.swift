@@ -66,7 +66,7 @@ final class WordCountTests: XCTestCase {
 
     func testWordCountForTypicalNote() {
         let text = "This is a typical note with some content. It has multiple sentences."
-        XCTAssertEqual(countWords(in: text), 13)
+        XCTAssertEqual(countWords(in: text), 12)
     }
 
     // MARK: - TipTap JSON text extraction

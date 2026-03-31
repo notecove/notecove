@@ -11,7 +11,7 @@ extension CRDTManager {
         }
 
         // Look up the SD by ID, not just use active directory
-        guard let sd = storageManager.getDirectory(id: sdId),
+        guard let sd = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sd.url else {
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
@@ -171,12 +171,12 @@ extension CRDTManager {
     ///   - parentId: Optional parent folder ID (nil for root folder)
     ///   - name: The folder name
     /// - Returns: The new folder ID
-    func createFolder(sdId: String, parentId: String?, name: String) throws -> String {
+    func createFolder(sdId: String, parentId: String?, name: String) async throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -198,7 +198,7 @@ extension CRDTManager {
         }
 
         // Write the incremental update to a log file
-        try writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
+        try await writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
 
         return folderId
     }
@@ -208,12 +208,12 @@ extension CRDTManager {
     ///   - sdId: The storage directory ID
     ///   - folderId: The folder ID
     ///   - newName: The new name
-    func renameFolder(sdId: String, folderId: String, newName: String) throws {
+    func renameFolder(sdId: String, folderId: String, newName: String) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -229,7 +229,7 @@ extension CRDTManager {
         }
 
         // Write the incremental update to a log file
-        try writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
+        try await writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
     }
 
     /// Delete a folder (soft delete) and migrate its notes to parent
@@ -237,12 +237,12 @@ extension CRDTManager {
     ///   - sdId: The storage directory ID
     ///   - folderId: The folder ID
     /// - Returns: The parent folder ID (nil if root) for note migration
-    func deleteFolder(sdId: String, folderId: String) throws -> String? {
+    func deleteFolder(sdId: String, folderId: String) async throws -> String? {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -261,7 +261,7 @@ extension CRDTManager {
         let parentId = dict["parentId"] as? String
 
         // Write the incremental update to a log file
-        try writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
+        try await writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
 
         return parentId
     }
@@ -271,12 +271,12 @@ extension CRDTManager {
     ///   - sdId: The storage directory ID
     ///   - folderId: The folder ID
     ///   - newParentId: The new parent folder ID (nil for root)
-    func moveFolder(sdId: String, folderId: String, newParentId: String?) throws {
+    func moveFolder(sdId: String, folderId: String, newParentId: String?) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -296,7 +296,7 @@ extension CRDTManager {
         }
 
         // Write the incremental update to a log file
-        try writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
+        try await writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
     }
 
     /// Reorder a folder among its siblings
@@ -304,12 +304,12 @@ extension CRDTManager {
     ///   - sdId: The storage directory ID
     ///   - folderId: The folder ID
     ///   - newIndex: The new position (0-based) among siblings
-    func reorderFolder(sdId: String, folderId: String, newIndex: Int) throws {
+    func reorderFolder(sdId: String, folderId: String, newIndex: Int) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -325,14 +325,14 @@ extension CRDTManager {
         }
 
         // Write the incremental update to a log file
-        try writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
+        try await writeFolderLogFile(sdURL: sdURL, updateBase64: updateBase64)
     }
 
     /// Write an incremental folder update to a log file
     /// If an appendable log file exists for this profile+instance, appends to it.
     /// Otherwise creates a new log file.
     /// Records the operation to the activity log so other instances can discover folder changes.
-    func writeFolderLogFile(sdURL: URL, updateBase64: String) throws {
+    func writeFolderLogFile(sdURL: URL, updateBase64: String) async throws {
         guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -343,15 +343,15 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
         }
 
-        let profileId = ProfileID.shared.id
-        let instanceId = InstanceID.shared.id
+        let profileId = ProfileID.sharedForCRDT!.id
+        let instanceId = InstanceID.sharedForCRDT!.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
         let logsDir = sdURL.appendingPathComponent("folders").appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
         // Get sequence number BEFORE writing to CRDT log (must match activity log entry)
-        let sequence = ActivityLogger.shared.getNextFolderSequenceNumber()
+        let sequence = await MainActor.run { ActivityLogger.shared.getNextFolderSequenceNumber() }
 
         // Try to find an existing appendable log file for this profile+instance
         if let appendableFile = try findAppendableLogFile(in: logsDir, profileId: profileId, instanceId: instanceId) {
@@ -378,6 +378,9 @@ extension CRDTManager {
         }
 
         // Record to activity log so other instances can discover this change
-        ActivityLogger.shared.recordFolderActivity(sequenceNumber: sequence)
+        let capturedSequence = sequence
+        Task { @MainActor in
+            ActivityLogger.shared.recordFolderActivity(sequenceNumber: capturedSequence)
+        }
     }
 }

@@ -362,7 +362,7 @@ struct KanbanBoardView: View {
             do {
                 let boardBridge = BoardDataBridge.shared
                 if !boardBridge.isInitialized {
-                    try boardBridge.initialize()
+                    try await boardBridge.initialize()
                 }
 
                 let columns = project.states
@@ -386,7 +386,7 @@ struct KanbanBoardView: View {
                     columns: columns
                 )
 
-                try boardBridge.addBoard(
+                try await boardBridge.addBoard(
                     sdId: project.sdId,
                     projectId: project.id,
                     board: board
@@ -424,9 +424,9 @@ struct KanbanBoardView: View {
             do {
                 let taskBridge = TaskDataBridge.shared
                 if !taskBridge.isInitialized {
-                    try taskBridge.initialize()
+                    try await taskBridge.initialize()
                 }
-                try taskBridge.updateTaskState(taskId: taskId, stateId: toStateId)
+                try await taskBridge.updateTaskState(taskId: taskId, stateId: toStateId)
             } catch {
                 NSLog("[KanbanBoardView] Error updating task state: \(error)")
             }
@@ -462,9 +462,9 @@ struct KanbanBoardView: View {
             do {
                 let taskBridge = TaskDataBridge.shared
                 if !taskBridge.isInitialized {
-                    try taskBridge.initialize()
+                    try await taskBridge.initialize()
                 }
-                try taskBridge.updateTaskBoardPosition(
+                try await taskBridge.updateTaskBoardPosition(
                     taskId: taskId,
                     boardId: boardId,
                     columnId: toColumnId,

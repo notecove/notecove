@@ -12,7 +12,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
     var crdtManager: CRDTManager!
     var storageManager: StorageDirectoryManager!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         // Create temporary database
         let tempDir = FileManager.default.temporaryDirectory
         testDatabaseURL = tempDir.appendingPathComponent("test-task-tracking-\(UUID().uuidString).sqlite")
@@ -28,7 +28,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
 
         // Initialize CRDT manager if needed
         if !crdtManager.isInitialized {
-            try crdtManager.initialize()
+            try await crdtManager.initialize()
         }
     }
 
@@ -44,7 +44,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
 
     // MARK: - Project Tests
 
-    func testProjectDatabaseRoundTrip() throws {
+    func testProjectDatabaseRoundTrip() async throws {
         // Create a project
         let project = Project(
             id: "test-project-1",
@@ -69,7 +69,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(fetched?.slugPrefix, "TST")
     }
 
-    func testProjectsForStorageDirectory() throws {
+    func testProjectsForStorageDirectory() async throws {
         let sdId = "test-sd"
 
         // Create multiple projects
@@ -103,7 +103,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertFalse(fetchedProjects.contains { $0.id == "proj-3" })
     }
 
-    func testProjectStatesAndTypes() throws {
+    func testProjectStatesAndTypes() async throws {
         // Create a project with states and types
         let states = [
             StateConfig(id: "state-1", name: "To Do", color: "#FF0000", isTerminal: false, sortOrder: 0),
@@ -136,7 +136,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertTrue(fetchedTypes.contains { $0.name == "Bug" && $0.icon == "🐛" })
     }
 
-    func testProjectDeletion() throws {
+    func testProjectDeletion() async throws {
         // Create a project
         let project = Project(
             id: "test-project", sdId: "test-sd", name: "Test Project",
@@ -174,7 +174,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
 
     // MARK: - Task Tests
 
-    func testTaskDatabaseRoundTrip() throws {
+    func testTaskDatabaseRoundTrip() async throws {
         // Create required project for FK constraint
         try createProject(id: "test-project")
 
@@ -225,7 +225,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(fetched?.slugFull, "task/TST/123")
     }
 
-    func testTasksForProject() throws {
+    func testTasksForProject() async throws {
         // Create required projects for FK constraint
         try createProject(id: "proj-a")
         try createProject(id: "proj-b")
@@ -283,7 +283,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertTrue(fetchedTasks.contains { $0.id == "task-3" })
     }
 
-    func testTasksByState() throws {
+    func testTasksByState() async throws {
         // Create required project for FK constraint
         try createProject(id: "proj-a")
 
@@ -336,7 +336,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(doneTasks.first?.id, "task-3")
     }
 
-    func testTaskPriority() throws {
+    func testTaskPriority() async throws {
         // Test TaskPriority enum
         XCTAssertEqual(TaskPriority.p1.rawValue, 1)
         XCTAssertEqual(TaskPriority.p1.displayName, "P1")
@@ -350,7 +350,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(allCases, [.p1, .p2, .p3, .p4, .p5])
     }
 
-    func testTaskSlugGeneration() throws {
+    func testTaskSlugGeneration() async throws {
         // Create required project for FK constraint
         try createProject(id: "test-project")
 
@@ -379,7 +379,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(task.slugFull, "task/TST/42")
     }
 
-    func testTaskRelationshipCounts() throws {
+    func testTaskRelationshipCounts() async throws {
         // Create required project for FK constraint
         try createProject(id: "test-project")
 
@@ -410,7 +410,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(fetched?.discoveredFromCount, 1)
     }
 
-    func testTaskDeletion() throws {
+    func testTaskDeletion() async throws {
         // Create required project for FK constraint
         try createProject(id: "test-project")
 
@@ -444,7 +444,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
 
     // MARK: - Full Project Fetch Tests
 
-    func testGetFullProjectIncludesStatesTypesBoards() throws {
+    func testGetFullProjectIncludesStatesTypesBoards() async throws {
         // Create a project with states, types, and boards
         let states = [
             StateConfig(id: "s1", name: "Open", color: "#FF0000", isTerminal: false, sortOrder: 0),
@@ -483,14 +483,14 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(fetched?.boards.first?.columns.count, 2, "Board should include columns")
     }
 
-    func testGetFullProjectReturnsNilForMissing() throws {
+    func testGetFullProjectReturnsNilForMissing() async throws {
         let fetched = try dbManager.getFullProject(id: "nonexistent")
         XCTAssertNil(fetched, "Should return nil for non-existent project")
     }
 
     // MARK: - Sync State Tests
 
-    func testProjectsSyncState() throws {
+    func testProjectsSyncState() async throws {
         let sdId = "test-sd"
         let now = Int64(Date().timeIntervalSince1970 * 1000)
 
@@ -528,7 +528,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
 
     // MARK: - Project Purge Tests
 
-    func testGetTaskIdsForProject() throws {
+    func testGetTaskIdsForProject() async throws {
         let sdId = "test-sd"
         let projectId = "purge-project-1"
         let project = Project(
@@ -555,7 +555,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertTrue(taskIds.contains("task-3"))
     }
 
-    func testGetTaskIdsForProjectIncludesSoftDeleted() throws {
+    func testGetTaskIdsForProjectIncludesSoftDeleted() async throws {
         let sdId = "test-sd"
         let projectId = "purge-project-2"
         let project = Project(
@@ -588,7 +588,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertTrue(taskIds.contains("task-deleted"))
     }
 
-    func testHardDeleteProject() throws {
+    func testHardDeleteProject() async throws {
         let sdId = "test-sd"
         let projectId = "hard-delete-project"
         let project = Project(
@@ -613,7 +613,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertNil(after)
     }
 
-    func testHardDeleteProjectRemovesTasks() throws {
+    func testHardDeleteProjectRemovesTasks() async throws {
         let sdId = "test-sd"
         let projectId = "hard-delete-tasks-project"
         let project = Project(
@@ -640,7 +640,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(tasksAfter.count, 0)
     }
 
-    func testPurgedProjectExcludedFromGetProjects() throws {
+    func testPurgedProjectExcludedFromGetProjects() async throws {
         let sdId = "test-sd"
         let normalProject = Project(
             id: "normal-proj", sdId: sdId, name: "Normal", slugPrefix: "NOR",
@@ -660,7 +660,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         XCTAssertEqual(projects.first?.name, "Normal")
     }
 
-    func testProjectRecordPurgedField() throws {
+    func testProjectRecordPurgedField() async throws {
         let sdId = "test-sd"
         let project = Project(
             id: "purged-record-test", sdId: sdId, name: "Record Test", slugPrefix: "RT",

@@ -4,6 +4,26 @@ import JavaScriptCore
 // MARK: - Snapshot Operations
 
 extension CRDTManager {
+    /// Extract snapshot file data by calling the JS bridge. Must be called from within
+    /// the actor context (CRDTActor queue) to satisfy JSContext thread-affinity.
+    /// Returns (filename, raw snapshot data) or nil on failure.
+    internal func extractSnapshotFileData(bridge: JSValue, noteId: String) -> (filename: String, data: Data)? {
+        let profileId = ProfileID.sharedForCRDT?.id ?? ""
+        let instanceId = InstanceID.sharedForCRDT?.id ?? ""
+        guard !profileId.isEmpty, !instanceId.isEmpty else { return nil }
+        guard let result = bridge.invokeMethod("createSnapshotForFilesystem",
+                                               withArguments: [noteId, profileId, instanceId]),
+              !result.isNull, !result.isUndefined,
+              let dict = result.toDictionary(),
+              let filename = dict["filename"] as? String,
+              let base64Data = dict["data"] as? String,
+              let data = Data(base64Encoded: base64Data) else {
+            print("[CRDTManager] extractSnapshotFileData: failed for \(noteId)")
+            return nil
+        }
+        return (filename: filename, data: data)
+    }
+
     /// Load a note and get its Yjs state as base64 for the TipTap editor
     /// Note: This keeps the note open for editing. Call closeNote() when done.
     /// Uses DB snapshot caching for faster loading - only applies new log files.
@@ -21,10 +41,10 @@ extension CRDTManager {
         }
 
         // Look up the SD by ID
-        guard let sd = storageManager.getDirectory(id: sdId),
+        guard let sd = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sd.url else {
             // Log detailed debug info to help diagnose registration issues
-            let registeredIds = storageManager.registeredDirectories.map { $0.id }
+            let registeredIds = storageManager.concurrentRegisteredDirectories.map { $0.id }
             NSLog("[CRDTManager] ERROR: SD not found. Looking for: '%@', Registered: %@",
                   sdId, registeredIds.joined(separator: ", "))
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
@@ -42,9 +62,12 @@ extension CRDTManager {
         #endif
         var cachedVectorClock: String?
         var cachedBase64FromDB: String?  // For bypass: skip getDocumentState when 0 new records
-        let dbManager = DatabaseManager.shared
-        if dbManager.isInitialized,
-           let cachedState = try? dbManager.fetchNoteSyncState(noteId: noteId, sdId: sdId) {
+        let cachedState: NoteSyncStateRecord? = await MainActor.run {
+            let db = DatabaseManager.shared
+            guard db.isInitialized else { return nil }
+            return try? db.fetchNoteSyncState(noteId: noteId, sdId: sdId)
+        }
+        if let cachedState = cachedState {
             let base64 = cachedState.documentState.base64EncodedString()
             let success = bridge.invokeMethod(
                 "loadNoteFromCache",
@@ -66,7 +89,8 @@ extension CRDTManager {
         let tSnapshot = CFAbsoluteTimeGetCurrent()
         #endif
         if cachedVectorClock == nil {
-            if SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL) {
+            let loadedFromSnapshot = await MainActor.run { SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL) }
+            if loadedFromSnapshot {
                 if let vectorClockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
                    let vcString = vectorClockResult.toString(),
                    !vcString.isEmpty,
@@ -98,40 +122,40 @@ extension CRDTManager {
         let logIOMs = (CFAbsoluteTimeGetCurrent() - tLogIO) * 1000
         #endif
 
-        // Apply log files via bridge on main thread
+        // Apply log files via bridge on CRDT queue.
+        // Actor isolation (CRDTExecutor) ensures we're already on the dedicated serial queue —
+        // no MainActor.run hop needed. JSContext is safely single-threaded by construction.
         #if DEBUG
         let tBridge = CFAbsoluteTimeGetCurrent()
         #endif
-        let jsCtx = jsContext  // capture for MainActor.run closure
-        let (newRecordsApplied, filesProcessed, stateBase64) = try await MainActor.run {
-            var newRecords = 0
-            let fileCount = preparedLogs.count
+        var newRecords = 0
+        let fileCount = preparedLogs.count
 
-            if !preparedLogs.isEmpty {
-                let result = bridge.invokeMethod("applyMultipleLogFiles", withArguments: [noteId, preparedLogs, true])
-                newRecords = Int(result?.toInt32() ?? 0)
+        if !preparedLogs.isEmpty {
+            let result = bridge.invokeMethod("applyMultipleLogFiles", withArguments: [noteId, preparedLogs, true])
+            newRecords = Int(result?.toInt32() ?? 0)
 
-                if let exception = jsCtx?.exception {
-                    print("[CRDTManager] Error in batch log application for \(noteId): \(exception)")
-                    jsCtx?.exception = nil
-                }
+            if let exception = jsContext?.exception {
+                print("[CRDTManager] Error in batch log application for \(noteId): \(exception)")
+                jsContext?.exception = nil
             }
+        }
 
-            if cachedVectorClock != nil {
-                print("[CRDTManager] Note \(noteId): \(newRecords) new records from \(fileCount) log files (batch, with tracking)")
-            } else {
-                print("[CRDTManager] Note \(noteId): loaded \(newRecords) records from \(fileCount) log files (batch, no cache)")
-            }
+        if cachedVectorClock != nil {
+            print("[CRDTManager] Note \(noteId): \(newRecords) new records from \(fileCount) log files (batch, with tracking)")
+        } else {
+            print("[CRDTManager] Note \(noteId): loaded \(newRecords) records from \(fileCount) log files (batch, no cache)")
+        }
 
-            // Bypass getDocumentState when DB cache is current (0 new records applied).
-            // The Y.Doc state is identical to the cached state — re-encoding is a waste.
-            if newRecords == 0, let cachedBase64 = cachedBase64FromDB {
-                #if DEBUG
-                NSLog("[NoteLoad] Bypassed getDocumentState for %@ — returning cached state (0 new records)", noteId)
-                #endif
-                return (newRecords, fileCount, cachedBase64)
-            }
-
+        let stateBase64: String
+        // Bypass getDocumentState when DB cache is current (0 new records applied).
+        // The Y.Doc state is identical to the cached state — re-encoding is a waste.
+        if newRecords == 0, let cachedBase64 = cachedBase64FromDB {
+            #if DEBUG
+            NSLog("[NoteLoad] Bypassed getDocumentState for %@ — returning cached state (0 new records)", noteId)
+            #endif
+            stateBase64 = cachedBase64
+        } else {
             // Get the document state as base64 (only when new records were applied or no DB cache)
             #if DEBUG
             let tGetState = CFAbsoluteTimeGetCurrent()
@@ -145,15 +169,16 @@ extension CRDTManager {
             NSLog("[NoteLoad] getDocumentState for %@ took %.1fms", noteId, (CFAbsoluteTimeGetCurrent() - tGetState) * 1000)
             #endif
 
-            if let exception = jsCtx?.exception {
+            if let exception = jsContext?.exception {
                 let message = exception.toString() ?? "Unknown error"
-                jsCtx?.exception = nil
+                jsContext?.exception = nil
                 bridge.invokeMethod("closeNote", withArguments: [noteId])
                 throw CRDTError.javaScriptError(message)
             }
-
-            return (newRecords, fileCount, state)
+            stateBase64 = state
         }
+        let newRecordsApplied = newRecords
+        let filesProcessed = fileCount
         #if DEBUG
         let bridgeMs = (CFAbsoluteTimeGetCurrent() - tBridge) * 1000
         let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
@@ -205,9 +230,12 @@ extension CRDTManager {
         // Tier 1: Try DB cache (fastest path)
         var cachedVectorClock: String?
         var cachedBase64FromDB: String?
-        let dbManager = DatabaseManager.shared
-        if dbManager.isInitialized,
-           let cachedState = try? dbManager.fetchNoteSyncState(noteId: noteId, sdId: sdId) {
+        let cachedState: NoteSyncStateRecord? = await MainActor.run {
+            let db = DatabaseManager.shared
+            guard db.isInitialized else { return nil }
+            return try? db.fetchNoteSyncState(noteId: noteId, sdId: sdId)
+        }
+        if let cachedState = cachedState {
             let base64 = cachedState.documentState.base64EncodedString()
             let success = bridge.invokeMethod(
                 "loadNoteFromCache",
@@ -223,7 +251,8 @@ extension CRDTManager {
 
         // Tier 2: Try filesystem snapshot
         if cachedVectorClock == nil {
-            if SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL) {
+            let loadedFromSnapshot = await MainActor.run { SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: noteId, sdURL: sdURL) }
+            if loadedFromSnapshot {
                 if let vectorClockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
                    let vcString = vectorClockResult.toString(),
                    !vcString.isEmpty,
@@ -291,11 +320,9 @@ extension CRDTManager {
     /// - Parameter noteId: The note ID
     func saveNoteSnapshot(noteId: String) {
         guard isInitialized, let bridge = bridge else { return }
-        guard let activeDir = storageManager.activeDirectory else { return }
+        guard let activeDir = storageManager.concurrentActiveDirectory else { return }
 
         let sdId = activeDir.id
-        let dbManager = DatabaseManager.shared
-        guard dbManager.isInitialized else { return }
 
         // Get current document state
         guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
@@ -328,16 +355,25 @@ extension CRDTManager {
             updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
         )
 
-        do {
-            try dbManager.saveNoteSyncState(record)
-            print("[CRDTManager] Saved snapshot for note \(noteId), state size: \(stateData.count) bytes")
-        } catch {
-            print("[CRDTManager] Failed to save snapshot for \(noteId): \(error)")
-        }
-
-        // Also save to filesystem for cross-device sync
-        if let sdURL = activeDir.url {
-            _ = SnapshotManager.shared.saveSnapshot(noteId: noteId, sdURL: sdURL)
+        // Extract filesystem snapshot data on the actor queue (JSContext thread-affinity requirement).
+        let capturedSnapshotFileData: (filename: String, data: Data)? =
+            activeDir.url != nil ? extractSnapshotFileData(bridge: bridge, noteId: noteId) : nil
+        let capturedRecord = record
+        let capturedNoteId = noteId
+        let capturedStateCount = stateData.count
+        let capturedSdURL = activeDir.url
+        Task { @MainActor in
+            do {
+                try DatabaseManager.shared.saveNoteSyncState(capturedRecord)
+                print("[CRDTManager] Saved snapshot for note \(capturedNoteId), state size: \(capturedStateCount) bytes")
+            } catch {
+                print("[CRDTManager] Failed to save snapshot for \(capturedNoteId): \(error)")
+            }
+            if let (filename, data) = capturedSnapshotFileData, let sdURL = capturedSdURL {
+                SnapshotManager.shared.writeSnapshotFile(
+                    noteId: capturedNoteId, filename: filename, data: data, sdURL: sdURL
+                )
+            }
         }
     }
 
@@ -347,9 +383,6 @@ extension CRDTManager {
     /// - Parameter sdId: The storage directory ID
     func saveSnapshotAndUpdateMetadata(noteId: String, sdId: String) {
         guard isInitialized, let bridge = bridge else { return }
-
-        let dbManager = DatabaseManager.shared
-        guard dbManager.isInitialized else { return }
 
         // Get current document state
         guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
@@ -397,19 +430,13 @@ extension CRDTManager {
             updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
         )
 
-        do {
-            try dbManager.saveNoteSyncState(syncRecord)
-        } catch {
-            print("[CRDTManager] saveSnapshotAndUpdateMetadata: failed to save sync state for \(noteId): \(error)")
-        }
-
         // Extract headings while the doc is still open
         let headingsJson = extractHeadingsJson(noteId: noteId)
 
         // Extract comments while the doc is still open and cache to DB
-        syncCommentsToDatabase(noteId: noteId, dbManager: dbManager)
+        syncCommentsToDatabase(noteId: noteId)
 
-        // Update note metadata
+        // Build note metadata record
         let noteRecord = NoteRecord(
             id: noteId,
             title: title,
@@ -424,12 +451,25 @@ extension CRDTManager {
             headingsJson: headingsJson
         )
 
-        do {
-            try dbManager.upsertNote(noteRecord)
-            print("[CRDTManager] Saved snapshot and metadata for note \(noteId): '\(title)'")
-            NotificationCenter.default.post(name: .notesDidChange, object: nil)
-        } catch {
-            print("[CRDTManager] saveSnapshotAndUpdateMetadata: failed to update note for \(noteId): \(error)")
+        // Write sync state and note metadata to DB on MainActor
+        let capturedSyncRecord = syncRecord
+        let capturedNoteRecord = noteRecord
+        let capturedNoteId = noteId
+        let capturedTitle = title
+        Task { @MainActor in
+            let db = DatabaseManager.shared
+            do {
+                try db.saveNoteSyncState(capturedSyncRecord)
+            } catch {
+                print("[CRDTManager] saveSnapshotAndUpdateMetadata: failed to save sync state for \(capturedNoteId): \(error)")
+            }
+            do {
+                try db.upsertNote(capturedNoteRecord)
+                print("[CRDTManager] Saved snapshot and metadata for note \(capturedNoteId): '\(capturedTitle)'")
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[CRDTManager] saveSnapshotAndUpdateMetadata: failed to update note for \(capturedNoteId): \(error)")
+            }
         }
     }
 
@@ -440,9 +480,6 @@ extension CRDTManager {
     ///   - sdId: The storage directory ID
     func saveTaskSnapshotAndUpdateMetadata(taskId: String, sdId: String) {
         guard isInitialized, let bridge = bridge else { return }
-
-        let dbManager = DatabaseManager.shared
-        guard dbManager.isInitialized else { return }
 
         // Get current document state
         guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [taskId]),
@@ -490,17 +527,11 @@ extension CRDTManager {
             updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
         )
 
-        do {
-            try dbManager.saveNoteSyncState(syncRecord)
-        } catch {
-            print("[CRDTManager] saveTaskSnapshotAndUpdateMetadata: failed to save sync state for \(taskId): \(error)")
-        }
-
         // Extract comments while the doc is still open and cache to DB
-        syncCommentsToDatabase(noteId: taskId, dbManager: dbManager)
+        syncCommentsToDatabase(noteId: taskId)
 
         // Extract task relationships while the doc is open and cache to DB
-        syncTaskRelationshipsToDatabase(taskId: taskId, dbManager: dbManager)
+        syncTaskRelationshipsToDatabase(taskId: taskId)
 
         // Update note record (tasks are notes — the note record stores content preview)
         let noteRecord = NoteRecord(
@@ -517,18 +548,35 @@ extension CRDTManager {
             headingsJson: nil  // Tasks don't use heading autocomplete
         )
 
-        do {
-            try dbManager.upsertNote(noteRecord)
-            print("[CRDTManager] Saved snapshot and metadata for task \(taskId): '\(title)'")
-            NotificationCenter.default.post(name: .notesDidChange, object: nil)
-        } catch {
-            print("[CRDTManager] saveTaskSnapshotAndUpdateMetadata: failed to update note for \(taskId): \(error)")
-        }
-
-        // Also save filesystem snapshot to tasks/ directory
-        if let activeDir = storageManager.activeDirectory,
-           let sdURL = activeDir.url {
-            _ = SnapshotManager.shared.saveSnapshot(noteId: taskId, sdURL: sdURL, itemType: "task")
+        // Extract filesystem snapshot data on the actor queue (JSContext thread-affinity requirement).
+        let capturedSnapshotFileData: (filename: String, data: Data)? =
+            storageManager.concurrentActiveDirectory?.url != nil
+                ? extractSnapshotFileData(bridge: bridge, noteId: taskId) : nil
+        // Write sync state and task metadata to DB on MainActor; also save filesystem snapshot
+        let capturedSyncRecord = syncRecord
+        let capturedNoteRecord = noteRecord
+        let capturedTaskId = taskId
+        let capturedTitle = title
+        let capturedSdURL = storageManager.concurrentActiveDirectory?.url
+        Task { @MainActor in
+            let db = DatabaseManager.shared
+            do {
+                try db.saveNoteSyncState(capturedSyncRecord)
+            } catch {
+                print("[CRDTManager] saveTaskSnapshotAndUpdateMetadata: failed to save sync state for \(capturedTaskId): \(error)")
+            }
+            do {
+                try db.upsertNote(capturedNoteRecord)
+                print("[CRDTManager] Saved snapshot and metadata for task \(capturedTaskId): '\(capturedTitle)'")
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+            } catch {
+                print("[CRDTManager] saveTaskSnapshotAndUpdateMetadata: failed to update note for \(capturedTaskId): \(error)")
+            }
+            if let (filename, data) = capturedSnapshotFileData, let sdURL = capturedSdURL {
+                SnapshotManager.shared.writeSnapshotFile(
+                    noteId: capturedTaskId, filename: filename, data: data, sdURL: sdURL, itemType: "task"
+                )
+            }
         }
     }
 
@@ -539,7 +587,7 @@ extension CRDTManager {
     ///   - sdURL: The storage directory URL
     ///   - sdId: The storage directory ID
     /// Result of loading note info, including vector clock for sequence verification
-    struct NoteInfoResult {
+    struct NoteInfoResult: @unchecked Sendable {
         let noteInfo: NoteInfo
         /// Vector clock mapping instanceId → {sequence, offset, file}
         /// Used to verify that expected sequences from activity entries have been applied
@@ -555,8 +603,6 @@ extension CRDTManager {
             NSLog("[CRDTManager] loadNoteInfo(%@): bridge not initialized!", noteId)
             throw CRDTError.bridgeNotInitialized
         }
-
-        let dbManager = DatabaseManager.shared
 
         // Use shared 3-tier cache loading (DB cache → FS snapshot → incremental logs)
         _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: sdId)
@@ -604,9 +650,7 @@ extension CRDTManager {
         let headingsJson = extractHeadingsJson(noteId: noteId)
 
         // Extract comments while the doc is open and cache to DB
-        if dbManager.isInitialized {
-            syncCommentsToDatabase(noteId: noteId, dbManager: dbManager)
-        }
+        syncCommentsToDatabase(noteId: noteId)
 
         // Get vector clock BEFORE saving snapshot or closing the note
         var vectorClock: [String: [String: Any]] = [:]
@@ -620,7 +664,8 @@ extension CRDTManager {
         }
 
         // Save snapshot before closing if requested (and note is not open in editor)
-        if saveSnapshot && NoteEditorBridge.shared.currentNoteId != noteId {
+        let isCurrentEditorNote = await MainActor.run { NoteEditorBridge.shared.currentNoteId == noteId }
+        if saveSnapshot && !isCurrentEditorNote {
             print("[CRDTManager] loadNoteInfo(\(noteId)): saving snapshot...")
             saveSnapshotForNote(noteId: noteId, sdId: sdId, bridge: bridge, skipFilesystemSnapshot: !saveFilesystemSnapshot)
         }
@@ -652,12 +697,6 @@ extension CRDTManager {
     ///   - bridge: The JS bridge with the note open
     ///   - skipFilesystemSnapshot: If true, only save to DB (skip the slower filesystem write)
     internal func saveSnapshotForNote(noteId: String, sdId: String, bridge: JSValue, skipFilesystemSnapshot: Bool = false) {
-        let dbManager = DatabaseManager.shared
-        guard dbManager.isInitialized else {
-            print("[CRDTManager] saveSnapshotForNote: database not initialized")
-            return
-        }
-
         // Get current document state
         guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
               let stateBase64 = stateResult.toString(),
@@ -689,18 +728,24 @@ extension CRDTManager {
             updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
         )
 
-        do {
-            try dbManager.saveNoteSyncState(record)
-            print("[CRDTManager] Saved snapshot for note \(noteId) during sync, state size: \(stateData.count) bytes")
-        } catch {
-            print("[CRDTManager] Failed to save snapshot for \(noteId) during sync: \(error)")
-        }
-
-        // Also save to filesystem for cross-device sync (skip during fullSync when snapshots already exist)
-        if !skipFilesystemSnapshot {
-            if let activeDir = storageManager.activeDirectory,
-               let sdURL = activeDir.url {
-                _ = SnapshotManager.shared.saveSnapshot(noteId: noteId, sdURL: sdURL)
+        // Extract filesystem snapshot data on the actor queue (JSContext thread-affinity requirement).
+        let capturedSnapshotFileData: (filename: String, data: Data)? = skipFilesystemSnapshot ? nil :
+            extractSnapshotFileData(bridge: bridge, noteId: noteId)
+        let capturedRecord = record
+        let capturedNoteId = noteId
+        let capturedStateCount = stateData.count
+        let capturedSdURL = storageManager.concurrentActiveDirectory?.url
+        Task { @MainActor in
+            do {
+                try DatabaseManager.shared.saveNoteSyncState(capturedRecord)
+                print("[CRDTManager] Saved snapshot for note \(capturedNoteId) during sync, state size: \(capturedStateCount) bytes")
+            } catch {
+                print("[CRDTManager] Failed to save snapshot for \(capturedNoteId) during sync: \(error)")
+            }
+            if let (filename, data) = capturedSnapshotFileData, let sdURL = capturedSdURL {
+                SnapshotManager.shared.writeSnapshotFile(
+                    noteId: capturedNoteId, filename: filename, data: data, sdURL: sdURL
+                )
             }
         }
     }
@@ -710,15 +755,14 @@ extension CRDTManager {
     ///   - noteId: The note ID
     ///   - sdId: The storage directory ID
     /// - Throws: CRDTError if the operation fails
-    @MainActor
     func togglePinNote(noteId: String, sdId: String) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
         // Get current pinned state from database
-        let dbManager = DatabaseManager.shared
-        guard let note = try dbManager.fetchNote(id: noteId) else {
+        let note: NoteRecord? = await MainActor.run { try? DatabaseManager.shared.fetchNote(id: noteId) }
+        guard let note = note else {
             throw CRDTError.fileNotFound("Note \(noteId) not found in database")
         }
 
@@ -726,7 +770,7 @@ extension CRDTManager {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
 
         // Get SD URL
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -765,11 +809,11 @@ extension CRDTManager {
         }
 
         // Save the update to disk (append to existing log file if possible)
-        let profileId = ProfileID.shared.id
-        let instanceId = InstanceID.shared.id
+        let profileId = ProfileID.sharedForCRDT!.id
+        let instanceId = InstanceID.sharedForCRDT!.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
-        let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(for: noteId)
+        let sequenceNumber = await MainActor.run { ActivityLogger.shared.getNextSequenceNumber(for: noteId) }
 
         do {
             try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
@@ -800,7 +844,11 @@ extension CRDTManager {
         }
 
         // Record activity
-        ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)
+        let tpNoteId = noteId
+        let tpSeqNum = sequenceNumber
+        Task { @MainActor in
+            ActivityLogger.shared.recordNoteActivity(noteId: tpNoteId, sequenceNumber: tpSeqNum)
+        }
 
         // Save snapshot after modification (always, regardless of wasOpen)
         saveNoteSnapshot(noteId: noteId)
@@ -811,7 +859,7 @@ extension CRDTManager {
         }
 
         // Update database (preserve existing headings)
-        try dbManager.upsertNote(NoteRecord(
+        let pinRecord = NoteRecord(
             id: note.id,
             title: note.title,
             sdId: note.sdId,
@@ -823,7 +871,8 @@ extension CRDTManager {
             contentPreview: note.contentPreview,
             contentText: note.contentText,
             headingsJson: note.headingsJson
-        ))
+        )
+        try await MainActor.run { try DatabaseManager.shared.upsertNote(pinRecord) }
 
         NotificationCenter.default.post(name: .notesDidChange, object: nil)
 

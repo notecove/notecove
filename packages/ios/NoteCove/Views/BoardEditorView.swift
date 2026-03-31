@@ -217,13 +217,13 @@ struct BoardEditorView: View {
             do {
                 let boardBridge = BoardDataBridge.shared
                 if !boardBridge.isInitialized {
-                    try boardBridge.initialize()
+                    try await boardBridge.initialize()
                 }
 
                 if let existingBoard = board {
                     // Update existing board
                     if boardName != existingBoard.name || boardType != existingBoard.boardType {
-                        try boardBridge.updateBoard(
+                        try await boardBridge.updateBoard(
                             sdId: project.sdId,
                             projectId: project.id,
                             boardId: existingBoard.id,
@@ -236,7 +236,7 @@ struct BoardEditorView: View {
                     let activeColumns = columns.filter { !$0.isDeleted }
 
                     for col in columns where col.isDeleted && !col.isNew {
-                        try boardBridge.removeBoardColumn(
+                        try await boardBridge.removeBoardColumn(
                             sdId: project.sdId,
                             projectId: project.id,
                             boardId: existingBoard.id,
@@ -245,7 +245,7 @@ struct BoardEditorView: View {
                     }
 
                     for col in activeColumns where col.isNew {
-                        try boardBridge.addBoardColumn(
+                        try await boardBridge.addBoardColumn(
                             sdId: project.sdId,
                             projectId: project.id,
                             boardId: existingBoard.id,
@@ -268,7 +268,7 @@ struct BoardEditorView: View {
                             || col.filter != original?.filter
                             || col.color != original?.color
                             || col.sortOrder != original?.sortOrder {
-                            try boardBridge.updateBoardColumn(
+                            try await boardBridge.updateBoardColumn(
                                 sdId: project.sdId,
                                 projectId: project.id,
                                 boardId: existingBoard.id,
@@ -286,7 +286,7 @@ struct BoardEditorView: View {
                     let orderedIds = activeColumns.sorted(by: { $0.sortOrder < $1.sortOrder }).map(\.id)
                     let originalIds = existingBoard.columns.sorted(by: { $0.sortOrder < $1.sortOrder }).map(\.id)
                     if orderedIds != originalIds {
-                        try boardBridge.reorderBoardColumns(
+                        try await boardBridge.reorderBoardColumns(
                             sdId: project.sdId,
                             projectId: project.id,
                             boardId: existingBoard.id,
@@ -313,7 +313,7 @@ struct BoardEditorView: View {
                         columns: boardColumns
                     )
 
-                    try boardBridge.addBoard(
+                    try await boardBridge.addBoard(
                         sdId: project.sdId,
                         projectId: project.id,
                         board: newBoard
@@ -341,10 +341,10 @@ struct BoardEditorView: View {
             do {
                 let boardBridge = BoardDataBridge.shared
                 if !boardBridge.isInitialized {
-                    try boardBridge.initialize()
+                    try await boardBridge.initialize()
                 }
 
-                try boardBridge.removeBoard(
+                try await boardBridge.removeBoard(
                     sdId: project.sdId,
                     projectId: project.id,
                     boardId: board.id

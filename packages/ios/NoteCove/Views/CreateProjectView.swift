@@ -306,7 +306,7 @@ struct CreateProjectView: View {
                 let projectBridge = ProjectDataBridge.shared
 
                 if !projectBridge.isInitialized {
-                    try projectBridge.initialize()
+                    try await projectBridge.initialize()
                 }
 
                 // Convert states to config format
@@ -331,7 +331,7 @@ struct CreateProjectView: View {
                 }
 
                 // Create project
-                let projectId = try projectBridge.createProject(
+                let projectId = try await projectBridge.createProject(
                     sdId: sdId,
                     name: name,
                     slugPrefix: slugPrefix,

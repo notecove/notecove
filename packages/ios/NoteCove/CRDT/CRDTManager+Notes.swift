@@ -17,9 +17,9 @@ extension CRDTManager {
         }
 
         // Look up the SD by ID
-        guard let sd = storageManager.getDirectory(id: sdId),
+        guard let sd = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sd.url else {
-            let registeredIds = storageManager.registeredDirectories.map { $0.id }
+            let registeredIds = storageManager.concurrentRegisteredDirectories.map { $0.id }
             NSLog("[CRDTManager] loadNoteState ERROR: SD not found. Looking for: '%@', Registered: %@",
                   sdId, registeredIds.joined(separator: ", "))
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
@@ -134,7 +134,7 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -184,7 +184,7 @@ extension CRDTManager {
     ///   - noteId: The note ID
     ///   - updateBase64: The Yjs update as base64 string
     /// - Throws: CRDTError if save fails
-    func saveNoteUpdate(noteId: String, updateBase64: String) throws {
+    func saveNoteUpdate(noteId: String, updateBase64: String) async throws {
         guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -195,7 +195,7 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -208,12 +208,12 @@ extension CRDTManager {
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
         // Get profile ID (unique per installation), instance ID, and timestamp
-        let profileId = ProfileID.shared.id
-        let instanceId = InstanceID.shared.id
+        let profileId = ProfileID.sharedForCRDT!.id
+        let instanceId = InstanceID.sharedForCRDT!.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
         // Get sequence number FIRST - this must match what we write to activity log
-        let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(for: noteId)
+        let sequenceNumber = await MainActor.run { ActivityLogger.shared.getNextSequenceNumber(for: noteId) }
 
         // Try to find an existing appendable log file for this profile+instance
         if let appendableFile = try findAppendableLogFile(in: logsDir, profileId: profileId, instanceId: instanceId) {
@@ -242,7 +242,11 @@ extension CRDTManager {
         }
 
         // Record activity for sync - sequence MUST match what we wrote to CRDT log
-        ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)
+        let capturedNoteId = noteId
+        let capturedSeqNum = sequenceNumber
+        Task { @MainActor in
+            ActivityLogger.shared.recordNoteActivity(noteId: capturedNoteId, sequenceNumber: capturedSeqNum)
+        }
     }
 
     /// Generate a unique compact ID (used for SDs, notes, folders, etc.)
@@ -269,7 +273,7 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -315,8 +319,8 @@ extension CRDTManager {
         }
 
         // Save the initial state as a log file
-        let profileId = ProfileID.shared.id
-        let instanceId = InstanceID.shared.id
+        let profileId = ProfileID.sharedForCRDT!.id
+        let instanceId = InstanceID.sharedForCRDT!.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
         // Generate log filename: {profileId}.{instanceId}.{timestamp}.crdtlog
@@ -338,7 +342,10 @@ extension CRDTManager {
         try logData.write(to: fileURL)
 
         // Record activity for sync (sequence 1 for new note)
-        ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: 1)
+        let createdNoteId = noteId
+        Task { @MainActor in
+            ActivityLogger.shared.recordNoteActivity(noteId: createdNoteId, sequenceNumber: 1)
+        }
 
         // Close the note after creating
         bridge.invokeMethod("closeNote", withArguments: [noteId])
@@ -359,7 +366,8 @@ extension CRDTManager {
                 contentText: noteInfo.preview,
                 headingsJson: noteInfo.headingsJson
             )
-            try DatabaseManager.shared.upsertNote(record)
+            let r = record
+            try await MainActor.run { try DatabaseManager.shared.upsertNote(r) }
             print("[CRDTManager] Created new note and synced to database: \(noteId)")
         } catch {
             print("[CRDTManager] Warning: Created note \(noteId) but failed to sync to database: \(error)")
@@ -375,7 +383,7 @@ extension CRDTManager {
     /// Flat: {SD}/notes/{noteId}/
     /// - Returns: Array of note ID strings
     func listNoteIds() throws -> [String] {
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -487,7 +495,7 @@ extension CRDTManager {
     /// - Parameter noteId: The note ID
     /// - Returns: NoteInfo with title, preview, folder, dates, etc.
     func loadNoteInfo(noteId: String) async throws -> NoteInfo {
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -525,7 +533,7 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -550,11 +558,11 @@ extension CRDTManager {
         }
 
         // Save the update to disk (append to existing log file if possible)
-        let profileId = ProfileID.shared.id
-        let instanceId = InstanceID.shared.id
+        let profileId = ProfileID.sharedForCRDT!.id
+        let instanceId = InstanceID.sharedForCRDT!.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
-        let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(for: noteId)
+        let sequenceNumber = await MainActor.run { ActivityLogger.shared.getNextSequenceNumber(for: noteId) }
 
         let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
         let logsDir = notesDir.appendingPathComponent("logs")
@@ -579,7 +587,11 @@ extension CRDTManager {
             compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
         }
 
-        ActivityLogger.shared.recordNoteActivity(noteId: noteId, sequenceNumber: sequenceNumber)
+        let mnNoteId = noteId
+        let mnSeqNum = sequenceNumber
+        Task { @MainActor in
+            ActivityLogger.shared.recordNoteActivity(noteId: mnNoteId, sequenceNumber: mnSeqNum)
+        }
 
         // Save snapshot after modification
         saveNoteSnapshot(noteId: noteId)
@@ -639,7 +651,7 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }

@@ -146,7 +146,7 @@ struct TypeEditorView: View {
 
                 // Process deletions first
                 for type in types where type.isDeleted && !type.isNew {
-                    try projectBridge.removeProjectType(
+                    try await projectBridge.removeProjectType(
                         sdId: sdId,
                         projectId: project.id,
                         typeId: type.id
@@ -155,7 +155,7 @@ struct TypeEditorView: View {
 
                 // Process new types
                 for type in types where type.isNew && !type.isDeleted {
-                    try projectBridge.addProjectType(
+                    try await projectBridge.addProjectType(
                         sdId: sdId,
                         projectId: project.id,
                         typeId: type.id,
@@ -173,7 +173,7 @@ struct TypeEditorView: View {
                         if type.name != original.name ||
                            type.icon != original.icon ||
                            type.sortOrder != original.sortOrder {
-                            try projectBridge.updateProjectType(
+                            try await projectBridge.updateProjectType(
                                 sdId: sdId,
                                 projectId: project.id,
                                 typeId: type.id,

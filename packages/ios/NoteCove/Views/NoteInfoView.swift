@@ -322,11 +322,11 @@ struct NoteInfoView: View {
         let crdtManager = CRDTManager.shared
 
         // Try to get live vector clock from open note first
-        if let liveClockJson = crdtManager.getVectorClock(noteId: noteId) {
+        if let liveClockJson = await crdtManager.getVectorClock(noteId: noteId) {
             parseVectorClock(liveClockJson, into: &vectorClock, updateCount: &crdtUpdateCount)
 
             // Get document hash from live state (SHA256, first 16 hex chars - matches desktop)
-            if let stateBase64 = crdtManager.getDocumentState(noteId: noteId),
+            if let stateBase64 = await crdtManager.getDocumentState(noteId: noteId),
                let stateData = Data(base64Encoded: stateBase64) {
                 documentHash = sha256Hash(stateData)
             }

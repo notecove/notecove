@@ -23,7 +23,7 @@ final class MediaActivitySyncTests: XCTestCase {
 
         crdtManager = CRDTManager.shared
         if !crdtManager.isInitialized {
-            try crdtManager.initialize()
+            try await crdtManager.initialize()
         }
 
         syncService = BackgroundSyncService.shared
@@ -167,9 +167,9 @@ final class MediaActivitySyncTests: XCTestCase {
     // MARK: - Path Computation Tests
 
     /// Verify the attachments directory path is correctly computed for notes
-    func testNoteAttachmentsDirectoryPath() {
+    func testNoteAttachmentsDirectoryPath() async throws {
         let noteId = "a1b2c3d4e5f6g7h8j9k0m1n2p3"
-        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: tempDir)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: tempDir)
         let attachmentsDir = noteDir.appendingPathComponent("attachments")
 
         // Should be {SD}/notes/a/1/a1b2c3.../attachments
@@ -178,9 +178,9 @@ final class MediaActivitySyncTests: XCTestCase {
     }
 
     /// Verify the attachments directory path is correctly computed for tasks
-    func testTaskAttachmentsDirectoryPath() {
+    func testTaskAttachmentsDirectoryPath() async throws {
         let taskId = "z9y8x7w6v5u4t3s2r1q0p9n8m7"
-        let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: tempDir)
+        let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: tempDir)
         let attachmentsDir = taskDir.appendingPathComponent("attachments")
 
         // Should be {SD}/tasks/z/9/z9y8x7.../attachments

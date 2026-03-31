@@ -83,12 +83,14 @@ class ActivityMonitor: ObservableObject {
         stopPolling() // Clean up any existing timer
 
         // Immediate check on start
-        checkForChanges()
+        Task { @MainActor [weak self] in
+            await self?.checkForChanges()
+        }
 
         // Start periodic polling
         pollingTimer = Timer.scheduledTimer(withTimeInterval: pollingInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.checkForChanges()
+            Task { @MainActor [weak self] in
+                await self?.checkForChanges()
             }
         }
 
@@ -108,10 +110,10 @@ class ActivityMonitor: ObservableObject {
     }
 
     /// Check for changes from other instances
-    private func checkForChanges() {
+    private func checkForChanges() async {
         guard let activitySync = activitySync else { return }
 
-        let entries = activitySync.syncFromOtherInstances()
+        let entries = await activitySync.syncFromOtherInstances()
 
         if !entries.isEmpty {
             let itemIds = Set(entries.map { $0.itemId })
@@ -122,14 +124,19 @@ class ActivityMonitor: ObservableObject {
 
     /// Force an immediate check (useful after SD selection changes)
     func forceCheck() {
-        checkForChanges()
+        Task { @MainActor [weak self] in
+            await self?.checkForChanges()
+        }
     }
 
     /// Reset state (useful when switching SDs)
     func reset() {
         stopPolling()
-        activitySync?.resetWatermarks()
+        let sync = activitySync
         activitySync = nil
+        Task { @MainActor in
+            await sync?.resetWatermarks()
+        }
         print("[ActivityMonitor] Reset")
     }
 }

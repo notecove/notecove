@@ -33,7 +33,7 @@ extension CRDTManager {
     // MARK: - Project Creation
 
     /// Create a new project with default states and types
-    @MainActor
+
     func createProject(
         sdId: String,
         name: String,
@@ -42,7 +42,7 @@ extension CRDTManager {
         defaultFolderId: String? = nil,
         states: [ProjectStateConfig]? = nil,
         types: [ProjectTypeConfig]? = nil
-    ) throws -> String {
+    ) async throws -> String {
         let logFile = URL(fileURLWithPath: "/tmp/crdt-manager-projects.log")
         func log(_ message: String) {
             let timestamped = "\(Date()): \(message)\n"
@@ -201,14 +201,14 @@ extension CRDTManager {
 
         // Save the update
         NSLog("[CRDTManager+Projects] Saving project update...")
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
 
         NSLog("[CRDTManager+Projects] ✅ Created project \(projectId): \(name)")
         return projectId
     }
 
     /// Create a project with a Kanban board (convenience for creating board at project creation time)
-    @MainActor
+
     func createProjectWithBoard(
         sdId: String,
         name: String,
@@ -219,7 +219,7 @@ extension CRDTManager {
         defaultFolderId: String? = nil,
         states: [ProjectStateConfig]? = nil,
         types: [ProjectTypeConfig]? = nil
-    ) throws -> String {
+    ) async throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -308,7 +308,7 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] ✅ Created project with board \(projectId): \(name)")
         return projectId
     }
@@ -316,7 +316,7 @@ extension CRDTManager {
     // MARK: - Project Loading
 
     /// Load projects information from CRDT
-    @MainActor
+
     func loadProjectsInfo(sdId: String) throws -> ProjectsInfo {
         NSLog("[loadProjectsInfo] Called for sdId: \(sdId)")
 
@@ -477,7 +477,7 @@ extension CRDTManager {
     /// Note: Due to JSCore limitations (no way to pass `undefined`), all parameters
     /// are sent to the bridge. The bridge uses `!== undefined` for description/defaultFolderId,
     /// so `null` will be treated as a value to set. Pass the current value to avoid clearing fields.
-    @MainActor
+
     func updateProject(
         sdId: String,
         projectId: String,
@@ -485,7 +485,7 @@ extension CRDTManager {
         slugPrefix: String? = nil,
         description: String? = nil,
         defaultFolderId: String? = nil
-    ) throws {
+    ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -503,12 +503,12 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Updated project \(projectId)")
     }
 
     /// Add a state to a project
-    @MainActor
+
     func addProjectState(
         sdId: String,
         projectId: String,
@@ -517,7 +517,7 @@ extension CRDTManager {
         color: String,
         isTerminal: Bool,
         order: Int
-    ) throws {
+    ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -535,12 +535,12 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Added state \(stateId) to project \(projectId)")
     }
 
     /// Update a state in a project
-    @MainActor
+
     func updateProjectState(
         sdId: String,
         projectId: String,
@@ -549,7 +549,7 @@ extension CRDTManager {
         color: String? = nil,
         isTerminal: Bool? = nil,
         order: Int? = nil
-    ) throws {
+    ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -567,13 +567,13 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Updated state \(stateId) in project \(projectId)")
     }
 
     /// Remove a state from a project
-    @MainActor
-    func removeProjectState(sdId: String, projectId: String, stateId: String) throws {
+
+    func removeProjectState(sdId: String, projectId: String, stateId: String) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -591,12 +591,12 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Removed state \(stateId) from project \(projectId)")
     }
 
     /// Add a type to a project
-    @MainActor
+
     func addProjectType(
         sdId: String,
         projectId: String,
@@ -604,7 +604,7 @@ extension CRDTManager {
         name: String,
         icon: String?,
         order: Int
-    ) throws {
+    ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -622,12 +622,12 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Added type \(typeId) to project \(projectId)")
     }
 
     /// Update a type in a project
-    @MainActor
+
     func updateProjectType(
         sdId: String,
         projectId: String,
@@ -635,7 +635,7 @@ extension CRDTManager {
         name: String? = nil,
         icon: String? = nil,
         order: Int? = nil
-    ) throws {
+    ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -653,13 +653,13 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Updated type \(typeId) in project \(projectId)")
     }
 
     /// Remove a type from a project
-    @MainActor
-    func removeProjectType(sdId: String, projectId: String, typeId: String) throws {
+
+    func removeProjectType(sdId: String, projectId: String, typeId: String) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -677,19 +677,19 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Removed type \(typeId) from project \(projectId)")
     }
 
     // MARK: - Board CRUD Operations
 
     /// Add a board to a project
-    @MainActor
+
     func addBoard(
         sdId: String,
         projectId: String,
         board: KanbanBoardConfig
-    ) throws {
+    ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -724,19 +724,19 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Added board \(board.id) to project \(projectId)")
     }
 
     /// Update a board's metadata (name, boardType)
-    @MainActor
+
     func updateBoard(
         sdId: String,
         projectId: String,
         boardId: String,
         name: String? = nil,
         boardType: String? = nil
-    ) throws {
+    ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -758,13 +758,13 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Updated board \(boardId) in project \(projectId)")
     }
 
     /// Remove a board from a project
-    @MainActor
-    func removeBoard(sdId: String, projectId: String, boardId: String) throws {
+
+    func removeBoard(sdId: String, projectId: String, boardId: String) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -782,20 +782,20 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Removed board \(boardId) from project \(projectId)")
     }
 
     // MARK: - Column CRUD Operations
 
     /// Add a column to a board
-    @MainActor
+
     func addBoardColumn(
         sdId: String,
         projectId: String,
         boardId: String,
         column: KanbanColumnConfig
-    ) throws {
+    ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -822,12 +822,12 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Added column \(column.id) to board \(boardId)")
     }
 
     /// Update a column in a board
-    @MainActor
+
     func updateBoardColumn(
         sdId: String,
         projectId: String,
@@ -838,7 +838,7 @@ extension CRDTManager {
         filter: String? = nil,
         color: String? = nil,
         order: Int? = nil
-    ) throws {
+    ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -863,13 +863,13 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Updated column \(columnId) in board \(boardId)")
     }
 
     /// Remove a column from a board
-    @MainActor
-    func removeBoardColumn(sdId: String, projectId: String, boardId: String, columnId: String) throws {
+
+    func removeBoardColumn(sdId: String, projectId: String, boardId: String, columnId: String) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -887,13 +887,13 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Removed column \(columnId) from board \(boardId)")
     }
 
     /// Reorder columns in a board
-    @MainActor
-    func reorderBoardColumns(sdId: String, projectId: String, boardId: String, columnIds: [String]) throws {
+
+    func reorderBoardColumns(sdId: String, projectId: String, boardId: String, columnIds: [String]) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -911,13 +911,13 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Reordered columns in board \(boardId)")
     }
 
     /// Archive (soft delete) a project
-    @MainActor
-    func archiveProject(sdId: String, projectId: String) throws {
+
+    func archiveProject(sdId: String, projectId: String) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -935,13 +935,13 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Archived project \(projectId)")
     }
 
     /// Restore an archived project
-    @MainActor
-    func restoreProject(sdId: String, projectId: String) throws {
+
+    func restoreProject(sdId: String, projectId: String) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -959,24 +959,23 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
         NSLog("[CRDTManager+Projects] Restored project \(projectId)")
     }
 
     /// Purge a project: permanently delete all its tasks and mark project as purged in CRDT
-    @MainActor
-    func purgeProject(sdId: String, projectId: String) throws -> Int {
+
+    func purgeProject(sdId: String, projectId: String) async throws -> Int {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        let dbManager = DatabaseManager.shared
-        let taskIds = try dbManager.getTaskIdsForProject(projectId: projectId)
+        let taskIds = try await MainActor.run { try DatabaseManager.shared.getTaskIdsForProject(projectId: projectId) }
         NSLog("[CRDTManager+Projects] Purging project \(projectId): \(taskIds.count) tasks to permanently delete")
 
         for taskId in taskIds {
             do {
-                try permanentlyDeleteTask(taskId: taskId, sdId: sdId)
+                try await permanentlyDeleteTask(taskId: taskId, sdId: sdId)
             } catch {
                 NSLog("[CRDTManager+Projects] Failed to permanently delete task \(taskId) during purge: \(error)")
             }
@@ -995,8 +994,8 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(msg)
         }
 
-        try saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
-        try dbManager.hardDeleteProject(id: projectId)
+        try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
+        try await MainActor.run { try DatabaseManager.shared.hardDeleteProject(id: projectId) }
 
         NSLog("[CRDTManager+Projects] Purged project \(projectId): \(taskIds.count) tasks permanently deleted")
         return taskIds.count
@@ -1035,14 +1034,14 @@ extension CRDTManager {
 
     /// Load ProjectsDoc from disk if not already loaded
     /// Creates the doc and applies all log file updates from projects/logs/ directory
-    @MainActor
+
     private func loadProjectsDocFromDisk(sdId: String) throws {
         guard let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
         // Get storage directory URL
-        guard let sd = storageManager.getDirectory(id: sdId),
+        guard let sd = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sd.url else {
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
@@ -1123,7 +1122,7 @@ extension CRDTManager {
     /// Save a project update to the log file using the JS bridge for binary format encoding.
     /// Uses the same appendToLogFile/createNewLogFile path as folders, notes, and tasks.
     /// Directory format: projects/logs/{profileId}.{instanceId}.{timestamp}.crdtlog
-    private func saveProjectUpdate(sdId: String, updateBase64: String) throws {
+    private func saveProjectUpdate(sdId: String, updateBase64: String) async throws {
         NSLog("[CRDTManager+Projects] saveProjectUpdate called for SD: \(sdId)")
 
         guard isInitialized, bridge != nil else {
@@ -1136,22 +1135,22 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let storageURL = activeDir.url else {
             NSLog("[CRDTManager+Projects] ERROR: No active storage directory")
             throw CRDTError.parseError("No active storage directory")
         }
 
-        let profileId = ProfileID.shared.id
-        let instanceId = InstanceID.shared.id
+        let profileId = ProfileID.sharedForCRDT!.id
+        let instanceId = InstanceID.sharedForCRDT!.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
         // Create logs directory if needed
         let logsDir = storageURL.appendingPathComponent("projects").appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
-        // Generate sequence number
-        let sequence = ActivityLogger.shared.getNextSequenceNumber(itemType: .project, itemId: "0")
+        // Generate sequence number on @MainActor (ActivityLogger is @MainActor)
+        let sequence = await MainActor.run { ActivityLogger.shared.getNextSequenceNumber(itemType: .project, itemId: "0") }
         NSLog("[CRDTManager+Projects] Sequence number: \(sequence)")
 
         // Try to find an existing appendable log file, or create a new one
@@ -1176,8 +1175,11 @@ extension CRDTManager {
             compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
         }
 
-        // Record activity
-        ActivityLogger.shared.recordActivity(itemType: .project, itemId: "0", sequenceNumber: sequence)
+        // Record activity — fire-and-forget on @MainActor
+        let capturedSequence = sequence
+        Task { @MainActor in
+            ActivityLogger.shared.recordActivity(itemType: .project, itemId: "0", sequenceNumber: capturedSequence)
+        }
 
         NSLog("[CRDTManager+Projects] ✅ Saved project update to log file (sequence: \(sequence))")
     }

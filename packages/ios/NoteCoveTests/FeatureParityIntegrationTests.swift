@@ -13,7 +13,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
     var crdtManager: CRDTManager!
     var storageManager: StorageDirectoryManager!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         // Create temporary database
         let tempDir = FileManager.default.temporaryDirectory
         testDatabaseURL = tempDir.appendingPathComponent("test-feature-parity-\(UUID().uuidString).sqlite")
@@ -29,7 +29,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
 
         // Initialize CRDT manager if needed
         if !crdtManager.isInitialized {
-            try crdtManager.initialize()
+            try await crdtManager.initialize()
         }
     }
 
@@ -46,7 +46,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
     // MARK: - 9.1 Cross-Feature Integration Tests
 
     /// Test: Create note in folder → view breadcrumb → maximize editor → verify path
-    func testCreateNoteInFolderWithBreadcrumb() throws {
+    func testCreateNoteInFolderWithBreadcrumb() async throws {
         // Create a folder in database
         let folder = FolderRecord(
             id: "test-folder-1",
@@ -168,7 +168,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
     }
 
     /// Test: Filter notes by tag → delete filtered note → verify filters update
-    func testTagFilteringAfterDeletion() throws {
+    func testTagFilteringAfterDeletion() async throws {
         // Create notes with various tags
         let note1 = NoteRecord(
             id: "note-tag-1",
@@ -233,7 +233,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
     }
 
     /// Test: Multi-SD scenario - folder paths show correct SD names
-    func testMultiSDFolderPaths() throws {
+    func testMultiSDFolderPaths() async throws {
         // Create folders in two different SDs
         let folder1SD1 = FolderRecord(
             id: "folder-sd1-1",
@@ -388,7 +388,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
     }
 
     /// Test tri-state tag filtering (none → include → exclude)
-    func testTriStateTagFiltering() throws {
+    func testTriStateTagFiltering() async throws {
         let note1 = NoteRecord(
             id: "tri-1",
             title: "Work Project",
@@ -455,7 +455,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
     }
 
     /// Test folder sync from BackgroundSyncService
-    func testFolderSyncToDatabase() throws {
+    func testFolderSyncToDatabase() async throws {
         // Simulate what BackgroundSyncService.syncFolders() does
         let folderInfos = [
             FolderInfo(
@@ -503,7 +503,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
     }
 
     /// Test note creation preserves folderId in database
-    func testNoteCreationPersistsFolderId() throws {
+    func testNoteCreationPersistsFolderId() async throws {
         let folder = FolderRecord(
             id: "persist-folder",
             name: "Test Folder",
@@ -601,7 +601,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
         // Call loadNoteInfo with saveSnapshot: true
         // First we need to set up the storage directory manager
         // For this test, we'll directly call the modified CRDTManager method
-        try crdtManager.initialize()
+        try await crdtManager.initialize()
 
         // We need to test the integration with BackgroundSyncService
         // Since BackgroundSyncService uses the active storage directory,
@@ -673,7 +673,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
 
         bridge.invokeMethod("closeNote", withArguments: [testNoteId])
 
-        try crdtManager.initialize()
+        try await crdtManager.initialize()
 
         // Simulate that this note is open in editor (create a dummy WKWebView)
         let dummyWebView = WKWebView()

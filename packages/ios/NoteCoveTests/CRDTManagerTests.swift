@@ -10,27 +10,27 @@ final class CRDTManagerTests: XCTestCase {
         crdtManager = CRDTManager.shared
     }
 
-    override func tearDownWithError() throws {
-        crdtManager?.clearCache()
+    override func tearDown() async throws {
+        await crdtManager?.clearCache()
     }
 
     // MARK: - Initialization Tests
 
-    func testInitialization() throws {
-        try crdtManager.initialize()
+    func testInitialization() async throws {
+        try await crdtManager.initialize()
         XCTAssertTrue(crdtManager.isInitialized)
     }
 
-    func testDoubleInitialization() throws {
-        try crdtManager.initialize()
-        try crdtManager.initialize() // Should not throw
+    func testDoubleInitialization() async throws {
+        try await crdtManager.initialize()
+        try await crdtManager.initialize() // Should not throw
         XCTAssertTrue(crdtManager.isInitialized)
     }
 
     // MARK: - Note Operations Tests
 
-    func testExtractTitleFromEmptyDoc() throws {
-        try crdtManager.initialize()
+    func testExtractTitleFromEmptyDoc() async throws {
+        try await crdtManager.initialize()
 
         // Create a minimal Yjs state (empty document)
         // This is a base64-encoded empty Yjs document
@@ -39,7 +39,7 @@ final class CRDTManagerTests: XCTestCase {
         // Should handle empty state gracefully
         // Note: May throw if state is truly empty/invalid
         do {
-            let metadata = try crdtManager.extractMetadata(from: emptyState)
+            let metadata = try await crdtManager.extractMetadata(from: emptyState)
             // Empty doc should return "Untitled" or empty string
             XCTAssertTrue(metadata.title == "Untitled" || metadata.title.isEmpty)
         } catch {
@@ -48,14 +48,14 @@ final class CRDTManagerTests: XCTestCase {
         }
     }
 
-    func testOpenDocumentCount() throws {
-        try crdtManager.initialize()
+    func testOpenDocumentCount() async throws {
+        try await crdtManager.initialize()
         XCTAssertEqual(crdtManager.openDocumentCount, 0)
     }
 
-    func testClearCache() throws {
-        try crdtManager.initialize()
-        crdtManager.clearCache()
+    func testClearCache() async throws {
+        try await crdtManager.initialize()
+        await crdtManager.clearCache()
         XCTAssertEqual(crdtManager.openDocumentCount, 0)
     }
 
@@ -77,8 +77,8 @@ final class CRDTManagerTests: XCTestCase {
 
     // MARK: - Folder Tree Tests
 
-    func testCreateAndExtractFolderTree() throws {
-        try crdtManager.initialize()
+    func testCreateAndExtractFolderTree() async throws {
+        try await crdtManager.initialize()
 
         // Create a folder tree via the JavaScript bridge
         let testSdId = "test-sd-id"
@@ -115,19 +115,22 @@ final class CRDTManagerTests: XCTestCase {
         bridge.invokeMethod("closeFolderTree", withArguments: [testSdId])
     }
 
-    func testExtractFoldersWithoutOpenTree() throws {
-        try crdtManager.initialize()
+    func testExtractFoldersWithoutOpenTree() async throws {
+        try await crdtManager.initialize()
 
         // Trying to extract folders from non-existent tree should throw
-        XCTAssertThrowsError(try crdtManager.extractFolders(sdId: "nonexistent-sd")) { error in
+        do {
+            _ = try await crdtManager.extractFolders(sdId: "nonexistent-sd")
+            XCTFail("Expected CRDTError to be thrown")
+        } catch {
             XCTAssertTrue(error is CRDTError)
         }
     }
 
     // MARK: - Note List Tests
 
-    func testExtractNoteMetadata() throws {
-        try crdtManager.initialize()
+    func testExtractNoteMetadata() async throws {
+        try await crdtManager.initialize()
 
         // Access the bridge directly to create a note
         let context = JSContext()!
@@ -171,8 +174,8 @@ final class CRDTManagerTests: XCTestCase {
 
     // MARK: - HTML Content Tests
 
-    func testExtractContentAsHTML() throws {
-        try crdtManager.initialize()
+    func testExtractContentAsHTML() async throws {
+        try await crdtManager.initialize()
 
         // Access the bridge directly to create a note with content
         let context = JSContext()!
@@ -237,8 +240,8 @@ final class CRDTManagerTests: XCTestCase {
 
     // MARK: - Integration Test Placeholder
 
-    func testBridgeLoadsCorrectly() throws {
-        try crdtManager.initialize()
+    func testBridgeLoadsCorrectly() async throws {
+        try await crdtManager.initialize()
 
         // Verify the bridge has the expected methods
         // This is a smoke test to ensure the JavaScript bundle loaded
@@ -253,8 +256,8 @@ final class CRDTManagerTests: XCTestCase {
     /// This tests the basic save/load cycle that the editor persistence depends on.
     /// The fix for the timing bug made saves synchronous - this tests that the
     /// fundamental state encoding/decoding works correctly.
-    func testSaveLoadSynchronization() throws {
-        try crdtManager.initialize()
+    func testSaveLoadSynchronization() async throws {
+        try await crdtManager.initialize()
 
         // Create a fresh JSContext to simulate the editor
         let context = JSContext()!
@@ -321,8 +324,8 @@ final class CRDTManagerTests: XCTestCase {
     ///
     /// This simulates what happens when a note is saved in the editor's WKWebView
     /// and then loaded in a new WKWebView after navigation.
-    func testStatePersistenceAcrossContexts() throws {
-        try crdtManager.initialize()
+    func testStatePersistenceAcrossContexts() async throws {
+        try await crdtManager.initialize()
 
         let bundle = Bundle.allBundles.first { $0.url(forResource: "ios-bridge-bundle", withExtension: "js") != nil }!
         let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js")!
@@ -391,8 +394,8 @@ final class CRDTManagerTests: XCTestCase {
     ///
     /// This tests the CRDT merge behavior - essential for the fix where we
     /// apply updates as deltas rather than full state replacement.
-    func testSequentialUpdatesPreserveData() throws {
-        try crdtManager.initialize()
+    func testSequentialUpdatesPreserveData() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -439,8 +442,8 @@ final class CRDTManagerTests: XCTestCase {
     /// Test that setPinned correctly sets the pinned state in CRDT metadata and returns an update.
     ///
     /// This tests the bridge-level pin functionality that the CRDTManager relies on.
-    func testSetPinnedInBridge() throws {
-        try crdtManager.initialize()
+    func testSetPinnedInBridge() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         var jsError: String?
@@ -487,7 +490,7 @@ final class CRDTManagerTests: XCTestCase {
 
     /// Test that the database can correctly store and retrieve pinned state.
     /// This validates that our database layer supports the pin functionality.
-    func testDatabasePinnedField() throws {
+    func testDatabasePinnedField() async throws {
         // Create a test database
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("pin-db-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -549,8 +552,8 @@ final class CRDTManagerTests: XCTestCase {
     /// Test that when a note is loaded from cache and 0 new records are applied,
     /// the cached state is semantically equivalent to getDocumentState output.
     /// This proves we can safely bypass getDocumentState and return cached bytes.
-    func testCachedStateEquivalentToGetDocumentStateWhenZeroNewRecords() throws {
-        try crdtManager.initialize()
+    func testCachedStateEquivalentToGetDocumentStateWhenZeroNewRecords() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -657,8 +660,8 @@ final class CRDTManagerTests: XCTestCase {
     /// Test that a snapshot saved while a note is open (simulating note-switch save)
     /// produces a DB record that can be restored via loadNoteFromCache.
     /// This verifies the save-on-switch pattern works correctly.
-    func testSnapshotSavedWhileOpenCanBeRestored() throws {
-        try crdtManager.initialize()
+    func testSnapshotSavedWhileOpenCanBeRestored() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -733,8 +736,8 @@ final class CRDTManagerTests: XCTestCase {
     /// When loading from scratch (no cache), applyMultipleLogFiles was called
     /// with withTracking=false, so no vector clock entries were created.
     /// Snapshots saved afterwards had empty vector clocks, negating their benefit.
-    func testApplyLogFileWithTrackingPopulatesVectorClockFromScratch() throws {
-        try crdtManager.initialize()
+    func testApplyLogFileWithTrackingPopulatesVectorClockFromScratch() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -832,8 +835,8 @@ final class CRDTManagerTests: XCTestCase {
     /// Log filenames use dot separators: "profileId.instanceId.timestamp.crdtlog"
     /// findAppendableLogFile must use the same separator to find existing files.
     /// Regression test for bug where underscores were used instead of dots.
-    func testFindAppendableLogFileMatchesDotSeparatedNames() throws {
-        try crdtManager.initialize()
+    func testFindAppendableLogFileMatchesDotSeparatedNames() async throws {
+        try await crdtManager.initialize()
 
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("append-test-\(UUID().uuidString)")
@@ -887,7 +890,7 @@ final class CRDTManagerTests: XCTestCase {
         try logData.write(to: fileURL)
 
         // findAppendableLogFile should find this file
-        let found = try crdtManager.findAppendableLogFile(
+        let found = try await crdtManager.findAppendableLogFile(
             in: logsDir, profileId: profileId, instanceId: instanceId
         )
         XCTAssertNotNil(found, "findAppendableLogFile should find file with dot-separated name")
@@ -898,8 +901,8 @@ final class CRDTManagerTests: XCTestCase {
     ///
     /// Previously all bridge mutation methods called Y.encodeStateAsUpdate(ydoc) without
     /// a state vector, producing full-state updates. They should now produce deltas.
-    func testBridgeMutationMethodsReturnDeltaUpdates() throws {
-        try crdtManager.initialize()
+    func testBridgeMutationMethodsReturnDeltaUpdates() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -954,8 +957,8 @@ final class CRDTManagerTests: XCTestCase {
     /// return delta updates smaller than the full document state.
     ///
     /// Regression guard: ensures SV is captured BEFORE mutation in all note write paths.
-    func testNoteOpsMutationsDeltaUpdate() throws {
-        try crdtManager.initialize()
+    func testNoteOpsMutationsDeltaUpdate() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -1014,8 +1017,8 @@ final class CRDTManagerTests: XCTestCase {
     /// smaller than the full document state.
     ///
     /// Regression guard: ensures SV is captured BEFORE mutation in all task write paths.
-    func testTaskOpsMutationsDeltaUpdate() throws {
-        try crdtManager.initialize()
+    func testTaskOpsMutationsDeltaUpdate() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -1080,8 +1083,8 @@ final class CRDTManagerTests: XCTestCase {
     /// return delta updates smaller than the full document state.
     ///
     /// Regression guard: ensures SV is captured BEFORE mutation in all comment write paths.
-    func testCommentOpsMutationsDeltaUpdate() throws {
-        try crdtManager.initialize()
+    func testCommentOpsMutationsDeltaUpdate() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -1168,8 +1171,8 @@ final class CRDTManagerTests: XCTestCase {
     ///
     /// New-doc creation is a deliberate exception: the full state IS the delta because
     /// the document has no prior state. The guardrail must allow single-client states through.
-    func testNewDocCreationFullStatePassesGuardrail() throws {
-        try crdtManager.initialize()
+    func testNewDocCreationFullStatePassesGuardrail() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -1224,8 +1227,8 @@ final class CRDTManagerTests: XCTestCase {
     /// When applyMultipleLogFiles caught an error and called console.warn(), it threw a
     /// secondary TypeError that terminated the entire log processing loop, causing all notes
     /// to appear as "Untitled" with empty content.
-    func testConsolePolyfillIncludesWarnErrorInfoDebug() throws {
-        try crdtManager.initialize()
+    func testConsolePolyfillIncludesWarnErrorInfoDebug() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         var jsExceptions: [String] = []
@@ -1274,8 +1277,8 @@ final class CRDTManagerTests: XCTestCase {
     /// Bug: The catch block called console.warn() which was undefined, causing a secondary
     /// TypeError that escaped the catch and terminated the for loop. No files after the
     /// erroring file were ever applied.
-    func testApplyMultipleLogFilesContinuesOnError() throws {
-        try crdtManager.initialize()
+    func testApplyMultipleLogFilesContinuesOnError() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         var jsExceptions: [String] = []
@@ -1376,8 +1379,8 @@ final class CRDTManagerTests: XCTestCase {
     ///
     /// Bug: if applyLogFileWithTracking doesn't re-apply records from the same file
     /// after the last-seen sequence, updated content would be silently dropped.
-    func testApplyLogFileWithTrackingHandlesAppendToExistingFile() throws {
-        try crdtManager.initialize()
+    func testApplyLogFileWithTrackingHandlesAppendToExistingFile() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -1522,8 +1525,8 @@ final class CRDTManagerTests: XCTestCase {
     /// This is the incremental case: iOS already has the file loaded (vector clock has seq 1),
     /// iCloud delivers an updated version of the same file (now has seq 1 + seq 2),
     /// and applyLogFileWithTracking should skip seq 1 and only apply seq 2.
-    func testApplyLogFileWithTrackingSkipsAlreadySeenRecords() throws {
-        try crdtManager.initialize()
+    func testApplyLogFileWithTrackingSkipsAlreadySeenRecords() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -1649,8 +1652,8 @@ final class CRDTManagerTests: XCTestCase {
     /// - Same file with new records (should apply new records only)
     /// - Older file (should skip entirely)
     /// - Newer file (should apply from beginning)
-    func testVectorClockFileVersioning() throws {
-        try crdtManager.initialize()
+    func testVectorClockFileVersioning() async throws {
+        try await crdtManager.initialize()
 
         let context = JSContext()!
         context.exceptionHandler = { _, exception in
@@ -1730,8 +1733,8 @@ final class CRDTManagerTests: XCTestCase {
 
     /// Helper: set up a temp SD directory with a note that has an initial log file.
     /// Returns (tempDir, noteId, logsDir). Caller must clean up tempDir.
-    private func setUpTempSDWithNote() throws -> (URL, String, URL) {
-        try crdtManager.initialize()
+    private func setUpTempSDWithNote() async throws -> (URL, String, URL) {
+        try await crdtManager.initialize()
 
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("log-append-test-\(UUID().uuidString)")
@@ -1744,7 +1747,7 @@ final class CRDTManagerTests: XCTestCase {
 
         // Create a note with an initial log file on disk
         let testNoteId = "log-append-\(UUID().uuidString)"
-        let noteDir = crdtManager.getNoteDirectory(noteId: testNoteId, sdURL: tempDir)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: testNoteId, sdURL: tempDir)
         let logsDir = noteDir.appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
@@ -1760,7 +1763,7 @@ final class CRDTManagerTests: XCTestCase {
         }
 
         // Write initial log file using createNewLogFile (proper header + record)
-        try crdtManager.createNewLogFile(
+        try await crdtManager.createNewLogFile(
             in: logsDir,
             profileId: "initial-profile",
             instanceId: "initial-instance",
@@ -1784,7 +1787,7 @@ final class CRDTManagerTests: XCTestCase {
     /// Before fix: creates 1 new log file per call (5 calls = 6 total files).
     /// After fix: appends to 1 file (5 calls = 2 total files: 1 initial + 1 new with 5 records).
     func testMoveNoteToFolderAppendsToExistingLogFile() async throws {
-        let (tempDir, testNoteId, logsDir) = try setUpTempSDWithNote()
+        let (tempDir, testNoteId, logsDir) = try await setUpTempSDWithNote()
         defer {
             StorageDirectoryManager.shared.clearTestDirectory()
             try? FileManager.default.removeItem(at: tempDir)
@@ -1810,7 +1813,7 @@ final class CRDTManagerTests: XCTestCase {
     /// Before fix: creates 1 new log file per call (5 calls = 6 total files).
     /// After fix: appends to 1 file (5 calls = 2 total files: 1 initial + 1 new with 5 records).
     func testTogglePinNoteAppendsToExistingLogFile() async throws {
-        let (tempDir, testNoteId, logsDir) = try setUpTempSDWithNote()
+        let (tempDir, testNoteId, logsDir) = try await setUpTempSDWithNote()
         defer {
             StorageDirectoryManager.shared.clearTestDirectory()
             try? FileManager.default.removeItem(at: tempDir)
@@ -1971,7 +1974,7 @@ final class CRDTManagerTests: XCTestCase {
 
     /// Test that loadNoteWithCaching uses DB cache when available
     func testLoadNoteWithCachingUsesDBCache() async throws {
-        try crdtManager.initialize()
+        try await crdtManager.initialize()
 
         let testNoteId = "cache-test-\(UUID().uuidString)"
         let testSdId = "cache-test-sd-\(UUID().uuidString)"
@@ -2012,7 +2015,8 @@ final class CRDTManagerTests: XCTestCase {
         XCTAssertNotNil(result.cachedBase64FromDB, "Should have cached base64 from DB")
 
         // Note should be open
-        XCTAssertTrue(crdtManager.isNoteOpen(noteId: testNoteId), "Note should be left open")
+        let isOpenAfterCacheLoad = await crdtManager.isNoteOpen(noteId: testNoteId)
+        XCTAssertTrue(isOpenAfterCacheLoad, "Note should be left open")
 
         // Clean up - close note
         crdtManager.bridge?.invokeMethod("closeNote", withArguments: [testNoteId])
@@ -2020,7 +2024,7 @@ final class CRDTManagerTests: XCTestCase {
 
     /// Test that loadNoteWithCaching loads from scratch when no cache exists
     func testLoadNoteWithCachingLoadsFromScratch() async throws {
-        try crdtManager.initialize()
+        try await crdtManager.initialize()
 
         let testNoteId = "scratch-test-\(UUID().uuidString)"
         let testSdId = "scratch-test-sd-\(UUID().uuidString)"
@@ -2060,7 +2064,8 @@ final class CRDTManagerTests: XCTestCase {
         XCTAssertNil(result.cachedBase64FromDB, "Should not have cached base64 from DB")
 
         // Note should be open
-        XCTAssertTrue(crdtManager.isNoteOpen(noteId: testNoteId), "Note should be left open")
+        let isOpenAfterScratchLoad = await crdtManager.isNoteOpen(noteId: testNoteId)
+        XCTAssertTrue(isOpenAfterScratchLoad, "Note should be left open")
 
         // Clean up
         crdtManager.bridge?.invokeMethod("closeNote", withArguments: [testNoteId])
@@ -2068,7 +2073,7 @@ final class CRDTManagerTests: XCTestCase {
 
     /// Test that loadNoteWithCaching applies only new records when cache is stale
     func testLoadNoteWithCachingAppliesOnlyNewRecords() async throws {
-        try crdtManager.initialize()
+        try await crdtManager.initialize()
 
         let testNoteId = "incremental-test-\(UUID().uuidString)"
         let testSdId = "incremental-test-sd-\(UUID().uuidString)"
@@ -2133,7 +2138,8 @@ final class CRDTManagerTests: XCTestCase {
         XCTAssertNotNil(result.cachedBase64FromDB, "Should have started from DB cache")
 
         // Note should be open
-        XCTAssertTrue(crdtManager.isNoteOpen(noteId: testNoteId), "Note should be left open")
+        let isOpenAfterStaleLoad = await crdtManager.isNoteOpen(noteId: testNoteId)
+        XCTAssertTrue(isOpenAfterStaleLoad, "Note should be left open")
 
         // Clean up
         crdtManager.bridge?.invokeMethod("closeNote", withArguments: [testNoteId])
@@ -2146,8 +2152,8 @@ final class CRDTManagerTests: XCTestCase {
     ///
     /// Before fix: applyLogFile is called → getVectorClock returns empty/nil
     /// After fix: applyLogFileWithTracking is called → getVectorClock returns populated VC
-    func testLoadTaskStatePopulatesVectorClock() throws {
-        try crdtManager.initialize()
+    func testLoadTaskStatePopulatesVectorClock() async throws {
+        try await crdtManager.initialize()
 
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("loadtaskstate-vc-\(UUID().uuidString)")
@@ -2159,7 +2165,7 @@ final class CRDTManagerTests: XCTestCase {
         defer { StorageDirectoryManager.shared.clearTestDirectory() }
 
         let taskId = "vc-task-\(UUID().uuidString)"
-        let taskDir = crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: tempDir)
+        let taskDir = await crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: tempDir)
         let logsDir = taskDir.appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
@@ -2171,7 +2177,7 @@ final class CRDTManagerTests: XCTestCase {
             XCTFail("Failed to get initial task state"); return
         }
         let instanceId = "test-instance"
-        try crdtManager.createNewLogFile(
+        try await crdtManager.createNewLogFile(
             in: logsDir,
             profileId: "test-profile",
             instanceId: instanceId,
@@ -2182,7 +2188,7 @@ final class CRDTManagerTests: XCTestCase {
         crdtManager.bridge!.invokeMethod("closeNote", withArguments: [taskId])
 
         // Call loadTaskState — this is the function under test
-        _ = try crdtManager.loadTaskState(taskId: taskId, sdId: testSdId)
+        _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: testSdId)
 
         // Assert: vector clock must be populated with the instance we just applied
         guard let vcResult = crdtManager.bridge!.invokeMethod("getVectorClock", withArguments: [taskId]),

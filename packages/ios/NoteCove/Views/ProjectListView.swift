@@ -229,7 +229,7 @@ struct ProjectListView: View {
         isPurging = true
         Task { @MainActor in
             do {
-                let deletedCount = try ProjectDataBridge.shared.purgeProject(sdId: project.sdId, projectId: project.id)
+                let deletedCount = try await ProjectDataBridge.shared.purgeProject(sdId: project.sdId, projectId: project.id)
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
                 Task.detached { try? await BackgroundSyncService.shared.fullSync() }
                 NSLog("[ProjectListView] Purged project: \(project.name), deleted \(deletedCount) tasks")
@@ -245,7 +245,7 @@ struct ProjectListView: View {
     private func restoreProject(_ project: Project) {
         Task { @MainActor in
             do {
-                try ProjectDataBridge.shared.restoreProject(sdId: project.sdId, projectId: project.id)
+                try await ProjectDataBridge.shared.restoreProject(sdId: project.sdId, projectId: project.id)
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
                 Task.detached { try? await BackgroundSyncService.shared.fullSync() }
                 NSLog("[ProjectListView] Restored project: \(project.name)")

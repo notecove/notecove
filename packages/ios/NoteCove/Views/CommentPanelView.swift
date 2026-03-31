@@ -34,8 +34,8 @@ struct CommentPanelView: View {
                             thread: thread,
                             noteId: noteId,
                             itemType: itemType,
-                            onResolveToggle: { resolveThread(thread) },
-                            onDelete: { deleteThread(thread) }
+                            onResolveToggle: { Task { await resolveThread(thread) } },
+                            onDelete: { Task { await deleteThread(thread) } }
                         )
                     }
                     .listStyle(.insetGrouped)
@@ -82,7 +82,7 @@ struct CommentPanelView: View {
     }
 
     @MainActor
-    private func resolveThread(_ thread: CommentThread) {
+    private func resolveThread(_ thread: CommentThread) async {
         let updates = CommentThreadUpdate(
             resolved: !thread.resolved,
             resolvedBy: thread.resolved ? nil : ProfileID.shared.id,
@@ -91,14 +91,14 @@ struct CommentPanelView: View {
 
         do {
             if itemType == "task" {
-                try TaskDataBridge.shared.updateCommentThread(
+                try await TaskDataBridge.shared.updateCommentThread(
                     noteId: noteId,
                     threadId: thread.id,
                     updates: updates,
                     itemType: itemType
                 )
             } else {
-                try NoteDataBridge.shared.updateCommentThread(
+                try await NoteDataBridge.shared.updateCommentThread(
                     noteId: noteId,
                     threadId: thread.id,
                     updates: updates,
@@ -123,12 +123,12 @@ struct CommentPanelView: View {
     }
 
     @MainActor
-    private func deleteThread(_ thread: CommentThread) {
+    private func deleteThread(_ thread: CommentThread) async {
         do {
             if itemType == "task" {
-                try TaskDataBridge.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, itemType: itemType)
+                try await TaskDataBridge.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, itemType: itemType)
             } else {
-                try NoteDataBridge.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, itemType: itemType)
+                try await NoteDataBridge.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, itemType: itemType)
             }
 
             // Write-through: remove from DB
@@ -339,14 +339,14 @@ struct CommentThreadRow: View {
             do {
                 let replyId: String
                 if itemType == "task" {
-                    replyId = try TaskDataBridge.shared.addCommentReply(
+                    replyId = try await TaskDataBridge.shared.addCommentReply(
                         noteId: noteId,
                         threadId: thread.id,
                         reply: input,
                         itemType: itemType
                     )
                 } else {
-                    replyId = try NoteDataBridge.shared.addCommentReply(
+                    replyId = try await NoteDataBridge.shared.addCommentReply(
                         noteId: noteId,
                         threadId: thread.id,
                         reply: input,

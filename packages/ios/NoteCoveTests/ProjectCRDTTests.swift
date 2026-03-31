@@ -11,7 +11,7 @@ final class ProjectCRDTTests: XCTestCase {
     var tempDir: URL!
     var sdId: String!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         // Create a temporary directory for testing
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("ProjectCRDTTests-\(UUID().uuidString)")
@@ -36,13 +36,13 @@ final class ProjectCRDTTests: XCTestCase {
         // Initialize CRDT manager
         crdtManager = CRDTManager.shared
         if !crdtManager.isInitialized {
-            try crdtManager.initialize()
+            try await crdtManager.initialize()
         }
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         // Clear cache
-        crdtManager?.clearCache()
+        await crdtManager?.clearCache()
 
         // Clean up temp directory
         if let tempDir = tempDir {
@@ -56,8 +56,8 @@ final class ProjectCRDTTests: XCTestCase {
     // MARK: - Helper Methods
 
     /// Initialize the ProjectsDoc in the JS bridge (required before any project operations)
-    private func initializeProjectsDoc() throws {
-        _ = try crdtManager.loadProjectsInfo(sdId: sdId)
+    private func initializeProjectsDoc() async throws {
+        _ = try await crdtManager.loadProjectsInfo(sdId: sdId)
     }
 
     private func getProjectLogFiles() throws -> [URL] {
@@ -69,9 +69,9 @@ final class ProjectCRDTTests: XCTestCase {
 
     // MARK: - Create Project Tests
 
-    func testCreateProject_ReturnsProjectId() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testCreateProject_ReturnsProjectId() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Test Project",
             slugPrefix: "TST"
@@ -80,11 +80,11 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertFalse(projectId.isEmpty, "Should return a non-empty project ID")
     }
 
-    func testCreateProject_WritesLogFile() throws {
-        try initializeProjectsDoc()
+    func testCreateProject_WritesLogFile() async throws {
+        try await initializeProjectsDoc()
         let initialLogCount = try getProjectLogFiles().count
 
-        _ = try crdtManager.createProject(
+        _ = try await crdtManager.createProject(
             sdId: sdId,
             name: "Test Project",
             slugPrefix: "TST"
@@ -94,15 +94,15 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertGreaterThan(logFiles.count, initialLogCount, "Should write at least one log file")
     }
 
-    func testCreateProject_AppearsInLoadedProjects() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testCreateProject_AppearsInLoadedProjects() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "My Project",
             slugPrefix: "MYP"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let projects = projectsInfo.projects
 
         XCTAssertFalse(projects.isEmpty, "Should have at least one project")
@@ -113,15 +113,15 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertEqual(project?.slugPrefix, "MYP")
     }
 
-    func testCreateProject_WithDefaultStates() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testCreateProject_WithDefaultStates() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Default States Project",
             slugPrefix: "DSP"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = projectsInfo.projects.first { $0.id == projectId }
         XCTAssertNotNil(project, "Project should exist")
 
@@ -129,54 +129,54 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(project?.states.count ?? 0, 3, "Should have at least 3 default states")
     }
 
-    func testCreateMultipleProjects() throws {
-        try initializeProjectsDoc()
-        let id1 = try crdtManager.createProject(sdId: sdId, name: "Project A", slugPrefix: "PA")
-        let id2 = try crdtManager.createProject(sdId: sdId, name: "Project B", slugPrefix: "PB")
-        let id3 = try crdtManager.createProject(sdId: sdId, name: "Project C", slugPrefix: "PC")
+    func testCreateMultipleProjects() async throws {
+        try await initializeProjectsDoc()
+        let id1 = try await crdtManager.createProject(sdId: sdId, name: "Project A", slugPrefix: "PA")
+        let id2 = try await crdtManager.createProject(sdId: sdId, name: "Project B", slugPrefix: "PB")
+        let id3 = try await crdtManager.createProject(sdId: sdId, name: "Project C", slugPrefix: "PC")
 
         XCTAssertNotEqual(id1, id2, "Project IDs should be unique")
         XCTAssertNotEqual(id2, id3, "Project IDs should be unique")
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         XCTAssertEqual(projectsInfo.projects.count, 3, "Should have 3 projects")
     }
 
     // MARK: - Update Project Tests
 
-    func testUpdateProject_ChangesName() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testUpdateProject_ChangesName() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Original Name",
             slugPrefix: "ORG"
         )
 
-        try crdtManager.updateProject(
+        try await crdtManager.updateProject(
             sdId: sdId,
             projectId: projectId,
             name: "Updated Name"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = projectsInfo.projects.first { $0.id == projectId }
         XCTAssertEqual(project?.name, "Updated Name")
     }
 
     // MARK: - State Configuration Tests
 
-    func testAddProjectState() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testAddProjectState() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "State Test",
             slugPrefix: "STA"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let initialStateCount = projectsInfo.projects.first { $0.id == projectId }?.states.count ?? 0
 
-        try crdtManager.addProjectState(
+        try await crdtManager.addProjectState(
             sdId: sdId,
             projectId: projectId,
             stateId: "custom-state-1",
@@ -186,7 +186,7 @@ final class ProjectCRDTTests: XCTestCase {
             order: initialStateCount
         )
 
-        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = updatedInfo.projects.first { $0.id == projectId }
         let newState = project?.states.first { $0.id == "custom-state-1" }
 
@@ -194,22 +194,22 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertEqual(newState?.name, "In Review")
     }
 
-    func testUpdateProjectState() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testUpdateProjectState() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "State Update Test",
             slugPrefix: "SUP"
         )
 
         // Get a default state to update
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = projectsInfo.projects.first { $0.id == projectId }
         guard let firstState = project?.states.first else {
             throw XCTSkip("No default states to update")
         }
 
-        try crdtManager.updateProjectState(
+        try await crdtManager.updateProjectState(
             sdId: sdId,
             projectId: projectId,
             stateId: firstState.id,
@@ -217,23 +217,23 @@ final class ProjectCRDTTests: XCTestCase {
             color: "#FF0000"
         )
 
-        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let updatedProject = updatedInfo.projects.first { $0.id == projectId }
         let updatedState = updatedProject?.states.first { $0.id == firstState.id }
 
         XCTAssertEqual(updatedState?.name, "Renamed State")
     }
 
-    func testRemoveProjectState() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testRemoveProjectState() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "State Remove Test",
             slugPrefix: "SRM"
         )
 
         // Add a custom state first
-        try crdtManager.addProjectState(
+        try await crdtManager.addProjectState(
             sdId: sdId,
             projectId: projectId,
             stateId: "removable-state",
@@ -243,16 +243,16 @@ final class ProjectCRDTTests: XCTestCase {
             order: 99
         )
 
-        let beforeInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let beforeInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let beforeCount = beforeInfo.projects.first { $0.id == projectId }?.states.count ?? 0
 
-        try crdtManager.removeProjectState(
+        try await crdtManager.removeProjectState(
             sdId: sdId,
             projectId: projectId,
             stateId: "removable-state"
         )
 
-        let afterInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let afterInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let afterCount = afterInfo.projects.first { $0.id == projectId }?.states.count ?? 0
 
         XCTAssertEqual(afterCount, beforeCount - 1, "State count should decrease by 1")
@@ -260,18 +260,18 @@ final class ProjectCRDTTests: XCTestCase {
 
     // MARK: - Type Configuration Tests
 
-    func testAddProjectType() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testAddProjectType() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Type Test",
             slugPrefix: "TYP"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let initialTypeCount = projectsInfo.projects.first { $0.id == projectId }?.types.count ?? 0
 
-        try crdtManager.addProjectType(
+        try await crdtManager.addProjectType(
             sdId: sdId,
             projectId: projectId,
             typeId: "custom-type-1",
@@ -280,7 +280,7 @@ final class ProjectCRDTTests: XCTestCase {
             order: initialTypeCount
         )
 
-        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = updatedInfo.projects.first { $0.id == projectId }
         let newType = project?.types.first { $0.id == "custom-type-1" }
 
@@ -288,22 +288,22 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertEqual(newType?.name, "Epic")
     }
 
-    func testUpdateProjectType() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testUpdateProjectType() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Type Update Test",
             slugPrefix: "TUP"
         )
 
         // Get a default type to update
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = projectsInfo.projects.first { $0.id == projectId }
         guard let firstType = project?.types.first else {
             throw XCTSkip("No default types to update")
         }
 
-        try crdtManager.updateProjectType(
+        try await crdtManager.updateProjectType(
             sdId: sdId,
             projectId: projectId,
             typeId: firstType.id,
@@ -311,23 +311,23 @@ final class ProjectCRDTTests: XCTestCase {
             icon: "bolt"
         )
 
-        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let updatedProject = updatedInfo.projects.first { $0.id == projectId }
         let updatedType = updatedProject?.types.first { $0.id == firstType.id }
 
         XCTAssertEqual(updatedType?.name, "Renamed Type")
     }
 
-    func testRemoveProjectType() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testRemoveProjectType() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Type Remove Test",
             slugPrefix: "TRM"
         )
 
         // Add a custom type first
-        try crdtManager.addProjectType(
+        try await crdtManager.addProjectType(
             sdId: sdId,
             projectId: projectId,
             typeId: "removable-type",
@@ -336,16 +336,16 @@ final class ProjectCRDTTests: XCTestCase {
             order: 99
         )
 
-        let beforeInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let beforeInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let beforeCount = beforeInfo.projects.first { $0.id == projectId }?.types.count ?? 0
 
-        try crdtManager.removeProjectType(
+        try await crdtManager.removeProjectType(
             sdId: sdId,
             projectId: projectId,
             typeId: "removable-type"
         )
 
-        let afterInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let afterInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let afterCount = afterInfo.projects.first { $0.id == projectId }?.types.count ?? 0
 
         XCTAssertEqual(afterCount, beforeCount - 1, "Type count should decrease by 1")
@@ -353,10 +353,10 @@ final class ProjectCRDTTests: XCTestCase {
 
     // MARK: - Board Parsing Tests
 
-    func testCreateProjectWithBoard_ParsesBoardType() throws {
-        try initializeProjectsDoc()
+    func testCreateProjectWithBoard_ParsesBoardType() async throws {
+        try await initializeProjectsDoc()
         // Create project with a state-based board by calling the bridge directly
-        let projectId = try crdtManager.createProjectWithBoard(
+        let projectId = try await crdtManager.createProjectWithBoard(
             sdId: sdId,
             name: "Board Test",
             slugPrefix: "BRD",
@@ -364,7 +364,7 @@ final class ProjectCRDTTests: XCTestCase {
             boardType: "state-based"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = projectsInfo.projects.first { $0.id == projectId }
         XCTAssertNotNil(project, "Project should exist")
 
@@ -374,9 +374,9 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertEqual(board.boardType, "state-based")
     }
 
-    func testCreateProjectWithBoard_ParsesColumns() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProjectWithBoard(
+    func testCreateProjectWithBoard_ParsesColumns() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProjectWithBoard(
             sdId: sdId,
             name: "Column Test",
             slugPrefix: "COL",
@@ -384,7 +384,7 @@ final class ProjectCRDTTests: XCTestCase {
             boardType: "state-based"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = projectsInfo.projects.first { $0.id == projectId }
         XCTAssertNotNil(project, "Project should exist")
 
@@ -399,9 +399,9 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertNotNil(firstCol.stateId, "State-based column should have a stateId")
     }
 
-    func testCreateProjectWithCustomBoard_ParsesBoardType() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProjectWithBoard(
+    func testCreateProjectWithCustomBoard_ParsesBoardType() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProjectWithBoard(
             sdId: sdId,
             name: "Custom Board Test",
             slugPrefix: "CBT",
@@ -409,7 +409,7 @@ final class ProjectCRDTTests: XCTestCase {
             boardType: "custom"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = projectsInfo.projects.first { $0.id == projectId }
         let board = project!.boards.first!
         XCTAssertEqual(board.boardType, "custom")
@@ -417,16 +417,16 @@ final class ProjectCRDTTests: XCTestCase {
 
     // MARK: - Board CRUD Tests
 
-    func testAddBoard_AppearsInProject() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testAddBoard_AppearsInProject() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Board CRUD Test",
             slugPrefix: "BCR"
         )
 
         // Get existing states for column creation
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = projectsInfo.projects.first { $0.id == projectId }!
         let states = project.states
 
@@ -446,9 +446,9 @@ final class ProjectCRDTTests: XCTestCase {
             }
         )
 
-        try crdtManager.addBoard(sdId: sdId, projectId: projectId, board: board)
+        try await crdtManager.addBoard(sdId: sdId, projectId: projectId, board: board)
 
-        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let updatedProject = updatedInfo.projects.first { $0.id == projectId }!
         XCTAssertEqual(updatedProject.boards.count, 1)
         XCTAssertEqual(updatedProject.boards.first?.name, "Sprint Board")
@@ -456,9 +456,9 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertEqual(updatedProject.boards.first?.columns.count, states.count)
     }
 
-    func testUpdateBoard_ChangesName() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProjectWithBoard(
+    func testUpdateBoard_ChangesName() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProjectWithBoard(
             sdId: sdId,
             name: "Update Board Test",
             slugPrefix: "UBT",
@@ -466,19 +466,19 @@ final class ProjectCRDTTests: XCTestCase {
             boardType: "state-based"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let boardId = projectsInfo.projects.first { $0.id == projectId }!.boards.first!.id
 
-        try crdtManager.updateBoard(sdId: sdId, projectId: projectId, boardId: boardId, name: "Renamed Board")
+        try await crdtManager.updateBoard(sdId: sdId, projectId: projectId, boardId: boardId, name: "Renamed Board")
 
-        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let updatedBoard = updatedInfo.projects.first { $0.id == projectId }!.boards.first!
         XCTAssertEqual(updatedBoard.name, "Renamed Board")
     }
 
-    func testRemoveBoard_RemovesFromProject() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProjectWithBoard(
+    func testRemoveBoard_RemovesFromProject() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProjectWithBoard(
             sdId: sdId,
             name: "Remove Board Test",
             slugPrefix: "RBT",
@@ -486,21 +486,21 @@ final class ProjectCRDTTests: XCTestCase {
             boardType: "state-based"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let boardId = projectsInfo.projects.first { $0.id == projectId }!.boards.first!.id
 
-        try crdtManager.removeBoard(sdId: sdId, projectId: projectId, boardId: boardId)
+        try await crdtManager.removeBoard(sdId: sdId, projectId: projectId, boardId: boardId)
 
-        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let updatedProject = updatedInfo.projects.first { $0.id == projectId }!
         XCTAssertTrue(updatedProject.boards.isEmpty, "Board should be removed")
     }
 
     // MARK: - Column CRUD Tests
 
-    func testAddBoardColumn_AppearsInBoard() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProjectWithBoard(
+    func testAddBoardColumn_AppearsInBoard() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProjectWithBoard(
             sdId: sdId,
             name: "Column CRUD Test",
             slugPrefix: "CCR",
@@ -508,7 +508,7 @@ final class ProjectCRDTTests: XCTestCase {
             boardType: "state-based"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let board = projectsInfo.projects.first { $0.id == projectId }!.boards.first!
         let initialColCount = board.columns.count
 
@@ -521,9 +521,9 @@ final class ProjectCRDTTests: XCTestCase {
             sortOrder: initialColCount
         )
 
-        try crdtManager.addBoardColumn(sdId: sdId, projectId: projectId, boardId: board.id, column: newColumn)
+        try await crdtManager.addBoardColumn(sdId: sdId, projectId: projectId, boardId: board.id, column: newColumn)
 
-        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let updatedBoard = updatedInfo.projects.first { $0.id == projectId }!.boards.first!
         XCTAssertEqual(updatedBoard.columns.count, initialColCount + 1)
 
@@ -532,9 +532,9 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertEqual(addedCol?.name, "Review")
     }
 
-    func testRemoveBoardColumn_RemovesFromBoard() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProjectWithBoard(
+    func testRemoveBoardColumn_RemovesFromBoard() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProjectWithBoard(
             sdId: sdId,
             name: "Col Remove Test",
             slugPrefix: "CRM",
@@ -542,14 +542,14 @@ final class ProjectCRDTTests: XCTestCase {
             boardType: "state-based"
         )
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let board = projectsInfo.projects.first { $0.id == projectId }!.boards.first!
         let initialColCount = board.columns.count
         let colToRemove = board.columns.first!
 
-        try crdtManager.removeBoardColumn(sdId: sdId, projectId: projectId, boardId: board.id, columnId: colToRemove.id)
+        try await crdtManager.removeBoardColumn(sdId: sdId, projectId: projectId, boardId: board.id, columnId: colToRemove.id)
 
-        let updatedInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let updatedInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let updatedBoard = updatedInfo.projects.first { $0.id == projectId }!.boards.first!
         XCTAssertEqual(updatedBoard.columns.count, initialColCount - 1)
         XCTAssertNil(updatedBoard.columns.first { $0.id == colToRemove.id })
@@ -557,38 +557,38 @@ final class ProjectCRDTTests: XCTestCase {
 
     // MARK: - Archive/Restore Tests
 
-    func testArchiveProject() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testArchiveProject() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Archive Test",
             slugPrefix: "ARC"
         )
 
-        try crdtManager.archiveProject(sdId: sdId, projectId: projectId)
+        try await crdtManager.archiveProject(sdId: sdId, projectId: projectId)
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = projectsInfo.projects.first { $0.id == projectId }
 
         XCTAssertNotNil(project, "Archived project should still be loadable")
         XCTAssertTrue(project?.deleted == true, "Archived project should be marked as deleted")
     }
 
-    func testRestoreProject() throws {
-        try initializeProjectsDoc()
-        let projectId = try crdtManager.createProject(
+    func testRestoreProject() async throws {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Restore Test",
             slugPrefix: "RST"
         )
 
         // Archive first
-        try crdtManager.archiveProject(sdId: sdId, projectId: projectId)
+        try await crdtManager.archiveProject(sdId: sdId, projectId: projectId)
 
         // Then restore
-        try crdtManager.restoreProject(sdId: sdId, projectId: projectId)
+        try await crdtManager.restoreProject(sdId: sdId, projectId: projectId)
 
-        let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
         let project = projectsInfo.projects.first { $0.id == projectId }
 
         XCTAssertNotNil(project, "Restored project should exist")

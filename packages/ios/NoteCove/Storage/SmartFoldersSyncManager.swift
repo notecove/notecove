@@ -33,7 +33,7 @@ final class SmartFoldersSyncManager: ObservableObject {
         NSLog("[SmartFoldersSyncManager] Syncing smart folders for SD: \(sdId)")
 
         do {
-            let smartFolders = try crdtManager.loadSmartFolders(sdId: sdId)
+            let smartFolders = try await crdtManager.loadSmartFolders(sdId: sdId)
             NSLog("[SmartFoldersSyncManager] Loaded \(smartFolders.count) smart folders from CRDT")
 
             for info in smartFolders {
@@ -61,9 +61,9 @@ final class SmartFoldersSyncManager: ObservableObject {
             }
 
             // Persist vector clock and document state
-            let vectorClockJson = crdtManager.getSmartFoldersVectorClock(sdId: sdId)
+            let vectorClockJson = await crdtManager.getSmartFoldersVectorClock(sdId: sdId)
             if let vectorClockJson = vectorClockJson {
-                let documentStateBase64 = crdtManager.getSmartFoldersStateBase64(sdId: sdId) ?? ""
+                let documentStateBase64 = await crdtManager.getSmartFoldersStateBase64(sdId: sdId) ?? ""
                 let documentState = Data(base64Encoded: documentStateBase64) ?? Data()
                 let record = SmartFolderSyncStateRecord(
                     sdId: sdId,
@@ -75,7 +75,7 @@ final class SmartFoldersSyncManager: ObservableObject {
             }
 
             // Close the doc to free memory
-            crdtManager.closeSmartFoldersDoc(sdId: sdId)
+            await crdtManager.closeSmartFoldersDoc(sdId: sdId)
 
             // Notify UI
             NotificationCenter.default.post(name: .smartFoldersDidChange, object: nil)
@@ -103,7 +103,7 @@ final class SmartFoldersSyncManager: ObservableObject {
             return
         }
 
-        let smartFoldersDir = crdtManager.getSmartFoldersDirectory(sdURL: sdURL)
+        let smartFoldersDir = await crdtManager.getSmartFoldersDirectory(sdURL: sdURL)
         let logsDir = smartFoldersDir.appendingPathComponent("logs")
 
         if FileManager.default.fileExists(atPath: logsDir.path) {

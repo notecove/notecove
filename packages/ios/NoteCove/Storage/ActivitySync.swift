@@ -9,10 +9,12 @@
  * Filename format: {profileId}.{instanceId}.log
  *
  * Item types: note, task, folder, project, media-note, media-task
+ *
+ * Threading: All JS bridge calls go through CRDTManager actor methods, which
+ * execute on the CRDTActor queue. File I/O is safe on any thread.
  */
 
 import Foundation
-import JavaScriptCore
 
 /// Activity entry with sync information
 struct ActivityEntry {
@@ -24,17 +26,14 @@ struct ActivityEntry {
 }
 
 /// Reads activity logs from other instances to detect changed notes
-/// Uses the shared JS bridge for watermark tracking
+/// Uses the shared JS bridge (via CRDTManager actor methods) for watermark tracking.
+/// @MainActor isolation ensures the instance is only accessed from the main thread;
+/// bridge calls are dispatched through CRDTManager (CRDTActor queue) via async/await.
 @MainActor
 class ActivitySync {
     private let ownInstanceId: String
     private let ownProfileId: String
     private let activityDir: URL
-
-    /// Get bridge dynamically - CRDTManager may not be initialized when ActivitySync is created
-    private var bridge: JSValue? {
-        return CRDTManager.shared.getBridge()
-    }
 
     init(activityDir: URL, ownInstanceId: String, ownProfileId: String) {
         self.activityDir = activityDir
@@ -45,7 +44,7 @@ class ActivitySync {
 
     /// Sync from other instances' activity logs.
     /// Returns array of activity entries for notes that need syncing.
-    func syncFromOtherInstances() -> [ActivityEntry] {
+    func syncFromOtherInstances() async -> [ActivityEntry] {
         var entries: [ActivityEntry] = []
 
         let fileManager = FileManager.default
@@ -62,44 +61,22 @@ class ActivitySync {
                 continue
             }
 
-            // Use bridge to process the file (handles watermarks and parsing)
-            guard let bridge = bridge else {
-                print("[ActivitySync] Bridge not available - CRDTManager.isInitialized=\(CRDTManager.shared.isInitialized)")
+            guard CRDTManager.shared.isInitialized else {
+                print("[ActivitySync] Bridge not available - CRDTManager not initialized")
                 continue
             }
 
-            guard let result = bridge.invokeMethod(
-                "processActivityFile",
-                withArguments: [file, content, ownProfileId, ownInstanceId]
-            ) else {
-                continue
-            }
+            // Bridge call runs on the CRDTActor queue; result is already parsed into ActivityEntry
+            let fileEntries = await CRDTManager.shared.processActivityFile(
+                filename: file,
+                content: content,
+                profileId: ownProfileId,
+                instanceId: ownInstanceId
+            )
+            entries.append(contentsOf: fileEntries)
 
-            // Convert JS array to Swift
-            guard let jsArray = result.toArray() as? [[String: Any]] else {
-                continue
-            }
-
-            for item in jsArray {
-                guard let itemType = item["itemType"] as? String,
-                      let itemId = item["itemId"] as? String,
-                      let profileId = item["profileId"] as? String,
-                      let instanceId = item["instanceId"] as? String else {
-                    continue
-                }
-                let sequence = (item["sequence"] as? Int) ?? 0
-
-                entries.append(ActivityEntry(
-                    itemType: itemType,
-                    itemId: itemId,
-                    profileId: profileId,
-                    sequence: sequence,
-                    instanceId: instanceId
-                ))
-            }
-
-            if !jsArray.isEmpty {
-                print("[ActivitySync] Processed \(file): \(jsArray.count) new entries")
+            if !fileEntries.isEmpty {
+                print("[ActivitySync] Processed \(file): \(fileEntries.count) new entries")
             }
         }
 
@@ -107,17 +84,13 @@ class ActivitySync {
     }
 
     /// Reset watermark tracking (for testing or when switching SDs)
-    func resetWatermarks() {
-        bridge?.invokeMethod("resetActivityWatermarks", withArguments: [])
+    func resetWatermarks() async {
+        await CRDTManager.shared.resetActivityWatermarks()
         print("[ActivitySync] Watermarks reset")
     }
 
     /// Get the current watermark for a specific instance (for debugging)
-    func getWatermark(for instanceId: String) -> Int {
-        guard let result = bridge?.invokeMethod("getActivityWatermark", withArguments: [instanceId]),
-              let watermark = result.toNumber()?.intValue else {
-            return 0
-        }
-        return watermark
+    func getWatermark(for instanceId: String) async -> Int {
+        return await CRDTManager.shared.getActivityWatermark(for: instanceId)
     }
 }

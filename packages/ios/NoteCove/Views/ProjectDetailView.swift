@@ -292,7 +292,7 @@ struct ProjectDetailView: View {
 
         Task { @MainActor in
             do {
-                try ProjectDataBridge.shared.updateProject(
+                try await ProjectDataBridge.shared.updateProject(
                     sdId: project.sdId,
                     projectId: project.id,
                     name: projectName
@@ -321,7 +321,7 @@ struct ProjectDetailView: View {
 
         Task { @MainActor in
             do {
-                try ProjectDataBridge.shared.updateProject(
+                try await ProjectDataBridge.shared.updateProject(
                     sdId: project.sdId,
                     projectId: project.id,
                     description: newDesc.isEmpty ? "" : newDesc
@@ -343,7 +343,7 @@ struct ProjectDetailView: View {
 
         Task { @MainActor in
             do {
-                try ProjectDataBridge.shared.archiveProject(
+                try await ProjectDataBridge.shared.archiveProject(
                     sdId: project.sdId,
                     projectId: project.id
                 )

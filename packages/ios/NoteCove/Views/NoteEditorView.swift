@@ -235,9 +235,9 @@ struct NoteEditorView: View {
             // Save snapshot from current JSContext state (may be slightly stale
             // if the flush above hasn't completed, but auto-save log files written
             // during editing fill the gap on next load).
-            NoteDataBridge.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId)
+            Task { await NoteDataBridge.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId) }
 
-            NoteDataBridge.shared.closeNote(noteId: note.id)
+            Task { await NoteDataBridge.shared.closeNote(noteId: note.id) }
             NoteEditorBridge.shared.unregisterEditor()
         }
         .onReceive(NotificationCenter.default.publisher(for: .noteDidSyncFromOtherInstance)) { notification in
@@ -265,7 +265,7 @@ struct NoteEditorView: View {
             CommentInputSheet(
                 selectedText: pendingCommentSelection?.text ?? "",
                 commentText: $commentInputText,
-                onSubmit: { submitComment() },
+                onSubmit: { Task { await submitComment() } },
                 onCancel: {
                     showCommentInput = false
                     pendingCommentSelection = nil
@@ -589,7 +589,7 @@ struct NoteEditorView: View {
             isEditing = false
 
             // Update metadata now that user finished editing (note is still in JS memory, so this is fast)
-            NoteDataBridge.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId)
+            Task { await NoteDataBridge.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId) }
         } else {
             // Entering edit mode
             isEditing = true
@@ -629,7 +629,7 @@ struct NoteEditorView: View {
                 let noteBridge = NoteDataBridge.shared
 
                 if !noteBridge.isInitialized {
-                    try noteBridge.initialize()
+                    try await noteBridge.initialize()
                 }
 
                 // Soft delete the note
@@ -690,15 +690,15 @@ struct NoteEditorView: View {
             // The flush may trigger auto-save which updates the JSContext doc.
             // We save the snapshot while the Y.Doc is still open, then close it.
             if let prevId = previousNoteId, let prevSdId = previousSdId {
-                NoteDataBridge.shared.saveSnapshotAndUpdateMetadata(noteId: prevId, sdId: prevSdId)
-                NoteDataBridge.shared.closeNote(noteId: prevId)
+                Task { await NoteDataBridge.shared.saveSnapshotAndUpdateMetadata(noteId: prevId, sdId: prevSdId) }
+                Task { await NoteDataBridge.shared.closeNote(noteId: prevId) }
             }
 
             do {
                 let noteBridge = NoteDataBridge.shared
 
                 if !noteBridge.isInitialized {
-                    try noteBridge.initialize()
+                    try await noteBridge.initialize()
                 }
 
                 let state = try await noteBridge.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
@@ -873,7 +873,7 @@ struct NoteEditorView: View {
         }
     }
 
-    private func submitComment() {
+    private func submitComment() async {
         guard let selection = pendingCommentSelection else {
             NSLog("[NoteEditorView] submitComment: pendingCommentSelection is nil — aborting")
             return
@@ -910,7 +910,7 @@ struct NoteEditorView: View {
         )
 
         do {
-            let threadId = try noteBridge.addCommentThread(noteId: note.id, thread: threadInput)
+            let threadId = try await noteBridge.addCommentThread(noteId: note.id, thread: threadInput)
             print("[NoteEditorView] submitComment: created thread \(threadId)")
 
             // Write-through: insert into DB cache

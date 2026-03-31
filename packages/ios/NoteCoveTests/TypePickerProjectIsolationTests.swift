@@ -47,7 +47,7 @@ final class TypePickerProjectIsolationTests: XCTestCase {
     var testDatabaseURL: URL!
     var sdId: String!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         let tmpBase = FileManager.default.temporaryDirectory
         testDatabaseURL = tmpBase.appendingPathComponent(
             "type-picker-isolation-\(UUID().uuidString).sqlite"
@@ -73,14 +73,14 @@ final class TypePickerProjectIsolationTests: XCTestCase {
 
         crdtManager = CRDTManager.shared
         if !crdtManager.isInitialized {
-            try crdtManager.initialize()
+            try await crdtManager.initialize()
         }
 
         syncManager = ProjectsSyncManager.shared
     }
 
-    override func tearDownWithError() throws {
-        crdtManager?.clearCache()
+    override func tearDown() async throws {
+        await crdtManager?.clearCache()
         try? FileManager.default.removeItem(at: tempDir)
         // NOTE: intentionally NOT deleting testDatabaseURL — see CustomStateSyncTests for rationale.
         StorageDirectoryManager.shared.clearTestDirectory()
@@ -94,19 +94,19 @@ final class TypePickerProjectIsolationTests: XCTestCase {
     /// always fetch the right project's types — so CreateTaskView.project can never
     /// be contaminated by another project's types.
     func testGetFullProject_returnsTypesForCorrectProject() async throws {
-        _ = try crdtManager.loadProjectsInfo(sdId: sdId)
+        _ = try await crdtManager.loadProjectsInfo(sdId: sdId)
 
         // Create two projects with distinct types
-        let projectAId = try crdtManager.createProject(
+        let projectAId = try await crdtManager.createProject(
             sdId: sdId, name: "Project Alpha", slugPrefix: "PA"
         )
-        let projectBId = try crdtManager.createProject(
+        let projectBId = try await crdtManager.createProject(
             sdId: sdId, name: "Project Beta", slugPrefix: "PB"
         )
 
         // Add a type to project A only
         let typeAId = String(UUID().uuidString.lowercased().prefix(8))
-        try crdtManager.addProjectType(
+        try await crdtManager.addProjectType(
             sdId: sdId,
             projectId: projectAId,
             typeId: typeAId,
@@ -117,7 +117,7 @@ final class TypePickerProjectIsolationTests: XCTestCase {
 
         // Add a different type to project B only
         let typeBId = String(UUID().uuidString.lowercased().prefix(8))
-        try crdtManager.addProjectType(
+        try await crdtManager.addProjectType(
             sdId: sdId,
             projectId: projectBId,
             typeId: typeBId,
@@ -158,22 +158,22 @@ final class TypePickerProjectIsolationTests: XCTestCase {
     /// call getFullProject(id: projectBId), getting project B's types — and those would
     /// propagate into CreateTaskView, causing the wrong types to appear in the picker.
     func testRefreshProject_withDifferentProjectId_returnsNewProjectTypes() async throws {
-        _ = try crdtManager.loadProjectsInfo(sdId: sdId)
+        _ = try await crdtManager.loadProjectsInfo(sdId: sdId)
 
-        let projectAId = try crdtManager.createProject(
+        let projectAId = try await crdtManager.createProject(
             sdId: sdId, name: "Project A", slugPrefix: "PRJ-A"
         )
-        let projectBId = try crdtManager.createProject(
+        let projectBId = try await crdtManager.createProject(
             sdId: sdId, name: "Project B", slugPrefix: "PRJ-B"
         )
 
         let typeAId = String(UUID().uuidString.lowercased().prefix(8))
-        try crdtManager.addProjectType(
+        try await crdtManager.addProjectType(
             sdId: sdId, projectId: projectAId,
             typeId: typeAId, name: "TypeA", icon: nil, order: 0
         )
         let typeBId = String(UUID().uuidString.lowercased().prefix(8))
-        try crdtManager.addProjectType(
+        try await crdtManager.addProjectType(
             sdId: sdId, projectId: projectBId,
             typeId: typeBId, name: "TypeB", icon: nil, order: 0
         )

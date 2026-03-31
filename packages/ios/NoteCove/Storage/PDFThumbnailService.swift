@@ -24,7 +24,7 @@ final class PDFThumbnailService: @unchecked Sendable {
     ///   - fileURL: URL of the PDF file on disk.
     ///   - completion: Called on the main thread with a `data:image/jpeg;base64,...` string,
     ///                 or `nil` if the PDF cannot be rendered (corrupt, missing, etc.).
-    func generateThumbnail(for fileURL: URL, completion: @escaping (String?) -> Void) {
+    func generateThumbnail(for fileURL: URL, completion: @escaping @Sendable (String?) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else {
                 DispatchQueue.main.async { completion(nil) }

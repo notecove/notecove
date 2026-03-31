@@ -34,7 +34,7 @@ class AccessibilityB2KanbanTaskTests: XCTestCase {
     func testSetParentButtonHasAccessibilityHint() {
         let setParentButton = app.buttons["Set parent task..."].firstMatch
         if setParentButton.waitForExistence(timeout: 3) {
-            XCTAssertFalse(setParentButton.accessibilityHints.isEmpty,
+            XCTAssertFalse((setParentButton.accessibilityHint ?? "").isEmpty,
                            "Set parent button should have an accessibility hint")
         }
         // If button doesn't exist (task already has parent), test is vacuously passing

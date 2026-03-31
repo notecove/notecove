@@ -16,12 +16,12 @@ final class ActivityLogHarnessTests: XCTestCase {
 
     var testSD: TestSD!
 
-    override func setUpWithError() throws {
-        testSD = try TestSDFactory.create(label: "ActivityLogHarness")
+    override func setUp() async throws {
+        testSD = try await TestSDFactory.create(label: "ActivityLogHarness")
     }
 
-    override func tearDownWithError() throws {
-        testSD?.tearDown()
+    override func tearDown() async throws {
+        await testSD?.tearDown()
     }
 
     // MARK: - Phase 2a: Activity log entries for all entity types (CLAU-0sge)
@@ -61,21 +61,21 @@ final class ActivityLogHarnessTests: XCTestCase {
 
     /// Test that creating a task produces an activity log entry.
     /// Expected: PASS (tasks do write activity entries via CRDTManager+Tasks)
-    func testTaskCreationProducesActivityEntry() throws {
+    func testTaskCreationProducesActivityEntry() async throws {
         let crdtManager = testSD.crdtManager!
 
         // Initialize projects (required before task operations)
-        _ = try crdtManager.loadProjectsInfo(sdId: testSD.sdId)
+        _ = try await crdtManager.loadProjectsInfo(sdId: testSD.sdId)
 
         // Create a project first
-        _ = try crdtManager.createProject(
+        _ = try await crdtManager.createProject(
             sdId: testSD.sdId,
             name: "Test Project",
             slugPrefix: "TST"
         )
 
         // Create a task (uses activeDirectory internally)
-        let taskId = try crdtManager.createNewTask()
+        let taskId = try await crdtManager.createNewTask()
 
         ActivityLogAssertions.assertContains(
             dir: testSD.activityDir,
@@ -86,14 +86,14 @@ final class ActivityLogHarnessTests: XCTestCase {
 
     /// Test that creating a project produces an activity log entry.
     /// Expected: PASS (projects do write activity entries via CRDTManager+Projects)
-    func testProjectCreationProducesActivityEntry() throws {
+    func testProjectCreationProducesActivityEntry() async throws {
         let crdtManager = testSD.crdtManager!
 
         // Initialize projects doc
-        _ = try crdtManager.loadProjectsInfo(sdId: testSD.sdId)
+        _ = try await crdtManager.loadProjectsInfo(sdId: testSD.sdId)
 
         // Create project
-        _ = try crdtManager.createProject(
+        _ = try await crdtManager.createProject(
             sdId: testSD.sdId,
             name: "Activity Test Project",
             slugPrefix: "ATP"
@@ -107,14 +107,14 @@ final class ActivityLogHarnessTests: XCTestCase {
 
     /// Test that project creation uses "0" as itemId (singleton convention).
     /// Expected: FAIL before fix — CRDTManager+Projects currently passes sdId instead of "0".
-    func testProjectCreationActivityEntryUsesZeroItemId() throws {
+    func testProjectCreationActivityEntryUsesZeroItemId() async throws {
         let crdtManager = testSD.crdtManager!
 
         // Initialize projects doc
-        _ = try crdtManager.loadProjectsInfo(sdId: testSD.sdId)
+        _ = try await crdtManager.loadProjectsInfo(sdId: testSD.sdId)
 
         // Create project
-        _ = try crdtManager.createProject(
+        _ = try await crdtManager.createProject(
             sdId: testSD.sdId,
             name: "Singleton ItemId Test Project",
             slugPrefix: "SIT"
@@ -130,14 +130,14 @@ final class ActivityLogHarnessTests: XCTestCase {
 
     /// TDD RED: Test that folder operations produce activity log entries.
     /// Expected: FAIL — folder ops in CRDTManager+Folders.swift don't call recordActivity.
-    func testFolderOperationProducesActivityEntry() throws {
+    func testFolderOperationProducesActivityEntry() async throws {
         let crdtManager = testSD.crdtManager!
 
         // Initialize folder tree
-        _ = try crdtManager.loadFolderTreeState(sdId: testSD.sdId)
+        _ = try await crdtManager.loadFolderTreeState(sdId: testSD.sdId)
 
         // Create a folder
-        let folderId = try crdtManager.createFolder(sdId: testSD.sdId, parentId: nil, name: "Test Folder")
+        let folderId = try await crdtManager.createFolder(sdId: testSD.sdId, parentId: nil, name: "Test Folder")
         XCTAssertFalse(folderId.isEmpty, "Should return a folder ID")
 
         // This SHOULD produce a folder activity entry but currently DOESN'T
@@ -149,14 +149,14 @@ final class ActivityLogHarnessTests: XCTestCase {
 
     /// Test that smart folder (virtual-folder) operations produce activity log entries.
     /// Expected: PASS (CRDTManager+SmartFolders does call recordActivity)
-    func testSmartFolderOperationProducesActivityEntry() throws {
+    func testSmartFolderOperationProducesActivityEntry() async throws {
         let crdtManager = testSD.crdtManager!
 
         // Initialize smart folders
-        _ = try crdtManager.loadSmartFolders(sdId: testSD.sdId)
+        _ = try await crdtManager.loadSmartFolders(sdId: testSD.sdId)
 
         // Create a smart folder
-        let smartFolderId = try crdtManager.createSmartFolder(
+        let smartFolderId = try await crdtManager.createSmartFolder(
             sdId: testSD.sdId,
             name: "Test Smart Folder",
             icon: "magnifyingglass",
@@ -175,7 +175,7 @@ final class ActivityLogHarnessTests: XCTestCase {
 
     /// Test that fake activity entries from another instance are readable.
     /// Uses FakeInstanceWriter to inject entries, then reads them back.
-    func testFakeInstanceEntriesAreReadable() throws {
+    func testFakeInstanceEntriesAreReadable() async throws {
         let writer = FakeInstanceWriter(
             sdDir: testSD.tempDir,
             profileId: "remote-profile",
@@ -207,7 +207,7 @@ final class ActivityLogHarnessTests: XCTestCase {
     }
 
     /// Test that activity entries use pipe-delimited format.
-    func testActivityEntryFormat() throws {
+    func testActivityEntryFormat() async throws {
         let seq = ActivityLogger.shared.getNextSequenceNumber(itemType: .note, itemId: "format-test")
         ActivityLogger.shared.recordActivity(itemType: .note, itemId: "format-test", sequenceNumber: seq)
 
@@ -237,7 +237,7 @@ final class ActivityLogHarnessTests: XCTestCase {
     // MARK: - Phase 2c: Cross-instance discovery via dual bridge (CLAU-0p9f)
 
     /// Test that a note created by the remote bridge produces discoverable activity entries.
-    func testDualBridgeRemoteNoteDiscovery() throws {
+    func testDualBridgeRemoteNoteDiscovery() async throws {
         let sim = try DualBridgeSimulator.create(sd: testSD)
 
         let noteId = "dual-bridge-note-\(UUID().uuidString.prefix(8))"
@@ -256,7 +256,7 @@ final class ActivityLogHarnessTests: XCTestCase {
     }
 
     /// Test that a folder tree created by the remote bridge produces discoverable activity entries.
-    func testDualBridgeRemoteFolderDiscovery() throws {
+    func testDualBridgeRemoteFolderDiscovery() async throws {
         let sim = try DualBridgeSimulator.create(sd: testSD)
 
         // Remote instance creates folder tree
@@ -272,7 +272,7 @@ final class ActivityLogHarnessTests: XCTestCase {
     // MARK: - Phase 2d: Sequence number monotonicity (CLAU-vfct)
 
     /// Test that sequence numbers increase monotonically for the same item.
-    func testSequenceNumbersAreMonotonic() throws {
+    func testSequenceNumbersAreMonotonic() async throws {
         let noteId = "monotonic-test"
 
         for i in 1...5 {
@@ -296,7 +296,7 @@ final class ActivityLogHarnessTests: XCTestCase {
     }
 
     /// Test that re-reading the same log file doesn't produce duplicate entries.
-    func testNoduplicateEntriesOnReread() throws {
+    func testNoduplicateEntriesOnReread() async throws {
         let noteId = "reread-test"
 
         // Write 3 entries
@@ -316,7 +316,7 @@ final class ActivityLogHarnessTests: XCTestCase {
     }
 
     /// Test that different items have independent sequence counters.
-    func testIndependentSequenceCounters() throws {
+    func testIndependentSequenceCounters() async throws {
         let noteId1 = "seq-test-1"
         let noteId2 = "seq-test-2"
 

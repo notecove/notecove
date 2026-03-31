@@ -29,7 +29,7 @@ extension CRDTManager {
     // MARK: - Smart Folder Loading
 
     /// Load smart folders from CRDT for a storage directory
-    @MainActor
+
     func loadSmartFolders(sdId: String) throws -> [SmartFolderBridgeInfo] {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
@@ -119,7 +119,7 @@ extension CRDTManager {
 
     /// Create a new smart folder
     /// - Returns: The new smart folder ID
-    @MainActor
+
     func createSmartFolder(
         sdId: String,
         name: String,
@@ -131,7 +131,7 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let sd = storageManager.getDirectory(id: sdId),
+        guard let sd = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sd.url else {
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
@@ -162,7 +162,7 @@ extension CRDTManager {
     }
 
     /// Update an existing smart folder
-    @MainActor
+
     func updateSmartFolder(
         sdId: String,
         folderId: String,
@@ -175,7 +175,7 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let sd = storageManager.getDirectory(id: sdId),
+        guard let sd = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sd.url else {
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
@@ -203,13 +203,13 @@ extension CRDTManager {
     }
 
     /// Delete a smart folder (soft delete)
-    @MainActor
+
     func deleteSmartFolder(sdId: String, folderId: String) throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let sd = storageManager.getDirectory(id: sdId),
+        guard let sd = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sd.url else {
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
@@ -241,8 +241,8 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        let profileId = ProfileID.shared.id
-        let instanceId = InstanceID.shared.id
+        let profileId = ProfileID.sharedForCRDT!.id
+        let instanceId = InstanceID.sharedForCRDT!.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
         let sequenceNumber = 1
 
@@ -269,24 +269,27 @@ extension CRDTManager {
             )
         }
 
-        // Record activity for sync
-        ActivityLogger.shared.recordActivity(
-            itemType: .virtualFolder,
-            itemId: "0",
-            sequenceNumber: sequenceNumber
-        )
+        // Record activity for sync — dispatch to @MainActor since ActivityLogger is @MainActor
+        let seqNum = sequenceNumber
+        Task { @MainActor in
+            ActivityLogger.shared.recordActivity(
+                itemType: .virtualFolder,
+                itemId: "0",
+                sequenceNumber: seqNum
+            )
+        }
     }
 
     // MARK: - Private Helpers
 
     /// Load SmartFolderDoc from disk (creates doc and applies log files)
-    @MainActor
+
     private func loadSmartFoldersDocFromDisk(sdId: String) throws {
         guard let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let sd = storageManager.getDirectory(id: sdId),
+        guard let sd = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sd.url else {
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }

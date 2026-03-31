@@ -513,17 +513,17 @@ struct FolderTreeView: View {
                 let folderBridge = FolderDataBridge.shared
 
                 // Ensure folder tree is loaded
-                _ = try folderBridge.loadFolderTreeState(sdId: sdId)
+                _ = try await folderBridge.loadFolderTreeState(sdId: sdId)
 
                 // Create the folder
-                _ = try folderBridge.createFolder(
+                _ = try await folderBridge.createFolder(
                     sdId: sdId,
                     parentId: parentForNewFolder?.id,
                     name: name
                 )
 
                 // Close the folder tree
-                folderBridge.closeFolderTree(sdId: sdId)
+                await folderBridge.closeFolderTree(sdId: sdId)
 
                 // If parent folder exists, expand it to show the new folder
                 if let parentId = parentForNewFolder?.id {
@@ -553,13 +553,13 @@ struct FolderTreeView: View {
                 let folderBridge = FolderDataBridge.shared
 
                 // Ensure folder tree is loaded
-                _ = try folderBridge.loadFolderTreeState(sdId: sdId)
+                _ = try await folderBridge.loadFolderTreeState(sdId: sdId)
 
                 // Rename the folder
-                try folderBridge.renameFolder(sdId: sdId, folderId: folder.id, newName: name)
+                try await folderBridge.renameFolder(sdId: sdId, folderId: folder.id, newName: name)
 
                 // Close the folder tree
-                folderBridge.closeFolderTree(sdId: sdId)
+                await folderBridge.closeFolderTree(sdId: sdId)
 
                 // Reload folders
                 loadAllFolders()
@@ -582,10 +582,10 @@ struct FolderTreeView: View {
                 let folderBridge = FolderDataBridge.shared
 
                 // Ensure folder tree is loaded
-                _ = try folderBridge.loadFolderTreeState(sdId: sdId)
+                _ = try await folderBridge.loadFolderTreeState(sdId: sdId)
 
                 // Delete the folder and get parent for note migration
-                let parentId = try folderBridge.deleteFolder(sdId: sdId, folderId: folder.id)
+                let parentId = try await folderBridge.deleteFolder(sdId: sdId, folderId: folder.id)
 
                 // Migrate notes from deleted folder to its parent
                 let dbManager = DatabaseManager.shared
@@ -597,7 +597,7 @@ struct FolderTreeView: View {
                 }
 
                 // Close the folder tree
-                folderBridge.closeFolderTree(sdId: sdId)
+                await folderBridge.closeFolderTree(sdId: sdId)
 
                 // If the deleted folder was selected, clear selection
                 if selectedFolder?.id == folder.id {
@@ -626,13 +626,13 @@ struct FolderTreeView: View {
                 let folderBridge = FolderDataBridge.shared
 
                 // Ensure folder tree is loaded
-                _ = try folderBridge.loadFolderTreeState(sdId: sdId)
+                _ = try await folderBridge.loadFolderTreeState(sdId: sdId)
 
                 // Move the folder
-                try folderBridge.moveFolder(sdId: sdId, folderId: folder.id, newParentId: newParentId)
+                try await folderBridge.moveFolder(sdId: sdId, folderId: folder.id, newParentId: newParentId)
 
                 // Close the folder tree
-                folderBridge.closeFolderTree(sdId: sdId)
+                await folderBridge.closeFolderTree(sdId: sdId)
 
                 // Expand the new parent to show the moved folder
                 if let parentId = newParentId {
@@ -666,13 +666,13 @@ struct FolderTreeView: View {
                 let folderBridge = FolderDataBridge.shared
 
                 // Ensure folder tree is loaded
-                _ = try folderBridge.loadFolderTreeState(sdId: sdId)
+                _ = try await folderBridge.loadFolderTreeState(sdId: sdId)
 
                 // Reorder the folder
-                try folderBridge.reorderFolder(sdId: sdId, folderId: folder.id, newIndex: newIndex)
+                try await folderBridge.reorderFolder(sdId: sdId, folderId: folder.id, newIndex: newIndex)
 
                 // Close the folder tree
-                folderBridge.closeFolderTree(sdId: sdId)
+                await folderBridge.closeFolderTree(sdId: sdId)
 
                 // Reload folders
                 loadAllFolders()

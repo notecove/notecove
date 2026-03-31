@@ -158,10 +158,10 @@ struct TaskDetailView: View {
             // if the flush above hasn't completed, but auto-save log files written
             // during editing fill the gap on next load).
             if !sdId.isEmpty {
-                TaskDataBridge.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId)
+                Task { await TaskDataBridge.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId) }
             }
 
-            TaskDataBridge.shared.closeTask(taskId: task.id)
+            Task { await TaskDataBridge.shared.closeTask(taskId: task.id) }
             NoteEditorBridge.shared.unregisterEditor()
         }
         .photosPicker(isPresented: $showingImagePicker, selection: $selectedPhoto, matching: .images)
@@ -623,7 +623,7 @@ struct TaskDetailView: View {
                     .lineLimit(1...4)
 
                 Button {
-                    submitNewComment()
+                    Task { await submitNewComment() }
                 } label: {
                     Image(systemName: "paperplane.fill")
                 }
@@ -644,8 +644,8 @@ struct TaskDetailView: View {
                         thread: thread,
                         noteId: task.id,
                         itemType: "task",
-                        onResolveToggle: { resolveCommentThread(thread) },
-                        onDelete: { deleteCommentThread(thread) }
+                        onResolveToggle: { Task { await resolveCommentThread(thread) } },
+                        onDelete: { Task { await deleteCommentThread(thread) } }
                     )
                     if thread.id != commentThreads.last?.id {
                         Divider()
@@ -688,7 +688,7 @@ struct TaskDetailView: View {
                 let bridge = TaskDataBridge.shared
 
                 if !bridge.isInitialized {
-                    try bridge.initialize()
+                    try await bridge.initialize()
                 }
 
                 guard !sdId.isEmpty else {
@@ -727,7 +727,7 @@ struct TaskDetailView: View {
         }
     }
 
-    private func submitNewComment() {
+    private func submitNewComment() async {
         let content = newCommentText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
 
@@ -743,7 +743,7 @@ struct TaskDetailView: View {
         )
 
         do {
-            let threadId = try TaskDataBridge.shared.addCommentThread(noteId: task.id, thread: input, itemType: "task")
+            let threadId = try await TaskDataBridge.shared.addCommentThread(noteId: task.id, thread: input, itemType: "task")
 
             // Write-through: insert into DB cache
             let now = Date()
@@ -776,7 +776,7 @@ struct TaskDetailView: View {
     }
 
     @MainActor
-    private func resolveCommentThread(_ thread: CommentThread) {
+    private func resolveCommentThread(_ thread: CommentThread) async {
         let updates = CommentThreadUpdate(
             resolved: !thread.resolved,
             resolvedBy: thread.resolved ? nil : ProfileID.shared.id,
@@ -784,7 +784,7 @@ struct TaskDetailView: View {
         )
 
         do {
-            try TaskDataBridge.shared.updateCommentThread(
+            try await TaskDataBridge.shared.updateCommentThread(
                 noteId: task.id,
                 threadId: thread.id,
                 updates: updates,
@@ -807,9 +807,9 @@ struct TaskDetailView: View {
     }
 
     @MainActor
-    private func deleteCommentThread(_ thread: CommentThread) {
+    private func deleteCommentThread(_ thread: CommentThread) async {
         do {
-            try TaskDataBridge.shared.deleteCommentThread(noteId: task.id, threadId: thread.id, itemType: "task")
+            try await TaskDataBridge.shared.deleteCommentThread(noteId: task.id, threadId: thread.id, itemType: "task")
 
             try? DatabaseManager.shared.deleteCommentRepliesForThread(threadId: thread.id)
             try? DatabaseManager.shared.deleteCommentThread(id: thread.id)
@@ -903,7 +903,7 @@ struct TaskDetailView: View {
 
         Task { @MainActor in
             do {
-                try TaskDataBridge.shared.updateTaskTitle(taskId: task.id, title: newTitle)
+                try await TaskDataBridge.shared.updateTaskTitle(taskId: task.id, title: newTitle)
                 NSLog("[TaskDetailView] Updated title to: \(newTitle)")
                 notifyAndSync()
             } catch {
@@ -928,7 +928,7 @@ struct TaskDetailView: View {
 
             // Update metadata now that user finished editing
             if !sdId.isEmpty {
-                TaskDataBridge.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId)
+                Task { await TaskDataBridge.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId) }
             }
         } else {
             // Entering edit mode
@@ -1009,10 +1009,10 @@ struct TaskDetailView: View {
                 let bridge = TaskDataBridge.shared
 
                 if !bridge.isInitialized {
-                    try bridge.initialize()
+                    try await bridge.initialize()
                 }
 
-                try bridge.updateTaskState(taskId: task.id, stateId: stateId)
+                try await bridge.updateTaskState(taskId: task.id, stateId: stateId)
                 NSLog("[TaskDetailView] Updated task state to: \(stateId)")
 
                 // Trigger database refresh and sync
@@ -1038,10 +1038,10 @@ struct TaskDetailView: View {
                 let bridge = TaskDataBridge.shared
 
                 if !bridge.isInitialized {
-                    try bridge.initialize()
+                    try await bridge.initialize()
                 }
 
-                try bridge.updateTaskPriority(taskId: task.id, priority: priority)
+                try await bridge.updateTaskPriority(taskId: task.id, priority: priority)
                 NSLog("[TaskDetailView] Updated task priority to: \(priority)")
 
                 // Trigger database refresh and sync
@@ -1067,10 +1067,10 @@ struct TaskDetailView: View {
                 let bridge = TaskDataBridge.shared
 
                 if !bridge.isInitialized {
-                    try bridge.initialize()
+                    try await bridge.initialize()
                 }
 
-                try bridge.updateTaskType(taskId: task.id, typeId: typeId)
+                try await bridge.updateTaskType(taskId: task.id, typeId: typeId)
                 NSLog("[TaskDetailView] Updated task type to: \(typeId ?? "nil")")
 
                 // Trigger database refresh and sync
@@ -1113,10 +1113,10 @@ struct TaskDetailView: View {
                 let bridge = TaskDataBridge.shared
 
                 if !bridge.isInitialized {
-                    try bridge.initialize()
+                    try await bridge.initialize()
                 }
 
-                try bridge.moveTaskToProject(
+                try await bridge.moveTaskToProject(
                     taskId: task.id,
                     projectId: targetProjectId,
                     stateId: stateId,
@@ -1146,10 +1146,10 @@ struct TaskDetailView: View {
                 let bridge = TaskDataBridge.shared
 
                 if !bridge.isInitialized {
-                    try bridge.initialize()
+                    try await bridge.initialize()
                 }
 
-                try bridge.setTaskParent(taskId: task.id, parentTaskId: selectedTask.id)
+                try await bridge.setTaskParent(taskId: task.id, parentTaskId: selectedTask.id)
                 NSLog("[TaskDetailView] Set parent task to: \(selectedTask.id)")
 
                 // Update local state
@@ -1176,10 +1176,10 @@ struct TaskDetailView: View {
                 let bridge = TaskDataBridge.shared
 
                 if !bridge.isInitialized {
-                    try bridge.initialize()
+                    try await bridge.initialize()
                 }
 
-                try bridge.setTaskParent(taskId: task.id, parentTaskId: nil)
+                try await bridge.setTaskParent(taskId: task.id, parentTaskId: nil)
                 NSLog("[TaskDetailView] Removed parent task")
 
                 // Update local state
@@ -1211,10 +1211,10 @@ struct TaskDetailView: View {
                 let bridge = TaskDataBridge.shared
 
                 if !bridge.isInitialized {
-                    try bridge.initialize()
+                    try await bridge.initialize()
                 }
 
-                try bridge.addBlockingTask(taskId: task.id, blockerTaskId: selectedTask.id)
+                try await bridge.addBlockingTask(taskId: task.id, blockerTaskId: selectedTask.id)
                 NSLog("[TaskDetailView] Added blocker: \(selectedTask.id)")
 
                 // Update local state
@@ -1244,10 +1244,10 @@ struct TaskDetailView: View {
                 let bridge = TaskDataBridge.shared
 
                 if !bridge.isInitialized {
-                    try bridge.initialize()
+                    try await bridge.initialize()
                 }
 
-                try bridge.removeBlockingTask(taskId: task.id, blockerTaskId: blocker.id)
+                try await bridge.removeBlockingTask(taskId: task.id, blockerTaskId: blocker.id)
                 NSLog("[TaskDetailView] Removed blocker: \(blocker.id)")
 
                 // Update local state
@@ -1282,10 +1282,10 @@ struct TaskDetailView: View {
                 let bridge = TaskDataBridge.shared
 
                 if !bridge.isInitialized {
-                    try bridge.initialize()
+                    try await bridge.initialize()
                 }
 
-                try bridge.addDiscoveredFromTask(taskId: task.id, sourceTaskId: selectedTask.id)
+                try await bridge.addDiscoveredFromTask(taskId: task.id, sourceTaskId: selectedTask.id)
                 NSLog("[TaskDetailView] Added discovered-from: \(selectedTask.id)")
 
                 // Update local state
@@ -1315,10 +1315,10 @@ struct TaskDetailView: View {
                 let bridge = TaskDataBridge.shared
 
                 if !bridge.isInitialized {
-                    try bridge.initialize()
+                    try await bridge.initialize()
                 }
 
-                try bridge.removeDiscoveredFromTask(taskId: task.id, sourceTaskId: source.id)
+                try await bridge.removeDiscoveredFromTask(taskId: task.id, sourceTaskId: source.id)
                 NSLog("[TaskDetailView] Removed discovered-from: \(source.id)")
 
                 // Update local state

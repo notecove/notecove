@@ -111,6 +111,30 @@ class SnapshotManager {
         return fileURL
     }
 
+    // MARK: - Bridge-decoupled snapshot API
+
+    /// Write a pre-extracted snapshot to disk. Safe to call from MainActor —
+    /// no JSContext access required. Bridge data is passed as pre-computed values
+    /// extracted on the CRDTActor queue by CRDTManager before spawning a MainActor Task.
+    @discardableResult
+    func writeSnapshotFile(noteId: String, filename: String, data: Data,
+                           sdURL: URL, itemType: String = "note") -> URL? {
+        let snapshotDir = getSnapshotDirectory(noteId: noteId, sdURL: sdURL, itemType: itemType)
+        do {
+            try FileManager.default.createDirectory(at: snapshotDir, withIntermediateDirectories: true)
+        } catch {
+            print("[SnapshotManager] Failed to create snapshot directory: \(error)")
+            return nil
+        }
+        let fileURL = snapshotDir.appendingPathComponent(filename)
+        guard writeCompressedSnapshot(data: data, to: fileURL, noteId: noteId) else { return nil }
+        print("[SnapshotManager] Saved snapshot: \(filename)")
+        Task.detached(priority: .utility) { [weak self] in
+            await self?.cleanupSnapshotsWithDecay(noteId: noteId, sdURL: sdURL, itemType: itemType)
+        }
+        return fileURL
+    }
+
     // MARK: - Snapshot Reading
 
     /// Find the best (most recent complete) snapshot for a note

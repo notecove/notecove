@@ -15,7 +15,7 @@ final class TaskStorageTests: XCTestCase {
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
         crdtManager = CRDTManager.shared
-        try crdtManager.initialize()
+        try await crdtManager.initialize()
     }
 
     override func tearDown() async throws {
@@ -29,11 +29,11 @@ final class TaskStorageTests: XCTestCase {
 
     // MARK: - Sharded Path Tests
 
-    func testGetShardedTaskDirectory() throws {
+    func testGetShardedTaskDirectory() async throws {
         let sdURL = tempDir!
         let taskId = "abcdef123456789012345678" // 26-char Base32 ID
 
-        let shardedPath = crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: sdURL)
+        let shardedPath = await crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: sdURL)
 
         // Expected: {SD}/tasks/a/b/abcdef123456789012345678/
         let expectedPath = sdURL
@@ -45,7 +45,7 @@ final class TaskStorageTests: XCTestCase {
         XCTAssertEqual(shardedPath, expectedPath)
     }
 
-    func testGetShardedTaskDirectoryDifferentShards() throws {
+    func testGetShardedTaskDirectoryDifferentShards() async throws {
         let sdURL = tempDir!
 
         // Test with different first two characters
@@ -53,9 +53,9 @@ final class TaskStorageTests: XCTestCase {
         let taskId2 = "zzzzzz123456789012345678"
         let taskId3 = "123456789012345678901234"
 
-        let path1 = crdtManager.getShardedTaskDirectory(taskId: taskId1, sdURL: sdURL)
-        let path2 = crdtManager.getShardedTaskDirectory(taskId: taskId2, sdURL: sdURL)
-        let path3 = crdtManager.getShardedTaskDirectory(taskId: taskId3, sdURL: sdURL)
+        let path1 = await crdtManager.getShardedTaskDirectory(taskId: taskId1, sdURL: sdURL)
+        let path2 = await crdtManager.getShardedTaskDirectory(taskId: taskId2, sdURL: sdURL)
+        let path3 = await crdtManager.getShardedTaskDirectory(taskId: taskId3, sdURL: sdURL)
 
         // Verify different shards
         XCTAssertTrue(path1.path.contains("/a/a/"))
@@ -63,23 +63,23 @@ final class TaskStorageTests: XCTestCase {
         XCTAssertTrue(path3.path.contains("/1/2/"))
     }
 
-    func testGetTaskLogsDirectory() throws {
+    func testGetTaskLogsDirectory() async throws {
         let sdURL = tempDir!
         let taskId = "abcdef123456789012345678"
 
-        let logsPath = crdtManager.getTaskLogsDirectory(taskId: taskId, sdURL: sdURL)
+        let logsPath = await crdtManager.getTaskLogsDirectory(taskId: taskId, sdURL: sdURL)
 
         // Expected: {SD}/tasks/a/b/abcdef123456789012345678/logs/
         XCTAssertTrue(logsPath.path.hasSuffix("logs"))
         XCTAssertTrue(logsPath.path.contains("/tasks/a/b/\(taskId)"))
     }
 
-    func testShardedPathWithShortTaskId() throws {
+    func testShardedPathWithShortTaskId() async throws {
         // Test fallback for IDs shorter than 2 chars (shouldn't happen with Base32)
         let sdURL = tempDir!
         let shortId = "a"
 
-        let shardedPath = crdtManager.getShardedTaskDirectory(taskId: shortId, sdURL: sdURL)
+        let shardedPath = await crdtManager.getShardedTaskDirectory(taskId: shortId, sdURL: sdURL)
 
         // Should fallback to non-sharded path
         let expectedPath = sdURL
@@ -91,16 +91,18 @@ final class TaskStorageTests: XCTestCase {
 
     // MARK: - Task Operations Tests
 
-    func testTaskOpenAndClose() throws {
+    func testTaskOpenAndClose() async throws {
         let taskId = "test-task-open-close"
 
         // Initially task should not be open
-        XCTAssertFalse(crdtManager.isTaskOpen(taskId: taskId))
+        let isOpen = await crdtManager.isTaskOpen(taskId: taskId)
+        XCTAssertFalse(isOpen)
 
         // These operations would require actual CRDT files, so we just verify the methods exist
         // and don't crash
-        XCTAssertNoThrow(crdtManager.isTaskOpen(taskId: taskId))
-        XCTAssertNoThrow(crdtManager.closeTask(taskId: taskId))
+        let isOpenAgain = await crdtManager.isTaskOpen(taskId: taskId)
+        XCTAssertFalse(isOpenAgain)
+        await crdtManager.closeTask(taskId: taskId)
     }
 
     // MARK: - TaskInfo Structure Tests
@@ -168,22 +170,22 @@ final class TaskStorageTests: XCTestCase {
 
     // MARK: - Task Storage Integration Tests
 
-    func testTaskPathsUseSeparateDirectory() {
+    func testTaskPathsUseSeparateDirectory() async throws {
         // Tasks should use the tasks directory with sharding
         let sdURL = tempDir!
         let taskId = "test-task-id-abc123"
 
-        let taskPath = crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: sdURL)
+        let taskPath = await crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: sdURL)
 
         // Verify it uses the tasks directory (not notes)
         XCTAssertTrue(taskPath.path.contains("/tasks/"))
     }
 
-    func testTaskUsesSharding() {
+    func testTaskUsesSharding() async throws {
         let sdURL = tempDir!
         let id = "same-id-abc123"
 
-        let taskPath = crdtManager.getShardedTaskDirectory(taskId: id, sdURL: sdURL)
+        let taskPath = await crdtManager.getShardedTaskDirectory(taskId: id, sdURL: sdURL)
 
         // Should use sharding pattern: tasks/s/a/id
         XCTAssertTrue(taskPath.path.contains("/tasks/s/a/"))

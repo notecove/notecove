@@ -16,12 +16,12 @@ final class FileFormatHarnessTests: XCTestCase {
 
     var testSD: TestSD!
 
-    override func setUpWithError() throws {
-        testSD = try TestSDFactory.create(label: "FileFormatHarness")
+    override func setUp() async throws {
+        testSD = try await TestSDFactory.create(label: "FileFormatHarness")
     }
 
-    override func tearDownWithError() throws {
-        testSD?.tearDown()
+    override func tearDown() async throws {
+        await testSD?.tearDown()
     }
 
     // MARK: - Helpers
@@ -44,7 +44,7 @@ final class FileFormatHarnessTests: XCTestCase {
 
     /// Test that generated note IDs are 26-char Crockford Base32.
     /// Expected: PASS — notes use generateNoteId() from the JS bridge.
-    func testNoteIdFormat() throws {
+    func testNoteIdFormat() async throws {
         let crdtManager = testSD.crdtManager!
         guard let bridge = crdtManager.getBridge() else {
             XCTFail("Bridge should be available")
@@ -66,14 +66,14 @@ final class FileFormatHarnessTests: XCTestCase {
 
     /// Test that generated folder IDs are 26-char Crockford Base32.
     /// Expected: PASS or RED depending on whether createFolder returns Base32 IDs.
-    func testFolderIdFormat() throws {
+    func testFolderIdFormat() async throws {
         let crdtManager = testSD.crdtManager!
 
         // Initialize folder tree
-        _ = try crdtManager.loadFolderTreeState(sdId: testSD.sdId)
+        _ = try await crdtManager.loadFolderTreeState(sdId: testSD.sdId)
 
         // Create a folder
-        let folderId = try crdtManager.createFolder(sdId: testSD.sdId, parentId: nil, name: "Format Test Folder")
+        let folderId = try await crdtManager.createFolder(sdId: testSD.sdId, parentId: nil, name: "Format Test Folder")
         XCTAssertFalse(folderId.isEmpty, "Should return a folder ID")
 
         XCTAssertEqual(folderId.count, 26, "Folder ID should be 26 chars, got \(folderId.count): '\(folderId)'")
@@ -85,13 +85,13 @@ final class FileFormatHarnessTests: XCTestCase {
 
     /// Test that generated task IDs are 26-char Crockford Base32.
     /// Expected: PASS — tasks use generateNoteId() from the JS bridge.
-    func testTaskIdFormat() throws {
+    func testTaskIdFormat() async throws {
         let crdtManager = testSD.crdtManager!
 
-        _ = try crdtManager.loadProjectsInfo(sdId: testSD.sdId)
-        _ = try crdtManager.createProject(sdId: testSD.sdId, name: "ID Format Project", slugPrefix: "IDF")
+        _ = try await crdtManager.loadProjectsInfo(sdId: testSD.sdId)
+        _ = try await crdtManager.createProject(sdId: testSD.sdId, name: "ID Format Project", slugPrefix: "IDF")
 
-        let taskId = try crdtManager.createNewTask()
+        let taskId = try await crdtManager.createNewTask()
         XCTAssertFalse(taskId.isEmpty, "Should create a task")
 
         XCTAssertEqual(taskId.count, 26, "Task ID should be 26 chars, got \(taskId.count): '\(taskId)'")
@@ -103,11 +103,11 @@ final class FileFormatHarnessTests: XCTestCase {
 
     /// Test that generated project IDs are 26-char Crockford Base32.
     /// Expected: PASS — projects use generateNoteId() from the JS bridge.
-    func testProjectIdFormat() throws {
+    func testProjectIdFormat() async throws {
         let crdtManager = testSD.crdtManager!
 
-        _ = try crdtManager.loadProjectsInfo(sdId: testSD.sdId)
-        let projectId = try crdtManager.createProject(
+        _ = try await crdtManager.loadProjectsInfo(sdId: testSD.sdId)
+        let projectId = try await crdtManager.createProject(
             sdId: testSD.sdId,
             name: "ID Format Check",
             slugPrefix: "IDC"
@@ -122,11 +122,11 @@ final class FileFormatHarnessTests: XCTestCase {
     }
 
     /// Test that generated smart folder IDs are 26-char Crockford Base32.
-    func testSmartFolderIdFormat() throws {
+    func testSmartFolderIdFormat() async throws {
         let crdtManager = testSD.crdtManager!
 
-        _ = try crdtManager.loadSmartFolders(sdId: testSD.sdId)
-        let smartFolderId = try crdtManager.createSmartFolder(
+        _ = try await crdtManager.loadSmartFolders(sdId: testSD.sdId)
+        let smartFolderId = try await crdtManager.createSmartFolder(
             sdId: testSD.sdId,
             name: "ID Format Smart Folder",
             icon: "magnifyingglass",
@@ -145,7 +145,7 @@ final class FileFormatHarnessTests: XCTestCase {
     /// Test that StorageDirectoryManager.generateSdId() produces 26-char Crockford Base32.
     /// Previously RED: fallback used UUID prefix (truncated, hex chars).
     /// Now PASS: generateSdId() uses Base32IdGenerator.
-    func testSDIdFallbackFormat() throws {
+    func testSDIdFallbackFormat() async throws {
         let sdId = StorageDirectoryManager.generateSdId()
 
         XCTAssertEqual(
@@ -163,7 +163,7 @@ final class FileFormatHarnessTests: XCTestCase {
     /// Test that a Storage Directory contains an SD_VERSION file.
     /// Previously RED: iOS didn't write SD_VERSION.
     /// Now PASS: SD creation writes SD_VERSION with value "1".
-    func testSDVersionFileExists() throws {
+    func testSDVersionFileExists() async throws {
         let sdVersionURL = testSD.tempDir.appendingPathComponent("SD_VERSION")
         let exists = FileManager.default.fileExists(atPath: sdVersionURL.path)
 
@@ -181,7 +181,7 @@ final class FileFormatHarnessTests: XCTestCase {
 
     /// Test that SD_ID file exists and contains a non-empty string.
     /// Expected: PASS — iOS does write SD_ID.
-    func testSDIdFileExists() throws {
+    func testSDIdFileExists() async throws {
         let sdIdURL = testSD.tempDir.appendingPathComponent("SD_ID")
         XCTAssertTrue(
             FileManager.default.fileExists(atPath: sdIdURL.path),
@@ -195,7 +195,7 @@ final class FileFormatHarnessTests: XCTestCase {
 
     /// Test that deletion log filename matches the expected format.
     /// Expected: PASS — DeletionLogger uses {profileId}.{instanceId}.log format.
-    func testDeletionLogFilenameFormat() throws {
+    func testDeletionLogFilenameFormat() async throws {
         // Record a deletion to create the log file
         DeletionLogger.shared.recordDeletion(
             itemType: "note",
@@ -226,7 +226,7 @@ final class FileFormatHarnessTests: XCTestCase {
     }
 
     /// Test that deletion log entries use pipe-delimited format.
-    func testDeletionLogEntryFormat() throws {
+    func testDeletionLogEntryFormat() async throws {
         let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
         DeletionLogger.shared.recordDeletion(
             itemType: "task",
@@ -272,7 +272,7 @@ final class FileFormatHarnessTests: XCTestCase {
         // Load the note
         _ = try await crdtManager.loadNoteState(noteId: noteId, sdId: testSD.sdId)
 
-        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
         let logsDir = noteDir.appendingPathComponent("logs")
 
         let initialCount = logFileCount(in: logsDir)
@@ -301,7 +301,7 @@ final class FileFormatHarnessTests: XCTestCase {
 
     /// Test that deletion log appends to existing file (not new file per entry).
     /// Expected: PASS — DeletionLogger correctly appends.
-    func testDeletionLogAppends() throws {
+    func testDeletionLogAppends() async throws {
         let deletedDir = testSD.tempDir.appendingPathComponent("deleted")
 
         // Write 3 deletion entries
@@ -351,7 +351,7 @@ final class FileFormatHarnessTests: XCTestCase {
         SnapshotManager.shared.configure(profileId: testSD.profileId, instanceId: testSD.instanceId)
 
         // Save snapshot via SnapshotManager
-        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
         let snapshotsDir = noteDir.appendingPathComponent("snapshots")
 
         let result = SnapshotManager.shared.saveSnapshot(noteId: noteId, sdURL: testSD.tempDir)
@@ -379,7 +379,7 @@ final class FileFormatHarnessTests: XCTestCase {
                 + "This may be because the note is open but the bridge state isn't right for snapshot creation.")
         }
 
-        crdtManager.closeNote(noteId: noteId)
+        await crdtManager.closeNote(noteId: noteId)
     }
 
     // MARK: - Helpers

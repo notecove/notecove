@@ -539,7 +539,7 @@ struct SmartFolderEditorView: View {
                 let folderBridge = FolderDataBridge.shared
                 if let existing = existingFolder {
                     // Update existing
-                    try folderBridge.updateSmartFolder(
+                    try await folderBridge.updateSmartFolder(
                         sdId: sdId,
                         folderId: existing.id,
                         name: trimmedName,
@@ -564,7 +564,7 @@ struct SmartFolderEditorView: View {
                     try DatabaseManager.shared.saveSmartFolder(record)
                 } else {
                     // Create new
-                    let folderId = try folderBridge.createSmartFolder(
+                    let folderId = try await folderBridge.createSmartFolder(
                         sdId: sdId,
                         name: trimmedName,
                         icon: selectedIcon.rawValue,

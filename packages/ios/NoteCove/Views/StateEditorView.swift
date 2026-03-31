@@ -156,7 +156,7 @@ struct StateEditorView: View {
 
                 // Process deletions first
                 for state in states where state.isDeleted && !state.isNew {
-                    try projectBridge.removeProjectState(
+                    try await projectBridge.removeProjectState(
                         sdId: sdId,
                         projectId: project.id,
                         stateId: state.id
@@ -165,7 +165,7 @@ struct StateEditorView: View {
 
                 // Process new states
                 for state in states where state.isNew && !state.isDeleted {
-                    try projectBridge.addProjectState(
+                    try await projectBridge.addProjectState(
                         sdId: sdId,
                         projectId: project.id,
                         stateId: state.id,
@@ -185,7 +185,7 @@ struct StateEditorView: View {
                            state.color != original.color ||
                            state.isTerminal != original.isTerminal ||
                            state.sortOrder != original.sortOrder {
-                            try projectBridge.updateProjectState(
+                            try await projectBridge.updateProjectState(
                                 sdId: sdId,
                                 projectId: project.id,
                                 stateId: state.id,

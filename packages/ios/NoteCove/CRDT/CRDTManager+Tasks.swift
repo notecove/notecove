@@ -66,9 +66,9 @@ extension CRDTManager {
         }
 
         // Look up the SD by ID
-        guard let sd = storageManager.getDirectory(id: sdId),
+        guard let sd = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sd.url else {
-            let registeredIds = storageManager.registeredDirectories.map { $0.id }
+            let registeredIds = storageManager.concurrentRegisteredDirectories.map { $0.id }
             NSLog("[CRDTManager] loadTaskState ERROR: SD not found. Looking for: '%@', Registered: %@",
                   sdId, registeredIds.joined(separator: ", "))
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
@@ -164,9 +164,9 @@ extension CRDTManager {
         }
 
         // Look up the SD by ID
-        guard let sd = storageManager.getDirectory(id: sdId),
+        guard let sd = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sd.url else {
-            let registeredIds = storageManager.registeredDirectories.map { $0.id }
+            let registeredIds = storageManager.concurrentRegisteredDirectories.map { $0.id }
             NSLog("[CRDTManager] ERROR: SD not found. Looking for: '%@', Registered: %@",
                   sdId, registeredIds.joined(separator: ", "))
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
@@ -181,9 +181,12 @@ extension CRDTManager {
 
         // Try to load from DB cache first
         var cachedVectorClock: String?
-        let dbManager = DatabaseManager.shared
-        if dbManager.isInitialized,
-           let cachedState = try? dbManager.fetchNoteSyncState(noteId: taskId, sdId: sdId) {
+        let cachedState: NoteSyncStateRecord? = await MainActor.run {
+            let db = DatabaseManager.shared
+            guard db.isInitialized else { return nil }
+            return try? db.fetchNoteSyncState(noteId: taskId, sdId: sdId)
+        }
+        if let cachedState = cachedState {
             let success = bridge.invokeMethod(
                 "loadNoteFromCache",
                 withArguments: [taskId, cachedState.documentState.base64EncodedString(), cachedState.vectorClock]
@@ -197,7 +200,8 @@ extension CRDTManager {
 
         // If no DB cache, try filesystem snapshot
         if cachedVectorClock == nil {
-            if SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: taskId, sdURL: sdURL) {
+            let loadedFromSnapshot = await MainActor.run { SnapshotManager.shared.loadNoteFromFilesystemSnapshot(noteId: taskId, sdURL: sdURL) }
+            if loadedFromSnapshot {
                 if let vectorClockResult = bridge.invokeMethod("getVectorClock", withArguments: [taskId]),
                    let vcString = vectorClockResult.toString(),
                    !vcString.isEmpty,
@@ -245,31 +249,31 @@ extension CRDTManager {
             return result
         }.value
 
-        // Apply log files via bridge on main thread
-        let jsCtx = jsContext
-        let (newRecordsApplied, filesProcessed, stateBase64) = try await MainActor.run {
-            var newRecords = 0
-            let fileCount = preparedLogs.count
+        // Apply log files via bridge on CRDT queue.
+        // Actor isolation (CRDTExecutor) ensures we're already on the dedicated serial queue.
+        var newRecords = 0
+        let fileCount = preparedLogs.count
 
-            if !preparedLogs.isEmpty {
-                let result = bridge.invokeMethod("applyMultipleLogFiles", withArguments: [taskId, preparedLogs, true])
-                newRecords = Int(result?.toInt32() ?? 0)
+        if !preparedLogs.isEmpty {
+            let result = bridge.invokeMethod("applyMultipleLogFiles", withArguments: [taskId, preparedLogs, true])
+            newRecords = Int(result?.toInt32() ?? 0)
 
-                if let exception = jsCtx?.exception {
-                    print("[CRDTManager] Error in batch log application for task \(taskId): \(exception)")
-                    jsCtx?.exception = nil
-                }
+            if let exception = jsContext?.exception {
+                print("[CRDTManager] Error in batch log application for task \(taskId): \(exception)")
+                jsContext?.exception = nil
             }
-
-            guard let state = bridge.invokeMethod("getDocumentState", withArguments: [taskId])?.toString(),
-                  !state.isEmpty,
-                  state != "undefined" else {
-                bridge.invokeMethod("closeNote", withArguments: [taskId])
-                throw CRDTError.javaScriptError("Failed to get task editor state")
-            }
-
-            return (newRecords, fileCount, state)
         }
+
+        guard let state = bridge.invokeMethod("getDocumentState", withArguments: [taskId])?.toString(),
+              !state.isEmpty,
+              state != "undefined" else {
+            bridge.invokeMethod("closeNote", withArguments: [taskId])
+            throw CRDTError.javaScriptError("Failed to get task editor state")
+        }
+
+        let newRecordsApplied = newRecords
+        let filesProcessed = fileCount
+        let stateBase64 = state
 
         print("[CRDTManager] Loaded task \(taskId): \(newRecordsApplied) new records from \(filesProcessed) log files")
 
@@ -292,7 +296,7 @@ extension CRDTManager {
     // MARK: - Task Metadata
 
     /// Result of loading task info, including vector clock for sequence verification
-    struct TaskInfoResult {
+    struct TaskInfoResult: @unchecked Sendable {
         let taskInfo: TaskInfo
         /// Vector clock mapping instanceId → {sequence, offset, file}
         /// Used to verify that expected sequences from activity entries have been applied
@@ -311,7 +315,7 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -434,7 +438,7 @@ extension CRDTManager {
     /// Scans the tasks directory: {SD}/tasks/{first}/{second}/{taskId}/
     /// - Returns: Array of task ID strings
     func listTaskIds() throws -> [String] {
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -501,12 +505,12 @@ extension CRDTManager {
     ///   - folderId: Optional folder ID to place the task in
     ///   - projectId: Optional project ID to associate the task with
     /// - Returns: The new task ID
-    func createNewTask(folderId: String? = nil, projectId: String? = nil) throws -> String {
+    func createNewTask(folderId: String? = nil, projectId: String? = nil) async throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -547,8 +551,8 @@ extension CRDTManager {
             }
 
             // Save the initial state as a log file
-            let profileId = ProfileID.shared.id
-            let instanceId = InstanceID.shared.id
+            let profileId = ProfileID.sharedForCRDT!.id
+            let instanceId = InstanceID.sharedForCRDT!.id
             let timestamp = now
 
             guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
@@ -569,7 +573,10 @@ extension CRDTManager {
             try logData.write(to: fileURL)
 
             // Record activity for sync (use 'task' item type)
-            ActivityLogger.shared.recordActivity(itemType: .task, itemId: taskId, sequenceNumber: 1)
+            let createdTaskId = taskId
+            Task { @MainActor in
+                ActivityLogger.shared.recordActivity(itemType: .task, itemId: createdTaskId, sequenceNumber: 1)
+            }
 
             // Close the task after creating
             bridge.invokeMethod("closeNote", withArguments: [taskId])
@@ -587,7 +594,7 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - updateBase64: The Yjs update as base64 string
     /// - Throws: CRDTError if save fails
-    func saveTaskUpdate(taskId: String, updateBase64: String) throws {
+    func saveTaskUpdate(taskId: String, updateBase64: String) async throws {
         guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -598,7 +605,7 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
         }
 
-        guard let activeDir = storageManager.activeDirectory,
+        guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
@@ -609,12 +616,12 @@ extension CRDTManager {
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
         // Get profile ID (unique per installation), instance ID, and timestamp
-        let profileId = ProfileID.shared.id
-        let instanceId = InstanceID.shared.id
+        let profileId = ProfileID.sharedForCRDT!.id
+        let instanceId = InstanceID.sharedForCRDT!.id
         let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
         // Get sequence number FIRST - this must match what we write to activity log
-        let sequenceNumber = ActivityLogger.shared.getNextSequenceNumber(itemType: .task, itemId: taskId)
+        let sequenceNumber = await MainActor.run { ActivityLogger.shared.getNextSequenceNumber(itemType: .task, itemId: taskId) }
 
         // Try to find an existing appendable log file for this profile+instance
         if let appendableFile = try findAppendableLogFile(in: logsDir, profileId: profileId, instanceId: instanceId) {
@@ -640,7 +647,11 @@ extension CRDTManager {
         }
 
         // Record activity for sync - sequence MUST match what we wrote to CRDT log
-        ActivityLogger.shared.recordActivity(itemType: .task, itemId: taskId, sequenceNumber: sequenceNumber)
+        let stuTaskId = taskId
+        let stuSeqNum = sequenceNumber
+        Task { @MainActor in
+            ActivityLogger.shared.recordActivity(itemType: .task, itemId: stuTaskId, sequenceNumber: stuSeqNum)
+        }
     }
 
     /// Save a snapshot of the task's current state to the database
@@ -696,13 +707,13 @@ extension CRDTManager {
         taskId: String,
         bridgeMethod: String,
         arguments: [Any],
-        cacheUpdate: () throws -> Void = {}
-    ) throws {
+        cacheUpdate: @MainActor () throws -> Void = {}
+    ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory else {
+        guard let activeDir = storageManager.concurrentActiveDirectory else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
@@ -727,8 +738,8 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(message)
         }
 
-        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
-        try cacheUpdate()
+        try await saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+        try await MainActor.run { try cacheUpdate() }
     }
 
     /// Executes a read operation on a task CRDT, handling the load/close lifecycle.
@@ -737,7 +748,7 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.activeDirectory else {
+        guard let activeDir = storageManager.concurrentActiveDirectory else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
 
@@ -760,8 +771,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - title: The new title
     /// - Throws: CRDTError if update fails
-    func updateTaskTitle(taskId: String, title: String) throws {
-        try performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskTitle", arguments: [taskId, title]) {
+    func updateTaskTitle(taskId: String, title: String) async throws {
+        try await performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskTitle", arguments: [taskId, title]) {
             try DatabaseManager.shared.updateTaskTitle(id: taskId, title: title)
         }
         print("[CRDTManager] Updated task \(taskId) title to: \(title)")
@@ -772,8 +783,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - stateId: The new state ID
     /// - Throws: CRDTError if update fails
-    func updateTaskState(taskId: String, stateId: String) throws {
-        try performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskState", arguments: [taskId, stateId]) {
+    func updateTaskState(taskId: String, stateId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskState", arguments: [taskId, stateId]) {
             try DatabaseManager.shared.updateTaskState(id: taskId, stateId: stateId)
         }
         print("[CRDTManager] Updated task \(taskId) state to: \(stateId)")
@@ -784,8 +795,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - priority: The new priority (1=highest, 5=lowest)
     /// - Throws: CRDTError if update fails
-    func updateTaskPriority(taskId: String, priority: Int) throws {
-        try performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskPriority", arguments: [taskId, priority]) {
+    func updateTaskPriority(taskId: String, priority: Int) async throws {
+        try await performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskPriority", arguments: [taskId, priority]) {
             try DatabaseManager.shared.updateTaskPriority(id: taskId, priority: priority)
         }
         print("[CRDTManager] Updated task \(taskId) priority to: \(priority)")
@@ -796,9 +807,9 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - typeId: The new type ID (or nil to clear)
     /// - Throws: CRDTError if update fails
-    func updateTaskType(taskId: String, typeId: String?) throws {
+    func updateTaskType(taskId: String, typeId: String?) async throws {
         let typeIdArg: Any = typeId ?? NSNull()
-        try performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskType", arguments: [taskId, typeIdArg]) {
+        try await performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskType", arguments: [taskId, typeIdArg]) {
             try DatabaseManager.shared.updateTaskType(id: taskId, typeId: typeId)
         }
         print("[CRDTManager] Updated task \(taskId) type to: \(typeId ?? "nil")")
@@ -809,9 +820,9 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - parentTaskId: The parent task ID (or nil to clear)
     /// - Throws: CRDTError if update fails
-    func setTaskParent(taskId: String, parentTaskId: String?) throws {
+    func setTaskParent(taskId: String, parentTaskId: String?) async throws {
         let parentArg: Any = parentTaskId ?? NSNull()
-        try performTaskUpdate(taskId: taskId, bridgeMethod: "setTaskParent", arguments: [taskId, parentArg]) {
+        try await performTaskUpdate(taskId: taskId, bridgeMethod: "setTaskParent", arguments: [taskId, parentArg]) {
             try DatabaseManager.shared.updateTaskParent(id: taskId, parentTaskId: parentTaskId)
         }
         print("[CRDTManager] Set task \(taskId) parent to: \(parentTaskId ?? "nil")")
@@ -822,8 +833,8 @@ extension CRDTManager {
     ///   - taskId: The task ID being blocked
     ///   - blockerTaskId: The task ID that blocks it
     /// - Throws: CRDTError if update fails
-    func addBlockingTask(taskId: String, blockerTaskId: String) throws {
-        try performTaskUpdate(taskId: taskId, bridgeMethod: "addBlockingTask", arguments: [taskId, blockerTaskId])
+    func addBlockingTask(taskId: String, blockerTaskId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, bridgeMethod: "addBlockingTask", arguments: [taskId, blockerTaskId])
         print("[CRDTManager] Added blocker \(blockerTaskId) to task \(taskId)")
     }
 
@@ -832,8 +843,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - blockerTaskId: The blocker task ID to remove
     /// - Throws: CRDTError if update fails
-    func removeBlockingTask(taskId: String, blockerTaskId: String) throws {
-        try performTaskUpdate(taskId: taskId, bridgeMethod: "removeBlockingTask", arguments: [taskId, blockerTaskId])
+    func removeBlockingTask(taskId: String, blockerTaskId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, bridgeMethod: "removeBlockingTask", arguments: [taskId, blockerTaskId])
         print("[CRDTManager] Removed blocker \(blockerTaskId) from task \(taskId)")
     }
 
@@ -842,8 +853,8 @@ extension CRDTManager {
     ///   - taskId: The task ID that was discovered
     ///   - sourceTaskId: The source task ID it was discovered from
     /// - Throws: CRDTError if update fails
-    func addDiscoveredFromTask(taskId: String, sourceTaskId: String) throws {
-        try performTaskUpdate(taskId: taskId, bridgeMethod: "addDiscoveredFromTask", arguments: [taskId, sourceTaskId])
+    func addDiscoveredFromTask(taskId: String, sourceTaskId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, bridgeMethod: "addDiscoveredFromTask", arguments: [taskId, sourceTaskId])
         print("[CRDTManager] Added discovered from \(sourceTaskId) to task \(taskId)")
     }
 
@@ -852,8 +863,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - sourceTaskId: The source task ID to remove
     /// - Throws: CRDTError if update fails
-    func removeDiscoveredFromTask(taskId: String, sourceTaskId: String) throws {
-        try performTaskUpdate(taskId: taskId, bridgeMethod: "removeDiscoveredFromTask", arguments: [taskId, sourceTaskId])
+    func removeDiscoveredFromTask(taskId: String, sourceTaskId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, bridgeMethod: "removeDiscoveredFromTask", arguments: [taskId, sourceTaskId])
         print("[CRDTManager] Removed discovered from \(sourceTaskId) from task \(taskId)")
     }
 
@@ -885,7 +896,7 @@ extension CRDTManager {
     /// Extract task relationships from an open CRDT doc and write-through to DB.
     /// Called during sync/snapshot paths while the doc is already loaded.
     /// Internal: used during sync only, not from Views (see ADR/architecture/data-flow.md)
-    func syncTaskRelationshipsToDatabase(taskId: String, dbManager: DatabaseManager) {
+    func syncTaskRelationshipsToDatabase(taskId: String) {
         guard isInitialized, let bridge = bridge else { return }
 
         // Get relationships from already-open doc (no load needed)
@@ -903,10 +914,15 @@ extension CRDTManager {
         let blockerIds = dict["blockerIds"] as? [String] ?? []
         let discoveredFromIds = dict["discoveredFromIds"] as? [String] ?? []
 
-        do {
-            try dbManager.syncTaskRelationships(taskId: taskId, blockerIds: blockerIds, discoveredFromIds: discoveredFromIds)
-        } catch {
-            print("[CRDTManager] syncTaskRelationshipsToDatabase: failed for \(taskId): \(error)")
+        let capturedTaskId = taskId
+        let capturedBlockerIds = blockerIds
+        let capturedDiscoveredFromIds = discoveredFromIds
+        Task { @MainActor in
+            do {
+                try DatabaseManager.shared.syncTaskRelationships(taskId: capturedTaskId, blockerIds: capturedBlockerIds, discoveredFromIds: capturedDiscoveredFromIds)
+            } catch {
+                print("[CRDTManager] syncTaskRelationshipsToDatabase: failed for \(capturedTaskId): \(error)")
+            }
         }
     }
 
@@ -919,8 +935,8 @@ extension CRDTManager {
     ///   - columnId: The column to place the task in
     ///   - position: Fractional position within the column
     /// - Throws: CRDTError if update fails
-    func updateTaskBoardPosition(taskId: String, boardId: String, columnId: String, position: Double) throws {
-        try performTaskUpdate(
+    func updateTaskBoardPosition(taskId: String, boardId: String, columnId: String, position: Double) async throws {
+        try await performTaskUpdate(
             taskId: taskId,
             bridgeMethod: "updateTaskBoardPosition",
             arguments: [taskId, boardId, columnId, position]
@@ -942,8 +958,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - boardId: The board ID to remove position from
     /// - Throws: CRDTError if update fails
-    func removeTaskBoardPosition(taskId: String, boardId: String) throws {
-        try performTaskUpdate(taskId: taskId, bridgeMethod: "removeTaskBoardPosition", arguments: [taskId, boardId]) {
+    func removeTaskBoardPosition(taskId: String, boardId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, bridgeMethod: "removeTaskBoardPosition", arguments: [taskId, boardId]) {
             try DatabaseManager.shared.removeTaskBoardPosition(taskId: taskId, boardId: boardId)
         }
         print("[CRDTManager] Removed task \(taskId) board position from board \(boardId)")
@@ -986,10 +1002,10 @@ extension CRDTManager {
     ///   - stateId: The target state ID (mapped or overridden by caller)
     ///   - typeId: The target type ID (or nil)
     ///   - folderId: The target folder ID (or nil for no folder)
-    func moveTaskToProject(taskId: String, projectId: String, stateId: String, typeId: String?, folderId: String?) throws {
+    func moveTaskToProject(taskId: String, projectId: String, stateId: String, typeId: String?, folderId: String?) async throws {
         let typeIdArg: Any = typeId ?? NSNull()
         let folderIdArg: Any = folderId ?? NSNull()
-        try performTaskUpdate(
+        try await performTaskUpdate(
             taskId: taskId,
             bridgeMethod: "moveTaskToProject",
             arguments: [taskId, projectId, stateId, typeIdArg, folderIdArg]

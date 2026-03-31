@@ -54,7 +54,7 @@ final class ProjectsSyncManager: ObservableObject {
         do {
             // 1. Load projects from CRDT
             log("Calling crdtManager.loadProjectsInfo...")
-            let projectsInfo = try crdtManager.loadProjectsInfo(sdId: sdId)
+            let projectsInfo = try await crdtManager.loadProjectsInfo(sdId: sdId)
             log("📦 Loaded \(projectsInfo.projects.count) projects from CRDT")
 
             for proj in projectsInfo.projects {
@@ -71,7 +71,7 @@ final class ProjectsSyncManager: ObservableObject {
                             log("  Permanently deleting \(taskIds.count) tasks for purged project")
                             for taskId in taskIds {
                                 do {
-                                    try crdtManager.permanentlyDeleteTask(taskId: taskId, sdId: sdId)
+                                    try await crdtManager.permanentlyDeleteTask(taskId: taskId, sdId: sdId)
                                 } catch {
                                     log("  ⚠️ Failed to permanently delete task \(taskId): \(error)")
                                 }
@@ -92,9 +92,9 @@ final class ProjectsSyncManager: ObservableObject {
             }
 
             // Persist projects vector clock and document state
-            let vectorClockJson = crdtManager.getProjectsVectorClock(sdId: sdId)
+            let vectorClockJson = await crdtManager.getProjectsVectorClock(sdId: sdId)
             if let vectorClockJson = vectorClockJson {
-                let documentStateBase64 = crdtManager.getProjectsStateBase64(sdId: sdId) ?? ""
+                let documentStateBase64 = await crdtManager.getProjectsStateBase64(sdId: sdId) ?? ""
                 let documentState = Data(base64Encoded: documentStateBase64) ?? Data()
                 let record = ProjectsSyncStateRecord(
                     sdId: sdId,
@@ -139,7 +139,7 @@ final class ProjectsSyncManager: ObservableObject {
         NSLog("🔄 [ProjectsSyncManager] Syncing task: \(taskId)")
 
         do {
-            let result = try crdtManager.loadTaskInfo(taskId: taskId)
+            let result = try await crdtManager.loadTaskInfo(taskId: taskId)
             var task = NCTask(from: result.taskInfo, sdId: sdId)
 
             // Always compute slug from DB project data + all sibling task IDs so N is correct.
@@ -149,7 +149,7 @@ final class ProjectsSyncManager: ObservableObject {
                let project = try? dbManager.getProject(id: projectId) {
                 var existingIds = (try? dbManager.getTasks(projectId: projectId))?.map { $0.id } ?? []
                 if !existingIds.contains(taskId) { existingIds.append(taskId) }
-                if let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix, allProjectTaskIds: existingIds) {
+                if let slug = await crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix, allProjectTaskIds: existingIds) {
                     task.slugShort = slug.short
                     task.slugFull = slug.full
                     NSLog("[ProjectsSyncManager] Computed slug: \(task.slugShort)")
@@ -239,7 +239,7 @@ final class ProjectsSyncManager: ObservableObject {
             return
         }
 
-        let projectsDir = crdtManager.getProjectsDirectory(sdURL: sdURL)
+        let projectsDir = await crdtManager.getProjectsDirectory(sdURL: sdURL)
         let projectsExist = FileManager.default.fileExists(atPath: projectsDir.path)
 
         if projectsExist {

@@ -17,12 +17,12 @@ final class CRDTCachingHarnessTests: XCTestCase {
 
     var testSD: TestSD!
 
-    override func setUpWithError() throws {
-        testSD = try TestSDFactory.create(label: "CRDTCachingHarness")
+    override func setUp() async throws {
+        testSD = try await TestSDFactory.create(label: "CRDTCachingHarness")
     }
 
-    override func tearDownWithError() throws {
-        testSD?.tearDown()
+    override func tearDown() async throws {
+        await testSD?.tearDown()
     }
 
     // MARK: - Helpers
@@ -56,10 +56,10 @@ final class CRDTCachingHarnessTests: XCTestCase {
     }
 
     /// Count snapshot files for a note.
-    private func snapshotCount(noteId: String) -> Int {
+    private func snapshotCount(noteId: String) async -> Int {
         // Use testSD.tempDir directly since StorageDirectoryManager may not have the test SD
         let sdURL = testSD.tempDir
-        let noteDir = testSD.crdtManager!.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+        let noteDir = await testSD.crdtManager!.getNoteDirectory(noteId: noteId, sdURL: sdURL)
         let snapshotDir = noteDir.appendingPathComponent("snapshots")
         guard FileManager.default.fileExists(atPath: snapshotDir.path) else { return 0 }
         let files = (try? FileManager.default.contentsOfDirectory(atPath: snapshotDir.path)) ?? []
@@ -91,7 +91,7 @@ final class CRDTCachingHarnessTests: XCTestCase {
         // then check if loadNoteState processed ALL files (wasteful) vs just the new one.
 
         // Close note to avoid interference with other tests
-        crdtManager.closeNote(noteId: noteId)
+        await crdtManager.closeNote(noteId: noteId)
     }
 
     /// TDD RED: Test that loadNoteState saves a snapshot after loading.
@@ -101,7 +101,8 @@ final class CRDTCachingHarnessTests: XCTestCase {
 
         // Ensure no snapshot exists
         XCTAssertFalse(hasSyncState(noteId: noteId), "Should have no DB cache initially")
-        XCTAssertEqual(snapshotCount(noteId: noteId), 0, "Should have no filesystem snapshots initially")
+        let snapshotsBefore = await snapshotCount(noteId: noteId)
+        XCTAssertEqual(snapshotsBefore, 0, "Should have no filesystem snapshots initially")
 
         // Call loadNoteState
         let crdtManager = testSD.crdtManager!
@@ -115,7 +116,7 @@ final class CRDTCachingHarnessTests: XCTestCase {
             + "This enables future calls to use the 3-tier cache instead of reloading from scratch."
         )
 
-        crdtManager.closeNote(noteId: noteId)
+        await crdtManager.closeNote(noteId: noteId)
     }
 
     // MARK: - Phase 4b: Other methods bypass cache (CLAU-cmt5)
@@ -188,15 +189,18 @@ final class CRDTCachingHarnessTests: XCTestCase {
         let crdtManager = testSD.crdtManager!
 
         // Note should not be open initially
-        XCTAssertFalse(crdtManager.isNoteOpen(noteId: noteId), "Note should not be open before loading")
+        let isOpenBefore = await crdtManager.isNoteOpen(noteId: noteId)
+        XCTAssertFalse(isOpenBefore, "Note should not be open before loading")
 
         // Load the note
         _ = try await crdtManager.loadNoteState(noteId: noteId, sdId: testSD.sdId)
-        XCTAssertTrue(crdtManager.isNoteOpen(noteId: noteId), "Note should be open after loadNoteState")
+        let isOpenAfterLoad = await crdtManager.isNoteOpen(noteId: noteId)
+        XCTAssertTrue(isOpenAfterLoad, "Note should be open after loadNoteState")
 
         // Close the note
-        crdtManager.closeNote(noteId: noteId)
-        XCTAssertFalse(crdtManager.isNoteOpen(noteId: noteId), "Note should not be open after close")
+        await crdtManager.closeNote(noteId: noteId)
+        let isOpenAfterClose = await crdtManager.isNoteOpen(noteId: noteId)
+        XCTAssertFalse(isOpenAfterClose, "Note should not be open after close")
 
         // togglePinNote uses this check to avoid redundant reloading.
         // This test verifies the underlying mechanism that makes it possible.
@@ -254,12 +258,14 @@ final class CRDTCachingHarnessTests: XCTestCase {
     func testLoadNoteInfoSavesFilesystemSnapshot() async throws {
         let noteId = try createNoteWithLogFiles()
 
-        XCTAssertEqual(snapshotCount(noteId: noteId), 0, "Should have no FS snapshots initially")
+        let snapshotsBeforeCache = await snapshotCount(noteId: noteId)
+        XCTAssertEqual(snapshotsBeforeCache, 0, "Should have no FS snapshots initially")
 
         try await populateDBCache(noteId: noteId)
 
+        let snapshotsAfterCache = await snapshotCount(noteId: noteId)
         XCTAssertGreaterThan(
-            snapshotCount(noteId: noteId), 0,
+            snapshotsAfterCache, 0,
             "loadNoteInfo should save filesystem snapshot when saveFilesystemSnapshot=true"
         )
     }

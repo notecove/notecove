@@ -1,3 +1,4 @@
+@preconcurrency import Combine
 import Foundation
 import JavaScriptCore
 
@@ -189,13 +190,52 @@ struct CommentReactionInput {
     let authorName: String
 }
 
-/// Manager for CRDT operations using JavaScriptCore
-@MainActor
-final class CRDTManager: ObservableObject {
-    static let shared = CRDTManager()
+/// Manager for CRDT operations using JavaScriptCore.
+///
+/// Implemented as a Swift actor with a custom SerialExecutor (CRDTExecutor) that
+/// binds all actor-isolated methods to a dedicated serial DispatchQueue. This ensures:
+///   - JSContext and JSValue are never accessed concurrently (JSC is not thread-safe)
+///   - Bridge call serialization is enforced at compile time via Swift 6.0 strict concurrency
+///   - The main thread is never blocked by file I/O or bridge operations
+///
+/// SwiftUI observation: `isInitialized` uses `nonisolated(unsafe)` + manual
+/// `objectWillChange.send()` dispatched to main, because `@Published` mutations
+/// must fire on the main thread while the actor runs on the CRDT queue.
+///
+/// Concurrency model verified by TLA+ in packages/ios/formal/CRDTActorModel.tla.
+actor CRDTManager: ObservableObject {
+
+    // MARK: - Custom executor (binds actor to CRDT queue)
+
+    nonisolated var unownedExecutor: UnownedSerialExecutor {
+        CRDTExecutor.shared.asUnownedSerialExecutor()
+    }
+
+    // MARK: - ObservableObject conformance
+
+    /// Publisher for SwiftUI observation. Mutations dispatched to main thread.
+    nonisolated let objectWillChange = ObservableObjectPublisher()
+
+    // MARK: - Bridge state
 
     internal var jsContext: JSContext?
-    internal var bridge: JSValue?
+
+    /// The JS bridge reference. Uses nonisolated(unsafe) to allow access from
+    /// @MainActor components (ActivitySync, ActivityLogger) that call bridge methods.
+    /// Callers must ensure they only use this on the CRDT queue or accept the risk.
+    nonisolated(unsafe) internal var bridge: JSValue?
+
+    // MARK: - Initialization state
+
+    /// Whether the bridge has been successfully initialized.
+    /// Uses nonisolated(unsafe) because:
+    ///   1. The value is set from within the actor (CRDT queue) — safe write
+    ///   2. SwiftUI reads it from the main thread via @EnvironmentObject — safe read
+    ///      because after `objectWillChange.send()` fires on main, the value is stable
+    ///   3. The only writer is the actor itself (single-writer invariant)
+    nonisolated(unsafe) private(set) var isInitialized: Bool = false
+
+    // MARK: - Internal state
 
     /// Counter for ensuring unique log filenames within the same millisecond
     private var logFileCounter: UInt32 = 0
@@ -206,24 +246,41 @@ final class CRDTManager: ObservableObject {
     /// Log file header size (magic + version = 5 bytes)
     internal let logHeaderSize = 5
 
-    /// Whether the bridge has been successfully initialized
-    @Published private(set) var isInitialized = false
+    /// Singleton instance. Methods must be called with `await` since CRDTManager
+    /// runs on the CRDT queue (not the main thread).
+    static let shared = CRDTManager()
 
-    /// The storage directory manager for file operations
-    internal var storageManager: StorageDirectoryManager { StorageDirectoryManager.shared }
+    /// The storage directory manager for file operations.
+    /// Uses nonisolated(unsafe) sharedForCRDT to avoid crossing @MainActor isolation.
+    /// The reference is set during StorageDirectoryManager.init() and stable thereafter.
+    internal var storageManager: StorageDirectoryManager {
+        guard let sm = StorageDirectoryManager.sharedForCRDT else {
+            fatalError("CRDTManager.storageManager: StorageDirectoryManager not initialized")
+        }
+        return sm
+    }
 
-    private init() {}
+    init() {}
 
     /// Get the bridge JSValue (for ActivitySync and other components that need direct bridge access)
-    func getBridge() -> JSValue? {
+    nonisolated func getBridge() -> JSValue? {
         return bridge
     }
 
     // MARK: - Initialization
 
     /// Initialize the JavaScriptCore environment and load the bridge
-    func initialize() throws {
+    func initialize() async throws {
         guard !isInitialized else { return }
+
+        // Ensure ProfileID and InstanceID singletons are initialized on MainActor before
+        // any write path needs ProfileID.sharedForCRDT / InstanceID.sharedForCRDT.
+        // In production these are initialized during app startup, but in tests the app
+        // delegate never runs, so we must force initialization here.
+        await MainActor.run {
+            _ = ProfileID.shared
+            _ = InstanceID.shared
+        }
 
         // Create JavaScript context
         guard let context = JSContext() else {
@@ -280,7 +337,12 @@ final class CRDTManager: ObservableObject {
             throw CRDTError.bridgeNotInitialized
         }
 
+        // Set isInitialized on the CRDT queue (we're already here as the actor),
+        // then dispatch objectWillChange to main so SwiftUI views update correctly.
         isInitialized = true
+        DispatchQueue.main.async { [weak self] in
+            self?.objectWillChange.send()
+        }
 
         print("[CRDTManager] Initialized successfully")
     }
@@ -317,7 +379,7 @@ final class CRDTManager: ObservableObject {
     }
 
     /// Get the number of currently open documents
-    var openDocumentCount: Int {
+    nonisolated var openDocumentCount: Int {
         guard isInitialized, let bridge = bridge else { return 0 }
         guard let count = bridge.invokeMethod("getOpenDocumentCount", withArguments: []),
               let intValue = count.toNumber()?.intValue else {

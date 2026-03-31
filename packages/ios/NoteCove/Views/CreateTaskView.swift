@@ -181,7 +181,7 @@ struct CreateTaskView: View {
 
                 if !taskBridge.isInitialized {
                     NSLog("[CreateTaskView] Initializing CRDT manager")
-                    try taskBridge.initialize()
+                    try await taskBridge.initialize()
                 }
 
                 guard let activeSD = StorageDirectoryManager.shared.activeDirectory else {
@@ -192,7 +192,7 @@ struct CreateTaskView: View {
                 NSLog("[CreateTaskView] Using active SD: \(activeSD.id)")
 
                 // Create the task with basic metadata
-                let taskId = try taskBridge.createNewTask(
+                let taskId = try await taskBridge.createNewTask(
                     folderId: selectedFolderId,
                     projectId: project.id
                 )
@@ -200,33 +200,33 @@ struct CreateTaskView: View {
                 NSLog("[CreateTaskView] Created task: \(taskId)")
 
                 // Load the task to apply updates
-                _ = try taskBridge.loadTaskState(taskId: taskId, sdId: activeSD.id)
+                _ = try await taskBridge.loadTaskState(taskId: taskId, sdId: activeSD.id)
 
                 // Set the task title
-                try taskBridge.updateTaskTitle(taskId: taskId, title: title)
+                try await taskBridge.updateTaskTitle(taskId: taskId, title: title)
 
                 // Set priority if not default
                 if selectedPriority != .p3 {
-                    try taskBridge.updateTaskPriority(taskId: taskId, priority: selectedPriority.rawValue)
+                    try await taskBridge.updateTaskPriority(taskId: taskId, priority: selectedPriority.rawValue)
                 }
 
                 // Set type if selected
                 if let typeId = selectedTypeId {
-                    try taskBridge.updateTaskType(taskId: taskId, typeId: typeId)
+                    try await taskBridge.updateTaskType(taskId: taskId, typeId: typeId)
                 }
 
                 // Set parent if selected
                 if let parentId = selectedParentTaskId {
-                    try taskBridge.setTaskParent(taskId: taskId, parentTaskId: parentId)
+                    try await taskBridge.setTaskParent(taskId: taskId, parentTaskId: parentId)
                 }
 
                 // Set initial state to first non-terminal state
                 if let firstState = project.states.first(where: { !$0.isTerminal }) {
-                    try taskBridge.updateTaskState(taskId: taskId, stateId: firstState.id)
+                    try await taskBridge.updateTaskState(taskId: taskId, stateId: firstState.id)
                 }
 
                 // Close the task
-                taskBridge.closeTask(taskId: taskId)
+                await taskBridge.closeTask(taskId: taskId)
 
                 NSLog("[CreateTaskView] Task creation complete: \(taskId)")
 

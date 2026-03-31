@@ -21,6 +21,9 @@ packages:
   GRDB:
     url: https://github.com/groue/GRDB.swift
     version: 7.0.0
+  zstd:
+    url: https://github.com/awxkee/zstd.swift
+    minorVersion: 1.0.0
 
 targets:
   NoteCove:
@@ -70,6 +73,7 @@ targets:
       - path: NoteCove
         excludes:
           - "**/*.entitlements"
+          - "CRDT/ios-bridge-bundle.js"
       - path: NoteCove/CRDT/Resources/ios-bridge-bundle.js
         type: file
         buildPhase: resources
@@ -96,6 +100,8 @@ targets:
         ENABLE_PREVIEWS: true
     dependencies:
       - package: GRDB
+      - package: zstd
+        product: zstd
     entitlements:
       path: NoteCove/NoteCove.entitlements
       properties:

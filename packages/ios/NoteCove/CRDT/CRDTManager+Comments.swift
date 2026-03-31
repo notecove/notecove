@@ -116,7 +116,7 @@ extension CRDTManager {
     ///   - thread: The thread input data
     ///   - itemType: "note" or "task" — determines save routing
     /// - Returns: The new thread ID
-    func addCommentThread(noteId: String, thread: CommentThreadInput, itemType: String = "note") throws -> String {
+    func addCommentThread(noteId: String, thread: CommentThreadInput, itemType: String = "note") async throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -152,9 +152,9 @@ extension CRDTManager {
 
         // Persist the update to the correct directory
         if itemType == "task" {
-            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+            try await saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
         } else {
-            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+            try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
         }
 
         return threadId
@@ -166,7 +166,7 @@ extension CRDTManager {
     ///   - threadId: The thread ID
     ///   - updates: The fields to update
     ///   - itemType: "note" or "task" — determines save routing
-    func updateCommentThread(noteId: String, threadId: String, updates: CommentThreadUpdate, itemType: String = "note") throws {
+    func updateCommentThread(noteId: String, threadId: String, updates: CommentThreadUpdate, itemType: String = "note") async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -197,9 +197,9 @@ extension CRDTManager {
 
         // Persist the update to the correct directory
         if itemType == "task" {
-            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+            try await saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
         } else {
-            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+            try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
         }
     }
 
@@ -208,7 +208,7 @@ extension CRDTManager {
     ///   - noteId: The note/task ID (must be open)
     ///   - threadId: The thread ID
     ///   - itemType: "note" or "task" — determines save routing
-    func deleteCommentThread(noteId: String, threadId: String, itemType: String = "note") throws {
+    func deleteCommentThread(noteId: String, threadId: String, itemType: String = "note") async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -225,9 +225,9 @@ extension CRDTManager {
 
         // Persist the update to the correct directory
         if itemType == "task" {
-            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+            try await saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
         } else {
-            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+            try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
         }
     }
 
@@ -238,7 +238,7 @@ extension CRDTManager {
     ///   - reply: The reply input data
     ///   - itemType: "note" or "task" — determines save routing
     /// - Returns: The new reply ID
-    func addCommentReply(noteId: String, threadId: String, reply: CommentReplyInput, itemType: String = "note") throws -> String {
+    func addCommentReply(noteId: String, threadId: String, reply: CommentReplyInput, itemType: String = "note") async throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -269,9 +269,9 @@ extension CRDTManager {
 
         // Persist the update to the correct directory
         if itemType == "task" {
-            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+            try await saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
         } else {
-            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+            try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
         }
 
         return replyId
@@ -284,7 +284,7 @@ extension CRDTManager {
     ///   - replyId: The reply ID
     ///   - content: The new content
     ///   - itemType: "note" or "task" — determines save routing
-    func updateCommentReply(noteId: String, threadId: String, replyId: String, content: String, itemType: String = "note") throws {
+    func updateCommentReply(noteId: String, threadId: String, replyId: String, content: String, itemType: String = "note") async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -301,9 +301,9 @@ extension CRDTManager {
 
         // Persist the update to the correct directory
         if itemType == "task" {
-            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+            try await saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
         } else {
-            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+            try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
         }
     }
 
@@ -313,7 +313,7 @@ extension CRDTManager {
     ///   - threadId: The thread ID
     ///   - replyId: The reply ID
     ///   - itemType: "note" or "task" — determines save routing
-    func deleteCommentReply(noteId: String, threadId: String, replyId: String, itemType: String = "note") throws {
+    func deleteCommentReply(noteId: String, threadId: String, replyId: String, itemType: String = "note") async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -330,9 +330,9 @@ extension CRDTManager {
 
         // Persist the update to the correct directory
         if itemType == "task" {
-            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+            try await saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
         } else {
-            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+            try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
         }
     }
 
@@ -342,7 +342,7 @@ extension CRDTManager {
     ///   - reaction: The reaction input data
     ///   - itemType: "note" or "task" — determines save routing
     /// - Returns: The new reaction ID
-    func addCommentReaction(noteId: String, reaction: CommentReactionInput, itemType: String = "note") throws -> String {
+    func addCommentReaction(noteId: String, reaction: CommentReactionInput, itemType: String = "note") async throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -373,9 +373,9 @@ extension CRDTManager {
 
         // Persist the update to the correct directory
         if itemType == "task" {
-            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+            try await saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
         } else {
-            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+            try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
         }
 
         return reactionId
@@ -387,7 +387,7 @@ extension CRDTManager {
     ///   - threadId: The thread ID containing the reaction
     ///   - reactionId: The reaction ID
     ///   - itemType: "note" or "task" — determines save routing
-    func removeCommentReaction(noteId: String, threadId: String, reactionId: String, itemType: String = "note") throws {
+    func removeCommentReaction(noteId: String, threadId: String, reactionId: String, itemType: String = "note") async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -404,9 +404,9 @@ extension CRDTManager {
 
         // Persist the update to the correct directory
         if itemType == "task" {
-            try saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+            try await saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
         } else {
-            try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+            try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
         }
     }
 
@@ -415,13 +415,15 @@ extension CRDTManager {
     /// Extract all comment threads and replies from an open CRDT doc and write-through to DB.
     /// Called during sync/snapshot paths while the doc is already loaded (no extra replay cost).
     /// Internal: used during sync only, not from Views (see ADR/architecture/data-flow.md)
-    func syncCommentsToDatabase(noteId: String, dbManager: DatabaseManager) {
+    func syncCommentsToDatabase(noteId: String) {
+        // Phase 1: Extract data from JS bridge (CRDT actor)
+        struct ThreadData {
+            let record: CommentThreadRecord
+            let replyRecords: [CommentReplyRecord]
+        }
+        var threadData: [ThreadData] = []
         do {
             let threads = try getCommentThreads(noteId: noteId)
-
-            // Clear existing and re-insert (full sync approach)
-            try dbManager.deleteCommentThreadsForNote(noteId: noteId)
-
             for thread in threads {
                 let record = CommentThreadRecord(
                     id: thread.id,
@@ -439,13 +441,9 @@ extension CRDTManager {
                     resolvedBy: thread.resolvedBy,
                     resolvedAt: thread.resolvedAt.map { Int64($0.timeIntervalSince1970 * 1000) }
                 )
-                try dbManager.upsertCommentThread(record)
-
-                // Also sync replies for this thread
                 let replies = try getCommentReplies(noteId: noteId, threadId: thread.id)
-                try dbManager.deleteCommentRepliesForThread(threadId: thread.id)
-                for reply in replies {
-                    let replyRecord = CommentReplyRecord(
+                let replyRecords = replies.map { reply in
+                    CommentReplyRecord(
                         id: reply.id,
                         threadId: reply.threadId,
                         authorId: reply.authorId,
@@ -455,11 +453,31 @@ extension CRDTManager {
                         created: Int64(reply.created.timeIntervalSince1970 * 1000),
                         modified: Int64(reply.modified.timeIntervalSince1970 * 1000)
                     )
-                    try dbManager.upsertCommentReply(replyRecord)
                 }
+                threadData.append(ThreadData(record: record, replyRecords: replyRecords))
             }
         } catch {
-            print("[CRDTManager] syncCommentsToDatabase: failed for \(noteId): \(error)")
+            print("[CRDTManager] syncCommentsToDatabase: failed extracting for \(noteId): \(error)")
+            return
+        }
+
+        // Phase 2: Write to DB on MainActor
+        let capturedNoteId = noteId
+        let capturedThreadData = threadData
+        Task { @MainActor in
+            let dbManager = DatabaseManager.shared
+            do {
+                try dbManager.deleteCommentThreadsForNote(noteId: capturedNoteId)
+                for td in capturedThreadData {
+                    try dbManager.upsertCommentThread(td.record)
+                    try dbManager.deleteCommentRepliesForThread(threadId: td.record.id)
+                    for replyRecord in td.replyRecords {
+                        try dbManager.upsertCommentReply(replyRecord)
+                    }
+                }
+            } catch {
+                print("[CRDTManager] syncCommentsToDatabase: failed writing for \(capturedNoteId): \(error)")
+            }
         }
     }
 

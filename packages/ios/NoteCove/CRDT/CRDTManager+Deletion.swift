@@ -25,13 +25,11 @@ extension CRDTManager {
         }
 
         // Save the CRDT update to disk so it can sync
-        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
-
-        // Update database: set deleted = true, pinned = false
-        let dbManager = DatabaseManager.shared
+        try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
 
         // Fetch current note to preserve other fields
-        guard let note = try? dbManager.fetchNote(id: noteId) else {
+        let note: NoteRecord? = await MainActor.run { try? DatabaseManager.shared.fetchNote(id: noteId) }
+        guard let note = note else {
             throw CRDTError.fileNotFound("Note not found in database: \(noteId)")
         }
 
@@ -41,7 +39,8 @@ extension CRDTManager {
         updatedNote.pinned = false
         updatedNote.modified = Int64(Date().timeIntervalSince1970 * 1000)
 
-        try dbManager.upsertNote(updatedNote)
+        let deletedNote = updatedNote
+        try await MainActor.run { try DatabaseManager.shared.upsertNote(deletedNote) }
 
         print("[CRDTManager] Deleted note: \(noteId), saved update to disk")
     }
@@ -68,13 +67,11 @@ extension CRDTManager {
         }
 
         // Save the CRDT update to disk so it can sync
-        try saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
-
-        // Update database: set deleted = false
-        let dbManager = DatabaseManager.shared
+        try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
 
         // Fetch current note to preserve other fields
-        guard let note = try? dbManager.fetchNote(id: noteId) else {
+        let note: NoteRecord? = await MainActor.run { try? DatabaseManager.shared.fetchNote(id: noteId) }
+        guard let note = note else {
             throw CRDTError.fileNotFound("Note not found in database: \(noteId)")
         }
 
@@ -83,7 +80,8 @@ extension CRDTManager {
         updatedNote.deleted = false
         updatedNote.modified = Int64(Date().timeIntervalSince1970 * 1000)
 
-        try dbManager.upsertNote(updatedNote)
+        let restoredNote = updatedNote
+        try await MainActor.run { try DatabaseManager.shared.upsertNote(restoredNote) }
 
         print("[CRDTManager] Restored note: \(noteId), saved update to disk")
     }
@@ -113,11 +111,10 @@ extension CRDTManager {
         }
 
         // Save the CRDT update to disk so it can sync
-        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+        try await saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
 
         // Update database: set deleted = true by updating the notes table directly
-        let dbManager = DatabaseManager.shared
-        try dbManager.deleteTask(id: taskId)
+        try await MainActor.run { try DatabaseManager.shared.deleteTask(id: taskId) }
 
         print("[CRDTManager] Deleted task: \(taskId), saved update to disk")
     }
@@ -144,16 +141,18 @@ extension CRDTManager {
         }
 
         // Save the CRDT update to disk so it can sync
-        try saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+        try await saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
 
         // Update database: set deleted = false by updating the notes table directly
-        let dbManager = DatabaseManager.shared
-        try await dbManager.pool.write { db in
-            try db.execute(sql: """
-                UPDATE notes
-                SET deleted = 0, modified = ?
-                WHERE id = ?
-            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), taskId])
+        let capturedTaskId = taskId
+        try await MainActor.run {
+            try DatabaseManager.shared.pool.write { db in
+                try db.execute(sql: """
+                    UPDATE notes
+                    SET deleted = 0, modified = ?
+                    WHERE id = ?
+                """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), capturedTaskId])
+            }
         }
 
         print("[CRDTManager] Restored task: \(taskId), saved update to disk")
@@ -168,13 +167,13 @@ extension CRDTManager {
      *   - sdId: The storage directory ID
      * - Throws: CRDTError if the operation fails
      */
-    func permanentlyDeleteNote(noteId: String, sdId: String) throws {
+    func permanentlyDeleteNote(noteId: String, sdId: String) async throws {
         guard isInitialized else {
             throw CRDTError.bridgeNotInitialized
         }
 
         // Look up the SD
-        guard let sd = storageManager.getDirectory(id: sdId),
+        guard let sd = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sd.url else {
             throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
@@ -193,20 +192,22 @@ extension CRDTManager {
             }
         }
 
-        // Determine item type (check if this is a task)
-        let dbManager = DatabaseManager.shared
-        let isTask = (try? dbManager.getTask(id: noteId)) != nil
+        // Determine item type (check if this is a task) — @MainActor access via MainActor.run
+        let isTask = await MainActor.run { (try? DatabaseManager.shared.getTask(id: noteId)) != nil }
         let itemType = isTask ? "task" : "note"
 
         // IMPORTANT: Record deletion BEFORE deleting files
         // This ensures other instances can discover the deletion via sync
         let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
-        DeletionLogger.shared.recordDeletion(
-            itemType: itemType,
-            itemId: noteId,
-            timestamp: timestamp,
-            vectorClock: vectorClock
-        )
+        let capturedVC = vectorClock
+        await MainActor.run {
+            DeletionLogger.shared.recordDeletion(
+                itemType: itemType,
+                itemId: noteId,
+                timestamp: timestamp,
+                vectorClock: capturedVC
+            )
+        }
 
         // Delete directory from disk
         if isTask {
@@ -223,11 +224,11 @@ extension CRDTManager {
             }
         }
 
-        // Delete from database
-        try dbManager.deleteNote(id: noteId)
+        // Delete from database — @MainActor access via MainActor.run
+        try await MainActor.run { try DatabaseManager.shared.deleteNote(id: noteId) }
 
         // Delete sync state
-        try? dbManager.deleteNoteSyncState(noteId: noteId, sdId: sdId)
+        try? await MainActor.run { try DatabaseManager.shared.deleteNoteSyncState(noteId: noteId, sdId: sdId) }
 
         // Close the note if it's open
         bridge?.invokeMethod("closeNote", withArguments: [noteId])
@@ -244,8 +245,8 @@ extension CRDTManager {
      *   - sdId: The storage directory ID
      * - Throws: CRDTError if the operation fails
      */
-    func permanentlyDeleteTask(taskId: String, sdId: String) throws {
+    func permanentlyDeleteTask(taskId: String, sdId: String) async throws {
         // Delegate to permanentlyDeleteNote which already handles tasks
-        try permanentlyDeleteNote(noteId: taskId, sdId: sdId)
+        try await permanentlyDeleteNote(noteId: taskId, sdId: sdId)
     }
 }

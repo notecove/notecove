@@ -283,7 +283,7 @@ final class BackgroundSyncService: ObservableObject {
         #endif
         if !crdtManager.isInitialized {
             NSLog("⚙️ [BackgroundSyncService] Initializing CRDT manager...")
-            try crdtManager.initialize()
+            try await crdtManager.initialize()
         }
         #if DEBUG
         let crdtInitMs = (CFAbsoluteTimeGetCurrent() - tCRDTInit) * 1000
@@ -339,7 +339,7 @@ final class BackgroundSyncService: ObservableObject {
         let totalNotes = noteIds.count
         NSLog("📝 [BackgroundSyncService] Found %d notes to sync", totalNotes)
 
-        let taskIds = try crdtManager.listTaskIds()
+        let taskIds = try await crdtManager.listTaskIds()
         let totalTasks = taskIds.count
         NSLog("📝 [BackgroundSyncService] Found %d tasks to sync", totalTasks)
 
@@ -456,7 +456,7 @@ final class BackgroundSyncService: ObservableObject {
         #endif
         if !crdtManager.isInitialized {
             NSLog("⚙️ [BackgroundSyncService] Initializing CRDT manager...")
-            try crdtManager.initialize()
+            try await crdtManager.initialize()
         }
         #if DEBUG
         let crdtInitMs = (CFAbsoluteTimeGetCurrent() - tCRDTInit) * 1000
@@ -515,7 +515,7 @@ final class BackgroundSyncService: ObservableObject {
             ownInstanceId: InstanceID.shared.id,
             ownProfileId: ProfileID.shared.id
         )
-        let entries = activitySync.syncFromOtherInstances()
+        let entries = await activitySync.syncFromOtherInstances()
         #if DEBUG
         let activityMs = (CFAbsoluteTimeGetCurrent() - tActivity) * 1000
         #endif
@@ -549,7 +549,7 @@ final class BackgroundSyncService: ObservableObject {
                         noteSyncCount += 1
                     } else {
                         // File exists but is stale — trigger download and poll
-                        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+                        let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
                         let logsDir = noteDir.appendingPathComponent("logs")
                         Task.detached(priority: .utility) {
                             iCloudFileHelper.startDownloadingDirectory(logsDir)
@@ -615,7 +615,7 @@ final class BackgroundSyncService: ObservableObject {
 
             for (taskId, entry) in taskEntriesById {
                 do {
-                    let result = try crdtManager.loadTaskInfo(taskId: taskId)
+                    let result = try await crdtManager.loadTaskInfo(taskId: taskId)
                     var task = NCTask(from: result.taskInfo, sdId: sdId)
 
                     if let projectId = result.taskInfo.projectId,
@@ -623,7 +623,7 @@ final class BackgroundSyncService: ObservableObject {
                         // Include this taskId if not already known for the project
                         var allIds = projectTaskIds[projectId] ?? []
                         if !allIds.contains(taskId) { allIds.append(taskId) }
-                        if let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds) {
+                        if let slug = await crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds) {
                             task.slugShort = slug.short
                             task.slugFull = slug.full
                         }
@@ -689,10 +689,10 @@ final class BackgroundSyncService: ObservableObject {
         print("[BackgroundSyncService] Syncing folders for SD: \(sdId)")
 
         // Load folder tree from disk
-        _ = try crdtManager.loadFolderTreeState(sdId: sdId)
+        _ = try await crdtManager.loadFolderTreeState(sdId: sdId)
 
         // Get all visible folders
-        let folderInfos = try crdtManager.getVisibleFolders(sdId: sdId)
+        let folderInfos = try await crdtManager.getVisibleFolders(sdId: sdId)
 
         // Convert to database records and upsert
         for folderInfo in folderInfos {
@@ -708,9 +708,9 @@ final class BackgroundSyncService: ObservableObject {
         }
 
         // Persist folder vector clock and document state before closing
-        let vectorClockJson = crdtManager.getFolderVectorClock(sdId: sdId)
+        let vectorClockJson = await crdtManager.getFolderVectorClock(sdId: sdId)
         if let vectorClockJson = vectorClockJson {
-            let documentStateBase64 = crdtManager.getFolderTreeStateBase64(sdId: sdId) ?? ""
+            let documentStateBase64 = await crdtManager.getFolderTreeStateBase64(sdId: sdId) ?? ""
             let documentState = Data(base64Encoded: documentStateBase64) ?? Data()
             let record = FolderSyncStateRecord(
                 sdId: sdId,
@@ -723,7 +723,7 @@ final class BackgroundSyncService: ObservableObject {
         }
 
         // Close folder tree to free memory
-        crdtManager.closeFolderTree(sdId: sdId)
+        await crdtManager.closeFolderTree(sdId: sdId)
 
         let vectorClock = BackgroundSyncService.parseVectorClock(vectorClockJson)
         print("[BackgroundSyncService] Synced \(folderInfos.count) folders for SD \(sdId)")
@@ -739,7 +739,7 @@ final class BackgroundSyncService: ObservableObject {
     /// - Returns: NoteSyncResult with sync status and vector clock for sequence verification
     func syncNote(noteId: String, sdId: String, sdURL: URL, saveFilesystemSnapshot: Bool = true) async throws -> NoteSyncResult {
         // Use sharded path: {SD}/notes/{first}/{second}/{noteId}/
-        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
         let logsDir = noteDir.appendingPathComponent("logs")
 
         // Check if files are downloaded
@@ -798,14 +798,14 @@ final class BackgroundSyncService: ObservableObject {
         // instead of doing a second full load via loadNoteState.
         if isOpenInEditor {
             print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Note is open in editor, pushing update from already-loaded doc")
-            if let stateBase64 = crdtManager.getDocumentStateForOpenNote(noteId: noteId) {
+            if let stateBase64 = await crdtManager.getDocumentStateForOpenNote(noteId: noteId) {
                 print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Pushing update to editor, state size: \(stateBase64.count)")
                 NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
                 print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Successfully pushed update to editor")
             } else {
                 print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): Failed to get state from open doc for editor push")
             }
-            crdtManager.closeNote(noteId: noteId)
+            await crdtManager.closeNote(noteId: noteId)
         }
 
         print("[\(logTimestamp())] [BackgroundSyncService] Synced note \(noteId): \(noteInfo.title)")
@@ -851,7 +851,7 @@ final class BackgroundSyncService: ObservableObject {
     /// - Returns: TaskSyncResult with sync status and vector clock for sequence verification
     func syncTask(taskId: String, sdId: String, sdURL: URL) async throws -> TaskSyncResult {
         // Use sharded path: {SD}/tasks/{first}/{second}/{taskId}/
-        let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+        let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
         let logsDir = taskDir.appendingPathComponent("logs")
 
         // Check if files are downloaded
@@ -869,7 +869,7 @@ final class BackgroundSyncService: ObservableObject {
         }
 
         // Load task info via CRDT manager (uses applyLogFileWithTracking for vector clock)
-        let result = try crdtManager.loadTaskInfo(taskId: taskId)
+        let result = try await crdtManager.loadTaskInfo(taskId: taskId)
 
         // Get project slug prefix for slug computation
         var task = NCTask(from: result.taskInfo, sdId: sdId)
@@ -880,7 +880,7 @@ final class BackgroundSyncService: ObservableObject {
                 // Include all sibling task IDs so the unique prefix length N is computed correctly
                 var existingIds = (try? dbManager.getTasks(projectId: projectId))?.map { $0.id } ?? []
                 if !existingIds.contains(taskId) { existingIds.append(taskId) }
-                if let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix, allProjectTaskIds: existingIds) {
+                if let slug = await crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: project.slugPrefix, allProjectTaskIds: existingIds) {
                     task.slugShort = slug.short
                     task.slugFull = slug.full
                 }
@@ -903,8 +903,8 @@ final class BackgroundSyncService: ObservableObject {
     ///   - sdURL: The storage directory URL
     ///   - instanceId: The instance ID to look for
     /// - Returns: True if files from the specified instance exist
-    private func hasTaskFilesFromInstance(taskId: String, sdURL: URL, instanceId: String) -> Bool {
-        let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+    private func hasTaskFilesFromInstance(taskId: String, sdURL: URL, instanceId: String) async -> Bool {
+        let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
         let logsDir = taskDir.appendingPathComponent("logs")
 
         guard FileManager.default.fileExists(atPath: logsDir.path) else {
@@ -1269,7 +1269,7 @@ final class BackgroundSyncService: ObservableObject {
                             )
                         } else {
                             // File exists but is stale — trigger download and poll
-                            let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+                            let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
                             let logsDir = noteDir.appendingPathComponent("logs")
                             Task.detached(priority: .utility) {
                                 iCloudFileHelper.startDownloadingDirectory(logsDir)
@@ -1286,7 +1286,7 @@ final class BackgroundSyncService: ObservableObject {
                         }
                     } else {
                         // Files pending download — trigger and poll
-                        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+                        let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
                         let logsDir = noteDir.appendingPathComponent("logs")
                         Task.detached(priority: .utility) {
                             iCloudFileHelper.startDownloadingDirectory(logsDir)
@@ -1327,7 +1327,7 @@ final class BackgroundSyncService: ObservableObject {
                             )
                         } else {
                             // File exists but is stale — trigger download and poll
-                            let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+                            let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
                             let logsDir = taskDir.appendingPathComponent("logs")
                             Task.detached(priority: .utility) {
                                 iCloudFileHelper.startDownloadingDirectory(logsDir)
@@ -1344,7 +1344,7 @@ final class BackgroundSyncService: ObservableObject {
                         }
                     } else {
                         // Files pending download — trigger and poll
-                        let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+                        let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
                         let logsDir = taskDir.appendingPathComponent("logs")
                         Task.detached(priority: .utility) {
                             iCloudFileHelper.startDownloadingDirectory(logsDir)
@@ -1370,7 +1370,7 @@ final class BackgroundSyncService: ObservableObject {
                         syncedProjects = true
                     } else {
                         // File exists but is stale — trigger download and poll
-                        let projectsDir = crdtManager.getProjectsDirectory(sdURL: sdURL)
+                        let projectsDir = await crdtManager.getProjectsDirectory(sdURL: sdURL)
                         let logsDir = projectsDir.appendingPathComponent("logs")
                         Task.detached(priority: .utility) {
                             iCloudFileHelper.startDownloadingDirectory(logsDir)
@@ -1420,7 +1420,7 @@ final class BackgroundSyncService: ObservableObject {
                         syncedSmartFolders = true
                     } else {
                         // File exists but is stale — trigger download and poll
-                        let smartFoldersDir = crdtManager.getSmartFoldersDirectory(sdURL: sdURL)
+                        let smartFoldersDir = await crdtManager.getSmartFoldersDirectory(sdURL: sdURL)
                         let logsDir = smartFoldersDir.appendingPathComponent("logs")
                         Task.detached(priority: .utility) {
                             iCloudFileHelper.startDownloadingDirectory(logsDir)
@@ -1441,7 +1441,7 @@ final class BackgroundSyncService: ObservableObject {
                 // Media files sync via iCloud Drive, not CRDT. Trigger download of
                 // the attachments directory so files materialize faster.
                 let noteId = itemId
-                let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
+                let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
                 let attachmentsDir = noteDir.appendingPathComponent("attachments")
                 Task.detached(priority: .utility) {
                     iCloudFileHelper.startDownloadingDirectory(attachmentsDir)
@@ -1452,7 +1452,7 @@ final class BackgroundSyncService: ObservableObject {
                 // Media files sync via iCloud Drive, not CRDT. Trigger download of
                 // the attachments directory so files materialize faster.
                 let taskId = itemId
-                let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+                let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
                 let attachmentsDir = taskDir.appendingPathComponent("attachments")
                 Task.detached(priority: .utility) {
                     iCloudFileHelper.startDownloadingDirectory(attachmentsDir)
@@ -1577,7 +1577,7 @@ final class BackgroundSyncService: ObservableObject {
 
             if itemType == "note" {
                 // Trigger iCloud downloads off the main thread
-                let noteDir = crdtManager.getNoteDirectory(noteId: itemId, sdURL: sdURL)
+                let noteDir = await crdtManager.getNoteDirectory(noteId: itemId, sdURL: sdURL)
                 let noteLogsDir = noteDir.appendingPathComponent("logs")
                 Task.detached(priority: .utility) {
                     iCloudFileHelper.startDownloadingDirectory(noteLogsDir)
@@ -1626,7 +1626,7 @@ final class BackgroundSyncService: ObservableObject {
                 markPolledAndCheckExit(itemId: itemId, itemType: itemType, sdId: sdId, wasHit: wasHit)
             } else if itemType == "task" {
                 // Trigger iCloud downloads off the main thread
-                let taskDir = crdtManager.getTaskDirectory(taskId: itemId, sdURL: sdURL)
+                let taskDir = await crdtManager.getTaskDirectory(taskId: itemId, sdURL: sdURL)
                 let taskLogsDir = taskDir.appendingPathComponent("logs")
                 Task.detached(priority: .utility) {
                     iCloudFileHelper.startDownloadingDirectory(taskLogsDir)
@@ -1679,9 +1679,9 @@ final class BackgroundSyncService: ObservableObject {
                 if itemType == "folder" {
                     logsDir = sdURL.appendingPathComponent("folders").appendingPathComponent("logs")
                 } else if itemType == "project" {
-                    logsDir = crdtManager.getProjectsDirectory(sdURL: sdURL).appendingPathComponent("logs")
+                    logsDir = await crdtManager.getProjectsDirectory(sdURL: sdURL).appendingPathComponent("logs")
                 } else {
-                    logsDir = crdtManager.getSmartFoldersDirectory(sdURL: sdURL).appendingPathComponent("logs")
+                    logsDir = await crdtManager.getSmartFoldersDirectory(sdURL: sdURL).appendingPathComponent("logs")
                 }
 
                 // Trigger iCloud downloads off the main thread
@@ -1931,7 +1931,7 @@ final class BackgroundSyncService: ObservableObject {
                     // Check if this note is open in the editor
                     if NoteEditorBridge.shared.currentNoteId == noteId {
                         // Close the note first - it may be open from editor's initial load
-                        crdtManager.closeNote(noteId: noteId)
+                        await crdtManager.closeNote(noteId: noteId)
 
                         // Load the note state to push to editor
                         // This reloads from disk to get the merged state
@@ -1939,7 +1939,7 @@ final class BackgroundSyncService: ObservableObject {
                             print("[BackgroundSyncService] Pushing update to editor for note \(noteId) from syncChangedNotes")
                             NoteEditorBridge.shared.pushUpdate(noteId: noteId, updateBase64: stateBase64)
                             // Close the note we just loaded (editor has its own copy)
-                            crdtManager.closeNote(noteId: noteId)
+                            await crdtManager.closeNote(noteId: noteId)
                         } else {
                             print("[BackgroundSyncService] Failed to load state for editor push of note \(noteId) from syncChangedNotes")
                         }
@@ -2100,7 +2100,12 @@ final class BackgroundSyncService: ObservableObject {
         NSLog("📦 [BackgroundSyncService] Loaded \(projectSlugPrefixes.count) projects for slug computation")
 
         // Use pre-loaded task IDs when called from fullSync, otherwise load them now
-        let taskIds = try preloadedTaskIds ?? crdtManager.listTaskIds()
+        let taskIds: [String]
+        if let preloaded = preloadedTaskIds {
+            taskIds = preloaded
+        } else {
+            taskIds = try await crdtManager.listTaskIds()
+        }
         let totalTasks = taskIds.count
         NSLog("📝 [BackgroundSyncService] Found \(totalTasks) tasks in storage directory")
 
@@ -2113,7 +2118,7 @@ final class BackgroundSyncService: ObservableObject {
             do {
                 // Trigger iCloud downloads for any pending files in this task's logs dir
                 if let sdURL = sdURL {
-                    let taskDir = crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+                    let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
                     let logsDir = taskDir.appendingPathComponent("logs")
                     if FileManager.default.fileExists(atPath: logsDir.path) {
                         let pending = iCloudFileHelper.pendingDownloadCount(in: logsDir)
@@ -2125,7 +2130,7 @@ final class BackgroundSyncService: ObservableObject {
                 }
 
                 // Extract task metadata from CRDT
-                let result = try crdtManager.loadTaskInfo(taskId: taskId)
+                let result = try await crdtManager.loadTaskInfo(taskId: taskId)
 
                 // Create task from CRDT info
                 var task = NCTask(from: result.taskInfo, sdId: sdId)
@@ -2139,7 +2144,7 @@ final class BackgroundSyncService: ObservableObject {
                         projectTaskIds[projectId]!.append(taskId)
                     }
                     let allIds = projectTaskIds[projectId]!
-                    if let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds) {
+                    if let slug = await crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds) {
                         task.slugShort = slug.short
                         task.slugFull = slug.full
                         NSLog("🏷️ [BackgroundSyncService] Computed slug for task \(taskId): \(slug.short)")
@@ -2217,7 +2222,7 @@ final class BackgroundSyncService: ObservableObject {
         do {
             diskNoteIds = Set(try listNoteIds(in: sdURL))
             dbNoteIds = try dbManager.getNoteIds(sdId: sdId)
-            diskTaskIds = Set(try crdtManager.listTaskIds())
+            diskTaskIds = Set(try await crdtManager.listTaskIds())
             dbTaskIds = try dbManager.getTaskIds()
         } catch {
             NSLog("[Reconciliation] Error listing IDs: %@", error.localizedDescription)
@@ -2275,7 +2280,7 @@ final class BackgroundSyncService: ObservableObject {
 
             for (index, taskId) in missingTaskIds.enumerated() {
                 do {
-                    let result = try crdtManager.loadTaskInfo(taskId: taskId)
+                    let result = try await crdtManager.loadTaskInfo(taskId: taskId)
                     var task = NCTask(from: result.taskInfo, sdId: sdId)
 
                     if let projectId = result.taskInfo.projectId,
@@ -2285,7 +2290,7 @@ final class BackgroundSyncService: ObservableObject {
                             projectTaskIds[projectId]!.append(taskId)
                         }
                         let allIds = projectTaskIds[projectId]!
-                        if let slug = crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds) {
+                        if let slug = await crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds) {
                             task.slugShort = slug.short
                             task.slugFull = slug.full
                         }
@@ -2366,11 +2371,11 @@ final class BackgroundSyncService: ObservableObject {
             let existsOnDisk: Bool
             if itemType == "note" {
                 // Notes use sharded path: {SD}/notes/{first}/{second}/{noteId}/
-                let noteDir = crdtManager.getNoteDirectory(noteId: itemId, sdURL: sdURL)
+                let noteDir = await crdtManager.getNoteDirectory(noteId: itemId, sdURL: sdURL)
                 existsOnDisk = FileManager.default.fileExists(atPath: noteDir.path)
             } else {
                 // Tasks use sharded path: {SD}/tasks/{first}/{second}/{taskId}/
-                let taskDir = crdtManager.getTaskDirectory(taskId: itemId, sdURL: sdURL)
+                let taskDir = await crdtManager.getTaskDirectory(taskId: itemId, sdURL: sdURL)
                 existsOnDisk = FileManager.default.fileExists(atPath: taskDir.path)
             }
 
@@ -2441,7 +2446,7 @@ final class BackgroundSyncService: ObservableObject {
                 ownInstanceId: InstanceID.shared.id,
                 ownProfileId: ProfileID.shared.id
             )
-            activitySync.resetWatermarks()
+            await activitySync.resetWatermarks()
             NSLog("[Resync] Activity watermarks reset")
         }
 

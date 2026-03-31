@@ -15,12 +15,12 @@ final class VectorClockHarnessTests: XCTestCase {
 
     var testSD: TestSD!
 
-    override func setUpWithError() throws {
-        testSD = try TestSDFactory.create(label: "VectorClockHarness")
+    override func setUp() async throws {
+        testSD = try await TestSDFactory.create(label: "VectorClockHarness")
     }
 
-    override func tearDownWithError() throws {
-        testSD?.tearDown()
+    override func tearDown() async throws {
+        await testSD?.tearDown()
     }
 
     // MARK: - Phase 3a: Folder/project sequence verification (CLAU-nsbq)
@@ -30,7 +30,7 @@ final class VectorClockHarnessTests: XCTestCase {
     /// Expected: FAIL — syncFromActivity for folders just calls syncFolders(sdId:)
     /// with no sequence verification. There is no check that the applied log files
     /// actually contain the expected sequence number.
-    func testFolderSyncVerifiesSequenceFromActivity() throws {
+    func testFolderSyncVerifiesSequenceFromActivity() async throws {
         let crdtManager = testSD.crdtManager!
         let sim = try DualBridgeSimulator.create(sd: testSD)
 
@@ -45,10 +45,10 @@ final class VectorClockHarnessTests: XCTestCase {
         )
 
         // Load folder tree locally (simulates sync)
-        _ = try crdtManager.loadFolderTreeState(sdId: testSD.sdId)
+        _ = try await crdtManager.loadFolderTreeState(sdId: testSD.sdId)
 
         // Get the folder vector clock
-        let vectorClockJson = crdtManager.getFolderVectorClock(sdId: testSD.sdId)
+        let vectorClockJson = await crdtManager.getFolderVectorClock(sdId: testSD.sdId)
 
         // The vector clock SHOULD contain the remote instance's sequence.
         // This test verifies that after folder sync, we can extract and verify
@@ -82,7 +82,7 @@ final class VectorClockHarnessTests: XCTestCase {
     /// Previously RED: syncFolders returned Void, no sequence verification possible.
     /// Now PASS: loadFolderTreeState tracks applied log files; getFolderVectorClock returns
     /// the resulting clock (flat format: instanceId → sequence).
-    func testFolderSyncFromActivityReturnsVectorClock() throws {
+    func testFolderSyncFromActivityReturnsVectorClock() async throws {
         let sim = try DualBridgeSimulator.create(sd: testSD)
         let crdtManager = testSD.crdtManager!
 
@@ -90,10 +90,10 @@ final class VectorClockHarnessTests: XCTestCase {
         _ = try sim.remoteCreateFolderTree()
 
         // Load folder tree state (production sync path) — applies log files with tracking
-        _ = try crdtManager.loadFolderTreeState(sdId: testSD.sdId)
+        _ = try await crdtManager.loadFolderTreeState(sdId: testSD.sdId)
 
         // After loading, the vector clock should reflect the applied log files
-        let vcJson = crdtManager.getFolderVectorClock(sdId: testSD.sdId)
+        let vcJson = await crdtManager.getFolderVectorClock(sdId: testSD.sdId)
         XCTAssertNotNil(
             vcJson,
             "Folder vector clock should be non-nil after loading folder tree with remote log files"
@@ -113,8 +113,8 @@ final class VectorClockHarnessTests: XCTestCase {
         let crdtManager = testSD.crdtManager!
 
         // Initialize projects and create one to produce log files on disk
-        _ = try crdtManager.loadProjectsInfo(sdId: testSD.sdId)
-        _ = try crdtManager.createProject(
+        _ = try await crdtManager.loadProjectsInfo(sdId: testSD.sdId)
+        _ = try await crdtManager.createProject(
             sdId: testSD.sdId,
             name: "VC Test Project",
             slugPrefix: "VCT"
@@ -157,7 +157,7 @@ final class VectorClockHarnessTests: XCTestCase {
         // Get vector clock — notes DO have getVectorClock, but it uses applyLogFile
         // (not applyLogFileWithTracking), so the VC may not be populated with
         // per-instance sequence data the way tasks are.
-        let vcJson = crdtManager.getVectorClock(noteId: noteId)
+        let vcJson = await crdtManager.getVectorClock(noteId: noteId)
 
         // Even if VC exists, there's no Swift API to compare it against expected sequences.
         // BackgroundSyncService.syncNote returns Bool, not a struct with VC.
@@ -183,7 +183,7 @@ final class VectorClockHarnessTests: XCTestCase {
             + "VC JSON: \(vcJson ?? "nil"). Fix: use applyLogFileWithTracking for notes (like tasks do)."
         )
 
-        crdtManager.closeNote(noteId: noteId)
+        await crdtManager.closeNote(noteId: noteId)
     }
 
     /// Test that note vector clocks use the correct nested format when populated.
@@ -199,7 +199,7 @@ final class VectorClockHarnessTests: XCTestCase {
         let crdtManager = testSD.crdtManager!
         _ = try await crdtManager.loadNoteState(noteId: noteId, sdId: testSD.sdId)
 
-        let vcJson = crdtManager.getVectorClock(noteId: noteId)
+        let vcJson = await crdtManager.getVectorClock(noteId: noteId)
 
         // If vector clock is available, verify it uses nested format
         if let json = vcJson,
@@ -217,14 +217,14 @@ final class VectorClockHarnessTests: XCTestCase {
         // If VC is nil or empty, that's also valid for this test —
         // it just means notes don't populate VCs via applyLogFile (documented in testNoteSyncLacksVectorClockReturn)
 
-        crdtManager.closeNote(noteId: noteId)
+        await crdtManager.closeNote(noteId: noteId)
     }
 
     // MARK: - Phase 3c: Polling group (CLAU-0dw9)
 
     /// Test that the JS bridge polling group API works: add item, get batch, mark polled.
     /// Expected: PASS — the polling group is implemented in the JS bridge.
-    func testPollingGroupAddAndGetBatch() throws {
+    func testPollingGroupAddAndGetBatch() async throws {
         let crdtManager = testSD.crdtManager!
         guard let bridge = crdtManager.getBridge() else {
             XCTFail("Bridge should be available")
@@ -272,7 +272,7 @@ final class VectorClockHarnessTests: XCTestCase {
 
     /// Test that a full-repoll item exits after one poll.
     /// Expected: PASS — full-repoll reason exits once hasBeenPolled is true.
-    func testPollingGroupExitsAfterPoll() throws {
+    func testPollingGroupExitsAfterPoll() async throws {
         let crdtManager = testSD.crdtManager!
         guard let bridge = crdtManager.getBridge() else {
             XCTFail("Bridge should be available")
@@ -314,7 +314,7 @@ final class VectorClockHarnessTests: XCTestCase {
 
     /// Test that fast-path-handoff items with unmet sequences stay in the group.
     /// Expected: PASS — items where expectedSequences haven't been caught up should remain.
-    func testPollingGroupRetainsUnmetItems() throws {
+    func testPollingGroupRetainsUnmetItems() async throws {
         let crdtManager = testSD.crdtManager!
         guard let bridge = crdtManager.getBridge() else {
             XCTFail("Bridge should be available")
@@ -355,7 +355,7 @@ final class VectorClockHarnessTests: XCTestCase {
 
     /// Test that fast-path-handoff items with no expected sequences exit immediately.
     /// Expected: PASS — empty expectedSequences means "nothing to wait for" → exit.
-    func testPollingGroupExitsWithNoExpectedSequences() throws {
+    func testPollingGroupExitsWithNoExpectedSequences() async throws {
         let crdtManager = testSD.crdtManager!
         guard let bridge = crdtManager.getBridge() else {
             XCTFail("Bridge should be available")
@@ -397,23 +397,23 @@ final class VectorClockHarnessTests: XCTestCase {
 
     /// Regression guard: Verify that loadTaskInfo returns nested vector clock format.
     /// Expected: PASS — tasks correctly use applyLogFileWithTracking and getVectorClock.
-    func testTaskVectorClockNestedFormat() throws {
+    func testTaskVectorClockNestedFormat() async throws {
         let crdtManager = testSD.crdtManager!
 
         // Initialize projects (required for task operations)
-        _ = try crdtManager.loadProjectsInfo(sdId: testSD.sdId)
-        _ = try crdtManager.createProject(
+        _ = try await crdtManager.loadProjectsInfo(sdId: testSD.sdId)
+        _ = try await crdtManager.createProject(
             sdId: testSD.sdId,
             name: "VC Task Project",
             slugPrefix: "VCK"
         )
 
         // Create a task
-        let taskId = try crdtManager.createNewTask()
+        let taskId = try await crdtManager.createNewTask()
         XCTAssertFalse(taskId.isEmpty, "Should create a task")
 
         // Load task info — this uses applyLogFileWithTracking and returns vector clock
-        let taskInfoResult = try crdtManager.loadTaskInfo(taskId: taskId)
+        let taskInfoResult = try await crdtManager.loadTaskInfo(taskId: taskId)
 
         // Verify the vector clock is in nested format
         let vc = taskInfoResult.vectorClock
@@ -440,20 +440,20 @@ final class VectorClockHarnessTests: XCTestCase {
 
     /// Regression guard: Verify that task sync result includes vector clock for sequence comparison.
     /// Expected: PASS — TaskSyncResult has vectorClock field (unlike note sync which returns Bool).
-    func testTaskSyncResultIncludesVectorClock() throws {
+    func testTaskSyncResultIncludesVectorClock() async throws {
         let crdtManager = testSD.crdtManager!
         let sim = try DualBridgeSimulator.create(sd: testSD)
 
         // Initialize projects
-        _ = try crdtManager.loadProjectsInfo(sdId: testSD.sdId)
-        _ = try crdtManager.createProject(
+        _ = try await crdtManager.loadProjectsInfo(sdId: testSD.sdId)
+        _ = try await crdtManager.createProject(
             sdId: testSD.sdId,
             name: "Sync Result Project",
             slugPrefix: "SRP"
         )
 
         // Create a task locally so we have a valid task to inspect
-        let taskId = try crdtManager.createNewTask()
+        let taskId = try await crdtManager.createNewTask()
 
         // Write a remote activity entry for this task
         try sim.remoteWriteActivityEntry(
@@ -463,7 +463,7 @@ final class VectorClockHarnessTests: XCTestCase {
         )
 
         // Load task info and verify vector clock is available
-        let result = try crdtManager.loadTaskInfo(taskId: taskId)
+        let result = try await crdtManager.loadTaskInfo(taskId: taskId)
 
         // The key point: TaskInfoResult HAS vectorClock field
         // (unlike syncNote which returns just Bool)
@@ -487,7 +487,7 @@ final class VectorClockHarnessTests: XCTestCase {
     /// Test that DeletionLogger vector clock uses the correct nested format.
     /// Previously RED: DeletionLogEntry.vectorClock was [String: Int] (flat).
     /// Now PASS: DeletionLogEntry.vectorClock is [String: VectorClockEntry] (nested).
-    func testDeletionVectorClockFormat() throws {
+    func testDeletionVectorClockFormat() async throws {
         // DeletionLogEntry now uses nested VectorClockEntry per ADR:
         //   { "instanceId": { "sequence": N, "offset": M, "file": "..." } }
 

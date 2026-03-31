@@ -9,8 +9,8 @@ final class NoteDataBridge {
 
     // MARK: - Initialization
 
-    func initialize() throws {
-        try CRDTManager.shared.initialize()
+    func initialize() async throws {
+        try await CRDTManager.shared.initialize()
     }
 
     func loadNoteStateForEditor(noteId: String, sdId: String) async throws -> String {
@@ -24,20 +24,20 @@ final class NoteDataBridge {
 
     // MARK: - Lifecycle
 
-    func saveSnapshotAndUpdateMetadata(noteId: String, sdId: String) {
-        CRDTManager.shared.saveSnapshotAndUpdateMetadata(noteId: noteId, sdId: sdId)
+    func saveSnapshotAndUpdateMetadata(noteId: String, sdId: String) async {
+        await CRDTManager.shared.saveSnapshotAndUpdateMetadata(noteId: noteId, sdId: sdId)
     }
 
-    func closeNote(noteId: String) {
-        CRDTManager.shared.closeNote(noteId: noteId)
+    func closeNote(noteId: String) async {
+        await CRDTManager.shared.closeNote(noteId: noteId)
     }
 
-    func saveNoteUpdate(noteId: String, updateBase64: String) throws {
-        try CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+    func saveNoteUpdate(noteId: String, updateBase64: String) async throws {
+        try await CRDTManager.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
     }
 
-    func applyNoteUpdateToBridge(noteId: String, updateBase64: String) {
-        CRDTManager.shared.applyNoteUpdateToBridge(noteId: noteId, updateBase64: updateBase64)
+    func applyNoteUpdateToBridge(noteId: String, updateBase64: String) async {
+        await CRDTManager.shared.applyNoteUpdateToBridge(noteId: noteId, updateBase64: updateBase64)
     }
 
     // MARK: - Note Actions
@@ -58,28 +58,28 @@ final class NoteDataBridge {
         try await CRDTManager.shared.restoreNote(noteId: noteId, sdId: sdId)
     }
 
-    func permanentlyDeleteNote(noteId: String, sdId: String) throws {
-        try CRDTManager.shared.permanentlyDeleteNote(noteId: noteId, sdId: sdId)
+    func permanentlyDeleteNote(noteId: String, sdId: String) async throws {
+        try await CRDTManager.shared.permanentlyDeleteNote(noteId: noteId, sdId: sdId)
     }
 
     // MARK: - Comments
 
     @discardableResult
-    func addCommentThread(noteId: String, thread: CommentThreadInput, itemType: String = "note") throws -> String {
-        try CRDTManager.shared.addCommentThread(noteId: noteId, thread: thread, itemType: itemType)
+    func addCommentThread(noteId: String, thread: CommentThreadInput, itemType: String = "note") async throws -> String {
+        try await CRDTManager.shared.addCommentThread(noteId: noteId, thread: thread, itemType: itemType)
     }
 
-    func updateCommentThread(noteId: String, threadId: String, updates: CommentThreadUpdate, itemType: String = "note") throws {
-        try CRDTManager.shared.updateCommentThread(noteId: noteId, threadId: threadId, updates: updates, itemType: itemType)
+    func updateCommentThread(noteId: String, threadId: String, updates: CommentThreadUpdate, itemType: String = "note") async throws {
+        try await CRDTManager.shared.updateCommentThread(noteId: noteId, threadId: threadId, updates: updates, itemType: itemType)
     }
 
-    func deleteCommentThread(noteId: String, threadId: String, itemType: String = "note") throws {
-        try CRDTManager.shared.deleteCommentThread(noteId: noteId, threadId: threadId, itemType: itemType)
+    func deleteCommentThread(noteId: String, threadId: String, itemType: String = "note") async throws {
+        try await CRDTManager.shared.deleteCommentThread(noteId: noteId, threadId: threadId, itemType: itemType)
     }
 
     @discardableResult
-    func addCommentReply(noteId: String, threadId: String, reply: CommentReplyInput, itemType: String = "note") throws -> String {
-        try CRDTManager.shared.addCommentReply(noteId: noteId, threadId: threadId, reply: reply, itemType: itemType)
+    func addCommentReply(noteId: String, threadId: String, reply: CommentReplyInput, itemType: String = "note") async throws -> String {
+        try await CRDTManager.shared.addCommentReply(noteId: noteId, threadId: threadId, reply: reply, itemType: itemType)
     }
 
     // MARK: - Comment Conversion Helpers

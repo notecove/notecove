@@ -10,12 +10,18 @@ import Foundation
 final class InstanceID {
     static let shared = InstanceID()
 
+    /// Non-isolated reference for access from the CRDT actor queue.
+    /// Set once during init() — safe to read nonisolated thereafter.
+    nonisolated(unsafe) static var sharedForCRDT: InstanceID?
+
     private let userDefaultsKey = "NoteCove.InstanceID"
 
-    private init() {}
+    private init() {
+        Self.sharedForCRDT = self
+    }
 
     /// Get or create the instance ID for this device
-    var id: String {
+    nonisolated var id: String {
         if let existing = UserDefaults.standard.string(forKey: userDefaultsKey) {
             return existing
         }

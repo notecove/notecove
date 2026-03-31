@@ -14,12 +14,12 @@ final class ReconciliationHarnessTests: XCTestCase {
 
     var testSD: TestSD!
 
-    override func setUpWithError() throws {
-        testSD = try TestSDFactory.create(label: "ReconciliationHarness")
+    override func setUp() async throws {
+        testSD = try await TestSDFactory.create(label: "ReconciliationHarness")
     }
 
-    override func tearDownWithError() throws {
-        testSD?.tearDown()
+    override func tearDown() async throws {
+        await testSD?.tearDown()
     }
 
     // MARK: - Phase 6a: Disk-to-DB reconciliation (CLAU-qrb9)
@@ -39,7 +39,7 @@ final class ReconciliationHarnessTests: XCTestCase {
         _ = try sim.remoteCreateNote(noteId: noteId, content: "Disk-only note")
 
         // Verify note directory exists on disk
-        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
         let logsDir = noteDir.appendingPathComponent("logs")
         XCTAssertTrue(
             FileManager.default.fileExists(atPath: logsDir.path),
@@ -66,7 +66,7 @@ final class ReconciliationHarnessTests: XCTestCase {
 
     /// Regression guard: Test that disk note listing works correctly.
     /// Expected: PASS — listNoteIds handles sharded directory structure.
-    func testDiskNoteListingIncludesShardedNotes() throws {
+    func testDiskNoteListingIncludesShardedNotes() async throws {
         let sim = try DualBridgeSimulator.create(sd: testSD)
 
         // Create multiple notes with different sharding prefixes
@@ -83,7 +83,7 @@ final class ReconciliationHarnessTests: XCTestCase {
         // Use CRDTManager's note directory knowledge to verify sharding
         let crdtManager = testSD.crdtManager!
         for noteId in noteIds {
-            let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
+            let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: testSD.tempDir)
             let logsDir = noteDir.appendingPathComponent("logs")
             XCTAssertTrue(
                 FileManager.default.fileExists(atPath: logsDir.path),
@@ -156,7 +156,7 @@ final class ReconciliationHarnessTests: XCTestCase {
 
         // Verify no CRDT files exist on disk for this note
         let crdtManager = testSD.crdtManager!
-        let noteDir = crdtManager.getNoteDirectory(noteId: phantomId, sdURL: testSD.tempDir)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: phantomId, sdURL: testSD.tempDir)
         XCTAssertFalse(
             FileManager.default.fileExists(atPath: noteDir.path),
             "Phantom note should have no directory on disk"
@@ -186,7 +186,7 @@ final class ReconciliationHarnessTests: XCTestCase {
     /// Test that a DB note with pending iCloud download is NOT cleaned up.
     /// Expected: PASS (or documentation) — phantom cleanup must check for pending downloads
     /// before removing items, to avoid deleting notes that are still downloading.
-    func testCloudPendingItemNotCleaned() throws {
+    func testCloudPendingItemNotCleaned() async throws {
         let pendingId = "cloud-pending-\(UUID().uuidString.prefix(8))"
 
         // Insert a note in the database
@@ -208,7 +208,7 @@ final class ReconciliationHarnessTests: XCTestCase {
         // Create the note directory structure (empty, simulating pending download)
         // The directory exists but has no downloaded files yet
         let crdtManager = testSD.crdtManager!
-        let noteDir = crdtManager.getNoteDirectory(noteId: pendingId, sdURL: testSD.tempDir)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: pendingId, sdURL: testSD.tempDir)
         let logsDir = noteDir.appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 

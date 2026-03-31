@@ -46,7 +46,7 @@ struct TestSDFactory {
         setupDatabase: Bool = true,
         setupCRDT: Bool = true,
         setupLoggers: Bool = true
-    ) throws -> TestSD {
+    ) async throws -> TestSD {
         let fm = FileManager.default
 
         // Create temp directory
@@ -101,7 +101,7 @@ struct TestSDFactory {
         if setupCRDT {
             crdtManager = CRDTManager.shared
             if !crdtManager!.isInitialized {
-                try crdtManager!.initialize()
+                try await crdtManager!.initialize()
             }
         }
 
@@ -168,9 +168,9 @@ struct TestSD {
     var projectsLogsDir: URL { tempDir.appendingPathComponent("projects").appendingPathComponent("logs") }
 
     /// Clean up all resources. Safe to call multiple times.
-    func tearDown() {
+    func tearDown() async {
         // Clear CRDT cache (MUST do before removing files)
-        crdtManager?.clearCache()
+        await crdtManager?.clearCache()
 
         // Clear test directory from storage manager
         StorageDirectoryManager.shared.clearTestDirectory()

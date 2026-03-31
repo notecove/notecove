@@ -15,7 +15,7 @@ final class CustomStateSyncTests: XCTestCase {
     var testDatabaseURL: URL!
     var sdId: String!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         // Set up the in-memory (temp) database
         let tmpBase = FileManager.default.temporaryDirectory
         testDatabaseURL = tmpBase.appendingPathComponent("custom-state-sync-\(UUID().uuidString).sqlite")
@@ -39,14 +39,14 @@ final class CustomStateSyncTests: XCTestCase {
 
         crdtManager = CRDTManager.shared
         if !crdtManager.isInitialized {
-            try crdtManager.initialize()
+            try await crdtManager.initialize()
         }
 
         syncManager = ProjectsSyncManager.shared
     }
 
-    override func tearDownWithError() throws {
-        crdtManager?.clearCache()
+    override func tearDown() async throws {
+        await crdtManager?.clearCache()
         if let tempDir = tempDir {
             try? FileManager.default.removeItem(at: tempDir)
         }
@@ -65,8 +65,8 @@ final class CustomStateSyncTests: XCTestCase {
     /// is called. This documents the root cause: the view was missing the sync call.
     func testAddCustomState_WithoutSync_DBIsStale() async throws {
         // 1. Bootstrap project in CRDT and sync to DB
-        _ = try crdtManager.loadProjectsInfo(sdId: sdId)
-        let projectId = try crdtManager.createProject(
+        _ = try await crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Custom States Project",
             slugPrefix: "CSP"
@@ -79,7 +79,7 @@ final class CustomStateSyncTests: XCTestCase {
 
         // 2. Add a custom state via CRDTManager — exactly what StateEditorView does,
         //    but WITHOUT calling syncProjects afterwards (the bug scenario).
-        try crdtManager.addProjectState(
+        try await crdtManager.addProjectState(
             sdId: sdId,
             projectId: projectId,
             stateId: "custom-state-review",
@@ -102,8 +102,8 @@ final class CustomStateSyncTests: XCTestCase {
     /// that StateEditorView.saveChanges must produce after the fix.
     func testAddCustomState_AfterSyncProjects_ReflectedInDB() async throws {
         // 1. Bootstrap project in CRDT and sync to DB
-        _ = try crdtManager.loadProjectsInfo(sdId: sdId)
-        let projectId = try crdtManager.createProject(
+        _ = try await crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Custom States Project",
             slugPrefix: "CSP"
@@ -113,7 +113,7 @@ final class CustomStateSyncTests: XCTestCase {
         let initialCount = try DatabaseManager.shared.getProjectStates(projectId: projectId).count
 
         // 2. Add a custom state (simulates StateEditorView CRDT mutation)
-        try crdtManager.addProjectState(
+        try await crdtManager.addProjectState(
             sdId: sdId,
             projectId: projectId,
             stateId: "custom-state-review",
@@ -139,8 +139,8 @@ final class CustomStateSyncTests: XCTestCase {
 
     /// Verifies that renaming a state via CRDTManager is reflected in the DB after sync.
     func testUpdateCustomState_AfterSyncProjects_ReflectedInDB() async throws {
-        _ = try crdtManager.loadProjectsInfo(sdId: sdId)
-        let projectId = try crdtManager.createProject(
+        _ = try await crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Update State Project",
             slugPrefix: "USP"
@@ -154,7 +154,7 @@ final class CustomStateSyncTests: XCTestCase {
         }
 
         // Rename the state via CRDT
-        try crdtManager.updateProjectState(
+        try await crdtManager.updateProjectState(
             sdId: sdId,
             projectId: projectId,
             stateId: firstState.id,
@@ -173,15 +173,15 @@ final class CustomStateSyncTests: XCTestCase {
 
     /// Verifies that removing a state via CRDTManager is reflected in the DB after sync.
     func testRemoveCustomState_AfterSyncProjects_ReflectedInDB() async throws {
-        _ = try crdtManager.loadProjectsInfo(sdId: sdId)
-        let projectId = try crdtManager.createProject(
+        _ = try await crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Remove State Project",
             slugPrefix: "RSP"
         )
 
         // Add a removable custom state and sync
-        try crdtManager.addProjectState(
+        try await crdtManager.addProjectState(
             sdId: sdId,
             projectId: projectId,
             stateId: "state-to-remove",
@@ -195,7 +195,7 @@ final class CustomStateSyncTests: XCTestCase {
         let countBefore = try DatabaseManager.shared.getProjectStates(projectId: projectId).count
 
         // Remove the state via CRDT
-        try crdtManager.removeProjectState(
+        try await crdtManager.removeProjectState(
             sdId: sdId,
             projectId: projectId,
             stateId: "state-to-remove"
@@ -212,8 +212,8 @@ final class CustomStateSyncTests: XCTestCase {
     /// Verifies that getFullProject (used by TaskListView and ProjectDetailView) returns
     /// updated states after syncProjects — ensuring the UI will show correct data.
     func testGetFullProject_AfterSync_HasCustomStates() async throws {
-        _ = try crdtManager.loadProjectsInfo(sdId: sdId)
-        let projectId = try crdtManager.createProject(
+        _ = try await crdtManager.loadProjectsInfo(sdId: sdId)
+        let projectId = try await crdtManager.createProject(
             sdId: sdId,
             name: "Full Project Test",
             slugPrefix: "FPT"
@@ -224,7 +224,7 @@ final class CustomStateSyncTests: XCTestCase {
         let initialCount = initialProject?.states.count ?? 0
 
         // Add custom state
-        try crdtManager.addProjectState(
+        try await crdtManager.addProjectState(
             sdId: sdId,
             projectId: projectId,
             stateId: "backlog",

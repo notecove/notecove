@@ -7,7 +7,7 @@ class SharedUtilitiesBridgeTests: XCTestCase {
         try await super.setUp()
 
         // Initialize CRDT bridge before running tests
-        try? CRDTManager.shared.initialize()
+        try? await CRDTManager.shared.initialize()
     }
 
     // MARK: - extractTags Tests

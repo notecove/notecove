@@ -13,7 +13,7 @@ final class NoteDirectoryStructureTests: XCTestCase {
     var crdtManager: CRDTManager!
     var storageManager: StorageDirectoryManager!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         let tempDir = FileManager.default.temporaryDirectory
 
         // Create temporary database
@@ -36,7 +36,7 @@ final class NoteDirectoryStructureTests: XCTestCase {
 
         // Initialize CRDT manager if needed
         if !crdtManager.isInitialized {
-            try crdtManager.initialize()
+            try await crdtManager.initialize()
         }
     }
 
@@ -57,7 +57,7 @@ final class NoteDirectoryStructureTests: XCTestCase {
         let noteId = try await crdtManager.createNewNote()
 
         // Compute the sharded directory path
-        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: testStorageURL)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: testStorageURL)
 
         // Verify all required subdirectories exist
         XCTAssertTrue(
@@ -83,7 +83,7 @@ final class NoteDirectoryStructureTests: XCTestCase {
         let noteId = try await crdtManager.createNewNote()
 
         // Compute the sharded directory path
-        let noteDir = crdtManager.getNoteDirectory(noteId: noteId, sdURL: testStorageURL)
+        let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: testStorageURL)
 
         // Verify packs/ and meta/ do NOT exist (they are not part of the storage format)
         XCTAssertFalse(
@@ -98,12 +98,12 @@ final class NoteDirectoryStructureTests: XCTestCase {
 
     // MARK: - Task Directory Structure
 
-    func testCreateNewTaskCreatesAllSubdirectories() throws {
+    func testCreateNewTaskCreatesAllSubdirectories() async throws {
         // Create a new task
-        let taskId = try crdtManager.createNewTask()
+        let taskId = try await crdtManager.createNewTask()
 
         // Compute the sharded directory path
-        let taskDir = crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: testStorageURL)
+        let taskDir = await crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: testStorageURL)
 
         // Verify all required subdirectories exist
         XCTAssertTrue(
@@ -124,12 +124,12 @@ final class NoteDirectoryStructureTests: XCTestCase {
         )
     }
 
-    func testCreateNewTaskDoesNotCreatePacksOrMeta() throws {
+    func testCreateNewTaskDoesNotCreatePacksOrMeta() async throws {
         // Create a new task
-        let taskId = try crdtManager.createNewTask()
+        let taskId = try await crdtManager.createNewTask()
 
         // Compute the sharded directory path
-        let taskDir = crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: testStorageURL)
+        let taskDir = await crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: testStorageURL)
 
         // Verify packs/ and meta/ do NOT exist
         XCTAssertFalse(

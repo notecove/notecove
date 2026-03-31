@@ -9,12 +9,18 @@ import Foundation
 final class ProfileID {
     static let shared = ProfileID()
 
+    /// Non-isolated reference for access from the CRDT actor queue.
+    /// Set once during init() — safe to read nonisolated thereafter.
+    nonisolated(unsafe) static var sharedForCRDT: ProfileID?
+
     private let userDefaultsKey = "NoteCove.ProfileID"
 
-    private init() {}
+    private init() {
+        Self.sharedForCRDT = self
+    }
 
     /// Get or create the profile ID for this installation
-    var id: String {
+    nonisolated var id: String {
         if let existing = UserDefaults.standard.string(forKey: userDefaultsKey) {
             return existing
         }

@@ -111,7 +111,7 @@ class TestDataSetup {
         // Initialize CRDT if needed
         if !crdtManager.isInitialized {
             log("Initializing CRDT manager...")
-            try crdtManager.initialize()
+            try await crdtManager.initialize()
             log("CRDT manager initialized")
         }
 
@@ -140,7 +140,7 @@ class TestDataSetup {
         for (name, slugPrefix) in projects {
             do {
                 log("Creating project: \(name)")
-                let projectId = try crdtManager.createProject(
+                let projectId = try await crdtManager.createProject(
                     sdId: sdId,
                     name: name,
                     slugPrefix: slugPrefix
@@ -161,7 +161,7 @@ class TestDataSetup {
             log("Adding state, types, and task to Test Project Alpha (\(alphaId))...")
             do {
                 let stateId = "alpha-todo"
-                try crdtManager.addProjectState(
+                try await crdtManager.addProjectState(
                     sdId: sdId,
                     projectId: alphaId,
                     stateId: stateId,
@@ -173,7 +173,7 @@ class TestDataSetup {
                 log("  ✅ Added state 'To Do' to Alpha")
 
                 // Add types unique to Alpha — used by TypePickerUITests to verify isolation
-                try crdtManager.addProjectType(
+                try await crdtManager.addProjectType(
                     sdId: sdId,
                     projectId: alphaId,
                     typeId: "alpha-bug",
@@ -181,7 +181,7 @@ class TestDataSetup {
                     icon: "🐛",
                     order: 0
                 )
-                try crdtManager.addProjectType(
+                try await crdtManager.addProjectType(
                     sdId: sdId,
                     projectId: alphaId,
                     typeId: "alpha-feature",
@@ -191,9 +191,9 @@ class TestDataSetup {
                 )
                 log("  ✅ Added types Alpha Bug, Alpha Feature to Alpha")
 
-                let taskId = try crdtManager.createNewTask()
-                try crdtManager.updateTaskTitle(taskId: taskId, title: "Alpha Test Task")
-                try crdtManager.moveTaskToProject(
+                let taskId = try await crdtManager.createNewTask()
+                try await crdtManager.updateTaskTitle(taskId: taskId, title: "Alpha Test Task")
+                try await crdtManager.moveTaskToProject(
                     taskId: taskId,
                     projectId: alphaId,
                     stateId: stateId,
@@ -210,7 +210,7 @@ class TestDataSetup {
         if let betaId = betaProjectId {
             log("Adding types to Test Project Beta (\(betaId))...")
             do {
-                try crdtManager.addProjectType(
+                try await crdtManager.addProjectType(
                     sdId: sdId,
                     projectId: betaId,
                     typeId: "beta-task",
@@ -218,7 +218,7 @@ class TestDataSetup {
                     icon: "📋",
                     order: 0
                 )
-                try crdtManager.addProjectType(
+                try await crdtManager.addProjectType(
                     sdId: sdId,
                     projectId: betaId,
                     typeId: "beta-chore",
@@ -268,7 +268,7 @@ class TestDataSetup {
 
         // Open the folder tree (idempotent — creates tree in JS and loads any existing log files)
         do {
-            _ = try folderBridge.loadFolderTreeState(sdId: sdId)
+            _ = try await folderBridge.loadFolderTreeState(sdId: sdId)
             log("  ✅ Opened folder tree")
         } catch {
             log("  ❌ Failed to open folder tree: \(error)")
@@ -277,19 +277,19 @@ class TestDataSetup {
 
         do {
             // Create "Work" root folder
-            let workId = try folderBridge.createFolder(sdId: sdId, parentId: nil, name: "Work")
+            let workId = try await folderBridge.createFolder(sdId: sdId, parentId: nil, name: "Work")
             log("  ✅ Created folder 'Work' (\(workId))")
 
             // Create "Reports" as child of "Work"
-            _ = try folderBridge.createFolder(sdId: sdId, parentId: workId, name: "Reports")
+            _ = try await folderBridge.createFolder(sdId: sdId, parentId: workId, name: "Reports")
             log("  ✅ Created folder 'Reports' under Work")
         } catch {
             log("  ❌ Failed to create folders: \(error)")
-            folderBridge.closeFolderTree(sdId: sdId)
+            await folderBridge.closeFolderTree(sdId: sdId)
             throw error
         }
 
-        folderBridge.closeFolderTree(sdId: sdId)
+        await folderBridge.closeFolderTree(sdId: sdId)
 
         // Notify FolderTreeView to reload from the updated DB
         NotificationCenter.default.post(name: .foldersDidChange, object: nil)
