@@ -19,13 +19,16 @@ struct NoteCoveApp: App {
         // Initialize sync monitor to set up lifecycle observers
         _ = SyncMonitor.shared
 
-        // Start CRDTManager initialization eagerly — JSContext setup and bridge
-        // script loading don't require an active storage directory, so this can run
-        // immediately and hide initialization latency behind the app launch sequence.
-        // Previously the main thread was blocked during this work (invisible stall);
-        // now it runs on the CRDT queue and isInitialized becomes true before the
-        // first view .task fires, eliminating the spinner on launch.
-        Task { try? await CRDTManager.shared.initialize() }
+        // Eagerly initialize CRDTManager for returning users only.
+        // JSContext/bridge-script loading is pure CPU work — running it during
+        // onboarding (new users) competes with UI animations and makes T&C
+        // acceptance and "Get Started" feel sluggish.
+        // Returning users have already completed onboarding so this runs in
+        // the background while the legal-acceptance screen or main UI loads,
+        // eliminating the visible spinner after the legal gate clears.
+        if UserDefaults.standard.bool(forKey: "hasCompletedOnboarding") {
+            Task { try? await CRDTManager.shared.initialize() }
+        }
     }
 
     /// Initialize the database if not already done
@@ -214,6 +217,9 @@ class AppState: ObservableObject {
     func completeOnboarding() {
         hasCompletedOnboarding = true
         UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+        // Pre-warm CRDTManager now that onboarding is complete so it is ready
+        // by the time startInitialSync() fires from ContentView.
+        Task { try? await CRDTManager.shared.initialize() }
     }
 
     /// Mark legal terms as accepted
