@@ -7,6 +7,7 @@
  */
 
 import { test, expect } from './fixtures';
+import { getFirstSdId } from './utils/sd-helpers';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -424,5 +425,75 @@ test.describe('In-Note Search - Case Sensitivity', () => {
 
     matchCounter = await page.locator('text=/[0-9]+\\/[0-9]+/').textContent();
     console.log('[Test] Matches with case-sensitive:', matchCounter);
+  });
+});
+
+test.describe('In-Note Search - Ticket Link Scroll', () => {
+  test('should scroll ticket link chip into view when it is the current search match', async ({
+    page,
+  }) => {
+    const sdId = await getFirstSdId(page);
+
+    // Create a project and task so we have a real task ID/slug
+    const project = await page.evaluate(async (id) => {
+      return window.electronAPI.project.create({
+        sdId: id,
+        name: 'Link Scroll Test Project',
+        slugPrefix: 'lnks',
+      });
+    }, sdId);
+
+    const task = await page.evaluate(async (projectId) => {
+      return window.electronAPI.task.create({
+        projectId,
+        title: 'ScrollTargetTask',
+      });
+    }, project.id);
+
+    // Create a new note
+    await page.click('button[title="Create note"]');
+    await waitForEditorReady(page);
+
+    const editor = page.locator('.ProseMirror');
+    await editor.click();
+
+    // Type 30 lines of padding to push the chip below the fold
+    for (let i = 1; i <= 30; i++) {
+      await page.keyboard.type(`Padding line ${i} to push the chip off screen`);
+      await page.keyboard.press('Enter');
+    }
+
+    // Type the task link chip at the bottom
+    await page.keyboard.type(`[[T:${task.id}|ScrollTargetTask]]`);
+
+    // Wait for the chip to render
+    const chip = page.locator('.ProseMirror .task-link');
+    await expect(chip).toBeVisible({ timeout: 5000 });
+
+    // Scroll the editor container back to the top so the chip is off-screen
+    await page.evaluate(() => {
+      const container = document.querySelector('[data-testid="editor-scroll-container"]');
+      if (container) container.scrollTop = 0;
+    });
+
+    // Confirm chip is NOT in viewport before searching
+    const chipInViewportBefore = await chip.isIntersectingViewport();
+    console.log('[Test] Chip in viewport before search:', chipInViewportBefore);
+
+    // Open search panel and search for the task title (matches the chip's display text)
+    await page.evaluate(() => {
+      (window as any).__test_setSearchPanelOpen(true);
+    });
+
+    const searchInput = page.locator('input[placeholder*="Find in note" i]');
+    await expect(searchInput).toBeVisible({ timeout: 5000 });
+    await searchInput.fill('ScrollTargetTask');
+
+    // Wait for match counter — the link match should be found
+    await expect(page.locator('text=/[0-9]+\\/[0-9]+/')).toBeVisible({ timeout: 5000 });
+
+    // The chip should scroll into view (the bug: before fix this fails because
+    // scrollToCurrentMatch only queries .search-result-current, not link matches)
+    await expect(chip).toBeInViewport({ timeout: 3000 });
   });
 });

@@ -375,7 +375,7 @@ export function getTipTapEditorStyles(
             : '0 0 0 2px rgba(200, 180, 0, 0.7)',
       },
       '& .task-link-hidden.link-search-result-current + .task-link': {
-        boxShadow: `0 0 0 2px ${theme.palette.primary.main}`,
+        boxShadow: theme.palette.mode === 'dark' ? '0 0 0 3px #FFE000' : '0 0 0 3px #FFD600',
       },
       // Near-miss link warning state — looks like a link but has invalid ID
       '& .task-link-near-miss, & .note-link-near-miss': {
@@ -408,7 +408,7 @@ export function getTipTapEditorStyles(
             : '0 0 0 2px rgba(200, 180, 0, 0.7)',
       },
       '& .inter-note-link-hidden.link-search-result-current + .inter-note-link': {
-        boxShadow: `0 0 0 2px ${theme.palette.primary.main}`,
+        boxShadow: theme.palette.mode === 'dark' ? '0 0 0 3px #FFE000' : '0 0 0 3px #FFD600',
       },
       // Heading target highlight - shown when navigating to a heading via link
       '& .heading-target-highlight': {

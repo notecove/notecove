@@ -42,6 +42,19 @@ function getSearchStorage(editor: Editor): SearchAndReplaceStorage | undefined {
   return (editor.storage as any)['searchAndReplace'] as SearchAndReplaceStorage | undefined;
 }
 
+// Scroll the current search match into view.
+// Plain text matches use .search-result-current; link chip matches (task links,
+// inter-note links) use .link-search-result-current on a hidden span whose next
+// sibling is the visible chip — scroll that sibling instead.
+function scrollToSearchMatch(): void {
+  let el: Element | null = document.querySelector('.search-result-current');
+  if (!el) {
+    const hiddenLink = document.querySelector('.link-search-result-current');
+    el = hiddenLink?.nextElementSibling ?? null;
+  }
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
 export const SearchPanel: React.FC<SearchPanelProps> = ({
   editor,
   onClose,
@@ -78,15 +91,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
 
     // Scroll to first match when search term changes
     if (results.length > 0) {
-      setTimeout(() => {
-        const currentMatch = document.querySelector('.search-result-current');
-        if (currentMatch) {
-          currentMatch.scrollIntoView({
-            behavior: 'smooth',
-            block: 'center',
-          });
-        }
-      }, 100);
+      setTimeout(() => scrollToSearchMatch(), 100);
     }
   }, [editor, searchTerm, caseSensitive]);
 
@@ -95,15 +100,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
     if (!editor) return;
 
     // Wait a tick for the DOM to update with the new .search-result-current class
-    setTimeout(() => {
-      const currentMatch = document.querySelector('.search-result-current');
-      if (currentMatch) {
-        currentMatch.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      }
-    }, 50);
+    setTimeout(() => scrollToSearchMatch(), 50);
   }, [editor]);
 
   const handleNext = useCallback(() => {
