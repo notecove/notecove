@@ -7,7 +7,7 @@
  */
 
 import { Mark as ProseMirrorMark, Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import Link from '@tiptap/extension-link';
@@ -263,11 +263,15 @@ function findLinkDecorations(doc: ProseMirrorNode): DecorationSet {
 
     // Handle chip mode - hide text and show chip widget
     if (displayMode === 'chip') {
-      // Hide the link text
-      decorations.push(Decoration.inline(pos, nodeEnd, { class: 'web-link-hidden' }));
+      // Hide the link text.
+      // The 4th arg (spec) must mirror the class so DecorationSet.find() can filter by spec.class.
+      decorations.push(
+        Decoration.inline(pos, nodeEnd, { class: 'web-link-hidden' }, { class: 'web-link-hidden' })
+      );
 
-      // Add chip widget
-      decorations.push(Decoration.widget(nodeEnd, () => createLinkChip(href), { side: 1 }));
+      // Add chip widget with side: -1 so the widget appears BEFORE the cursor at nodeEnd,
+      // meaning the cursor lands after the chip (not inside it).
+      decorations.push(Decoration.widget(nodeEnd, () => createLinkChip(href), { side: -1 }));
 
       // Trigger metadata fetch if not cached
       if (!chipMetadataCache.has(href)) {
@@ -277,13 +281,97 @@ function findLinkDecorations(doc: ProseMirrorNode): DecorationSet {
 
     // Handle unfurl mode - hide the link text (unfurl block renders separately)
     if (displayMode === 'unfurl') {
-      decorations.push(Decoration.inline(pos, nodeEnd, { class: 'web-link-hidden' }));
+      // The 4th arg (spec) must mirror the class so DecorationSet.find() can filter by spec.class.
+      decorations.push(
+        Decoration.inline(pos, nodeEnd, { class: 'web-link-hidden' }, { class: 'web-link-hidden' })
+      );
     }
 
     return true;
   });
 
   return DecorationSet.create(doc, decorations);
+}
+
+// ---------------------------------------------------------------------------
+// Arrow key navigation helpers
+// These find chip decorations by filtering on spec.class (the 4th arg to
+// Decoration.inline), NOT on attrs (the 3rd arg).
+// ---------------------------------------------------------------------------
+
+function isPositionInChipLink(
+  state: EditorState,
+  pos: number
+): { from: number; to: number } | null {
+  const decoSet = chipPluginKey.getState(state);
+  if (!decoSet) return null;
+
+  const $pos = state.doc.resolve(pos);
+  const parentStart = $pos.start();
+  const parentEnd = $pos.end();
+
+  const decorations = decoSet.find(
+    parentStart,
+    parentEnd,
+    (spec: Record<string, unknown>) => spec['class'] === 'web-link-hidden'
+  );
+
+  for (const deco of decorations) {
+    if (pos > deco.from && pos <= deco.to) {
+      return { from: deco.from, to: deco.to };
+    }
+  }
+  return null;
+}
+
+function findChipLinkEndingAt(
+  state: EditorState,
+  pos: number
+): { from: number; to: number } | null {
+  const decoSet = chipPluginKey.getState(state);
+  if (!decoSet) return null;
+
+  const $pos = state.doc.resolve(pos);
+  const parentStart = $pos.start();
+  const parentEnd = $pos.end();
+
+  const decorations = decoSet.find(
+    parentStart,
+    parentEnd,
+    (spec: Record<string, unknown>) => spec['class'] === 'web-link-hidden'
+  );
+
+  for (const deco of decorations) {
+    if (deco.to === pos) {
+      return { from: deco.from, to: deco.to };
+    }
+  }
+  return null;
+}
+
+function findChipLinkStartingAt(
+  state: EditorState,
+  pos: number
+): { from: number; to: number } | null {
+  const decoSet = chipPluginKey.getState(state);
+  if (!decoSet) return null;
+
+  const $pos = state.doc.resolve(pos);
+  const parentStart = $pos.start();
+  const parentEnd = $pos.end();
+
+  const decorations = decoSet.find(
+    parentStart,
+    parentEnd,
+    (spec: Record<string, unknown>) => spec['class'] === 'web-link-hidden'
+  );
+
+  for (const deco of decorations) {
+    if (deco.from === pos) {
+      return { from: deco.from, to: deco.to };
+    }
+  }
+  return null;
 }
 
 /**
@@ -325,6 +413,56 @@ export const iOSWebLink = Link.extend({
       HTMLAttributes: {
         class: 'web-link',
         rel: 'noopener noreferrer',
+      },
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      ArrowLeft: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+        if (!selection.empty) return false;
+        const pos = selection.from;
+
+        // If cursor is right after a chip, jump to before it
+        const endingLink = findChipLinkEndingAt(state, pos);
+        if (endingLink) {
+          view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, endingLink.from)));
+          return true;
+        }
+
+        // If cursor is inside a chip (hidden text), jump to before it
+        const insideLink = isPositionInChipLink(state, pos);
+        if (insideLink) {
+          view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, insideLink.from)));
+          return true;
+        }
+
+        return false;
+      },
+
+      ArrowRight: () => {
+        const { state, view } = this.editor;
+        const { selection } = state;
+        if (!selection.empty) return false;
+        const pos = selection.from;
+
+        // If cursor is right before a chip, jump to after it
+        const startingLink = findChipLinkStartingAt(state, pos);
+        if (startingLink) {
+          view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, startingLink.to)));
+          return true;
+        }
+
+        // If cursor is inside a chip (hidden text), jump to after it
+        const insideLink = isPositionInChipLink(state, pos);
+        if (insideLink) {
+          view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, insideLink.to)));
+          return true;
+        }
+
+        return false;
       },
     };
   },

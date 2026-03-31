@@ -328,11 +328,10 @@ function findChipDecorations(state: EditorState): DecorationSet {
 
       const nodeEnd = pos + node.nodeSize;
 
-      // Add inline decoration to hide the original link text
+      // Add inline decoration to hide the original link text.
+      // The 4th arg (spec) must mirror the class so DecorationSet.find() can filter by spec.class.
       decorations.push(
-        Decoration.inline(pos, nodeEnd, {
-          class: 'web-link-hidden',
-        })
+        Decoration.inline(pos, nodeEnd, { class: 'web-link-hidden' }, { class: 'web-link-hidden' })
       );
 
       // Add widget decoration to render the chip after the hidden text
@@ -343,7 +342,7 @@ function findChipDecorations(state: EditorState): DecorationSet {
         Decoration.widget(
           nodeEnd,
           () => createChipElement(href, effectiveMode, chipFrom, chipTo),
-          { side: 1 } // Place after the position
+          { side: -1 } // Place widget BEFORE the position so cursor lands after the chip, not inside
         )
       );
     }
@@ -352,11 +351,10 @@ function findChipDecorations(state: EditorState): DecorationSet {
     if (effectiveMode === 'unfurl') {
       const nodeEnd = pos + node.nodeSize;
 
-      // Add inline decoration to hide the original link text
+      // Add inline decoration to hide the original link text.
+      // The 4th arg (spec) must mirror the class so DecorationSet.find() can filter by spec.class.
       decorations.push(
-        Decoration.inline(pos, nodeEnd, {
-          class: 'web-link-hidden',
-        })
+        Decoration.inline(pos, nodeEnd, { class: 'web-link-hidden' }, { class: 'web-link-hidden' })
       );
       // No widget - the OEmbedUnfurl node handles the visual representation
     }

@@ -957,3 +957,114 @@ test.describe('Web Links - Bare URL Sync', () => {
     expect(await newLinkElement.textContent()).toBe('https://newsite.com');
   });
 });
+
+test.describe('Web Links - Chip cursor navigation', () => {
+  test('ArrowRight from before chip lands after chip, not inside it', async ({ page }) => {
+    // Switch to chip display mode so links render as chips
+    await page.evaluate(async () => {
+      await window.electronAPI.appState.set('linkDisplayPreference', 'chip');
+    });
+    await page.reload();
+    await page.waitForLoadState('domcontentloaded');
+    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+
+    // Type: "AB " then URL then " CD"
+    // After chipification: "AB [chip] CD"
+    await page.keyboard.type('AB https://example.com ');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // The chip widget should be visible in the DOM
+    await expect(page.locator('.ProseMirror .link-chip')).toBeVisible({ timeout: 5000 });
+
+    // Type " CD" after the chip (cursor is already after the URL space)
+    await page.keyboard.type('CD');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // Navigate: go to start of document
+    await page.keyboard.press('Meta+ArrowUp');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // Go to end of "AB " — Home then 3 rights (A, B, space)
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+    await page.keyboard.press('ArrowRight'); // A
+    await page.keyboard.press('ArrowRight'); // B
+    await page.keyboard.press('ArrowRight'); // space after AB
+
+    // Cursor is now just before the chip. Press ArrowRight to jump over it.
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // Type 'X' — if cursor jumped over chip, X should appear between chip and " CD"
+    await page.keyboard.type('X');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // Verify: the overall text content should contain "AB" then "XCD"
+    // (chip text is hidden, so only "AB", "X", "CD" and possible space are visible text)
+    const textContent = await editor.textContent();
+    // The link text is hidden (font-size: 0), so visible text is "AB  XCD" (two spaces: one before
+    // chip link and one after, the link href text is still in the DOM but invisible)
+    // The key assertion: 'X' comes before 'CD'
+    expect(textContent).toMatch(/X.*CD/);
+    // And 'X' should NOT appear inside the link element
+    const linkTextContent = await page.locator('.ProseMirror a.web-link').textContent();
+    expect(linkTextContent).not.toContain('X');
+  });
+
+  test('ArrowLeft from after chip lands before chip', async ({ page }) => {
+    // Switch to chip display mode
+    await page.evaluate(async () => {
+      await window.electronAPI.appState.set('linkDisplayPreference', 'chip');
+    });
+    await page.reload();
+    await page.waitForLoadState('domcontentloaded');
+    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+
+    // Type: "AB " + URL + " CD" (will auto-chip the link)
+    await page.keyboard.type('AB https://example.com CD');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    await expect(page.locator('.ProseMirror .link-chip')).toBeVisible({ timeout: 5000 });
+
+    // Navigate to end of document, then 3 lefts to get past "CD" and space
+    await page.keyboard.press('Meta+ArrowDown');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+    await page.keyboard.press('End');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    await page.keyboard.press('ArrowLeft'); // D
+    await page.keyboard.press('ArrowLeft'); // C
+    await page.keyboard.press('ArrowLeft'); // space before CD
+
+    // Cursor is now just after the chip. Press ArrowLeft to jump over it.
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // Type 'X' — if cursor jumped before chip, X should appear between "AB " and chip
+    await page.keyboard.type('X');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // Verify: 'X' comes between "AB " and the chip (before the chip, after "AB ")
+    const linkTextContent = await page.locator('.ProseMirror a.web-link').textContent();
+    expect(linkTextContent).not.toContain('X');
+
+    // 'X' should appear before the chip in the DOM (textContent order: "AB X[chip] CD")
+    const textContent = await editor.textContent();
+    // AB then X then chip text then CD — X must come before CD
+    const xIdx = textContent?.indexOf('X') ?? -1;
+    const cdIdx = textContent?.indexOf('CD') ?? -1;
+    expect(xIdx).toBeGreaterThan(-1);
+    expect(cdIdx).toBeGreaterThan(-1);
+    expect(xIdx).toBeLessThan(cdIdx);
+  });
+});

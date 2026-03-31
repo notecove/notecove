@@ -314,6 +314,7 @@ export function getTipTapEditorStyles(
         letterSpacing: 0,
         lineHeight: 0,
         color: 'transparent',
+        caretColor: 'transparent',
       },
       // Task link styling - inline chips for [[T:PROJECT-abc]] syntax
       // Uses CSS custom property --task-state-color for dynamic state coloring
@@ -550,6 +551,7 @@ export function getTipTapEditorStyles(
         lineHeight: '0 !important',
         color: 'transparent !important',
         textDecoration: 'none !important',
+        caretColor: 'transparent !important',
       },
       // OEmbedUnfurl wrapper - block-level link preview cards
       '& .oembed-unfurl-wrapper': {
