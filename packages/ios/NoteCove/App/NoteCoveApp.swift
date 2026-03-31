@@ -4,7 +4,11 @@ import SwiftUI
 struct NoteCoveApp: App {
     @StateObject private var appState = AppState()
     @StateObject private var storageManager = StorageDirectoryManager.shared
-    @StateObject private var crdtManager = CRDTManager.shared
+    // Not @StateObject — NoteCoveApp.body doesn't read any crdtManager properties,
+    // so subscribing to objectWillChange here would cause needless root-level re-renders
+    // (which cancel/restart .task modifiers on FolderTreeView, NoteListView, etc.).
+    // Child views that actually need reactivity declare @EnvironmentObject themselves.
+    private let crdtManager = CRDTManager.shared
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appTheme") private var appTheme: AppTheme = .system
 
