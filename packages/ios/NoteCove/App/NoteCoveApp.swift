@@ -4,6 +4,7 @@ import SwiftUI
 struct NoteCoveApp: App {
     @StateObject private var appState = AppState()
     @StateObject private var storageManager = StorageDirectoryManager.shared
+    @StateObject private var crdtManager = CRDTManager.shared
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appTheme") private var appTheme: AppTheme = .system
 
@@ -37,6 +38,7 @@ struct NoteCoveApp: App {
             ContentView()
                 .environmentObject(appState)
                 .environmentObject(storageManager)
+                .environmentObject(crdtManager)
                 .preferredColorScheme(appTheme.colorScheme)
                 .onChange(of: scenePhase) { _, newPhase in
                     handleScenePhaseChange(newPhase)

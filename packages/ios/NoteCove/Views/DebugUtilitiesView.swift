@@ -280,6 +280,8 @@ struct FolderPathTester: View {
 // MARK: - Note State Inspector
 
 struct NoteStateInspector: View {
+    @EnvironmentObject private var crdtManager: CRDTManager
+
     var body: some View {
         List {
             Section("Instructions") {
@@ -324,10 +326,9 @@ struct NoteStateInspector: View {
     }
 
     private func logCRDTBridgeState() {
-        let crdt = CRDTManager.shared
         DebugLogger.info("CRDT Bridge State", category: .crdt)
-        DebugLogger.debug("  Initialized: \(crdt.isInitialized)", category: .crdt)
-        if let bridge = crdt.getBridge() {
+        DebugLogger.debug("  Initialized: \(crdtManager.isInitialized)", category: .crdt)
+        if let bridge = crdtManager.getBridge() {
             let openDocs = bridge.invokeMethod("getOpenDocumentCount", withArguments: [])
             DebugLogger.debug("  Open documents: \(openDocs?.toInt32() ?? 0)", category: .crdt)
         }

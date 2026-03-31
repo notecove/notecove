@@ -31,6 +31,7 @@ struct NoteInfoData: Identifiable {
 /// Matches desktop's NoteInfoWindow component
 struct NoteInfoView: View {
     let noteId: String
+    @EnvironmentObject private var crdtManager: CRDTManager
     @State private var noteInfo: NoteInfoData?
     @State private var loading = true
     @State private var loadingFileStats = true
@@ -318,8 +319,6 @@ struct NoteInfoView: View {
         var vectorClock: [String: VectorClockEntry] = [:]
         var documentHash = ""
         var crdtUpdateCount = 0
-
-        let crdtManager = CRDTManager.shared
 
         // Try to get live vector clock from open note first
         if let liveClockJson = await crdtManager.getVectorClock(noteId: noteId) {
