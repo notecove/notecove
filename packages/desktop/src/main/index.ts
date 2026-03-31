@@ -94,6 +94,7 @@ import { registerUpdateHandlers, unregisterUpdateHandlers } from './ipc/handlers
 import { StartupStageTracker } from './startup-stage-tracker';
 import { SplashWindow } from './splash-window';
 import { createOpenFileHandler } from './open-file-handler';
+import { tryRouteFileToRunningInstance } from './open-with-router';
 
 // Build info is injected at bundle time by electron.vite.config.ts via Vite define().
 // See tools/gen-build-info.js and src/main/env.d.ts for details.
@@ -122,7 +123,14 @@ const openFileHandler = createOpenFileHandler({
 app.on('open-file', (event, filePath) => {
   event.preventDefault();
   if (app.isReady() && BrowserWindow.getAllWindows().length > 0) {
-    // App is already up — broadcast directly to all renderer windows.
+    // App is already up — bring it to the foreground and broadcast to renderers.
+    app.focus({ steal: true });
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.show();
+        win.focus();
+      }
+    }
     safeBroadcast('import:openFile', filePath);
   } else {
     // App is still starting up — queue the path for consumption after startup.
@@ -554,6 +562,25 @@ void app.whenReady().then(async () => {
     // Parse CLI arguments
     const cliArgs = parseCliArgs(process.argv);
 
+    // If a file path was requested (via argv or an early open-file event) and we're not in
+    // test mode, try to route it to an already-running instance. If routing succeeds the
+    // caller should quit rather than showing the profile picker and starting a duplicate app.
+    const isTestMode =
+      !!process.env['TEST_STORAGE_DIR'] ||
+      !!process.env['TEST_DB_PATH'] ||
+      process.env['NODE_ENV'] === 'test';
+
+    const openFilePath = cliArgs.filePath ?? openFileHandler.getQueuedPath();
+    if (openFilePath && !isTestMode) {
+      const routed = await tryRouteFileToRunningInstance(openFilePath);
+      if (routed) {
+        // Use app.exit() rather than app.quit() so quit-event handlers cannot
+        // interfere and accidentally trigger further startup steps.
+        app.exit(0);
+        return;
+      }
+    }
+
     // Check for --fresh flag (skip window state restoration)
     if (cliArgs.freshStart) {
       freshStartRequested = true;
@@ -609,13 +636,6 @@ void app.whenReady().then(async () => {
 
     // Register CLI auth IPC handlers (DB getter is lazy — DB may not be ready yet)
     registerCLIAuthHandlers(() => database?.getAdapter() ?? null);
-
-    // Profile selection - skip if in test mode
-    // Test mode is indicated by TEST_STORAGE_DIR, TEST_DB_PATH, or NODE_ENV=test
-    const isTestMode =
-      !!process.env['TEST_STORAGE_DIR'] ||
-      !!process.env['TEST_DB_PATH'] ||
-      process.env['NODE_ENV'] === 'test';
 
     // Check legal acceptance before profile selection (skip in test mode or E2E tests)
     const skipLegal = isTestMode || !!process.env['E2E_SKIP_LEGAL'];

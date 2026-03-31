@@ -4,6 +4,7 @@ import fs from 'fs';
 import fsPromises from 'fs/promises';
 import path from 'path';
 import os from 'os';
+import { app, BrowserWindow } from 'electron';
 import { FileAttachmentStorage } from '../services/file-attachment-storage.js';
 import {
   getCLIAuthorization,
@@ -617,8 +618,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
   // Auth middleware - validates shared secret for all routes except /cli/auth
   fastify.addHook('preHandler', async (request, reply) => {
-    // Skip auth for /cli/auth endpoint and health check
-    if (request.url === '/cli/auth' || request.url === '/cli/health') {
+    // Skip auth for /cli/auth, health check, and inter-instance file routing
+    // /instance/open-file is unauthenticated: the Unix socket is user-restricted so
+    // only processes running as the same OS user can connect.
+    if (
+      request.url === '/cli/auth' ||
+      request.url === '/cli/health' ||
+      request.url === '/instance/open-file'
+    ) {
       return;
     }
 
@@ -6172,6 +6179,35 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(500).send({ error: message });
       return;
     }
+  });
+
+  // Inter-instance file routing: called by a newly launched process when a running
+  // instance is already open. No auth required — the Unix socket is user-restricted.
+  fastify.post<{ Body: { filePath?: string } }>('/instance/open-file', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { filePath } = request.body;
+    if (!filePath) {
+      reply.code(400).send({ error: 'filePath is required' });
+      return;
+    }
+
+    // Bring the app to the foreground
+    app.focus({ steal: true });
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.show();
+        win.focus();
+      }
+    }
+
+    // Open the file in the renderer
+    handlerContext.broadcastToAll('import:openFile', filePath);
+
+    return { ok: true };
   });
 
   // Start server on Unix socket or named pipe

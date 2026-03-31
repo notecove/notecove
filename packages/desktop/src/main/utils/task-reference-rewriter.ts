@@ -40,4 +40,12 @@ export async function rewriteTaskReferencesForMove(
     newTaskId,
     oldTaskId,
   ]);
+
+  // Rewrite [[T:oldId|...]] references in note/task content_text fields
+  await adapter.exec(
+    `UPDATE notes
+     SET content_text = REPLACE(content_text, '[[T:' || ? || '|', '[[T:' || ? || '|')
+     WHERE content_text LIKE '%[[T:' || ? || '|%'`,
+    [oldTaskId, newTaskId, oldTaskId]
+  );
 }
