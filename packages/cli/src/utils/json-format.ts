@@ -283,3 +283,27 @@ export const AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
   inlineComments.flags[].flag           string    flag name and argument (e.g. "--mark-line <n>")
   inlineComments.flags[].description    string    what the flag does
   inlineComments.markTextTip            string    advice on using --mark-text to validate selection and catch off-by-one errors`;
+
+export const TASK_INBOUND_LINKS_FORMAT = `Returns: { backlinks: BacklinkItem[] }
+
+  backlinks                 array    items that contain a link pointing to this task
+
+Each BacklinkItem:
+  id                        string   internal note/task ID of the linking item
+  title                     string   title of the linking item
+  sdId                      string   storage directory ID
+  folderId                  string?  folder ID (null if not in a folder)
+  created                   number   unix ms timestamp
+  modified                  number   unix ms timestamp
+  deleted                   boolean
+  pinned                    boolean
+  contentPreview            string   first ~200 chars of body text
+  contentText               string   full plain-text body
+  task                      object?  present only if the linking item is a task
+  task.projectSlugPrefix    string   e.g. "NOTE", "WORK"
+  task.stateName            string   e.g. "To Do", "Doing", "Done"
+  task.stateColor           string   hex color e.g. "#22C55E"
+
+Notes:
+  - Items without a task field are notes; items with a task field are tasks.
+  - Use --type notes|tasks|all to filter by source type (default: all).`;

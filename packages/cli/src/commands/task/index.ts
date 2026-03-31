@@ -12,6 +12,7 @@ import { openCommand } from './open.js';
 import { migrateSdMismatchesCommand } from './migrate-sd-mismatches.js';
 import { createTaskHistoryCommand } from './history.js';
 import { taskAttachmentsCommand, taskAttachmentCommand } from './attachments.js';
+import { createInboundLinksCommand } from './inbound-links.js';
 
 export const taskCommand = new Command('task')
   .description('Task management commands')
@@ -28,4 +29,5 @@ export const taskCommand = new Command('task')
   .addCommand(migrateSdMismatchesCommand)
   .addCommand(createTaskHistoryCommand())
   .addCommand(taskAttachmentsCommand)
-  .addCommand(taskAttachmentCommand);
+  .addCommand(taskAttachmentCommand)
+  .addCommand(createInboundLinksCommand());

@@ -2634,6 +2634,50 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // ---------------------------------------------------------------------------
+  // Task inbound links route
+  // ---------------------------------------------------------------------------
+
+  // Get all notes/tasks that contain an inbound link (backlink) to the specified task.
+  // Optional ?type=all|notes|tasks to filter by source type (default: all).
+  fastify.get<{
+    Params: { taskId: string };
+    Querystring: { type?: string };
+  }>('/cli/tasks/:taskId/inbound-links', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+    const typeFilter = request.query.type ?? 'all';
+
+    const db = handlerContext.database as SqliteDatabase;
+    const taskRepo = db.getTaskRepository();
+    const task = await taskRepo.getTask(taskId);
+
+    if (!task) {
+      reply.code(404).send({ error: 'Task not found' });
+      return;
+    }
+
+    if (!isTaskAuthorized(request, task)) {
+      reply.code(403).send({ error: 'Not authorized for this task' });
+      return;
+    }
+
+    const all = await db.getBacklinksEnriched(taskId);
+
+    let backlinks = all;
+    if (typeFilter === 'notes') {
+      backlinks = all.filter((b) => !b.task);
+    } else if (typeFilter === 'tasks') {
+      backlinks = all.filter((b) => !!b.task);
+    }
+
+    return { backlinks };
+  });
+
+  // ---------------------------------------------------------------------------
   // Task history routes
   // ---------------------------------------------------------------------------
 

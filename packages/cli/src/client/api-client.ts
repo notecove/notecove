@@ -850,6 +850,33 @@ export class APIClient {
     return this.request('POST', `/cli/notes/${noteId}/history/duplicate`, { at, suffix });
   }
 
+  // Task inbound links
+  async getTaskInboundLinks(
+    taskId: string,
+    type: 'all' | 'notes' | 'tasks' = 'all'
+  ): Promise<{
+    backlinks: Array<{
+      id: string;
+      title: string;
+      sdId: string;
+      folderId: string | null;
+      created: number;
+      modified: number;
+      deleted: boolean;
+      pinned: boolean;
+      contentPreview: string;
+      contentText: string;
+      task?: {
+        projectSlugPrefix: string;
+        stateName: string;
+        stateColor: string;
+      };
+    }>;
+  }> {
+    const params = type !== 'all' ? `?type=${type}` : '';
+    return this.request('GET', `/cli/tasks/${taskId}/inbound-links${params}`);
+  }
+
   // Task history operations
   async getTaskHistorySessions(taskId: string): Promise<
     Array<{
