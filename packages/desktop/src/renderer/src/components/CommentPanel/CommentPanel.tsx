@@ -7,7 +7,7 @@
  * Phase 1 - Minimal Vertical Slice
  */
 
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
 import {
   Box,
   Typography,
@@ -95,8 +95,12 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   // Refs for scrolling to threads
   const threadRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  // Saved scroll position to restore after a reload that shouldn't reset scroll
+  const savedScrollRef = useRef<number | null>(null);
   // Guard to initialize expanded state only on first load
   const hasInitializedExpandedRef = useRef(false);
+  // Tracks whether we've done at least one successful load for the current note
+  const hasLoadedRef = useRef(false);
   // Current user profile for comment authorship
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
 
@@ -134,7 +138,11 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
     }
 
     try {
-      setLoading(true);
+      // Only show the loading spinner on initial load (first fetch for this note).
+      // Subsequent reloads (e.g. on resolve/reply) update in place to avoid scroll-position loss.
+      if (!hasLoadedRef.current) {
+        setLoading(true);
+      }
       setError(null);
 
       const fetchedThreads = await window.electronAPI.comment.getThreads(noteId);
@@ -174,6 +182,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
       });
 
       setThreads(threadsWithDetails);
+      hasLoadedRef.current = true;
     } catch (err) {
       console.error('Failed to load comment threads:', err);
       setError('Failed to load comments');
@@ -187,9 +196,10 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
     void loadThreads();
   }, [loadThreads]);
 
-  // Reset expanded state when the note changes
+  // Reset per-note state when the note changes
   useEffect(() => {
     hasInitializedExpandedRef.current = false;
+    hasLoadedRef.current = false;
     setExpandedThreads(new Set());
   }, [noteId]);
 
@@ -290,6 +300,14 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
     }
   }, [threads]);
 
+  // Restore saved scroll position after threads update (e.g. after resolve/unresolve)
+  useLayoutEffect(() => {
+    if (savedScrollRef.current !== null && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = savedScrollRef.current;
+      savedScrollRef.current = null;
+    }
+  }, [threads]);
+
   // Auto-enter edit mode for newly created threads (empty content)
   useEffect(() => {
     if (!selectedThreadId || editingThreadId === selectedThreadId) return;
@@ -308,6 +326,50 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
       setEditText('');
     }
   }, [selectedThreadId, threads, editingThreadId, userProfile]);
+
+  // Track any in-progress draft so we can discard it on unmount.
+  // A "draft" is a thread with empty content that the user hasn't saved yet.
+  const pendingDraftRef = useRef<{ threadId: string; noteId: string } | null>(null);
+
+  // Keep the pendingDraftRef in sync with edit state.
+  useEffect(() => {
+    if (editingThreadId && noteId) {
+      const thread = threads.find((t) => t.id === editingThreadId);
+      if (thread && thread.content === '') {
+        pendingDraftRef.current = { threadId: editingThreadId, noteId };
+        return;
+      }
+    }
+    pendingDraftRef.current = null;
+  }, [editingThreadId, threads, noteId]);
+
+  // Discard draft when user navigates away from an empty-content thread
+  // (clicks a different thread, clicks editor)
+  useEffect(() => {
+    if (!editingThreadId) return;
+    // Only fire when the selection has moved away from the thread being edited
+    if (selectedThreadId === editingThreadId) return;
+
+    const draft = pendingDraftRef.current;
+    if (!draft || draft.threadId !== editingThreadId) return;
+
+    // Thread is a draft (never saved) — delete it
+    pendingDraftRef.current = null;
+    setEditingThreadId(null);
+    setEditText('');
+    void window.electronAPI.comment.deleteThread(draft.noteId, draft.threadId);
+  }, [selectedThreadId, editingThreadId]);
+
+  // Discard draft on unmount (e.g. navigating to a different note)
+  useEffect(() => {
+    return () => {
+      const draft = pendingDraftRef.current;
+      if (draft) {
+        pendingDraftRef.current = null;
+        void window.electronAPI.comment.deleteThread(draft.noteId, draft.threadId);
+      }
+    };
+  }, []);
 
   // Auto-scroll to selected thread when it changes
   useEffect(() => {
@@ -339,6 +401,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
         updates.resolvedAt = Date.now();
       }
       if (noteId) {
+        // Save scroll position before reloading so it can be restored after
+        savedScrollRef.current = scrollContainerRef.current?.scrollTop ?? null;
         await window.electronAPI.comment.updateThread(noteId, threadId, updates);
       }
       void loadThreads();
@@ -397,6 +461,15 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   };
 
   const handleCancelEdit = () => {
+    const draft = pendingDraftRef.current;
+    if (draft) {
+      // Discard unsaved draft thread: delete it so no empty thread is left behind
+      pendingDraftRef.current = null;
+      setEditingThreadId(null);
+      setEditText('');
+      void window.electronAPI.comment.deleteThread(draft.noteId, draft.threadId);
+      return;
+    }
     setEditingThreadId(null);
     setEditText('');
   };
@@ -636,6 +709,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                       <CommentTextField
                         value={editText}
                         onChange={setEditText}
+                        onEscape={handleCancelEdit}
                         placeholder="Edit comment... (@ mention, :emoji:, [[ link)"
                         minRows={2}
                         maxRows={6}

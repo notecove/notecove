@@ -5,7 +5,7 @@
  * and comment count tracking.
  */
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import type { Editor } from '@tiptap/react';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- comment anchors need Yjs types
 import * as Y from 'yjs';
@@ -84,6 +84,9 @@ export function useEditorComments(
 
   // State for comment count (toolbar badge)
   const [openCommentCount, setOpenCommentCount] = useState(0);
+
+  // Resolved thread IDs — used to apply/remove .comment-resolved class on editor marks
+  const resolvedThreadIdsRef = useRef<Set<string>>(new Set());
 
   // State for overlap popover (when multiple comments overlap)
   const [overlapPopover, setOverlapPopover] = useState<OverlapPopoverState | null>(null);
@@ -269,12 +272,39 @@ export function useEditorComments(
       return;
     }
 
-    // Load initial count
+    // Apply or remove the .comment-resolved CSS class on all comment-highlight spans
+    // that belong to resolved threads. Called after any thread state change and on
+    // editor updates (to survive ProseMirror DOM re-renders).
+    const applyResolvedCommentClasses = () => {
+      if (!editor) return;
+      let editorDom: HTMLElement;
+      try {
+        editorDom = editor.view.dom;
+      } catch {
+        return;
+      }
+      const resolved = resolvedThreadIdsRef.current;
+      const spans = editorDom.querySelectorAll<HTMLElement>('.comment-highlight[data-thread-id]');
+      spans.forEach((span) => {
+        const threadId = span.getAttribute('data-thread-id');
+        if (!threadId) return;
+        if (resolved.has(threadId)) {
+          span.classList.add('comment-resolved');
+        } else {
+          span.classList.remove('comment-resolved');
+        }
+      });
+    };
+
+    // Load initial count and resolved state
     const loadCommentCount = async () => {
       try {
         const threads = await window.electronAPI.comment.getThreads(noteId);
         const openCount = threads.filter((t) => !t.resolved).length;
         setOpenCommentCount(openCount);
+        resolvedThreadIdsRef.current = new Set(threads.filter((t) => t.resolved).map((t) => t.id));
+        // Small delay to ensure editor DOM is ready (matches useScrollToCommentMark pattern)
+        setTimeout(applyResolvedCommentClasses, 50);
       } catch (error) {
         console.error('Failed to load comment count:', error);
       }
@@ -346,10 +376,19 @@ export function useEditorComments(
       }
     });
 
+    // Re-apply resolved classes after every editor content update so they survive
+    // ProseMirror DOM re-renders (e.g. when user edits text around a resolved comment).
+    if (editor) {
+      editor.on('update', applyResolvedCommentClasses);
+    }
+
     return () => {
       unsubAdded();
       unsubUpdated();
       unsubDeleted();
+      if (editor) {
+        editor.off('update', applyResolvedCommentClasses);
+      }
     };
   }, [noteId, editor, yDoc]);
 

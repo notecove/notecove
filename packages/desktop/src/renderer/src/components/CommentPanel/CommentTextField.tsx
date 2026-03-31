@@ -61,6 +61,7 @@ type ActiveTrigger =
 interface CommentTextFieldProps {
   value: string;
   onChange: (value: string) => void;
+  onEscape?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
   disabled?: boolean;
@@ -81,6 +82,7 @@ export const CommentTextField = forwardRef<CommentTextFieldHandle, CommentTextFi
     {
       value,
       onChange,
+      onEscape,
       placeholder,
       autoFocus = false,
       disabled = false,
@@ -415,6 +417,13 @@ export const CommentTextField = forwardRef<CommentTextFieldHandle, CommentTextFi
           return;
         }
 
+        // Escape with no autocomplete active: delegate to parent (e.g. cancel edit)
+        if (e.key === 'Escape' && !activeTrigger) {
+          e.preventDefault();
+          onEscape?.();
+          return;
+        }
+
         // Enter inserts newline
         if (e.key === 'Enter' && !e.defaultPrevented) {
           e.preventDefault();
@@ -422,7 +431,7 @@ export const CommentTextField = forwardRef<CommentTextFieldHandle, CommentTextFi
           // execCommand fires the input event which calls handleInput
         }
       },
-      [activeTrigger, clearActiveTrigger]
+      [activeTrigger, clearActiveTrigger, onEscape]
     );
 
     // ── Focus / blur ──────────────────────────────────────────────────────────

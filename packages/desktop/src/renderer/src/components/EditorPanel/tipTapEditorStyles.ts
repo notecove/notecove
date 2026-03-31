@@ -208,6 +208,13 @@ export function getTipTapEditorStyles(
           backgroundColor:
             theme.palette.mode === 'dark' ? 'rgba(255, 213, 79, 0.45)' : 'rgba(255, 213, 79, 0.6)',
         },
+        // Resolved comment — hide the highlight (restored when unresolving)
+        '&.comment-resolved': {
+          backgroundColor: 'transparent !important',
+          borderBottom: 'none !important',
+          cursor: 'text',
+          pointerEvents: 'none',
+        },
         // Overlapping comments - nested highlights get progressively darker
         '& .comment-highlight': {
           backgroundColor:
