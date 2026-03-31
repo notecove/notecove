@@ -212,6 +212,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   setOpenedViaViewAll(false); // Clicked a specific thread
                   onCommentAdded?.(); // Open the panel when clicking on a comment
                 }}
+                onEditorBodyClick={() => {
+                  setSelectedThreadId(null);
+                }}
                 onAddComment={({ threadId }) => {
                   // Select the new thread and notify parent (to open panel if needed)
                   setSelectedThreadId(threadId);

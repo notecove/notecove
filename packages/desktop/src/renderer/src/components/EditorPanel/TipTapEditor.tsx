@@ -103,6 +103,8 @@ interface TipTapEditorProps {
   selectedThreadId?: string | null;
   /** Callback when a comment mark is clicked */
   onCommentClick?: (threadId: string) => void;
+  /** Callback when editor body is clicked but not on a comment highlight */
+  onEditorBodyClick?: () => void;
   /** Callback to add a comment on the current selection */
   onAddComment?: (selection: { from: number; to: number; text: string; threadId: string }) => void;
   /** Callback when "view comments" button is clicked (opens panel without thread selection) */
@@ -136,6 +138,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   onSearchTermChange,
   selectedThreadId,
   onCommentClick,
+  onEditorBodyClick,
   onAddComment,
   onViewComments,
   hideCommentButtons = false,
@@ -940,9 +943,10 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   const commentCallbacks: CommentCallbacks = useMemo(
     () => ({
       ...(onCommentClick && { onCommentClick }),
+      ...(onEditorBodyClick && { onEditorBodyClick }),
       ...(onAddComment && { onAddComment }),
     }),
-    [onCommentClick, onAddComment]
+    [onCommentClick, onEditorBodyClick, onAddComment]
   );
   const { openCommentCount, overlapPopover, closeOverlapPopover, handleCommentButtonClick } =
     useEditorComments(noteId, editor, yDoc, userProfile, commentCallbacks);

@@ -41,6 +41,8 @@ export interface CommentCallbacks {
   onCommentClick?: (threadId: string) => void;
   /** Called when a new comment is added */
   onAddComment?: (selection: { from: number; to: number; text: string; threadId: string }) => void;
+  /** Called when the editor body is clicked but NOT on a comment highlight */
+  onEditorBodyClick?: () => void;
 }
 
 /**
@@ -80,7 +82,7 @@ export function useEditorComments(
   userProfile: UserProfile | null,
   callbacks: CommentCallbacks
 ): UseEditorCommentsReturn {
-  const { onCommentClick, onAddComment } = callbacks;
+  const { onCommentClick, onAddComment, onEditorBodyClick } = callbacks;
 
   // State for comment count (toolbar badge)
   const [openCommentCount, setOpenCommentCount] = useState(0);
@@ -177,42 +179,45 @@ export function useEditorComments(
   // Click handler for comment highlights
   // When a comment mark is clicked, check for overlapping comments and show popover if multiple
   useEffect(() => {
-    if (!editor || !onCommentClick) return;
+    if (!editor || (!onCommentClick && !onEditorBodyClick)) return;
 
     const handleClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
       const commentHighlight = target.closest('.comment-highlight');
-      if (commentHighlight) {
-        // Collect all thread IDs from this element and its ancestors
-        const threadIds: string[] = [];
-        let current: Element | null = commentHighlight;
+      if (!commentHighlight) {
+        onEditorBodyClick?.();
+        return;
+      }
 
-        while (current) {
-          if (current.classList.contains('comment-highlight')) {
-            const threadId = current.getAttribute('data-thread-id');
-            if (threadId && !threadIds.includes(threadId)) {
-              threadIds.push(threadId);
-            }
+      // Collect all thread IDs from this element and its ancestors
+      const threadIds: string[] = [];
+      let current: Element | null = commentHighlight;
+
+      while (current) {
+        if (current.classList.contains('comment-highlight')) {
+          const threadId = current.getAttribute('data-thread-id');
+          if (threadId && !threadIds.includes(threadId)) {
+            threadIds.push(threadId);
           }
-          current = current.parentElement?.closest('.comment-highlight') ?? null;
         }
+        current = current.parentElement?.closest('.comment-highlight') ?? null;
+      }
 
-        if (threadIds.length === 0) {
-          return;
-        }
+      if (threadIds.length === 0) {
+        return;
+      }
 
-        if (threadIds.length === 1 && threadIds[0]) {
-          // Single comment - select it directly
-          console.log('[useEditorComments] Comment highlight clicked, threadId:', threadIds[0]);
-          onCommentClick(threadIds[0]);
-        } else if (threadIds.length > 1) {
-          // Multiple overlapping comments - show popover
-          console.log('[useEditorComments] Overlapping comments clicked:', threadIds);
-          setOverlapPopover({
-            anchorEl: commentHighlight as HTMLElement,
-            threadIds,
-          });
-        }
+      if (threadIds.length === 1 && threadIds[0]) {
+        // Single comment - select it directly
+        console.log('[useEditorComments] Comment highlight clicked, threadId:', threadIds[0]);
+        onCommentClick?.(threadIds[0]);
+      } else if (threadIds.length > 1) {
+        // Multiple overlapping comments - show popover
+        console.log('[useEditorComments] Overlapping comments clicked:', threadIds);
+        setOverlapPopover({
+          anchorEl: commentHighlight as HTMLElement,
+          threadIds,
+        });
       }
     };
 
@@ -228,7 +233,7 @@ export function useEditorComments(
     return () => {
       editorDom.removeEventListener('click', handleClick);
     };
-  }, [editor, onCommentClick]);
+  }, [editor, onCommentClick, onEditorBodyClick]);
 
   // Keyboard shortcut for adding comments (Cmd+Alt+M / Ctrl+Alt+M like Google Docs)
   useEffect(() => {
