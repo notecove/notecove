@@ -18,6 +18,14 @@ struct NoteCoveApp: App {
 
         // Initialize sync monitor to set up lifecycle observers
         _ = SyncMonitor.shared
+
+        // Start CRDTManager initialization eagerly — JSContext setup and bridge
+        // script loading don't require an active storage directory, so this can run
+        // immediately and hide initialization latency behind the app launch sequence.
+        // Previously the main thread was blocked during this work (invisible stall);
+        // now it runs on the CRDT queue and isInitialized becomes true before the
+        // first view .task fires, eliminating the spinner on launch.
+        Task { try? await CRDTManager.shared.initialize() }
     }
 
     /// Initialize the database if not already done
