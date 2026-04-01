@@ -102,7 +102,7 @@ final class StorageDirectoryManager: ObservableObject {
     @discardableResult
     func registerDirectoryAfterAccess(from url: URL, customName: String? = nil) async throws -> StorageDirectoryInfo {
         // Validate the directory (async to avoid blocking main thread)
-        var info = try await validateStorageDirectoryAsync(at: url)
+        var info = try await StorageDirectoryManager._validateSDAsync(at: url)
 
         // Apply custom name if provided
         let displayName = customName?.isEmpty == false ? customName! : info.name
@@ -310,12 +310,12 @@ final class StorageDirectoryManager: ObservableObject {
     }
 
     /// Current SD format version
-    static let currentSDVersion = 1
+    nonisolated static let currentSDVersion = 1
 
     /// Read and validate the SD_VERSION file at the given URL.
     /// - Returns: The version number (defaults to 1 if file is missing)
     /// - Throws: `StorageDirectoryError.incompatibleVersion` if version is too new or corrupt
-    static func readAndValidateVersion(at url: URL) throws -> Int {
+    nonisolated static func readAndValidateVersion(at url: URL) throws -> Int {
         let versionURL = url.appendingPathComponent("SD_VERSION")
 
         guard FileManager.default.fileExists(atPath: versionURL.path) else {
@@ -418,15 +418,24 @@ final class StorageDirectoryManager: ObservableObject {
         try await registerDirectoryAfterAccess(from: url)
     }
 
-    /// Restore access to all registered storage directories
-    /// Call this on app launch
+    /// Restore access to all registered storage directories.
+    /// Returns immediately — all blocking I/O (bookmark resolution, filesystem validation)
+    /// runs off the main thread via an async task.
     func restoreAccess() {
+        Task { await _performRestoreAccess() }
+    }
+
+    /// Performs the actual restore work. Called from a Task so the caller returns
+    /// immediately. Bookmark resolution and SD validation run off the main actor via
+    /// nonisolated static helpers; @Published updates happen back on the main actor.
+    @MainActor
+    private func _performRestoreAccess() async {
         #if DEBUG
         let tTotal = CFAbsoluteTimeGetCurrent()
         #endif
         NSLog("[StorageDirectoryManager] restoreAccess called, DB initialized: %@", DatabaseManager.shared.isInitialized ? "YES" : "NO")
 
-        // Load all registered SDs from database
+        // Load all registered SDs from database (fast synchronous read)
         guard let sdRecords = try? DatabaseManager.shared.fetchStorageDirs() else {
             NSLog("[StorageDirectoryManager] Failed to fetch storage directories from database")
             hasAccess = false
@@ -443,87 +452,66 @@ final class StorageDirectoryManager: ObservableObject {
         }
 
         // Signal immediately that DB has SDs — allows notes list to render
-        // from DB cache while bookmark resolution proceeds below
+        // from DB cache while bookmark resolution runs in the background
         hasStorageDirectories = true
 
         let activeId = UserDefaults.standard.string(forKey: "activeStorageDirectoryId")
-        var restoredActive = false
-        var restoredAny = false
 
-        // Restore each SD
-        for sdRecord in sdRecords {
-            #if DEBUG
-            let tSD = CFAbsoluteTimeGetCurrent()
-            #endif
-
-            guard let bookmarkData = loadBookmark(for: sdRecord.id) else {
+        // Collect bookmark data synchronously (UserDefaults reads are fast)
+        let bookmarkEntries: [(id: String, name: String, data: Data)] = sdRecords.compactMap { sdRecord in
+            guard let data = loadBookmark(for: sdRecord.id) else {
                 NSLog("[StorageDirectoryManager] No bookmark for SD: %@", sdRecord.id)
-                continue
+                return nil
             }
+            return (sdRecord.id, sdRecord.name, data)
+        }
 
-            do {
-                var isStale = false
-                let url = try URL(resolvingBookmarkData: bookmarkData,
-                                  options: [],
-                                  relativeTo: nil,
-                                  bookmarkDataIsStale: &isStale)
-
-                if isStale {
-                    NSLog("[StorageDirectoryManager] Bookmark stale for SD: %@", sdRecord.id)
-                    // Don't fail entirely, just skip this SD
-                    continue
+        // Resolve bookmarks + validate SDs concurrently, each child task hops off the
+        // main actor into the cooperative thread pool via the nonisolated static helper.
+        let results: [SDRestoreResult] = await withTaskGroup(of: SDRestoreResult?.self) { group in
+            for entry in bookmarkEntries {
+                group.addTask {
+                    await StorageDirectoryManager._resolveAndValidateSD(
+                        sdId: entry.id,
+                        sdName: entry.name,
+                        bookmarkData: entry.data,
+                        targetActiveId: activeId
+                    )
                 }
+            }
+            var collected: [SDRestoreResult] = []
+            for await r in group {
+                if let r { collected.append(r) }
+            }
+            return collected
+        }
 
-                // Start accessing the security-scoped resource
-                guard url.startAccessingSecurityScopedResource() else {
-                    NSLog("[StorageDirectoryManager] Access denied for SD: %@", sdRecord.id)
-                    continue
+        // Back on main actor — update published state from collected results
+        let restoredActive = results.contains { $0.isActive }
+        for result in results {
+            #if DEBUG
+            NSLog("[Startup] Restored SD: %@ (%@)", result.info.id, result.info.name)
+            #endif
+            accessingSDs.insert(result.info.id)
+            registeredDirectories.append(result.info)
+
+            if result.isActive {
+                activeDirectory = result.info
+                configureActivityMonitor(sdURL: result.url, sdId: result.info.id)
+                let capturedURL = result.url
+                let capturedID = result.info.id
+                Task { @MainActor [weak self] in
+                    await self?.writeProfilePresence(to: capturedURL, sdId: capturedID)
                 }
-
-                // Validate and restore
-                var info = try validateStorageDirectory(at: url)
-                // Use the custom name from database if available
-                if !sdRecord.name.isEmpty && sdRecord.name != info.name {
-                    info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: sdRecord.name)
-                }
-                accessingSDs.insert(info.id)
-                registeredDirectories.append(info)
-                restoredAny = true
-
-                #if DEBUG
-                let sdMs = (CFAbsoluteTimeGetCurrent() - tSD) * 1000
-                NSLog("[Startup] Restored SD: %@ (%@) in %.1fms", info.id, info.name, sdMs)
-                #endif
-
-                // If this is the active SD, set it
-                if info.id == activeId {
-                    activeDirectory = info
-                    restoredActive = true
-
-                    // Configure activity monitor for active SD
-                    configureActivityMonitor(sdURL: url, sdId: info.id)
-
-                    // Write/update profile presence file
-                    let capturedURL = url
-                    let capturedID = info.id
-                    Task { @MainActor [weak self] in
-                        await self?.writeProfilePresence(to: capturedURL, sdId: capturedID)
-                    }
-                }
-
-            } catch {
-                NSLog("[StorageDirectoryManager] Failed to restore SD %@: %@", sdRecord.id, error.localizedDescription)
-                continue
             }
         }
 
         // If we restored some SDs but not the active one, pick the first
+        let restoredAny = !results.isEmpty
         if restoredAny && !restoredActive {
             if let firstSD = registeredDirectories.first {
                 activeDirectory = firstSD
                 UserDefaults.standard.set(firstSD.id, forKey: "activeStorageDirectoryId")
-
-                // Configure activity monitor for the new active SD
                 if let url = firstSD.url {
                     configureActivityMonitor(sdURL: url, sdId: firstSD.id)
                     let capturedURL = url
@@ -591,6 +579,48 @@ final class StorageDirectoryManager: ObservableObject {
         NSLog("[StorageDirectoryManager] Restored %d SDs, active: %@",
               registeredDirectories.count,
               activeDirectory?.id ?? "none")
+    }
+
+    /// Resolve a bookmark and validate the SD entirely off the main actor.
+    /// nonisolated static: runs on the cooperative thread pool, never blocks the main thread.
+    private nonisolated static func _resolveAndValidateSD(
+        sdId: String,
+        sdName: String,
+        bookmarkData: Data,
+        targetActiveId: String?
+    ) async -> SDRestoreResult? {
+        #if DEBUG
+        let t = CFAbsoluteTimeGetCurrent()
+        #endif
+        do {
+            var isStale = false
+            let url = try URL(
+                resolvingBookmarkData: bookmarkData,
+                options: [],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            )
+            guard !isStale else {
+                NSLog("[StorageDirectoryManager] Bookmark stale for SD: %@", sdId)
+                return nil
+            }
+            guard url.startAccessingSecurityScopedResource() else {
+                NSLog("[StorageDirectoryManager] Access denied for SD: %@", sdId)
+                return nil
+            }
+            var info = try await _validateSDAsync(at: url)
+            if !sdName.isEmpty && sdName != info.name {
+                info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: sdName)
+            }
+            #if DEBUG
+            let ms = (CFAbsoluteTimeGetCurrent() - t) * 1000
+            NSLog("[Startup] Resolved SD: %@ (%@) in %.1fms", info.id, info.name, ms)
+            #endif
+            return SDRestoreResult(info: info, url: url, isActive: info.id == targetActiveId)
+        } catch {
+            NSLog("[StorageDirectoryManager] Failed to resolve/validate SD %@: %@", sdId, error.localizedDescription)
+            return nil
+        }
     }
 
     /// Stop accessing security-scoped resources for all SDs
@@ -968,8 +998,9 @@ final class StorageDirectoryManager: ObservableObject {
         }
     }
 
-    /// Async version of validateStorageDirectory that doesn't block the main thread
-    private func validateStorageDirectoryAsync(at url: URL) async throws -> StorageDirectoryInfo {
+    /// Async SD validation — no Thread.sleep, safe on any thread.
+    /// nonisolated static so it can be called from background tasks without hopping to main actor.
+    private nonisolated static func _validateSDAsync(at url: URL) async throws -> StorageDirectoryInfo {
         NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: checking URL %@", url.path)
 
         // Check SD_ID file - it might be an iCloud placeholder
@@ -1278,11 +1309,18 @@ final class StorageDirectoryManager: ObservableObject {
 // MARK: - Supporting Types
 
 /// Information about a storage directory
-struct StorageDirectoryInfo: Identifiable {
+struct StorageDirectoryInfo: Identifiable, Sendable {
     let id: String      // SD_ID value
     let type: String    // SD-TYPE value (e.g., "local", "icloud")
     let url: URL?       // File URL (nil if access lost)
     let name: String    // Display name (folder name)
+}
+
+/// Result of resolving and validating one SD in the background
+private struct SDRestoreResult: Sendable {
+    let info: StorageDirectoryInfo
+    let url: URL
+    let isActive: Bool
 }
 
 /// Errors that can occur when working with storage directories

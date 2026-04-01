@@ -713,6 +713,7 @@ struct NoteListView: View {
 
         observationCancellable = observation.start(
             in: dbManager.pool,
+            scheduling: .immediate,
             onError: { error in
                 Task { @MainActor in
                     print("[NoteListView] Database observation error: \(error)")
@@ -1259,52 +1260,23 @@ struct NoteListView: View {
     // MARK: - Folder Path Display
 
     private func loadFolderData() {
-        Task { @MainActor in
-            #if DEBUG
-            let tTotal = CFAbsoluteTimeGetCurrent()
-            #endif
-            do {
-                let folderBridge = FolderDataBridge.shared
+        // Load folders directly from the DB for breadcrumb path building.
+        // Previously went through the CRDT/JS bridge (loadFolderTreeState + getVisibleFolders)
+        // on every onAppear, which was a JS-engine operation costing 500ms-1s per navigation.
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else { return }
 
-                #if DEBUG
-                let tInit = CFAbsoluteTimeGetCurrent()
-                #endif
-                if !folderBridge.isInitialized {
-                    try await folderBridge.initialize()
-                }
-                #if DEBUG
-                let initMs = (CFAbsoluteTimeGetCurrent() - tInit) * 1000
-                #endif
+        let storageDirs = storageManager.registeredDirectories
+        storageDirectoryNames = Dictionary(uniqueKeysWithValues: storageDirs.map { ($0.id, $0.name) })
 
-                // Get all storage directories from StorageDirectoryManager
-                let storageDirs = storageManager.registeredDirectories
-                storageDirectoryNames = Dictionary(uniqueKeysWithValues: storageDirs.map { ($0.id, $0.name) })
-
-                // Load folders from all SDs
-                #if DEBUG
-                let tFolders = CFAbsoluteTimeGetCurrent()
-                #endif
-                var allFolders: [FolderInfo] = []
-                for sd in storageDirs {
-                    _ = try await folderBridge.loadFolderTreeState(sdId: sd.id)
-                    let folders = try await folderBridge.getVisibleFolders(sdId: sd.id)
-                    allFolders.append(contentsOf: folders)
-                    await folderBridge.closeFolderTree(sdId: sd.id)
-                }
-                #if DEBUG
-                let foldersMs = (CFAbsoluteTimeGetCurrent() - tFolders) * 1000
-                #endif
-
-                allFolderInfos = allFolders
-
-                #if DEBUG
-                let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
-                NSLog("[Startup] loadFolderData: crdtInit=%.1fms, folderTreeLoad=%.1fms, total=%.1fms (%d SDs, %d folders)",
-                      initMs, foldersMs, totalMs, storageDirs.count, allFolders.count)
-                #endif
-            } catch {
-                print("[NoteListView] Error loading folder data: \(error)")
+        do {
+            let records = try dbManager.fetchFolders()
+            allFolderInfos = records.map {
+                FolderInfo(id: $0.id, name: $0.name, parentId: $0.parentId,
+                           sdId: $0.sdId, order: $0.order, deleted: $0.deleted)
             }
+        } catch {
+            print("[NoteListView] Error loading folder data: \(error)")
         }
     }
 }

@@ -727,34 +727,31 @@ struct FolderTreeView: View {
     private func loadAllFolders() {
         // Load folders from database (populated by BackgroundSyncService)
         // Per Storage Tenets #8: "The UI should only read from the database"
+        // Called from onAppear (main actor), so the synchronous pool.read is fine —
+        // GRDB uses a separate read connection, not the main write connection.
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else {
+            print("[FolderTreeView] Database not initialized")
+            folders = []
+            isLoading = false
+            return
+        }
+
         isLoading = true
         errorMessage = nil
 
-        Task { @MainActor in
-            let dbManager = DatabaseManager.shared
-            guard dbManager.isInitialized else {
-                print("[FolderTreeView] Database not initialized")
-                folders = []
-                isLoading = false
-                return
+        var allFolders: [Folder] = []
+        for sd in storageManager.registeredDirectories {
+            do {
+                let folderRecords = try dbManager.fetchFolders(sdId: sd.id)
+                allFolders.append(contentsOf: folderRecords.map { Folder(from: $0) })
+            } catch {
+                print("[FolderTreeView] Error loading folders for SD \(sd.id): \(error)")
             }
-
-            var allFolders: [Folder] = []
-
-            // Load folders from each SD from database
-            for sd in storageManager.registeredDirectories {
-                do {
-                    let folderRecords = try dbManager.fetchFolders(sdId: sd.id)
-                    allFolders.append(contentsOf: folderRecords.map { Folder(from: $0) })
-                } catch {
-                    print("[FolderTreeView] Error loading folders for SD \(sd.id): \(error)")
-                    // Continue with other SDs
-                }
-            }
-
-            folders = allFolders
-            isLoading = false
         }
+
+        folders = allFolders
+        isLoading = false
     }
 
     // MARK: - Projects
