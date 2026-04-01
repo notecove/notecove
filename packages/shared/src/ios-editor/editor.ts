@@ -64,6 +64,10 @@ import {
   clearTaskLinkCache as clearTaskLinkCacheExt,
   type TaskLinkData,
 } from './extensions/task-link.js';
+import {
+  iOSFolderLink,
+  clearFolderLinkCache as clearFolderLinkCacheExt,
+} from './extensions/folder-link.js';
 import { resolveSwiftRequest } from './swift-bridge.js';
 
 // Nodes
@@ -256,6 +260,7 @@ export const NoteCoveEditor = {
         iOSCommentMark,
         iOSEmoji,
         iOSTaskLink,
+        iOSFolderLink,
       ],
       editorProps: {
         attributes: {
@@ -838,6 +843,18 @@ export const NoteCoveEditor = {
   refreshTaskLinkDecorations() {
     if (!editor) return;
     const tr = editor.state.tr.setMeta('forceTaskLinkDecoration', true);
+    editor.view.dispatch(tr);
+  },
+
+  // MARK: - Folder Links
+
+  clearFolderLinkCache() {
+    clearFolderLinkCacheExt();
+  },
+
+  refreshFolderLinkDecorations() {
+    if (!editor) return;
+    const tr = editor.state.tr.setMeta('forceFolderLinkDecoration', true);
     editor.view.dispatch(tr);
   },
 

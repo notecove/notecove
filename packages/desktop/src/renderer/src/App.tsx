@@ -236,6 +236,13 @@ function App(): React.ReactElement | null {
     return window.electronAPI.import.onOpenFile(openFile);
   }, [setInitialImportFilePath, setImportDialogOpen]);
 
+  // Handle folder navigation from folder link chips — select the folder in the sidebar
+  useEffect(() => {
+    return window.electronAPI.folder.onSelected((folderId) => {
+      setSelectedFolderId(folderId);
+    });
+  }, [setSelectedFolderId]);
+
   // Keep the "View History" menu label in sync with the current selection type
   // so it reads "View Note History" or "View Task History" as appropriate.
   useEffect(() => {

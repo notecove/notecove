@@ -34,6 +34,7 @@ export type {
   HistorySession,
   HistoryStats,
   LinkAutocompleteResult,
+  FolderAutocompleteResult,
   NoteHeading,
 } from './note-types';
 

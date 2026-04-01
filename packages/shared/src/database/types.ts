@@ -395,6 +395,32 @@ export interface TaskLinkOperations {
    * Remove all task links from a note
    */
   removeAllTaskLinksFromNote(noteId: UUID): Promise<void>;
+
+  /**
+   * Add a link from a note to a folder
+   * @returns true if link was added, false if target folder doesn't exist
+   */
+  addFolderLink(sourceNoteId: UUID, targetFolderId: UUID): Promise<boolean>;
+
+  /**
+   * Remove a link from a note to a folder
+   */
+  removeFolderLink(sourceNoteId: UUID, targetFolderId: UUID): Promise<void>;
+
+  /**
+   * Get all folder IDs linked from a note (outgoing folder links)
+   */
+  getFolderLinksFromNote(sourceNoteId: UUID): Promise<UUID[]>;
+
+  /**
+   * Get all note IDs that link to a folder (incoming references)
+   */
+  getNotesLinkingToFolder(targetFolderId: UUID): Promise<UUID[]>;
+
+  /**
+   * Remove all folder links from a note
+   */
+  removeAllFolderLinksFromNote(noteId: UUID): Promise<void>;
 }
 
 /**

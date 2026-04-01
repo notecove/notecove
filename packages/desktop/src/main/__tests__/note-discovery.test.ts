@@ -59,6 +59,9 @@ describe('discoverNewItems', () => {
       getTaskLinksFromNote: jest.fn().mockResolvedValue([]),
       addTaskLink: jest.fn().mockResolvedValue(false),
       removeTaskLink: jest.fn().mockResolvedValue(undefined),
+      getFolderLinksFromNote: jest.fn().mockResolvedValue([]),
+      addFolderLink: jest.fn().mockResolvedValue(false),
+      removeFolderLink: jest.fn().mockResolvedValue(undefined),
     };
 
     const createMockDoc = (isTask: boolean) => {
@@ -398,6 +401,9 @@ describe('discoverNewItems', () => {
     mockDatabase.getTaskLinksFromNote = jest.fn().mockResolvedValue([]);
     mockDatabase.addTaskLink = jest.fn().mockResolvedValue(false);
     mockDatabase.removeTaskLink = jest.fn().mockResolvedValue(undefined);
+    mockDatabase.getFolderLinksFromNote = jest.fn().mockResolvedValue([]);
+    mockDatabase.addFolderLink = jest.fn().mockResolvedValue(false);
+    mockDatabase.removeFolderLink = jest.fn().mockResolvedValue(undefined);
 
     await discoverNewItems('test-sd', '/sd/path', mockDatabase as any, mockCrdtManager as any);
 

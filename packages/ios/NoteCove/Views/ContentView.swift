@@ -261,6 +261,9 @@ struct ContentView: View {
                         },
                         onTaskLinkClicked: { taskId in
                             navigateToTask(id: taskId)
+                        },
+                        onFolderLinkClicked: { folderId in
+                            navigateToFolder(id: folderId)
                         }
                     )
                     .id(note.id)  // Force SwiftUI to reset @State when note changes
@@ -462,6 +465,29 @@ struct ContentView: View {
             print("[ContentView] Successfully opening task: \(taskRecord.title)")
         } catch {
             print("[ContentView] Error navigating to task: \(error)")
+        }
+    }
+
+    /// Navigate to a folder by its ID (selects the folder in the sidebar)
+    private func navigateToFolder(id: String) {
+        print("[ContentView] Navigating to folder: \(id)")
+
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else {
+            print("[ContentView] Database not initialized, cannot navigate to folder")
+            return
+        }
+
+        do {
+            guard let folderRecord = try dbManager.fetchFolder(id: id) else {
+                print("[ContentView] Folder not found: \(id)")
+                return
+            }
+            let folder = Folder(from: folderRecord)
+            selectedFolder = folder
+            print("[ContentView] Successfully navigated to folder: \(folderRecord.name)")
+        } catch {
+            print("[ContentView] Error navigating to folder: \(error)")
         }
     }
 

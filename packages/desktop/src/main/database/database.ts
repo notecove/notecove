@@ -52,6 +52,7 @@ import { TaskBoardPositionRepository } from './task-board-position-repository';
 import { ProjectsSyncStateRepository } from './projects-sync-state-repository';
 import { TaskSyncStateRepository } from './task-sync-state-repository';
 import { TaskLinkRepository } from './task-link-repository';
+import { FolderLinkRepository } from './folder-link-repository';
 import { SmartFolderSyncStateRepository } from './smart-folder-sync-state-repository';
 import { SmartFolderRepository } from './smart-folder-repository';
 
@@ -76,6 +77,7 @@ export class SqliteDatabase implements Database {
   private readonly projectsSyncStateRepo: ProjectsSyncStateRepository;
   private readonly taskSyncStateRepo: TaskSyncStateRepository;
   private readonly taskLinkRepo: TaskLinkRepository;
+  private readonly folderLinkRepo: FolderLinkRepository;
   private readonly smartFolderSyncStateRepo: SmartFolderSyncStateRepository;
   private readonly smartFolderRepo: SmartFolderRepository;
 
@@ -100,6 +102,7 @@ export class SqliteDatabase implements Database {
     this.projectsSyncStateRepo = new ProjectsSyncStateRepository(adapter);
     this.taskSyncStateRepo = new TaskSyncStateRepository(adapter);
     this.taskLinkRepo = new TaskLinkRepository(adapter);
+    this.folderLinkRepo = new FolderLinkRepository(adapter);
     this.smartFolderSyncStateRepo = new SmartFolderSyncStateRepository(adapter);
     this.smartFolderRepo = new SmartFolderRepository(adapter);
   }
@@ -382,6 +385,30 @@ export class SqliteDatabase implements Database {
 
   async removeAllTaskLinksFromNote(noteId: UUID): Promise<void> {
     return this.taskLinkRepo.removeAllTaskLinksFromNote(noteId);
+  }
+
+  // ============================================================================
+  // Note-Folder Link Operations - Delegated to FolderLinkRepository
+  // ============================================================================
+
+  async addFolderLink(sourceNoteId: UUID, targetFolderId: UUID): Promise<boolean> {
+    return this.folderLinkRepo.addFolderLink(sourceNoteId, targetFolderId);
+  }
+
+  async removeFolderLink(sourceNoteId: UUID, targetFolderId: UUID): Promise<void> {
+    return this.folderLinkRepo.removeFolderLink(sourceNoteId, targetFolderId);
+  }
+
+  async getFolderLinksFromNote(sourceNoteId: UUID): Promise<UUID[]> {
+    return this.folderLinkRepo.getFolderLinksFromNote(sourceNoteId);
+  }
+
+  async getNotesLinkingToFolder(targetFolderId: UUID): Promise<UUID[]> {
+    return this.folderLinkRepo.getNotesLinkingToFolder(targetFolderId);
+  }
+
+  async removeAllFolderLinksFromNote(noteId: UUID): Promise<void> {
+    return this.folderLinkRepo.removeAllFolderLinksFromNote(noteId);
   }
 
   // ============================================================================

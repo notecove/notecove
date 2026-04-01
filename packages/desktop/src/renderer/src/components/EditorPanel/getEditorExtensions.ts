@@ -19,6 +19,7 @@ import { MentionNode, type MentionNodeAttributes } from './extensions/MentionNod
 import { DateChip } from './extensions/DateChip';
 import { InterNoteLink } from './extensions/InterNoteLink';
 import { TaskLinkExtension } from './extensions/TaskLink';
+import { FolderLinkExtension } from './extensions/FolderLink';
 import { type PDFNodeAttrs } from './extensions/PDF';
 import { type VideoNodeAttrs } from './extensions/Video';
 import { type FileNodeAttrs } from './extensions/NotecoveFile';
@@ -170,6 +171,8 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
     }),
     // Add TaskLinkExtension for [[T:PROJECT-abc]] task link support
     TaskLinkExtension,
+    // Add FolderLinkExtension for [[F:folderId|Path]] folder link support
+    FolderLinkExtension,
     // Add SearchAndReplace extension for in-note search
     SearchAndReplace,
     // Add WebLink extension for http/https links

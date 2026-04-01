@@ -112,6 +112,11 @@ export interface MockDatabase {
   getTaskLinksFromNote: jest.Mock;
   getNotesLinkingToTask: jest.Mock;
   removeAllTaskLinksFromNote: jest.Mock;
+  addFolderLink: jest.Mock;
+  removeFolderLink: jest.Mock;
+  getFolderLinksFromNote: jest.Mock;
+  getNotesLinkingToFolder: jest.Mock;
+  removeAllFolderLinksFromNote: jest.Mock;
   getState: jest.Mock;
   setState: jest.Mock;
   createStorageDir: jest.Mock;
@@ -416,6 +421,11 @@ export function createMockDatabase(): MockDatabase {
     getTaskLinksFromNote: jest.fn().mockResolvedValue([]),
     getNotesLinkingToTask: jest.fn().mockResolvedValue([]),
     removeAllTaskLinksFromNote: jest.fn().mockResolvedValue(undefined),
+    addFolderLink: jest.fn().mockResolvedValue(true),
+    removeFolderLink: jest.fn().mockResolvedValue(undefined),
+    getFolderLinksFromNote: jest.fn().mockResolvedValue([]),
+    getNotesLinkingToFolder: jest.fn().mockResolvedValue([]),
+    removeAllFolderLinksFromNote: jest.fn().mockResolvedValue(undefined),
     getState: jest.fn(),
     setState: jest.fn().mockResolvedValue(undefined),
     createStorageDir: jest.fn(),

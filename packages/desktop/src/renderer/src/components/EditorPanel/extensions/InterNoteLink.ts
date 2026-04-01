@@ -446,6 +446,11 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
 
         items: async ({ query, editor }) => {
           try {
+            // If the query starts with T: or F:, this is a task/folder link — don't show note suggestions
+            if (/^[TtFf]:/.test(query)) {
+              return [];
+            }
+
             // Parse the query to determine mode (note or heading)
             const parsed = parseAutocompleteQuery(query);
 

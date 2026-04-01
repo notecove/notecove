@@ -140,6 +140,9 @@ export class SchemaRepository {
 
     // CLI authorizations (v31)
     await this.adapter.exec(SCHEMA_SQL.cliAuthorizations);
+
+    // Note-folder links (v36)
+    await this.adapter.exec(SCHEMA_SQL.noteFolderLinks);
   }
 
   /**
@@ -312,6 +315,11 @@ export class SchemaRepository {
     // Migration v34 -> v35: Add assignee_id column to tasks table
     if (fromVersion < 35) {
       await this.migrateToVersion35();
+    }
+
+    // Migration v35 -> v36: Add note_folder_links table
+    if (fromVersion < 36) {
+      await this.migrateToVersion36();
     }
   }
 
@@ -1120,6 +1128,19 @@ export class SchemaRepository {
 
     await this.recordVersion(35, 'Added assignee_id column to tasks');
     console.log('[Database] Migration to v35 complete');
+  }
+
+  /**
+   * Migration v35 -> v36:
+   * - Add note_folder_links table for tracking folder references in notes
+   */
+  private async migrateToVersion36(): Promise<void> {
+    console.log('[Database] Migrating to v36: Adding note_folder_links table');
+
+    await this.adapter.exec(SCHEMA_SQL.noteFolderLinks);
+
+    await this.recordVersion(36, 'Added note_folder_links table for folder reference tracking');
+    console.log('[Database] Migration to v36 complete');
   }
 
   // ===========================================================================

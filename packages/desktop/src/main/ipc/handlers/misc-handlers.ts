@@ -22,6 +22,7 @@ import {
   type NoteCache,
   type ProfileMode,
   type HeadingInfo,
+  buildFolderPath,
 } from '@notecove/shared';
 import { getTelemetryManager } from '../../telemetry/config';
 import type { SqliteDatabase } from '../../database/database';
@@ -81,6 +82,8 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
   ipcMain.handle('link:getBacklinks', handleGetBacklinks(ctx));
   ipcMain.handle('link:getBacklinksEnriched', handleGetBacklinksEnriched(ctx));
   ipcMain.handle('link:searchNotesForAutocomplete', handleSearchNotesForAutocomplete(ctx));
+  ipcMain.handle('link:searchFoldersForAutocomplete', handleSearchFoldersForAutocomplete(ctx));
+  ipcMain.handle('link:getFolderById', handleGetFolderById(ctx));
   ipcMain.handle('link:getHeadingsForNote', handleGetHeadingsForNote(ctx));
   ipcMain.handle('link:debugNoteResolution', handleDebugNoteResolution(ctx));
 
@@ -132,6 +135,8 @@ export function unregisterMiscHandlers(): void {
 
   ipcMain.removeHandler('link:getBacklinks');
   ipcMain.removeHandler('link:searchNotesForAutocomplete');
+  ipcMain.removeHandler('link:searchFoldersForAutocomplete');
+  ipcMain.removeHandler('link:getFolderById');
   ipcMain.removeHandler('link:getHeadingsForNote');
   ipcMain.removeHandler('link:debugNoteResolution');
 
@@ -196,6 +201,64 @@ function handleGetBacklinks(ctx: HandlerContext) {
 function handleGetBacklinksEnriched(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string): Promise<BacklinkItem[]> => {
     return await ctx.database.getBacklinksEnriched(noteId);
+  };
+}
+
+function handleSearchFoldersForAutocomplete(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    query: string
+  ): Promise<{ id: string; name: string; path: string; sdId: string; sdName: string }[]> => {
+    const { database } = ctx;
+
+    const sds = await database.getAllStorageDirs();
+    const results: { id: string; name: string; path: string; sdId: string; sdName: string }[] = [];
+
+    for (const sd of sds) {
+      const folders = await database.getVisibleFoldersBySd(sd.id);
+      const lowerQuery = query.trim().toLowerCase();
+
+      const matchingFolders = lowerQuery
+        ? folders.filter((f) => f.name.toLowerCase().includes(lowerQuery))
+        : folders;
+
+      for (const folder of matchingFolders) {
+        const folderPath = buildFolderPath(folder.id, folders);
+        results.push({
+          id: folder.id,
+          name: folder.name,
+          path: `${sd.name} / ${folderPath}`,
+          sdId: sd.id,
+          sdName: sd.name,
+        });
+      }
+    }
+
+    return results.slice(0, 50);
+  };
+}
+
+function handleGetFolderById(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    folderId: string
+  ): Promise<{ id: string; name: string; path: string; sdId: string; sdName: string } | null> => {
+    const { database } = ctx;
+
+    const folder = await database.getFolder(folderId);
+    if (!folder) return null;
+
+    const sd = await database.getStorageDir(folder.sdId);
+    const folders = await database.getVisibleFoldersBySd(folder.sdId);
+    const folderPath = buildFolderPath(folder.id, folders);
+
+    return {
+      id: folder.id,
+      name: folder.name,
+      path: sd ? `${sd.name} / ${folderPath}` : folderPath,
+      sdId: folder.sdId,
+      sdName: sd?.name ?? '',
+    };
   };
 }
 

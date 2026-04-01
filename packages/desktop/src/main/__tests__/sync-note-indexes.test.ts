@@ -9,11 +9,13 @@ function createMockDb(): NoteIndexDb & {
   noteTagIds: Map<string, Set<string>>; // noteId -> Set<tagId>
   links: Map<string, Set<string>>; // noteId -> Set<targetNoteId>
   taskLinks: Map<string, Set<string>>; // noteId -> Set<taskId>
+  folderLinks: Map<string, Set<string>>; // noteId -> Set<folderId>
 } {
   const tags = new Map<string, { noteIds: Set<string>; id: string }>();
   const noteTagIds = new Map<string, Set<string>>();
   const links = new Map<string, Set<string>>();
   const taskLinks = new Map<string, Set<string>>();
+  const folderLinks = new Map<string, Set<string>>();
   let tagCounter = 0;
 
   return {
@@ -21,6 +23,7 @@ function createMockDb(): NoteIndexDb & {
     noteTagIds,
     links,
     taskLinks,
+    folderLinks,
 
     async getTagsForNote(noteId: string) {
       const tagIds = noteTagIds.get(noteId) || new Set();
@@ -79,6 +82,20 @@ function createMockDb(): NoteIndexDb & {
 
     async removeTaskLink(noteId: string, taskId: string) {
       taskLinks.get(noteId)?.delete(taskId);
+    },
+
+    async getFolderLinksFromNote(noteId: string) {
+      return Array.from(folderLinks.get(noteId) || []);
+    },
+
+    async addFolderLink(noteId: string, folderId: string) {
+      if (!folderLinks.has(noteId)) folderLinks.set(noteId, new Set());
+      folderLinks.get(noteId)!.add(folderId);
+      return true;
+    },
+
+    async removeFolderLink(noteId: string, folderId: string) {
+      folderLinks.get(noteId)?.delete(folderId);
     },
   };
 }
@@ -189,20 +206,56 @@ describe('syncNoteIndexes', () => {
     });
   });
 
+  describe('folder links', () => {
+    const folderId = '7zjn42r72k7cgzy589m7jy7f7f';
+
+    it('should add new folder links', async () => {
+      const db = createMockDb();
+      await syncNoteIndexes(db, noteId, `See [[F:${folderId}|Work / Projects]]`);
+
+      const links = await db.getFolderLinksFromNote(noteId);
+      expect(links).toEqual([folderId]);
+    });
+
+    it('should remove old folder links', async () => {
+      const db = createMockDb();
+      const folderIdB = 'aaaaaaaaaaaaaaaaaaaaaaaaa1';
+      await syncNoteIndexes(db, noteId, `[[F:${folderId}|A]] [[F:${folderIdB}|B]]`);
+      await syncNoteIndexes(db, noteId, `[[F:${folderId}|A]]`);
+
+      const links = await db.getFolderLinksFromNote(noteId);
+      expect(links).toEqual([folderId]);
+    });
+
+    it('should not write when folder links unchanged', async () => {
+      const db = createMockDb();
+      await syncNoteIndexes(db, noteId, `[[F:${folderId}|Work]]`);
+
+      const addSpy = jest.spyOn(db, 'addFolderLink');
+      const removeSpy = jest.spyOn(db, 'removeFolderLink');
+      await syncNoteIndexes(db, noteId, `[[F:${folderId}|Work]]`);
+
+      expect(addSpy).not.toHaveBeenCalled();
+      expect(removeSpy).not.toHaveBeenCalled();
+    });
+  });
+
   describe('empty content', () => {
     it('should remove all indexes when content is empty', async () => {
       const db = createMockDb();
       const linkId = 'abcdefghijklmnopqrstuvwxyz';
+      const folderId = '7zjn42r72k7cgzy589m7jy7f7f';
       await syncNoteIndexes(
         db,
         noteId,
-        `#tag [[${linkId}|Note]] [[T:ABCDEFGHIJKLMNOPQRSTUVWXYZ|Task]]`
+        `#tag [[${linkId}|Note]] [[T:ABCDEFGHIJKLMNOPQRSTUVWXYZ|Task]] [[F:${folderId}|Work]]`
       );
       await syncNoteIndexes(db, noteId, '');
 
       expect(await db.getTagsForNote(noteId)).toEqual([]);
       expect(await db.getLinksFromNote(noteId)).toEqual([]);
       expect(await db.getTaskLinksFromNote(noteId)).toEqual([]);
+      expect(await db.getFolderLinksFromNote(noteId)).toEqual([]);
     });
   });
 
@@ -210,7 +263,8 @@ describe('syncNoteIndexes', () => {
     it('should not write when nothing changed', async () => {
       const db = createMockDb();
       const linkId = 'abcdefghijklmnopqrstuvwxyz';
-      const content = `#tag [[${linkId}|Note]] [[T:ABCDEFGHIJKLMNOPQRSTUVWXYZ|Task]]`;
+      const folderId = '7zjn42r72k7cgzy589m7jy7f7f';
+      const content = `#tag [[${linkId}|Note]] [[T:ABCDEFGHIJKLMNOPQRSTUVWXYZ|Task]] [[F:${folderId}|Work]]`;
       await syncNoteIndexes(db, noteId, content);
 
       const addTagSpy = jest.spyOn(db, 'addTagToNote');
@@ -219,6 +273,8 @@ describe('syncNoteIndexes', () => {
       const removeLinkSpy = jest.spyOn(db, 'removeLink');
       const addTaskLinkSpy = jest.spyOn(db, 'addTaskLink');
       const removeTaskLinkSpy = jest.spyOn(db, 'removeTaskLink');
+      const addFolderLinkSpy = jest.spyOn(db, 'addFolderLink');
+      const removeFolderLinkSpy = jest.spyOn(db, 'removeFolderLink');
 
       await syncNoteIndexes(db, noteId, content);
 
@@ -228,6 +284,8 @@ describe('syncNoteIndexes', () => {
       expect(removeLinkSpy).not.toHaveBeenCalled();
       expect(addTaskLinkSpy).not.toHaveBeenCalled();
       expect(removeTaskLinkSpy).not.toHaveBeenCalled();
+      expect(addFolderLinkSpy).not.toHaveBeenCalled();
+      expect(removeFolderLinkSpy).not.toHaveBeenCalled();
     });
   });
 });

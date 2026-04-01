@@ -132,6 +132,11 @@ extension DatabaseManager {
             try db.drop(table: "activity_log_state")
         }
 
+        // Migration 25: Add note_folder_links table for [[F:folderId|path]] link tracking
+        migrator.registerMigration("v25_note_folder_links") { db in
+            try self.addNoteFolderLinksTable(in: db)
+        }
+
         try migrator.migrate(pool)
     }
 
@@ -1209,5 +1214,21 @@ extension DatabaseManager {
         }
 
         NSLog("🔄 [DatabaseManager] Migration v21: Added sort_order to projects and smart_folders")
+    }
+
+    /// Migration v25: Add note_folder_links table for [[F:folderId|path]] folder link tracking
+    nonisolated func addNoteFolderLinksTable(in db: Database) throws {
+        try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS note_folder_links (
+                source_note_id TEXT NOT NULL,
+                target_folder_id TEXT NOT NULL,
+                PRIMARY KEY (source_note_id, target_folder_id),
+                FOREIGN KEY (source_note_id) REFERENCES notes(id) ON DELETE CASCADE,
+                FOREIGN KEY (target_folder_id) REFERENCES folders(id) ON DELETE CASCADE
+            )
+        """)
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_note_folder_links_source ON note_folder_links(source_note_id)")
+        try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_note_folder_links_target ON note_folder_links(target_folder_id)")
+        NSLog("🔄 [DatabaseManager] Migration v25: Added note_folder_links table for folder link tracking")
     }
 }

@@ -32,6 +32,7 @@ export type {
   RevisionTag,
   HistoryDiffResult,
   LinkAutocompleteResult,
+  FolderAutocompleteResult,
   NoteHeading,
   FolderListItem,
   SDListItem,
@@ -132,6 +133,7 @@ import type {
   RevisionTag,
   HistoryDiffResult,
   LinkAutocompleteResult,
+  FolderAutocompleteResult,
   NoteHeading,
   FolderListItem,
   SDListItem,
@@ -354,6 +356,8 @@ declare global {
         getBacklinks: (noteId: string) => Promise<NoteListItem[]>;
         getBacklinksEnriched: (noteId: string) => Promise<BacklinkListItem[]>;
         searchNotesForAutocomplete: (query: string) => Promise<LinkAutocompleteResult[]>;
+        searchFoldersForAutocomplete: (query: string) => Promise<FolderAutocompleteResult[]>;
+        getFolderById: (folderId: string) => Promise<FolderAutocompleteResult | null>;
         getHeadingsForNote: (noteId: string) => Promise<NoteHeading[]>;
       };
 

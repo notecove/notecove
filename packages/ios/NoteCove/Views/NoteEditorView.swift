@@ -10,6 +10,7 @@ struct NoteEditorView: View {
     @Binding var isMaximized: Bool  // Editor maximize state
     let onNoteLinkClicked: ((String, String?) -> Void)?  // Called when an inter-note link is clicked (noteId, headingId?)
     let onTaskLinkClicked: ((String) -> Void)?  // Called when a task link is clicked (taskId)
+    let onFolderLinkClicked: ((String) -> Void)?  // Called when a folder link is clicked (folderId)
     @State private var yjsStateBase64: String?
     @State private var isLoading = true
     @State private var isEditing = false
@@ -52,7 +53,8 @@ struct NoteEditorView: View {
         pendingHeadingId: String? = nil,
         isMaximized: Binding<Bool> = .constant(false),
         onNoteLinkClicked: ((String, String?) -> Void)? = nil,
-        onTaskLinkClicked: ((String) -> Void)? = nil
+        onTaskLinkClicked: ((String) -> Void)? = nil,
+        onFolderLinkClicked: ((String) -> Void)? = nil
     ) {
         self.note = note
         self.startInEditMode = startInEditMode
@@ -60,6 +62,7 @@ struct NoteEditorView: View {
         self._isMaximized = isMaximized
         self.onNoteLinkClicked = onNoteLinkClicked
         self.onTaskLinkClicked = onTaskLinkClicked
+        self.onFolderLinkClicked = onFolderLinkClicked
         self._displayTitle = State(initialValue: note.title)
         self._displayIsPinned = State(initialValue: note.isPinned)
         self._isNewNoteMode = State(initialValue: startInEditMode)
@@ -329,6 +332,7 @@ struct NoteEditorView: View {
             onShowDatePicker: handleShowDatePickerLocal,
             onShowMentionPopover: handleShowMentionPopoverLocal,
             onTaskLinkClicked: handleTaskLinkClickedLocal,
+            onFolderLinkClicked: handleFolderLinkClickedLocal,
             pendingHeadingId: pendingHeadingId
         )
     }
@@ -402,6 +406,11 @@ struct NoteEditorView: View {
     private func handleTaskLinkClickedLocal(_ taskId: String) {
         print("[NoteEditorView] Task link clicked: \(taskId)")
         onTaskLinkClicked?(taskId)
+    }
+
+    private func handleFolderLinkClickedLocal(_ folderId: String) {
+        print("[NoteEditorView] Folder link clicked: \(folderId)")
+        onFolderLinkClicked?(folderId)
     }
 
     private func handleCommentClickedLocal(_ threadId: String) {

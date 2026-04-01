@@ -160,6 +160,107 @@ final class DatabaseMigrationTests: XCTestCase {
         }
     }
 
+    // MARK: - v25: note_folder_links table
+
+    /// Verifies v25 creates the note_folder_links table with correct schema.
+    func testV25CreatesNoteFolderLinksTable() throws {
+        let dbQueue = try DatabaseQueue()
+
+        try dbQueue.write { db in
+            // Create prerequisite tables (foreign keys reference notes and folders)
+            try db.execute(sql: """
+                CREATE TABLE notes (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    sd_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    deleted INTEGER NOT NULL DEFAULT 0,
+                    purged INTEGER NOT NULL DEFAULT 0,
+                    created INTEGER NOT NULL,
+                    modified INTEGER NOT NULL
+                )
+            """)
+            try db.execute(sql: """
+                CREATE TABLE folders (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    sd_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    deleted INTEGER NOT NULL DEFAULT 0,
+                    purged INTEGER NOT NULL DEFAULT 0,
+                    created INTEGER NOT NULL,
+                    modified INTEGER NOT NULL
+                )
+            """)
+
+            // Run v25 migration
+            try DatabaseManager.shared.addNoteFolderLinksTable(in: db)
+
+            // Table must exist
+            let tables = try String.fetchAll(db, sql: "SELECT name FROM sqlite_master WHERE type='table'")
+            XCTAssertTrue(tables.contains("note_folder_links"),
+                "v25 must create note_folder_links table")
+
+            // Correct columns must be present
+            let columns = try db.columns(in: "note_folder_links").map(\.name)
+            XCTAssertTrue(columns.contains("source_note_id"), "must have source_note_id column")
+            XCTAssertTrue(columns.contains("target_folder_id"), "must have target_folder_id column")
+
+            // Indexes must exist
+            let indexes = try String.fetchAll(db, sql: "SELECT name FROM sqlite_master WHERE type='index'")
+            XCTAssertTrue(indexes.contains("idx_note_folder_links_source"),
+                "must create idx_note_folder_links_source index")
+            XCTAssertTrue(indexes.contains("idx_note_folder_links_target"),
+                "must create idx_note_folder_links_target index")
+
+            // Primary key: duplicate (source, target) pair must be rejected
+            try db.execute(sql: "INSERT INTO notes (id, sd_id, title, deleted, purged, created, modified) VALUES ('n1', 'sd1', 'Note', 0, 0, 1000, 1000)")
+            try db.execute(sql: "INSERT INTO folders (id, sd_id, name, deleted, purged, created, modified) VALUES ('f1', 'sd1', 'Folder', 0, 0, 1000, 1000)")
+            try db.execute(sql: "INSERT INTO note_folder_links (source_note_id, target_folder_id) VALUES ('n1', 'f1')")
+            XCTAssertThrowsError(
+                try db.execute(sql: "INSERT INTO note_folder_links (source_note_id, target_folder_id) VALUES ('n1', 'f1')"),
+                "PRIMARY KEY (source_note_id, target_folder_id) must reject duplicates"
+            )
+        }
+    }
+
+    /// Verifies v25 is idempotent — does not fail if table already exists.
+    func testV25IsIdempotentWhenTableAlreadyExists() throws {
+        let dbQueue = try DatabaseQueue()
+
+        try dbQueue.write { db in
+            try db.execute(sql: """
+                CREATE TABLE notes (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    sd_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    deleted INTEGER NOT NULL DEFAULT 0,
+                    purged INTEGER NOT NULL DEFAULT 0,
+                    created INTEGER NOT NULL,
+                    modified INTEGER NOT NULL
+                )
+            """)
+            try db.execute(sql: """
+                CREATE TABLE folders (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    sd_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    deleted INTEGER NOT NULL DEFAULT 0,
+                    purged INTEGER NOT NULL DEFAULT 0,
+                    created INTEGER NOT NULL,
+                    modified INTEGER NOT NULL
+                )
+            """)
+
+            // Run migration twice — must not throw
+            try DatabaseManager.shared.addNoteFolderLinksTable(in: db)
+            XCTAssertNoThrow(
+                try DatabaseManager.shared.addNoteFolderLinksTable(in: db),
+                "v25 must be idempotent (CREATE TABLE IF NOT EXISTS)"
+            )
+        }
+    }
+
+    // MARK: - v23: Repair missing sort_order
+
     /// Verifies v23 is idempotent — does not fail if sort_order already exists.
     func testV23IsIdempotentWhenSortOrderPresent() throws {
         let dbQueue = try DatabaseQueue()

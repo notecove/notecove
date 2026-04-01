@@ -425,6 +425,22 @@ export const linkApi = {
         modified: number;
       }[]
     >,
+  searchFoldersForAutocomplete: (
+    query: string
+  ): Promise<{ id: string; name: string; path: string; sdId: string; sdName: string }[]> =>
+    ipcRenderer.invoke('link:searchFoldersForAutocomplete', query) as Promise<
+      { id: string; name: string; path: string; sdId: string; sdName: string }[]
+    >,
+  getFolderById: (
+    folderId: string
+  ): Promise<{ id: string; name: string; path: string; sdId: string; sdName: string } | null> =>
+    ipcRenderer.invoke('link:getFolderById', folderId) as Promise<{
+      id: string;
+      name: string;
+      path: string;
+      sdId: string;
+      sdName: string;
+    } | null>,
   /**
    * Get all headings from a note for autocomplete and display.
    * @param noteId The note ID to get headings from

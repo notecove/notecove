@@ -18,6 +18,7 @@ struct TipTapWebView: UIViewRepresentable {
     let onShowDatePicker: ((Date?, @escaping (Date) -> Void) -> Void)?  // Called when JS wants to show date picker
     let onShowMentionPopover: ((String, String, String) -> Void)?  // Called when a mention is clicked (profileId, handle, displayName)
     let onTaskLinkClicked: ((String) -> Void)?  // Called when a task link is clicked (taskId)
+    let onFolderLinkClicked: ((String) -> Void)?  // Called when a folder link is clicked (folderId)
     let pendingHeadingId: String?  // Heading to scroll to after loading
 
     init(
@@ -36,6 +37,7 @@ struct TipTapWebView: UIViewRepresentable {
         onShowDatePicker: ((Date?, @escaping (Date) -> Void) -> Void)? = nil,
         onShowMentionPopover: ((String, String, String) -> Void)? = nil,
         onTaskLinkClicked: ((String) -> Void)? = nil,
+        onFolderLinkClicked: ((String) -> Void)? = nil,
         pendingHeadingId: String? = nil
     ) {
         self.noteId = noteId
@@ -53,6 +55,7 @@ struct TipTapWebView: UIViewRepresentable {
         self.onShowDatePicker = onShowDatePicker
         self.onShowMentionPopover = onShowMentionPopover
         self.onTaskLinkClicked = onTaskLinkClicked
+        self.onFolderLinkClicked = onFolderLinkClicked
         self.pendingHeadingId = pendingHeadingId
     }
 
@@ -441,6 +444,32 @@ struct TipTapWebView: UIViewRepresentable {
 
             case "refreshTaskLinkDecorations":
                 callJS("NoteCoveEditor.refreshTaskLinkDecorations()")
+
+            case "folderLink":
+                guard let folderId = body["folderId"] as? String else {
+                    print("[TipTapWebView] folderLink: missing folderId")
+                    return
+                }
+                parent.onFolderLinkClicked?(folderId)
+
+            case "refreshFolderLinkDecorations":
+                callJS("NoteCoveEditor.refreshFolderLinkDecorations()")
+
+            case "searchFoldersForAutocomplete":
+                guard let requestId = body["requestId"] as? String else {
+                    print("[TipTapWebView] searchFoldersForAutocomplete: missing requestId")
+                    return
+                }
+                let query = body["query"] as? String ?? ""
+                handleSearchFoldersForAutocomplete(query: query, requestId: requestId)
+
+            case "getFolderLinkData":
+                guard let folderId = body["folderId"] as? String,
+                      let requestId = body["requestId"] as? String else {
+                    print("[TipTapWebView] getFolderLinkData: missing folderId or requestId")
+                    return
+                }
+                handleGetFolderLinkData(folderId: folderId, requestId: requestId)
 
             default:
                 print("[TipTapWebView] Unknown action: \(action)")
@@ -873,6 +902,109 @@ struct TipTapWebView: UIViewRepresentable {
             } catch {
                 print("[TipTapWebView] Error searching tasks: \(error)")
                 callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
+            }
+        }
+
+        /// Build a folder path string "SD / Parent / Folder" for a given folder.
+        /// Walks up the parent chain to construct the full path.
+        private func buildFolderPathString(folder: FolderRecord, allFolders: [FolderRecord]) -> String {
+            var components: [String] = [folder.name]
+            var currentParentId = folder.parentId
+            let folderById = Dictionary(uniqueKeysWithValues: allFolders.map { ($0.id, $0) })
+
+            var guardCount = 0
+            while let parentId = currentParentId, guardCount < 20 {
+                guard let parent = folderById[parentId] else { break }
+                components.insert(parent.name, at: 0)
+                currentParentId = parent.parentId
+                guardCount += 1
+            }
+
+            return components.joined(separator: " / ")
+        }
+
+        /// Handle searchFoldersForAutocomplete request — search folders for [[F: autocomplete
+        private func handleSearchFoldersForAutocomplete(query: String, requestId: String) {
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
+                return
+            }
+
+            do {
+                let sds = try dbManager.fetchStorageDirs()
+                let lowerQuery = query.lowercased()
+                var results: [[String: Any]] = []
+
+                for sd in sds {
+                    let allFolders = try dbManager.fetchFolders(sdId: sd.id)
+                    let matching = lowerQuery.isEmpty
+                        ? allFolders
+                        : allFolders.filter { $0.name.lowercased().contains(lowerQuery) }
+
+                    for folder in matching {
+                        let folderPath = buildFolderPathString(folder: folder, allFolders: allFolders)
+                        results.append([
+                            "type": "folder",
+                            "id": folder.id,
+                            "name": folder.name,
+                            "path": "\(sd.name) / \(folderPath)",
+                            "sdId": sd.id,
+                            "sdName": sd.name
+                        ])
+                    }
+                }
+
+                let limited = Array(results.prefix(50))
+                if let jsonData = try? JSONSerialization.data(withJSONObject: limited),
+                   let jsonString = String(data: jsonData, encoding: .utf8) {
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', \(jsonString))")
+                } else {
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
+                }
+            } catch {
+                print("[TipTapWebView] Error searching folders: \(error)")
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
+            }
+        }
+
+        /// Handle getFolderLinkData request — fetch folder info for rendering folder link chips
+        private func handleGetFolderLinkData(folderId: String, requestId: String) {
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', null)")
+                return
+            }
+
+            do {
+                guard let folder = try dbManager.fetchFolder(id: folderId) else {
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', null)")
+                    return
+                }
+
+                let sds = try dbManager.fetchStorageDirs()
+                let sd = sds.first { $0.id == folder.sdId }
+                let allFolders = try dbManager.fetchFolders(sdId: folder.sdId)
+                let folderPath = buildFolderPathString(folder: folder, allFolders: allFolders)
+                let fullPath = sd.map { "\($0.name) / \(folderPath)" } ?? folderPath
+
+                let result: [String: Any] = [
+                    "id": folder.id,
+                    "name": folder.name,
+                    "path": fullPath,
+                    "sdId": folder.sdId,
+                    "sdName": sd?.name ?? ""
+                ]
+
+                if let jsonData = try? JSONSerialization.data(withJSONObject: result),
+                   let jsonString = String(data: jsonData, encoding: .utf8) {
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', \(jsonString))")
+                } else {
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', null)")
+                }
+            } catch {
+                print("[TipTapWebView] Error fetching folder link data: \(error)")
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', null)")
             }
         }
 

@@ -401,6 +401,54 @@ export function getTipTapEditorStyles(
             theme.palette.mode === 'dark' ? 'rgba(255, 152, 0, 0.2)' : 'rgba(255, 152, 0, 0.15)',
         },
       },
+      // Folder link styling - inline chips for [[F:folderId|path]] syntax
+      '& .folder-link': {
+        display: 'inline-flex',
+        alignItems: 'center',
+        padding: '2px 8px',
+        borderRadius: '4px',
+        border: `1px solid ${theme.palette.divider}`,
+        backgroundColor:
+          theme.palette.mode === 'dark' ? 'rgba(88, 86, 214, 0.15)' : 'rgba(88, 86, 214, 0.08)',
+        fontSize: '0.9em',
+        cursor: 'pointer',
+        textDecoration: 'none',
+        color: theme.palette.mode === 'dark' ? '#af52de' : '#5856d6',
+        transition: 'background-color 0.15s ease',
+        verticalAlign: 'middle',
+        whiteSpace: 'nowrap',
+        maxWidth: '400px',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        '&:hover': {
+          backgroundColor:
+            theme.palette.mode === 'dark' ? 'rgba(88, 86, 214, 0.25)' : 'rgba(88, 86, 214, 0.15)',
+        },
+        '&:focus': {
+          outline: `2px solid ${theme.palette.primary.main}`,
+          outlineOffset: '1px',
+        },
+      },
+      // Folder link loading state
+      '& .folder-link--loading': {
+        opacity: 0.7,
+        fontStyle: 'italic',
+      },
+      // Folder link broken/deleted state
+      '& .folder-link--broken': {
+        borderColor: theme.palette.error.main,
+        color: theme.palette.error.main,
+        backgroundColor:
+          theme.palette.mode === 'dark' ? 'rgba(244, 67, 54, 0.1)' : 'rgba(244, 67, 54, 0.05)',
+        cursor: 'not-allowed',
+      },
+      // Hide the original [[F:folderId|path]] text when displaying chip
+      '& .folder-link-hidden': {
+        fontSize: 0,
+        letterSpacing: 0,
+        lineHeight: 0,
+        color: 'transparent',
+      },
       // Search result highlighting for note link chips (same approach as task links)
       '& .inter-note-link-hidden.link-search-result + .inter-note-link': {
         boxShadow:

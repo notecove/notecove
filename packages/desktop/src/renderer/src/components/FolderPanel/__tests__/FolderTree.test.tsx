@@ -9,6 +9,9 @@ import { FolderTree } from '../FolderTree';
 // Mock electron API
 const mockFolderList = jest.fn();
 const mockFolderOnUpdated = jest.fn();
+const mockFolderOnSelected = jest.fn().mockReturnValue(() => {
+  /* unsubscribe */
+});
 const mockSdList = jest.fn();
 const mockSdSetActive = jest.fn();
 const mockAppStateGet = jest.fn();
@@ -17,6 +20,7 @@ global.window.electronAPI = {
   folder: {
     list: mockFolderList,
     onUpdated: mockFolderOnUpdated,
+    onSelected: mockFolderOnSelected,
   } as Partial<typeof window.electronAPI.folder>,
   sd: {
     list: mockSdList,

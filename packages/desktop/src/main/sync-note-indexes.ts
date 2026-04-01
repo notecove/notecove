@@ -9,7 +9,7 @@
  * - sd-watcher-helpers.ts (reindexTagsForNotes — tags only)
  */
 
-import { extractTags, extractLinks, extractTaskLinks } from '@notecove/shared';
+import { extractTags, extractLinks, extractTaskLinks, extractFolderLinks } from '@notecove/shared';
 
 /** Minimal database interface needed by syncNoteIndexes */
 export interface NoteIndexDb {
@@ -24,6 +24,9 @@ export interface NoteIndexDb {
   getTaskLinksFromNote(noteId: string): Promise<string[]>;
   addTaskLink(sourceNoteId: string, targetTaskId: string): Promise<boolean>;
   removeTaskLink(sourceNoteId: string, targetTaskId: string): Promise<void>;
+  getFolderLinksFromNote(noteId: string): Promise<string[]>;
+  addFolderLink(sourceNoteId: string, targetFolderId: string): Promise<boolean>;
+  removeFolderLink(sourceNoteId: string, targetFolderId: string): Promise<void>;
 }
 
 /**
@@ -85,5 +88,21 @@ export async function syncNoteIndexes(
   }
   for (const taskId of taskLinksToAdd) {
     await db.addTaskLink(noteId, taskId);
+  }
+
+  // --- Folder links ---
+  const folderLinks = extractFolderLinks(contentText);
+  const existingFolderLinks = await db.getFolderLinksFromNote(noteId);
+  const existingFolderLinksSet = new Set(existingFolderLinks);
+  const newFolderLinksSet = new Set(folderLinks);
+
+  const folderLinksToRemove = existingFolderLinks.filter((id) => !newFolderLinksSet.has(id));
+  const folderLinksToAdd = folderLinks.filter((id) => !existingFolderLinksSet.has(id));
+
+  for (const folderId of folderLinksToRemove) {
+    await db.removeFolderLink(noteId, folderId);
+  }
+  for (const folderId of folderLinksToAdd) {
+    await db.addFolderLink(noteId, folderId);
   }
 }

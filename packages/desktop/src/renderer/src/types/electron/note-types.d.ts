@@ -128,6 +128,17 @@ export interface LinkAutocompleteResult {
 }
 
 /**
+ * Folder autocomplete result
+ */
+export interface FolderAutocompleteResult {
+  id: string;
+  name: string;
+  path: string;
+  sdId: string;
+  sdName: string;
+}
+
+/**
  * Note heading
  */
 export interface NoteHeading {

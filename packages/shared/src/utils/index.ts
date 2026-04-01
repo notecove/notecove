@@ -10,6 +10,7 @@ export * from './uuid-encoding.js';
 export * from './heading-extractor.js';
 export * from './task-slug.js';
 export * from './task-link-patterns.js';
+export * from './folder-link-patterns.js';
 export * from './note-slug.js';
 export * from './kanban-filter.js';
 export * from './wikilink-parser.js';

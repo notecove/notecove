@@ -53,11 +53,21 @@ export interface TaskSuggestionItem {
   projectName?: string;
 }
 
+export interface FolderSuggestionItem {
+  type: 'folder';
+  id: string;
+  name: string;
+  path: string; // Full path: "SD / Parent / Folder"
+  sdId: string;
+  sdName: string;
+}
+
 export type SuggestionItem =
   | NoteSuggestionItem
   | HeadingSuggestionItem
   | EntireNoteSuggestionItem
-  | TaskSuggestionItem;
+  | TaskSuggestionItem
+  | FolderSuggestionItem;
 
 // State for autocomplete
 let suggestionPopup: HTMLElement | null = null;
@@ -109,6 +119,20 @@ async function searchNotesForAutocomplete(query: string): Promise<NoteSuggestion
 async function searchTasksForAutocomplete(query: string): Promise<TaskSuggestionItem[]> {
   try {
     const result = await swiftRequest<TaskSuggestionItem[]>('searchTasksForAutocomplete', {
+      query,
+    });
+    return result ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Search folders for autocomplete (calls Swift, returns promise)
+ */
+async function searchFoldersForAutocomplete(query: string): Promise<FolderSuggestionItem[]> {
+  try {
+    const result = await swiftRequest<FolderSuggestionItem[]>('searchFoldersForAutocomplete', {
       query,
     });
     return result ?? [];
@@ -183,11 +207,16 @@ function findDoubleBracketMatch(config: { $position: ResolvedPos }): {
  * Parse query to determine mode (note search, heading search, or task search)
  */
 function parseAutocompleteQuery(query: string): {
-  mode: 'note' | 'heading' | 'sameNoteHeading' | 'pendingHeading' | 'task';
+  mode: 'note' | 'heading' | 'sameNoteHeading' | 'pendingHeading' | 'task' | 'folder';
   noteId?: string;
   noteTitle?: string;
   headingQuery: string;
 } {
+  // Check for folder link prefix: [[F: or [[f:
+  if (/^[Ff]:/.test(query)) {
+    return { mode: 'folder', headingQuery: query.substring(2) };
+  }
+
   // Check for task link prefix: [[T: or [[t:
   if (/^[Tt]:/.test(query)) {
     return { mode: 'task', headingQuery: query.substring(2) };
@@ -317,14 +346,19 @@ function renderItems() {
   if (!suggestionPopup) return;
 
   if (suggestionItems.length === 0) {
-    const isTaskMode = /^[Tt]:/.test(currentQuery);
+    const isFolderMode = /^[Ff]:/.test(currentQuery);
+    const isTaskMode = !isFolderMode && /^[Tt]:/.test(currentQuery);
     const emptyText = currentQuery
-      ? isTaskMode
-        ? 'No matching tasks'
-        : 'No matching notes'
-      : isTaskMode
-        ? 'Type to search tasks...'
-        : 'Type to search notes...';
+      ? isFolderMode
+        ? 'No matching folders'
+        : isTaskMode
+          ? 'No matching tasks'
+          : 'No matching notes'
+      : isFolderMode
+        ? 'Type to search folders...'
+        : isTaskMode
+          ? 'Type to search tasks...'
+          : 'Type to search notes...';
     suggestionPopup.innerHTML = `
       <div style="padding: 12px 16px; color: var(--placeholder-color, #999); font-size: 14px;">
         ${emptyText}
@@ -391,6 +425,20 @@ function renderItems() {
             <div style="font-size: 14px; color: var(--link-color, #007aff);">
               Link to entire note: ${escapeHtml(item.noteTitle)}
             </div>
+          </div>
+        `;
+      } else if (item.type === 'folder') {
+        return `
+          <div class="suggestion-item" data-index="${index}" style="
+            padding: 10px 16px;
+            cursor: pointer;
+            background: ${bgColor};
+            border-bottom: 1px solid var(--border-color, #e0e0e0);
+          ">
+            <div style="font-weight: 500; font-size: 15px; color: var(--text-color);">
+              <span style="margin-right: 6px;">📁</span>${escapeHtml(item.name)}
+            </div>
+            <div style="font-size: 12px; color: var(--placeholder-color, #999); margin-top: 2px;">${escapeHtml(item.path)}</div>
           </div>
         `;
       }
@@ -518,6 +566,16 @@ function handleItemSelect(
       .focus()
       .deleteRange({ from: range.from, to: range.to })
       .insertContent(`[[T:${item.id}|${item.title}]]`)
+      .run();
+    hidePopup();
+  } else if (item.type === 'folder') {
+    // Folder selected: insert [[F:folderId|path]]
+    pendingNoteSelection = null;
+    editor
+      .chain()
+      .focus()
+      .deleteRange({ from: range.from, to: range.to })
+      .insertContent(`[[F:${item.id}|${item.path}]]`)
       .run();
     hidePopup();
   } else {
@@ -654,6 +712,10 @@ function createLinkSuggestion(): Partial<SuggestionOptions<SuggestionItem>> {
           }
 
           return result;
+        } else if (parsed.mode === 'folder') {
+          // Folder mode: search for folders
+          const folders = await searchFoldersForAutocomplete(parsed.headingQuery);
+          return folders.slice(0, 10);
         } else if (parsed.mode === 'task') {
           // Task mode: search for tasks
           const tasks = await searchTasksForAutocomplete(parsed.headingQuery);

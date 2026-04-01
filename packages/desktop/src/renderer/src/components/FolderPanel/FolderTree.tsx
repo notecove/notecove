@@ -90,6 +90,19 @@ export const FolderTree: FC<FolderTreeProps> = ({
   const [foldersBySd, setFoldersBySd] = useState<Map<string, FolderData[]>>(new Map());
   const isMultiSDMode = sdId === undefined;
 
+  // Refs for event listeners that need current values without stale closures
+  const allFlatFoldersRef = useRef<FolderData[]>([]);
+  const expandedFolderIdsRef = useRef<string[]>(expandedFolderIds);
+
+  // Keep refs in sync with latest state for use in event listeners
+  useEffect(() => {
+    allFlatFoldersRef.current = isMultiSDMode ? Array.from(foldersBySd.values()).flat() : folders;
+  }, [folders, foldersBySd, isMultiSDMode]);
+
+  useEffect(() => {
+    expandedFolderIdsRef.current = expandedFolderIds;
+  }, [expandedFolderIds]);
+
   // Derive treeData from rawTreeData + activeSdId (decoration only, no IPC reload)
   const treeData = useMemo(() => {
     if (!isMultiSDMode || rawTreeData.length === 0) return rawTreeData;
@@ -108,6 +121,49 @@ export const FolderTree: FC<FolderTreeProps> = ({
   // Folder search state
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Listen for folder:selected events (e.g., from clicking folder link chips in the editor)
+  // Clear search bar, expand ancestor folders, and scroll the selected folder into view
+  useEffect(() => {
+    return window.electronAPI.folder.onSelected((folderId) => {
+      // Clear search so the target folder is not filtered out
+      setSearchQuery('');
+
+      // Walk up the parent chain to find all ancestor folder IDs
+      const folderMap = new Map(allFlatFoldersRef.current.map((f) => [f.id, f]));
+      const ancestorIds: string[] = [];
+      let current = folderMap.get(folderId);
+
+      // In multi-SD mode, include the SD node so it expands too
+      if (isMultiSDMode && current?.sdId) {
+        ancestorIds.push(`sd:${current.sdId}`);
+      }
+
+      while (current?.parentId) {
+        ancestorIds.push(current.parentId);
+        current = folderMap.get(current.parentId);
+      }
+
+      if (ancestorIds.length > 0) {
+        const currentExpanded = expandedFolderIdsRef.current;
+        const missing = ancestorIds.filter((id) => !currentExpanded.includes(id));
+        if (missing.length > 0) {
+          const newExpanded = [...currentExpanded, ...missing];
+          // Exit "collapsed all" mode so the tree renders with the new expanded state
+          isCollapsedAllRef.current = false;
+          onExpandedChange?.(newExpanded);
+          // Force remount so the Tree re-initializes with the updated initialOpen list
+          setRemountCounter((prev) => prev + 1);
+        }
+      }
+
+      // Scroll the target folder into view after the tree re-renders
+      setTimeout(() => {
+        const el = document.querySelector(`[data-testid="folder-tree-node-${folderId}"]`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 150);
+    });
+  }, []); // intentionally empty — uses refs for current values
 
   // Compute filtered tree data when search is active
   const { filteredTreeData, searchExpandedIds } = useMemo(() => {

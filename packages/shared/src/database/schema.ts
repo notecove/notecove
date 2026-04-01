@@ -619,7 +619,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 35;
+export const SCHEMA_VERSION = 36;
 
 /**
  * SQL schema definitions
@@ -758,6 +758,23 @@ export const SCHEMA_SQL = {
 
     CREATE INDEX IF NOT EXISTS idx_note_task_links_source ON note_task_links(source_note_id);
     CREATE INDEX IF NOT EXISTS idx_note_task_links_target ON note_task_links(target_task_id);
+  `,
+
+  /**
+   * Note-Folder Links table
+   * Tracks links from notes to folders (folder references within note content)
+   */
+  noteFolderLinks: `
+    CREATE TABLE IF NOT EXISTS note_folder_links (
+      source_note_id TEXT NOT NULL,
+      target_folder_id TEXT NOT NULL,
+      PRIMARY KEY (source_note_id, target_folder_id),
+      FOREIGN KEY (source_note_id) REFERENCES notes(id) ON DELETE CASCADE,
+      FOREIGN KEY (target_folder_id) REFERENCES folders(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_note_folder_links_source ON note_folder_links(source_note_id);
+    CREATE INDEX IF NOT EXISTS idx_note_folder_links_target ON note_folder_links(target_folder_id);
   `,
 
   /**

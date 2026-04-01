@@ -17,6 +17,12 @@ export interface Tip {
 
 export const TIPS: Tip[] = [
   {
+    id: 'folder-links',
+    title: 'Link to folders',
+    content:
+      'type `[[f:` and start typing a folder name to create a clickable folder link. The link chil updates live if you rename the folder',
+  },
+  {
     id: 'note-links',
     title: 'Link to other notes',
     content:
