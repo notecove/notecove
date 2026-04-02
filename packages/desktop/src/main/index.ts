@@ -50,7 +50,8 @@ import { ProfilePresenceReader } from './profile-presence-reader';
 import { WindowStateManager } from './window-state-manager';
 import { ProjectWindowManager } from './project-window-manager';
 import { InstanceRegistry } from './instance-registry';
-import { createCLIServer } from './cli-server/cli-server';
+import { createCLIServer, setCLIServerOpenFileTarget } from './cli-server/cli-server';
+import { getTargetMainWindow } from './get-target-main-window';
 import { getSocketPath } from '@notecove/shared/constants/paths';
 import * as os from 'os';
 import * as crypto from 'crypto';
@@ -123,15 +124,19 @@ const openFileHandler = createOpenFileHandler({
 app.on('open-file', (event, filePath) => {
   event.preventDefault();
   if (app.isReady() && BrowserWindow.getAllWindows().length > 0) {
-    // App is already up — bring it to the foreground and broadcast to renderers.
+    // App is already up — target only the most recently focused main window.
     app.focus({ steal: true });
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) {
-        win.show();
-        win.focus();
-      }
+    const isMain = (win: BrowserWindow) => windowStateManager?.isMainWindow(win) ?? false;
+    let target = getTargetMainWindow(lastFocusedMainWindow, isMain);
+    if (!target) {
+      // No main window exists — create one for the import
+      target = createWindow();
     }
-    safeBroadcast('import:openFile', filePath);
+    if (!target.isDestroyed()) {
+      target.show();
+      target.focus();
+      target.webContents.send('import:openFile', filePath);
+    }
   } else {
     // App is still starting up — queue the path for consumption after startup.
     openFileHandler.queuePath(filePath);
@@ -175,6 +180,7 @@ if (process.platform === 'darwin' && process.env['NODE_ENV'] === 'test') {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let lastFocusedMainWindow: BrowserWindow | null = null;
 let database: SqliteDatabase | null = null;
 let configManager: ConfigManager | null = null;
 let databasePath: string | null = null;
@@ -382,6 +388,22 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
   return win;
 }
 
+/** Returns true if the given options produce a main-type window (not a special-purpose window). */
+function isMainWindowOptions(options?: CreateWindowOptions): boolean {
+  return (
+    !options?.minimal &&
+    !options?.syncStatus &&
+    !options?.noteInfo &&
+    !options?.storageInspector &&
+    !options?.sdPicker &&
+    !options?.about &&
+    !options?.printPreview &&
+    !options?.projectWindow &&
+    !options?.presentation &&
+    !options?.speakerNotes
+  );
+}
+
 /**
  * Wrapper for createWindow that manages global state
  */
@@ -391,11 +413,18 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
   if (poolWin) {
     allWindows.push(poolWin);
     if (options?.syncStatus) syncStatusWindow = poolWin;
+    if (isMainWindowOptions(options)) {
+      lastFocusedMainWindow = poolWin;
+      poolWin.on('focus', () => {
+        lastFocusedMainWindow = poolWin;
+      });
+    }
     poolWin.on('closed', () => {
       const idx = allWindows.indexOf(poolWin);
       if (idx > -1) allWindows.splice(idx, 1);
       if (mainWindow === poolWin) mainWindow = null;
       if (syncStatusWindow === poolWin) syncStatusWindow = null;
+      if (lastFocusedMainWindow === poolWin) lastFocusedMainWindow = null;
     });
     return poolWin;
   }
@@ -440,6 +469,14 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
     syncStatusWindow = result.window;
   }
 
+  // Track focus for main-type windows (used for file-open targeting)
+  if (isMainWindowOptions(options)) {
+    lastFocusedMainWindow = result.window;
+    result.window.on('focus', () => {
+      lastFocusedMainWindow = result.window;
+    });
+  }
+
   // Handle cleanup on close
   result.window.on('closed', () => {
     if (mainWindow === result.window) {
@@ -447,6 +484,9 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
     }
     if (syncStatusWindow === result.window) {
       syncStatusWindow = null;
+    }
+    if (lastFocusedMainWindow === result.window) {
+      lastFocusedMainWindow = null;
     }
   });
 
@@ -1260,6 +1300,10 @@ void app.whenReady().then(async () => {
     if (cliServer && ipcHandlers) {
       const { setCLIServerContext } = await import('./cli-server/cli-server.js');
       setCLIServerContext(ipcHandlers.getContext());
+      setCLIServerOpenFileTarget(() => {
+        const isMain = (win: BrowserWindow) => windowStateManager?.isMainWindow(win) ?? false;
+        return getTargetMainWindow(lastFocusedMainWindow, isMain);
+      });
       console.log('[CLI Server] Context configured');
     }
 

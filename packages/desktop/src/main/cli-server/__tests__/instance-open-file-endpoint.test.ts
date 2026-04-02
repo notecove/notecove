@@ -6,8 +6,9 @@
  * Covers:
  * - 503 when handler context not ready
  * - 400 when filePath missing or empty
- * - 200 + broadcasts import:openFile + focuses windows (no auth required)
- * - Skips destroyed windows when focusing
+ * - 200 + sends import:openFile to the target main window (no auth required)
+ * - Creates a new window when no main window is available
+ * - Skips destroyed target windows
  */
 
 // Mock electron before any imports
@@ -19,16 +20,20 @@ jest.mock('electron', () => ({
   },
   BrowserWindow: {
     getAllWindows: jest.fn(),
+    getFocusedWindow: jest.fn(),
   },
 }));
 
-import { createCLIServer, setCLIServerContext } from '../cli-server';
+import {
+  createCLIServer,
+  setCLIServerContext,
+  setCLIServerOpenFileTarget,
+} from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 
-const { app: mockApp, BrowserWindow: MockBrowserWindow } = jest.requireMock<{
+const { app: mockApp } = jest.requireMock<{
   app: { focus: jest.Mock };
-  BrowserWindow: { getAllWindows: jest.Mock };
 }>('electron');
 
 function makeMockWin(destroyed = false) {
@@ -36,30 +41,37 @@ function makeMockWin(destroyed = false) {
     isDestroyed: jest.fn().mockReturnValue(destroyed),
     show: jest.fn(),
     focus: jest.fn(),
+    webContents: {
+      send: jest.fn(),
+      isDestroyed: jest.fn().mockReturnValue(false),
+    },
   };
 }
 
-function buildMockContext() {
+function buildMockContext(overrides?: Partial<HandlerContext>) {
   const broadcastToAll = jest.fn();
+  const createWindow = jest.fn();
   const ctx = {
     database: {},
     crdtManager: {},
     broadcastToAll,
+    createWindow,
     logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
     profileId: 'profile-1',
     createWindowFn: jest.fn(),
+    ...overrides,
   } as unknown as HandlerContext;
-  return { ctx, broadcastToAll };
+  return { ctx, broadcastToAll, createWindow };
 }
 
 describe('POST /instance/open-file', () => {
   let server: FastifyInstance;
-  let mockWin: ReturnType<typeof makeMockWin>;
+  let targetWin: ReturnType<typeof makeMockWin>;
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    mockWin = makeMockWin();
-    MockBrowserWindow.getAllWindows.mockReturnValue([mockWin]);
+    targetWin = makeMockWin();
+    setCLIServerOpenFileTarget(() => targetWin as never);
     const socketPath = `/tmp/test-instance-open-file-${Date.now()}.sock`;
     server = await createCLIServer({ socketPath });
     await server.ready();
@@ -67,6 +79,7 @@ describe('POST /instance/open-file', () => {
 
   afterEach(async () => {
     await server.close();
+    setCLIServerOpenFileTarget(() => null);
     jest.clearAllMocks();
   });
 
@@ -107,23 +120,22 @@ describe('POST /instance/open-file', () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it('returns 200 and broadcasts import:openFile without any auth header', async () => {
-    const { ctx, broadcastToAll } = buildMockContext();
+  it('returns 200 and sends import:openFile to target window without any auth header', async () => {
+    const { ctx } = buildMockContext();
     setCLIServerContext(ctx);
 
     const res = await server.inject({
       method: 'POST',
       url: '/instance/open-file',
-      // Intentionally no Authorization header
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ filePath: '/Users/drew/x.md' }),
     });
 
     expect(res.statusCode).toBe(200);
-    expect(broadcastToAll).toHaveBeenCalledWith('import:openFile', '/Users/drew/x.md');
+    expect(targetWin.webContents.send).toHaveBeenCalledWith('import:openFile', '/Users/drew/x.md');
   });
 
-  it('focuses the app and each non-destroyed window on success', async () => {
+  it('focuses the app and the target window on success', async () => {
     const { ctx } = buildMockContext();
     setCLIServerContext(ctx);
 
@@ -135,15 +147,34 @@ describe('POST /instance/open-file', () => {
     });
 
     expect(mockApp.focus).toHaveBeenCalledWith({ steal: true });
-    expect(mockWin.show).toHaveBeenCalled();
-    expect(mockWin.focus).toHaveBeenCalled();
+    expect(targetWin.show).toHaveBeenCalled();
+    expect(targetWin.focus).toHaveBeenCalled();
   });
 
-  it('skips destroyed windows when focusing', async () => {
-    const destroyedWin = makeMockWin(true);
-    MockBrowserWindow.getAllWindows.mockReturnValueOnce([destroyedWin]);
+  it('creates a new window when no target main window is available', async () => {
+    const newWin = makeMockWin();
+    const { ctx, createWindow } = buildMockContext();
+    createWindow.mockReturnValue(newWin);
+    setCLIServerContext(ctx);
+    setCLIServerOpenFileTarget(() => null);
 
-    const { ctx, broadcastToAll } = buildMockContext();
+    const res = await server.inject({
+      method: 'POST',
+      url: '/instance/open-file',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ filePath: '/Users/drew/x.md' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(createWindow).toHaveBeenCalled();
+    expect(newWin.webContents.send).toHaveBeenCalledWith('import:openFile', '/Users/drew/x.md');
+  });
+
+  it('skips destroyed target window', async () => {
+    const destroyedWin = makeMockWin(true);
+    setCLIServerOpenFileTarget(() => destroyedWin as never);
+
+    const { ctx } = buildMockContext();
     setCLIServerContext(ctx);
 
     await server.inject({
@@ -154,8 +185,6 @@ describe('POST /instance/open-file', () => {
     });
 
     expect(destroyedWin.show).not.toHaveBeenCalled();
-    expect(destroyedWin.focus).not.toHaveBeenCalled();
-    // Still broadcasts even with no live windows
-    expect(broadcastToAll).toHaveBeenCalledWith('import:openFile', '/Users/drew/x.md');
+    expect(destroyedWin.webContents.send).not.toHaveBeenCalled();
   });
 });

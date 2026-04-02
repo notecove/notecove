@@ -87,6 +87,14 @@ interface CLIServerOptions {
 // Context is set after server creation when IPCHandlers is initialized
 let handlerContext: HandlerContext | null = null;
 
+// Callback to get the target main window for file-open operations.
+// Set by index.ts after server creation.
+let openFileTargetFn: (() => BrowserWindow | null) | null = null;
+
+export function setCLIServerOpenFileTarget(fn: () => BrowserWindow | null): void {
+  openFileTargetFn = fn;
+}
+
 // ---------------------------------------------------------------------------
 // Attachment helpers
 // ---------------------------------------------------------------------------
@@ -6239,17 +6247,18 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    // Bring the app to the foreground
+    // Bring the app to the foreground and target only the most recently focused main window
     app.focus({ steal: true });
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) {
-        win.show();
-        win.focus();
-      }
+    let target = openFileTargetFn ? openFileTargetFn() : null;
+    if (!target) {
+      // No main window exists — create one for the import
+      target = handlerContext.createWindow();
     }
-
-    // Open the file in the renderer
-    handlerContext.broadcastToAll('import:openFile', filePath);
+    if (!target.isDestroyed()) {
+      target.show();
+      target.focus();
+      target.webContents.send('import:openFile', filePath);
+    }
 
     return { ok: true };
   });

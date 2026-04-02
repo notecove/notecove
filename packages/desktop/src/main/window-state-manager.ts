@@ -150,6 +150,18 @@ export class WindowStateManager {
   }
 
   /**
+   * Check if a BrowserWindow is registered as a main-type window.
+   */
+  isMainWindow(win: BrowserWindow): boolean {
+    for (const tracked of this.windows.values()) {
+      if (tracked.window === win) {
+        return tracked.type === 'main';
+      }
+    }
+    return false;
+  }
+
+  /**
    * Unregister a window (called automatically on close)
    */
   unregisterWindow(windowId: string): void {
