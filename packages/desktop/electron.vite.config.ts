@@ -133,6 +133,17 @@ export default defineConfig({
   },
   renderer: {
     publicDir: resolve(__dirname, 'public'),
+    optimizeDeps: {
+      // Force @tiptap/pm/history into the initial startup optimization so it
+      // is never lazy-discovered during a browser request. Without this, Vite
+      // detects the new import as a "missing dep" on first request and triggers
+      // an on-the-fly re-optimization where it serves new chunks directly from
+      // its in-memory optimizer result — before the fixMuiBoxInitOrderPlugin
+      // middleware can patch the disk files. By including it here the optimizer
+      // runs once at startup, chunks are already on disk when the browser makes
+      // its first request, and the middleware patch always lands in time.
+      include: ['@tiptap/pm/history'],
+    },
     build: {
       outDir: 'dist-electron/renderer',
       rollupOptions: {

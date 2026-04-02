@@ -24,7 +24,12 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import Suggestion from '@tiptap/suggestion';
 import type { SuggestionOptions } from '@tiptap/suggestion';
 import { ReactRenderer } from '@tiptap/react';
-import { getChangedRanges, isFullDocumentReload, expandRanges } from './utils/transaction-ranges';
+import {
+  getChangedRanges,
+  isFullDocumentReload,
+  expandRanges,
+  mergeOverlappingRanges,
+} from './utils/transaction-ranges';
 import { EmojiAutocomplete, type EmojiAutocompleteRef } from './EmojiAutocomplete';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
 import { getEmojiRegistry, handleEmojiImageError, type EmojiSearchResult } from '@notecove/shared';
@@ -404,20 +409,28 @@ function updateEmojisIncrementally(
   // range and is NOT removed. findEmojisInRange then re-adds all three
   // decorations, leaving an extra orphaned widget = visual duplicate emoji.
   //
-  // Expanding by MAX_EMOJI_SHORTCODE_LENGTH guarantees that any emoji touching
-  // the changed range is covered, so its widget is also found and removed before
-  // the rescan adds a fresh set of decorations.
+  // Expanding by MAX_EMOJI_SHORTCODE_LENGTH covers emojis adjacent to the
+  // changed range. We then further extend each range to the start of its
+  // containing block so that widget decorations positioned at the block start
+  // (just before the expanded range's from) are also removed before rescan.
   const expandedRanges = expandRanges(
     changedRanges,
     MAX_EMOJI_SHORTCODE_LENGTH,
     transaction.doc.content.size
   );
 
+  const blockAlignedRanges = mergeOverlappingRanges(
+    expandedRanges.map((range) => ({
+      from: transaction.doc.resolve(range.from).start(),
+      to: range.to,
+    }))
+  );
+
   // Map old decorations to new positions
   let decorations = oldState.map(transaction.mapping, transaction.doc);
 
-  // Remove decorations in expanded ranges and re-scan those ranges
-  for (const range of expandedRanges) {
+  // Remove decorations in block-aligned ranges and re-scan those ranges
+  for (const range of blockAlignedRanges) {
     // Remove old decorations in this range (includes any widget at emoji.from)
     decorations = decorations.remove(decorations.find(range.from, range.to));
 

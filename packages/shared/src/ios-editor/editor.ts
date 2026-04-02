@@ -49,6 +49,7 @@ import {
 } from './extensions/oembed-unfurl.js';
 import { iOSCommentMark } from './extensions/comment-mark.js';
 import { iOSEmoji } from './extensions/emoji.js';
+import { iOSEmojiAutoreplace } from './extensions/emoji-autoreplace.js';
 import {
   iOSWebLink,
   handleChipMetadataResponse,
@@ -259,6 +260,7 @@ export const NoteCoveEditor = {
         iOSOEmbedUnfurl,
         iOSCommentMark,
         iOSEmoji,
+        iOSEmojiAutoreplace,
         iOSTaskLink,
         iOSFolderLink,
       ],
