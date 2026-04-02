@@ -212,20 +212,44 @@ struct KanbanBoardView: View {
 
     // MARK: - State-Based Board Content
 
+    /// Columns for a state-based board, using the board's column order when
+    /// available (matches desktop behavior) and falling back to project states
+    /// when no board exists yet.
+    private var stateBoardColumns: [(id: String, name: String, color: String)] {
+        let stateMap = Dictionary(uniqueKeysWithValues: project.states.map { ($0.id, $0) })
+
+        if let board = activeBoard, board.boardType == "state-based" {
+            // Use board column order, refreshing name/color from current state data.
+            // Filter out columns whose state has been deleted (mirrors desktop behavior).
+            return board.columns
+                .sorted(by: { $0.sortOrder < $1.sortOrder })
+                .compactMap { column -> (id: String, name: String, color: String)? in
+                    guard let stateId = column.stateId,
+                          let state = stateMap[stateId] else { return nil }
+                    return (id: state.id, name: state.name, color: state.color)
+                }
+        }
+
+        // No board yet — fall back to state order
+        return project.states
+            .sorted(by: { $0.sortOrder < $1.sortOrder })
+            .map { (id: $0.id, name: $0.name, color: $0.color) }
+    }
+
     private var stateBoardContent: some View {
         ScrollView(.horizontal, showsIndicators: true) {
             HStack(alignment: .top, spacing: 12) {
-                ForEach(project.states.sorted(by: { $0.sortOrder < $1.sortOrder })) { state in
-                    let columnTasks = (tasksByState[state.id] ?? [])
+                ForEach(stateBoardColumns, id: \.id) { column in
+                    let columnTasks = (tasksByState[column.id] ?? [])
                         .sorted(by: { $0.modifiedAt > $1.modifiedAt })
 
                     KanbanColumnView(
-                        columnName: state.name,
-                        columnColor: colorFromHex(state.color),
+                        columnName: column.name,
+                        columnColor: colorFromHex(column.color),
                         tasks: columnTasks,
                         project: project,
                         onDrop: { taskId in
-                            handleStateDrop(taskId: taskId, toStateId: state.id)
+                            handleStateDrop(taskId: taskId, toStateId: column.id)
                         },
                         onMoveTaskToState: { taskId, stateId in
                             handleStateDrop(taskId: taskId, toStateId: stateId)
