@@ -2,7 +2,7 @@
  * EditorPanel Component Tests
  */
 
-import { render, waitFor } from '@testing-library/react';
+import { render, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { EditorPanel } from '../EditorPanel';
 
@@ -66,15 +66,33 @@ Object.defineProperty(window, 'electronAPI', {
   },
 });
 
+// Captured TipTapEditor callbacks for test interaction
+let capturedEditorCallbacks: {
+  onEditorBodyClick?: (() => void) | undefined;
+  onCommentClick?: ((threadId: string) => void) | undefined;
+  onAddComment?: ((params: { threadId: string }) => void) | undefined;
+  onViewComments?: (() => void) | undefined;
+} = {};
+
 // Mock TipTap editor
 jest.mock('../TipTapEditor', () => ({
   TipTapEditor: ({
     noteId,
     onTitleChange,
+    onEditorBodyClick,
+    onCommentClick,
+    onAddComment,
+    onViewComments,
   }: {
     noteId: string | null;
     onTitleChange?: (title: string) => void;
+    onEditorBodyClick?: () => void;
+    onCommentClick?: (threadId: string) => void;
+    onAddComment?: (params: { threadId: string }) => void;
+    onViewComments?: () => void;
   }) => {
+    // Capture callbacks for test interaction
+    capturedEditorCallbacks = { onEditorBodyClick, onCommentClick, onAddComment, onViewComments };
     // Simulate title change on mount
     if (onTitleChange) {
       setTimeout(() => {
@@ -91,6 +109,7 @@ const titleChangeRefs: unknown[] = [];
 // Reset tracking before each test
 beforeEach(() => {
   titleChangeRefs.length = 0;
+  capturedEditorCallbacks = {};
 });
 
 describe('EditorPanel', () => {
@@ -151,6 +170,85 @@ describe('EditorPanel', () => {
     const { getByText } = render(<EditorPanel selectedNoteId="test-note-id" />);
     await waitFor(() => {
       expect(getByText(/noteId: test-note-id/)).toBeInTheDocument();
+    });
+  });
+
+  describe('comment panel close behavior', () => {
+    it('should NOT auto-close the comment panel when selectedThreadId is cleared', async () => {
+      jest.useFakeTimers();
+      const onCommentPanelClose = jest.fn();
+
+      render(
+        <EditorPanel
+          selectedNoteId="note-1"
+          showCommentPanel={true}
+          onCommentPanelClose={onCommentPanelClose}
+        />
+      );
+
+      // Wait for render to complete and callbacks to be captured
+      await waitFor(() => {
+        expect(capturedEditorCallbacks.onCommentClick).toBeDefined();
+      });
+
+      // Simulate clicking a comment (sets selectedThreadId)
+      act(() => {
+        capturedEditorCallbacks.onCommentClick?.('thread-1');
+      });
+
+      // Simulate clicking editor body (clears selectedThreadId)
+      act(() => {
+        capturedEditorCallbacks.onEditorBodyClick?.();
+      });
+
+      // Advance past the 300ms autocollapse delay
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+
+      // The panel should NOT have been auto-closed
+      expect(onCommentPanelClose).not.toHaveBeenCalled();
+
+      jest.useRealTimers();
+    });
+
+    it('should keep the comment panel open after adding a comment and clicking away', async () => {
+      jest.useFakeTimers();
+      const onCommentPanelClose = jest.fn();
+      const onCommentAdded = jest.fn();
+
+      render(
+        <EditorPanel
+          selectedNoteId="note-1"
+          showCommentPanel={true}
+          onCommentPanelClose={onCommentPanelClose}
+          onCommentAdded={onCommentAdded}
+        />
+      );
+
+      await waitFor(() => {
+        expect(capturedEditorCallbacks.onAddComment).toBeDefined();
+      });
+
+      // Simulate adding a comment
+      act(() => {
+        capturedEditorCallbacks.onAddComment?.({ threadId: 'new-thread' });
+      });
+
+      // Simulate clicking editor body
+      act(() => {
+        capturedEditorCallbacks.onEditorBodyClick?.();
+      });
+
+      // Advance past autocollapse delay
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+
+      // Panel should remain open
+      expect(onCommentPanelClose).not.toHaveBeenCalled();
+
+      jest.useRealTimers();
     });
   });
 });

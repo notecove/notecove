@@ -84,29 +84,12 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   });
   // Which panel is currently active in the side panel slot
   const sidePanelOpen = showCommentPanel || showBacklinksPanel;
-  // Track if panel was opened via "view all" (prevents auto-close when no thread selected)
-  const [openedViaViewAll, setOpenedViaViewAll] = useState(false);
 
   // Clear search term and selected thread when note changes
   useEffect(() => {
     setSearchTerm('');
     setSelectedThreadId(null);
-    setOpenedViaViewAll(false);
   }, [selectedNoteId]);
-
-  // Auto-close panel when no thread is selected (after a small delay to allow for switching)
-  // But don't auto-close if opened via "view all" button
-  useEffect(() => {
-    if (!selectedThreadId && showCommentPanel && !openedViaViewAll) {
-      const timer = setTimeout(() => {
-        onCommentPanelClose?.();
-      }, 300);
-      return () => {
-        clearTimeout(timer);
-      };
-    }
-    return undefined;
-  }, [selectedThreadId, showCommentPanel, onCommentPanelClose, openedViaViewAll]);
 
   // Expand/collapse side panel based on showCommentPanel or showBacklinksPanel
   useEffect(() => {
@@ -209,7 +192,6 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 selectedThreadId={selectedThreadId}
                 onCommentClick={(threadId) => {
                   setSelectedThreadId(threadId);
-                  setOpenedViaViewAll(false); // Clicked a specific thread
                   onCommentAdded?.(); // Open the panel when clicking on a comment
                 }}
                 onEditorBodyClick={() => {
@@ -218,12 +200,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 onAddComment={({ threadId }) => {
                   // Select the new thread and notify parent (to open panel if needed)
                   setSelectedThreadId(threadId);
-                  setOpenedViaViewAll(false); // Added a specific thread
                   onCommentAdded?.();
                 }}
                 onViewComments={() => {
-                  // Open panel without selecting a thread
-                  setOpenedViaViewAll(true);
                   onCommentAdded?.();
                 }}
                 onTaskClick={onTaskClick}
@@ -274,13 +253,11 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 noteId={selectedNoteId}
                 onClose={() => {
                   setSelectedThreadId(null);
-                  setOpenedViaViewAll(false);
                   onCommentPanelClose?.();
                 }}
                 selectedThreadId={selectedThreadId}
                 onThreadSelect={(threadId) => {
                   setSelectedThreadId(threadId);
-                  setOpenedViaViewAll(false);
                 }}
               />
             )}
