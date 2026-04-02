@@ -6,7 +6,7 @@
  * skeleton rather than returning null or rendering an empty invisible box.
  */
 
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { NoteBreadcrumb } from '../NoteBreadcrumb';
 
@@ -18,12 +18,13 @@ const mockSdList = jest.fn();
 const mockFolderList = jest.fn();
 const mockGetMetadata = jest.fn();
 const mockOnPinned = jest.fn(() => () => {});
+const mockEmitSelected = jest.fn().mockResolvedValue(undefined);
 
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
   value: {
     sd: { list: mockSdList },
-    folder: { list: mockFolderList },
+    folder: { list: mockFolderList, emitSelected: mockEmitSelected },
     note: {
       getMetadata: mockGetMetadata,
       togglePin: jest.fn().mockResolvedValue(undefined),
@@ -148,6 +149,67 @@ describe('NoteBreadcrumb', () => {
       await waitFor(() => {
         expect(screen.getByText('Notes')).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('folder click navigation', () => {
+    it('calls emitSelected with correct folder ID when a folder segment is clicked', async () => {
+      mockFolderList.mockResolvedValue([
+        { id: 'folder-root', name: 'Projects', parentId: null },
+        { id: 'folder-child', name: 'Work', parentId: 'folder-root' },
+      ]);
+
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: 'sd-1',
+        noteFolderId: 'folder-child',
+        noteTitle: 'My Note',
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Projects')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Projects'));
+      expect(mockEmitSelected).toHaveBeenCalledWith('folder-root');
+    });
+
+    it('calls emitSelected with correct ID for each folder in nested path', async () => {
+      mockFolderList.mockResolvedValue([
+        { id: 'folder-root', name: 'Projects', parentId: null },
+        { id: 'folder-child', name: 'Work', parentId: 'folder-root' },
+      ]);
+
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: 'sd-1',
+        noteFolderId: 'folder-child',
+        noteTitle: 'My Note',
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Work')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Work'));
+      expect(mockEmitSelected).toHaveBeenCalledWith('folder-child');
+    });
+
+    it('renders folder segments with cursor pointer style', async () => {
+      mockFolderList.mockResolvedValue([{ id: 'folder-1', name: 'Notes', parentId: null }]);
+
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: 'sd-1',
+        noteFolderId: 'folder-1',
+        noteTitle: 'My Note',
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Notes')).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('Notes')).toHaveStyle({ cursor: 'pointer' });
     });
   });
 

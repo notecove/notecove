@@ -2,7 +2,7 @@
  * TaskBreadcrumb Tests
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskBreadcrumb } from '../TaskBreadcrumb';
 import { setWindowElectronAPI } from '../../../__tests__/test-utils';
@@ -10,12 +10,13 @@ import { setWindowElectronAPI } from '../../../__tests__/test-utils';
 // Mock electronAPI
 const mockSdList = jest.fn();
 const mockFolderList = jest.fn();
+const mockEmitSelected = jest.fn().mockResolvedValue(undefined);
 
 beforeEach(() => {
   jest.clearAllMocks();
   setWindowElectronAPI({
     sd: { list: mockSdList },
-    folder: { list: mockFolderList },
+    folder: { list: mockFolderList, emitSelected: mockEmitSelected },
   });
 });
 
@@ -93,6 +94,53 @@ describe('TaskBreadcrumb', () => {
 
     expect(screen.queryByLabelText(/pin/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/delete/i)).not.toBeInTheDocument();
+  });
+
+  it('calls emitSelected with correct folder ID when a folder segment is clicked', async () => {
+    mockSdList.mockResolvedValue([{ id: 'sd-1', name: 'My Storage' }]);
+    mockFolderList.mockResolvedValue([
+      { id: 'folder-root', name: 'Projects', parentId: null },
+      { id: 'folder-child', name: 'Work', parentId: 'folder-root' },
+    ]);
+
+    render(<TaskBreadcrumb sdId="sd-1" folderId="folder-child" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Projects')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Projects'));
+    expect(mockEmitSelected).toHaveBeenCalledWith('folder-root');
+  });
+
+  it('calls emitSelected with correct ID for each folder in nested path', async () => {
+    mockSdList.mockResolvedValue([{ id: 'sd-1', name: 'My Storage' }]);
+    mockFolderList.mockResolvedValue([
+      { id: 'folder-root', name: 'Projects', parentId: null },
+      { id: 'folder-child', name: 'Work', parentId: 'folder-root' },
+    ]);
+
+    render(<TaskBreadcrumb sdId="sd-1" folderId="folder-child" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Work')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Work'));
+    expect(mockEmitSelected).toHaveBeenCalledWith('folder-child');
+  });
+
+  it('renders folder segments with cursor pointer style', async () => {
+    mockSdList.mockResolvedValue([{ id: 'sd-1', name: 'My Storage' }]);
+    mockFolderList.mockResolvedValue([{ id: 'folder-1', name: 'Notes', parentId: null }]);
+
+    render(<TaskBreadcrumb sdId="sd-1" folderId="folder-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Notes')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText('Notes')).toHaveStyle({ cursor: 'pointer' });
   });
 
   it('handles folder.list API error gracefully', async () => {

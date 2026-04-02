@@ -22,7 +22,7 @@ interface FolderInfo {
 
 export const TaskBreadcrumb: React.FC<TaskBreadcrumbProps> = ({ sdId, folderId }) => {
   const [sdName, setSdName] = useState<string>('');
-  const [folderPath, setFolderPath] = useState<string[]>([]);
+  const [folderPath, setFolderPath] = useState<{ name: string; id: string }[]>([]);
 
   // Fetch SD name
   useEffect(() => {
@@ -54,14 +54,14 @@ export const TaskBreadcrumb: React.FC<TaskBreadcrumbProps> = ({ sdId, folderId }
       try {
         const folders = await window.electronAPI.folder.list(sdId);
 
-        const path: string[] = [];
+        const path: { name: string; id: string }[] = [];
         let currentId: string | null = folderId;
 
         while (currentId) {
           const folder = folders.find((f: FolderInfo) => f.id === currentId);
           if (!folder) break;
 
-          path.unshift(folder.name);
+          path.unshift({ name: folder.name, id: folder.id });
           currentId = folder.parentId;
         }
 
@@ -109,18 +109,23 @@ export const TaskBreadcrumb: React.FC<TaskBreadcrumbProps> = ({ sdId, folderId }
       )}
 
       {/* Folder Path */}
-      {folderPath.map((folderName, index) => (
-        <React.Fragment key={index}>
+      {folderPath.map((folder) => (
+        <React.Fragment key={folder.id}>
           <ChevronRightIcon sx={{ fontSize: 16, mx: 0.5, color: 'text.disabled' }} />
           <Typography
             variant="body2"
+            onClick={() => {
+              void window.electronAPI.folder.emitSelected(folder.id);
+            }}
             sx={{
               color: 'text.secondary',
               fontSize: '0.813rem',
               whiteSpace: 'nowrap',
+              cursor: 'pointer',
+              '&:hover': { textDecoration: 'underline' },
             }}
           >
-            {folderName}
+            {folder.name}
           </Typography>
         </React.Fragment>
       ))}
