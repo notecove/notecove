@@ -115,3 +115,37 @@ describe('APIClient error handling', () => {
     });
   });
 });
+
+describe('APIClient 2xx status handling', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('resolves successfully for 201 Created responses', async () => {
+    const body = { id: 'tag-1', name: 'v1', createdAt: 1234567890 };
+    mockHttpRequest(makeResponse(201, JSON.stringify(body)));
+
+    await expect(client.healthCheck()).resolves.toEqual(body);
+  });
+
+  it('resolves successfully for 204 No Content responses', async () => {
+    mockHttpRequest(makeResponse(204, JSON.stringify({ ok: true })));
+
+    await expect(client.healthCheck()).resolves.toEqual({ ok: true });
+  });
+
+  it('still rejects for 300+ status codes', async () => {
+    mockHttpRequest(makeResponse(301, JSON.stringify({ error: 'Moved' })));
+
+    await expect(client.healthCheck()).rejects.toMatchObject({
+      name: 'ApiError',
+      message: 'Moved',
+    });
+  });
+});

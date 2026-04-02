@@ -5,7 +5,7 @@ import type { TaskResponse, CommentThreadResponse, ProjectResponse } from '../ty
 import { logRequest, logResponse, logError } from '../utils/logger.js';
 
 /**
- * Thrown when the server returns a non-200 response with a JSON error body.
+ * Thrown when the server returns a non-2xx response with a JSON error body.
  * Carries the extracted error message and optional context (e.g. surrounding
  * note lines for diff failures).
  */
@@ -54,7 +54,7 @@ export class APIClient {
           const duration = Date.now() - startTime;
           logResponse(res.statusCode!, duration);
 
-          if (res.statusCode !== 200) {
+          if (res.statusCode! < 200 || res.statusCode! >= 300) {
             let error: Error;
             try {
               const parsed = JSON.parse(data) as Record<string, unknown>;
@@ -115,7 +115,7 @@ export class APIClient {
           const duration = Date.now() - startTime;
           logResponse(res.statusCode!, duration);
 
-          if (res.statusCode !== 200) {
+          if (res.statusCode! < 200 || res.statusCode! >= 300) {
             const body = Buffer.concat(chunks).toString('utf8');
             let error: Error;
             try {
