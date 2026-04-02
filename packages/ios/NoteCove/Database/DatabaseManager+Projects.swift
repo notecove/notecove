@@ -11,7 +11,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 .filter(ProjectRecord.Columns.deleted == false)
                 .filter(ProjectRecord.Columns.purged == false)
                 .filter(ProjectRecord.Columns.sdId == sdId)
-                .order(ProjectRecord.Columns.sortOrder.asc, ProjectRecord.Columns.name.asc)
+                .order(ProjectRecord.Columns.sortOrder.asc, ProjectRecord.Columns.modified.desc)
                 .fetchAll(db)
         }
     }
@@ -255,7 +255,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 request = request.filter(ProjectRecord.Columns.deleted == false)
             }
             return try request
-                .order(ProjectRecord.Columns.sortOrder.asc, ProjectRecord.Columns.name.asc)
+                .order(ProjectRecord.Columns.sortOrder.asc, ProjectRecord.Columns.modified.desc)
                 .fetchAll(db)
         }
     }
@@ -268,7 +268,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 request = request.filter(ProjectRecord.Columns.deleted == false)
             }
             return try request
-                .order(ProjectRecord.Columns.sortOrder.asc, ProjectRecord.Columns.name.asc)
+                .order(ProjectRecord.Columns.sortOrder.asc, ProjectRecord.Columns.modified.desc)
                 .fetchAll(db)
         }
     }
