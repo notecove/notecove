@@ -40,7 +40,7 @@ extension CRDTManager {
         }
 
         // Save snapshot so future loads can use the cache tier instead of replaying all logs
-        saveNoteSnapshot(noteId: noteId)
+        saveNoteSnapshot(noteId: noteId, sdId: sdId)
 
         return stateString
     }
@@ -129,18 +129,25 @@ extension CRDTManager {
     /// Load a note and get its content as HTML for rendering, using 3-tier caching
     /// - Parameter noteId: The note ID
     /// - Returns: HTML string of the note content
-    func loadNoteContentAsHTML(noteId: String) async throws -> String {
+    func loadNoteContentAsHTML(noteId: String, sdId: String? = nil) async throws -> String {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        let resolvedSdId: String
+        let sdURL: URL
+        if let sdId = sdId, let url = resolveSDURL(sdId: sdId) {
+            resolvedSdId = sdId
+            sdURL = url
+        } else if let activeDir = storageManager.concurrentActiveDirectory, let url = activeDir.url {
+            resolvedSdId = activeDir.id
+            sdURL = url
+        } else {
+            throw CRDTError.fileNotFound("No storage directory available")
         }
 
         // Use shared 3-tier cache loading
-        _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: activeDir.id)
+        _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: resolvedSdId)
 
         // Extract content as HTML
         guard let result = bridge.invokeMethod("extractContentAsHTML", withArguments: [noteId]),
@@ -157,7 +164,7 @@ extension CRDTManager {
         }
 
         // Save snapshot before closing so future loads can use the cache tier
-        saveNoteSnapshot(noteId: noteId)
+        saveNoteSnapshot(noteId: noteId, sdId: resolvedSdId)
 
         bridge.invokeMethod("closeNote", withArguments: [noteId])
 
@@ -183,8 +190,9 @@ extension CRDTManager {
     /// - Parameters:
     ///   - noteId: The note ID
     ///   - updateBase64: The Yjs update as base64 string
+    ///   - sdId: The storage directory ID where this note lives
     /// - Throws: CRDTError if save fails
-    func saveNoteUpdate(noteId: String, updateBase64: String) async throws {
+    func saveNoteUpdate(noteId: String, updateBase64: String, sdId: String) async throws {
         guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -195,9 +203,8 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        guard let sdURL = resolveSDURL(sdId: sdId) else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         // Use sharded path: {SD}/notes/{first}/{second}/{noteId}/logs/
@@ -528,18 +535,17 @@ extension CRDTManager {
     /// - Parameters:
     ///   - noteId: The note ID
     ///   - folderId: The target folder ID (nil for "All Notes")
-    func moveNoteToFolder(noteId: String, folderId: String?) async throws {
+    func moveNoteToFolder(noteId: String, sdId: String, folderId: String?) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        guard let sdURL = resolveSDURL(sdId: sdId) else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         // Use shared 3-tier cache loading
-        _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: activeDir.id)
+        _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: sdId)
 
         // Move the note to the folder (use NSNull for nil to convert to JS null)
         let folderIdArg: Any = folderId ?? NSNull()
@@ -594,7 +600,7 @@ extension CRDTManager {
         }
 
         // Save snapshot after modification
-        saveNoteSnapshot(noteId: noteId)
+        saveSnapshotAndUpdateMetadata(noteId: noteId, sdId: sdId)
 
         bridge.invokeMethod("closeNote", withArguments: [noteId])
 
@@ -646,18 +652,25 @@ extension CRDTManager {
     /// Internal: used during sync paths only, not from Views (see ADR/architecture/data-flow.md)
     /// - Parameter noteId: The note ID
     /// - Returns: Array of HeadingInfo objects
-    func extractHeadings(noteId: String) async throws -> [HeadingInfo] {
+    func extractHeadings(noteId: String, sdId: String? = nil) async throws -> [HeadingInfo] {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        let resolvedSdId: String
+        let sdURL: URL
+        if let sdId = sdId, let url = resolveSDURL(sdId: sdId) {
+            resolvedSdId = sdId
+            sdURL = url
+        } else if let activeDir = storageManager.concurrentActiveDirectory, let url = activeDir.url {
+            resolvedSdId = activeDir.id
+            sdURL = url
+        } else {
+            throw CRDTError.fileNotFound("No storage directory available")
         }
 
         // Use shared 3-tier cache loading
-        _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: activeDir.id)
+        _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: resolvedSdId)
 
         // Extract headings using the bridge
         guard let result = bridge.invokeMethod("extractHeadings", withArguments: [noteId]) else {
@@ -688,7 +701,7 @@ extension CRDTManager {
         }
 
         // Save snapshot before closing so future loads can use the cache tier
-        saveNoteSnapshot(noteId: noteId)
+        saveNoteSnapshot(noteId: noteId, sdId: resolvedSdId)
 
         bridge.invokeMethod("closeNote", withArguments: [noteId])
 

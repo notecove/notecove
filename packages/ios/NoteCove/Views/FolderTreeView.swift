@@ -592,7 +592,7 @@ struct FolderTreeView: View {
                 if dbManager.isInitialized {
                     let notesInFolder = try dbManager.fetchNotes(folderId: folder.id)
                     for note in notesInFolder {
-                        try await NoteDataBridge.shared.moveNoteToFolder(noteId: note.id, folderId: parentId)
+                        try await NoteDataBridge.shared.moveNoteToFolder(noteId: note.id, sdId: note.sdId, folderId: parentId)
                     }
                 }
 

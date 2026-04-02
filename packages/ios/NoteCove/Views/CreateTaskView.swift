@@ -203,26 +203,26 @@ struct CreateTaskView: View {
                 _ = try await taskBridge.loadTaskState(taskId: taskId, sdId: activeSD.id)
 
                 // Set the task title
-                try await taskBridge.updateTaskTitle(taskId: taskId, title: title)
+                try await taskBridge.updateTaskTitle(taskId: taskId, sdId: activeSD.id, title: title)
 
                 // Set priority if not default
                 if selectedPriority != .p3 {
-                    try await taskBridge.updateTaskPriority(taskId: taskId, priority: selectedPriority.rawValue)
+                    try await taskBridge.updateTaskPriority(taskId: taskId, sdId: activeSD.id, priority: selectedPriority.rawValue)
                 }
 
                 // Set type if selected
                 if let typeId = selectedTypeId {
-                    try await taskBridge.updateTaskType(taskId: taskId, typeId: typeId)
+                    try await taskBridge.updateTaskType(taskId: taskId, sdId: activeSD.id, typeId: typeId)
                 }
 
                 // Set parent if selected
                 if let parentId = selectedParentTaskId {
-                    try await taskBridge.setTaskParent(taskId: taskId, parentTaskId: parentId)
+                    try await taskBridge.setTaskParent(taskId: taskId, sdId: activeSD.id, parentTaskId: parentId)
                 }
 
                 // Set initial state to first non-terminal state
                 if let firstState = project.states.first(where: { !$0.isTerminal }) {
-                    try await taskBridge.updateTaskState(taskId: taskId, stateId: firstState.id)
+                    try await taskBridge.updateTaskState(taskId: taskId, sdId: activeSD.id, stateId: firstState.id)
                 }
 
                 // Close the task

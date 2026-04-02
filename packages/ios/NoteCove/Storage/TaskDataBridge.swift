@@ -27,8 +27,8 @@ final class TaskDataBridge {
         await CRDTManager.shared.closeNote(noteId: taskId)
     }
 
-    func saveTaskUpdate(taskId: String, updateBase64: String) async throws {
-        try await CRDTManager.shared.saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+    func saveTaskUpdate(taskId: String, updateBase64: String, sdId: String) async throws {
+        try await CRDTManager.shared.saveTaskUpdate(taskId: taskId, updateBase64: updateBase64, sdId: sdId)
     }
 
     func loadTaskStateForEditor(taskId: String, sdId: String) async throws -> String {
@@ -37,52 +37,56 @@ final class TaskDataBridge {
 
     // MARK: - Task Properties
 
-    func updateTaskTitle(taskId: String, title: String) async throws {
-        try await CRDTManager.shared.updateTaskTitle(taskId: taskId, title: title)
+    func updateTaskTitle(taskId: String, sdId: String, title: String) async throws {
+        try await CRDTManager.shared.updateTaskTitle(taskId: taskId, sdId: sdId, title: title)
     }
 
-    func updateTaskState(taskId: String, stateId: String) async throws {
-        try await CRDTManager.shared.updateTaskState(taskId: taskId, stateId: stateId)
+    func updateTaskState(taskId: String, sdId: String, stateId: String) async throws {
+        try await CRDTManager.shared.updateTaskState(taskId: taskId, sdId: sdId, stateId: stateId)
     }
 
-    func updateTaskPriority(taskId: String, priority: Int) async throws {
-        try await CRDTManager.shared.updateTaskPriority(taskId: taskId, priority: priority)
+    func updateTaskPriority(taskId: String, sdId: String, priority: Int) async throws {
+        try await CRDTManager.shared.updateTaskPriority(taskId: taskId, sdId: sdId, priority: priority)
     }
 
-    func updateTaskType(taskId: String, typeId: String?) async throws {
-        try await CRDTManager.shared.updateTaskType(taskId: taskId, typeId: typeId)
+    func updateTaskType(taskId: String, sdId: String, typeId: String?) async throws {
+        try await CRDTManager.shared.updateTaskType(taskId: taskId, sdId: sdId, typeId: typeId)
     }
 
     // MARK: - Task Relationships
 
-    func setTaskParent(taskId: String, parentTaskId: String?) async throws {
-        try await CRDTManager.shared.setTaskParent(taskId: taskId, parentTaskId: parentTaskId)
+    func setTaskParent(taskId: String, sdId: String, parentTaskId: String?) async throws {
+        try await CRDTManager.shared.setTaskParent(taskId: taskId, sdId: sdId, parentTaskId: parentTaskId)
     }
 
-    func addBlockingTask(taskId: String, blockerTaskId: String) async throws {
-        try await CRDTManager.shared.addBlockingTask(taskId: taskId, blockerTaskId: blockerTaskId)
+    func addBlockingTask(taskId: String, sdId: String, blockerTaskId: String) async throws {
+        try await CRDTManager.shared.addBlockingTask(taskId: taskId, sdId: sdId, blockerTaskId: blockerTaskId)
     }
 
-    func removeBlockingTask(taskId: String, blockerTaskId: String) async throws {
-        try await CRDTManager.shared.removeBlockingTask(taskId: taskId, blockerTaskId: blockerTaskId)
+    func removeBlockingTask(taskId: String, sdId: String, blockerTaskId: String) async throws {
+        try await CRDTManager.shared.removeBlockingTask(taskId: taskId, sdId: sdId, blockerTaskId: blockerTaskId)
     }
 
-    func addDiscoveredFromTask(taskId: String, sourceTaskId: String) async throws {
-        try await CRDTManager.shared.addDiscoveredFromTask(taskId: taskId, sourceTaskId: sourceTaskId)
+    func addDiscoveredFromTask(taskId: String, sdId: String, sourceTaskId: String) async throws {
+        try await CRDTManager.shared.addDiscoveredFromTask(taskId: taskId, sdId: sdId, sourceTaskId: sourceTaskId)
     }
 
-    func removeDiscoveredFromTask(taskId: String, sourceTaskId: String) async throws {
-        try await CRDTManager.shared.removeDiscoveredFromTask(taskId: taskId, sourceTaskId: sourceTaskId)
+    func removeDiscoveredFromTask(taskId: String, sdId: String, sourceTaskId: String) async throws {
+        try await CRDTManager.shared.removeDiscoveredFromTask(taskId: taskId, sdId: sdId, sourceTaskId: sourceTaskId)
     }
 
     // MARK: - Task Movement
 
-    func moveTaskToProject(taskId: String, projectId: String, stateId: String, typeId: String?, folderId: String?) async throws {
-        try await CRDTManager.shared.moveTaskToProject(taskId: taskId, projectId: projectId, stateId: stateId, typeId: typeId, folderId: folderId)
+    func moveTaskToProject(taskId: String, sdId: String, projectId: String, stateId: String, typeId: String?, folderId: String?) async throws {
+        try await CRDTManager.shared.moveTaskToProject(taskId: taskId, sdId: sdId, projectId: projectId, stateId: stateId, typeId: typeId, folderId: folderId)
     }
 
-    func updateTaskBoardPosition(taskId: String, boardId: String, columnId: String, position: Double) async throws {
-        try await CRDTManager.shared.updateTaskBoardPosition(taskId: taskId, boardId: boardId, columnId: columnId, position: position)
+    func updateTaskBoardPosition(taskId: String, sdId: String, boardId: String, columnId: String, position: Double) async throws {
+        try await CRDTManager.shared.updateTaskBoardPosition(taskId: taskId, sdId: sdId, boardId: boardId, columnId: columnId, position: position)
+    }
+
+    func removeTaskBoardPosition(taskId: String, sdId: String, boardId: String) async throws {
+        try await CRDTManager.shared.removeTaskBoardPosition(taskId: taskId, sdId: sdId, boardId: boardId)
     }
 
     // MARK: - Task CRUD
@@ -107,21 +111,21 @@ final class TaskDataBridge {
     // MARK: - Comments
 
     @discardableResult
-    func addCommentThread(noteId: String, thread: CommentThreadInput, itemType: String = "task") async throws -> String {
-        try await CRDTManager.shared.addCommentThread(noteId: noteId, thread: thread, itemType: itemType)
+    func addCommentThread(noteId: String, thread: CommentThreadInput, sdId: String, itemType: String = "task") async throws -> String {
+        try await CRDTManager.shared.addCommentThread(noteId: noteId, thread: thread, itemType: itemType, sdId: sdId)
     }
 
-    func updateCommentThread(noteId: String, threadId: String, updates: CommentThreadUpdate, itemType: String = "task") async throws {
-        try await CRDTManager.shared.updateCommentThread(noteId: noteId, threadId: threadId, updates: updates, itemType: itemType)
+    func updateCommentThread(noteId: String, threadId: String, updates: CommentThreadUpdate, sdId: String, itemType: String = "task") async throws {
+        try await CRDTManager.shared.updateCommentThread(noteId: noteId, threadId: threadId, updates: updates, itemType: itemType, sdId: sdId)
     }
 
-    func deleteCommentThread(noteId: String, threadId: String, itemType: String = "task") async throws {
-        try await CRDTManager.shared.deleteCommentThread(noteId: noteId, threadId: threadId, itemType: itemType)
+    func deleteCommentThread(noteId: String, threadId: String, sdId: String, itemType: String = "task") async throws {
+        try await CRDTManager.shared.deleteCommentThread(noteId: noteId, threadId: threadId, itemType: itemType, sdId: sdId)
     }
 
     @discardableResult
-    func addCommentReply(noteId: String, threadId: String, reply: CommentReplyInput, itemType: String = "task") async throws -> String {
-        try await CRDTManager.shared.addCommentReply(noteId: noteId, threadId: threadId, reply: reply, itemType: itemType)
+    func addCommentReply(noteId: String, threadId: String, reply: CommentReplyInput, sdId: String, itemType: String = "task") async throws -> String {
+        try await CRDTManager.shared.addCommentReply(noteId: noteId, threadId: threadId, reply: reply, itemType: itemType, sdId: sdId)
     }
 
     // MARK: - Comment Conversion Helpers

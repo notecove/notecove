@@ -262,6 +262,15 @@ actor CRDTManager: ObservableObject {
 
     init() {}
 
+    /// Resolve an SD ID to its filesystem URL by looking up the registered directories.
+    /// Use this instead of `concurrentActiveDirectory` when writing to an item's SD.
+    /// - Parameter sdId: The storage directory ID
+    /// - Returns: The URL for the storage directory, or nil if not found
+    func resolveSDURL(sdId: String) -> URL? {
+        storageManager.concurrentRegisteredDirectories
+            .first { $0.id == sdId }?.url
+    }
+
     /// Get the bridge JSValue (for ActivitySync and other components that need direct bridge access)
     nonisolated func getBridge() -> JSValue? {
         return bridge

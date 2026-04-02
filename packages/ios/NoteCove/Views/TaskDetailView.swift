@@ -352,6 +352,7 @@ struct TaskDetailView: View {
             if yjsStateBase64 != nil {
                 TipTapWebView(
                     noteId: task.id,
+                    sdId: sdId,
                     itemType: "task",
                     yjsStateBase64: yjsStateBase64,
                     bodyFontFamilyCss: bodyFontFamily.cssValue,
@@ -643,6 +644,7 @@ struct TaskDetailView: View {
                     CommentThreadRow(
                         thread: thread,
                         noteId: task.id,
+                        sdId: sdId,
                         itemType: "task",
                         onResolveToggle: { Task { await resolveCommentThread(thread) } },
                         onDelete: { Task { await deleteCommentThread(thread) } }
@@ -743,7 +745,7 @@ struct TaskDetailView: View {
         )
 
         do {
-            let threadId = try await TaskDataBridge.shared.addCommentThread(noteId: task.id, thread: input, itemType: "task")
+            let threadId = try await TaskDataBridge.shared.addCommentThread(noteId: task.id, thread: input, sdId: sdId, itemType: "task")
 
             // Write-through: insert into DB cache
             let now = Date()
@@ -788,6 +790,7 @@ struct TaskDetailView: View {
                 noteId: task.id,
                 threadId: thread.id,
                 updates: updates,
+                sdId: sdId,
                 itemType: "task"
             )
 
@@ -809,7 +812,7 @@ struct TaskDetailView: View {
     @MainActor
     private func deleteCommentThread(_ thread: CommentThread) async {
         do {
-            try await TaskDataBridge.shared.deleteCommentThread(noteId: task.id, threadId: thread.id, itemType: "task")
+            try await TaskDataBridge.shared.deleteCommentThread(noteId: task.id, threadId: thread.id, sdId: sdId, itemType: "task")
 
             try? DatabaseManager.shared.deleteCommentRepliesForThread(threadId: thread.id)
             try? DatabaseManager.shared.deleteCommentThread(id: thread.id)
@@ -903,7 +906,7 @@ struct TaskDetailView: View {
 
         Task { @MainActor in
             do {
-                try await TaskDataBridge.shared.updateTaskTitle(taskId: task.id, title: newTitle)
+                try await TaskDataBridge.shared.updateTaskTitle(taskId: task.id, sdId: task.sdId, title: newTitle)
                 NSLog("[TaskDetailView] Updated title to: \(newTitle)")
                 notifyAndSync()
             } catch {
@@ -1012,7 +1015,7 @@ struct TaskDetailView: View {
                     try await bridge.initialize()
                 }
 
-                try await bridge.updateTaskState(taskId: task.id, stateId: stateId)
+                try await bridge.updateTaskState(taskId: task.id, sdId: task.sdId, stateId: stateId)
                 NSLog("[TaskDetailView] Updated task state to: \(stateId)")
 
                 // Trigger database refresh and sync
@@ -1041,7 +1044,7 @@ struct TaskDetailView: View {
                     try await bridge.initialize()
                 }
 
-                try await bridge.updateTaskPriority(taskId: task.id, priority: priority)
+                try await bridge.updateTaskPriority(taskId: task.id, sdId: task.sdId, priority: priority)
                 NSLog("[TaskDetailView] Updated task priority to: \(priority)")
 
                 // Trigger database refresh and sync
@@ -1070,7 +1073,7 @@ struct TaskDetailView: View {
                     try await bridge.initialize()
                 }
 
-                try await bridge.updateTaskType(taskId: task.id, typeId: typeId)
+                try await bridge.updateTaskType(taskId: task.id, sdId: task.sdId, typeId: typeId)
                 NSLog("[TaskDetailView] Updated task type to: \(typeId ?? "nil")")
 
                 // Trigger database refresh and sync
@@ -1118,6 +1121,7 @@ struct TaskDetailView: View {
 
                 try await bridge.moveTaskToProject(
                     taskId: task.id,
+                    sdId: task.sdId,
                     projectId: targetProjectId,
                     stateId: stateId,
                     typeId: typeId,
@@ -1149,7 +1153,7 @@ struct TaskDetailView: View {
                     try await bridge.initialize()
                 }
 
-                try await bridge.setTaskParent(taskId: task.id, parentTaskId: selectedTask.id)
+                try await bridge.setTaskParent(taskId: task.id, sdId: task.sdId, parentTaskId: selectedTask.id)
                 NSLog("[TaskDetailView] Set parent task to: \(selectedTask.id)")
 
                 // Update local state
@@ -1179,7 +1183,7 @@ struct TaskDetailView: View {
                     try await bridge.initialize()
                 }
 
-                try await bridge.setTaskParent(taskId: task.id, parentTaskId: nil)
+                try await bridge.setTaskParent(taskId: task.id, sdId: task.sdId, parentTaskId: nil)
                 NSLog("[TaskDetailView] Removed parent task")
 
                 // Update local state
@@ -1214,7 +1218,7 @@ struct TaskDetailView: View {
                     try await bridge.initialize()
                 }
 
-                try await bridge.addBlockingTask(taskId: task.id, blockerTaskId: selectedTask.id)
+                try await bridge.addBlockingTask(taskId: task.id, sdId: task.sdId, blockerTaskId: selectedTask.id)
                 NSLog("[TaskDetailView] Added blocker: \(selectedTask.id)")
 
                 // Update local state
@@ -1247,7 +1251,7 @@ struct TaskDetailView: View {
                     try await bridge.initialize()
                 }
 
-                try await bridge.removeBlockingTask(taskId: task.id, blockerTaskId: blocker.id)
+                try await bridge.removeBlockingTask(taskId: task.id, sdId: task.sdId, blockerTaskId: blocker.id)
                 NSLog("[TaskDetailView] Removed blocker: \(blocker.id)")
 
                 // Update local state
@@ -1285,7 +1289,7 @@ struct TaskDetailView: View {
                     try await bridge.initialize()
                 }
 
-                try await bridge.addDiscoveredFromTask(taskId: task.id, sourceTaskId: selectedTask.id)
+                try await bridge.addDiscoveredFromTask(taskId: task.id, sdId: task.sdId, sourceTaskId: selectedTask.id)
                 NSLog("[TaskDetailView] Added discovered-from: \(selectedTask.id)")
 
                 // Update local state
@@ -1318,7 +1322,7 @@ struct TaskDetailView: View {
                     try await bridge.initialize()
                 }
 
-                try await bridge.removeDiscoveredFromTask(taskId: task.id, sourceTaskId: source.id)
+                try await bridge.removeDiscoveredFromTask(taskId: task.id, sdId: task.sdId, sourceTaskId: source.id)
                 NSLog("[TaskDetailView] Removed discovered-from: \(source.id)")
 
                 // Update local state

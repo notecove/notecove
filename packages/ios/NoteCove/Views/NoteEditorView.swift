@@ -216,9 +216,8 @@ struct NoteEditorView: View {
             // Capture state before resetting. note.id is already the NEW note;
             // oldNoteId (from onChange parameter) is the note we're leaving.
             let needsFlush = isEditorReady && editorWebView != nil
-            // Both notes are in the same SD (list view context), so note.sdId is correct
-            // for the old note as well. But use activeDirectory for robustness.
-            let oldSdId = storageManager.activeDirectory?.id ?? note.sdId
+            // Use the note's own sdId — never activeDirectory (fixes wrong-SD write bug)
+            let oldSdId = note.sdId
             // Don't close the old note here — loadNote handles save → close → load
             // AFTER the flush completes (flush triggers auto-save to the JSContext doc).
             NoteEditorBridge.shared.unregisterEditor()
@@ -318,6 +317,7 @@ struct NoteEditorView: View {
     private func makeTipTapWebView() -> some View {
         TipTapWebView(
             noteId: note.id,
+            sdId: note.sdId,
             itemType: "note",
             yjsStateBase64: yjsStateBase64,
             htmlContent: nil,
@@ -919,7 +919,7 @@ struct NoteEditorView: View {
         )
 
         do {
-            let threadId = try await noteBridge.addCommentThread(noteId: note.id, thread: threadInput)
+            let threadId = try await noteBridge.addCommentThread(noteId: note.id, thread: threadInput, sdId: note.sdId)
             print("[NoteEditorView] submitComment: created thread \(threadId)")
 
             // Write-through: insert into DB cache

@@ -33,6 +33,7 @@ struct CommentPanelView: View {
                         CommentThreadRow(
                             thread: thread,
                             noteId: noteId,
+                            sdId: sdId,
                             itemType: itemType,
                             onResolveToggle: { Task { await resolveThread(thread) } },
                             onDelete: { Task { await deleteThread(thread) } }
@@ -95,6 +96,7 @@ struct CommentPanelView: View {
                     noteId: noteId,
                     threadId: thread.id,
                     updates: updates,
+                    sdId: sdId,
                     itemType: itemType
                 )
             } else {
@@ -102,6 +104,7 @@ struct CommentPanelView: View {
                     noteId: noteId,
                     threadId: thread.id,
                     updates: updates,
+                    sdId: sdId,
                     itemType: itemType
                 )
             }
@@ -126,9 +129,9 @@ struct CommentPanelView: View {
     private func deleteThread(_ thread: CommentThread) async {
         do {
             if itemType == "task" {
-                try await TaskDataBridge.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, itemType: itemType)
+                try await TaskDataBridge.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, sdId: sdId, itemType: itemType)
             } else {
-                try await NoteDataBridge.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, itemType: itemType)
+                try await NoteDataBridge.shared.deleteCommentThread(noteId: noteId, threadId: thread.id, sdId: sdId, itemType: itemType)
             }
 
             // Write-through: remove from DB
@@ -147,6 +150,7 @@ struct CommentPanelView: View {
 struct CommentThreadRow: View {
     let thread: CommentThread
     let noteId: String
+    let sdId: String
     let itemType: String  // "note" or "task" — determines save routing for replies
     let onResolveToggle: () -> Void
     let onDelete: () -> Void
@@ -343,6 +347,7 @@ struct CommentThreadRow: View {
                         noteId: noteId,
                         threadId: thread.id,
                         reply: input,
+                        sdId: sdId,
                         itemType: itemType
                     )
                 } else {
@@ -350,6 +355,7 @@ struct CommentThreadRow: View {
                         noteId: noteId,
                         threadId: thread.id,
                         reply: input,
+                        sdId: sdId,
                         itemType: itemType
                     )
                 }

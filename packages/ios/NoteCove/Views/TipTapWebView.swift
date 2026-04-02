@@ -4,6 +4,7 @@ import WebKit
 /// WKWebView wrapper for TipTap editor
 struct TipTapWebView: UIViewRepresentable {
     let noteId: String
+    let sdId: String  // Storage directory ID — ensures writes go to the correct SD
     let itemType: String  // "note" or "task" — determines save routing and attachment paths
     let yjsStateBase64: String?
     let htmlContent: String?
@@ -23,6 +24,7 @@ struct TipTapWebView: UIViewRepresentable {
 
     init(
         noteId: String,
+        sdId: String,
         itemType: String = "note",
         yjsStateBase64: String? = nil,
         htmlContent: String? = nil,
@@ -41,6 +43,7 @@ struct TipTapWebView: UIViewRepresentable {
         pendingHeadingId: String? = nil
     ) {
         self.noteId = noteId
+        self.sdId = sdId
         self.itemType = itemType
         self.yjsStateBase64 = yjsStateBase64
         self.htmlContent = htmlContent
@@ -1063,13 +1066,14 @@ struct TipTapWebView: UIViewRepresentable {
             // Note: When navigating away, NoteEditorView.saveCurrentNote() does a synchronous
             // save via syncAndGetUpdate to ensure content is persisted before navigation.
             let itemType = parent.itemType
+            let sdId = parent.sdId
             Task {
                 do {
                     if itemType == "task" {
-                        try await TaskDataBridge.shared.saveTaskUpdate(taskId: noteId, updateBase64: updateBase64)
+                        try await TaskDataBridge.shared.saveTaskUpdate(taskId: noteId, updateBase64: updateBase64, sdId: sdId)
                         print("[TipTapWebView] Auto-save CRDT completed for task \(noteId)")
                     } else {
-                        try await NoteDataBridge.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+                        try await NoteDataBridge.shared.saveNoteUpdate(noteId: noteId, updateBase64: updateBase64, sdId: sdId)
                         // Keep JSContext bridge ydoc in sync so saveSnapshotAndUpdateMetadata
                         // reads correct title/content when the user navigates away.
                         await NoteDataBridge.shared.applyNoteUpdateToBridge(noteId: noteId, updateBase64: updateBase64)

@@ -317,12 +317,11 @@ extension CRDTManager {
 
     /// Save a snapshot of the note's current state to the database
     /// This enables fast loading next time via loadNoteStateForEditor
-    /// - Parameter noteId: The note ID
-    func saveNoteSnapshot(noteId: String) {
+    /// - Parameters:
+    ///   - noteId: The note ID
+    ///   - sdId: The storage directory ID where the note lives
+    func saveNoteSnapshot(noteId: String, sdId: String) {
         guard isInitialized, let bridge = bridge else { return }
-        guard let activeDir = storageManager.concurrentActiveDirectory else { return }
-
-        let sdId = activeDir.id
 
         // Get current document state
         guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
@@ -356,12 +355,13 @@ extension CRDTManager {
         )
 
         // Extract filesystem snapshot data on the actor queue (JSContext thread-affinity requirement).
+        let sdURL = resolveSDURL(sdId: sdId)
         let capturedSnapshotFileData: (filename: String, data: Data)? =
-            activeDir.url != nil ? extractSnapshotFileData(bridge: bridge, noteId: noteId) : nil
+            sdURL != nil ? extractSnapshotFileData(bridge: bridge, noteId: noteId) : nil
         let capturedRecord = record
         let capturedNoteId = noteId
         let capturedStateCount = stateData.count
-        let capturedSdURL = activeDir.url
+        let capturedSdURL = sdURL
         Task { @MainActor in
             do {
                 try DatabaseManager.shared.saveNoteSyncState(capturedRecord)
@@ -549,15 +549,15 @@ extension CRDTManager {
         )
 
         // Extract filesystem snapshot data on the actor queue (JSContext thread-affinity requirement).
+        let taskSdURL = resolveSDURL(sdId: sdId)
         let capturedSnapshotFileData: (filename: String, data: Data)? =
-            storageManager.concurrentActiveDirectory?.url != nil
-                ? extractSnapshotFileData(bridge: bridge, noteId: taskId) : nil
+            taskSdURL != nil ? extractSnapshotFileData(bridge: bridge, noteId: taskId) : nil
         // Write sync state and task metadata to DB on MainActor; also save filesystem snapshot
         let capturedSyncRecord = syncRecord
         let capturedNoteRecord = noteRecord
         let capturedTaskId = taskId
         let capturedTitle = title
-        let capturedSdURL = storageManager.concurrentActiveDirectory?.url
+        let capturedSdURL = taskSdURL
         Task { @MainActor in
             let db = DatabaseManager.shared
             do {
@@ -734,7 +734,7 @@ extension CRDTManager {
         let capturedRecord = record
         let capturedNoteId = noteId
         let capturedStateCount = stateData.count
-        let capturedSdURL = storageManager.concurrentActiveDirectory?.url
+        let capturedSdURL = resolveSDURL(sdId: sdId)
         Task { @MainActor in
             do {
                 try DatabaseManager.shared.saveNoteSyncState(capturedRecord)
@@ -769,10 +769,9 @@ extension CRDTManager {
         let newPinned = !note.pinned
         let now = Int64(Date().timeIntervalSince1970 * 1000)
 
-        // Get SD URL
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        // Get SD URL from the item's own SD, not the active directory
+        guard let sdURL = resolveSDURL(sdId: sdId) else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
@@ -851,7 +850,7 @@ extension CRDTManager {
         }
 
         // Save snapshot after modification (always, regardless of wasOpen)
-        saveNoteSnapshot(noteId: noteId)
+        saveNoteSnapshot(noteId: noteId, sdId: sdId)
 
         // Close the note if we opened it
         if !wasOpen {

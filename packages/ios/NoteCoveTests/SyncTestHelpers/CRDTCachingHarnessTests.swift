@@ -151,7 +151,7 @@ final class CRDTCachingHarnessTests: XCTestCase {
         XCTAssertFalse(hasSyncState(noteId: noteId))
 
         // Move note to folder (uses nil for "unfiled")
-        try await crdtManager.moveNoteToFolder(noteId: noteId, folderId: nil)
+        try await crdtManager.moveNoteToFolder(noteId: noteId, sdId: testSD.sdId, folderId: nil)
 
         // After modifying a note, a snapshot SHOULD be saved
         // so future loads can use the cache instead of replaying all logs.

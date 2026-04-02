@@ -426,7 +426,7 @@ struct KanbanBoardView: View {
                 if !taskBridge.isInitialized {
                     try await taskBridge.initialize()
                 }
-                try await taskBridge.updateTaskState(taskId: taskId, stateId: toStateId)
+                try await taskBridge.updateTaskState(taskId: taskId, sdId: project.sdId, stateId: toStateId)
             } catch {
                 NSLog("[KanbanBoardView] Error updating task state: \(error)")
             }
@@ -466,6 +466,7 @@ struct KanbanBoardView: View {
                 }
                 try await taskBridge.updateTaskBoardPosition(
                     taskId: taskId,
+                    sdId: project.sdId,
                     boardId: boardId,
                     columnId: toColumnId,
                     position: newPosition

@@ -1733,7 +1733,7 @@ final class CRDTManagerTests: XCTestCase {
 
     /// Helper: set up a temp SD directory with a note that has an initial log file.
     /// Returns (tempDir, noteId, logsDir). Caller must clean up tempDir.
-    private func setUpTempSDWithNote() async throws -> (URL, String, URL) {
+    private func setUpTempSDWithNote() async throws -> (URL, String, URL, String) {
         try await crdtManager.initialize()
 
         let tempDir = FileManager.default.temporaryDirectory
@@ -1774,7 +1774,7 @@ final class CRDTManagerTests: XCTestCase {
 
         crdtManager.bridge!.invokeMethod("closeNote", withArguments: [testNoteId])
 
-        return (tempDir, testNoteId, logsDir)
+        return (tempDir, testNoteId, logsDir, testSdId)
     }
 
     /// Count .crdtlog files in a directory (excludes .zst compressed files)
@@ -1787,7 +1787,7 @@ final class CRDTManagerTests: XCTestCase {
     /// Before fix: creates 1 new log file per call (5 calls = 6 total files).
     /// After fix: appends to 1 file (5 calls = 2 total files: 1 initial + 1 new with 5 records).
     func testMoveNoteToFolderAppendsToExistingLogFile() async throws {
-        let (tempDir, testNoteId, logsDir) = try await setUpTempSDWithNote()
+        let (tempDir, testNoteId, logsDir, testSdId) = try await setUpTempSDWithNote()
         defer {
             StorageDirectoryManager.shared.clearTestDirectory()
             try? FileManager.default.removeItem(at: tempDir)
@@ -1799,7 +1799,7 @@ final class CRDTManagerTests: XCTestCase {
         // Call moveNoteToFolder 5 times, alternating folders
         let folders: [String?] = ["folder-a", "folder-b", "folder-a", "folder-b", nil]
         for folder in folders {
-            try await crdtManager.moveNoteToFolder(noteId: testNoteId, folderId: folder)
+            try await crdtManager.moveNoteToFolder(noteId: testNoteId, sdId: testSdId, folderId: folder)
         }
 
         // After fix: should be 2 files (1 initial + 1 new with all 5 appended records)
@@ -1813,7 +1813,7 @@ final class CRDTManagerTests: XCTestCase {
     /// Before fix: creates 1 new log file per call (5 calls = 6 total files).
     /// After fix: appends to 1 file (5 calls = 2 total files: 1 initial + 1 new with 5 records).
     func testTogglePinNoteAppendsToExistingLogFile() async throws {
-        let (tempDir, testNoteId, logsDir) = try await setUpTempSDWithNote()
+        let (tempDir, testNoteId, logsDir, _) = try await setUpTempSDWithNote()
         defer {
             StorageDirectoryManager.shared.clearTestDirectory()
             try? FileManager.default.removeItem(at: tempDir)

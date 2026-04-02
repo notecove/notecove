@@ -25,7 +25,7 @@ extension CRDTManager {
         }
 
         // Save the CRDT update to disk so it can sync
-        try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64, sdId: sdId)
 
         // Fetch current note to preserve other fields
         let note: NoteRecord? = await MainActor.run { try? DatabaseManager.shared.fetchNote(id: noteId) }
@@ -67,7 +67,7 @@ extension CRDTManager {
         }
 
         // Save the CRDT update to disk so it can sync
-        try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64)
+        try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64, sdId: sdId)
 
         // Fetch current note to preserve other fields
         let note: NoteRecord? = await MainActor.run { try? DatabaseManager.shared.fetchNote(id: noteId) }
@@ -111,7 +111,7 @@ extension CRDTManager {
         }
 
         // Save the CRDT update to disk so it can sync
-        try await saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+        try await saveTaskUpdate(taskId: taskId, updateBase64: updateBase64, sdId: sdId)
 
         // Update database: set deleted = true by updating the notes table directly
         try await MainActor.run { try DatabaseManager.shared.deleteTask(id: taskId) }
@@ -141,7 +141,7 @@ extension CRDTManager {
         }
 
         // Save the CRDT update to disk so it can sync
-        try await saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+        try await saveTaskUpdate(taskId: taskId, updateBase64: updateBase64, sdId: sdId)
 
         // Update database: set deleted = false by updating the notes table directly
         let capturedTaskId = taskId

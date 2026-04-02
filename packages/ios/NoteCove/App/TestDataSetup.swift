@@ -192,9 +192,10 @@ class TestDataSetup {
                 log("  ✅ Added types Alpha Bug, Alpha Feature to Alpha")
 
                 let taskId = try await crdtManager.createNewTask()
-                try await crdtManager.updateTaskTitle(taskId: taskId, title: "Alpha Test Task")
+                try await crdtManager.updateTaskTitle(taskId: taskId, sdId: sdId, title: "Alpha Test Task")
                 try await crdtManager.moveTaskToProject(
                     taskId: taskId,
+                    sdId: sdId,
                     projectId: alphaId,
                     stateId: stateId,
                     typeId: nil,

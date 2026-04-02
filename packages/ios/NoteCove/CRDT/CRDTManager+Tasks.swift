@@ -593,8 +593,9 @@ extension CRDTManager {
     /// - Parameters:
     ///   - taskId: The task ID
     ///   - updateBase64: The Yjs update as base64 string
+    ///   - sdId: The storage directory ID where this task lives
     /// - Throws: CRDTError if save fails
-    func saveTaskUpdate(taskId: String, updateBase64: String) async throws {
+    func saveTaskUpdate(taskId: String, updateBase64: String, sdId: String) async throws {
         guard isInitialized, bridge != nil else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -605,9 +606,8 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        guard let sdURL = resolveSDURL(sdId: sdId) else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         let logsDir = getTaskLogsDirectory(taskId: taskId, sdURL: sdURL)
@@ -657,9 +657,9 @@ extension CRDTManager {
     /// Save a snapshot of the task's current state to the database
     /// This enables fast loading next time via loadTaskStateForEditor
     /// - Parameter taskId: The task ID
-    func saveTaskSnapshot(taskId: String) {
+    func saveTaskSnapshot(taskId: String, sdId: String) {
         // Tasks use the same snapshot infrastructure as notes
-        saveNoteSnapshot(noteId: taskId)
+        saveNoteSnapshot(noteId: taskId, sdId: sdId)
     }
 
     /// Compute task slug components from task ID and project slug prefix
@@ -705,6 +705,7 @@ extension CRDTManager {
     /// Eliminates boilerplate shared by all write operations.
     private func performTaskUpdate(
         taskId: String,
+        sdId: String,
         bridgeMethod: String,
         arguments: [Any],
         cacheUpdate: @MainActor () throws -> Void = {}
@@ -713,13 +714,9 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory else {
-            throw CRDTError.fileNotFound("No active storage directory")
-        }
-
         let wasOpen = isTaskOpen(taskId: taskId)
         if !wasOpen {
-            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+            _ = try loadTaskState(taskId: taskId, sdId: sdId)
         }
 
         defer {
@@ -738,23 +735,19 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(message)
         }
 
-        try await saveTaskUpdate(taskId: taskId, updateBase64: updateBase64)
+        try await saveTaskUpdate(taskId: taskId, updateBase64: updateBase64, sdId: sdId)
         try await MainActor.run { try cacheUpdate() }
     }
 
     /// Executes a read operation on a task CRDT, handling the load/close lifecycle.
-    private func withOpenTask<T>(taskId: String, operation: (_ bridge: JSValue) throws -> T) throws -> T {
+    private func withOpenTask<T>(taskId: String, sdId: String, operation: (_ bridge: JSValue) throws -> T) throws -> T {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory else {
-            throw CRDTError.fileNotFound("No active storage directory")
-        }
-
         let wasOpen = isTaskOpen(taskId: taskId)
         if !wasOpen {
-            _ = try loadTaskState(taskId: taskId, sdId: activeDir.id)
+            _ = try loadTaskState(taskId: taskId, sdId: sdId)
         }
 
         defer {
@@ -771,8 +764,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - title: The new title
     /// - Throws: CRDTError if update fails
-    func updateTaskTitle(taskId: String, title: String) async throws {
-        try await performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskTitle", arguments: [taskId, title]) {
+    func updateTaskTitle(taskId: String, sdId: String, title: String) async throws {
+        try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "updateTaskTitle", arguments: [taskId, title]) {
             try DatabaseManager.shared.updateTaskTitle(id: taskId, title: title)
         }
         print("[CRDTManager] Updated task \(taskId) title to: \(title)")
@@ -783,8 +776,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - stateId: The new state ID
     /// - Throws: CRDTError if update fails
-    func updateTaskState(taskId: String, stateId: String) async throws {
-        try await performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskState", arguments: [taskId, stateId]) {
+    func updateTaskState(taskId: String, sdId: String, stateId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "updateTaskState", arguments: [taskId, stateId]) {
             try DatabaseManager.shared.updateTaskState(id: taskId, stateId: stateId)
         }
         print("[CRDTManager] Updated task \(taskId) state to: \(stateId)")
@@ -795,8 +788,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - priority: The new priority (1=highest, 5=lowest)
     /// - Throws: CRDTError if update fails
-    func updateTaskPriority(taskId: String, priority: Int) async throws {
-        try await performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskPriority", arguments: [taskId, priority]) {
+    func updateTaskPriority(taskId: String, sdId: String, priority: Int) async throws {
+        try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "updateTaskPriority", arguments: [taskId, priority]) {
             try DatabaseManager.shared.updateTaskPriority(id: taskId, priority: priority)
         }
         print("[CRDTManager] Updated task \(taskId) priority to: \(priority)")
@@ -807,9 +800,9 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - typeId: The new type ID (or nil to clear)
     /// - Throws: CRDTError if update fails
-    func updateTaskType(taskId: String, typeId: String?) async throws {
+    func updateTaskType(taskId: String, sdId: String, typeId: String?) async throws {
         let typeIdArg: Any = typeId ?? NSNull()
-        try await performTaskUpdate(taskId: taskId, bridgeMethod: "updateTaskType", arguments: [taskId, typeIdArg]) {
+        try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "updateTaskType", arguments: [taskId, typeIdArg]) {
             try DatabaseManager.shared.updateTaskType(id: taskId, typeId: typeId)
         }
         print("[CRDTManager] Updated task \(taskId) type to: \(typeId ?? "nil")")
@@ -820,9 +813,9 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - parentTaskId: The parent task ID (or nil to clear)
     /// - Throws: CRDTError if update fails
-    func setTaskParent(taskId: String, parentTaskId: String?) async throws {
+    func setTaskParent(taskId: String, sdId: String, parentTaskId: String?) async throws {
         let parentArg: Any = parentTaskId ?? NSNull()
-        try await performTaskUpdate(taskId: taskId, bridgeMethod: "setTaskParent", arguments: [taskId, parentArg]) {
+        try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "setTaskParent", arguments: [taskId, parentArg]) {
             try DatabaseManager.shared.updateTaskParent(id: taskId, parentTaskId: parentTaskId)
         }
         print("[CRDTManager] Set task \(taskId) parent to: \(parentTaskId ?? "nil")")
@@ -833,8 +826,8 @@ extension CRDTManager {
     ///   - taskId: The task ID being blocked
     ///   - blockerTaskId: The task ID that blocks it
     /// - Throws: CRDTError if update fails
-    func addBlockingTask(taskId: String, blockerTaskId: String) async throws {
-        try await performTaskUpdate(taskId: taskId, bridgeMethod: "addBlockingTask", arguments: [taskId, blockerTaskId])
+    func addBlockingTask(taskId: String, sdId: String, blockerTaskId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "addBlockingTask", arguments: [taskId, blockerTaskId])
         print("[CRDTManager] Added blocker \(blockerTaskId) to task \(taskId)")
     }
 
@@ -843,8 +836,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - blockerTaskId: The blocker task ID to remove
     /// - Throws: CRDTError if update fails
-    func removeBlockingTask(taskId: String, blockerTaskId: String) async throws {
-        try await performTaskUpdate(taskId: taskId, bridgeMethod: "removeBlockingTask", arguments: [taskId, blockerTaskId])
+    func removeBlockingTask(taskId: String, sdId: String, blockerTaskId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "removeBlockingTask", arguments: [taskId, blockerTaskId])
         print("[CRDTManager] Removed blocker \(blockerTaskId) from task \(taskId)")
     }
 
@@ -853,8 +846,8 @@ extension CRDTManager {
     ///   - taskId: The task ID that was discovered
     ///   - sourceTaskId: The source task ID it was discovered from
     /// - Throws: CRDTError if update fails
-    func addDiscoveredFromTask(taskId: String, sourceTaskId: String) async throws {
-        try await performTaskUpdate(taskId: taskId, bridgeMethod: "addDiscoveredFromTask", arguments: [taskId, sourceTaskId])
+    func addDiscoveredFromTask(taskId: String, sdId: String, sourceTaskId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "addDiscoveredFromTask", arguments: [taskId, sourceTaskId])
         print("[CRDTManager] Added discovered from \(sourceTaskId) to task \(taskId)")
     }
 
@@ -863,8 +856,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - sourceTaskId: The source task ID to remove
     /// - Throws: CRDTError if update fails
-    func removeDiscoveredFromTask(taskId: String, sourceTaskId: String) async throws {
-        try await performTaskUpdate(taskId: taskId, bridgeMethod: "removeDiscoveredFromTask", arguments: [taskId, sourceTaskId])
+    func removeDiscoveredFromTask(taskId: String, sdId: String, sourceTaskId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "removeDiscoveredFromTask", arguments: [taskId, sourceTaskId])
         print("[CRDTManager] Removed discovered from \(sourceTaskId) from task \(taskId)")
     }
 
@@ -872,8 +865,8 @@ extension CRDTManager {
     /// - Parameter taskId: The task ID
     /// - Returns: Tuple of blocker IDs and discovered-from IDs
     /// - Throws: CRDTError if retrieval fails
-    func getTaskRelationships(taskId: String) throws -> (blockerIds: [String], discoveredFromIds: [String]) {
-        try withOpenTask(taskId: taskId) { bridge in
+    func getTaskRelationships(taskId: String, sdId: String) throws -> (blockerIds: [String], discoveredFromIds: [String]) {
+        try withOpenTask(taskId: taskId, sdId: sdId) { bridge in
             guard let result = bridge.invokeMethod("getTaskRelationships", withArguments: [taskId]),
                   let dict = result.toDictionary() as? [String: Any] else {
                 throw CRDTError.javaScriptError("Failed to get task relationships")
@@ -935,9 +928,10 @@ extension CRDTManager {
     ///   - columnId: The column to place the task in
     ///   - position: Fractional position within the column
     /// - Throws: CRDTError if update fails
-    func updateTaskBoardPosition(taskId: String, boardId: String, columnId: String, position: Double) async throws {
+    func updateTaskBoardPosition(taskId: String, sdId: String, boardId: String, columnId: String, position: Double) async throws {
         try await performTaskUpdate(
             taskId: taskId,
+            sdId: sdId,
             bridgeMethod: "updateTaskBoardPosition",
             arguments: [taskId, boardId, columnId, position]
         ) {
@@ -958,8 +952,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     ///   - boardId: The board ID to remove position from
     /// - Throws: CRDTError if update fails
-    func removeTaskBoardPosition(taskId: String, boardId: String) async throws {
-        try await performTaskUpdate(taskId: taskId, bridgeMethod: "removeTaskBoardPosition", arguments: [taskId, boardId]) {
+    func removeTaskBoardPosition(taskId: String, sdId: String, boardId: String) async throws {
+        try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "removeTaskBoardPosition", arguments: [taskId, boardId]) {
             try DatabaseManager.shared.removeTaskBoardPosition(taskId: taskId, boardId: boardId)
         }
         print("[CRDTManager] Removed task \(taskId) board position from board \(boardId)")
@@ -970,8 +964,8 @@ extension CRDTManager {
     ///   - taskId: The task ID
     /// - Returns: Dictionary mapping boardId to TaskBoardPosition
     /// - Throws: CRDTError if extraction fails
-    func extractTaskBoardPositions(taskId: String) throws -> [String: TaskBoardPosition] {
-        try withOpenTask(taskId: taskId) { bridge in
+    func extractTaskBoardPositions(taskId: String, sdId: String) throws -> [String: TaskBoardPosition] {
+        try withOpenTask(taskId: taskId, sdId: sdId) { bridge in
             guard let result = bridge.invokeMethod("extractTaskBoardPositions", withArguments: [taskId]),
                   let dict = result.toDictionary() as? [String: Any] else {
                 throw CRDTError.javaScriptError("Failed to extract task board positions")
@@ -1002,11 +996,12 @@ extension CRDTManager {
     ///   - stateId: The target state ID (mapped or overridden by caller)
     ///   - typeId: The target type ID (or nil)
     ///   - folderId: The target folder ID (or nil for no folder)
-    func moveTaskToProject(taskId: String, projectId: String, stateId: String, typeId: String?, folderId: String?) async throws {
+    func moveTaskToProject(taskId: String, sdId: String, projectId: String, stateId: String, typeId: String?, folderId: String?) async throws {
         let typeIdArg: Any = typeId ?? NSNull()
         let folderIdArg: Any = folderId ?? NSNull()
         try await performTaskUpdate(
             taskId: taskId,
+            sdId: sdId,
             bridgeMethod: "moveTaskToProject",
             arguments: [taskId, projectId, stateId, typeIdArg, folderIdArg]
         ) {

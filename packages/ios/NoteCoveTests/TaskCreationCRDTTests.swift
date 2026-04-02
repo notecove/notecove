@@ -125,7 +125,7 @@ final class TaskCreationCRDTTests: XCTestCase {
         _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
 
         // Step 3: Set title (mirrors CreateTaskView calling updateTaskTitle)
-        try await crdtManager.updateTaskTitle(taskId: taskId, title: expectedTitle)
+        try await crdtManager.updateTaskTitle(taskId: taskId, sdId: sdId, title: expectedTitle)
 
         // Step 4: Close task explicitly
         await crdtManager.closeTask(taskId: taskId)
@@ -183,7 +183,7 @@ final class TaskCreationCRDTTests: XCTestCase {
 
         // First open: set title
         _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
-        try await crdtManager.updateTaskTitle(taskId: taskId, title: "First Title")
+        try await crdtManager.updateTaskTitle(taskId: taskId, sdId: sdId, title: "First Title")
         await crdtManager.closeTask(taskId: taskId)
 
         // Verify after first close
@@ -192,7 +192,7 @@ final class TaskCreationCRDTTests: XCTestCase {
 
         // Second open: update title again
         _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
-        try await crdtManager.updateTaskTitle(taskId: taskId, title: "Second Title")
+        try await crdtManager.updateTaskTitle(taskId: taskId, sdId: sdId, title: "Second Title")
         await crdtManager.closeTask(taskId: taskId)
 
         // Verify after second close

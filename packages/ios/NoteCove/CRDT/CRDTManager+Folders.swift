@@ -176,9 +176,8 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        guard let sdURL = resolveSDURL(sdId: sdId) else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         // Call the bridge method (use NSNull for nil to convert to JS null)
@@ -213,9 +212,8 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        guard let sdURL = resolveSDURL(sdId: sdId) else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         guard let result = bridge.invokeMethod("renameFolder", withArguments: [sdId, folderId, newName]),
@@ -242,9 +240,8 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        guard let sdURL = resolveSDURL(sdId: sdId) else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         guard let result = bridge.invokeMethod("deleteFolder", withArguments: [sdId, folderId]),
@@ -276,9 +273,8 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        guard let sdURL = resolveSDURL(sdId: sdId) else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         // Use NSNull for nil to convert to JS null
@@ -309,9 +305,8 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let sdURL = activeDir.url else {
-            throw CRDTError.fileNotFound("No active storage directory")
+        guard let sdURL = resolveSDURL(sdId: sdId) else {
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         guard let result = bridge.invokeMethod("reorderFolder", withArguments: [sdId, folderId, newIndex]),

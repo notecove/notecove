@@ -1135,10 +1135,9 @@ extension CRDTManager {
             throw CRDTError.javaScriptError(String(updateBase64.dropFirst("ERROR:".count)))
         }
 
-        guard let activeDir = storageManager.concurrentActiveDirectory,
-              let storageURL = activeDir.url else {
-            NSLog("[CRDTManager+Projects] ERROR: No active storage directory")
-            throw CRDTError.parseError("No active storage directory")
+        guard let storageURL = resolveSDURL(sdId: sdId) else {
+            NSLog("[CRDTManager+Projects] ERROR: Storage directory not found: \(sdId)")
+            throw CRDTError.fileNotFound("Storage directory not found: \(sdId)")
         }
 
         let profileId = ProfileID.sharedForCRDT!.id

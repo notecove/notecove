@@ -278,14 +278,14 @@ final class FileFormatHarnessTests: XCTestCase {
         let initialCount = logFileCount(in: logsDir)
 
         // Perform 3 operations on the note
-        try await crdtManager.moveNoteToFolder(noteId: noteId, folderId: nil)
+        try await crdtManager.moveNoteToFolder(noteId: noteId, sdId: testSD.sdId, folderId: nil)
 
         // Re-open the note (moveNoteToFolder closes it)
         _ = try await crdtManager.loadNoteState(noteId: noteId, sdId: testSD.sdId)
-        try await crdtManager.moveNoteToFolder(noteId: noteId, folderId: nil)
+        try await crdtManager.moveNoteToFolder(noteId: noteId, sdId: testSD.sdId, folderId: nil)
 
         _ = try await crdtManager.loadNoteState(noteId: noteId, sdId: testSD.sdId)
-        try await crdtManager.moveNoteToFolder(noteId: noteId, folderId: nil)
+        try await crdtManager.moveNoteToFolder(noteId: noteId, sdId: testSD.sdId, folderId: nil)
 
         let finalCount = logFileCount(in: logsDir)
         let newFiles = finalCount - initialCount
