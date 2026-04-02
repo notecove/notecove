@@ -27,7 +27,7 @@ export interface FolderSuggestionItem {
   sdName: string;
 }
 
-export interface FolderSuggestionListProps {
+interface FolderSuggestionListProps {
   items: FolderSuggestionItem[];
   command: (item: FolderSuggestionItem) => void;
 }

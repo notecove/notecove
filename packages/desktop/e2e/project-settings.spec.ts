@@ -395,15 +395,11 @@ test.describe('Default Folder Selection', () => {
         const api = window as unknown as {
           electronAPI: {
             folder: {
-              create: (input: {
-                name: string;
-                sdId: string;
-                parentId: string | null;
-              }) => Promise<{ id: string }>;
+              create: (sdId: string, parentId: string | null, name: string) => Promise<string>;
             };
           };
         };
-        await api.electronAPI.folder.create({ name: 'MyTestFolder', sdId, parentId: null });
+        await api.electronAPI.folder.create(sdId, null, 'MyTestFolder');
       },
       { sdId }
     );
@@ -422,10 +418,12 @@ test.describe('Default Folder Selection', () => {
 
     // Now the tree should be visible with our folder
     await expect(page.getByRole('tree')).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText('MyTestFolder')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('treeitem', { name: 'MyTestFolder' })).toBeVisible({
+      timeout: 5000,
+    });
 
     // Select the folder by clicking it
-    await page.getByText('MyTestFolder').click();
+    await page.getByRole('treeitem', { name: 'MyTestFolder' }).click();
 
     // Save
     const saveButton = page.locator('button', { hasText: 'Save Changes' });

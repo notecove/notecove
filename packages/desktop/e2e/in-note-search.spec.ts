@@ -477,7 +477,16 @@ test.describe('In-Note Search - Ticket Link Scroll', () => {
     });
 
     // Confirm chip is NOT in viewport before searching
-    const chipInViewportBefore = await chip.isIntersectingViewport();
+    const chipInViewportBefore =
+      (await chip.isVisible()) &&
+      (await page.evaluate(
+        (el) => {
+          if (!el) return false;
+          const rect = el.getBoundingClientRect();
+          return rect.top < window.innerHeight && rect.bottom > 0;
+        },
+        await chip.elementHandle()
+      ));
     console.log('[Test] Chip in viewport before search:', chipInViewportBefore);
 
     // Open search panel and search for the task title (matches the chip's display text)

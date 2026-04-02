@@ -82,7 +82,9 @@ test.describe('Print Preview Window', () => {
     const printWindow = await openPrintPreviewForSelectedNote(page, electronApp);
 
     // Paper size selector should be visible
-    await expect(printWindow.locator('[data-testid="paper-size-select"]')).toBeVisible();
+    await expect(
+      printWindow.locator('[data-testid="paper-size-select"][role="combobox"]')
+    ).toBeVisible();
   });
 
   test('should show margin input with correct default and unit', async ({ page, electronApp }) => {
@@ -131,7 +133,9 @@ test.describe('Print Preview Window', () => {
 
     const printWindow = await openPrintPreviewForSelectedNote(page, electronApp);
 
-    const paperSizeSelect = printWindow.locator('[data-testid="paper-size-select"]');
+    const paperSizeSelect = printWindow.locator(
+      '[data-testid="paper-size-select"][role="combobox"]'
+    );
     await expect(paperSizeSelect).toBeVisible();
 
     // Get initial unit label

@@ -847,8 +847,99 @@ export const WebLink = Link.extend({
       },
     });
 
+    // Chip cursor guard plugin — prevents the cursor from landing inside a chip's
+    // hidden link text (font-size: 0). Without this, the browser's native
+    // ArrowRight/Left can move the cursor into the invisible text, and any typed
+    // characters silently edit the URL.
+    //
+    // Two mechanisms:
+    // 1. view.update() - ejects the cursor when it lands inside a chip (catches
+    //    native cursor movements that ProseMirror observes via DOM selectionchange)
+    // 2. handleTextInput - catches text input while cursor is inside a chip and
+    //    redirects the text to after the chip. This is the critical safety net
+    //    because view.update() may not fire in time before the user types.
+    const chipCursorGuardPlugin = new Plugin({
+      key: new PluginKey('webLinkChipCursorGuard'),
+
+      props: {
+        handleTextInput(view, from, _to, text) {
+          const { state } = view;
+
+          // Check if the insertion point is inside or at the start of a chip
+          let chipRange: { from: number; to: number } | null = isPositionInChipLink(state, from);
+          if (!chipRange) {
+            chipRange = findChipLinkStartingAt(state, from);
+          }
+          if (!chipRange) return false;
+
+          // Cursor is inside a chip - redirect text insertion to after the chip
+          const tr = state.tr
+            .setSelection(TextSelection.create(state.doc, chipRange.to))
+            .insertText(text, chipRange.to);
+          view.dispatch(tr);
+          return true; // Handled - prevent default insertion inside the chip
+        },
+      },
+
+      view() {
+        let previousPos = -1;
+
+        return {
+          update(view, prevState) {
+            const { state } = view;
+            const { selection } = state;
+
+            // Only handle collapsed cursor (not range selections)
+            if (!selection.empty) {
+              previousPos = selection.from;
+              return;
+            }
+
+            const pos = selection.from;
+
+            // Skip if position hasn't changed (avoid infinite loop)
+            if (pos === previousPos) return;
+
+            // Check if cursor is inside a chip (strictly inside, pos > from)
+            let chipRange: { from: number; to: number } | null = isPositionInChipLink(state, pos);
+
+            if (!chipRange) {
+              // Also check if cursor is at the exact start of a chip
+              const chipAtPos = findChipLinkStartingAt(state, pos);
+              if (chipAtPos) {
+                chipRange = chipAtPos;
+              }
+            }
+
+            if (!chipRange) {
+              previousPos = pos;
+              return;
+            }
+
+            // Determine direction: compare with previous cursor position
+            const oldPos = prevState.selection.from;
+            const targetPos = oldPos <= chipRange.from ? chipRange.to : chipRange.from;
+
+            // Update tracking before dispatching to prevent re-entry
+            previousPos = targetPos;
+
+            // Eject cursor out of the chip
+            const tr = state.tr.setSelection(TextSelection.create(state.doc, targetPos));
+            view.dispatch(tr);
+          },
+        };
+      },
+    });
+
     // Put our plugins BEFORE parentPlugins so they run first
-    // Order: click handler, chip decorations, displayMode bake-in, auto-unfurl, then parent plugins
-    return [clickPlugin, chipPlugin, displayModeBakeInPlugin, autoUnfurlPlugin, ...parentPlugins];
+    // Order: click handler, chip decorations, displayMode bake-in, auto-unfurl, cursor guard, then parent plugins
+    return [
+      clickPlugin,
+      chipPlugin,
+      displayModeBakeInPlugin,
+      autoUnfurlPlugin,
+      chipCursorGuardPlugin,
+      ...parentPlugins,
+    ];
   },
 });

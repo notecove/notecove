@@ -6,6 +6,8 @@ const config: KnipConfig = {
     '.': {
       entry: ['scripts/*.{js,cjs,mjs,ts,mts}'],
       project: ['scripts/**/*.{js,cjs,mjs,ts,mts}'],
+      ignoreDependencies: ['renovate'],
+      ignoreBinaries: ['renovate'],
     },
 
     // --- @notecove/shared ---------------------------------------------------

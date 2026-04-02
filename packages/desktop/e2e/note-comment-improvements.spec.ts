@@ -126,7 +126,11 @@ test.describe('Note comment improvements - draft discard', () => {
     await expect.poll(() => countCommentHighlights(page), { timeout: 5000 }).toBeGreaterThan(0);
 
     // Click Cancel (no text entered — draft)
-    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page
+      .locator('[data-testid="comment-thread"]')
+      .first()
+      .getByRole('button', { name: 'Cancel' })
+      .click();
     await page.waitForTimeout(PANEL_SETTLE);
 
     // Highlight should be gone
@@ -160,15 +164,25 @@ test.describe('Note comment improvements - draft discard', () => {
 
   test('clicking away from new empty comment discards it', async ({ page }) => {
     await waitForEditorReady(page);
-    await fillEditor(page, 'Click-away discard test');
-    await selectAllInEditor(page);
+    // Write two paragraphs so we can comment one and click on the other (unhighlighted) one
+    const editor = page.locator('.ProseMirror');
+    await editor.click();
+    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+    await page.keyboard.press(`${modifier}+A`);
+    await page.keyboard.type('Highlighted line');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Safe click target');
+
+    // Select only the first line by triple-clicking on it
+    const firstParagraph = editor.locator('p').first();
+    await firstParagraph.click({ clickCount: 3 });
     await addCommentOnSelection(page);
 
     await expect.poll(() => countCommentHighlights(page), { timeout: 5000 }).toBeGreaterThan(0);
 
-    // Click on the editor (away from comment panel) to deselect
-    const editor = page.locator('.ProseMirror');
-    await editor.click({ position: { x: 10, y: 10 } });
+    // Click on the second paragraph which is NOT inside a comment highlight
+    const secondParagraph = editor.locator('p').nth(1);
+    await secondParagraph.click();
     await page.waitForTimeout(PANEL_SETTLE);
 
     // Highlight should be gone
@@ -200,7 +214,11 @@ test.describe('Note comment improvements - draft discard', () => {
       .first()
       .getByTitle('Edit comment');
     await editBtn.click();
-    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page
+      .locator('[data-testid="comment-thread"]')
+      .first()
+      .getByRole('button', { name: 'Cancel' })
+      .click();
     await page.waitForTimeout(PANEL_SETTLE);
 
     // Thread should still exist
