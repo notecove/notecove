@@ -98,6 +98,42 @@ test.describe('Did You Know? startup tips', () => {
     await expect(dialog2).not.toBeVisible({ timeout: 3000 });
   });
 
+  test('Help > Show Tip works when tip order was never initialized', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    // Launch with default suppressStartupTips: true — this causes the startup effect
+    // to skip tip order initialization, mirroring the real scenario where tips are
+    // disabled on startup (didjaKnowOrderRef remains null).
+    const { app, window } = await launchInstance({ storageDir });
+
+    await window.waitForLoadState('domcontentloaded');
+    await window.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+
+    // Trigger Help > Show Tip via the application menu
+    await app.evaluate(({ Menu }) => {
+      const menu = Menu.getApplicationMenu();
+      if (!menu) throw new Error('No application menu found');
+      for (const topItem of menu.items) {
+        if (!topItem.submenu) continue;
+        const showTipItem = topItem.submenu.items.find((item) => item.label === 'Show Tip');
+        if (showTipItem) {
+          showTipItem.click();
+          return;
+        }
+      }
+      throw new Error('Show Tip menu item not found');
+    });
+
+    // Dialog should appear even though tip order was never initialized on startup
+    const dialog = window.getByRole('dialog', { name: /did you know/i });
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+
+    // Should have working buttons
+    await expect(dialog.getByRole('button', { name: /got it/i })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /don't show tips/i })).toBeVisible();
+  });
+
   test('dialog is skipped when WhatsNew dialog is also open', async ({
     launchInstance,
     storageDir,

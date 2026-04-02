@@ -404,12 +404,20 @@ function App(): React.ReactElement | null {
     }
 
     const cleanup = window.electronAPI.app.onShowTip(() => {
-      // Re-show with the current tip (do not advance — that happens on "Got it")
-      // Guard: order may not be initialized yet if tips were disabled on startup
-      if (didjaKnowOrderRef.current) {
+      // Lazily initialize tip order if not yet set (e.g. tips were disabled on startup)
+      const initAndShow = async (): Promise<void> => {
+        if (!didjaKnowOrderRef.current) {
+          try {
+            const serialized = await window.electronAPI.appState.get(DIDJA_KNOW_ORDER_KEY);
+            didjaKnowOrderRef.current = createTipOrder(TIPS.length, serialized);
+          } catch {
+            didjaKnowOrderRef.current = createTipOrder(TIPS.length, null);
+          }
+        }
         setDidjaKnowTipIndex(didjaKnowOrderRef.current.getCurrentIndex());
         setDidjaKnowOpen(true);
-      }
+      };
+      void initAndShow();
     });
 
     return cleanup;
