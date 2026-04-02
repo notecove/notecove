@@ -10,6 +10,7 @@ struct CreateProjectView: View {
     @State private var slugPrefix = ""
     @State private var projectDescription = ""
     @State private var slugManuallyEdited = false
+    @State private var isUpdatingSlugProgrammatically = false
     @State private var isCreating = false
     @State private var errorMessage: String?
     @State private var slugError: String?
@@ -53,7 +54,9 @@ struct CreateProjectView: View {
                         .accessibilityIdentifier("ProjectNameField")
                         .onChange(of: name) { _, newValue in
                             if !slugManuallyEdited {
+                                isUpdatingSlugProgrammatically = true
                                 slugPrefix = generateSlugPrefix(newValue)
+                                isUpdatingSlugProgrammatically = false
                             }
                         }
 
@@ -63,7 +66,9 @@ struct CreateProjectView: View {
                             .autocorrectionDisabled()
                             .accessibilityIdentifier("SlugPrefixField")
                             .onChange(of: slugPrefix) { _, newValue in
-                                slugManuallyEdited = true
+                                if !isUpdatingSlugProgrammatically {
+                                    slugManuallyEdited = true
+                                }
                                 validateSlugPrefix(newValue)
                             }
 
