@@ -828,23 +828,25 @@ struct NoteListView: View {
         let dbManager = DatabaseManager.shared
         guard dbManager.isInitialized else { return }
 
-        let projectIds = Set(tasks.map { $0.projectId })
-        for projectId in projectIds {
-            guard projectsCache[projectId] == nil else { continue }
-            do {
+        // Find project IDs not yet cached
+        let uncachedIds = Array(Set(tasks.map { $0.projectId }).filter { projectsCache[$0] == nil })
+        guard !uncachedIds.isEmpty else { return }
+
+        do {
+            // Batch-load states and types for all uncached projects
+            let allStates = try dbManager.getAllProjectStates(projectIds: uncachedIds)
+            let allTypes = try dbManager.getAllProjectTypes(projectIds: uncachedIds)
+
+            for projectId in uncachedIds {
                 if let record = try dbManager.getProject(id: projectId) {
                     var project = Project(from: record)
-                    if let states = try? dbManager.getProjectStates(projectId: projectId) {
-                        project.states = states
-                    }
-                    if let types = try? dbManager.getProjectTypes(projectId: projectId) {
-                        project.types = types
-                    }
+                    project.states = allStates[projectId] ?? []
+                    project.types = allTypes[projectId] ?? []
                     projectsCache[projectId] = project
                 }
-            } catch {
-                print("[NoteListView] Error loading project \(projectId) for folder task: \(error)")
             }
+        } catch {
+            print("[NoteListView] Error batch-loading projects for folder tasks: \(error)")
         }
     }
 

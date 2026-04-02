@@ -62,6 +62,17 @@ extension DatabaseManager {
         }
     }
 
+    /// Count deleted notes across all SDs (excludes task-backed notes).
+    func countDeletedNotes() throws -> Int {
+        try pool.read { db in
+            try Int.fetchOne(db, sql: """
+                SELECT COUNT(*) FROM notes n
+                LEFT JOIN tasks t ON n.id = t.note_id
+                WHERE n.deleted = 1 AND t.note_id IS NULL
+            """) ?? 0
+        }
+    }
+
     /// Fetch all note IDs for a storage directory (lightweight, for reconciliation)
     func getNoteIds(sdId: String) throws -> Set<String> {
         try pool.read { db in
@@ -475,6 +486,27 @@ extension DatabaseManager {
             return try request
                 .order(FolderRecord.Columns.order.asc)
                 .fetchAll(db)
+        }
+    }
+
+    // MARK: - Tag Queries
+
+    /// Fetch tag names with their usage counts (non-deleted notes only).
+    /// Sorted by count descending, then name ascending.
+    func fetchTagCounts() throws -> [(name: String, count: Int)] {
+        try pool.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT t.name, COUNT(nt.note_id) as cnt
+                FROM tags t
+                JOIN note_tags nt ON t.id = nt.tag_id
+                JOIN notes n ON nt.note_id = n.id
+                WHERE n.deleted = 0
+                GROUP BY t.id, t.name
+                ORDER BY cnt DESC, t.name ASC
+            """)
+            return rows.map { row in
+                (name: row["name"] as String, count: row["cnt"] as Int)
+            }
         }
     }
 }

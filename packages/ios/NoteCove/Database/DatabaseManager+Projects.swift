@@ -150,6 +150,53 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
         }
     }
 
+    /// Batch-fetch states for multiple projects in a single query.
+    /// Returns a dictionary keyed by project ID.
+    func getAllProjectStates(projectIds: [String]) throws -> [String: [StateConfig]] {
+        guard !projectIds.isEmpty else { return [:] }
+        return try pool.read { db in
+            let records = try ProjectStateRecord
+                .filter(projectIds.contains(ProjectStateRecord.Columns.projectId))
+                .order(ProjectStateRecord.Columns.projectId.asc, ProjectStateRecord.Columns.sortOrder.asc)
+                .fetchAll(db)
+            var result: [String: [StateConfig]] = [:]
+            for record in records {
+                let config = StateConfig(
+                    id: record.id,
+                    name: record.name,
+                    color: record.color,
+                    isTerminal: record.isTerminal,
+                    sortOrder: record.sortOrder
+                )
+                result[record.projectId, default: []].append(config)
+            }
+            return result
+        }
+    }
+
+    /// Batch-fetch types for multiple projects in a single query.
+    /// Returns a dictionary keyed by project ID.
+    func getAllProjectTypes(projectIds: [String]) throws -> [String: [TypeConfig]] {
+        guard !projectIds.isEmpty else { return [:] }
+        return try pool.read { db in
+            let records = try ProjectTypeRecord
+                .filter(projectIds.contains(ProjectTypeRecord.Columns.projectId))
+                .order(ProjectTypeRecord.Columns.projectId.asc, ProjectTypeRecord.Columns.sortOrder.asc)
+                .fetchAll(db)
+            var result: [String: [TypeConfig]] = [:]
+            for record in records {
+                let config = TypeConfig(
+                    id: record.id,
+                    name: record.name,
+                    icon: record.icon,
+                    sortOrder: record.sortOrder
+                )
+                result[record.projectId, default: []].append(config)
+            }
+            return result
+        }
+    }
+
     /// Fetch states for a project
     func getProjectStates(projectId: String) throws -> [StateConfig] {
         try pool.read { db in

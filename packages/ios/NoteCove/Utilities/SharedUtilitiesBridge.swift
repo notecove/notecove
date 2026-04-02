@@ -118,56 +118,32 @@ final class SharedUtilitiesBridge {
     /// Get the folder ID for the Recently Deleted virtual folder.
     /// In single SD mode, returns "recently-deleted".
     /// In multi-SD mode, returns "recently-deleted:{sdId}".
+    /// Pure Swift — no JS bridge needed.
     /// - Parameter sdId: Optional Storage Directory ID for multi-SD mode
     /// - Returns: The folder ID for the Recently Deleted folder
     func getRecentlyDeletedFolderId(sdId: String?) -> String {
-        guard let bridge = CRDTManager.shared.getBridge() else {
-            NSLog("[SharedUtilitiesBridge] Bridge not initialized, returning default recently deleted ID")
-            return sdId != nil ? "recently-deleted:\(sdId!)" : "recently-deleted"
-        }
-
-        let sdIdArg: Any = sdId ?? NSNull()
-        NSLog("[SharedUtilitiesBridge] getRecentlyDeletedFolderId calling JS with sdIdArg: \(sdIdArg)")
-
-        guard let result = bridge.invokeMethod(
-            "getRecentlyDeletedFolderId",
-            withArguments: [sdIdArg]
-        ) else {
-            NSLog("[SharedUtilitiesBridge] getRecentlyDeletedFolderId returned nil")
-            return sdId != nil ? "recently-deleted:\(sdId!)" : "recently-deleted"
-        }
-
-        NSLog("[SharedUtilitiesBridge] getRecentlyDeletedFolderId JS result: \(result), isUndefined: \(result.isUndefined), isNull: \(result.isNull)")
-
-        // Check if result is null/undefined
-        if result.isNull || result.isUndefined {
-            NSLog("[SharedUtilitiesBridge] getRecentlyDeletedFolderId result is null/undefined, using fallback")
-            return sdId != nil ? "recently-deleted:\(sdId!)" : "recently-deleted"
-        }
-
-        let folderId = result.toString() ?? "recently-deleted"
-        NSLog("[SharedUtilitiesBridge] getRecentlyDeletedFolderId returning: \(folderId)")
-        return folderId
+        Self.getRecentlyDeletedFolderIdPureSwift(sdId: sdId)
     }
 
     /// Check if a folder ID represents a Recently Deleted virtual folder.
+    /// Pure Swift — no JS bridge needed.
     /// - Parameter folderId: The folder ID to check
     /// - Returns: True if this is a Recently Deleted folder ID
     func isRecentlyDeletedFolder(folderId: String) -> Bool {
-        guard let bridge = CRDTManager.shared.getBridge() else {
-            NSLog("[SharedUtilitiesBridge] Bridge not initialized, using fallback check")
-            return folderId == "recently-deleted" || folderId.hasPrefix("recently-deleted:")
-        }
+        Self.isRecentlyDeletedFolderPureSwift(folderId: folderId)
+    }
 
-        guard let result = bridge.invokeMethod(
-            "isRecentlyDeletedFolder",
-            withArguments: [folderId]
-        ) else {
-            NSLog("[SharedUtilitiesBridge] isRecentlyDeletedFolder returned nil")
-            return folderId == "recently-deleted" || folderId.hasPrefix("recently-deleted:")
-        }
+    // MARK: - Pure Swift Helpers (static, no bridge dependency)
 
-        return result.toBool()
+    static func getRecentlyDeletedFolderIdPureSwift(sdId: String?) -> String {
+        if let sdId {
+            return "recently-deleted:\(sdId)"
+        }
+        return "recently-deleted"
+    }
+
+    static func isRecentlyDeletedFolderPureSwift(folderId: String) -> Bool {
+        folderId == "recently-deleted" || folderId.hasPrefix("recently-deleted:")
     }
 }
 

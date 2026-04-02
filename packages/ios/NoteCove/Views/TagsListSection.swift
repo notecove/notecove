@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Simplified tags section optimized for embedding in sidebar List
 struct TagsListSection: View {
-    let notes: [Note]
+    let tagCounts: [(tag: String, count: Int)]
     @Binding var tagFilters: [String: TagFilterState]
     @State private var isExpanded = true
     @State private var searchText = ""
@@ -114,20 +114,12 @@ struct TagsListSection: View {
         tagFilters.removeAll()
     }
 
-    private var tagCounts: [String: Int] {
-        TagCounter.countTags(from: notes)
-    }
-
-    private var sortedTags: [(tag: String, count: Int)] {
-        TagCounter.countTagsSorted(from: notes)
-    }
-
     private var filteredTags: [(tag: String, count: Int)] {
         if searchText.isEmpty {
-            return sortedTags
+            return tagCounts
         }
         let lowercasedSearch = searchText.lowercased()
-        return sortedTags.filter { $0.tag.lowercased().contains(lowercasedSearch) }
+        return tagCounts.filter { $0.tag.lowercased().contains(lowercasedSearch) }
     }
 
     private var activeFilterCount: Int {

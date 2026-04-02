@@ -132,18 +132,20 @@ struct SmartFoldersSidebarSection: View {
     // MARK: - Data Loading
 
     func loadData() {
-        let dbManager = DatabaseManager.shared
-        guard dbManager.isInitialized else {
-            smartFolders = []
-            return
-        }
+        Task { @MainActor in
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                smartFolders = []
+                return
+            }
 
-        do {
-            let records = try dbManager.fetchSmartFolders(sdId: sdId)
-            smartFolders = records.map { SmartFolder(from: $0) }
-        } catch {
-            NSLog("[SmartFoldersSidebarSection] Error loading smart folders: \(error)")
-            smartFolders = []
+            do {
+                let records = try dbManager.fetchSmartFolders(sdId: sdId)
+                smartFolders = records.map { SmartFolder(from: $0) }
+            } catch {
+                NSLog("[SmartFoldersSidebarSection] Error loading smart folders: \(error)")
+                smartFolders = []
+            }
         }
     }
 

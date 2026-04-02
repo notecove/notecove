@@ -79,7 +79,7 @@ struct FolderTreeView: View {
     @State private var sdToRemove: StorageDirectoryInfo?
     @State private var showingAddStorage = false
     @State private var deletedNoteCount = 0
-    @State private var allNotes: [Note] = []  // For tags panel
+    @State private var tagCounts: [(tag: String, count: Int)] = []
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
@@ -105,7 +105,7 @@ struct FolderTreeView: View {
                 }
 
                 // Tags section at bottom
-                TagsListSection(notes: allNotes, tagFilters: $tagFilters)
+                TagsListSection(tagCounts: tagCounts, tagFilters: $tagFilters)
             }
         }
         .listStyle(.sidebar)
@@ -219,7 +219,7 @@ struct FolderTreeView: View {
         .onAppear {
             loadAllFolders()
             loadDeletedNoteCount()
-            loadAllNotes()
+            loadTagCounts()
             // Expand all SDs by default
             for sd in storageManager.registeredDirectories {
                 expandedSDs.insert(sd.id)
@@ -240,7 +240,7 @@ struct FolderTreeView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             loadDeletedNoteCount()
-            loadAllNotes()
+            loadTagCounts()
         }
     }
 
@@ -725,33 +725,33 @@ struct FolderTreeView: View {
     }
 
     private func loadAllFolders() {
-        // Load folders from database (populated by BackgroundSyncService)
-        // Per Storage Tenets #8: "The UI should only read from the database"
-        // Called from onAppear (main actor), so the synchronous pool.read is fine —
-        // GRDB uses a separate read connection, not the main write connection.
-        let dbManager = DatabaseManager.shared
-        guard dbManager.isInitialized else {
-            print("[FolderTreeView] Database not initialized")
-            folders = []
-            isLoading = false
-            return
-        }
-
-        isLoading = true
-        errorMessage = nil
-
-        var allFolders: [Folder] = []
-        for sd in storageManager.registeredDirectories {
-            do {
-                let folderRecords = try dbManager.fetchFolders(sdId: sd.id)
-                allFolders.append(contentsOf: folderRecords.map { Folder(from: $0) })
-            } catch {
-                print("[FolderTreeView] Error loading folders for SD \(sd.id): \(error)")
+        Task { @MainActor in
+            // Load folders from database (populated by BackgroundSyncService)
+            // Per Storage Tenets #8: "The UI should only read from the database"
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                print("[FolderTreeView] Database not initialized")
+                folders = []
+                isLoading = false
+                return
             }
-        }
 
-        folders = allFolders
-        isLoading = false
+            isLoading = true
+            errorMessage = nil
+
+            var allFolders: [Folder] = []
+            for sd in storageManager.registeredDirectories {
+                do {
+                    let folderRecords = try dbManager.fetchFolders(sdId: sd.id)
+                    allFolders.append(contentsOf: folderRecords.map { Folder(from: $0) })
+                } catch {
+                    print("[FolderTreeView] Error loading folders for SD \(sd.id): \(error)")
+                }
+            }
+
+            folders = allFolders
+            isLoading = false
+        }
     }
 
     // MARK: - Projects
@@ -846,9 +846,7 @@ struct FolderTreeView: View {
             }
 
             do {
-                // Count deleted notes across all SDs
-                let allNotes = try dbManager.getAllNotes()
-                deletedNoteCount = allNotes.filter { $0.deleted }.count
+                deletedNoteCount = try dbManager.countDeletedNotes()
             } catch {
                 print("[FolderTreeView] Error loading deleted note count: \(error)")
                 deletedNoteCount = 0
@@ -856,21 +854,19 @@ struct FolderTreeView: View {
         }
     }
 
-    private func loadAllNotes() {
+    private func loadTagCounts() {
         Task { @MainActor in
             let dbManager = DatabaseManager.shared
             guard dbManager.isInitialized else {
-                allNotes = []
+                tagCounts = []
                 return
             }
 
             do {
-                // Load all notes for tags panel
-                let notes = try dbManager.fetchNotes()
-                allNotes = notes.map { Note(from: $0) }
+                tagCounts = try dbManager.fetchTagCounts().map { (tag: $0.name, count: $0.count) }
             } catch {
-                print("[FolderTreeView] Error loading notes for tags: \(error)")
-                allNotes = []
+                print("[FolderTreeView] Error loading tag counts: \(error)")
+                tagCounts = []
             }
         }
     }

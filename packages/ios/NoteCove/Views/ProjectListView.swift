@@ -287,19 +287,15 @@ struct ProjectListView: View {
                     NSLog("[ProjectListView]   - Project: '\(record.name)' (id: \(record.id))")
                 }
                 Task { @MainActor in
-                    // Load each project with its states and types
+                    // Batch-load states and types for all projects in 2 queries
+                    let projectIds = projectRecords.map { $0.id }
+                    let allStates = (try? DatabaseManager.shared.getAllProjectStates(projectIds: projectIds)) ?? [:]
+                    let allTypes = (try? DatabaseManager.shared.getAllProjectTypes(projectIds: projectIds)) ?? [:]
+
                     self.projects = projectRecords.compactMap { record in
                         var project = Project(from: record)
-
-                        // Load states from database
-                        if let states = try? DatabaseManager.shared.getProjectStates(projectId: project.id) {
-                            project.states = states
-                        }
-
-                        // Load types from database
-                        if let types = try? DatabaseManager.shared.getProjectTypes(projectId: project.id) {
-                            project.types = types
-                        }
+                        project.states = allStates[project.id] ?? []
+                        project.types = allTypes[project.id] ?? []
 
                         NSLog("[ProjectListView] Loaded project \(project.name): \(project.states.count) states, \(project.types.count) types")
 
