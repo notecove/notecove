@@ -272,7 +272,7 @@ export const CreateProjectDialog: React.FC<CreateProjectDialogProps> = ({
             required
             placeholder="e.g., WEB"
             disabled={creating}
-            helperText="Used for task IDs (e.g., WEB-1, WEB-2). Auto-generated from name."
+            helperText="Used for task IDs (e.g., WEB-asd, WEB-wyz). Auto-generated from name."
             inputProps={{ maxLength: 6 }}
           />
 

@@ -72,7 +72,7 @@ struct CreateProjectView: View {
                                 .font(.caption)
                                 .foregroundStyle(.red)
                         } else if !slugPrefix.isEmpty {
-                            Text("Tasks will be numbered like \(slugPrefix)-1, \(slugPrefix)-2, etc.")
+                            Text("Tasks will have IDs like \(slugPrefix)-asd, \(slugPrefix)-wyz, etc.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
