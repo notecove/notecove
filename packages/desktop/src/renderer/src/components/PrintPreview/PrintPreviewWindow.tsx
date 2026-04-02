@@ -21,7 +21,7 @@ import {
 import PrintIcon from '@mui/icons-material/Print';
 import CloseIcon from '@mui/icons-material/Close';
 import type { JSONContent } from '@tiptap/core';
-import { generatePrintHtml } from '../../services/print';
+import { generatePrintHtml, type TaskDataForPrint } from '../../services/print';
 import {
   getPageCss,
   getDefaultPaperSize,
@@ -276,6 +276,54 @@ const printStyles = `
   .print-content .print-link {
     color: #1565c0;
     text-decoration: underline;
+  }
+
+  /* Task link chips */
+  .print-content .task-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 0.9em;
+    background-color: rgba(0, 0, 0, 0.03);
+    max-width: 400px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .print-content .task-link-slug {
+    font-weight: 600;
+    font-size: 0.85em;
+    color: #555;
+  }
+  .print-content .task-link-state {
+    font-size: 0.75em;
+    font-weight: 600;
+    color: white;
+    padding: 1px 5px;
+    border-radius: 3px;
+  }
+  .print-content .task-link-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Folder link chips */
+  .print-content .folder-link {
+    display: inline;
+    background-color: rgba(88, 86, 214, 0.08);
+    border: 1px solid rgba(88, 86, 214, 0.3);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 0.9em;
+    color: #5856d6;
+    font-weight: 500;
+  }
+  .print-content .folder-link-icon {
+    margin-right: 3px;
+    font-size: 0.85em;
   }
 
   /* Inter-note link chips */
@@ -566,9 +614,46 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
           })
         );
 
+        // Pre-fetch task data for task link chips
+        const taskData = new Map<string, TaskDataForPrint>();
+        const taskLinkPattern = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|[^\]]+(?:\][^\]]+)*\]\]/g;
+        const taskIds = new Set<string>();
+        const walkTextNodes = (node: JSONContent): void => {
+          if (node.type === 'text' && node.text) {
+            let m;
+            const re = new RegExp(taskLinkPattern.source, taskLinkPattern.flags);
+            while ((m = re.exec(node.text)) !== null) {
+              if (m[1]) taskIds.add(m[1]);
+            }
+          }
+          if (node.content) {
+            for (const child of node.content) walkTextNodes(child);
+          }
+        };
+        walkTextNodes(content);
+
+        await Promise.all(
+          Array.from(taskIds).map(async (taskId) => {
+            try {
+              const task = await window.electronAPI.task.get(taskId);
+              if (task && !task.deleted) {
+                taskData.set(taskId, {
+                  slug: task.slug.short,
+                  stateName: task.stateName,
+                  stateColor: task.stateColor,
+                  title: task.title,
+                });
+              }
+            } catch {
+              // Task not found or deleted — will use fallback rendering
+            }
+          })
+        );
+
         // Generate print HTML
         let html = generatePrintHtml(content, comments, {
           includeResolvedComments,
+          taskData,
         });
 
         // Resolve local images (those with data-image-id and data-sd-id attributes)

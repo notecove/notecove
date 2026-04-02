@@ -1867,4 +1867,228 @@ describe('generatePrintHtml', () => {
       expect(html).not.toContain('&#039;');
     });
   });
+
+  describe('task links', () => {
+    // A valid 26-char base32 task ID
+    const taskId = '7zjn42r72k7cgzy589m7jy7f7f';
+
+    it('should render task link with resolved state data', () => {
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: `See [[T:${taskId}|Fix login bug]] for details` }],
+          },
+        ],
+      };
+
+      const taskData = new Map([
+        [
+          taskId,
+          {
+            slug: 'NOTE-abc',
+            stateName: 'Done',
+            stateColor: '#22c55e',
+            title: 'Fix login bug',
+          },
+        ],
+      ]);
+
+      const html = generatePrintHtml(content, [], { ...defaultOptions, taskData });
+
+      expect(html).toContain('class="task-link"');
+      expect(html).toContain('NOTE-abc');
+      expect(html).toContain('Done');
+      expect(html).toContain('#22c55e');
+      expect(html).toContain('Fix login bug');
+      // Raw bracket syntax should not appear
+      expect(html).not.toContain('[[T:');
+    });
+
+    it('should render task link with embedded title when no data in map', () => {
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: `See [[T:${taskId}|Fix login bug]] for details` }],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      expect(html).toContain('class="task-link"');
+      expect(html).toContain('Fix login bug');
+      expect(html).not.toContain('[[T:');
+    });
+
+    it('should render multiple task links', () => {
+      const taskId2 = 'abcdefghijklmnopqrstuvwxyz';
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: `[[T:${taskId}|Task one]] and [[T:${taskId2}|Task two]]`,
+              },
+            ],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      expect((html.match(/class="task-link"/g) ?? []).length).toBe(2);
+      expect(html).toContain('Task one');
+      expect(html).toContain('Task two');
+    });
+
+    it('should not highlight task links inside link marks', () => {
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: `[[T:${taskId}|Fix login bug]]`,
+                marks: [{ type: 'link', attrs: { href: 'https://example.com' } }],
+              },
+            ],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      // Should render as a link, not a task chip
+      expect(html).not.toContain('class="task-link"');
+    });
+
+    it('should render task link within bold text', () => {
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: `See [[T:${taskId}|Fix login bug]]`,
+                marks: [{ type: 'bold' }],
+              },
+            ],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      expect(html).toContain('class="task-link"');
+      expect(html).toContain('<strong>');
+    });
+  });
+
+  describe('folder links', () => {
+    // A valid 26-char lowercase base32 folder ID
+    const folderId = 'abcdefghijklmnopqrstuvwxyz';
+
+    it('should render folder link as styled chip', () => {
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: `In [[F:${folderId}|My SD / Work / Projects]]` }],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      expect(html).toContain('class="folder-link"');
+      expect(html).toContain('My SD / Work / Projects');
+      expect(html).not.toContain('[[F:');
+    });
+
+    it('should render multiple folder links', () => {
+      const folderId2 = 'zyxwvutsrqponmlkjihgfedcba';
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: `[[F:${folderId}|Folder A]] and [[F:${folderId2}|Folder B]]`,
+              },
+            ],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      expect((html.match(/class="folder-link"/g) ?? []).length).toBe(2);
+      expect(html).toContain('Folder A');
+      expect(html).toContain('Folder B');
+    });
+
+    it('should not highlight folder links inside link marks', () => {
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: `[[F:${folderId}|Projects]]`,
+                marks: [{ type: 'link', attrs: { href: 'https://example.com' } }],
+              },
+            ],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      expect(html).not.toContain('class="folder-link"');
+    });
+  });
+
+  describe('mixed task and folder links', () => {
+    it('should render both task and folder links in the same paragraph', () => {
+      const taskId = '7zjn42r72k7cgzy589m7jy7f7f';
+      const folderId = 'abcdefghijklmnopqrstuvwxyz';
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: `Task [[T:${taskId}|My Task]] in folder [[F:${folderId}|My Folder]]`,
+              },
+            ],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      expect(html).toContain('class="task-link"');
+      expect(html).toContain('class="folder-link"');
+      expect(html).toContain('My Task');
+      expect(html).toContain('My Folder');
+    });
+  });
 });

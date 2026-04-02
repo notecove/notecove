@@ -18,6 +18,16 @@ const lowlight = createLowlight(all);
 const DATE_PATTERN = /\b(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))\b/g;
 
 /**
+ * Task link pattern: [[T:taskId|title]] (matches TASK_LINK_PATTERN from @notecove/shared)
+ */
+const PRINT_TASK_LINK_PATTERN = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]]+)*)\]\]/g;
+
+/**
+ * Folder link pattern: [[F:folderId|path]] (matches FOLDER_LINK_PATTERN from @notecove/shared)
+ */
+const PRINT_FOLDER_LINK_PATTERN = /\[\[[Ff]:([a-z0-9]{26})\|([^\]]+(?:\][^\]]+)*)\]\]/g;
+
+/**
  * Reply for a comment thread
  */
 interface CommentReplyForPrint {
@@ -44,11 +54,27 @@ interface CommentThreadForPrint {
 }
 
 /**
+ * Resolved task data for print rendering
+ */
+export interface TaskDataForPrint {
+  /** Short slug (e.g., "NOTE-abc") */
+  slug: string;
+  /** State display name (e.g., "Done", "In Progress") */
+  stateName: string;
+  /** State display color (e.g., "#22c55e") */
+  stateColor: string;
+  /** Live task title */
+  title: string;
+}
+
+/**
  * Options for print HTML generation
  */
 export interface PrintOptions {
   /** Whether to include resolved comments in the output */
   includeResolvedComments: boolean;
+  /** Pre-fetched task data keyed by task ID, for resolving task link chips */
+  taskData?: Map<string, TaskDataForPrint>;
 }
 
 /**
@@ -59,6 +85,8 @@ interface CommentRenderContext {
   threadNumbers: Map<string, number>;
   /** Set of threadIds that have matching comment data (not orphaned) */
   validThreadIds: Set<string>;
+  /** Pre-fetched task data for resolving task link chips */
+  taskData: Map<string, TaskDataForPrint>;
 }
 
 /**
@@ -137,6 +165,7 @@ export function generatePrintHtml(
   const ctx: CommentRenderContext = {
     threadNumbers,
     validThreadIds,
+    taskData: options.taskData ?? new Map(),
   };
 
   // Generate main content HTML
@@ -491,6 +520,12 @@ function renderText(node: JSONContent, ctx: CommentRenderContext): string {
     // Highlight inter-note links [[uuid]] with placeholder titles
     text = highlightInterNoteLinks(text);
 
+    // Highlight task links [[T:id|title]] — must be before dates/hashtags
+    text = highlightTaskLinks(text, ctx.taskData);
+
+    // Highlight folder links [[F:id|path]] — must be before dates/hashtags
+    text = highlightFolderLinks(text);
+
     // Highlight dates YYYY-MM-DD
     text = highlightDates(text);
 
@@ -611,6 +646,39 @@ const PRINT_HASHTAG_PATTERN = /#[a-zA-Z][a-zA-Z0-9_]*/g;
 function highlightHashtags(text: string): string {
   return text.replace(PRINT_HASHTAG_PATTERN, (match) => {
     return `<span class="hashtag">${match}</span>`;
+  });
+}
+
+/**
+ * Highlight task links [[T:taskId|title]] with styled chips.
+ * When task data is available, renders slug | state (colored) | title.
+ * Falls back to showing embedded title only.
+ */
+function highlightTaskLinks(text: string, taskData: Map<string, TaskDataForPrint>): string {
+  const regex = new RegExp(PRINT_TASK_LINK_PATTERN.source, PRINT_TASK_LINK_PATTERN.flags);
+  return text.replace(regex, (_match, taskId: string, embeddedTitle: string) => {
+    const data = taskData.get(taskId);
+    if (data) {
+      return (
+        `<span class="task-link" style="border-color: ${escapeHtml(data.stateColor)}">` +
+        `<span class="task-link-slug">${escapeHtml(data.slug)}</span>` +
+        `<span class="task-link-state" style="background-color: ${escapeHtml(data.stateColor)}">${escapeHtml(data.stateName)}</span>` +
+        `<span class="task-link-title">${escapeHtml(data.title)}</span>` +
+        `</span>`
+      );
+    }
+    // Fallback: show embedded title only
+    return `<span class="task-link">${embeddedTitle}</span>`;
+  });
+}
+
+/**
+ * Highlight folder links [[F:folderId|path]] with styled chips.
+ */
+function highlightFolderLinks(text: string): string {
+  const regex = new RegExp(PRINT_FOLDER_LINK_PATTERN.source, PRINT_FOLDER_LINK_PATTERN.flags);
+  return text.replace(regex, (_match, _folderId: string, path: string) => {
+    return `<span class="folder-link"><span class="folder-link-icon">📁</span>${path}</span>`;
   });
 }
 
