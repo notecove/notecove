@@ -226,6 +226,7 @@ export const NoteCoveEditor = {
         StarterKit.configure({
           heading: false, // Use CollapsibleHeading instead
           bulletList: false, // Use custom version that accepts taskItem
+          link: false, // Use custom iOSWebLink extension
           // Disable built-in history - Collaboration uses yUndoManager
           history: false,
         } as any),

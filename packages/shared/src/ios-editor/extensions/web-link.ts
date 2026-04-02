@@ -13,6 +13,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import Link from '@tiptap/extension-link';
 import { postToSwift } from '../swift-bridge.js';
 import { generateRequestId } from '../utils.js';
+import { isValidWebUrl } from '../../utils/web-link-utils.js';
 
 // Store editor reference for handling metadata responses
 let editorInstance: any = null;
@@ -968,13 +969,49 @@ export const iOSWebLink = Link.extend({
       },
     });
 
+    // Filter out TipTap's paste handler — it checks link.href (which has
+    // the protocol prepended by linkifyjs) instead of link.value, so bare
+    // domains like "notecove.io" slip through shouldAutoLink.
+    const filteredParentPlugins = parentPlugins.filter(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (p: any) => !String(p.key).startsWith('handlePasteLink$')
+    );
+
+    // Our corrected paste handler that requires an explicit http/https scheme.
+    // TipTap's default pasteHandler checks link.href (protocol-prepended by
+    // linkifyjs), so bare domains like "notecove.io" slip through. We check
+    // the raw pasted text instead.
+    const correctedPasteHandlerPlugin = new Plugin({
+      key: new PluginKey('iOSHandlePasteLink'),
+      props: {
+        handlePaste: (view, _event, slice) => {
+          const { selection } = view.state;
+          if (selection.empty) return false;
+
+          let textContent = '';
+          slice.content.forEach((node) => {
+            textContent += node.textContent;
+          });
+
+          // Only accept pasted text that is a valid URL with explicit scheme
+          if (!textContent || !isValidWebUrl(textContent.trim())) {
+            return false;
+          }
+
+          if (!editorInstance) return false;
+          return editorInstance.commands.setMark('link', { href: textContent.trim() });
+        },
+      },
+    });
+
     // Put our plugins BEFORE parentPlugins so they run first
     return [
       chipDecorationPlugin,
       displayModeBakeInPlugin,
       autoUnfurlPlugin,
       linkLongPressPlugin,
-      ...parentPlugins,
+      correctedPasteHandlerPlugin,
+      ...filteredParentPlugins,
     ];
   },
 });
