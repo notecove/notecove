@@ -422,7 +422,10 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
     poolWin.on('closed', () => {
       const idx = allWindows.indexOf(poolWin);
       if (idx > -1) allWindows.splice(idx, 1);
-      if (mainWindow === poolWin) mainWindow = null;
+      if (mainWindow === poolWin) {
+        mainWindow = null;
+        createMenu();
+      }
       if (syncStatusWindow === poolWin) syncStatusWindow = null;
       if (lastFocusedMainWindow === poolWin) lastFocusedMainWindow = null;
     });
@@ -481,6 +484,7 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
   result.window.on('closed', () => {
     if (mainWindow === result.window) {
       mainWindow = null;
+      createMenu();
     }
     if (syncStatusWindow === result.window) {
       syncStatusWindow = null;

@@ -242,8 +242,10 @@ export function createMenu(deps: MenuDependencies): void {
           label: 'New Note',
           accelerator: 'CmdOrCtrl+N',
           click: () => {
-            // TODO: Create new note
-            if (mainWindow) {
+            const focusedWindow = BrowserWindow.getFocusedWindow();
+            if (focusedWindow) {
+              focusedWindow.webContents.send('menu:new-note');
+            } else if (mainWindow && !mainWindow.isDestroyed()) {
               mainWindow.webContents.send('menu:new-note');
             }
           },
@@ -251,8 +253,10 @@ export function createMenu(deps: MenuDependencies): void {
         {
           label: 'New Folder',
           click: () => {
-            // TODO: Create new folder
-            if (mainWindow) {
+            const focusedWindow = BrowserWindow.getFocusedWindow();
+            if (focusedWindow) {
+              focusedWindow.webContents.send('menu:new-folder');
+            } else if (mainWindow && !mainWindow.isDestroyed()) {
               mainWindow.webContents.send('menu:new-folder');
             }
           },

@@ -1,0 +1,193 @@
+/**
+ * Tests for menu.ts click handlers
+ *
+ * Verifies that menu click handlers (especially New Note and New Folder)
+ * do not crash when mainWindow has been destroyed.
+ *
+ * Root cause: createMenu() captures mainWindow in a closure. If the window
+ * is destroyed without createMenu() being re-called, handlers still hold a
+ * stale reference. Pressing Cmd+N then throws "Object has been destroyed".
+ */
+
+import type { MenuItemConstructorOptions } from 'electron';
+
+// Capture the template passed to Menu.buildFromTemplate
+let capturedTemplate: MenuItemConstructorOptions[] = [];
+let mockFocusedWindow: { webContents: { send: jest.Mock }; isDestroyed: jest.Mock } | null = null;
+
+jest.mock('electron', () => {
+  const mockMenu = {
+    buildFromTemplate: jest.fn((template: MenuItemConstructorOptions[]) => {
+      capturedTemplate = template;
+      return {};
+    }),
+    setApplicationMenu: jest.fn(),
+    getApplicationMenu: jest.fn(() => null),
+  };
+
+  return {
+    app: { name: 'NoteCove', getVersion: jest.fn(() => '1.0.0'), getPath: jest.fn() },
+    BrowserWindow: {
+      getFocusedWindow: jest.fn(() => mockFocusedWindow),
+      getAllWindows: jest.fn(() => []),
+    },
+    Menu: mockMenu,
+    shell: { openExternal: jest.fn() },
+    dialog: { showMessageBox: jest.fn(), showSaveDialog: jest.fn() },
+    is: { dev: false },
+  };
+});
+
+// Mock modules that menu.ts imports
+jest.mock('@electron-toolkit/utils', () => ({ is: { dev: false } }));
+jest.mock('@notecove/shared', () => ({ AppStateKey: { ThemePreset: 'themePreset' } }));
+jest.mock('../profile-picker', () => ({ showProfilePicker: jest.fn() }));
+jest.mock('../profile-launcher', () => ({
+  launchProfileAlongside: jest.fn(),
+  isProfileLocked: jest.fn(),
+}));
+jest.mock('../legal-config', () => ({ getLegalUrls: jest.fn(() => ({})) }));
+jest.mock('../safe-broadcast', () => ({ safeBroadcast: jest.fn() }));
+jest.mock('../auto-update-service', () => ({}));
+
+import { Menu } from 'electron';
+import { createMenu } from '../menu';
+import type { MenuDependencies } from '../menu';
+
+// Helper: find a menu item by label, searching recursively
+function findMenuItem(
+  items: MenuItemConstructorOptions[],
+  label: string
+): MenuItemConstructorOptions | undefined {
+  for (const item of items) {
+    if (item.label === label) return item;
+    if (item.submenu && Array.isArray(item.submenu)) {
+      const found = findMenuItem(item.submenu as unknown as MenuItemConstructorOptions[], label);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
+function makeDestroyedWindow(): {
+  webContents: { send: jest.Mock };
+  isDestroyed: jest.Mock;
+} {
+  return {
+    webContents: { send: jest.fn() },
+    isDestroyed: jest.fn(() => true),
+  };
+}
+
+function makeAliveWindow(): {
+  webContents: { send: jest.Mock };
+  isDestroyed: jest.Mock;
+} {
+  return {
+    webContents: { send: jest.fn() },
+    isDestroyed: jest.fn(() => false),
+  };
+}
+
+function makeBaseDeps(overrides: Partial<MenuDependencies> = {}): MenuDependencies {
+  return {
+    mainWindow: null,
+    syncStatusWindow: null,
+    allWindows: [],
+    ipcHandlers: null,
+    database: null,
+    windowStateManager: null,
+    projectWindowManager: null,
+    selectedProfileId: null,
+    createWindow: jest.fn(),
+    ...overrides,
+  };
+}
+
+describe('menu click handlers — destroyed mainWindow', () => {
+  beforeEach(() => {
+    capturedTemplate = [];
+    mockFocusedWindow = null;
+    jest.clearAllMocks();
+    (Menu.buildFromTemplate as jest.Mock).mockImplementation(
+      (template: MenuItemConstructorOptions[]) => {
+        capturedTemplate = template;
+        return {};
+      }
+    );
+  });
+
+  describe('New Note (Cmd+N)', () => {
+    it('does not throw when mainWindow is destroyed', () => {
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'New Note');
+      expect(item).toBeDefined();
+      expect(() => (item!.click as () => void)()).not.toThrow();
+    });
+
+    it('does not send to a destroyed mainWindow', () => {
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'New Note');
+      (item!.click as () => void)();
+      expect(destroyedWindow.webContents.send).not.toHaveBeenCalled();
+    });
+
+    it('sends to the focused window when one exists', () => {
+      const focusedWindow = makeAliveWindow();
+      mockFocusedWindow = focusedWindow;
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'New Note');
+      (item!.click as () => void)();
+      expect(focusedWindow.webContents.send).toHaveBeenCalledWith('menu:new-note');
+      expect(destroyedWindow.webContents.send).not.toHaveBeenCalled();
+    });
+
+    it('sends to mainWindow when no focused window and mainWindow is alive', () => {
+      mockFocusedWindow = null;
+      const aliveMain = makeAliveWindow();
+      createMenu(makeBaseDeps({ mainWindow: aliveMain as never }));
+
+      const item = findMenuItem(capturedTemplate, 'New Note');
+      (item!.click as () => void)();
+      expect(aliveMain.webContents.send).toHaveBeenCalledWith('menu:new-note');
+    });
+  });
+
+  describe('New Folder', () => {
+    it('does not throw when mainWindow is destroyed', () => {
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'New Folder');
+      expect(item).toBeDefined();
+      expect(() => (item!.click as () => void)()).not.toThrow();
+    });
+
+    it('does not send to a destroyed mainWindow', () => {
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'New Folder');
+      (item!.click as () => void)();
+      expect(destroyedWindow.webContents.send).not.toHaveBeenCalled();
+    });
+
+    it('sends to the focused window when one exists', () => {
+      const focusedWindow = makeAliveWindow();
+      mockFocusedWindow = focusedWindow;
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'New Folder');
+      (item!.click as () => void)();
+      expect(focusedWindow.webContents.send).toHaveBeenCalledWith('menu:new-folder');
+      expect(destroyedWindow.webContents.send).not.toHaveBeenCalled();
+    });
+  });
+});
