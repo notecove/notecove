@@ -51,6 +51,10 @@ struct TaskDetailView: View {
     @State private var showingBlockerPicker = false
     @State private var showingDiscoveredFromPicker = false
 
+    // Remote deletion
+    @State private var showDeletedAlert = false
+
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject private var dbManager = DatabaseManager.shared
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @AppStorage("bodyFontFamily") private var bodyFontFamily: BodyFontFamily = .system
@@ -163,6 +167,14 @@ struct TaskDetailView: View {
 
             Task { await TaskDataBridge.shared.closeTask(taskId: task.id) }
             NoteEditorBridge.shared.unregisterEditor()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .tasksDidChange)) { _ in
+            checkIfTaskDeleted()
+        }
+        .alert("Task Deleted", isPresented: $showDeletedAlert) {
+            Button("OK") { dismiss() }
+        } message: {
+            Text("This task was deleted on another device.")
         }
         .photosPicker(isPresented: $showingImagePicker, selection: $selectedPhoto, matching: .images)
         .onChange(of: selectedPhoto) { _, newValue in
@@ -654,6 +666,18 @@ struct TaskDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func checkIfTaskDeleted() {
+        guard dbManager.isInitialized else { return }
+        do {
+            let noteRecord = try dbManager.fetchNote(id: task.id)
+            if noteRecord == nil || noteRecord!.deleted {
+                showDeletedAlert = true
+            }
+        } catch {
+            print("[TaskDetailView] Error checking task deletion: \(error)")
         }
     }
 
