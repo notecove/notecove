@@ -120,7 +120,7 @@ export class ConfigManager {
    */
   async getFeatureFlags(): Promise<FeatureFlagConfig> {
     const config = await this.load();
-    return { ...DEFAULT_FEATURE_FLAGS, ...config.featureFlags };
+    return { ...DEFAULT_FEATURE_FLAGS, ...config.featureFlags } as FeatureFlagConfig;
   }
 
   /**
@@ -128,18 +128,21 @@ export class ConfigManager {
    */
   async getFeatureFlag(flag: FeatureFlag): Promise<boolean> {
     const flags = await this.getFeatureFlags();
-    return flags[flag];
+    return (flags as Record<string, boolean>)[flag as unknown as string] ?? false;
   }
 
   /**
    * Set a specific feature flag value
    */
   async setFeatureFlag(flag: FeatureFlag, enabled: boolean): Promise<void> {
-    if (!isValidFeatureFlag(flag)) {
+    if (!isValidFeatureFlag(flag as unknown as string)) {
       throw new Error(`Invalid feature flag: ${String(flag)}`);
     }
     const config = await this.load();
-    config.featureFlags = { ...config.featureFlags, [flag]: enabled };
+    config.featureFlags = {
+      ...config.featureFlags,
+      [flag as unknown as string]: enabled,
+    } as Partial<FeatureFlagConfig>;
     await this.save(config);
   }
 

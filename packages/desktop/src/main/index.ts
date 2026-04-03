@@ -35,7 +35,6 @@ import * as fs from 'fs/promises';
 import { rmSync, existsSync, readdirSync } from 'fs';
 import { ConfigManager } from './config/manager';
 import { compress as zstdCompress, decompress as zstdDecompress } from './utils/compression';
-import { initializeTelemetry } from './telemetry/config';
 import { DiagnosticsManager } from './diagnostics-manager';
 import { getProfileStorage } from './profile-picker';
 import { parseCliArgs } from './cli/cli-parser';
@@ -183,7 +182,6 @@ let mainWindow: BrowserWindow | null = null;
 let lastFocusedMainWindow: BrowserWindow | null = null;
 let database: SqliteDatabase | null = null;
 let configManager: ConfigManager | null = null;
-let databasePath: string | null = null;
 let selectedProfileId: string | null = null;
 let selectedProfileName: string | null = null;
 let instanceRegistry: InstanceRegistry | null = null;
@@ -546,7 +544,6 @@ async function initializeDatabase(profileId?: string): Promise<SqliteDatabase> {
     console.log(`[TEST MODE] Initializing database at: ${dbPath}`);
   }
 
-  databasePath = dbPath;
   const adapter = new BetterSqliteAdapter(dbPath);
   const db = new SqliteDatabase(adapter);
   await db.initialize();
@@ -650,17 +647,6 @@ void app.whenReady().then(async () => {
     // Load and cache all feature flags at startup (for menu creation and feature gating)
     cachedFeatureFlags = await configManager.getFeatureFlags();
     console.log('[FeatureFlags] Loaded at startup:', cachedFeatureFlags);
-
-    // Check telemetry feature flag before initializing
-    if (cachedFeatureFlags.telemetry) {
-      await initializeTelemetry({
-        remoteMetricsEnabled: false, // Will be controlled via settings panel
-        devMode: process.env['NODE_ENV'] !== 'production',
-      });
-      console.log('[Telemetry] OpenTelemetry initialized');
-    } else {
-      console.log('[Telemetry] Feature flag disabled, skipping initialization');
-    }
 
     // Debug logging for environment (test mode only)
     if (process.env['NODE_ENV'] === 'test') {
@@ -1030,9 +1016,8 @@ void app.whenReady().then(async () => {
 
     // Initialize CRDT manager with database reference
     // Type assertion needed due to TypeScript module resolution quirk between dist and src
-    const telemetryDir = databasePath ? nodePath.dirname(databasePath) : undefined;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    crdtManager = new CRDTManagerImpl(storageManager as any, database, telemetryDir);
+    crdtManager = new CRDTManagerImpl(storageManager as any, database);
 
     // Eagerly load folder trees for all SDs and auto-repair CRDT↔SQL divergence
     for (const sd of allStorageDirs) {

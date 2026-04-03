@@ -166,13 +166,7 @@ const mockElectronAPI = {
   },
   featureFlags: {
     get: jest.fn().mockResolvedValue(false),
-    getAll: jest.fn().mockResolvedValue([
-      {
-        flag: 'telemetry',
-        enabled: false,
-        metadata: { name: 'Telemetry', description: '', requiresRestart: false },
-      },
-    ]),
+    getAll: jest.fn().mockResolvedValue([]),
     onChange: jest.fn(() => () => {}),
   },
   export: {

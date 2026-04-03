@@ -25,36 +25,6 @@ const STALE_SEQUENCE_GAP_THRESHOLD = 50;
 export const DEFAULT_FAST_PATH_MAX_DELAY_MS = 60000; // 60 seconds
 
 /**
- * Metrics callback interface for sync telemetry
- */
-export interface SyncMetricsCallbacks {
-  /**
-   * Record a successful sync operation
-   */
-  recordSyncSuccess?: (latencyMs: number, attempts: number, noteId: string, sdId: string) => void;
-
-  /**
-   * Record a failed sync operation (non-timeout error)
-   */
-  recordSyncFailure?: (noteId: string, sdId: string) => void;
-
-  /**
-   * Record a sync timeout
-   */
-  recordSyncTimeout?: (attempts: number, noteId: string, sdId: string) => void;
-
-  /**
-   * Record a full scan fallback
-   */
-  recordFullScan?: (notesReloaded: number, sdId: string) => void;
-
-  /**
-   * Record activity log processing
-   */
-  recordActivityLogProcessed?: (instanceId: string, sdId: string) => void;
-}
-
-/**
  * Item types supported in activity sync
  */
 export type ActivityItemType =
@@ -117,11 +87,6 @@ export interface ActivitySyncCallbacks {
    * @param itemId - The item ID to check
    */
   checkItemExists?: (itemType: ActivityItemType, itemId: string) => Promise<boolean>;
-
-  /**
-   * Optional metrics callbacks for telemetry
-   */
-  metrics?: SyncMetricsCallbacks;
 
   /**
    * Hand off an item to the polling group when fast path times out.
@@ -483,9 +448,6 @@ export class ActivitySync {
 
         const otherInstanceId = parsed.instanceId;
 
-        // Record activity log processed metric
-        this.callbacks.metrics?.recordActivityLogProcessed?.(otherInstanceId, this.sdId);
-
         const filePath = this.fs.joinPath(this.activityDir, file);
 
         try {
@@ -811,8 +773,6 @@ export class ActivitySync {
     // Instead, we rely on the retry loop to wait for CRDT files.
     // The retry loop will timeout after all retries if files never appear.
 
-    const startTime = Date.now();
-
     for (let attempt = 0; attempt < delays.length; attempt++) {
       const delay = delays[attempt] ?? 0;
       if (this.callbacks.logger) {
@@ -897,10 +857,6 @@ export class ActivitySync {
         // Clear pending sequence tracking for this instance (sync succeeded)
         this.clearPendingSequence(noteId, sourceInstanceId);
 
-        // Record success metrics
-        const latencyMs = Date.now() - startTime;
-        this.callbacks.metrics?.recordSyncSuccess?.(latencyMs, attempt + 1, noteId, this.sdId);
-
         return true; // Success!
       } catch (error) {
         const errorMessage = (error as Error).message || '';
@@ -951,9 +907,6 @@ export class ActivitySync {
           error
         );
 
-        // Record failure metrics
-        this.callbacks.metrics?.recordSyncFailure?.(noteId, this.sdId);
-
         return false;
       }
     }
@@ -981,9 +934,6 @@ export class ActivitySync {
         this.callbacks.onHandoffToPollingGroup(itemType, noteId, this.sdId, new Map(pendingSeqs));
         // Don't clear pending sequences - polling group will track them
 
-        // Record timeout metrics (handoff is a type of timeout)
-        this.callbacks.metrics?.recordSyncTimeout?.(delays.length, noteId, this.sdId);
-
         // Return true so watermark advances - polling group will handle the sync
         return true;
       }
@@ -993,9 +943,6 @@ export class ActivitySync {
     console.warn(
       `[ActivitySync] Timeout after ${delays.length} attempts waiting for ${itemType} ${noteId} sequence ${profileSeq}. File may sync later.`
     );
-
-    // Record timeout metrics
-    this.callbacks.metrics?.recordSyncTimeout?.(delays.length, noteId, this.sdId);
 
     return false;
   }
@@ -1065,9 +1012,6 @@ export class ActivitySync {
         console.error(`[ActivitySync] Failed to reload note ${noteId}:`, error);
       }
     }
-
-    // Record full scan metrics
-    this.callbacks.metrics?.recordFullScan?.(reloadedNotes.size, this.sdId);
 
     return reloadedNotes;
   }

@@ -28,7 +28,6 @@ import { syncNoteIndexes } from './sync-note-indexes.js';
 import { buildDeletedItemSet } from './note-discovery.js';
 import type { CRDTManager } from './crdt';
 import type { ProjectWindowManager } from './project-window-manager';
-import { getSyncMetrics } from './telemetry/sync-metrics';
 import { mainLogger } from './logger';
 import type { NoteDoc } from '@shared/crdt';
 
@@ -881,34 +880,6 @@ export function createActivitySyncCallbacks(
     }),
     // Max delay for fast path before handing off (default 60s)
     ...(fastPathMaxDelayMs !== undefined && { fastPathMaxDelayMs }),
-    metrics: {
-      recordSyncSuccess: (
-        latencyMs: number,
-        attempts: number,
-        noteId: string,
-        metricSdId: string
-      ) => {
-        getSyncMetrics().recordSyncSuccess(latencyMs, attempts, {
-          note_id: noteId,
-          sd_id: metricSdId,
-        });
-      },
-      recordSyncFailure: (noteId: string, metricSdId: string) => {
-        getSyncMetrics().recordSyncFailure({ note_id: noteId, sd_id: metricSdId });
-      },
-      recordSyncTimeout: (attempts: number, noteId: string, metricSdId: string) => {
-        getSyncMetrics().recordSyncTimeout(attempts, { note_id: noteId, sd_id: metricSdId });
-      },
-      recordFullScan: (notesReloaded: number, metricSdId: string) => {
-        getSyncMetrics().recordFullScan(notesReloaded, { sd_id: metricSdId });
-      },
-      recordActivityLogProcessed: (instanceIdAttr: string, metricSdId: string) => {
-        getSyncMetrics().recordActivityLogProcessed({
-          instance_id: instanceIdAttr,
-          sd_id: metricSdId,
-        });
-      },
-    },
     logger: mainLogger,
   };
 }

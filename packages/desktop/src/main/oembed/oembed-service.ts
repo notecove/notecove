@@ -17,13 +17,11 @@ import {
   isRetryableError,
 } from '@notecove/shared';
 import oembedProviders from '@notecove/shared/oembed/providers';
-import { createLogger } from '../telemetry/logger';
 import type { OEmbedRepository } from '../database/oembed-repository';
 import { discoverOEmbedEndpoint } from './oembed-discovery';
 import { FaviconService } from './favicon-service';
 import { scrapeMetadata } from './metadata-scraper';
-
-const log = createLogger('oEmbed:Service');
+import { mainLogger as log } from '../logger';
 
 /**
  * URL for fetching the oEmbed provider registry

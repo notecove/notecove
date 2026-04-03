@@ -60,7 +60,6 @@ export type {
   MissingCRDTFile,
   StaleMigrationLock,
   OrphanedActivityLog,
-  TelemetrySettings,
   ShellType,
   ShellInfo,
   CLIStatus,
@@ -160,7 +159,6 @@ import type {
   MissingCRDTFile,
   StaleMigrationLock,
   OrphanedActivityLog,
-  TelemetrySettings,
   ShellType,
   ShellInfo,
   CLIStatus,
@@ -474,11 +472,6 @@ declare global {
         setDatabasePath: (path: string) => Promise<void>;
         getLastSeenVersion: () => Promise<string | undefined>;
         markVersionSeen: (version: string) => Promise<void>;
-      };
-
-      telemetry: {
-        getSettings: () => Promise<TelemetrySettings>;
-        updateSettings: (settings: Partial<TelemetrySettings>) => Promise<void>;
       };
 
       diagnostics: {

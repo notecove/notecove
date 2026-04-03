@@ -4,7 +4,6 @@
 
 import { describe, it, expect } from '@jest/globals';
 import {
-  FeatureFlag,
   getAllFeatureFlags,
   isValidFeatureFlag,
   DEFAULT_FEATURE_FLAGS,
@@ -13,44 +12,25 @@ import {
 
 describe('Feature Flag Types', () => {
   describe('getAllFeatureFlags', () => {
-    it('should return all feature flag values', () => {
+    it('should return empty array when no flags are defined', () => {
       const flags = getAllFeatureFlags();
 
-      expect(flags).toContain(FeatureFlag.Telemetry);
-      expect(flags).toHaveLength(1);
-    });
-
-    it('should return an array of strings', () => {
-      const flags = getAllFeatureFlags();
-
-      flags.forEach((flag) => {
-        expect(typeof flag).toBe('string');
-      });
+      expect(flags).toHaveLength(0);
     });
   });
 
   describe('isValidFeatureFlag', () => {
-    it('should return true for valid feature flags', () => {
-      expect(isValidFeatureFlag('telemetry')).toBe(true);
-    });
-
-    it('should return false for invalid feature flags', () => {
+    it('should return false for any string since no flags are defined', () => {
+      expect(isValidFeatureFlag('telemetry')).toBe(false);
       expect(isValidFeatureFlag('invalid')).toBe(false);
-      expect(isValidFeatureFlag('TELEMETRY')).toBe(false);
       expect(isValidFeatureFlag('')).toBe(false);
       expect(isValidFeatureFlag('randomString')).toBe(false);
-      expect(isValidFeatureFlag('viewHistory')).toBe(false);
-      expect(isValidFeatureFlag('webServer')).toBe(false);
-    });
-
-    it('should work with FeatureFlag enum values', () => {
-      expect(isValidFeatureFlag(FeatureFlag.Telemetry)).toBe(true);
     });
   });
 
   describe('DEFAULT_FEATURE_FLAGS', () => {
-    it('should have all flags disabled by default', () => {
-      expect(DEFAULT_FEATURE_FLAGS[FeatureFlag.Telemetry]).toBe(false);
+    it('should be empty when no flags are defined', () => {
+      expect(DEFAULT_FEATURE_FLAGS).toEqual({});
     });
 
     it('should have entries for all feature flags', () => {
@@ -71,17 +51,6 @@ describe('Feature Flag Types', () => {
         expect(FEATURE_FLAG_METADATA[flag]).toHaveProperty('name');
         expect(FEATURE_FLAG_METADATA[flag]).toHaveProperty('description');
         expect(FEATURE_FLAG_METADATA[flag]).toHaveProperty('requiresRestart');
-      });
-    });
-
-    it('should have non-empty names and descriptions', () => {
-      const flags = getAllFeatureFlags();
-
-      flags.forEach((flag) => {
-        const metadata = FEATURE_FLAG_METADATA[flag];
-        expect(metadata.name.length).toBeGreaterThan(0);
-        expect(metadata.description.length).toBeGreaterThan(0);
-        expect(typeof metadata.requiresRestart).toBe('boolean');
       });
     });
   });

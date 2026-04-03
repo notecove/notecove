@@ -110,13 +110,6 @@ jest.mock('@shared/storage', () => {
   };
 });
 
-jest.mock('../../telemetry/crdt-metrics', () => ({
-  getCRDTMetrics: jest.fn(() => ({
-    recordColdLoad: jest.fn(),
-    recordSnapshotCreation: jest.fn(),
-  })),
-}));
-
 // Create mock storage manager factory
 function createMockStorageManager(): jest.Mocked<AppendLogManager> {
   return {

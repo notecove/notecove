@@ -7,7 +7,6 @@
 
 import type { DocumentState } from './types';
 import type { AppendLogManager } from '@shared/storage';
-import { getCRDTMetrics } from '../telemetry/crdt-metrics';
 
 /**
  * SnapshotManager handles periodic snapshot creation and flushing.
@@ -148,8 +147,6 @@ export class SnapshotManager {
           }
 
           console.log(`[SnapshotManager] Starting snapshot capture for ${noteId}`);
-          const snapshotStartTime = Date.now();
-
           // Get snapshot data (doc state and vector clock)
           // CRITICAL: await this to ensure doc and vector clock are captured atomically
           const { state: encodedState, vectorClock } = await state.snapshot.getSnapshot();
@@ -163,16 +160,7 @@ export class SnapshotManager {
           // This ensures the encoded state and vector clock are perfectly paired
           await this.storageManager.saveNoteSnapshot(state.sdId, noteId, encodedState, vectorClock);
 
-          // Record snapshot creation metrics
           const now = Date.now();
-          const snapshotDuration = now - snapshotStartTime;
-          getCRDTMetrics().recordSnapshotCreation(snapshotDuration, {
-            note_id: noteId,
-            sd_id: state.sdId,
-            edit_count: state.editCount,
-            threshold,
-          });
-
           console.log(
             `[SnapshotManager] DB snapshot saved (threshold: ${threshold}, edits: ${state.editCount})`
           );

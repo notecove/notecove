@@ -76,13 +76,7 @@ const mockElectronAPI = {
   },
   featureFlags: {
     get: jest.fn().mockResolvedValue(true),
-    getAll: jest.fn().mockResolvedValue([
-      {
-        flag: 'telemetry',
-        enabled: true,
-        metadata: { name: 'Telemetry', description: '', requiresRestart: false },
-      },
-    ]),
+    getAll: jest.fn().mockResolvedValue([]),
     onChange: jest.fn(() => () => {
       /* unsubscribe */
     }),
@@ -135,7 +129,7 @@ describe('SettingsDialog', () => {
     expect(screen.queryByText('Settings')).not.toBeInTheDocument();
   });
 
-  it('should show all tabs when feature flags are enabled', async () => {
+  it('should show all tabs', async () => {
     const onClose = jest.fn();
     render(
       <TestWrapper>
@@ -145,13 +139,14 @@ describe('SettingsDialog', () => {
 
     // Wait for feature flags to load (async)
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'Telemetry' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Storage Directories' })).toBeInTheDocument();
     });
 
     expect(screen.getByRole('tab', { name: 'Storage Directories' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'User' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Appearance' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'CLI Keys' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Telemetry' })).not.toBeInTheDocument();
   });
 
   it('should call onClose when close button is clicked', () => {

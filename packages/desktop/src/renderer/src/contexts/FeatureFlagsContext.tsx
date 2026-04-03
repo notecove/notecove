@@ -7,27 +7,26 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 
-type FeatureFlagName = 'telemetry';
-
 interface FeatureFlagsState {
-  telemetry: boolean;
+  flags: Record<string, boolean>;
   loading: boolean;
 }
 
-interface FeatureFlagsContextValue extends FeatureFlagsState {
+interface FeatureFlagsContextValue {
+  loading: boolean;
   /** Check if a specific feature flag is enabled */
-  isEnabled: (flag: FeatureFlagName) => boolean;
+  isEnabled: (flag: string) => boolean;
   /** Refresh flags from the backend */
   refresh: () => Promise<void>;
 }
 
 const defaultState: FeatureFlagsState = {
-  telemetry: false,
+  flags: {},
   loading: true,
 };
 
 const FeatureFlagsContext = createContext<FeatureFlagsContextValue>({
-  ...defaultState,
+  loading: true,
   isEnabled: () => false,
   refresh: () => Promise.resolve(),
 });
@@ -37,12 +36,12 @@ export function FeatureFlagsProvider({ children }: { children: React.ReactNode }
 
   const loadFlags = useCallback(async () => {
     try {
-      const flags = await window.electronAPI.featureFlags.getAll();
-      const flagState: Partial<FeatureFlagsState> = { loading: false };
-      for (const { flag, enabled } of flags) {
-        flagState[flag as FeatureFlagName] = enabled;
+      const allFlags = await window.electronAPI.featureFlags.getAll();
+      const flags: Record<string, boolean> = {};
+      for (const { flag, enabled } of allFlags) {
+        flags[flag] = enabled;
       }
-      setState((prev) => ({ ...prev, ...flagState }));
+      setState({ flags, loading: false });
     } catch (error) {
       console.error('[FeatureFlags] Failed to load flags:', error);
       setState((prev) => ({ ...prev, loading: false }));
@@ -59,7 +58,7 @@ export function FeatureFlagsProvider({ children }: { children: React.ReactNode }
     const unsubscribe = window.electronAPI.featureFlags.onChange(({ flag, enabled }) => {
       setState((prev) => ({
         ...prev,
-        [flag]: enabled,
+        flags: { ...prev.flags, [flag]: enabled },
       }));
     });
 
@@ -67,14 +66,14 @@ export function FeatureFlagsProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const isEnabled = useCallback(
-    (flag: FeatureFlagName): boolean => {
-      return state[flag];
+    (flag: string): boolean => {
+      return state.flags[flag] ?? false;
     },
-    [state]
+    [state.flags]
   );
 
   const value: FeatureFlagsContextValue = {
-    ...state,
+    loading: state.loading,
     isEnabled,
     refresh: loadFlags,
   };

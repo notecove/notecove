@@ -4,8 +4,6 @@
  * Tests for feature flag IPC handlers.
  */
 
-import { FeatureFlag, FEATURE_FLAG_METADATA } from '@notecove/shared';
-
 // Mock electron
 jest.mock('electron', () => ({
   ipcMain: {
@@ -84,11 +82,8 @@ describe('Feature Flag Handlers', () => {
   });
 
   describe('featureFlags:getAll', () => {
-    it('should return all feature flags with metadata', async () => {
-      const mockFlags = {
-        telemetry: true,
-      };
-      mockConfigManager.getFeatureFlags.mockResolvedValue(mockFlags);
+    it('should return empty array when no flags configured', async () => {
+      mockConfigManager.getFeatureFlags.mockResolvedValue({});
 
       const handler = registeredHandlers.get('featureFlags:getAll');
       expect(handler).toBeDefined();
@@ -96,47 +91,11 @@ describe('Feature Flag Handlers', () => {
       const mockEvent = createMockEvent();
       const result = await handler!(mockEvent);
 
-      expect(result).toEqual([
-        {
-          flag: FeatureFlag.Telemetry,
-          enabled: true,
-          metadata: FEATURE_FLAG_METADATA[FeatureFlag.Telemetry],
-        },
-      ]);
-    });
-
-    it('should return default values when no flags configured', async () => {
-      mockConfigManager.getFeatureFlags.mockResolvedValue({
-        telemetry: false,
-      });
-
-      const handler = registeredHandlers.get('featureFlags:getAll');
-      const mockEvent = createMockEvent();
-      const result = await handler!(mockEvent);
-
-      expect(result).toHaveLength(1);
-      expect(result).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ flag: FeatureFlag.Telemetry, enabled: false }),
-        ])
-      );
+      expect(result).toEqual([]);
     });
   });
 
   describe('featureFlags:get', () => {
-    it('should return specific feature flag value', async () => {
-      mockConfigManager.getFeatureFlag.mockResolvedValue(true);
-
-      const handler = registeredHandlers.get('featureFlags:get');
-      expect(handler).toBeDefined();
-
-      const mockEvent = createMockEvent();
-      const result = await handler!(mockEvent, FeatureFlag.Telemetry);
-
-      expect(result).toBe(true);
-      expect(mockConfigManager.getFeatureFlag).toHaveBeenCalledWith(FeatureFlag.Telemetry);
-    });
-
     it('should throw for invalid feature flag', async () => {
       const handler = registeredHandlers.get('featureFlags:get');
       const mockEvent = createMockEvent();
@@ -148,24 +107,6 @@ describe('Feature Flag Handlers', () => {
   });
 
   describe('featureFlags:set', () => {
-    it('should set feature flag and broadcast change', async () => {
-      const handler = registeredHandlers.get('featureFlags:set');
-      expect(handler).toBeDefined();
-
-      const mockEvent = createMockEvent();
-      const result = await handler!(mockEvent, FeatureFlag.Telemetry, true);
-
-      expect(mockConfigManager.setFeatureFlag).toHaveBeenCalledWith(FeatureFlag.Telemetry, true);
-      expect(mockBroadcastToAll).toHaveBeenCalledWith('featureFlags:changed', {
-        flag: FeatureFlag.Telemetry,
-        enabled: true,
-      });
-      expect(result).toEqual({
-        success: true,
-        requiresRestart: FEATURE_FLAG_METADATA[FeatureFlag.Telemetry].requiresRestart,
-      });
-    });
-
     it('should throw for invalid feature flag', async () => {
       const handler = registeredHandlers.get('featureFlags:set');
       const mockEvent = createMockEvent();

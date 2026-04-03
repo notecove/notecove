@@ -56,7 +56,6 @@ describe('Platform Detection Utilities', () => {
       expect(ELECTRON_ONLY_FEATURES.storageDirectoryManagement).toBe(true);
       expect(ELECTRON_ONLY_FEATURES.databaseSettings).toBe(true);
       expect(ELECTRON_ONLY_FEATURES.recoverySettings).toBe(true);
-      expect(ELECTRON_ONLY_FEATURES.telemetrySettings).toBe(true);
       expect(ELECTRON_ONLY_FEATURES.profileSwitching).toBe(true);
     });
   });
@@ -72,7 +71,6 @@ describe('Platform Detection Utilities', () => {
         expect(isFeatureAvailable('storageDirectoryManagement')).toBe(true);
         expect(isFeatureAvailable('databaseSettings')).toBe(true);
         expect(isFeatureAvailable('recoverySettings')).toBe(true);
-        expect(isFeatureAvailable('telemetrySettings')).toBe(true);
         expect(isFeatureAvailable('profileSwitching')).toBe(true);
       });
     });
@@ -87,7 +85,6 @@ describe('Platform Detection Utilities', () => {
         expect(isFeatureAvailable('storageDirectoryManagement')).toBe(false);
         expect(isFeatureAvailable('databaseSettings')).toBe(false);
         expect(isFeatureAvailable('recoverySettings')).toBe(false);
-        expect(isFeatureAvailable('telemetrySettings')).toBe(false);
         expect(isFeatureAvailable('profileSwitching')).toBe(false);
       });
     });

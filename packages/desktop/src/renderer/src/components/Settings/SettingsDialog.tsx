@@ -25,7 +25,6 @@ import CloseIcon from '@mui/icons-material/Close';
 import { StorageDirectorySettings } from './StorageDirectorySettings';
 import { UserSettings } from './UserSettings';
 import { AppearanceSettings } from './AppearanceSettings';
-import { TelemetrySettings } from './TelemetrySettings';
 import { OEmbedSettings } from './OEmbedSettings';
 import { AdvancedSettings } from './AdvancedSettings';
 import { CLIAuthSettings } from './CLIAuthSettings';
@@ -81,7 +80,7 @@ interface TabConfig {
   label: string;
   electronOnly: boolean;
   /** Feature flag required for this tab (if any) */
-  featureFlag?: 'telemetry';
+  featureFlag?: string;
   /** Hide this tab in paranoid profile mode */
   hideInParanoidMode?: boolean;
   component: React.ReactNode;
@@ -121,12 +120,6 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         electronOnly: true,
         hideInParanoidMode: true, // Not editable in paranoid mode
         component: <OEmbedSettings />,
-      },
-      {
-        label: 'Telemetry',
-        electronOnly: true,
-        featureFlag: 'telemetry',
-        component: <TelemetrySettings />,
       },
       {
         label: 'CLI Keys',

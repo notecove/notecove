@@ -32,8 +32,6 @@ export const ELECTRON_ONLY_FEATURES = {
   databaseSettings: true,
   /** Recovery settings (requires database access) */
   recoverySettings: true,
-  /** Telemetry settings (config stored via Electron) */
-  telemetrySettings: true,
   /** Profile switching (Electron app-level feature) */
   profileSwitching: true,
 } as const;

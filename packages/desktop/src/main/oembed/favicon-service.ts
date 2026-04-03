@@ -6,10 +6,8 @@
  */
 
 import { net } from 'electron';
-import { createLogger } from '../telemetry/logger';
 import type { OEmbedRepository } from '../database/oembed-repository';
-
-const log = createLogger('oEmbed:Favicon');
+import { mainLogger as log } from '../logger';
 
 /**
  * Default size for favicons (32x32 is crisp on retina)

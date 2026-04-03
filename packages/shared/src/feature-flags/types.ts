@@ -9,10 +9,7 @@
 /**
  * Available feature flags
  */
-export enum FeatureFlag {
-  /** Telemetry/metrics collection and settings tab */
-  Telemetry = 'telemetry',
-}
+export enum FeatureFlag {}
 
 /**
  * Feature flag configuration - maps flags to their enabled state
@@ -25,9 +22,7 @@ export type FeatureFlagConfig = {
  * Default values for all feature flags.
  * These can be overridden by user preferences stored in config.
  */
-export const DEFAULT_FEATURE_FLAGS: FeatureFlagConfig = {
-  [FeatureFlag.Telemetry]: false,
-};
+export const DEFAULT_FEATURE_FLAGS: FeatureFlagConfig = {} as FeatureFlagConfig;
 
 /**
  * Human-readable metadata for each feature flag
@@ -41,24 +36,21 @@ export interface FeatureFlagMetadata {
 /**
  * Metadata for all feature flags
  */
-export const FEATURE_FLAG_METADATA: Record<FeatureFlag, FeatureFlagMetadata> = {
-  [FeatureFlag.Telemetry]: {
-    name: 'Telemetry',
-    description: 'Enable metrics collection and telemetry settings',
-    requiresRestart: false,
-  },
-};
+export const FEATURE_FLAG_METADATA: Record<FeatureFlag, FeatureFlagMetadata> = {} as Record<
+  FeatureFlag,
+  FeatureFlagMetadata
+>;
 
 /**
  * Get all feature flag names
  */
 export function getAllFeatureFlags(): FeatureFlag[] {
-  return Object.values(FeatureFlag);
+  return [];
 }
 
 /**
  * Check if a string is a valid feature flag
  */
-export function isValidFeatureFlag(flag: string): flag is FeatureFlag {
-  return Object.values(FeatureFlag).includes(flag as FeatureFlag);
+export function isValidFeatureFlag(_flag: string): boolean {
+  return false;
 }

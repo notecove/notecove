@@ -6,9 +6,7 @@
  */
 
 import { net } from 'electron';
-import { createLogger } from '../telemetry/logger';
-
-const log = createLogger('oEmbed:MetadataScraper');
+import { mainLogger as log } from '../logger';
 
 /**
  * Scraped metadata from a page

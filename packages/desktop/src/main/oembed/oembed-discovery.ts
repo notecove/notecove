@@ -8,9 +8,7 @@
  */
 
 import { net } from 'electron';
-import { createLogger } from '../telemetry/logger';
-
-const log = createLogger('oEmbed:Discovery');
+import { mainLogger as log } from '../logger';
 
 /**
  * Discovery result

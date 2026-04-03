@@ -56,9 +56,9 @@ function handleGetAllFeatureFlags(ctx: HandlerContext) {
 
     return getAllFeatureFlags().map((flag) => ({
       flag,
-      enabled: flags[flag],
+      enabled: (flags as Record<string, boolean>)[flag as unknown as string] ?? false,
       metadata: FEATURE_FLAG_METADATA[flag],
-    }));
+    })) as FeatureFlagInfo[];
   };
 }
 
@@ -73,7 +73,7 @@ function handleGetFeatureFlag(ctx: HandlerContext) {
       throw new Error(`Invalid feature flag: ${flag}`);
     }
 
-    return await configManager.getFeatureFlag(flag);
+    return await configManager.getFeatureFlag(flag as unknown as FeatureFlag);
   };
 }
 
@@ -92,15 +92,16 @@ function handleSetFeatureFlag(ctx: HandlerContext) {
       throw new Error(`Invalid feature flag: ${flag}`);
     }
 
-    await configManager.setFeatureFlag(flag, enabled);
+    const validFlag = flag as unknown as FeatureFlag;
+    await configManager.setFeatureFlag(validFlag, enabled);
 
     // Broadcast the change to all windows
     broadcastToAll('featureFlags:changed', { flag, enabled });
 
-    const metadata = FEATURE_FLAG_METADATA[flag];
+    const metadata = FEATURE_FLAG_METADATA[validFlag];
     return {
       success: true,
-      requiresRestart: metadata.requiresRestart,
+      requiresRestart: metadata?.requiresRestart ?? false,
     };
   };
 }

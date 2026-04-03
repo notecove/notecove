@@ -12,15 +12,7 @@ import { noteApi, historyApi, tagApi, linkApi } from './api/note-api';
 import { folderApi } from './api/folder-api';
 import { sdApi } from './api/sd-api';
 import { syncApi, pollingApi } from './api/sync-api';
-import {
-  appStateApi,
-  configApi,
-  telemetryApi,
-  shellApi,
-  clipboardApi,
-  profileApi,
-  appApi,
-} from './api/app-api';
+import { appStateApi, configApi, shellApi, clipboardApi, profileApi, appApi } from './api/app-api';
 import { diagnosticsApi } from './api/diagnostics-api';
 import { windowStateApi, windowApi, menuApi, shutdownApi } from './api/window-api';
 import { imageApi, thumbnailApi } from './api/image-api';
@@ -85,9 +77,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Config operations
   config: configApi,
-
-  // Telemetry operations
-  telemetry: telemetryApi,
 
   // Diagnostics operations
   diagnostics: diagnosticsApi,

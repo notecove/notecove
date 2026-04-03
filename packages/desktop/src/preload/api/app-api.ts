@@ -1,5 +1,5 @@
 /**
- * Application-level API: appState, config, telemetry, shell, clipboard, profile, app
+ * Application-level API: appState, config, shell, clipboard, profile, app
  */
 
 import { ipcRenderer } from 'electron';
@@ -20,24 +20,6 @@ export const configApi = {
     ipcRenderer.invoke('config:getLastSeenVersion') as Promise<string | undefined>,
   markVersionSeen: (version: string): Promise<void> =>
     ipcRenderer.invoke('config:markVersionSeen', version) as Promise<void>,
-};
-
-export const telemetryApi = {
-  getSettings: (): Promise<{
-    consoleMetricsEnabled: boolean;
-    remoteMetricsEnabled: boolean;
-    datadogApiKey?: string;
-  }> =>
-    ipcRenderer.invoke('telemetry:getSettings') as Promise<{
-      consoleMetricsEnabled: boolean;
-      remoteMetricsEnabled: boolean;
-      datadogApiKey?: string;
-    }>,
-  updateSettings: (settings: {
-    consoleMetricsEnabled?: boolean;
-    remoteMetricsEnabled?: boolean;
-    datadogApiKey?: string;
-  }): Promise<void> => ipcRenderer.invoke('telemetry:updateSettings', settings) as Promise<void>,
 };
 
 export const shellApi = {

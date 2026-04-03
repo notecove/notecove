@@ -6,7 +6,6 @@
  * - Link operations (backlinks, autocomplete)
  * - Mention operations
  * - User operations (current profile)
- * - Telemetry operations
  * - Storage inspector operations
  * - Tools operations (reindex)
  * - Test-only operations
@@ -24,7 +23,6 @@ import {
   type HeadingInfo,
   buildFolderPath,
 } from '@notecove/shared';
-import { getTelemetryManager } from '../../telemetry/config';
 import type { SqliteDatabase } from '../../database/database';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import {
@@ -94,10 +92,6 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
   ipcMain.handle('user:getCurrentProfile', handleGetCurrentProfile(ctx));
   ipcMain.handle('user:getProfileMode', handleGetProfileMode());
 
-  // Telemetry operations
-  ipcMain.handle('telemetry:getSettings', handleGetTelemetrySettings(ctx));
-  ipcMain.handle('telemetry:updateSettings', handleUpdateTelemetrySettings(ctx));
-
   // Storage inspector operations
   ipcMain.handle('inspector:listSDContents', handleListSDContents(ctx));
   ipcMain.handle('inspector:readFileInfo', handleReadFileInfo(ctx));
@@ -144,9 +138,6 @@ export function unregisterMiscHandlers(): void {
 
   ipcMain.removeHandler('user:getCurrentProfile');
   ipcMain.removeHandler('user:getProfileMode');
-
-  ipcMain.removeHandler('telemetry:getSettings');
-  ipcMain.removeHandler('telemetry:updateSettings');
 
   ipcMain.removeHandler('inspector:listSDContents');
   ipcMain.removeHandler('inspector:readFileInfo');
@@ -485,73 +476,6 @@ function handleGetCurrentProfile(ctx: HandlerContext) {
 function handleGetProfileMode() {
   return (_event: IpcMainInvokeEvent): ProfileMode => {
     return getSelectedProfileMode();
-  };
-}
-
-// =============================================================================
-// Telemetry Handler Factories
-// =============================================================================
-
-function handleGetTelemetrySettings(_ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent
-  ): Promise<{
-    consoleMetricsEnabled: boolean;
-    remoteMetricsEnabled: boolean;
-    datadogApiKey?: string;
-  }> => {
-    const telemetryManager = getTelemetryManager();
-    const config = telemetryManager.getConfig();
-
-    const result: {
-      consoleMetricsEnabled: boolean;
-      remoteMetricsEnabled: boolean;
-      datadogApiKey?: string;
-    } = {
-      consoleMetricsEnabled: config.consoleMetricsEnabled,
-      remoteMetricsEnabled: config.remoteMetricsEnabled,
-    };
-
-    if (config.datadogApiKey !== undefined) {
-      result.datadogApiKey = config.datadogApiKey;
-    }
-
-    return result;
-  };
-}
-
-function handleUpdateTelemetrySettings(_ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    settings: {
-      consoleMetricsEnabled?: boolean;
-      remoteMetricsEnabled?: boolean;
-      datadogApiKey?: string;
-    }
-  ): Promise<void> => {
-    const telemetryManager = getTelemetryManager();
-
-    const config: {
-      consoleMetricsEnabled?: boolean;
-      remoteMetricsEnabled?: boolean;
-      datadogApiKey?: string;
-    } = {};
-
-    if (settings.consoleMetricsEnabled !== undefined) {
-      config.consoleMetricsEnabled = settings.consoleMetricsEnabled;
-    }
-    if (settings.remoteMetricsEnabled !== undefined) {
-      config.remoteMetricsEnabled = settings.remoteMetricsEnabled;
-    }
-    if (settings.datadogApiKey !== undefined) {
-      config.datadogApiKey = settings.datadogApiKey;
-    }
-
-    await telemetryManager.updateConfig(config);
-
-    console.log(
-      `[Telemetry] Settings updated: consoleMetricsEnabled=${settings.consoleMetricsEnabled ?? 'unchanged'}, remoteMetricsEnabled=${settings.remoteMetricsEnabled ?? 'unchanged'}`
-    );
   };
 }
 

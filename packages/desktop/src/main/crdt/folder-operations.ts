@@ -8,8 +8,6 @@
 import * as Y from 'yjs';
 import { FolderTreeDoc, type UpdateOrigin } from '@shared/crdt';
 import type { AppendLogManager, ActivityLogger } from '@shared/storage';
-import type { FolderTreeTelemetry } from '../telemetry/folder-tree-telemetry';
-
 // Retry schedule: 1s, 2s, 4s (3 attempts with exponential backoff)
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
 
@@ -24,8 +22,7 @@ export class FolderTreeManager {
   constructor(
     private storageManager: AppendLogManager,
     private getActivityLogger: (sdId: string) => ActivityLogger | undefined,
-    private onIntegrityViolation?: (sdId: string, details: string) => void,
-    private telemetry?: FolderTreeTelemetry
+    private onIntegrityViolation?: (sdId: string, details: string) => void
   ) {}
 
   /**
@@ -81,7 +78,6 @@ export class FolderTreeManager {
 
     // Create a promise for this reload operation
     const reloadPromise = (async () => {
-      const startTime = Date.now();
       try {
         // Ensure folder tree exists in memory
         const folderTree = await this.loadFolderTree(sdId);
@@ -105,18 +101,10 @@ export class FolderTreeManager {
         loadResult.doc.destroy();
 
         const foldersAfterReload = folderTree.getAllFolders().length;
-        const durationMs = Date.now() - startTime;
         console.log(
           `[FolderTreeManager] Folder tree has ${foldersAfterReload} folders after reload`
         );
         console.log(`[FolderTreeManager] Successfully reloaded folder tree for ${sdId}`);
-        await this.telemetry?.logReload(
-          sdId,
-          foldersBeforeReload,
-          foldersAfterReload,
-          durationMs,
-          'activity_sync'
-        );
       } catch (error) {
         console.error(`[FolderTreeManager] Failed to reload folder tree for ${sdId}:`, error);
         throw error;
@@ -141,7 +129,6 @@ export class FolderTreeManager {
     folderTree: FolderTreeDoc,
     retryAttempt = 0
   ): Promise<void> {
-    const startTime = Date.now();
     try {
       // Load from storage (handles snapshots, logs, DB cache automatically)
       const loadResult = await this.storageManager.loadFolderTree(sdId);
@@ -149,13 +136,8 @@ export class FolderTreeManager {
       // Apply loaded state with 'load' origin to prevent triggering persistence
       Y.applyUpdate(folderTree.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
       loadResult.doc.destroy();
-
-      const entryCount = folderTree.getAllFolders().length;
-      const durationMs = Date.now() - startTime;
-      await this.telemetry?.logLoad(sdId, entryCount, durationMs, 'disk');
     } catch (error) {
       console.error(`Failed to load folder tree updates for ${sdId}:`, error);
-      await this.telemetry?.logLoadError(sdId, error as Error);
       // Per Storage Tenets: never permanently give up. Schedule retries.
       this.scheduleRetry(sdId, folderTree, retryAttempt);
     }
@@ -218,15 +200,11 @@ export class FolderTreeManager {
         `${highWaterMark}. Refusing to persist to prevent data loss.`;
       console.error(`[CRDT-INTEGRITY] FolderTreeManager (SD: ${sdId}): ${details}`);
       this.onIntegrityViolation?.(sdId, details);
-      await this.telemetry?.logIntegrityViolation(sdId, currentCount, highWaterMark, details);
       return;
     }
 
     // Write update to disk
     const sequence = await this.storageManager.writeFolderUpdate(sdId, update);
-
-    const entryCount = folderTree?.getEntryCount() ?? 0;
-    await this.telemetry?.logUpdate(sdId, 'write', entryCount);
 
     // Record activity for cross-instance sync (Phase 4: activity log format)
     // Folders use '0' as itemId since there's only one folder tree per SD

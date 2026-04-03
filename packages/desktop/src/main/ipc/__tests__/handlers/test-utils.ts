@@ -513,9 +513,7 @@ export function createMockConfigManager(): MockConfigManager {
     set: jest.fn().mockResolvedValue(undefined),
     getDatabasePath: jest.fn().mockResolvedValue('/test/path/notecove.db'),
     setDatabasePath: jest.fn().mockResolvedValue(undefined),
-    getFeatureFlags: jest.fn().mockResolvedValue({
-      telemetry: false,
-    }),
+    getFeatureFlags: jest.fn().mockResolvedValue({}),
     getFeatureFlag: jest.fn().mockResolvedValue(false),
     setFeatureFlag: jest.fn().mockResolvedValue(undefined),
     setFeatureFlags: jest.fn().mockResolvedValue(undefined),

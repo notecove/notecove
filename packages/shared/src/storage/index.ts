@@ -12,7 +12,6 @@ export {
   parseActivityFilename,
   type ActivitySyncCallbacks,
   type ActivityItemType,
-  type SyncMetricsCallbacks,
   type ParsedActivityFilename,
   verifyActivityLogsOnStartup,
   type StartupVerificationProvider,

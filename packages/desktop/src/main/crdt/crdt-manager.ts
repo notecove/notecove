@@ -13,7 +13,6 @@ import { DocumentSnapshot } from '@shared/storage';
 import type { AppendLogManager } from '@shared/storage';
 import type { VectorClock } from '@shared/storage/note-storage-manager';
 import type { ActivityItemType } from '@shared/storage';
-import { getCRDTMetrics } from '../telemetry/crdt-metrics';
 import { CRDTCommentObserver } from './crdt-comment-observer';
 import { generateBase32Id } from '@shared/utils';
 import type { SqliteDatabase } from '../database/database';
@@ -21,9 +20,7 @@ import { FolderTreeManager } from './folder-operations';
 import { ProjectsManager } from './project-operations';
 import { SmartFolderManager } from './smart-folder-manager';
 import { SnapshotManager } from './snapshot-manager';
-import { FolderTreeTelemetry } from '../telemetry/folder-tree-telemetry';
 import { appendFileSync } from 'fs';
-import { join } from 'path';
 import { VIRTUAL_FOLDERS_DIR_NAME } from '@shared/storage/sd-structure';
 import { dialog } from 'electron';
 import { mainLogger } from '../logger';
@@ -70,8 +67,7 @@ export class CRDTManagerImpl implements CRDTManager {
 
   constructor(
     private storageManager: AppendLogManager,
-    private database?: SqliteDatabase,
-    telemetryDir?: string
+    private database?: SqliteDatabase
   ) {
     // Integrity violation handler — shows a native dialog to alert the user
     const onIntegrityViolation = (sdId: string, details: string) => {
@@ -93,17 +89,11 @@ export class CRDTManagerImpl implements CRDTManager {
         });
     };
 
-    // Initialize folder tree telemetry if a directory is provided
-    const folderTelemetry = telemetryDir
-      ? new FolderTreeTelemetry(join(telemetryDir, 'folder-tree.jsonl'))
-      : undefined;
-
     // Create delegated managers
     this.folderTreeManager = new FolderTreeManager(
       storageManager,
       (sdId) => this.activityLoggers.get(sdId),
-      onIntegrityViolation,
-      folderTelemetry
+      onIntegrityViolation
     );
     this.projectsManager = new ProjectsManager(
       storageManager,
@@ -255,9 +245,6 @@ export class CRDTManagerImpl implements CRDTManager {
     // Create a promise for the load operation and store it in the queue
     const loadPromise = (async (): Promise<Y.Doc> => {
       try {
-        // Track cold load time
-        const loadStartTime = Date.now();
-
         // If sdId not provided, try to determine it from existing updates
         const noteSdId = sdId ?? (await this.getNoteSdId(noteId));
 
@@ -338,10 +325,6 @@ export class CRDTManagerImpl implements CRDTManager {
           // Track this update for graceful shutdown
           this.pendingUpdates.add(updatePromise);
         });
-
-        // Record cold load metrics
-        const loadDuration = Date.now() - loadStartTime;
-        getCRDTMetrics().recordColdLoad(loadDuration, { note_id: noteId, sd_id: noteSdId });
 
         return doc;
       } finally {
