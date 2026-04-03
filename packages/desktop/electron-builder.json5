@@ -44,11 +44,6 @@
       "filter": ["**/*"]
     },
     {
-      "from": "dist-browser",
-      "to": "dist-browser",
-      "filter": ["**/*"]
-    },
-    {
       // CLI bundle - bundled JavaScript, uses Electron binary as runtime (no Node.js required)
       "from": "../cli/dist-bundle",
       "to": "cli",
@@ -71,6 +66,20 @@
     }
   ],
   "mac": {
+    "files": [
+      // Exclude non-macOS sharp platform binaries
+      "!node_modules/@img/sharp-linux-*",
+      "!node_modules/@img/sharp-win32-*",
+      "!node_modules/@img/sharp-libvips-linux-*",
+      // Exclude non-macOS @napi-rs/canvas platform binaries (transitive from pdfjs-dist, pdf-to-png-converter)
+      "!node_modules/@napi-rs/canvas-linux-*",
+      "!node_modules/@napi-rs/canvas-win32-*",
+      "!node_modules/@napi-rs/canvas-android-*",
+      // Exclude better-sqlite3 build artifacts (only the compiled .node is needed)
+      "!node_modules/better-sqlite3/build/Release/obj",
+      "!node_modules/better-sqlite3/deps",
+      "!node_modules/better-sqlite3/src"
+    ],
     "x64ArchFiles": "{Contents/Resources/app.asar.unpacked/**,Contents/Resources/set-folder-icon}",
     "category": "public.app-category.productivity",
     "extraResources": [
@@ -115,6 +124,21 @@
     ]
   },
   "win": {
+    "files": [
+      // Exclude non-Windows sharp platform binaries
+      "!node_modules/@img/sharp-darwin-*",
+      "!node_modules/@img/sharp-linux-*",
+      "!node_modules/@img/sharp-libvips-darwin-*",
+      "!node_modules/@img/sharp-libvips-linux-*",
+      // Exclude non-Windows @napi-rs/canvas platform binaries
+      "!node_modules/@napi-rs/canvas-darwin-*",
+      "!node_modules/@napi-rs/canvas-linux-*",
+      "!node_modules/@napi-rs/canvas-android-*",
+      // Exclude better-sqlite3 build artifacts
+      "!node_modules/better-sqlite3/build/Release/obj",
+      "!node_modules/better-sqlite3/deps",
+      "!node_modules/better-sqlite3/src"
+    ],
     "target": [
       {
         "target": "nsis",
@@ -134,6 +158,20 @@
     "createStartMenuShortcut": true
   },
   "linux": {
+    "files": [
+      // Exclude non-Linux sharp platform binaries
+      "!node_modules/@img/sharp-darwin-*",
+      "!node_modules/@img/sharp-win32-*",
+      "!node_modules/@img/sharp-libvips-darwin-*",
+      // Exclude non-Linux @napi-rs/canvas platform binaries
+      "!node_modules/@napi-rs/canvas-darwin-*",
+      "!node_modules/@napi-rs/canvas-win32-*",
+      "!node_modules/@napi-rs/canvas-android-*",
+      // Exclude better-sqlite3 build artifacts
+      "!node_modules/better-sqlite3/build/Release/obj",
+      "!node_modules/better-sqlite3/deps",
+      "!node_modules/better-sqlite3/src"
+    ],
     "target": [
       {
         "target": "AppImage",

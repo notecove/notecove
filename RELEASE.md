@@ -107,7 +107,6 @@ pnpm version:sync
 # 2. Build
 cd packages/desktop
 pnpm build
-pnpm build:browser
 pnpm build:cli
 
 # 3. Package

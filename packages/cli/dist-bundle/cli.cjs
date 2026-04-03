@@ -964,8 +964,8 @@ var require_command = __commonJS({
   "../../node_modules/.pnpm/commander@12.1.0/node_modules/commander/lib/command.js"(exports2) {
     var EventEmitter = require("node:events").EventEmitter;
     var childProcess = require("node:child_process");
-    var path10 = require("node:path");
-    var fs10 = require("node:fs");
+    var path13 = require("node:path");
+    var fs14 = require("node:fs");
     var process5 = require("node:process");
     var { Argument: Argument2, humanReadableArgName } = require_argument();
     var { CommanderError: CommanderError2 } = require_error();
@@ -1897,11 +1897,11 @@ Expecting one of '${allowedValues.join("', '")}'`);
         let launchWithNode = false;
         const sourceExt = [".js", ".ts", ".tsx", ".mjs", ".cjs"];
         function findFile(baseDir, baseName) {
-          const localBin = path10.resolve(baseDir, baseName);
-          if (fs10.existsSync(localBin)) return localBin;
-          if (sourceExt.includes(path10.extname(baseName))) return void 0;
+          const localBin = path13.resolve(baseDir, baseName);
+          if (fs14.existsSync(localBin)) return localBin;
+          if (sourceExt.includes(path13.extname(baseName))) return void 0;
           const foundExt = sourceExt.find(
-            (ext) => fs10.existsSync(`${localBin}${ext}`)
+            (ext) => fs14.existsSync(`${localBin}${ext}`)
           );
           if (foundExt) return `${localBin}${foundExt}`;
           return void 0;
@@ -1913,21 +1913,21 @@ Expecting one of '${allowedValues.join("', '")}'`);
         if (this._scriptPath) {
           let resolvedScriptPath;
           try {
-            resolvedScriptPath = fs10.realpathSync(this._scriptPath);
+            resolvedScriptPath = fs14.realpathSync(this._scriptPath);
           } catch (err) {
             resolvedScriptPath = this._scriptPath;
           }
-          executableDir = path10.resolve(
-            path10.dirname(resolvedScriptPath),
+          executableDir = path13.resolve(
+            path13.dirname(resolvedScriptPath),
             executableDir
           );
         }
         if (executableDir) {
           let localFile = findFile(executableDir, executableFile);
           if (!localFile && !subcommand._executableFile && this._scriptPath) {
-            const legacyName = path10.basename(
+            const legacyName = path13.basename(
               this._scriptPath,
-              path10.extname(this._scriptPath)
+              path13.extname(this._scriptPath)
             );
             if (legacyName !== this._name) {
               localFile = findFile(
@@ -1938,7 +1938,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
           }
           executableFile = localFile || executableFile;
         }
-        launchWithNode = sourceExt.includes(path10.extname(executableFile));
+        launchWithNode = sourceExt.includes(path13.extname(executableFile));
         let proc;
         if (process5.platform !== "win32") {
           if (launchWithNode) {
@@ -2778,7 +2778,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @return {Command}
        */
       nameFromFilename(filename) {
-        this._name = path10.basename(filename, path10.extname(filename));
+        this._name = path13.basename(filename, path13.extname(filename));
         return this;
       }
       /**
@@ -2792,9 +2792,9 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @param {string} [path]
        * @return {(string|null|Command)}
        */
-      executableDir(path11) {
-        if (path11 === void 0) return this._executableDir;
-        this._executableDir = path11;
+      executableDir(path14) {
+        if (path14 === void 0) return this._executableDir;
+        this._executableDir = path14;
         return this;
       }
       /**
@@ -6456,8 +6456,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path10) {
-      let input2 = path10;
+    function removeDotSegments(path13) {
+      let input2 = path13;
       const output2 = [];
       let nextSlash = -1;
       let len = 0;
@@ -6656,8 +6656,8 @@ var require_schemes = __commonJS({
         wsComponent.secure = void 0;
       }
       if (wsComponent.resourceName) {
-        const [path10, query] = wsComponent.resourceName.split("?");
-        wsComponent.path = path10 && path10 !== "/" ? path10 : void 0;
+        const [path13, query] = wsComponent.resourceName.split("?");
+        wsComponent.path = path13 && path13 !== "/" ? path13 : void 0;
         wsComponent.query = query;
         wsComponent.resourceName = void 0;
       }
@@ -10019,12 +10019,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list2, fs10, exportName) {
+    function addFormats(ajv, list2, fs14, exportName) {
       var _a3;
       var _b;
       (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 ? _a3 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list2)
-        ajv.addFormat(f, fs10[f]);
+        ajv.addFormat(f, fs14[f]);
     }
     module2.exports = exports2 = formatsPlugin;
     Object.defineProperty(exports2, "__esModule", { value: true });
@@ -12900,8 +12900,8 @@ var require_utils2 = __commonJS({
       var result = transform2[inputType][outputType](input2);
       return result;
     };
-    exports2.resolve = function(path10) {
-      var parts = path10.split("/");
+    exports2.resolve = function(path13) {
+      var parts = path13.split("/");
       var result = [];
       for (var index = 0; index < parts.length; index++) {
         var part = parts[index];
@@ -18754,18 +18754,18 @@ var require_object = __commonJS({
       var object3 = new ZipObject(name, zipObjectContent, o);
       this.files[name] = object3;
     };
-    var parentFolder = function(path10) {
-      if (path10.slice(-1) === "/") {
-        path10 = path10.substring(0, path10.length - 1);
+    var parentFolder = function(path13) {
+      if (path13.slice(-1) === "/") {
+        path13 = path13.substring(0, path13.length - 1);
       }
-      var lastSlash = path10.lastIndexOf("/");
-      return lastSlash > 0 ? path10.substring(0, lastSlash) : "";
+      var lastSlash = path13.lastIndexOf("/");
+      return lastSlash > 0 ? path13.substring(0, lastSlash) : "";
     };
-    var forceTrailingSlash = function(path10) {
-      if (path10.slice(-1) !== "/") {
-        path10 += "/";
+    var forceTrailingSlash = function(path13) {
+      if (path13.slice(-1) !== "/") {
+        path13 += "/";
       }
-      return path10;
+      return path13;
     };
     var folderAdd = function(name, createFolders) {
       createFolders = typeof createFolders !== "undefined" ? createFolders : defaults.createFolders;
@@ -24808,32 +24808,32 @@ var require_URL = __commonJS({
           else
             return basepath.substring(0, lastslash + 1) + refpath;
         }
-        function remove_dot_segments(path10) {
-          if (!path10) return path10;
+        function remove_dot_segments(path13) {
+          if (!path13) return path13;
           var output2 = "";
-          while (path10.length > 0) {
-            if (path10 === "." || path10 === "..") {
-              path10 = "";
+          while (path13.length > 0) {
+            if (path13 === "." || path13 === "..") {
+              path13 = "";
               break;
             }
-            var twochars = path10.substring(0, 2);
-            var threechars = path10.substring(0, 3);
-            var fourchars = path10.substring(0, 4);
+            var twochars = path13.substring(0, 2);
+            var threechars = path13.substring(0, 3);
+            var fourchars = path13.substring(0, 4);
             if (threechars === "../") {
-              path10 = path10.substring(3);
+              path13 = path13.substring(3);
             } else if (twochars === "./") {
-              path10 = path10.substring(2);
+              path13 = path13.substring(2);
             } else if (threechars === "/./") {
-              path10 = "/" + path10.substring(3);
-            } else if (twochars === "/." && path10.length === 2) {
-              path10 = "/";
-            } else if (fourchars === "/../" || threechars === "/.." && path10.length === 3) {
-              path10 = "/" + path10.substring(4);
+              path13 = "/" + path13.substring(3);
+            } else if (twochars === "/." && path13.length === 2) {
+              path13 = "/";
+            } else if (fourchars === "/../" || threechars === "/.." && path13.length === 3) {
+              path13 = "/" + path13.substring(4);
               output2 = output2.replace(/\/?[^\/]*$/, "");
             } else {
-              var segment = path10.match(/(\/?([^\/]*))/)[0];
+              var segment = path13.match(/(\/?([^\/]*))/)[0];
               output2 += segment;
-              path10 = path10.substring(segment.length);
+              path13 = path13.substring(segment.length);
             }
           }
           return output2;
@@ -37853,7 +37853,7 @@ var profilesCommand = new Command("profiles").description("List available Noteco
 });
 
 // src/commands/init.ts
-var import_fs2 = __toESM(require("fs"), 1);
+var import_fs3 = __toESM(require("fs"), 1);
 var import_os3 = __toESM(require("os"), 1);
 var import_path4 = __toESM(require("path"), 1);
 
@@ -38010,15 +38010,16 @@ To see available profiles:
 
 // src/client/api-client.ts
 var import_http = __toESM(require("http"), 1);
+var import_fs2 = __toESM(require("fs"), 1);
 
 // src/utils/logger.ts
 var verboseEnabled = false;
 function setVerbose(enabled) {
   verboseEnabled = enabled;
 }
-function logRequest(method, path10) {
+function logRequest(method, path13) {
   if (verboseEnabled) {
-    console.error(source_default.dim(`\u2192 ${method} ${path10}`));
+    console.error(source_default.dim(`\u2192 ${method} ${path13}`));
   }
 }
 function logResponse(statusCode, duration3) {
@@ -38049,14 +38050,14 @@ var APIClient = class {
     this.socketPath = socketPath;
     this.config = config3;
   }
-  async request(method, path10, body) {
+  async request(method, path13, body) {
     const startTime = Date.now();
-    logRequest(method, path10);
+    logRequest(method, path13);
     return new Promise((resolve, reject) => {
       const bodyString = body ? JSON.stringify(body) : void 0;
       const options = {
         socketPath: this.socketPath,
-        path: path10,
+        path: path13,
         method,
         headers: {
           ...bodyString ? { "Content-Type": "application/json" } : {},
@@ -38072,7 +38073,7 @@ var APIClient = class {
         res.on("end", () => {
           const duration3 = Date.now() - startTime;
           logResponse(res.statusCode, duration3);
-          if (res.statusCode !== 200) {
+          if (res.statusCode < 200 || res.statusCode >= 300) {
             let error48;
             try {
               const parsed = JSON.parse(data);
@@ -38109,6 +38110,51 @@ var APIClient = class {
       req.end();
     });
   }
+  async requestBinary(path13) {
+    const startTime = Date.now();
+    logRequest("GET", path13);
+    return new Promise((resolve, reject) => {
+      const options = {
+        socketPath: this.socketPath,
+        path: path13,
+        method: "GET",
+        headers: {
+          ...this.config ? { Authorization: `Bearer ${this.config.sharedSecret}` } : {}
+        }
+      };
+      const req = import_http.default.request(options, (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => {
+          const duration3 = Date.now() - startTime;
+          logResponse(res.statusCode, duration3);
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            const body = Buffer.concat(chunks).toString("utf8");
+            let error48;
+            try {
+              const parsed = JSON.parse(body);
+              error48 = typeof parsed.error === "string" ? new ApiError(parsed.error) : new Error(`Request failed: ${res.statusCode} ${body}`);
+            } catch {
+              error48 = new Error(`Request failed: ${res.statusCode} ${body}`);
+            }
+            logError(error48);
+            reject(error48);
+            return;
+          }
+          resolve({
+            data: Buffer.concat(chunks),
+            contentType: res.headers["content-type"] || "application/octet-stream"
+          });
+        });
+      });
+      req.on("error", (err) => {
+        const error48 = new Error(`Connection failed: ${err.message}`);
+        logError(error48);
+        reject(error48);
+      });
+      req.end();
+    });
+  }
   async requestCLIAccess(params) {
     return this.request("POST", "/cli/auth", params);
   }
@@ -38119,9 +38165,10 @@ var APIClient = class {
   async createTask(input2) {
     return this.request("POST", "/cli/tasks", input2);
   }
-  async getTask(taskId, contentFormat = "markdown", timestamp2) {
+  async getTask(taskId, contentFormat = "markdown", timestamp2, includeContent = false) {
     const params = new URLSearchParams({ format: contentFormat });
     if (timestamp2 !== void 0) params.set("timestamp", String(timestamp2));
+    if (includeContent) params.set("includeContent", "true");
     return this.request("GET", `/cli/tasks/${taskId}?${params.toString()}`);
   }
   async updateTask(taskId, updates) {
@@ -38324,6 +38371,31 @@ var APIClient = class {
   async deleteNote(noteId) {
     return this.request("DELETE", `/cli/notes/${noteId}`);
   }
+  async getNoteHeadings(noteId) {
+    return this.request(`GET`, `/cli/notes/${noteId}/headings`);
+  }
+  async getNoteAttachments(noteId) {
+    return this.request(`GET`, `/cli/notes/${noteId}/attachments`);
+  }
+  async downloadNoteAttachment(noteId, attachmentId) {
+    return this.requestBinary(`/cli/notes/${noteId}/attachments/${attachmentId}`);
+  }
+  async uploadNoteAttachment(noteId, filePath, mimeType) {
+    const filename = filePath.split("/").pop() ?? filePath.split("\\").pop() ?? "file";
+    const data = import_fs2.default.readFileSync(filePath).toString("base64");
+    return this.request("POST", `/cli/notes/${noteId}/attachments`, { filename, mimeType, data });
+  }
+  async getTaskAttachments(taskId) {
+    return this.request("GET", `/cli/tasks/${taskId}/attachments`);
+  }
+  async downloadTaskAttachment(taskId, attachmentId) {
+    return this.requestBinary(`/cli/tasks/${taskId}/attachments/${attachmentId}`);
+  }
+  async uploadTaskAttachment(taskId, filePath, mimeType) {
+    const filename = filePath.split("/").pop() ?? filePath.split("\\").pop() ?? "file";
+    const data = import_fs2.default.readFileSync(filePath).toString("base64");
+    return this.request("POST", `/cli/tasks/${taskId}/attachments`, { filename, mimeType, data });
+  }
   // Search operations (Phase 9.2.1)
   async search(query, options) {
     const params = new URLSearchParams();
@@ -38400,6 +38472,11 @@ var APIClient = class {
   }
   async duplicateNoteAtTimestamp(noteId, at, suffix) {
     return this.request("POST", `/cli/notes/${noteId}/history/duplicate`, { at, suffix });
+  }
+  // Task inbound links
+  async getTaskInboundLinks(taskId, type2 = "all") {
+    const params = type2 !== "all" ? `?type=${type2}` : "";
+    return this.request("GET", `/cli/tasks/${taskId}/inbound-links${params}`);
   }
   // Task history operations
   async getTaskHistorySessions(taskId) {
@@ -38542,10 +38619,10 @@ ${errMsg}`));
       let configDir;
       if (explicitConfigPath) {
         configDir = import_path4.default.dirname(explicitConfigPath);
-        import_fs2.default.mkdirSync(configDir, { recursive: true });
+        import_fs3.default.mkdirSync(configDir, { recursive: true });
       } else if (options.global) {
         configDir = import_path4.default.join(import_os3.default.homedir(), ".config", "notecove");
-        import_fs2.default.mkdirSync(configDir, { recursive: true });
+        import_fs3.default.mkdirSync(configDir, { recursive: true });
       } else {
         configDir = process.cwd();
       }
@@ -38623,7 +38700,7 @@ function describeStorageAccess(scope) {
 }
 
 // src/commands/debug.ts
-var import_fs3 = __toESM(require("fs"), 1);
+var import_fs4 = __toESM(require("fs"), 1);
 var debugCommand = new Command("debug").description("Show CLI connection and authentication status").action(async () => {
   console.log(source_default.bold("Notecove CLI Debug Information\n"));
   console.log(source_default.bold("Configuration"));
@@ -38659,7 +38736,7 @@ var debugCommand = new Command("debug").description("Show CLI connection and aut
     console.log(source_default.dim(`    Notes access: none`));
   }
   try {
-    const stats = import_fs3.default.statSync(configResult.path);
+    const stats = import_fs4.default.statSync(configResult.path);
     const mode = (stats.mode & 511).toString(8);
     if (mode === "600" || mode === "400") {
       console.log(source_default.green(`    Permissions: ${mode} (secure)`));
@@ -47278,16 +47355,16 @@ var Diff = class {
       }
     }
   }
-  addToPath(path10, added, removed, oldPosInc, options) {
-    const last = path10.lastComponent;
+  addToPath(path13, added, removed, oldPosInc, options) {
+    const last = path13.lastComponent;
     if (last && !options.oneChangePerToken && last.added === added && last.removed === removed) {
       return {
-        oldPos: path10.oldPos + oldPosInc,
+        oldPos: path13.oldPos + oldPosInc,
         lastComponent: { count: last.count + 1, added, removed, previousComponent: last.previousComponent }
       };
     } else {
       return {
-        oldPos: path10.oldPos + oldPosInc,
+        oldPos: path13.oldPos + oldPosInc,
         lastComponent: { count: 1, added, removed, previousComponent: last }
       };
     }
@@ -47785,6 +47862,49 @@ async function resolveSlugOrExit(client, slugOrId, _projectSlugPrefix) {
     process.exit(1);
   }
 }
+async function resolveTaskOrExit(client, slugOrId, _projectSlugPrefix) {
+  const parsed = parseTaskSlug(slugOrId);
+  if (parsed) {
+    if (parsed.isComplete) {
+      const taskId = parsedSlugToUuid(parsed);
+      if (taskId) {
+        try {
+          return await client.getTask(taskId);
+        } catch {
+        }
+      }
+    }
+    const tasks = await client.listTasks({
+      projectSlugPrefix: parsed.projectSlugPrefix,
+      limit: 1e4
+    });
+    const matcher = createSlugMatcher(parsed.projectSlugPrefix, tasks);
+    const result = matcher(slugOrId);
+    if (result.type === "not_found") {
+      console.error(source_default.red(`Task not found: ${slugOrId}`));
+      process.exit(1);
+    }
+    if (result.type === "exact") {
+      return await client.getTask(result.matches[0].taskId);
+    }
+    if (process.stdin.isTTY) {
+      const taskId = await pickFromMatches(result.matches);
+      return await client.getTask(taskId);
+    }
+    console.error(source_default.yellow("\nAmbiguous slug. Multiple tasks match:\n"));
+    for (const match2 of result.matches) {
+      console.error(`  ${highlightSlug(match2.slug)}  ${match2.title}`);
+    }
+    console.error(source_default.yellow("\nPlease use a more specific slug.\n"));
+    process.exit(1);
+  }
+  try {
+    return await client.getTask(slugOrId);
+  } catch {
+    console.error(source_default.red(`Invalid task slug or ID: ${slugOrId}`));
+    process.exit(1);
+  }
+}
 async function tryResolveSlug(client, slugOrId) {
   const parsed = parseTaskSlug(slugOrId);
   if (parsed) {
@@ -48085,6 +48205,15 @@ var NOTE_CREATE_FORMAT = `Returns: NoteSummary (the newly created note)
   folderId  string
   sdId      string
   created   number   unix ms timestamp`;
+var NOTE_HEADINGS_FORMAT = `Returns: { headings: Heading[] }
+
+  headings[].id     string   heading ID in h_XXXXXXXX format (8 alphanumeric chars)
+  headings[].text   string   heading text (plain text, no markdown)
+  headings[].level  number   heading level (1\u20136)
+
+Note: headings are populated when the desktop editor opens the note.
+      If the note has never been opened, headings will be an empty array.
+      Use these IDs to construct same-note heading links: [[#h_XXXXXXXX|display text]]`;
 var FOLDER_LIST_FORMAT = `Returns: Folder[] (flat list across all storage directories)
 
   id          string   folder ID \u2014 use this for --folder args in note/task commands
@@ -48151,6 +48280,7 @@ var AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
   linkSyntax.taskLink        string    canonical task link format e.g. [[T:longid|text]]
   linkSyntax.noteLink        string    canonical note link format e.g. [[longid|text]]
   linkSyntax.headingLink     string    heading link format e.g. [[longid#heading-id|text]]
+  linkSyntax.folderLink      string    folder link format e.g. [[F:longid|folder path]]
   linkSyntax.derivingLongId  string    how to extract longid from --json .id field
   linkSyntax.examples        string[]  concrete link examples
 
@@ -48178,6 +48308,29 @@ var AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
   inlineComments.flags[].flag           string    flag name and argument (e.g. "--mark-line <n>")
   inlineComments.flags[].description    string    what the flag does
   inlineComments.markTextTip            string    advice on using --mark-text to validate selection and catch off-by-one errors`;
+var TASK_INBOUND_LINKS_FORMAT = `Returns: { backlinks: BacklinkItem[] }
+
+  backlinks                 array    items that contain a link pointing to this task
+
+Each BacklinkItem:
+  id                        string   internal note/task ID of the linking item
+  title                     string   title of the linking item
+  sdId                      string   storage directory ID
+  folderId                  string?  folder ID (null if not in a folder)
+  created                   number   unix ms timestamp
+  modified                  number   unix ms timestamp
+  deleted                   boolean
+  pinned                    boolean
+  contentPreview            string   first ~200 chars of body text
+  contentText               string   full plain-text body
+  task                      object?  present only if the linking item is a task
+  task.projectSlugPrefix    string   e.g. "NOTE", "WORK"
+  task.stateName            string   e.g. "To Do", "Doing", "Done"
+  task.stateColor           string   hex color e.g. "#22C55E"
+
+Notes:
+  - Items without a task field are notes; items with a task field are tasks.
+  - Use --type notes|tasks|all to filter by source type (default: all).`;
 
 // src/commands/task/create.ts
 function collect(value, previous) {
@@ -48402,7 +48555,7 @@ var showCommand = new Command("show").description("Show task details").argument(
         }
         historicalTimestamp = matches[0].historyTimestamp ?? matches[0].createdAt;
       }
-      const task = historicalTimestamp ? await client.getTask(taskId, contentFormat, historicalTimestamp) : await client.getTask(taskId, contentFormat);
+      const task = historicalTimestamp ? await client.getTask(taskId, contentFormat, historicalTimestamp, true) : await client.getTask(taskId, contentFormat, void 0, true);
       if (options.json) {
         const jsonOutput = { ...task };
         if (jsonOutput.contentJson !== void 0) {
@@ -48505,9 +48658,9 @@ ${task.title}
 );
 
 // src/commands/task/change-batch.ts
-var fs6 = __toESM(require("fs"), 1);
+var fs7 = __toESM(require("fs"), 1);
 function validateBatchFile(filePath) {
-  const raw = fs6.readFileSync(filePath, "utf-8");
+  const raw = fs7.readFileSync(filePath, "utf-8");
   let parsed;
   try {
     parsed = JSON.parse(raw);
@@ -48858,8 +49011,8 @@ function createDeleteCommand() {
     const projectSlug = getProjectSlug(config3, options.project, slug);
     const client = await getClient(config3);
     try {
-      const taskId = await resolveSlugOrExit(client, slug, projectSlug);
-      const task = await client.getTask(taskId);
+      const task = await resolveTaskOrExit(client, slug, projectSlug);
+      const taskId = task.id;
       if (!options.force && !options.yes && !options.json && process.stdin.isTTY) {
         const rl = readline2.createInterface({ input: import_process.stdin, output: import_process.stdout });
         const answer = await rl.question(
@@ -49354,8 +49507,186 @@ Tags for task ${source_default.cyan(taskId)}:
   return historyCommand;
 }
 
+// src/commands/task/attachments.ts
+var import_fs6 = __toESM(require("fs"), 1);
+var import_path6 = __toESM(require("path"), 1);
+
+// src/commands/note/attachment-add.ts
+var import_fs5 = __toESM(require("fs"), 1);
+var import_path5 = __toESM(require("path"), 1);
+var EXT_TO_MIME = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
+  svg: "image/svg+xml",
+  pdf: "application/pdf",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  txt: "text/plain",
+  md: "text/markdown",
+  csv: "text/csv",
+  json: "application/json",
+  zip: "application/zip",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+};
+var IMAGE_MIMES = /* @__PURE__ */ new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+  "image/svg+xml"
+]);
+function buildMarkdownRef(filename, mimeType, attachmentId) {
+  if (IMAGE_MIMES.has(mimeType)) {
+    return `![${filename}](${attachmentId})`;
+  }
+  return `[${filename}](${attachmentId})`;
+}
+function createAttachmentAddCommand(itemType) {
+  return new Command("add").description(`Upload a file attachment to a ${itemType}`).argument(`<${itemType}Id>`, `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} ID`).argument("<file>", "Path to file to upload").option("--mime-type <type>", "Override MIME type (detected from extension by default)").option("--json", "Output as JSON").action(async (itemId, filePath, options) => {
+    if (!import_fs5.default.existsSync(filePath)) {
+      console.error(source_default.red(`Error: File not found: ${filePath}`));
+      process.exit(1);
+    }
+    const ext = import_path5.default.extname(filePath).toLowerCase().slice(1);
+    const mimeType = options.mimeType ?? EXT_TO_MIME[ext] ?? "application/octet-stream";
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const result = itemType === "note" ? await client.uploadNoteAttachment(itemId, filePath, mimeType) : await client.uploadTaskAttachment(itemId, filePath, mimeType);
+    const markdownRef = buildMarkdownRef(result.filename, result.mimeType, result.attachmentId);
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          {
+            attachmentId: result.attachmentId,
+            filename: result.filename,
+            mimeType: result.mimeType,
+            size: result.size,
+            markdownRef
+          },
+          null,
+          2
+        )
+      );
+    } else {
+      console.log(markdownRef);
+    }
+  });
+}
+
+// src/commands/task/attachments.ts
+var taskAttachmentsCommand = new Command("attachments").description("List attachments on a task").argument("<id>", "Task ID").option("--json", "Output as JSON").action(async (id, options) => {
+  const { config: config3 } = getConfigOrFail();
+  const client = await getClient(config3);
+  const result = await client.getTaskAttachments(id);
+  if (options.json) {
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (result.attachments.length === 0) {
+    console.log("No attachments");
+    return;
+  }
+  for (const att of result.attachments) {
+    const filename = att.filename ?? att.alt ?? att.attachmentId;
+    const mimeType = att.mimeType ?? "application/octet-stream";
+    const ref = att.markdownRef ?? buildMarkdownRef(filename, mimeType, att.attachmentId);
+    const anchorStatus = att.anchored === false ? "unanchored" : "anchored";
+    console.log(`${att.type}	${att.attachmentId}	${filename}	${ref}	${anchorStatus}`);
+  }
+});
+var taskAttachmentGetCommand = new Command("get").description("Download an attachment from a task").argument("<taskId>", "Task ID").argument("<attachmentId>", "Attachment ID").option(
+  "--output <path>",
+  "Write to this file path (default: attachment filename in current directory)"
+).action(async (taskId, attachmentId, options) => {
+  const { config: config3 } = getConfigOrFail();
+  const client = await getClient(config3);
+  const { data, contentType } = await client.downloadTaskAttachment(taskId, attachmentId);
+  let outputPath;
+  if (options.output) {
+    outputPath = options.output;
+  } else {
+    let filename;
+    try {
+      const list2 = await client.getTaskAttachments(taskId);
+      const att = list2.attachments.find((a) => a.attachmentId === attachmentId);
+      filename = att?.filename;
+    } catch {
+    }
+    if (!filename) {
+      const mimeToExt = {
+        "image/png": "png",
+        "image/jpeg": "jpg",
+        "image/gif": "gif",
+        "image/webp": "webp",
+        "image/heic": "heic",
+        "application/pdf": "pdf",
+        "video/mp4": "mp4",
+        "video/quicktime": "mov",
+        "video/webm": "webm"
+      };
+      const baseMime = contentType.split(";")[0].trim();
+      const ext = mimeToExt[baseMime] ?? "bin";
+      filename = `${attachmentId}.${ext}`;
+    }
+    outputPath = import_path6.default.join(process.cwd(), filename);
+  }
+  import_fs6.default.writeFileSync(outputPath, data);
+  console.log(outputPath);
+});
+var taskAttachmentCommand = new Command("attachment").description("Task attachment operations").addCommand(taskAttachmentGetCommand).addCommand(createAttachmentAddCommand("task"));
+
+// src/commands/task/inbound-links.ts
+function createInboundLinksCommand() {
+  return new Command("inbound-links").description("List notes and tasks that contain a link pointing to this task").argument("<slug>", "Task slug or ID").option("--project <slug>", "Project slug prefix (inferred from task slug if omitted)").option("--type <type>", "Filter by source type: all, notes, tasks (default: all)").option("--json", "Output as JSON").option("--json-format", "Describe the --json output schema and exit").action(async (slug, options) => {
+    if (options.jsonFormat) {
+      console.log(TASK_INBOUND_LINKS_FORMAT);
+      return;
+    }
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const projectSlug = getProjectSlug(config3, options.project, slug);
+    const taskId = await resolveSlugOrExit(client, slug, projectSlug);
+    const type2 = options.type ?? "all";
+    const result = await client.getTaskInboundLinks(taskId, type2);
+    if (options.json) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    if (result.backlinks.length === 0) {
+      console.log(source_default.dim("No inbound links found."));
+      return;
+    }
+    for (const item of result.backlinks) {
+      const idDisplay = source_default.cyan(item.id.slice(0, 8));
+      const title = source_default.bold(item.title);
+      const snippet2 = item.contentPreview ? source_default.dim(item.contentPreview.slice(0, 80)) : "";
+      if (item.task) {
+        const dot = coloredDot(item.task.stateColor);
+        const prefix = source_default.dim(item.task.projectSlugPrefix);
+        const state = source_default.dim(item.task.stateName);
+        console.log(`${dot} ${prefix}  ${state}  ${idDisplay}  ${title}`);
+      } else {
+        console.log(`note  ${idDisplay}  ${title}`);
+      }
+      if (snippet2) {
+        console.log(`      ${snippet2}`);
+      }
+    }
+  });
+}
+
 // src/commands/task/index.ts
-var taskCommand = new Command("task").description("Task management commands").addCommand(createCommand2).addCommand(listCommand).addCommand(showCommand).addCommand(changeCommand).addCommand(deleteCommand).addCommand(searchCommand).addCommand(readyCommand).addCommand(commentsCommand).addCommand(treeCommand).addCommand(openCommand).addCommand(migrateSdMismatchesCommand).addCommand(createTaskHistoryCommand());
+var taskCommand = new Command("task").description("Task management commands").addCommand(createCommand2).addCommand(listCommand).addCommand(showCommand).addCommand(changeCommand).addCommand(deleteCommand).addCommand(searchCommand).addCommand(readyCommand).addCommand(commentsCommand).addCommand(treeCommand).addCommand(openCommand).addCommand(migrateSdMismatchesCommand).addCommand(createTaskHistoryCommand()).addCommand(taskAttachmentsCommand).addCommand(taskAttachmentCommand).addCommand(createInboundLinksCommand());
 
 // src/commands/note/list.ts
 function createListCommand() {
@@ -49739,7 +50070,7 @@ var openCommand2 = createOpenCommand2();
 
 // src/commands/note/editor.ts
 var import_promises3 = __toESM(require("fs/promises"), 1);
-var import_path5 = __toESM(require("path"), 1);
+var import_path7 = __toESM(require("path"), 1);
 var import_os5 = __toESM(require("os"), 1);
 var import_child_process = require("child_process");
 function createEditorCommand() {
@@ -49753,7 +50084,7 @@ function createEditorCommand() {
       console.log(source_default.dim(`Using editor: ${editor}`));
       const fileExtension = format2 === "json" ? "json" : format2 === "text" ? "txt" : "md";
       const tempDir = import_os5.default.tmpdir();
-      const tempFile = import_path5.default.join(tempDir, `notecove-${noteId}.${fileExtension}`);
+      const tempFile = import_path7.default.join(tempDir, `notecove-${noteId}.${fileExtension}`);
       await import_promises3.default.writeFile(tempFile, note.content || "", "utf8");
       const originalContent = note.content || "";
       try {
@@ -50271,8 +50602,94 @@ Tags for note ${source_default.cyan(noteId)}:
   return historyCommand;
 }
 
+// src/commands/note/attachments.ts
+var attachmentsCommand = new Command("attachments").description("List attachments on a note").argument("<id>", "Note ID").option("--json", "Output as JSON").action(async (id, options) => {
+  const { config: config3 } = getConfigOrFail();
+  const client = await getClient(config3);
+  const result = await client.getNoteAttachments(id);
+  if (options.json) {
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (result.attachments.length === 0) {
+    console.log("No attachments");
+    return;
+  }
+  for (const att of result.attachments) {
+    const label = att.filename ?? att.alt ?? att.attachmentId;
+    console.log(`${att.type}	${att.attachmentId}	${label}`);
+  }
+});
+
+// src/commands/note/attachment-get.ts
+var import_fs7 = __toESM(require("fs"), 1);
+var import_path8 = __toESM(require("path"), 1);
+var attachmentGetCommand = new Command("get").description("Download an attachment from a note").argument("<noteId>", "Note ID").argument("<attachmentId>", "Attachment ID").option(
+  "--output <path>",
+  "Write to this file path (default: attachment filename in current directory)"
+).action(async (noteId, attachmentId, options) => {
+  const { config: config3 } = getConfigOrFail();
+  const client = await getClient(config3);
+  const { data, contentType } = await client.downloadNoteAttachment(noteId, attachmentId);
+  let outputPath;
+  if (options.output) {
+    outputPath = options.output;
+  } else {
+    let filename;
+    try {
+      const list2 = await client.getNoteAttachments(noteId);
+      const att = list2.attachments.find((a) => a.attachmentId === attachmentId);
+      filename = att?.filename;
+    } catch {
+    }
+    if (!filename) {
+      const mimeToExt = {
+        "image/png": "png",
+        "image/jpeg": "jpg",
+        "image/gif": "gif",
+        "image/webp": "webp",
+        "image/heic": "heic",
+        "application/pdf": "pdf",
+        "video/mp4": "mp4",
+        "video/quicktime": "mov",
+        "video/webm": "webm"
+      };
+      const baseMime = contentType.split(";")[0].trim();
+      const ext = mimeToExt[baseMime] ?? "bin";
+      filename = `${attachmentId}.${ext}`;
+    }
+    outputPath = import_path8.default.join(process.cwd(), filename);
+  }
+  import_fs7.default.writeFileSync(outputPath, data);
+  console.log(outputPath);
+});
+var attachmentCommand = new Command("attachment").description("Attachment operations").addCommand(attachmentGetCommand).addCommand(createAttachmentAddCommand("note"));
+
+// src/commands/note/headings.ts
+var headingsCommand = new Command("headings").description("List headings for a note (IDs required for heading links)").argument("<id>", "Note ID").option("--json", "Output as JSON").option("--json-format", "Describe the --json output schema and exit").action(async (id, options) => {
+  if (options.jsonFormat) {
+    console.log(NOTE_HEADINGS_FORMAT);
+    return;
+  }
+  const { config: config3 } = getConfigOrFail();
+  const client = await getClient(config3);
+  const result = await client.getNoteHeadings(id);
+  if (options.json) {
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (result.headings.length === 0) {
+    console.log("No headings (note may not have been opened in the editor yet)");
+    return;
+  }
+  for (const h of result.headings) {
+    const indent = "  ".repeat(h.level - 1);
+    console.log(`${indent}${h.id}	h${"#".repeat(h.level)} ${h.text}`);
+  }
+});
+
 // src/commands/note/index.ts
-var noteCommand = new Command("note").description("Note operations").addCommand(listCommand2).addCommand(showCommand2).addCommand(createCommand3).addCommand(editCommand).addCommand(deleteCommand2).addCommand(openCommand2).addCommand(editorCommand).addCommand(pinCommand).addCommand(unpinCommand).addCommand(noteCommentsCommand).addCommand(createNoteHistoryCommand());
+var noteCommand = new Command("note").description("Note operations").addCommand(listCommand2).addCommand(showCommand2).addCommand(createCommand3).addCommand(editCommand).addCommand(deleteCommand2).addCommand(openCommand2).addCommand(editorCommand).addCommand(pinCommand).addCommand(unpinCommand).addCommand(noteCommentsCommand).addCommand(createNoteHistoryCommand()).addCommand(attachmentsCommand).addCommand(attachmentCommand).addCommand(headingsCommand);
 
 // src/commands/folder/list.ts
 function createListCommand2() {
@@ -51077,24 +51494,24 @@ var toolsCommand = createToolsCommand();
 
 // src/commands/serve.ts
 var import_child_process3 = require("child_process");
-var import_fs5 = require("fs");
+var import_fs9 = require("fs");
 var import_os6 = __toESM(require("os"), 1);
-var import_path7 = __toESM(require("path"), 1);
+var import_path10 = __toESM(require("path"), 1);
 
 // src/commands/serve-remote-cli.ts
 var import_child_process2 = require("child_process");
-var import_fs4 = require("fs");
-var import_path6 = __toESM(require("path"), 1);
+var import_fs8 = require("fs");
+var import_path9 = __toESM(require("path"), 1);
 var import_readline5 = __toESM(require("readline"), 1);
 function findLocalBundlePath(searchDir) {
-  const dir = searchDir ?? import_path6.default.dirname(process.argv[1] ?? "");
+  const dir = searchDir ?? import_path9.default.dirname(process.argv[1] ?? "");
   const candidates = [
-    import_path6.default.resolve(dir, "cli.cjs"),
-    import_path6.default.resolve(dir, "../dist-bundle", "cli.cjs"),
-    import_path6.default.resolve(dir, "../../dist-bundle", "cli.cjs")
+    import_path9.default.resolve(dir, "cli.cjs"),
+    import_path9.default.resolve(dir, "../dist-bundle", "cli.cjs"),
+    import_path9.default.resolve(dir, "../../dist-bundle", "cli.cjs")
   ];
   for (const c of candidates) {
-    if ((0, import_fs4.existsSync)(c)) return c;
+    if ((0, import_fs8.existsSync)(c)) return c;
   }
   throw new Error(
     `Cannot locate notecove CLI bundle for remote installation.
@@ -51437,16 +51854,16 @@ async function runSSHMode(sshHost, options) {
     process.exit(1);
   }
   const userSSHOpts = parseSSHOpts(options.sshOpts);
-  const cmDir = (0, import_fs5.mkdtempSync)(import_path7.default.join(import_os6.default.tmpdir(), "notecove-cm-"));
-  const cmSocket = import_path7.default.join(cmDir, "cm.sock");
+  const cmDir = (0, import_fs9.mkdtempSync)(import_path10.default.join(import_os6.default.tmpdir(), "notecove-cm-"));
+  const cmSocket = import_path10.default.join(cmDir, "cm.sock");
   const extraSSHOpts = [...buildControlMasterOpts(cmSocket), ...userSSHOpts];
   let cliB64;
   let wrapperB64;
   if (options.installCli) {
     try {
       const cliPath = findLocalBundlePath();
-      cliB64 = (0, import_fs5.readFileSync)(cliPath).toString("base64");
-      wrapperB64 = (0, import_fs5.readFileSync)(import_path7.default.join(import_path7.default.dirname(cliPath), "notecove")).toString("base64");
+      cliB64 = (0, import_fs9.readFileSync)(cliPath).toString("base64");
+      wrapperB64 = (0, import_fs9.readFileSync)(import_path10.default.join(import_path10.default.dirname(cliPath), "notecove")).toString("base64");
     } catch (err) {
       console.warn(
         source_default.yellow(
@@ -51557,7 +51974,7 @@ Profile "${instance.profileName}" is now available on ${sshHost}.`));
       } catch {
       }
       try {
-        (0, import_fs5.rmSync)(cmDir, { recursive: true, force: true });
+        (0, import_fs9.rmSync)(cmDir, { recursive: true, force: true });
       } catch {
       }
       resolve();
@@ -52397,10 +52814,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema2) {
   return mergeDefs(schema2._zod.def);
 }
-function getElementAtPath(obj, path10) {
-  if (!path10)
+function getElementAtPath(obj, path13) {
+  if (!path13)
     return obj;
-  return path10.reduce((acc, key) => acc?.[key], obj);
+  return path13.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -52783,11 +53200,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path10, issues) {
+function prefixIssues(path13, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path10);
+    iss.path.unshift(path13);
     return iss;
   });
 }
@@ -52970,7 +53387,7 @@ function formatError2(error48, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error48, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error49, path10 = []) => {
+  const processError = (error49, path13 = []) => {
     var _a3, _b;
     for (const issue2 of error49.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
@@ -52980,7 +53397,7 @@ function treeifyError(error48, mapper = (issue2) => issue2.message) {
       } else if (issue2.code === "invalid_element") {
         processError({ issues: issue2.issues }, issue2.path);
       } else {
-        const fullpath = [...path10, ...issue2.path];
+        const fullpath = [...path13, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -53012,8 +53429,8 @@ function treeifyError(error48, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path10 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path10) {
+  const path13 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path13) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -64990,13 +65407,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path10 = ref.slice(1).split("/").filter(Boolean);
-  if (path10.length === 0) {
+  const path13 = ref.slice(1).split("/").filter(Boolean);
+  if (path13.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path10[0] === defsKey) {
-    const key = path10[1];
+  if (path13[0] === defsKey) {
+    const key = path13[1];
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -67366,8 +67783,8 @@ function getErrorMap2() {
 
 // ../../node_modules/.pnpm/zod@4.3.6/node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path10, errorMaps, issueData } = params;
-  const fullPath = [...path10, ...issueData.path || []];
+  const { data, path: path13, errorMaps, issueData } = params;
+  const fullPath = [...path13, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -67482,11 +67899,11 @@ var errorUtil;
 
 // ../../node_modules/.pnpm/zod@4.3.6/node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path10, key) {
+  constructor(parent, value, path13, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path10;
+    this._path = path13;
     this._key = key;
   }
   get path() {
@@ -74923,11 +75340,11 @@ var EMPTY_COMPLETION_RESULT = {
 var import_child_process5 = require("child_process");
 
 // src/utils/find-notecove-bin.ts
-var import_fs6 = __toESM(require("fs"), 1);
-var import_path8 = __toESM(require("path"), 1);
+var import_fs10 = __toESM(require("fs"), 1);
+var import_path11 = __toESM(require("path"), 1);
 var import_child_process4 = require("child_process");
 function findNodeBin() {
-  const bn = import_path8.default.basename(process.execPath, ".exe").toLowerCase();
+  const bn = import_path11.default.basename(process.execPath, ".exe").toLowerCase();
   if (bn === "node" || bn === "nodejs") return process.execPath;
   const home = process.env.HOME ?? "";
   const candidates = [
@@ -74941,9 +75358,9 @@ function findNodeBin() {
     // Debian/Ubuntu
   ];
   if (home) {
-    const nvmVersionsDir = import_path8.default.join(home, ".nvm", "versions", "node");
+    const nvmVersionsDir = import_path11.default.join(home, ".nvm", "versions", "node");
     try {
-      const versions = import_fs6.default.readdirSync(nvmVersionsDir).filter((v) => v.startsWith("v")).sort((a, b) => {
+      const versions = import_fs10.default.readdirSync(nvmVersionsDir).filter((v) => v.startsWith("v")).sort((a, b) => {
         const pa = a.slice(1).split(".").map(Number);
         const pb = b.slice(1).split(".").map(Number);
         for (let i = 0; i < 3; i++) {
@@ -74953,22 +75370,22 @@ function findNodeBin() {
         return 0;
       });
       for (const v of versions) {
-        candidates.push(import_path8.default.join(nvmVersionsDir, v, "bin", "node"));
+        candidates.push(import_path11.default.join(nvmVersionsDir, v, "bin", "node"));
       }
     } catch {
     }
-    const fnmVersionsDir = import_path8.default.join(home, ".fnm", "node-versions");
+    const fnmVersionsDir = import_path11.default.join(home, ".fnm", "node-versions");
     try {
-      const versions = import_fs6.default.readdirSync(fnmVersionsDir).sort().reverse();
+      const versions = import_fs10.default.readdirSync(fnmVersionsDir).sort().reverse();
       for (const v of versions) {
-        candidates.push(import_path8.default.join(fnmVersionsDir, v, "installation", "bin", "node"));
+        candidates.push(import_path11.default.join(fnmVersionsDir, v, "installation", "bin", "node"));
       }
     } catch {
     }
   }
   for (const c of candidates) {
     try {
-      if (import_fs6.default.existsSync(c)) return c;
+      if (import_fs10.default.existsSync(c)) return c;
     } catch {
     }
   }
@@ -74982,10 +75399,10 @@ function findNotecoveInvocation() {
   }
   const argv1 = process.argv[1];
   if (argv1) {
-    const siblingDir = import_path8.default.dirname(argv1);
-    const siblingNotecove = import_path8.default.join(siblingDir, "notecove");
+    const siblingDir = import_path11.default.dirname(argv1);
+    const siblingNotecove = import_path11.default.join(siblingDir, "notecove");
     try {
-      if (import_fs6.default.existsSync(siblingNotecove) && !/[/\\]notecove$/.test(argv1)) {
+      if (import_fs10.default.existsSync(siblingNotecove) && !/[/\\]notecove$/.test(argv1)) {
         return { command: siblingNotecove, prependArgs: [] };
       }
     } catch {
@@ -74996,9 +75413,9 @@ function findNotecoveInvocation() {
     if (argv1.includes("/notecove/") || /[/\\]notecove$/.test(argv1)) {
       return { command: argv1, prependArgs: [] };
     }
-    const siblingCjs = import_path8.default.join(siblingDir, "cli.cjs");
+    const siblingCjs = import_path11.default.join(siblingDir, "cli.cjs");
     try {
-      if (import_fs6.default.existsSync(siblingCjs)) {
+      if (import_fs10.default.existsSync(siblingCjs)) {
         return { command: findNodeBin(), prependArgs: [siblingCjs] };
       }
     } catch {
@@ -76433,8 +76850,8 @@ function buildPrintConfig(opts) {
 }
 
 // src/commands/mcp/package-builder.ts
-var import_fs7 = __toESM(require("fs"), 1);
-var import_path9 = __toESM(require("path"), 1);
+var import_fs11 = __toESM(require("fs"), 1);
+var import_path12 = __toESM(require("path"), 1);
 var import_jszip = __toESM(require_lib3(), 1);
 var DEBUG_WRAPPER_CJS = `'use strict';
 var fs = require('fs');
@@ -76541,12 +76958,12 @@ async function buildMcpbPackage(opts) {
   const zip = new import_jszip.default();
   zip.file("manifest.json", JSON.stringify(manifest, null, 2));
   if (hasIcon) {
-    zip.file("icon.png", import_fs7.default.readFileSync(iconPath));
+    zip.file("icon.png", import_fs11.default.readFileSync(iconPath));
   }
-  zip.file("server/cli.cjs", import_fs7.default.readFileSync(bundlePath));
-  const notecoveBinPath = import_path9.default.join(import_path9.default.dirname(bundlePath), "notecove");
-  if (import_fs7.default.existsSync(notecoveBinPath)) {
-    zip.file("server/notecove", import_fs7.default.readFileSync(notecoveBinPath), { unixPermissions: 493 });
+  zip.file("server/cli.cjs", import_fs11.default.readFileSync(bundlePath));
+  const notecoveBinPath = import_path12.default.join(import_path12.default.dirname(bundlePath), "notecove");
+  if (import_fs11.default.existsSync(notecoveBinPath)) {
+    zip.file("server/notecove", import_fs11.default.readFileSync(notecoveBinPath), { unixPermissions: 493 });
   }
   if (debug) {
     zip.file("server/debug-wrapper.cjs", DEBUG_WRAPPER_CJS);
@@ -76557,19 +76974,19 @@ async function buildMcpbPackage(opts) {
     compression: "DEFLATE",
     compressionOptions: { level: 6 }
   });
-  import_fs7.default.writeFileSync(outputPath, content);
+  import_fs11.default.writeFileSync(outputPath, content);
 }
 function findBundlePath() {
   const start = process.argv[1] ?? process.execPath;
-  const resolved = import_path9.default.resolve(start);
-  if (import_path9.default.basename(resolved) === "cli.cjs" && import_fs7.default.existsSync(resolved)) {
+  const resolved = import_path12.default.resolve(start);
+  if (import_path12.default.basename(resolved) === "cli.cjs" && import_fs11.default.existsSync(resolved)) {
     return resolved;
   }
-  let dir = import_path9.default.dirname(resolved);
-  while (dir !== import_path9.default.parse(dir).root) {
-    const candidate = import_path9.default.join(dir, "dist-bundle", "cli.cjs");
-    if (import_fs7.default.existsSync(candidate)) return candidate;
-    dir = import_path9.default.dirname(dir);
+  let dir = import_path12.default.dirname(resolved);
+  while (dir !== import_path12.default.parse(dir).root) {
+    const candidate = import_path12.default.join(dir, "dist-bundle", "cli.cjs");
+    if (import_fs11.default.existsSync(candidate)) return candidate;
+    dir = import_path12.default.dirname(dir);
   }
   throw new Error(
     "Cannot find dist-bundle/cli.cjs. Run `pnpm --filter @notecove/cli build:bundle` first."
@@ -76577,15 +76994,15 @@ function findBundlePath() {
 }
 function findIconPath() {
   const start = process.argv[1] ?? process.execPath;
-  const resolved = import_path9.default.resolve(start);
-  const startDir = import_path9.default.dirname(resolved);
-  const adjacent = import_path9.default.join(startDir, "icon.png");
-  if (import_fs7.default.existsSync(adjacent)) return adjacent;
+  const resolved = import_path12.default.resolve(start);
+  const startDir = import_path12.default.dirname(resolved);
+  const adjacent = import_path12.default.join(startDir, "icon.png");
+  if (import_fs11.default.existsSync(adjacent)) return adjacent;
   let dir = startDir;
-  while (dir !== import_path9.default.parse(dir).root) {
-    const candidate = import_path9.default.join(dir, "packages", "desktop", "icons", "icon.png");
-    if (import_fs7.default.existsSync(candidate)) return candidate;
-    dir = import_path9.default.dirname(dir);
+  while (dir !== import_path12.default.parse(dir).root) {
+    const candidate = import_path12.default.join(dir, "packages", "desktop", "icons", "icon.png");
+    if (import_fs11.default.existsSync(candidate)) return candidate;
+    dir = import_path12.default.dirname(dir);
   }
   return null;
 }
@@ -76700,11 +77117,13 @@ function buildAgentInstructions() {
       taskLink: "[[T:longid|display text]]",
       noteLink: "[[longid|display text]]",
       headingLink: "[[longid#heading-id|display text]]",
+      folderLink: "[[F:longid|folder path]]",
       derivingLongId: 'From --json output: strip the project prefix and colon from the id field. e.g. "NOTE-k7r:gk0z65pfqd32qgwzkdw1d29" \u2192 "k7rgk0z65pfqd32qgwzkdw1d29"',
       examples: [
         "[[T:k7rgk0z65pfqd32qgwzkdw1d29|Fix login bug]]",
         "[[abc123def456gh789ijk012lmno|Architecture overview]]",
-        "[[abc123def456gh789ijk012lmno#h_aBcDeFgH|Architecture overview \xA7 Intro]]"
+        "[[abc123def456gh789ijk012lmno#h_aBcDeFgH|Architecture overview \xA7 Intro]]",
+        "[[F:p3qr7st8uvwx9yz0ab1cd2ef3g|Work / Projects]]"
       ]
     },
     jsonDiscovery: {
@@ -76778,6 +77197,17 @@ function buildAgentInstructions() {
       ],
       markTextTip: "Always pass --mark-text with the exact string you expect at the selection. The server validates it against the document and rejects the request if it doesn't match, catching line/column miscalculations before the comment is stored."
     },
+    headingLinkWorkflow: {
+      description: "Heading IDs (h_XXXXXXXX format) are assigned by the desktop editor when a note is first opened. To write heading links in a note, use this 4-step workflow:",
+      steps: [
+        "1. Create the note without any heading links (use placeholder text if needed)",
+        "2. Run `notecove open <noteId>` to open the note in the desktop editor \u2014 this triggers heading ID assignment and saves IDs to the database",
+        "3. Run `notecove note headings <noteId> --json` to retrieve the heading IDs",
+        "4. Edit the note to replace placeholders with correct [[#h_XXXXXXXX|display text]] links"
+      ],
+      example: '# After step 3, headings --json returns:\n# { "headings": [{ "id": "h_aBcDeFgH", "text": "Introduction", "level": 1 }] }\n# Use in note content as: [[#h_aBcDeFgH|Introduction]]',
+      caveat: "If notecove note headings returns an empty array, the note has not been opened in the desktop editor yet. You must run `notecove open <noteId>` and wait for the editor to load before heading IDs are populated."
+    },
     diffEditing: {
       description: "Use `note edit --diff` to apply a unified diff patch to a note. The diff must be generated against `notecove note show --format markdown` output.",
       mcpFlag: "--diff <content>  (MCP-safe: pass diff inline as a string argument \u2014 use this when invoking via MCP tool calls)",
@@ -76796,6 +77226,7 @@ function renderHumanReadable(data) {
   lines.push(`  Task link:    ${data.linkSyntax.taskLink}`);
   lines.push(`  Note link:    ${data.linkSyntax.noteLink}`);
   lines.push(`  Heading link: ${data.linkSyntax.headingLink}`);
+  lines.push(`  Folder link:  ${data.linkSyntax.folderLink}`);
   lines.push("");
   lines.push(`  Deriving the longid: ${data.linkSyntax.derivingLongId}`);
   lines.push("");
@@ -76859,6 +77290,21 @@ function renderHumanReadable(data) {
   }
   lines.push("");
   lines.push(`  Tip: ${data.inlineComments.markTextTip}`);
+  lines.push("");
+  lines.push("## Heading link workflow (note headings)");
+  lines.push("");
+  lines.push(`  ${data.headingLinkWorkflow.description}`);
+  lines.push("");
+  for (const step of data.headingLinkWorkflow.steps) {
+    lines.push(`    ${step}`);
+  }
+  lines.push("");
+  lines.push("  Example:");
+  for (const line of data.headingLinkWorkflow.example.split("\n")) {
+    lines.push(`    ${line}`);
+  }
+  lines.push("");
+  lines.push(`  Note: ${data.headingLinkWorkflow.caveat}`);
   lines.push("");
   lines.push("## Diff editing (note edit --diff / --diff-file)");
   lines.push("");
@@ -77033,9 +77479,9 @@ var import_child_process6 = require("child_process");
 var import_util6 = require("util");
 var import_promises4 = require("fs/promises");
 var import_os7 = require("os");
-var import_path10 = require("path");
+var import_path13 = require("path");
 var execFileAsync = (0, import_util6.promisify)(import_child_process6.execFile);
-var NOTES_DB_PATH = (0, import_path10.join)(
+var NOTES_DB_PATH = (0, import_path13.join)(
   (0, import_os7.homedir)(),
   "Library/Group Containers/group.com.apple.notes/NoteStore.sqlite"
 );
@@ -77160,8 +77606,8 @@ end tell
 `;
 }
 async function readAllNotesViaAppleScript() {
-  const tmpDir = await (0, import_promises4.mkdtemp)((0, import_path10.join)((0, import_os7.tmpdir)(), "nc-apple-notes-"));
-  const outputPath = (0, import_path10.join)(tmpDir, "export.txt");
+  const tmpDir = await (0, import_promises4.mkdtemp)((0, import_path13.join)((0, import_os7.tmpdir)(), "nc-apple-notes-"));
+  const outputPath = (0, import_path13.join)(tmpDir, "export.txt");
   try {
     const script = buildExportScript(outputPath);
     await execFileAsync("osascript", ["-e", script]);
