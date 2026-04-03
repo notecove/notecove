@@ -47,13 +47,7 @@ struct DeletedTaskRowView: View {
                     }
 
                     if let priority = task.priority {
-                        Text(priority.displayName)
-                            .font(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(priorityColor(priority).opacity(0.2))
-                            .foregroundStyle(priorityColor(priority))
-                            .cornerRadius(4)
+                        PriorityIndicator(priority: priority)
                     }
 
                     Spacer()
@@ -92,16 +86,6 @@ struct DeletedTaskRowView: View {
     }
 
     // MARK: - Helper Functions
-
-    private func priorityColor(_ priority: TaskPriority) -> Color {
-        switch priority {
-        case .highest: return .red
-        case .high: return .orange
-        case .medium: return .yellow
-        case .low: return .blue
-        case .lowest: return .gray
-        }
-    }
 
     private func colorFromHex(_ hex: String) -> Color {
         let cleanHex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)

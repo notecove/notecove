@@ -32,9 +32,7 @@ struct KanbanTaskCard: View {
                             .cornerRadius(3)
 
                         if let priority = task.priority {
-                            Text(priority.displayName)
-                                .font(.caption2)
-                                .foregroundStyle(priorityColor(priority))
+                            PriorityIndicator(priority: priority)
                         }
 
                         Spacer()
@@ -113,14 +111,5 @@ struct KanbanTaskCard: View {
         .draggable(task.id)
     }
 
-    private func priorityColor(_ priority: TaskPriority) -> Color {
-        switch priority {
-        case .highest: return .red
-        case .high: return .orange
-        case .medium: return .yellow
-        case .low: return .blue
-        case .lowest: return .gray
-        }
-    }
-
 }
+

@@ -465,13 +465,7 @@ struct TaskRowView: View {
                         .cornerRadius(4)
 
                     if let priority = task.priority {
-                        Text(priority.displayName)
-                            .font(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(priorityColor(priority).opacity(0.2))
-                            .foregroundStyle(priorityColor(priority))
-                            .cornerRadius(4)
+                        PriorityIndicator(priority: priority)
                     }
 
                     Spacer()
@@ -542,16 +536,6 @@ struct TaskRowView: View {
                 }
             }
             .padding(.vertical, 4)
-        }
-    }
-
-    private func priorityColor(_ priority: TaskPriority) -> Color {
-        switch priority {
-        case .highest: return .red
-        case .high: return .orange
-        case .medium: return .yellow
-        case .low: return .blue
-        case .lowest: return .gray
         }
     }
 

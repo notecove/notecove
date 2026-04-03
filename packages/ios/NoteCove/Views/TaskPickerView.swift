@@ -260,12 +260,7 @@ struct TaskPickerRow: View {
                     }
 
                     if let priority = task.priority {
-                        Text("•")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                        Text(priority.displayName)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        PriorityIndicator(priority: priority)
                     }
                 }
             }
