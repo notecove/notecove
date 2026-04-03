@@ -10,6 +10,7 @@ interface AgentInstructionsData {
     taskLink: string;
     noteLink: string;
     headingLink: string;
+    folderLink: string;
     derivingLongId: string;
     examples: string[];
   };
@@ -66,6 +67,7 @@ export function buildAgentInstructions(): AgentInstructionsData {
       taskLink: '[[T:longid|display text]]',
       noteLink: '[[longid|display text]]',
       headingLink: '[[longid#heading-id|display text]]',
+      folderLink: '[[F:longid|folder path]]',
       derivingLongId:
         'From --json output: strip the project prefix and colon from the id field. ' +
         'e.g. "NOTE-k7r:gk0z65pfqd32qgwzkdw1d29" → "k7rgk0z65pfqd32qgwzkdw1d29"',
@@ -73,6 +75,7 @@ export function buildAgentInstructions(): AgentInstructionsData {
         '[[T:k7rgk0z65pfqd32qgwzkdw1d29|Fix login bug]]',
         '[[abc123def456gh789ijk012lmno|Architecture overview]]',
         '[[abc123def456gh789ijk012lmno#h_aBcDeFgH|Architecture overview § Intro]]',
+        '[[F:p3qr7st8uvwx9yz0ab1cd2ef3g|Work / Projects]]',
       ],
     },
     jsonDiscovery: {
@@ -231,6 +234,7 @@ function renderHumanReadable(data: AgentInstructionsData): string {
   lines.push(`  Task link:    ${data.linkSyntax.taskLink}`);
   lines.push(`  Note link:    ${data.linkSyntax.noteLink}`);
   lines.push(`  Heading link: ${data.linkSyntax.headingLink}`);
+  lines.push(`  Folder link:  ${data.linkSyntax.folderLink}`);
   lines.push('');
   lines.push(`  Deriving the longid: ${data.linkSyntax.derivingLongId}`);
   lines.push('');

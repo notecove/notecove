@@ -23,6 +23,12 @@ describe('agent-instructions', () => {
       expect(data.linkSyntax.headingLink).toContain('#');
     });
 
+    it('returns folder link syntax using [[F:longid|path]] format', () => {
+      const data = buildAgentInstructions();
+      expect(data.linkSyntax.folderLink).toMatch(/\[\[F:/);
+      expect(data.linkSyntax.folderLink).toContain('|');
+    });
+
     it('explains how to derive the longid from --json .id', () => {
       const data = buildAgentInstructions();
       expect(data.linkSyntax.derivingLongId).toBeTruthy();

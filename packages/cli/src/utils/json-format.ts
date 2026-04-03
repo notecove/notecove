@@ -256,6 +256,7 @@ export const AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
   linkSyntax.taskLink        string    canonical task link format e.g. [[T:longid|text]]
   linkSyntax.noteLink        string    canonical note link format e.g. [[longid|text]]
   linkSyntax.headingLink     string    heading link format e.g. [[longid#heading-id|text]]
+  linkSyntax.folderLink      string    folder link format e.g. [[F:longid|folder path]]
   linkSyntax.derivingLongId  string    how to extract longid from --json .id field
   linkSyntax.examples        string[]  concrete link examples
 

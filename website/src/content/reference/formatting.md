@@ -85,6 +85,10 @@ Type `[[` to create a link to another note. Autocomplete shows matching notes. D
 
 After `[[`, select a note, then continue typing to filter headings. Type `[[#` to link to a heading in the current note.
 
+### Folder links
+
+Type `[[F:` to create a link to a folder. Renders as a chip showing the folder path, updated live if the folder is renamed or moved.
+
 ### Task links
 
 Type `[[T:` to link to a task. Renders as a chip showing slug, title, and state. Updates in real time.
