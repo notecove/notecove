@@ -27,6 +27,7 @@ interface MenuHandlerDeps {
   setSelectedNoteId: Dispatch<SetStateAction<string | null>>;
   setBacklinksPanelOpen: Dispatch<SetStateAction<boolean>>;
   setCommentPanelOpen: Dispatch<SetStateAction<boolean>>;
+  setQuickSearchOpen: Dispatch<SetStateAction<boolean>>;
 }
 
 export function useMenuHandlers(deps: MenuHandlerDeps): void {
@@ -49,6 +50,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setSelectedNoteId,
     setBacklinksPanelOpen,
     setCommentPanelOpen,
+    setQuickSearchOpen,
   } = deps;
 
   // Keyboard shortcuts
@@ -71,6 +73,11 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       if (event.key.toLowerCase() === 'f' && event.shiftKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         window.dispatchEvent(new CustomEvent('notecove:clearAndFocusSearch'));
+      }
+      // Check for Cmd+O (macOS) or Ctrl+O (Windows/Linux) to open quick search
+      if (event.key.toLowerCase() === 'o' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        setQuickSearchOpen(true);
       }
       // Check for Cmd+F (macOS) or Ctrl+F (Windows/Linux) to open in-editor search
       if (event.key.toLowerCase() === 'f' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
@@ -98,6 +105,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setHistoryPanelOpen,
     searchPanelOpen,
     setSearchPanelOpen,
+    setQuickSearchOpen,
   ]);
 
   // Listen for menu command to open Settings
@@ -134,6 +142,11 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
         'button[title="Create folder"]'
       );
       createButton?.click();
+    });
+
+    // Quick Open (Cmd+O menu item)
+    const cleanupQuickOpen = window.electronAPI.menu.onQuickOpen(() => {
+      setQuickSearchOpen(true);
     });
 
     // Find (clear search and focus search box)
@@ -359,6 +372,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupNewNote();
       cleanupNewFolder();
       cleanupFind();
+      cleanupQuickOpen();
       cleanupFindInNote();
       cleanupToggleFolderPanel();
       cleanupToggleNotesListPanel();

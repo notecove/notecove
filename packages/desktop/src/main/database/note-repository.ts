@@ -362,6 +362,35 @@ export class NoteRepository {
     return rows.map((row) => this.mapNoteRow(row));
   }
 
+  /**
+   * Get recently modified notes (excluding tasks) across all SDs, sorted by modified DESC.
+   */
+  async getRecentlyModifiedExcludingTasks(limit: number): Promise<NoteCache[]> {
+    const rows = await this.adapter.all<{
+      id: string;
+      title: string;
+      sd_id: string;
+      folder_id: string | null;
+      created: number;
+      modified: number;
+      deleted: number;
+      pinned: number;
+      content_preview: string;
+      content_text: string;
+      list_position: string | null;
+      folder_list_position: string | null;
+    }>(
+      `SELECT notes.* FROM notes
+       LEFT JOIN tasks ON tasks.note_id = notes.id
+       WHERE notes.deleted = 0 AND tasks.note_id IS NULL
+       ORDER BY notes.modified DESC
+       LIMIT ?`,
+      [limit]
+    );
+
+    return rows.map((row) => this.mapNoteRow(row));
+  }
+
   async getDeletedNotes(sdId?: string, tagFilter?: TagFilter): Promise<NoteCache[]> {
     const tagSQL = buildTagFilterSQL('notes.id', tagFilter);
     const params: (string | number)[] = [];

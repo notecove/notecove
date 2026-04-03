@@ -263,6 +263,15 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:new-folder', listener);
     };
   },
+  onQuickOpen: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:quick-open', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:quick-open', listener);
+    };
+  },
   onFind: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();

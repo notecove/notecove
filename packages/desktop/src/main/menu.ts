@@ -411,6 +411,18 @@ export function createMenu(deps: MenuDependencies): void {
         { role: 'selectAll' },
         { type: 'separator' },
         {
+          label: 'Quick Open',
+          accelerator: 'CmdOrCtrl+O',
+          click: () => {
+            const focusedWindow = BrowserWindow.getFocusedWindow();
+            if (focusedWindow) {
+              focusedWindow.webContents.send('menu:quick-open');
+            } else if (mainWindow) {
+              mainWindow.webContents.send('menu:quick-open');
+            }
+          },
+        },
+        {
           label: 'Find Note',
           accelerator: 'CmdOrCtrl+Shift+F',
           click: () => {

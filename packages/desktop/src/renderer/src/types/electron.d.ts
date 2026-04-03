@@ -250,6 +250,7 @@ declare global {
           limit?: number,
           tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
         ) => Promise<UnifiedSearchResult[]>;
+        getRecentlyModified: (limit?: number) => Promise<UnifiedSearchResult[]>;
         getCountForFolder: (sdId: string, folderId: string | null) => Promise<number>;
         getAllNotesCount: (sdId: string) => Promise<number>;
         getDeletedNoteCount: (sdId: string) => Promise<number>;
@@ -523,6 +524,7 @@ declare global {
       menu: {
         onNewNote: (callback: () => void) => () => void;
         onNewFolder: (callback: () => void) => () => void;
+        onQuickOpen: (callback: () => void) => () => void;
         onFind: (callback: () => void) => () => void;
         onFindInNote: (callback: () => void) => () => void;
         onToggleDarkMode: (callback: () => void) => () => void;

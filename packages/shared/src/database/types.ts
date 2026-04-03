@@ -226,6 +226,11 @@ export interface NoteCacheOperations {
     limit?: number,
     tagFilter?: TagFilter
   ): Promise<UnifiedSearchResult[]>;
+
+  /**
+   * Get recently modified notes and tasks across all SDs, sorted by modified DESC.
+   */
+  getRecentlyModified(limit?: number): Promise<UnifiedSearchResult[]>;
 }
 
 /**

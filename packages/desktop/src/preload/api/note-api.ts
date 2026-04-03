@@ -102,6 +102,9 @@ export const noteApi = {
       UnifiedSearchResult[]
     >,
 
+  getRecentlyModified: (limit?: number): Promise<UnifiedSearchResult[]> =>
+    ipcRenderer.invoke('note:getRecentlyModified', limit) as Promise<UnifiedSearchResult[]>,
+
   getCountForFolder: (sdId: string, folderId: string | null): Promise<number> =>
     ipcRenderer.invoke('note:getCountForFolder', sdId, folderId) as Promise<number>,
   getAllNotesCount: (sdId: string): Promise<number> =>

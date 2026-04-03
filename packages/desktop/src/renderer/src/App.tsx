@@ -70,6 +70,8 @@ import { useSelectionState } from './hooks/useSelectionState';
 import { useTheme } from './hooks/useTheme';
 import { useSystemTheme } from './hooks/useSystemTheme';
 import { useWindowMode } from './hooks/useWindowMode';
+import { useRecentlyOpened } from './hooks/useRecentlyOpened';
+import { QuickSearchDialog } from './components/QuickSearchDialog/QuickSearchDialog';
 
 const DIDJA_KNOW_DISABLED_KEY = 'didjaKnow:disabled';
 const DIDJA_KNOW_ORDER_KEY = 'didjaKnow:order';
@@ -184,6 +186,10 @@ function App(): React.ReactElement | null {
   // Track which tab to open in SettingsDialog (undefined = first tab)
   const [settingsInitialTab, setSettingsInitialTab] = useState<string | undefined>(undefined);
 
+  // Quick search dialog state
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const { recentItems, addRecentItem } = useRecentlyOpened();
+
   // Progress dialogs
   const { sdInitProgress, shutdownProgress, reindexProgress } = useProgressDialogs();
 
@@ -217,6 +223,7 @@ function App(): React.ReactElement | null {
     setSelectedNoteId,
     setBacklinksPanelOpen,
     setCommentPanelOpen,
+    setQuickSearchOpen,
   });
 
   // Handle "Open With" from macOS Finder: pull any pending file on startup, and
@@ -257,6 +264,34 @@ function App(): React.ReactElement | null {
       reportCurrentTask(selectedTaskId);
     }
   }, [selectedTaskId, reportCurrentTask]);
+
+  // Track recently opened items for quick search
+  useEffect(() => {
+    if (selectedNoteId) {
+      addRecentItem(selectedNoteId, 'note');
+    }
+  }, [selectedNoteId, addRecentItem]);
+
+  useEffect(() => {
+    if (selectedTaskId) {
+      addRecentItem(selectedTaskId, 'task');
+    }
+  }, [selectedTaskId, addRecentItem]);
+
+  // Quick search selection handlers
+  const handleQuickSearchSelectNote = useCallback(
+    (noteId: string) => {
+      handleNoteSelect(noteId);
+    },
+    [handleNoteSelect]
+  );
+
+  const handleQuickSearchSelectTask = useCallback(
+    (taskId: string) => {
+      handleTaskSelect(taskId);
+    },
+    [handleTaskSelect]
+  );
 
   // What's New dialog — shown once per version upgrade (not on fresh install)
   const [whatsNewEntries, setWhatsNewEntries] = useState<ChangelogEntry[]>([]);
@@ -981,6 +1016,13 @@ function App(): React.ReactElement | null {
                             }}
                           />
                         )}
+                        <QuickSearchDialog
+                          open={quickSearchOpen}
+                          onClose={() => setQuickSearchOpen(false)}
+                          onSelectNote={handleQuickSearchSelectNote}
+                          onSelectTask={handleQuickSearchSelectTask}
+                          recentItems={recentItems}
+                        />
                         <ImportDialog
                           open={importDialogOpen}
                           {...(initialImportFilePath
