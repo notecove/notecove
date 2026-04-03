@@ -484,7 +484,7 @@ struct TipTapWebView: UIViewRepresentable {
 
             // Prefer Yjs state if available, otherwise use HTML
             if let yjsState = parent.yjsStateBase64, !yjsState.isEmpty {
-                callJS("NoteCoveEditor.loadFromYjs('\(parent.noteId)', '\(yjsState)', \(parent.isNewNote))")
+                callJS("NoteCoveEditor.loadFromYjs('\(parent.noteId)', '\(yjsState)', \(parent.isNewNote), '\(parent.itemType)')")
             } else if let html = parent.htmlContent {
                 // Escape the HTML for JavaScript
                 let escapedHTML = html
@@ -495,7 +495,7 @@ struct TipTapWebView: UIViewRepresentable {
                 callJS("NoteCoveEditor.loadFromHTML('\(parent.noteId)', '\(escapedHTML)')")
             } else {
                 // New document
-                callJS("NoteCoveEditor.newDocument('\(parent.noteId)')")
+                callJS("NoteCoveEditor.newDocument('\(parent.noteId)', '\(parent.itemType)')")
             }
         }
 

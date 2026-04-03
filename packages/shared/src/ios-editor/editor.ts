@@ -88,6 +88,7 @@ import { getEmojiRegistry, loadBlobEmojis, type EmojiPack } from '../emojis/inde
 let editor: Editor | null = null;
 let ydoc: Y.Doc | null = null;
 let currentNoteId: string | null = null;
+let currentItemType: 'note' | 'task' = 'note';
 let originalStateVector: Uint8Array | null = null;
 let isLoadingNote = false;
 
@@ -143,7 +144,11 @@ function performAutoSave(): void {
 
     // Extract title from the first block node so Swift can update the notes list
     // without waiting for saveSnapshotAndUpdateMetadata on navigation.
-    const title = editor.state.doc.firstChild?.textContent?.trim() || undefined;
+    // Skip for tasks — task titles are a separate field and must not be overwritten.
+    const title =
+      currentItemType === 'task'
+        ? undefined
+        : editor.state.doc.firstChild?.textContent?.trim() || undefined;
 
     // Send to Swift for persistence
     postToSwift('autoSave', {
@@ -386,7 +391,12 @@ export const NoteCoveEditor = {
   /**
    * Load content from a Yjs document state (base64 encoded)
    */
-  loadFromYjs(noteId: string, stateBase64: string, isNewNote: boolean = false) {
+  loadFromYjs(
+    noteId: string,
+    stateBase64: string,
+    isNewNote: boolean = false,
+    itemType: 'note' | 'task' = 'note'
+  ) {
     if (!editor || !ydoc) {
       postToSwift('error', { message: 'Editor not initialized' });
       return false;
@@ -394,6 +404,7 @@ export const NoteCoveEditor = {
 
     cancelAutoSave();
     isLoadingNote = true;
+    currentItemType = itemType;
 
     try {
       currentNoteId = noteId;
@@ -406,11 +417,11 @@ export const NoteCoveEditor = {
       const isEmpty = editor.isEmpty;
       if (isNewNote || isEmpty) {
         isLoadingNote = false;
-        editor
-          .chain()
-          .setContent([{ type: 'heading', attrs: { level: 1 }, content: [] }])
-          .focus('end')
-          .run();
+        const initialContent =
+          itemType === 'task'
+            ? [{ type: 'paragraph' as const }]
+            : [{ type: 'heading' as const, attrs: { level: 1 }, content: [] }];
+        editor.chain().setContent(initialContent).focus('end').run();
         scheduleAutoSave();
       } else {
         isLoadingNote = false;
@@ -446,7 +457,7 @@ export const NoteCoveEditor = {
   /**
    * Create a new empty document
    */
-  newDocument(noteId: string) {
+  newDocument(noteId: string, itemType: 'note' | 'task' = 'note') {
     if (!editor || !ydoc) {
       postToSwift('error', { message: 'Editor not initialized' });
       return false;
@@ -454,15 +465,16 @@ export const NoteCoveEditor = {
 
     cancelAutoSave();
     isLoadingNote = true;
+    currentItemType = itemType;
 
     currentNoteId = noteId;
     setCurrentNoteId(noteId);
 
-    editor
-      .chain()
-      .setContent([{ type: 'heading', attrs: { level: 1 }, content: [] }])
-      .focus('end')
-      .run();
+    const initialContent =
+      itemType === 'task'
+        ? [{ type: 'paragraph' as const }]
+        : [{ type: 'heading' as const, attrs: { level: 1 }, content: [] }];
+    editor.chain().setContent(initialContent).focus('end').run();
 
     originalStateVector = Y.encodeStateVector(ydoc);
     isLoadingNote = false;
@@ -985,6 +997,7 @@ export const NoteCoveEditor = {
     editor = null;
     ydoc = null;
     currentNoteId = null;
+    currentItemType = 'note';
     isLoadingNote = false;
   },
 
