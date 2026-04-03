@@ -718,6 +718,10 @@ void app.whenReady().then(async () => {
       process.env['E2E_HEADLESS'] === '1' ||
       !!process.env['TEST_STORAGE_DIR'];
 
+    const appVersion = buildInfo.isNightly
+      ? `v${app.getVersion()}-nightly (${buildInfo.commit.slice(0, 7)})`
+      : `v${app.getVersion()}`;
+
     const startupTracker = new StartupStageTracker(
       [
         { id: 'profile', label: 'Loading profile', status: 'pending' },
@@ -726,6 +730,7 @@ void app.whenReady().then(async () => {
         { id: 'loading', label: 'Loading items', status: 'pending' },
       ],
       {
+        appVersion,
         onChange: (state) => {
           splashWindow.updateStages(state);
         },

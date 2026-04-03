@@ -19,9 +19,11 @@ export interface StartupStage {
 export interface StartupState {
   stages: StartupStage[];
   complete: boolean;
+  appVersion?: string;
 }
 
 interface StartupStageTrackerOptions {
+  appVersion?: string;
   onChange?: (state: StartupState) => void;
 }
 
@@ -30,12 +32,14 @@ export class StartupStageTracker {
   private isComplete = false;
   private readonly startTime: number;
   private readonly onChange: ((state: StartupState) => void) | null;
+  private readonly appVersion: string | undefined;
 
   constructor(stages: StartupStage[], options?: StartupStageTrackerOptions) {
     // Deep copy to avoid mutation of input
     this.stages = stages.map((s) => ({ ...s, status: 'pending' as const }));
     this.startTime = Date.now();
     this.onChange = options?.onChange ?? null;
+    this.appVersion = options?.appVersion;
   }
 
   /**
@@ -101,6 +105,7 @@ export class StartupStageTracker {
     return {
       stages: this.stages.map((s) => ({ ...s })),
       complete: this.isComplete,
+      ...(this.appVersion !== undefined ? { appVersion: this.appVersion } : {}),
     };
   }
 

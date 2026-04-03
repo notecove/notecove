@@ -127,6 +127,36 @@ describe('StartupStageTracker', () => {
     expect(state2.stages[0]!.status).toBe('active');
   });
 
+  it('should include appVersion in state when provided', () => {
+    const tracker = new StartupStageTracker(defaultStages, { appVersion: 'v0.3.12' });
+    const state = tracker.getState();
+    expect(state.appVersion).toBe('v0.3.12');
+  });
+
+  it('should include appVersion with nightly info', () => {
+    const tracker = new StartupStageTracker(defaultStages, {
+      appVersion: 'v0.3.12-nightly (abc1234)',
+    });
+    const state = tracker.getState();
+    expect(state.appVersion).toBe('v0.3.12-nightly (abc1234)');
+  });
+
+  it('should omit appVersion from state when not provided', () => {
+    const tracker = new StartupStageTracker(defaultStages);
+    const state = tracker.getState();
+    expect(state.appVersion).toBeUndefined();
+  });
+
+  it('should include appVersion in onChange callback state', () => {
+    const onChange = jest.fn();
+    const tracker = new StartupStageTracker(defaultStages, {
+      appVersion: 'v1.0.0',
+      onChange,
+    });
+    tracker.advance('profile');
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ appVersion: 'v1.0.0' }));
+  });
+
   it('should not call onChange after complete', () => {
     const onChange = jest.fn();
     const tracker = new StartupStageTracker(defaultStages, { onChange });

@@ -43,6 +43,13 @@
         color: #1abc9c;
       }
 
+      .brand .version {
+        font-size: 12px;
+        color: #7a9ab8;
+        margin-top: 4px;
+        font-weight: 400;
+      }
+
       .stages {
         width: 280px;
       }
@@ -172,6 +179,7 @@
   <body>
     <div class="brand">
       <h1>Note<span class="accent">Cove</span></h1>
+      <p class="version" id="version"></p>
     </div>
 
     <div class="stages" id="stages">
@@ -199,8 +207,12 @@
     <script>
       const stagesContainer = document.getElementById('stages');
       const startingUp = document.getElementById('starting-up');
+      const versionEl = document.getElementById('version');
 
       function renderStages(state) {
+        if (state && state.appVersion && versionEl && !versionEl.textContent) {
+          versionEl.textContent = state.appVersion;
+        }
         if (!state || !state.stages || state.stages.length === 0) {
           startingUp.style.display = 'flex';
           // Remove any previously rendered stage elements
