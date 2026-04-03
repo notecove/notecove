@@ -838,6 +838,105 @@ function processLinkDisplayModeAttributes(nodes: ProseMirrorNode[]): ProseMirror
 }
 
 /**
+ * Strip protocol (http:// or https://) from a URL for comparison
+ */
+function stripProtocol(url: string): string {
+  return url.replace(/^https?:\/\//, '');
+}
+
+/**
+ * Check whether link text "matches" the href, meaning the link is eligible
+ * for automatic chipping. A match means the user didn't write custom anchor text.
+ */
+function linkTextMatchesHref(text: string, href: string): boolean {
+  return text === href || text === stripProtocol(href);
+}
+
+/**
+ * Preserve custom link text by setting displayMode: 'link' on links where
+ * the displayed text differs from the URL. This prevents the editor's
+ * displayModeBakeInPlugin from auto-chipping links with meaningful anchor text.
+ *
+ * Rules:
+ * - Skip links that already have an explicit displayMode (chip/link/unfurl)
+ * - If a link spans multiple nodes (formatted text), always force 'link'
+ * - If a single-node link's text matches the href (or href without protocol), leave it alone
+ * - Otherwise, set displayMode: 'link'
+ */
+function preserveCustomLinkText(nodes: ProseMirrorNode[]): ProseMirrorNode[] {
+  if (nodes.length === 0) return nodes;
+
+  // Group consecutive nodes by their link mark href to detect multi-node links
+  const result = [...nodes];
+
+  // First pass: identify link spans (consecutive nodes sharing the same link href)
+  type LinkSpan = { indices: number[]; href: string; hasExplicitMode: boolean };
+  const linkSpans: LinkSpan[] = [];
+  let currentSpan: LinkSpan | null = null;
+
+  for (let i = 0; i < result.length; i++) {
+    const node = result[i];
+    const linkMark = node.marks?.find((m) => m.type === 'link');
+
+    if (linkMark) {
+      const href = (linkMark.attrs as { href?: string })?.href || '';
+      const displayMode = (linkMark.attrs as { displayMode?: string })?.displayMode;
+      const hasExplicit =
+        displayMode === 'link' || displayMode === 'chip' || displayMode === 'unfurl';
+
+      if (currentSpan && currentSpan.href === href) {
+        currentSpan.indices.push(i);
+        if (hasExplicit) currentSpan.hasExplicitMode = true;
+      } else {
+        if (currentSpan) linkSpans.push(currentSpan);
+        currentSpan = { indices: [i], href, hasExplicitMode: hasExplicit };
+      }
+    } else {
+      if (currentSpan) {
+        linkSpans.push(currentSpan);
+        currentSpan = null;
+      }
+    }
+  }
+  if (currentSpan) linkSpans.push(currentSpan);
+
+  // Second pass: apply displayMode: 'link' where needed
+  for (const span of linkSpans) {
+    if (span.hasExplicitMode) continue;
+
+    const isMultiNode = span.indices.length > 1;
+
+    if (isMultiNode) {
+      // Formatted link text — always force 'link'
+      for (const idx of span.indices) {
+        result[idx] = setLinkDisplayMode(result[idx], 'link');
+      }
+    } else {
+      // Single node — check if text matches href
+      const node = result[span.indices[0]];
+      const text = node.text || '';
+      if (!linkTextMatchesHref(text, span.href)) {
+        result[span.indices[0]] = setLinkDisplayMode(node, 'link');
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Create a copy of a node with displayMode set on its link mark
+ */
+function setLinkDisplayMode(node: ProseMirrorNode, displayMode: string): ProseMirrorNode {
+  return {
+    ...node,
+    marks: node.marks?.map((m) =>
+      m.type === 'link' ? { ...m, attrs: { ...m.attrs, displayMode } } : m
+    ),
+  };
+}
+
+/**
  * Convert inline tokens to text nodes with marks
  */
 function convertInlineTokens(tokens: Token[]): ProseMirrorNode[] {
@@ -925,7 +1024,10 @@ function convertInlineTokens(tokens: Token[]): ProseMirrorNode[] {
   }
 
   // Process link display mode attributes (e.g., {.link}, {.chip}, {.unfurl})
-  return processLinkDisplayModeAttributes(result);
+  const withDisplayModes = processLinkDisplayModeAttributes(result);
+
+  // Preserve custom link text by forcing displayMode: 'link' when text differs from URL
+  return preserveCustomLinkText(withDisplayModes);
 }
 
 /**

@@ -170,7 +170,7 @@ describe('markdownToProsemirror', () => {
       expect(content[1]).toEqual({
         type: 'text',
         text: 'Example',
-        marks: [{ type: 'link', attrs: { href: 'https://example.com' } }],
+        marks: [{ type: 'link', attrs: { href: 'https://example.com', displayMode: 'link' } }],
       });
     });
 
@@ -616,16 +616,17 @@ describe('link display mode attributes', () => {
       expect(allText).toBe('Watch Video here.');
     });
 
-    it('should not add displayMode for links without attribute', () => {
+    it('should set displayMode to link for links with custom text and no attribute', () => {
       const markdown = 'Visit [Example](https://example.com) now.';
       const result = markdownToProsemirror(markdown);
 
       const content = result.content![0].content!;
       const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
       const linkMark = linkNode!.marks!.find((m) => m.type === 'link');
-      // Should only have href, no displayMode
+      // Custom text ("Example" != URL) → displayMode: 'link'
       expect(linkMark!.attrs).toEqual({
         href: 'https://example.com',
+        displayMode: 'link',
       });
     });
   });
@@ -638,9 +639,10 @@ describe('link display mode attributes', () => {
       const content = result.content![0].content!;
       const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
       const linkMark = linkNode!.marks!.find((m) => m.type === 'link');
-      // Should not have displayMode
+      // Invalid attribute ignored, but custom text still forces displayMode: 'link'
       expect(linkMark!.attrs).toEqual({
         href: 'https://example.com',
+        displayMode: 'link',
       });
 
       // The {.invalid} should remain as text
@@ -947,9 +949,10 @@ describe('secure mode', () => {
       const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
       const linkMark = linkNode!.marks!.find((m) => m.type === 'link');
 
-      // Should only have href, NO displayMode
+      // {.chip} stripped in secure mode, but custom text still forces displayMode: 'link'
       expect(linkMark!.attrs).toEqual({
         href: 'https://github.com',
+        displayMode: 'link',
       });
 
       // The {.chip} text should still be removed
@@ -965,9 +968,10 @@ describe('secure mode', () => {
       const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
       const linkMark = linkNode!.marks!.find((m) => m.type === 'link');
 
-      // Should only have href, NO displayMode
+      // {.unfurl} stripped in secure mode, but custom text still forces displayMode: 'link'
       expect(linkMark!.attrs).toEqual({
         href: 'https://youtube.com/watch?v=abc',
+        displayMode: 'link',
       });
 
       // The {.unfurl} text should still be removed
@@ -1004,13 +1008,13 @@ describe('secure mode', () => {
       const linkA = linkNodes[0].marks!.find((m) => m.type === 'link');
       expect(linkA!.attrs).toEqual({ href: 'https://a.com', displayMode: 'link' });
 
-      // Link B: {.chip} stripped
+      // Link B: {.chip} stripped in secure mode, custom text forces displayMode: 'link'
       const linkB = linkNodes[1].marks!.find((m) => m.type === 'link');
-      expect(linkB!.attrs).toEqual({ href: 'https://b.com' });
+      expect(linkB!.attrs).toEqual({ href: 'https://b.com', displayMode: 'link' });
 
-      // Link C: {.unfurl} stripped
+      // Link C: {.unfurl} stripped in secure mode, custom text forces displayMode: 'link'
       const linkC = linkNodes[2].marks!.find((m) => m.type === 'link');
-      expect(linkC!.attrs).toEqual({ href: 'https://c.com' });
+      expect(linkC!.attrs).toEqual({ href: 'https://c.com', displayMode: 'link' });
     });
   });
 
@@ -1063,6 +1067,87 @@ describe('secure mode', () => {
         href: 'https://github.com',
         displayMode: 'chip',
       });
+    });
+  });
+});
+
+describe('link text preservation on import', () => {
+  it('should set displayMode to link when link text differs from URL', () => {
+    const markdown = '[click here](https://example.com)';
+    const result = markdownToProsemirror(markdown);
+
+    const content = result.content![0].content!;
+    const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
+    const linkMark = linkNode!.marks!.find((m) => m.type === 'link');
+    expect(linkMark!.attrs).toEqual({
+      href: 'https://example.com',
+      displayMode: 'link',
+    });
+  });
+
+  it('should NOT force displayMode when link text exactly matches URL', () => {
+    const markdown = '[https://example.com](https://example.com)';
+    const result = markdownToProsemirror(markdown);
+
+    const content = result.content![0].content!;
+    const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
+    const linkMark = linkNode!.marks!.find((m) => m.type === 'link');
+    expect(linkMark!.attrs).toEqual({
+      href: 'https://example.com',
+    });
+  });
+
+  it('should NOT force displayMode when link text matches URL without protocol', () => {
+    const markdown = '[example.com](https://example.com)';
+    const result = markdownToProsemirror(markdown);
+
+    const content = result.content![0].content!;
+    const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
+    const linkMark = linkNode!.marks!.find((m) => m.type === 'link');
+    expect(linkMark!.attrs).toEqual({
+      href: 'https://example.com',
+    });
+  });
+
+  it('should set displayMode to link for formatted link text', () => {
+    const markdown = '[**bold** link](https://example.com)';
+    const result = markdownToProsemirror(markdown);
+
+    const content = result.content![0].content!;
+    const linkNodes = content.filter((n) => n.marks?.some((m) => m.type === 'link'));
+    // All nodes in the link should have displayMode: 'link'
+    for (const node of linkNodes) {
+      const linkMark = node.marks!.find((m) => m.type === 'link');
+      expect(linkMark!.attrs).toEqual({
+        href: 'https://example.com',
+        displayMode: 'link',
+      });
+    }
+  });
+
+  it('should NOT override explicit {.chip} attribute on custom text link', () => {
+    const markdown = '[click here](https://example.com){.chip}';
+    const result = markdownToProsemirror(markdown);
+
+    const content = result.content![0].content!;
+    const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
+    const linkMark = linkNode!.marks!.find((m) => m.type === 'link');
+    expect(linkMark!.attrs).toEqual({
+      href: 'https://example.com',
+      displayMode: 'chip',
+    });
+  });
+
+  it('should NOT override explicit {.link} attribute', () => {
+    const markdown = '[https://example.com](https://example.com){.link}';
+    const result = markdownToProsemirror(markdown);
+
+    const content = result.content![0].content!;
+    const linkNode = content.find((n) => n.marks?.some((m) => m.type === 'link'));
+    const linkMark = linkNode!.marks!.find((m) => m.type === 'link');
+    expect(linkMark!.attrs).toEqual({
+      href: 'https://example.com',
+      displayMode: 'link',
     });
   });
 });
