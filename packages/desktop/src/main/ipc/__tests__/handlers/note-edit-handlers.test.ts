@@ -399,6 +399,98 @@ describe('Note Edit Handlers', () => {
     });
   });
 
+  describe('note:updateFolderListPosition', () => {
+    it('should update position and broadcast note:metadata-updated', async () => {
+      const mockEvent = {} as any;
+      const noteId = 'note-123';
+      const position = 'a0';
+      const mockNote = {
+        id: noteId,
+        title: 'Test Note',
+        sdId: 'test-sd',
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+        listPosition: null,
+        folderListPosition: null,
+        headingsJson: null,
+      };
+      const mockNoteDoc = createMockNoteDoc();
+      mockNoteDoc.updateMetadata = jest.fn();
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+
+      await invokeHandler('note:updateFolderListPosition', mockEvent, noteId, position);
+
+      // Should update CRDT metadata
+      expect(mockNoteDoc.updateMetadata).toHaveBeenCalledWith({ folderListPosition: position });
+
+      // Should update database cache
+      expect(mocks.database.upsertNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: noteId,
+          folderListPosition: position,
+        })
+      );
+
+      // Should broadcast on note:metadata-updated (NOT note:updated)
+      const metadataCall = mockSafeBroadcast.mock.calls.find(
+        (call) => call[0] === 'note:metadata-updated'
+      );
+      expect(metadataCall).toBeDefined();
+      expect(metadataCall![1]).toEqual(
+        expect.objectContaining({
+          id: noteId,
+          folderListPosition: position,
+        })
+      );
+
+      // Should NOT broadcast on note:updated (that's for Yjs binary updates)
+      const updatedCall = mockSafeBroadcast.mock.calls.find((call) => call[0] === 'note:updated');
+      expect(updatedCall).toBeUndefined();
+    });
+
+    it('should load note doc if not already loaded', async () => {
+      const mockEvent = {} as any;
+      const noteId = 'note-456';
+      const position = 'b0';
+      const mockNote = {
+        id: noteId,
+        title: 'Test Note 2',
+        sdId: 'test-sd',
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+        listPosition: null,
+        folderListPosition: null,
+        headingsJson: null,
+      };
+      const mockNoteDoc = createMockNoteDoc();
+      mockNoteDoc.updateMetadata = jest.fn();
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      // First call returns null (not loaded yet)
+      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(null);
+      mocks.crdtManager.loadNote.mockResolvedValue(undefined);
+      // Second call returns the loaded doc
+      mocks.crdtManager.getNoteDoc.mockReturnValueOnce(mockNoteDoc);
+
+      await invokeHandler('note:updateFolderListPosition', mockEvent, noteId, position);
+
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith(noteId, 'test-sd');
+      expect(mockNoteDoc.updateMetadata).toHaveBeenCalledWith({ folderListPosition: position });
+    });
+  });
+
   describe('note:duplicate', () => {
     it('should duplicate a note', async () => {
       const mockEvent = {} as any;

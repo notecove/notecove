@@ -95,6 +95,7 @@ const mockElectronAPI = {
   },
   note: {
     onUpdated: jest.fn().mockReturnValue(noop),
+    onMetadataUpdated: jest.fn().mockReturnValue(noop),
     onTitleUpdated: jest.fn().mockReturnValue(noop),
     onExternalUpdate: jest.fn().mockReturnValue(noop),
   },

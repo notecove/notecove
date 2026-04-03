@@ -163,6 +163,8 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
+      list_position: string | null;
+      folder_list_position: string | null;
     }>('SELECT * FROM notes WHERE id = ?', [noteId]);
 
     return row ? this.mapNoteRow(row) : null;
@@ -187,6 +189,8 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
+      list_position: string | null;
+      folder_list_position: string | null;
     }>(`SELECT * FROM notes WHERE id IN (${placeholders})`, noteIds);
 
     return rows.map((row) => this.mapNoteRow(row));
@@ -216,6 +220,8 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
+      list_position: string | null;
+      folder_list_position: string | null;
     }>(`SELECT * FROM notes WHERE id LIKE ? AND deleted = 0 LIMIT ?`, [`${partialId}%`, limit]);
 
     return rows.map((row) => this.mapNoteRow(row));
@@ -297,6 +303,8 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
+      list_position: string | null;
+      folder_list_position: string | null;
     }>(sql, params);
 
     return rows.map((row) => this.mapNoteRow(row));
@@ -316,6 +324,8 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
+      list_position: string | null;
+      folder_list_position: string | null;
     }>(
       `SELECT notes.* FROM notes
        LEFT JOIN tasks ON tasks.note_id = notes.id
@@ -340,6 +350,8 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
+      list_position: string | null;
+      folder_list_position: string | null;
     }>(
       `SELECT notes.* FROM notes
        LEFT JOIN tasks ON tasks.note_id = notes.id
@@ -382,6 +394,8 @@ export class NoteRepository {
       pinned: number;
       content_preview: string;
       content_text: string;
+      list_position: string | null;
+      folder_list_position: string | null;
     }>(sql, params);
 
     return rows.map((row) => this.mapNoteRow(row));

@@ -10,6 +10,7 @@ import {
   calculatePositionBetween,
   calculatePositionAtBottom,
   assignNewItemPositions,
+  calculateReorderPositions,
   detectOrphanedPositions,
 } from '../position-manager';
 import { generateKeyBetween } from 'fractional-indexing';
@@ -120,6 +121,124 @@ describe('Position Manager', () => {
       // Positions should be in order (first item gets smallest position)
       expect(positions[0] < positions[1]).toBe(true);
       expect(positions[1] < positions[2]).toBe(true);
+    });
+  });
+
+  describe('calculateReorderPositions', () => {
+    it('should assign positions to null neighbors and calculate drag position', () => {
+      // 3 items, all without positions, drag item at index 1
+      const items = [
+        { folderListPosition: null },
+        { folderListPosition: null }, // dragged item
+        { folderListPosition: null },
+      ];
+
+      const result = calculateReorderPositions(items, 1);
+
+      // Should assign positions to both neighbors
+      expect(result.neighborUpdates).toHaveLength(2);
+      expect(result.neighborUpdates[0].index).toBe(0);
+      expect(result.neighborUpdates[1].index).toBe(2);
+
+      // All positions should be unique and in order
+      const beforePos = result.neighborUpdates[0].position;
+      const afterPos = result.neighborUpdates[1].position;
+      expect(beforePos < result.dragPosition).toBe(true);
+      expect(result.dragPosition < afterPos).toBe(true);
+    });
+
+    it('should use existing neighbor positions when available', () => {
+      const items = [
+        { folderListPosition: 'a0' },
+        { folderListPosition: null }, // dragged item
+        { folderListPosition: 'c0' },
+      ];
+
+      const result = calculateReorderPositions(items, 1);
+
+      // No neighbor updates needed - they already have positions
+      expect(result.neighborUpdates).toHaveLength(0);
+
+      // Drag position should be between a0 and c0
+      expect('a0' < result.dragPosition).toBe(true);
+      expect(result.dragPosition < 'c0').toBe(true);
+    });
+
+    it('should handle drag to first position (no before neighbor)', () => {
+      const items = [
+        { folderListPosition: null }, // dragged item
+        { folderListPosition: null },
+      ];
+
+      const result = calculateReorderPositions(items, 0);
+
+      // Only after neighbor should be updated
+      expect(result.neighborUpdates).toHaveLength(1);
+      expect(result.neighborUpdates[0].index).toBe(1);
+
+      // Drag position should come before the after neighbor
+      expect(result.dragPosition < result.neighborUpdates[0].position).toBe(true);
+    });
+
+    it('should handle drag to last position (no after neighbor)', () => {
+      const items = [
+        { folderListPosition: null },
+        { folderListPosition: null }, // dragged item
+      ];
+
+      const result = calculateReorderPositions(items, 1);
+
+      // Only before neighbor should be updated
+      expect(result.neighborUpdates).toHaveLength(1);
+      expect(result.neighborUpdates[0].index).toBe(0);
+
+      // Drag position should come after the before neighbor
+      expect(result.neighborUpdates[0].position < result.dragPosition).toBe(true);
+    });
+
+    it('should produce unique positions for consecutive drags', () => {
+      // Simulate: 4 items, all null positions. Drag index 2, then drag index 0.
+      const items = [
+        { folderListPosition: null },
+        { folderListPosition: null },
+        { folderListPosition: null },
+        { folderListPosition: null },
+      ];
+
+      // First drag: item at index 2
+      const result1 = calculateReorderPositions(items, 2);
+
+      // Apply the positions from first drag
+      for (const update of result1.neighborUpdates) {
+        items[update.index].folderListPosition = update.position;
+      }
+      items[2].folderListPosition = result1.dragPosition;
+
+      // Second drag: item at index 0
+      const result2 = calculateReorderPositions(items, 0);
+
+      // Apply second drag positions
+      for (const update of result2.neighborUpdates) {
+        items[update.index].folderListPosition = update.position;
+      }
+      items[0].folderListPosition = result2.dragPosition;
+
+      // All items should now have positions
+      const positions = items.map((i) => i.folderListPosition);
+      expect(positions.every((p) => p !== null)).toBe(true);
+
+      // All positions should be unique
+      const uniquePositions = new Set(positions);
+      expect(uniquePositions.size).toBe(4);
+    });
+
+    it('should handle single item list', () => {
+      const items = [{ folderListPosition: null }];
+
+      const result = calculateReorderPositions(items, 0);
+
+      expect(result.neighborUpdates).toHaveLength(0);
+      expect(result.dragPosition).toBeDefined();
     });
   });
 

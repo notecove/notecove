@@ -11,5 +11,6 @@ export {
   calculatePositionAtBottom,
   calculatePositionBetween,
   assignNewItemPositions,
+  calculateReorderPositions,
   detectOrphanedPositions,
 } from './position-manager.js';

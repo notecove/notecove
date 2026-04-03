@@ -768,8 +768,8 @@ function handleUpdateFolderListPosition(ctx: HandlerContext) {
     const updatedNote = { ...note, folderListPosition: position };
     await database.upsertNote(updatedNote);
 
-    // Broadcast so other windows update their sort order
-    broadcastToAll('note:updated', updatedNote);
+    // Broadcast metadata change (NOT note:updated which is for Yjs binary updates)
+    broadcastToAll('note:metadata-updated', updatedNote);
   };
 }
 

@@ -270,4 +270,104 @@ describe('useNotesListFiltering sorting', () => {
     expect(result.current.viewFilter).toBe('all');
     expect(result.current.dateFilter).toBe('any');
   });
+
+  describe('manual sort', () => {
+    it('should sort by folderListPosition when mode is manual', () => {
+      const notes = [
+        createTestNote({ id: 'a', title: 'Apple', modified: 3000, folderListPosition: 'c0' }),
+        createTestNote({ id: 'b', title: 'Banana', modified: 1000, folderListPosition: 'a0' }),
+        createTestNote({ id: 'c', title: 'Cherry', modified: 2000, folderListPosition: 'b0' }),
+      ];
+
+      const { result } = renderHook(() =>
+        useNotesListFiltering({ notes, tasks: [], selectedFolderId: 'folder-1' })
+      );
+
+      act(() => {
+        result.current.setSortOption('manual');
+      });
+
+      const titles = result.current.filteredNotes.map((n) => n.title);
+      // Sorted by position: a0 < b0 < c0 → Banana, Cherry, Apple
+      expect(titles).toEqual(['Banana', 'Cherry', 'Apple']);
+    });
+
+    it('should put items with positions before items without', () => {
+      const notes = [
+        createTestNote({ id: 'a', title: 'Apple', modified: 3000, folderListPosition: 'b0' }),
+        createTestNote({ id: 'b', title: 'Banana', modified: 2000 }), // no position
+        createTestNote({ id: 'c', title: 'Cherry', modified: 1000, folderListPosition: 'a0' }),
+      ];
+
+      const { result } = renderHook(() =>
+        useNotesListFiltering({ notes, tasks: [], selectedFolderId: 'folder-1' })
+      );
+
+      act(() => {
+        result.current.setSortOption('manual');
+      });
+
+      const titles = result.current.filteredNotes.map((n) => n.title);
+      // Cherry (a0), Apple (b0), then Banana (no position, last)
+      expect(titles).toEqual(['Cherry', 'Apple', 'Banana']);
+    });
+
+    it('should sort items without positions by modified desc', () => {
+      const notes = [
+        createTestNote({ id: 'a', title: 'Apple', modified: 1000 }), // no position
+        createTestNote({ id: 'b', title: 'Banana', modified: 3000 }), // no position
+        createTestNote({ id: 'c', title: 'Cherry', modified: 2000 }), // no position
+      ];
+
+      const { result } = renderHook(() =>
+        useNotesListFiltering({ notes, tasks: [], selectedFolderId: 'folder-1' })
+      );
+
+      act(() => {
+        result.current.setSortOption('manual');
+      });
+
+      const titles = result.current.filteredNotes.map((n) => n.title);
+      // All without positions: fall back to modified desc
+      expect(titles).toEqual(['Banana', 'Cherry', 'Apple']);
+    });
+
+    it('should still put pinned items first in manual sort', () => {
+      const notes = [
+        createTestNote({
+          id: 'a',
+          title: 'Apple',
+          modified: 1000,
+          folderListPosition: 'c0',
+          pinned: false,
+        }),
+        createTestNote({
+          id: 'b',
+          title: 'Banana',
+          modified: 2000,
+          folderListPosition: 'a0',
+          pinned: true,
+        }),
+        createTestNote({
+          id: 'c',
+          title: 'Cherry',
+          modified: 3000,
+          folderListPosition: 'b0',
+          pinned: false,
+        }),
+      ];
+
+      const { result } = renderHook(() =>
+        useNotesListFiltering({ notes, tasks: [], selectedFolderId: 'folder-1' })
+      );
+
+      act(() => {
+        result.current.setSortOption('manual');
+      });
+
+      const titles = result.current.filteredNotes.map((n) => n.title);
+      // Banana is pinned → first, then by position: a0=Banana already shown, b0=Cherry, c0=Apple
+      expect(titles[0]).toBe('Banana');
+    });
+  });
 });

@@ -49,7 +49,7 @@ import {
 } from './NotesListPanelUtils';
 import { useSmartFolderResults } from '../../hooks/useSmartFolderResults';
 import { type SmartFolderItemData } from './DraggableSmartFolderItem';
-import { generateKeyBetween } from 'fractional-indexing';
+import { calculateReorderPositions } from '@notecove/shared';
 import { NotesListPanelHeader } from './NotesListPanelHeader';
 import {
   useNotesListSelection,
@@ -136,6 +136,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         pinned: !!(item['pinned'] as boolean | number),
         deleted: false,
         listPosition: (item['list_position'] as string) || null,
+        folderListPosition: (item['folder_list_position'] as string) || null,
       };
       // Add task-specific fields when available
       if (itemType === 'task') {
@@ -150,7 +151,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         base.childCount = (item['child_count'] as number) || 0;
         base.hasUncompletedBlockers = !!((item['uncompleted_blocker_count'] as number) || 0);
         base.projectSlugPrefix = (item['project_slug_prefix'] as string) || '';
-        base.folderListPosition = (item['folder_list_position'] as string) || null;
         base.taskListPosition = (item['task_list_position'] as string) || null;
         base.taskPosition = (item['task_position'] as string) || null;
         base.parentTaskId = (item['parent_task_id'] as string) || null;
@@ -443,7 +443,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   );
 
   // Reorder drop handler for folder-view notes (persist via IPC).
-  // Looks up item position from current optimistic state.
+  // Uses calculateReorderPositions for on-demand neighbor position assignment.
   const handleNoteReorderEnd = useCallback(
     (itemId: string | null) => {
       // null = drag was handled by another drop target (e.g. folder move).
@@ -465,18 +465,24 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         return;
       }
 
-      const before = idx > 0 ? (items[idx - 1]?.folderListPosition ?? null) : null;
-      const after = idx < items.length - 1 ? (items[idx + 1]?.folderListPosition ?? null) : null;
+      const { dragPosition, neighborUpdates } = calculateReorderPositions(items, idx);
 
-      let newPosition: string;
-      try {
-        newPosition = generateKeyBetween(before, after);
-      } catch {
-        newPosition = generateKeyBetween(before, null);
+      // Update local state with all new positions (drag + neighbors)
+      const updatedItems = [...items];
+      for (const { index, position } of neighborUpdates) {
+        const item = updatedItems[index]!;
+        updatedItems[index] = { ...item, folderListPosition: position };
+      }
+      updatedItems[idx] = { ...updatedItems[idx]!, folderListPosition: dragPosition };
+      setReorderedNotes(updatedItems);
+
+      // Persist all positions via IPC
+      for (const { index, position } of neighborUpdates) {
+        void window.electronAPI.note.updateFolderListPosition(items[index]!.id, position);
       }
 
-      pendingNotePositionRef.current = { itemId, position: newPosition };
-      void window.electronAPI.note.updateFolderListPosition(itemId, newPosition).catch(() => {
+      pendingNotePositionRef.current = { itemId, position: dragPosition };
+      void window.electronAPI.note.updateFolderListPosition(itemId, dragPosition).catch(() => {
         pendingNotePositionRef.current = null;
         noteReorderInProgressRef.current = false;
       });
@@ -503,7 +509,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   );
 
   // Reorder drop handler for folder-view tasks (persist via IPC).
-  // Looks up item position from current optimistic state.
+  // Uses calculateReorderPositions for on-demand neighbor position assignment.
   const handleTaskReorderEnd = useCallback(
     (itemId: string | null) => {
       // null = drag was handled by another drop target (e.g. folder move).
@@ -524,21 +530,29 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         return;
       }
 
-      const before = idx > 0 ? (items[idx - 1]?.folderListPosition ?? null) : null;
-      const after = idx < items.length - 1 ? (items[idx + 1]?.folderListPosition ?? null) : null;
+      const { dragPosition, neighborUpdates } = calculateReorderPositions(items, idx);
 
-      let newPosition: string;
-      try {
-        newPosition = generateKeyBetween(before, after);
-      } catch {
-        newPosition = generateKeyBetween(before, null);
+      // Update local state with all new positions (drag + neighbors)
+      const updatedItems = [...items];
+      for (const { index, position } of neighborUpdates) {
+        const item = updatedItems[index]!;
+        updatedItems[index] = { ...item, folderListPosition: position };
+      }
+      updatedItems[idx] = { ...updatedItems[idx]!, folderListPosition: dragPosition };
+      setReorderedTasks(updatedItems);
+
+      // Persist all positions via IPC
+      for (const { index, position } of neighborUpdates) {
+        void window.electronAPI.task.update(items[index]!.id, { folderListPosition: position });
       }
 
-      pendingTaskPositionRef.current = { itemId, position: newPosition };
-      void window.electronAPI.task.update(itemId, { folderListPosition: newPosition }).catch(() => {
-        pendingTaskPositionRef.current = null;
-        taskReorderInProgressRef.current = false;
-      });
+      pendingTaskPositionRef.current = { itemId, position: dragPosition };
+      void window.electronAPI.task
+        .update(itemId, { folderListPosition: dragPosition })
+        .catch(() => {
+          pendingTaskPositionRef.current = null;
+          taskReorderInProgressRef.current = false;
+        });
     },
     [] // Stable — reads from refs
   );

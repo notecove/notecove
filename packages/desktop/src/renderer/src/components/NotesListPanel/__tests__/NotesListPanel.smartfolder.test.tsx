@@ -66,6 +66,7 @@ const mockElectronAPI = {
     getMetadata: jest.fn(),
     list: jest.fn().mockResolvedValue([]),
     onUpdated: jest.fn().mockReturnValue(noop),
+    onMetadataUpdated: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
     onRestored: jest.fn().mockReturnValue(noop),
     onPermanentDeleted: jest.fn().mockReturnValue(noop),

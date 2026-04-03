@@ -18,6 +18,8 @@ export interface NoteListItem {
   pinned: boolean;
   contentPreview: string;
   contentText: string;
+  listPosition?: string | null;
+  folderListPosition?: string | null;
 }
 
 /**

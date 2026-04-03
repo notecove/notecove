@@ -86,6 +86,7 @@ export const mockElectronAPI = {
     updateFolderListPosition: jest.fn().mockResolvedValue(undefined),
     onCreated: jest.fn().mockReturnValue(noop),
     onUpdated: jest.fn().mockReturnValue(noop),
+    onMetadataUpdated: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
     onRestored: jest.fn().mockReturnValue(noop),
     onPermanentDeleted: jest.fn().mockReturnValue(noop),
@@ -240,6 +241,7 @@ export function setupMocks(): void {
   mockElectronAPI.note.updateFolderListPosition.mockResolvedValue(undefined);
   mockElectronAPI.note.onCreated.mockReturnValue(noop);
   mockElectronAPI.note.onUpdated.mockReturnValue(noop);
+  mockElectronAPI.note.onMetadataUpdated.mockReturnValue(noop);
   mockElectronAPI.note.onDeleted.mockReturnValue(noop);
   mockElectronAPI.note.onRestored.mockReturnValue(noop);
   mockElectronAPI.note.onPermanentDeleted.mockReturnValue(noop);
@@ -423,6 +425,8 @@ export interface TestNote {
   pinned: boolean;
   contentPreview: string;
   contentText: string;
+  listPosition?: string | null;
+  folderListPosition?: string | null;
 }
 
 export function createTestTask(overrides: Partial<TestTask> = {}): TestTask {

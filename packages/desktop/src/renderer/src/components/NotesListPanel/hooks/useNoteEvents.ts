@@ -217,6 +217,27 @@ export function useNoteEvents({
       });
     });
 
+    const unsubscribeMetadataUpdated = window.electronAPI.note.onMetadataUpdated((noteData) => {
+      setNotes((prevNotes) => {
+        const noteIndex = prevNotes.findIndex((note) => note.id === noteData.id);
+        if (noteIndex !== -1) {
+          const updatedNotes = [...prevNotes];
+          updatedNotes[noteIndex] = {
+            ...updatedNotes[noteIndex]!,
+            ...(noteData.folderListPosition !== undefined && {
+              folderListPosition: noteData.folderListPosition,
+            }),
+            ...(noteData.listPosition !== undefined && {
+              listPosition: noteData.listPosition,
+            }),
+            ...(noteData.pinned !== undefined && { pinned: noteData.pinned }),
+          };
+          return updatedNotes;
+        }
+        return prevNotes;
+      });
+    });
+
     const unsubscribeMoved = window.electronAPI.note.onMoved((data) => {
       // Remove the moved note from multi-select if it's selected
       setSelectedNoteIds((prev) => {
@@ -267,6 +288,7 @@ export function useNoteEvents({
       unsubscribeTitleUpdated();
       unsubscribeModifiedUpdated();
       unsubscribePinned();
+      unsubscribeMetadataUpdated();
       unsubscribeMoved();
 
       if (resortTimeoutRef.current) {

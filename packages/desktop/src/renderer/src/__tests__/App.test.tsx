@@ -62,6 +62,7 @@ const mockElectronAPI = {
     getMetadata: jest.fn(),
     list: jest.fn().mockResolvedValue([]),
     onUpdated: jest.fn(),
+    onMetadataUpdated: jest.fn(() => () => {}),
     onDeleted: jest.fn(),
     onRestored: jest.fn(),
     onPermanentDeleted: jest.fn(),

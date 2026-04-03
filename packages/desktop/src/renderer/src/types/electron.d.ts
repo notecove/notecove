@@ -266,6 +266,15 @@ declare global {
           includeSubfolders: boolean
         ) => Promise<number>;
         onUpdated: (callback: (noteId: string, update: Uint8Array) => void) => () => void;
+        onMetadataUpdated: (
+          callback: (note: {
+            id: string;
+            folderListPosition?: string | null;
+            listPosition?: string | null;
+            pinned?: boolean;
+            [key: string]: unknown;
+          }) => void
+        ) => () => void;
         onDeleted: (callback: (noteId: string) => void) => () => void;
         onRestored: (callback: (noteId: string) => void) => () => void;
         onPermanentDeleted: (callback: (noteId: string) => void) => () => void;

@@ -81,6 +81,75 @@ export function assignNewItemPositions(
  * @param currentItemIds - Set of item IDs currently matching the filter/folder
  * @returns Array of orphaned item IDs that should have their positions removed
  */
+/**
+ * Calculate positions for a drag-reorder operation, assigning positions
+ * to neighbors that don't have them yet (on-demand initialization).
+ *
+ * When items in a list don't have positions yet (null), this function
+ * assigns positions to the dragged item's immediate neighbors based on
+ * their array indices, then calculates the dragged item's position
+ * between them.
+ *
+ * @param items - The full list of items in their current visual order
+ * @param dragIndex - Index of the dragged item in the list
+ * @returns Object with:
+ *   - dragPosition: the position for the dragged item
+ *   - neighborUpdates: array of {index, position} for neighbors that were assigned positions
+ */
+export function calculateReorderPositions(
+  items: { folderListPosition?: string | null }[],
+  dragIndex: number
+): {
+  dragPosition: string;
+  neighborUpdates: { index: number; position: string }[];
+} {
+  const neighborUpdates: { index: number; position: string }[] = [];
+
+  // Get or assign positions for neighbors
+  let beforePos: string | null = null;
+  let afterPos: string | null = null;
+
+  if (dragIndex > 0) {
+    const beforeItem = items[dragIndex - 1];
+    if (beforeItem.folderListPosition) {
+      beforePos = beforeItem.folderListPosition;
+    } else {
+      // Assign position based on index: use generateNKeysBetween to space items evenly
+      // For the before neighbor, we need a position that comes before the drag position
+      // Use index-based spacing: generate a key at the "before" position
+      beforePos = generateKeyBetween(
+        dragIndex > 1 ? (items[dragIndex - 2]?.folderListPosition ?? null) : null,
+        items[dragIndex]?.folderListPosition ?? null
+      );
+      neighborUpdates.push({ index: dragIndex - 1, position: beforePos });
+    }
+  }
+
+  if (dragIndex < items.length - 1) {
+    const afterItem = items[dragIndex + 1];
+    if (afterItem.folderListPosition) {
+      afterPos = afterItem.folderListPosition;
+    } else {
+      // Assign position after the drag position
+      afterPos = generateKeyBetween(
+        items[dragIndex]?.folderListPosition ?? beforePos,
+        dragIndex < items.length - 2 ? (items[dragIndex + 2]?.folderListPosition ?? null) : null
+      );
+      neighborUpdates.push({ index: dragIndex + 1, position: afterPos });
+    }
+  }
+
+  // Calculate the dragged item's position between its neighbors
+  let dragPosition: string;
+  try {
+    dragPosition = generateKeyBetween(beforePos, afterPos);
+  } catch {
+    dragPosition = generateKeyBetween(beforePos, null);
+  }
+
+  return { dragPosition, neighborUpdates };
+}
+
 export function detectOrphanedPositions(
   positions: Record<string, string>,
   currentItemIds: Set<string>

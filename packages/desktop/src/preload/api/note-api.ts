@@ -203,6 +203,32 @@ export const noteApi = {
       ipcRenderer.removeListener('note:updated', listener);
     };
   },
+  onMetadataUpdated: (
+    callback: (note: {
+      id: string;
+      folderListPosition?: string | null;
+      listPosition?: string | null;
+      pinned?: boolean;
+      [key: string]: unknown;
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      note: {
+        id: string;
+        folderListPosition?: string | null;
+        listPosition?: string | null;
+        pinned?: boolean;
+        [key: string]: unknown;
+      }
+    ): void => {
+      callback(note);
+    };
+    ipcRenderer.on('note:metadata-updated', listener);
+    return () => {
+      ipcRenderer.removeListener('note:metadata-updated', listener);
+    };
+  },
   onDeleted: (callback: (noteId: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, noteId: string): void => {
       callback(noteId);
