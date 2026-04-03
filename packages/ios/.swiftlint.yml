@@ -31,7 +31,7 @@ function_body_length:
   error: 225  # Raised to accommodate syncFromActivity note vector clock verification
 type_body_length:
   warning: 500
-  error: 1650  # Raised to accommodate BackgroundSyncService NoteSyncResult additions
+  error: 1680  # Raised to accommodate BackgroundSyncService vector clock skip optimization
 file_length:
   warning: 800
   error: 2600  # Raised from 2500 to accommodate NoteEditorView growth

@@ -129,10 +129,11 @@ Both platforms use **in-memory only** watermarks — there is no SQLite persiste
 
 1. For each other instance's activity log, read from line `watermark` to end of file.
 2. Parse new entries: `itemtype|itemid|sequenceno`.
-3. For each unique item in new entries, load its CRDT state and update the DB cache.
-4. Update the in-memory watermark map.
+3. **Pre-load vector clocks** from `note_sync_state` into a map of `itemId → instanceId → sequence`.
+4. For each unique item in new entries, check the pre-loaded vector clock: if `vectorClock[itemId][instanceId] >= entry.sequence`, **skip the CRDT load** (the DB already has this data). Otherwise, load its CRDT state and update the DB cache.
+5. Update the in-memory watermark map.
 
-This processes only the delta — typically a handful of entries rather than hundreds of items.
+This processes only the delta — typically a handful of entries rather than hundreds of items. The vector clock check (step 4) is critical for warm-start performance: because watermarks are in-memory only and reset to 0 on restart, all activity log entries are re-read from scratch. Without the check, every note and task referenced in the activity log would trigger an expensive CRDT load even when the DB is already current. The pre-loaded vector clock allows skipping these redundant loads in O(1) per entry.
 
 ### Gap Detection
 

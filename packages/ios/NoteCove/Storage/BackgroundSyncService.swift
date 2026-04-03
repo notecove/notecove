@@ -440,7 +440,8 @@ final class BackgroundSyncService: ObservableObject {
         #if DEBUG
         let tTotal = CFAbsoluteTimeGetCurrent()
         #endif
-        NSLog("🔄 [BackgroundSyncService] incrementalSync starting...")
+        let isCold = (try? dbManager.isColdStart()) ?? true
+        NSLog("🔄 [BackgroundSyncService] incrementalSync starting... (isColdStart=%@)", isCold ? "true" : "false")
 
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
@@ -520,6 +521,13 @@ final class BackgroundSyncService: ObservableObject {
         let activityMs = (CFAbsoluteTimeGetCurrent() - tActivity) * 1000
         #endif
 
+        // Pre-load vector clocks from DB to skip CRDT loads for items
+        // we already have at the expected sequence (warm-start optimization).
+        // Pattern: ADR/storage/startup-sync-strategy.md Layer 1.5
+        let preloadedVectorClocks = Self.preloadVectorClocks(sdId: sdId)
+        var noteSkipCount = 0
+        var taskSkipCount = 0
+
         // Sync changed notes from activity entries
         #if DEBUG
         let tNotes = CFAbsoluteTimeGetCurrent()
@@ -540,6 +548,17 @@ final class BackgroundSyncService: ObservableObject {
         }
 
         for (noteId, entry) in noteEntriesById {
+            // Skip CRDT load if DB already has this sequence
+            if Self.shouldSkipActivityEntry(
+                itemId: noteId,
+                instanceId: entry.instanceId,
+                sequence: entry.sequence,
+                preloadedVectorClocks: preloadedVectorClocks
+            ) {
+                noteSkipCount += 1
+                continue
+            }
+
             do {
                 let result = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
                 if result.synced {
@@ -614,6 +633,17 @@ final class BackgroundSyncService: ObservableObject {
             // Note: batch task IDs not yet in DB are appended to allIds inside the loop below.
 
             for (taskId, entry) in taskEntriesById {
+                // Skip CRDT load if DB already has this sequence
+                if Self.shouldSkipActivityEntry(
+                    itemId: taskId,
+                    instanceId: entry.instanceId,
+                    sequence: entry.sequence,
+                    preloadedVectorClocks: preloadedVectorClocks
+                ) {
+                    taskSkipCount += 1
+                    continue
+                }
+
                 do {
                     let result = try await crdtManager.loadTaskInfo(taskId: taskId)
                     var task = NCTask(from: result.taskInfo, sdId: sdId)
@@ -665,6 +695,10 @@ final class BackgroundSyncService: ObservableObject {
         let verificationMs = (CFAbsoluteTimeGetCurrent() - tVerification) * 1000
         #endif
 
+        if noteSkipCount > 0 || taskSkipCount > 0 {
+            NSLog("🔄 [BackgroundSyncService] incrementalSync skipped %d notes and %d tasks (DB vector clock already current)", noteSkipCount, taskSkipCount)
+        }
+
         // Start polling group and full repoll timers
         startPollingGroupTimer()
         startFullRepollTimer()
@@ -673,8 +707,8 @@ final class BackgroundSyncService: ObservableObject {
 
         #if DEBUG
         let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
-        NSLog("[Startup] incrementalSync: crdtInit=%.1fms, folderSync=%.1fms, projectSync=%.1fms, activityLog=%.1fms (%d entries), noteSync=%.1fms (%d notes), taskSync=%.1fms (%d tasks), verification=%.1fms (%d stale), total=%.1fms",
-              crdtInitMs, foldersMs, projectsMs, activityMs, entries.count, notesMs, noteEntriesById.count, tasksMs, taskSyncCount, verificationMs, verificationCount, totalMs)
+        NSLog("[Startup] incrementalSync: crdtInit=%.1fms, folderSync=%.1fms, projectSync=%.1fms, activityLog=%.1fms (%d entries), noteSync=%.1fms (%d notes, %d skipped), taskSync=%.1fms (%d tasks, %d skipped), verification=%.1fms (%d stale), total=%.1fms",
+              crdtInitMs, foldersMs, projectsMs, activityMs, entries.count, notesMs, noteEntriesById.count, noteSkipCount, tasksMs, taskSyncCount, taskSkipCount, verificationMs, verificationCount, totalMs)
         #endif
 
         // Layer 3: Reconciliation backstop (ADR/storage/startup-sync-strategy.md)
@@ -2234,7 +2268,10 @@ final class BackgroundSyncService: ObservableObject {
         let totalMissing = missingNoteIds.count + missingTaskIds.count
 
         // Phantom items: in DB but not on disk (ADR: "In DB but not on disk" direction)
-        let phantomNoteIds = dbNoteIds.subtracting(diskNoteIds)
+        // Note: dbNoteIds comes from the `notes` table which contains BOTH notes and tasks
+        // (saveTask upserts into notes too). Subtract dbTaskIds so tasks aren't falsely
+        // flagged as phantom notes — tasks live under tasks/ on disk, not notes/.
+        let phantomNoteIds = dbNoteIds.subtracting(diskNoteIds).subtracting(dbTaskIds)
         let phantomTaskIds = dbTaskIds.subtracting(diskTaskIds)
         let totalPhantoms = phantomNoteIds.count + phantomTaskIds.count
 
@@ -2466,5 +2503,59 @@ final class BackgroundSyncService: ObservableObject {
         stopPollingGroupTimer()
         stopFullRepollTimer()
         crdtManager.getBridge()?.invokeMethod("pollingGroupClear", withArguments: [])
+    }
+}
+
+// MARK: - Vector Clock Skip Optimization
+
+extension BackgroundSyncService {
+
+    /// Pre-load all vector clocks from DB for an SD, returning a flattened map of
+    /// itemId → instanceId → sequence. Used to skip CRDT loads in incrementalSync
+    /// when the DB already has the data at or above the expected sequence.
+    ///
+    /// Mirrors the pattern in verifyActivityLogsOnStartup (Layer 1.5).
+    static func preloadVectorClocks(sdId: String) -> [String: [String: Int]] {
+        var result: [String: [String: Int]] = [:]
+
+        guard let noteSyncStates = try? DatabaseManager.shared.fetchAllNoteSyncStates(sdId: sdId) else {
+            return result
+        }
+
+        for record in noteSyncStates {
+            if let clockData = record.vectorClock.data(using: .utf8),
+               let clock = try? JSONSerialization.jsonObject(with: clockData) as? [String: [String: Any]] {
+                var instanceSeqs: [String: Int] = [:]
+                for (instanceId, entry) in clock {
+                    if let seq = entry["sequence"] as? Int {
+                        instanceSeqs[instanceId] = seq
+                    }
+                }
+                if !instanceSeqs.isEmpty {
+                    result[record.noteId] = instanceSeqs
+                }
+            }
+        }
+
+        return result
+    }
+
+    /// Determine whether an activity entry can be skipped because the DB already
+    /// has data at or above the expected sequence for that instance.
+    ///
+    /// - Parameters:
+    ///   - itemId: The note or task ID
+    ///   - instanceId: The source instance that wrote the activity entry
+    ///   - sequence: The sequence number from the activity entry
+    ///   - preloadedVectorClocks: Map of itemId → instanceId → sequence from DB
+    /// - Returns: true if the DB already has this data and the CRDT load can be skipped
+    static func shouldSkipActivityEntry(
+        itemId: String,
+        instanceId: String,
+        sequence: Int,
+        preloadedVectorClocks: [String: [String: Int]]
+    ) -> Bool {
+        let knownSeq = preloadedVectorClocks[itemId]?[instanceId] ?? 0
+        return knownSeq >= sequence
     }
 }

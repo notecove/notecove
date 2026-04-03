@@ -311,7 +311,11 @@ struct TaskListView: View {
                 }
             },
             onChange: { taskRecords in
-                NSLog("[TaskListView] Received \(taskRecords.count) tasks for project \(project.id)")
+                let previousCount = self.tasks.count
+                NSLog("[TaskListView] Received \(taskRecords.count) tasks for project \(project.id) (was \(previousCount))")
+                if previousCount > 0 && taskRecords.isEmpty {
+                    NSLog("⚠️ [TaskListView] ALL tasks disappeared! project=\(project.id), previousCount=\(previousCount)")
+                }
                 Task { @MainActor in
                     self.tasks = taskRecords.map { NCTask(from: $0) }
                     self.isLoading = false
