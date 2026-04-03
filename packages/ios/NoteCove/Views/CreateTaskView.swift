@@ -17,6 +17,7 @@ struct CreateTaskView: View {
     @State private var selectedTypeId: String?
     @State private var selectedParentTaskId: String?
     @State private var selectedFolderId: String?
+    @State private var selectedStateId: String?
     @State private var isCreating = false
     @State private var errorMessage: String?
 
@@ -48,6 +49,26 @@ struct CreateTaskView: View {
                     Text("Priority")
                 } footer: {
                     Text("Default is Medium")
+                }
+
+                if !project.states.isEmpty {
+                    Section {
+                        Picker("State", selection: $selectedStateId) {
+                            ForEach(project.states) { state in
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(colorFromHex(state.color))
+                                        .frame(width: 8, height: 8)
+                                    Text(state.name)
+                                }
+                                .tag(state.id as String?)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .accessibilityIdentifier("CreateTaskStatePicker")
+                    } header: {
+                        Text("State")
+                    }
                 }
 
                 if !capturedTypes.isEmpty {
@@ -128,6 +149,7 @@ struct CreateTaskView: View {
                 selectedPriority = .medium
                 selectedTypeId = nil
                 selectedParentTaskId = nil
+                selectedStateId = project.states.first(where: { !$0.isTerminal })?.id
                 selectedFolderId = nil
                 isCreating = false
                 errorMessage = nil
@@ -220,8 +242,10 @@ struct CreateTaskView: View {
                     try await taskBridge.setTaskParent(taskId: taskId, sdId: activeSD.id, parentTaskId: parentId)
                 }
 
-                // Set initial state to first non-terminal state
-                if let firstState = project.states.first(where: { !$0.isTerminal }) {
+                // Set initial state to user-selected state (defaults to first non-terminal)
+                if let stateId = selectedStateId {
+                    try await taskBridge.updateTaskState(taskId: taskId, sdId: activeSD.id, stateId: stateId)
+                } else if let firstState = project.states.first(where: { !$0.isTerminal }) {
                     try await taskBridge.updateTaskState(taskId: taskId, sdId: activeSD.id, stateId: firstState.id)
                 }
 
@@ -247,5 +271,19 @@ struct CreateTaskView: View {
                 isCreating = false
             }
         }
+    }
+
+    private func colorFromHex(_ hex: String) -> Color {
+        var hexSanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        hexSanitized = hexSanitized.replacingOccurrences(of: "#", with: "")
+
+        var rgb: UInt64 = 0
+        Scanner(string: hexSanitized).scanHexInt64(&rgb)
+
+        let r = Double((rgb & 0xFF0000) >> 16) / 255.0
+        let g = Double((rgb & 0x00FF00) >> 8) / 255.0
+        let b = Double(rgb & 0x0000FF) / 255.0
+
+        return Color(red: r, green: g, blue: b)
     }
 }

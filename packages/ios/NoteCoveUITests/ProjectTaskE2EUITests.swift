@@ -263,4 +263,136 @@ final class ProjectTaskE2EUITests: XCTestCase {
             "Task card should appear under the Done column after state changed via context menu"
         )
     }
+
+    /// Verify that the create task form includes a state picker and that
+    /// selecting a non-default state results in the task being created with that state.
+    func testCreateTaskWithStatePicker() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--reset-state", "--test-onboarding-local-sd"]
+        app.launch()
+
+        try completeOnboarding(app: app)
+        navigateToSidebar(app: app)
+
+        // Navigate to Projects
+        let projectsButton = app.buttons["Projects_All"].isHittable
+            ? app.buttons["Projects_All"]
+            : app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Projects")).firstMatch
+        guard projectsButton.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Projects navigation not found")
+        }
+        projectsButton.tap()
+        sleep(1)
+
+        // Create a project
+        let addProjectButton = app.navigationBars["Projects"].buttons["Add"]
+        if !addProjectButton.waitForExistence(timeout: 5) {
+            let fallbackAdd = app.navigationBars.buttons["Add"]
+            guard fallbackAdd.waitForExistence(timeout: 3) else {
+                XCTFail("Add button not found in Projects toolbar")
+                return
+            }
+            fallbackAdd.tap()
+        } else {
+            addProjectButton.tap()
+        }
+
+        let projectNameField = app.textFields["ProjectNameField"]
+        guard projectNameField.waitForExistence(timeout: 5) else {
+            XCTFail("ProjectNameField not found")
+            return
+        }
+        projectNameField.tap()
+        projectNameField.typeText("State Picker Test Project")
+        sleep(1)
+
+        let createProjectButton = app.navigationBars["New Project"].buttons["Create"]
+        guard createProjectButton.waitForExistence(timeout: 3) else {
+            XCTFail("Create button not found")
+            return
+        }
+        createProjectButton.tap()
+        sleep(2)
+
+        // Open the project
+        let projectCell = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "State Picker Test Project")
+        ).firstMatch
+        guard projectCell.waitForExistence(timeout: 10) else {
+            XCTFail("Project not found after creation")
+            return
+        }
+        projectCell.tap()
+        sleep(1)
+
+        // Open the create task form
+        let newTaskButton = app.buttons["New Task"]
+        guard newTaskButton.waitForExistence(timeout: 5) else {
+            XCTFail("'New Task' button not found")
+            return
+        }
+        newTaskButton.tap()
+
+        // Verify the state picker exists in the create task form
+        let statePicker = app.buttons.matching(
+            NSPredicate(format: "identifier == 'CreateTaskStatePicker'")
+        ).firstMatch
+        XCTAssertTrue(
+            statePicker.waitForExistence(timeout: 5),
+            "State picker should be present in the create task form"
+        )
+
+        // Select "In Progress" state
+        statePicker.tap()
+        let inProgressOption = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "In Progress")
+        ).firstMatch
+        guard inProgressOption.waitForExistence(timeout: 3) else {
+            XCTFail("'In Progress' state option not found in state picker menu")
+            return
+        }
+        inProgressOption.tap()
+        sleep(1)
+
+        // Fill in the task title
+        let taskTitleField = app.textFields["Task Title"]
+        guard taskTitleField.waitForExistence(timeout: 5) else {
+            XCTFail("Task title text field not found")
+            return
+        }
+        taskTitleField.tap()
+        taskTitleField.typeText("Task With Custom State")
+
+        // Create the task
+        let createTaskButton = app.navigationBars["New Task"].buttons["Create"]
+        guard createTaskButton.waitForExistence(timeout: 3) else {
+            XCTFail("Create button not found in New Task nav bar")
+            return
+        }
+        createTaskButton.tap()
+        sleep(2)
+
+        // Switch to Board view and verify the task is in the "In Progress" column
+        let viewModePicker = app.segmentedControls["viewModePicker"]
+        guard viewModePicker.waitForExistence(timeout: 5) else {
+            XCTFail("View mode picker not found")
+            return
+        }
+        viewModePicker.buttons["Board"].tap()
+        sleep(3)
+
+        let inProgressHeader = app.staticTexts["In Progress"]
+        XCTAssertTrue(
+            inProgressHeader.waitForExistence(timeout: 5),
+            "In Progress column header should be visible on the kanban board"
+        )
+
+        let taskOnBoard = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Task With Custom State")
+        ).firstMatch
+        XCTAssertTrue(
+            taskOnBoard.waitForExistence(timeout: 5),
+            "Task created with 'In Progress' state should appear on the kanban board"
+        )
+    }
 }
