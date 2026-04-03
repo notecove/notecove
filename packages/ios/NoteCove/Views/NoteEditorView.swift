@@ -19,7 +19,6 @@ struct NoteEditorView: View {
     @State private var editorWebView: WKWebView?
     @State private var showingImagePicker = false
     @State private var selectedPhoto: PhotosPickerItem?
-    @State private var showSyncIndicator = false
     @State private var isEditorReady = false
     @State private var displayTitle: String  // Reactive title that updates from database
     @State private var showCommentPanel = false
@@ -114,22 +113,6 @@ struct NoteEditorView: View {
                         }
                     }
 
-                    // Sync indicator
-                    if showSyncIndicator {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.caption)
-                            Text("Synced")
-                                .font(.caption)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.green.opacity(0.8))
-                        .foregroundColor(.white)
-                        .cornerRadius(4)
-                        .padding(8)
-                        .transition(.opacity)
-                    }
                 }
             } else {
                 PlaceholderEditorView(note: note)
@@ -736,16 +719,6 @@ struct NoteEditorView: View {
             return
         }
 
-        // Show sync indicator briefly (update is pushed via NoteEditorBridge)
-        withAnimation {
-            showSyncIndicator = true
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            withAnimation {
-                showSyncIndicator = false
-            }
-        }
     }
 
     /// Refresh the display title from the database

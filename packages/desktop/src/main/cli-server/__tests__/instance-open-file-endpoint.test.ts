@@ -24,11 +24,7 @@ jest.mock('electron', () => ({
   },
 }));
 
-import {
-  createCLIServer,
-  setCLIServerContext,
-  setCLIServerOpenFileTarget,
-} from '../cli-server';
+import { createCLIServer, setCLIServerContext, setCLIServerOpenFileTarget } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 

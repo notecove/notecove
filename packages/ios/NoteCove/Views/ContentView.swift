@@ -294,10 +294,6 @@ struct ContentView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
-        .overlay(alignment: .bottom) {
-            reconciliationBanner
-                .animation(.easeInOut(duration: 0.3), value: syncService.reconciliationState)
-        }
         .sheet(isPresented: $showingSettings) {
             SettingsView()
         }
@@ -317,45 +313,6 @@ struct ContentView: View {
                         }
                     }
             }
-        }
-    }
-
-    // MARK: - Reconciliation Banner
-
-    @ViewBuilder
-    private var reconciliationBanner: some View {
-        switch syncService.reconciliationState {
-        case .idle:
-            EmptyView()
-        case .reconciling(let found):
-            HStack(spacing: 6) {
-                ProgressView()
-                    .scaleEffect(0.7)
-                Text("Syncing \(found) missed \(found == 1 ? "item" : "items")...")
-                    .font(.caption)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.ultraThinMaterial)
-            .cornerRadius(20)
-            .shadow(radius: 4)
-            .padding(.bottom, 16)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-        case .completed(let synced):
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                    .font(.caption)
-                Text("\(synced) missed \(synced == 1 ? "item" : "items") synced")
-                    .font(.caption)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.ultraThinMaterial)
-            .cornerRadius(20)
-            .shadow(radius: 4)
-            .padding(.bottom, 16)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
