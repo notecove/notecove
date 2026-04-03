@@ -311,17 +311,11 @@ final class BackgroundSyncService: ObservableObject {
         let foldersMs = (CFAbsoluteTimeGetCurrent() - tFolders) * 1000
         #endif
 
-        // Sync projects
+        // Sync projects for ALL registered SDs (not just active)
         #if DEBUG
         let tProjects = CFAbsoluteTimeGetCurrent()
         #endif
-        do {
-            try await projectsSyncManager.syncProjects(sdId: sdId)
-        } catch {
-            NSLog("⚠️ [BackgroundSyncService] Error syncing projects: %@", error.localizedDescription)
-            print("[BackgroundSyncService] Error syncing projects: \(error)")
-            // Continue with notes even if projects fail
-        }
+        await syncProjectsForAllRegisteredSDs()
         #if DEBUG
         let projectsMs = (CFAbsoluteTimeGetCurrent() - tProjects) * 1000
         #endif
@@ -490,11 +484,9 @@ final class BackgroundSyncService: ObservableObject {
         #if DEBUG
         let tProjects = CFAbsoluteTimeGetCurrent()
         #endif
-        do {
-            try await projectsSyncManager.syncProjects(sdId: sdId)
-        } catch {
-            NSLog("⚠️ [BackgroundSyncService] Error syncing projects: %@", error.localizedDescription)
-        }
+        // Sync projects for ALL registered SDs (not just active) so
+        // ProjectListView shows projects from every SD.
+        await syncProjectsForAllRegisteredSDs()
         #if DEBUG
         let projectsMs = (CFAbsoluteTimeGetCurrent() - tProjects) * 1000
         #endif
@@ -2557,5 +2549,22 @@ extension BackgroundSyncService {
     ) -> Bool {
         let knownSeq = preloadedVectorClocks[itemId]?[instanceId] ?? 0
         return knownSeq >= sequence
+    }
+
+    /// Sync projects for ALL registered SDs, not just the active one.
+    /// Projects are low-cardinality singletons, so this is cheap.
+    /// This ensures ProjectListView (which queries all SDs) shows
+    /// projects from every registered SD.
+    func syncProjectsForAllRegisteredSDs() async {
+        let directories = storageManager.registeredDirectories
+
+        for dir in directories {
+            do {
+                try await projectsSyncManager.syncProjects(sdId: dir.id)
+            } catch {
+                NSLog("⚠️ [BackgroundSyncService] Error syncing projects for SD %@: %@",
+                      dir.id, error.localizedDescription)
+            }
+        }
     }
 }

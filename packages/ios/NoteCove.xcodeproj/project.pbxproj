@@ -3199,6 +3199,7 @@
 		D59DF78EEA988C9DC75EC89F /* emoji_u1f469_1f3fc_200d_1f91d_200d_1f468_1f3fb.svg in Resources */ = {isa = PBXBuildFile; fileRef = D321489356C6A682DC4CFAB6 /* emoji_u1f469_1f3fc_200d_1f91d_200d_1f468_1f3fb.svg */; };
 		D5E3E9B33FC730F00F428784 /* emoji_u1f484.svg in Resources */ = {isa = PBXBuildFile; fileRef = 94EFD6590D8B364DF9BFDA65 /* emoji_u1f484.svg */; };
 		D5E6F7A8B9C0D1E2F3A4B5C6 /* IncrementalSyncSkipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* IncrementalSyncSkipTests.swift */; };
+		E2F3A4B5C6D70819384B5C6D /* MultiSDProjectSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E60718293A4B5D /* MultiSDProjectSyncTests.swift */; };
 		D5FC3344DB18EC7312488EA1 /* emoji_u1f3f4.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5B69E2EB86F4E05A19135A40 /* emoji_u1f3f4.svg */; };
 		D62C92DF23401CF7D7B369F8 /* emoji_u1f956.svg in Resources */ = {isa = PBXBuildFile; fileRef = A76A43DAAABC100DCE7FE485 /* emoji_u1f956.svg */; };
 		D630DBDE427E42E6612F4C96 /* emoji_u1f971.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5DE81F0B12C6AAA07934E38C /* emoji_u1f971.svg */; };
@@ -6264,6 +6265,7 @@
 		A1AC12D664E9FECDF4AC62C6 /* emoji_u1f92a.svg */ = {isa = PBXFileReference; path = emoji_u1f92a.svg; sourceTree = "<group>"; };
 		A1AFE4D91C4B0E762AB859FB /* emoji_u1f596_1f3fb.svg */ = {isa = PBXFileReference; path = emoji_u1f596_1f3fb.svg; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5C /* IncrementalSyncSkipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncrementalSyncSkipTests.swift; sourceTree = "<group>"; };
+		F1A2B3C4D5E60718293A4B5D /* MultiSDProjectSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiSDProjectSyncTests.swift; sourceTree = "<group>"; };
 		A1B93E85DC2D035C3371B4F5 /* emoji_u1f448_1f3ff.svg */ = {isa = PBXFileReference; path = emoji_u1f448_1f3ff.svg; sourceTree = "<group>"; };
 		A1D6F275507C89F936F3C98D /* kiss man man dark skin tone.svg */ = {isa = PBXFileReference; path = "kiss man man dark skin tone.svg"; sourceTree = "<group>"; };
 		A1FC1B4985CBC9EDF35E5043 /* emoji_u1f482_1f3ff_200d_2640.svg */ = {isa = PBXFileReference; path = emoji_u1f482_1f3ff_200d_2640.svg; sourceTree = "<group>"; };
@@ -7735,6 +7737,7 @@
 				118EF3ED2DDDB6DCE1C8E29A /* MediaActivitySyncTests.swift */,
 				71D0B97249C99B686F1C7621 /* MediaSchemeHandlerTests.swift */,
 				E9F1D1EF85185227F4E11564 /* MediaStorageTests.swift */,
+				F1A2B3C4D5E60718293A4B5D /* MultiSDProjectSyncTests.swift */,
 				6AFD0B74A0CFD04CE8C32165 /* NavigationStateTests.swift */,
 				565C5B989A781C0043491970 /* NoteCoveTests.swift */,
 				4D7B5DACF338C66E288E51A0 /* NoteDirectoryStructureTests.swift */,
@@ -15568,6 +15571,7 @@
 				B4E519369975CB2ED314A436 /* MediaSchemeHandlerTests.swift in Sources */,
 				AC1322515A175551DC5FFCE1 /* MediaStorageTests.swift in Sources */,
 				F8000FF2F80FB0367F4683CD /* MediaSyncHarnessTests.swift in Sources */,
+				E2F3A4B5C6D70819384B5C6D /* MultiSDProjectSyncTests.swift in Sources */,
 				5EE83E2469EFEDA2D6B25D9A /* NavigationStateTests.swift in Sources */,
 				3FEE1BF66093E75748FFF30B /* NoteCoveTests.swift in Sources */,
 				34D04BFBDBEB05EC475AA4F0 /* NoteDirectoryStructureTests.swift in Sources */,
