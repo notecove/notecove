@@ -264,6 +264,101 @@ final class ProjectTaskE2EUITests: XCTestCase {
         )
     }
 
+    /// Verify that tapping an already-selected project after back navigation
+    /// re-navigates to the project's task list (regression test for NOTE-g4hf).
+    func testReselectProjectAfterBackNavigation() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--reset-state", "--test-onboarding-local-sd"]
+        app.launch()
+
+        try completeOnboarding(app: app)
+        navigateToSidebar(app: app)
+
+        // Navigate to Projects
+        let projectsButton = app.buttons["Projects_All"].isHittable
+            ? app.buttons["Projects_All"]
+            : app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Projects")).firstMatch
+        guard projectsButton.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Projects navigation not found")
+        }
+        projectsButton.tap()
+        sleep(1)
+
+        // Create a project
+        let addProjectButton = app.navigationBars["Projects"].buttons["Add"]
+        if !addProjectButton.waitForExistence(timeout: 5) {
+            let fallbackAdd = app.navigationBars.buttons["Add"]
+            guard fallbackAdd.waitForExistence(timeout: 3) else {
+                XCTFail("Add button not found in Projects toolbar")
+                return
+            }
+            fallbackAdd.tap()
+        } else {
+            addProjectButton.tap()
+        }
+
+        let projectNameField = app.textFields["ProjectNameField"]
+        guard projectNameField.waitForExistence(timeout: 5) else {
+            XCTFail("ProjectNameField not found")
+            return
+        }
+        projectNameField.tap()
+        projectNameField.typeText("Reselect Test Project")
+        sleep(1)
+
+        let createProjectButton = app.navigationBars["New Project"].buttons["Create"]
+        guard createProjectButton.waitForExistence(timeout: 3) else {
+            XCTFail("Create button not found")
+            return
+        }
+        createProjectButton.tap()
+        sleep(2)
+
+        // Tap the project to navigate to the task list
+        let projectCell = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Reselect Test Project")
+        ).firstMatch
+        guard projectCell.waitForExistence(timeout: 10) else {
+            XCTFail("Project not found after creation")
+            return
+        }
+        projectCell.tap()
+        sleep(1)
+
+        // Verify we're on the task list (New Task button should be visible)
+        let newTaskButton = app.buttons["New Task"]
+        XCTAssertTrue(
+            newTaskButton.waitForExistence(timeout: 5),
+            "Should be on the project task list after selecting the project"
+        )
+
+        // Tap Back to return to the project list
+        let backButton = app.navigationBars.buttons.element(boundBy: 0)
+        guard backButton.exists && backButton.isHittable else {
+            // On iPad landscape all columns are visible — back button may not exist.
+            // The bug only manifests when columns collapse, so skip.
+            throw XCTSkip("Back button not available — columns may all be visible (iPad landscape)")
+        }
+        backButton.tap()
+        sleep(1)
+
+        // Verify we're back on the project list
+        XCTAssertTrue(
+            projectCell.waitForExistence(timeout: 5),
+            "Should see the project list after tapping Back"
+        )
+
+        // Tap the SAME project again
+        projectCell.tap()
+        sleep(1)
+
+        // Verify the task list appears again (this is the bug — previously nothing happened)
+        XCTAssertTrue(
+            newTaskButton.waitForExistence(timeout: 5),
+            "Should navigate back to the project task list after re-selecting the same project"
+        )
+    }
+
     /// Verify that the create task form includes a state picker and that
     /// selecting a non-default state results in the task being created with that state.
     func testCreateTaskWithStatePicker() throws {

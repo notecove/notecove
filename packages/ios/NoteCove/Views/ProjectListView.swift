@@ -102,6 +102,7 @@ struct ProjectListView: View {
                     } else {
                         Button {
                             selectedProject = project
+                            listSelection = project.id
                         } label: {
                             ProjectRowView(project: project)
                         }
