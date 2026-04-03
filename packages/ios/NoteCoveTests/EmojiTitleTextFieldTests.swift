@@ -70,4 +70,28 @@ class EmojiTitleTextFieldTests: XCTestCase {
         )
         XCTAssertEqual(result.text, "Test :smile: ", "Should insert :smile: after bare :")
     }
+
+    // MARK: - Emoji rendering after insertion
+
+    func testInsertShortcodeRendersKnownEmoji() {
+        // :rocket: is a real shortcode — after insertion the result should show 🚀 not :rocket:
+        let result = EmojiTitleTextFieldLogic.insertShortcode(
+            "rocket",
+            in: ":rock",
+            cursorPosition: 5
+        )
+        XCTAssertTrue(result.text.contains("🚀"), "Inserted known shortcode should be rendered to emoji")
+        XCTAssertFalse(result.text.contains(":rocket:"), "Raw shortcode should not remain after insertion")
+    }
+
+    func testInsertShortcodeRendersEmojiInContext() {
+        // Inserting an emoji in the middle of text should render immediately
+        let result = EmojiTitleTextFieldLogic.insertShortcode(
+            "grinning",
+            in: "Task :grin done",
+            cursorPosition: 10
+        )
+        XCTAssertTrue(result.text.contains("😀"), "Inserted emoji should render in context")
+        XCTAssertFalse(result.text.contains(":grinning:"), "Raw shortcode should not remain")
+    }
 }

@@ -70,9 +70,12 @@ struct EmojiTitleTextFieldLogic {
                 range: NSRange(location: 0, length: (prefix as NSString).length)
               )
         else {
-            // Fallback: just append
+            // Fallback: just append and render
             let inserted = ":\(shortcode): "
-            return InsertionResult(text: text + inserted, newCursorPosition: cursorPosition + inserted.count)
+            let newText = text + inserted
+            let rendered = EmojiRenderer.render(newText)
+            let delta = rendered.count - newText.count
+            return InsertionResult(text: rendered, newCursorPosition: cursorPosition + inserted.count + delta)
         }
 
         let triggerStart = match.range.location
@@ -81,6 +84,11 @@ struct EmojiTitleTextFieldLogic {
         let newText = beforeTrigger + completion + suffix
         let newCursor = triggerStart + completion.count
 
-        return InsertionResult(text: newText, newCursorPosition: newCursor)
+        // Render the inserted shortcode to an emoji character immediately so the
+        // text field shows the emoji while the user is still editing.
+        let rendered = EmojiRenderer.render(newText)
+        // Cursor offset may shift if the shortcode rendered to a different-length string.
+        let delta = rendered.count - newText.count
+        return InsertionResult(text: rendered, newCursorPosition: newCursor + delta)
     }
 }

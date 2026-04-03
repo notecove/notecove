@@ -926,7 +926,9 @@ struct TaskDetailView: View {
     /// Persist the title if the user changed it
     private func commitTitleChange() {
         let newTitle = editableTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard newTitle != task.title else { return }
+        // Compare against the rendered version of the stored title: editableTitle is rendered
+        // (emoji chars) while task.title may still contain shortcodes from desktop sync.
+        guard newTitle != EmojiRenderer.render(task.title) else { return }
 
         Task { @MainActor in
             do {
@@ -958,7 +960,10 @@ struct TaskDetailView: View {
                 Task { await TaskDataBridge.shared.saveTaskSnapshotAndUpdateMetadata(taskId: task.id, sdId: sdId) }
             }
         } else {
-            // Entering edit mode
+            // Entering edit mode — render shortcodes to emoji so the user sees emoji while editing.
+            // task.title may contain :shortcode: format (e.g. from desktop sync); we show the
+            // rendered form and save it back as actual emoji characters.
+            editableTitle = EmojiRenderer.render(editableTitle)
             isEditing = true
             if let webView = editorWebView {
                 webView.evaluateJavaScript("NoteCoveEditor.setEditable(true)") { _, _ in }

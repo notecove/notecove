@@ -81,6 +81,16 @@ class EmojiRendererTests: XCTestCase {
 
     // MARK: - Bundle correctness
 
+    func testRenderIsIdempotent() {
+        // Rendering already-rendered text should produce the same result — important
+        // because titles edited on iOS are stored as emoji chars and then displayed
+        // through EmojiRenderer.render() which must be a no-op for actual emoji.
+        let input = ":rocket: Launch :fire:"
+        let once = EmojiRenderer.render(input)
+        let twice = EmojiRenderer.render(once)
+        XCTAssertEqual(once, twice, "render() should be idempotent — rendering twice must equal rendering once")
+    }
+
     func testAppBundleHasEmojiJson() {
         // Verifies that EmojiRenderer.appBundle resolves to the app bundle (not the XCTest runner).
         // In XCTest, Bundle.main is the test runner and does NOT contain emojis.json.
