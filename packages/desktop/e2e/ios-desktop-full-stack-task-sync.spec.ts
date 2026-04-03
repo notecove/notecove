@@ -113,6 +113,39 @@ async function getContainerPath(udid: string): Promise<string> {
   return stdout.trim();
 }
 
+/**
+ * Ensure a simulator is booted. xcodebuild may shut it down after running tests.
+ */
+async function ensureSimulatorBooted(udid: string): Promise<void> {
+  const { stdout } = await execAsync('xcrun simctl list devices -j');
+  const data = JSON.parse(stdout);
+  for (const devices of Object.values(data.devices) as Array<
+    Array<{ udid: string; state: string }>
+  >) {
+    const device = devices.find((d) => d.udid === udid);
+    if (device && device.state !== 'Booted') {
+      console.log(`[Full-Stack] Simulator ${udid} is ${device.state}, re-booting...`);
+      await execAsync(`xcrun simctl boot ${udid}`);
+      await waitForCondition(
+        async () => {
+          const { stdout: s } = await execAsync('xcrun simctl list devices -j');
+          const d = JSON.parse(s);
+          for (const devs of Object.values(d.devices) as Array<
+            Array<{ udid: string; state: string }>
+          >) {
+            if (devs.find((dev) => dev.udid === udid && dev.state === 'Booted')) return true;
+          }
+          return false;
+        },
+        120000,
+        2000
+      );
+      console.log(`[Full-Stack] Simulator ${udid} re-booted`);
+      return;
+    }
+  }
+}
+
 test.beforeEach(async () => {
   userDataDir = await mkdtemp(join(tmpdir(), 'notecove-e2e-fullstack-user-'));
 });
@@ -176,9 +209,10 @@ test.describe('Full-Stack: Real iOS app → Desktop sync', () => {
       console.warn('[Full-Stack] xcodebuild exited with non-zero code — checking marker file...');
     }
 
-    // Step 4: Get the iOS app's container directory AFTER xcodebuild (so we have the
-    // stable post-install container). The --create-test-data path registers the SD at
-    // Documents/notecove-test-storage (NOT /tmp which is isolated inside the simulator).
+    // Step 4: Ensure the simulator is still booted (xcodebuild may have shut it down),
+    // then get the iOS app's container directory. The --create-test-data path registers
+    // the SD at Documents/notecove-test-storage (NOT /tmp which is isolated inside the simulator).
+    await ensureSimulatorBooted(simulatorUdid);
     const containerPath = await getContainerPath(simulatorUdid);
     sdPath = join(containerPath, 'Documents', 'notecove-test-storage');
     const markerPath = join(sdPath, '.e2e', 'test-data-complete.json');

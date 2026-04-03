@@ -6,8 +6,6 @@ const config: KnipConfig = {
     '.': {
       entry: ['scripts/*.{js,cjs,mjs,ts,mts}'],
       project: ['scripts/**/*.{js,cjs,mjs,ts,mts}'],
-      ignoreDependencies: ['renovate'],
-      ignoreBinaries: ['renovate'],
     },
 
     // --- @notecove/shared ---------------------------------------------------
@@ -37,9 +35,6 @@ const config: KnipConfig = {
         'src/database/schema.ts',
         'src/logging/types.ts',
       ],
-      // y-prosemirror IS used in src/markdown/prosemirror-to-yjs.ts (exported from package),
-      // but knip can't trace it because package.json exports point to dist/ not src/.
-      ignoreDependencies: ['y-prosemirror'],
     },
 
     // --- @notecove/desktop --------------------------------------------------
@@ -52,7 +47,8 @@ const config: KnipConfig = {
         'src/preload/profile-picker.ts',
         'src/preload/legal-dialog.ts',
         'src/preload/splash.ts',
-        // Renderer HTML entry points → TS entry files (main.tsx auto-detected via electron.vite.config.ts)
+        // Renderer HTML entry points → TS entry files
+        'src/renderer/src/main.tsx',
         'src/renderer/profile-picker/main.tsx',
         // Electron-vite config (used by build toolchain, not imported)
         'electron.vite.config.ts',
