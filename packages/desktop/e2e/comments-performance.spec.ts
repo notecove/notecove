@@ -33,17 +33,15 @@ async function createCommentViaUI(page: Page, commentText: string) {
   // Use keyboard shortcut to add comment
   await page.keyboard.press('Meta+Alt+m');
 
-  // Type comment
-  const textarea = page.locator('textarea').first();
-  if (await textarea.isVisible({ timeout: 1000 })) {
-    await textarea.fill(commentText);
+  // Type comment in contenteditable field (not a textarea)
+  const commentInput = page.locator('div[contenteditable][data-placeholder]').first();
+  await commentInput.waitFor({ state: 'visible', timeout: 3000 });
+  await commentInput.click();
+  await commentInput.pressSequentially(commentText, { delay: 2 });
 
-    // Submit
-    const submitBtn = page.locator('button:has-text("Add"), button:has-text("Comment")').first();
-    if (await submitBtn.isVisible()) {
-      await submitBtn.click();
-    }
-  }
+  // Submit via Save button
+  const submitBtn = page.locator('button:has-text("Save")').first();
+  await submitBtn.click();
 }
 
 test.describe('Comments Performance', () => {
@@ -77,8 +75,8 @@ test.describe('Comments Performance', () => {
     );
 
     // Verify comments were created
-    const commentPanel = page.locator('[class*="comment" i]');
-    await expect(commentPanel.first()).toBeVisible();
+    const commentThreads = page.locator('[data-testid="comment-thread"]');
+    await expect(commentThreads.first()).toBeVisible();
 
     // Test scrolling in comment panel if visible
     const scrollStart = Date.now();
@@ -120,7 +118,7 @@ test.describe('Comments Performance', () => {
     const interactionStart = Date.now();
 
     // Try to click on a comment thread
-    const thread = page.locator('[class*="comment" i]').first();
+    const thread = page.locator('[data-testid="comment-thread"]').first();
     if (await thread.isVisible()) {
       await thread.click();
       await page.waitForTimeout(KEYBOARD_SETTLE); // Brief settle for click action (no observable signal)
