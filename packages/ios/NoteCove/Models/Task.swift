@@ -6,14 +6,20 @@ import SwiftUI
 /// Task priority levels (matches shared task-types.ts)
 /// 1 = Highest (most urgent), 5 = Lowest (least urgent)
 enum TaskPriority: Int, Codable, CaseIterable {
-    case p1 = 1
-    case p2 = 2
-    case p3 = 3  // Default
-    case p4 = 4
-    case p5 = 5
+    case highest = 1
+    case high = 2
+    case medium = 3  // Default
+    case low = 4
+    case lowest = 5
 
     var displayName: String {
-        "P\(rawValue)"
+        switch self {
+        case .highest: return "Highest"
+        case .high: return "High"
+        case .medium: return "Medium"
+        case .low: return "Low"
+        case .lowest: return "Lowest"
+        }
     }
 }
 

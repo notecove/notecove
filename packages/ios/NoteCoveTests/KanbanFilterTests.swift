@@ -8,7 +8,7 @@ final class KanbanFilterTests: XCTestCase {
     private func makeTask(
         stateId: String = "todo",
         typeId: String? = nil,
-        priority: TaskPriority? = .p3,
+        priority: TaskPriority? = .medium,
         blockerCount: Int = 0
     ) -> NCTask {
         NCTask(
@@ -99,15 +99,15 @@ final class KanbanFilterTests: XCTestCase {
     }
 
     func testPriorityFilterMatches() {
-        let filter = KanbanColumnFilter(priorities: [.p1, .p2])
-        let task = makeTask(priority: .p1)
+        let filter = KanbanColumnFilter(priorities: [.highest, .high])
+        let task = makeTask(priority: .highest)
 
         XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
     }
 
     func testPriorityFilterDoesNotMatch() {
-        let filter = KanbanColumnFilter(priorities: [.p1, .p2])
-        let task = makeTask(priority: .p4)
+        let filter = KanbanColumnFilter(priorities: [.highest, .high])
+        let task = makeTask(priority: .low)
 
         XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
     }
@@ -187,8 +187,8 @@ final class KanbanFilterTests: XCTestCase {
     }
 
     func testCountMatchingCriteriaMultipleCriteria() {
-        let filter = KanbanColumnFilter(stateIds: ["todo"], typeIds: ["bug"], priorities: [.p1])
-        let task = makeTask(stateId: "todo", typeId: "bug", priority: .p1)
+        let filter = KanbanColumnFilter(stateIds: ["todo"], typeIds: ["bug"], priorities: [.highest])
+        let task = makeTask(stateId: "todo", typeId: "bug", priority: .highest)
 
         let score = KanbanFilterMatcher.countMatchingCriteria(task: task, filter: filter, isTerminal: false)
         XCTAssertEqual(score, 3, "Three matching criteria should return 3")
@@ -198,11 +198,11 @@ final class KanbanFilterTests: XCTestCase {
         let filter = KanbanColumnFilter(
             stateIds: ["todo"],
             typeIds: ["bug"],
-            priorities: [.p1],
+            priorities: [.highest],
             hasBlockers: true,
             isTerminal: false
         )
-        let task = makeTask(stateId: "todo", typeId: "bug", priority: .p1, blockerCount: 1)
+        let task = makeTask(stateId: "todo", typeId: "bug", priority: .highest, blockerCount: 1)
 
         let score = KanbanFilterMatcher.countMatchingCriteria(task: task, filter: filter, isTerminal: false)
         XCTAssertEqual(score, 5, "All five criteria matching should return 5")
@@ -218,7 +218,7 @@ final class KanbanFilterTests: XCTestCase {
         let filter = KanbanFilterMatcher.parseFilter(json: json)
         XCTAssertNotNil(filter)
         XCTAssertEqual(filter?.stateIds, ["todo", "in-progress"])
-        XCTAssertEqual(filter?.priorities, [.p1, .p2])
+        XCTAssertEqual(filter?.priorities, [.highest, .high])
         XCTAssertEqual(filter?.hasBlockers, true)
         XCTAssertNil(filter?.typeIds)
         XCTAssertNil(filter?.isTerminal)

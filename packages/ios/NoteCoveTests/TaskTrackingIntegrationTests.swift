@@ -201,7 +201,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
             projectId: "test-project",
             stateId: "state-1",
             typeId: "type-1",
-            priority: .p2,
+            priority: .high,
             parentTaskId: nil,
             slugShort: "TST-123",
             slugFull: "task/TST/123",
@@ -338,16 +338,16 @@ final class TaskTrackingIntegrationTests: XCTestCase {
 
     func testTaskPriority() async throws {
         // Test TaskPriority enum
-        XCTAssertEqual(TaskPriority.p1.rawValue, 1)
-        XCTAssertEqual(TaskPriority.p1.displayName, "P1")
+        XCTAssertEqual(TaskPriority.highest.rawValue, 1)
+        XCTAssertEqual(TaskPriority.highest.displayName, "Highest")
 
-        XCTAssertEqual(TaskPriority.p5.rawValue, 5)
-        XCTAssertEqual(TaskPriority.p5.displayName, "P5")
+        XCTAssertEqual(TaskPriority.lowest.rawValue, 5)
+        XCTAssertEqual(TaskPriority.lowest.displayName, "Lowest")
 
         // Test all cases
         let allCases = TaskPriority.allCases
         XCTAssertEqual(allCases.count, 5)
-        XCTAssertEqual(allCases, [.p1, .p2, .p3, .p4, .p5])
+        XCTAssertEqual(allCases, [.highest, .high, .medium, .low, .lowest])
     }
 
     func testTaskSlugGeneration() async throws {
@@ -396,7 +396,7 @@ final class TaskTrackingIntegrationTests: XCTestCase {
         let task = NCTask(
             id: "test-task", sdId: "test-sd", title: "Test Task", folderId: nil,
             projectId: "test-project", stateId: "state-1",
-            typeId: nil, priority: .p1, parentTaskId: nil,
+            typeId: nil, priority: .highest, parentTaskId: nil,
             slugShort: "TST-1", slugFull: "task/TST/1",
             childCount: 3, blockerCount: 2, discoveredFromCount: 1,
             createdAt: Date(), modifiedAt: Date()

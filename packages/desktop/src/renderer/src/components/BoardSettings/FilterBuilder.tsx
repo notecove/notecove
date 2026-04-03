@@ -43,11 +43,11 @@ const DEPTH_OPTIONS: Array<{ value: TaskDepthFilter; label: string }> = [
 
 // Priority labels for display
 const PRIORITY_OPTIONS: Array<{ value: TaskPriority; label: string }> = [
-  { value: 5, label: 'Highest' },
-  { value: 4, label: 'High' },
+  { value: 1, label: 'Highest' },
+  { value: 2, label: 'High' },
   { value: 3, label: 'Medium' },
-  { value: 2, label: 'Low' },
-  { value: 1, label: 'Lowest' },
+  { value: 4, label: 'Low' },
+  { value: 5, label: 'Lowest' },
 ];
 
 interface FilterBuilderProps {

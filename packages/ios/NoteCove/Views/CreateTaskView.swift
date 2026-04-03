@@ -13,7 +13,7 @@ struct CreateTaskView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
-    @State private var selectedPriority: TaskPriority = .p3
+    @State private var selectedPriority: TaskPriority = .medium
     @State private var selectedTypeId: String?
     @State private var selectedParentTaskId: String?
     @State private var selectedFolderId: String?
@@ -47,7 +47,7 @@ struct CreateTaskView: View {
                 } header: {
                     Text("Priority")
                 } footer: {
-                    Text("Default is P3 (Medium)")
+                    Text("Default is Medium")
                 }
 
                 if !capturedTypes.isEmpty {
@@ -125,7 +125,7 @@ struct CreateTaskView: View {
             .onAppear {
                 // Reset all form fields so a re-presented sheet always starts clean
                 title = ""
-                selectedPriority = .p3
+                selectedPriority = .medium
                 selectedTypeId = nil
                 selectedParentTaskId = nil
                 selectedFolderId = nil
@@ -206,7 +206,7 @@ struct CreateTaskView: View {
                 try await taskBridge.updateTaskTitle(taskId: taskId, sdId: activeSD.id, title: title)
 
                 // Set priority if not default
-                if selectedPriority != .p3 {
+                if selectedPriority != .medium {
                     try await taskBridge.updateTaskPriority(taskId: taskId, sdId: activeSD.id, priority: selectedPriority.rawValue)
                 }
 
