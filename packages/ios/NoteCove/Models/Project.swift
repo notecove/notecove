@@ -212,6 +212,11 @@ extension Project {
         states.first { $0.id == id }
     }
 
+    /// Resolve state by ID, falling back to the first nonterminal state if unknown
+    func resolveState(stateId: String) -> StateConfig? {
+        state(id: stateId) ?? defaultState
+    }
+
     /// Get type by ID
     func type(id: String) -> TypeConfig? {
         types.first { $0.id == id }

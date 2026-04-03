@@ -65,7 +65,7 @@ struct TaskDetailView: View {
     }
 
     var state: StateConfig? {
-        project.states.first { $0.id == task.stateId }
+        project.resolveState(stateId: task.stateId)
     }
 
     var type: TypeConfig? {
@@ -1378,7 +1378,7 @@ struct TaskLinkRow: View {
     let project: Project
 
     var state: StateConfig? {
-        project.states.first { $0.id == task.stateId }
+        project.resolveState(stateId: task.stateId)
     }
 
     var body: some View {
@@ -1597,7 +1597,7 @@ struct MoveToProjectSheet: View {
         }
 
         // Auto-map state by name
-        let currentStateName = currentProject.states.first { $0.id == task.stateId }?.name
+        let currentStateName = currentProject.resolveState(stateId: task.stateId)?.name
         if let stateName = currentStateName,
            let matched = targetProject.states.first(where: { $0.name == stateName }) {
             selectedStateId = matched.id

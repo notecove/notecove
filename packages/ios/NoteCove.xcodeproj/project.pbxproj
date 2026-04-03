@@ -2168,6 +2168,7 @@
 		90B1A51735A358986702FA72 /* emoji_u1f621.svg in Resources */ = {isa = PBXBuildFile; fileRef = 180254B43294FB25AC80F505 /* emoji_u1f621.svg */; };
 		90D96B189C7C0DC11981518C /* emoji_u1f3fc.svg in Resources */ = {isa = PBXBuildFile; fileRef = 481FD89809C7E61E091C1E0E /* emoji_u1f3fc.svg */; };
 		90DE73111366F42928EC4652 /* emoji_u1f6b4_1f3fd_200d_2642.svg in Resources */ = {isa = PBXBuildFile; fileRef = 9B526CF589AD74F091419B53 /* emoji_u1f6b4_1f3fd_200d_2642.svg */; };
+		90F1D88206072183C50CDDF2 /* ProjectModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4D950E9124F9FBAEED1559 /* ProjectModelTests.swift */; };
 		90FF9AD3980DC9FD5B695E18 /* emoji_u1f611.svg in Resources */ = {isa = PBXBuildFile; fileRef = 786212EF8622A8B5CAD77F8C /* emoji_u1f611.svg */; };
 		91041BA42053620890E9C856 /* emoji_u1f6a3_1f3fc_200d_2642.svg in Resources */ = {isa = PBXBuildFile; fileRef = 3EA07FC13F74C7B0C53B2F7F /* emoji_u1f6a3_1f3fc_200d_2642.svg */; };
 		9107B4EE10EA57048D7800A0 /* couple with heart woman man medium-dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 6040E7E17FA18343DE6EC5DC /* couple with heart woman man medium-dark skin tone.svg */; };
@@ -6864,6 +6865,7 @@
 		CA3E8CDE56DA2CA3BD3CE78D /* person frowning dark skin tone.svg */ = {isa = PBXFileReference; path = "person frowning dark skin tone.svg"; sourceTree = "<group>"; };
 		CA400025742700B0AB41FFFC /* emoji_u1f468_1f3fd_200d_1f52c.svg */ = {isa = PBXFileReference; path = emoji_u1f468_1f3fd_200d_1f52c.svg; sourceTree = "<group>"; };
 		CA403F36901B41279F2EDB6A /* emoji_u1f468_1f3fc_200d_1f527.svg */ = {isa = PBXFileReference; path = emoji_u1f468_1f3fc_200d_1f527.svg; sourceTree = "<group>"; };
+		CA4D950E9124F9FBAEED1559 /* ProjectModelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProjectModelTests.swift; sourceTree = "<group>"; };
 		CA6114EFDD7E5C4C2D3B4278 /* person bouncing ball dark skin tone.svg */ = {isa = PBXFileReference; path = "person bouncing ball dark skin tone.svg"; sourceTree = "<group>"; };
 		CA73C9DA73F84661CDE4BC09 /* ImageStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageStorage.swift; sourceTree = "<group>"; };
 		CA752AD405544F763625F799 /* emoji_u1f469_1f3fe_200d_1f91d_200d_1f468_1f3ff.svg */ = {isa = PBXFileReference; path = emoji_u1f469_1f3fe_200d_1f91d_200d_1f468_1f3ff.svg; sourceTree = "<group>"; };
@@ -7744,6 +7746,7 @@
 				8E41AB9D57CBB9EA0DA70D8B /* SyncTestHelpers */,
 				AC82D874A60065E5AA0618FE /* SDWriteRoutingTests.swift */,
 				1FC49D2A195C6D3D01F9BDD6 /* PerformanceFixTests.swift */,
+				CA4D950E9124F9FBAEED1559 /* ProjectModelTests.swift */,
 			);
 			path = NoteCoveTests;
 			sourceTree = "<group>";
@@ -15566,6 +15569,7 @@
 				78FE74779F4206F1D6D237CA /* WordCountTests.swift in Sources */,
 				A3987CA0C670AE73786ACAA2 /* SDWriteRoutingTests.swift in Sources */,
 				F27733F10D329D81E6CE603E /* PerformanceFixTests.swift in Sources */,
+				90F1D88206072183C50CDDF2 /* ProjectModelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

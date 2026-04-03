@@ -55,7 +55,7 @@ struct KanbanBoardView: View {
         }
 
         for task in tasks {
-            let isTerminal = project.states.first(where: { $0.id == task.stateId })?.isTerminal ?? false
+            let isTerminal = project.resolveState(stateId: task.stateId)?.isTerminal ?? false
 
             // 1. Check explicit position first, but verify it still matches the column's filter
             if let pos = taskPositions[task.id],

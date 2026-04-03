@@ -220,7 +220,7 @@ struct TaskPickerRow: View {
     let project: Project?
 
     private var state: StateConfig? {
-        project?.states.first { $0.id == task.stateId }
+        project?.resolveState(stateId: task.stateId)
     }
 
     var body: some View {

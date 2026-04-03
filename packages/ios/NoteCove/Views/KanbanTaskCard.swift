@@ -9,7 +9,7 @@ struct KanbanTaskCard: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
 
     var state: StateConfig? {
-        project.states.first { $0.id == task.stateId }
+        project.resolveState(stateId: task.stateId)
     }
 
     var type: TypeConfig? {
