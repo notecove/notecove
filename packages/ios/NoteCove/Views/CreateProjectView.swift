@@ -10,7 +10,7 @@ struct CreateProjectView: View {
     @State private var slugPrefix = ""
     @State private var projectDescription = ""
     @State private var slugManuallyEdited = false
-    @State private var isUpdatingSlugProgrammatically = false
+    @FocusState private var slugFieldFocused: Bool
     @State private var isCreating = false
     @State private var errorMessage: String?
     @State private var slugError: String?
@@ -54,9 +54,7 @@ struct CreateProjectView: View {
                         .accessibilityIdentifier("ProjectNameField")
                         .onChange(of: name) { _, newValue in
                             if !slugManuallyEdited {
-                                isUpdatingSlugProgrammatically = true
                                 slugPrefix = generateSlugPrefix(newValue)
-                                isUpdatingSlugProgrammatically = false
                             }
                         }
 
@@ -65,8 +63,12 @@ struct CreateProjectView: View {
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .accessibilityIdentifier("SlugPrefixField")
+                            .focused($slugFieldFocused)
                             .onChange(of: slugPrefix) { _, newValue in
-                                if !isUpdatingSlugProgrammatically {
+                                // Only lock out auto-updates when the user is actually
+                                // typing in the slug field; programmatic updates from the
+                                // name field arrive with slugFieldFocused == false.
+                                if slugFieldFocused {
                                     slugManuallyEdited = true
                                 }
                                 validateSlugPrefix(newValue)
