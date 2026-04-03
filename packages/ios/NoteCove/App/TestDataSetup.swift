@@ -191,17 +191,20 @@ class TestDataSetup {
                 )
                 log("  ✅ Added types Alpha Bug, Alpha Feature to Alpha")
 
-                let taskId = try await crdtManager.createNewTask()
-                try await crdtManager.updateTaskTitle(taskId: taskId, sdId: sdId, title: "Alpha Test Task")
-                try await crdtManager.moveTaskToProject(
-                    taskId: taskId,
-                    sdId: sdId,
-                    projectId: alphaId,
-                    stateId: stateId,
-                    typeId: nil,
-                    folderId: nil
-                )
-                log("  ✅ Created task 'Alpha Test Task' in Alpha")
+                // Create 15 tasks so the list is long enough for scroll-position tests
+                for i in 1...15 {
+                    let taskId = try await crdtManager.createNewTask()
+                    try await crdtManager.updateTaskTitle(taskId: taskId, sdId: sdId, title: "Alpha Test Task \(i)")
+                    try await crdtManager.moveTaskToProject(
+                        taskId: taskId,
+                        sdId: sdId,
+                        projectId: alphaId,
+                        stateId: stateId,
+                        typeId: nil,
+                        folderId: nil
+                    )
+                }
+                log("  ✅ Created 15 tasks in Alpha")
             } catch {
                 log("  ❌ Failed to set up Alpha state/task: \(error)")
             }

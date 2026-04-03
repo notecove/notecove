@@ -140,12 +140,14 @@ struct KanbanBoardView: View {
         }
         .onAppear {
             refreshProject()
-            startObservingTasks()
-            loadTaskPositions()
+            // Only start observing if not already active (avoids restarting
+            // observation when returning from a pushed detail view, which
+            // would flash the loading spinner and destroy scroll position).
+            if observationCancellable == nil {
+                startObservingTasks()
+                loadTaskPositions()
+            }
             autoCreateBoardIfNeeded()
-        }
-        .onDisappear {
-            observationCancellable?.cancel()
         }
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             refreshProject()
@@ -309,7 +311,11 @@ struct KanbanBoardView: View {
     // MARK: - Task Observation
 
     private func startObservingTasks() {
-        isLoading = true
+        // Only show loading spinner on initial load — if we already have tasks,
+        // keep showing them while the observation restarts.
+        if tasks.isEmpty {
+            isLoading = true
+        }
         errorMessage = nil
         observationCancellable?.cancel()
 

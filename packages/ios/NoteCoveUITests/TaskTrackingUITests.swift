@@ -2365,4 +2365,70 @@ final class TaskTrackingUITests: XCTestCase {
         )
         _ = stillOnProjectsAfterTap  // suppress unused warning
     }
+
+    // MARK: - Scroll Position Preservation Tests
+
+    /// Test that scroll position is preserved when navigating to task detail and back.
+    /// The task list should NOT reset to the top when returning from TaskDetailView.
+    func testScrollPositionPreservedAfterTaskDetail() throws {
+        let app = launchAppWithTestData()
+
+        // Navigate to Test Project Alpha (has 15 tasks)
+        guard navigateToFirstProject(app: app) else {
+            throw XCTSkip("Could not navigate to project")
+        }
+
+        sleep(2)
+
+        // Verify we have enough tasks to scroll
+        let cells = app.cells
+        guard cells.count >= 5 else {
+            throw XCTSkip("Not enough tasks to test scrolling (found \(cells.count))")
+        }
+
+        // Remember the label of the first visible cell before scrolling
+        let firstCellLabel = cells.firstMatch.label
+
+        // Swipe up several times to scroll down significantly
+        let taskList = app.tables.firstMatch.exists ? app.tables.firstMatch : app.collectionViews.firstMatch
+        taskList.swipeUp()
+        taskList.swipeUp()
+        taskList.swipeUp()
+        sleep(1)
+
+        // Find a task cell that is currently visible (after scrolling)
+        // The first cell from before should no longer be hittable if we scrolled far enough
+        let visibleCells = cells.allElementsBoundByIndex.filter { $0.isHittable }
+        guard let targetCell = visibleCells.first else {
+            throw XCTSkip("No visible cells after scrolling")
+        }
+        let targetLabel = targetCell.label
+
+        NSLog("[testScrollPosition] Target cell label after scroll: \(targetLabel)")
+
+        // Tap the visible task to navigate to detail
+        targetCell.tap()
+        sleep(2)
+
+        // Verify we're in task detail (back button should exist)
+        let backButton = app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(backButton.waitForExistence(timeout: 3), "Back button should exist in task detail")
+
+        // Navigate back
+        backButton.tap()
+        sleep(2)
+
+        // Verify scroll position is preserved: the task we tapped should still be visible
+        // If scroll reset to top, the target cell would not be hittable
+        let targetPredicate = NSPredicate(format: "label CONTAINS[c] %@", targetLabel)
+        let restoredCell = cells.matching(targetPredicate).firstMatch
+        XCTAssertTrue(
+            restoredCell.waitForExistence(timeout: 3),
+            "Previously visible task '\(targetLabel)' should still exist after navigating back"
+        )
+        XCTAssertTrue(
+            restoredCell.isHittable,
+            "Previously visible task '\(targetLabel)' should still be visible (scroll position preserved)"
+        )
+    }
 }

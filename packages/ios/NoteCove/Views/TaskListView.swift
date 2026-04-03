@@ -162,11 +162,12 @@ struct TaskListView: View {
                 viewMode = mode
             }
             refreshProject()
-            startObservingTasks()
-        }
-        .onDisappear {
-            NSLog("[TaskListView] onDisappear")
-            observationCancellable?.cancel()
+            // Only start observing if not already active (avoids restarting
+            // observation when returning from a pushed detail view, which
+            // would flash the loading spinner and destroy scroll position).
+            if observationCancellable == nil {
+                startObservingTasks()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             refreshProject()
@@ -283,7 +284,11 @@ struct TaskListView: View {
     }
 
     private func startObservingTasks() {
-        isLoading = true
+        // Only show loading spinner on initial load — if we already have tasks,
+        // keep showing them while the observation restarts (e.g. state filter change).
+        if tasks.isEmpty {
+            isLoading = true
+        }
         errorMessage = nil
         observationCancellable?.cancel()
 
