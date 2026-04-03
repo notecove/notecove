@@ -48,20 +48,55 @@ export function createCustomEmojiSpan(emoji: Emoji, shortcode: string): HTMLSpan
  */
 export function serializeContent(container: HTMLElement): string {
   let result = '';
-  for (const node of container.childNodes) {
+  for (let i = 0; i < container.childNodes.length; i++) {
+    const node = container.childNodes[i]!;
     if (node.nodeType === Node.TEXT_NODE) {
       result += (node as Text).textContent ?? '';
     } else if (node.nodeType === Node.ELEMENT_NODE) {
       const el = node as HTMLElement;
+      const tag = el.tagName;
       if (el.dataset['shortcode']) {
         result += `:${el.dataset['shortcode']}:`;
+      } else if (tag === 'BR') {
+        result += '\n';
+      } else if (tag === 'DIV' || tag === 'P') {
+        // Block elements represent line breaks in contenteditable.
+        // Add a newline before each block (except the first child).
+        if (i > 0) {
+          result += '\n';
+        }
+        // A <div> containing only a <br> is Chromium's empty line placeholder —
+        // the <br> doesn't represent an additional newline.
+        const firstChild = el.childNodes[0];
+        const isEmptyLine =
+          el.childNodes.length === 1 &&
+          firstChild !== undefined &&
+          firstChild.nodeType === Node.ELEMENT_NODE &&
+          (firstChild as HTMLElement).tagName === 'BR';
+        if (!isEmptyLine) {
+          result += serializeContent(el);
+        }
       } else {
-        // Recurse into unknown elements (e.g. <br>, <div> from paste)
-        result += el.textContent ?? '';
+        result += serializeContent(el);
       }
     }
   }
   return result;
+}
+
+/**
+ * Append a text string to a container, converting `\n` characters to `<br>` elements.
+ */
+function appendTextWithNewlines(container: HTMLElement, text: string): void {
+  const parts = text.split('\n');
+  for (let i = 0; i < parts.length; i++) {
+    if (i > 0) {
+      container.appendChild(document.createElement('br'));
+    }
+    if (parts[i]!.length > 0) {
+      container.appendChild(document.createTextNode(parts[i]!));
+    }
+  }
 }
 
 /**
@@ -71,7 +106,8 @@ export function serializeContent(container: HTMLElement): string {
  * - Custom emoji (imageUrl) → atomic emoji span
  * - Unicode emoji (unicode) → text node with the unicode character (or just pass through
  *   since unicode emojis are stored as actual chars, not shortcodes, in modern data)
- * - Unknown shortcode → leave as `:shortcode:` text
+ *
+ * Newline characters (`\n`) are rendered as `<br>` elements.
  *
  * Plain text (including stored unicode emoji chars like 🚀) passes through as text nodes.
  */
@@ -98,7 +134,7 @@ export function renderValueToDom(
 
     // Add text before this match
     if (match.index > lastIndex) {
-      container.appendChild(document.createTextNode(value.slice(lastIndex, match.index)));
+      appendTextWithNewlines(container, value.slice(lastIndex, match.index));
     }
 
     if (emoji.imageUrl) {
@@ -114,7 +150,7 @@ export function renderValueToDom(
 
   // Remaining text (including any unknown `:shortcode:` patterns left in-place)
   if (lastIndex < value.length) {
-    container.appendChild(document.createTextNode(value.slice(lastIndex)));
+    appendTextWithNewlines(container, value.slice(lastIndex));
   }
 
   // Ensure container has at least an empty text node so cursor can be placed

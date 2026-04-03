@@ -103,6 +103,15 @@ describe('CommentContent', () => {
     expect(screen.getByText(/Line 1/)).toBeInTheDocument();
   });
 
+  it('uses pre-wrap for plain text content with newlines', () => {
+    const { container } = renderWithTheme(<CommentContent content="Line 1\nLine 2" />);
+    // Plain text (single string part) should still use pre-wrap so newlines display
+    const typography = container.querySelector('p, div, span');
+    expect(typography).toBeTruthy();
+    const style = window.getComputedStyle(typography!);
+    expect(style.whiteSpace).toBe('pre-wrap');
+  });
+
   it('handles mentions at the start of content', () => {
     renderWithTheme(<CommentContent content="@admin please review" />);
     expect(screen.getByText('@admin')).toBeInTheDocument();

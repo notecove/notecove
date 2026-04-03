@@ -244,7 +244,11 @@ export const CommentContent: React.FC<CommentContentProps> = ({ content, variant
   const parts = parseCommentContent(content);
 
   if (parts.length === 1 && typeof parts[0] === 'string') {
-    return <Typography variant={variant}>{parts[0]}</Typography>;
+    return (
+      <Typography variant={variant} sx={{ whiteSpace: 'pre-wrap' }}>
+        {parts[0]}
+      </Typography>
+    );
   }
 
   return (
