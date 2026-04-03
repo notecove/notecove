@@ -54,5 +54,7 @@
 	</array>
 	<key>UISupportsDocumentBrowser</key>
 	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>NoteCove needs access to your photo library to insert images into notes and tasks.</string>
 </dict>
 </plist>
