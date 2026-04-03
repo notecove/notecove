@@ -175,6 +175,12 @@ describe('CreateTaskDialog', () => {
       expect(screen.queryByText('Loading projects...')).not.toBeInTheDocument();
     });
 
+    // Wait for states to load — the State selector only renders when states.length > 0
+    await waitFor(() => {
+      expect(mockElectronAPI.project.getStates).toHaveBeenCalled();
+      expect(screen.getByText('Open')).toBeInTheDocument();
+    });
+
     // Type a title
     const titleInput = screen.getByRole('textbox');
     setTitle(titleInput, 'My New Task');
