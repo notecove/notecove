@@ -84,6 +84,10 @@ struct NoteCoveApp: App {
         case .active:
             // Resume access when app becomes active
             storageManager.resumeAccess()
+            // Re-download evicted files for keepDownloaded SDs
+            Task {
+                await KeepDownloadedService.shared.refreshAll()
+            }
         case .inactive:
             // Keep access during brief inactive periods
             break

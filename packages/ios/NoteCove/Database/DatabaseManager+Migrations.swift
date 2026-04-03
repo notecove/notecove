@@ -137,6 +137,13 @@ extension DatabaseManager {
             try self.addNoteFolderLinksTable(in: db)
         }
 
+        // Migration 26: Add keep_downloaded column to storage_dirs
+        migrator.registerMigration("v26_storage_dirs_keep_downloaded") { db in
+            try db.alter(table: "storage_dirs") { t in
+                t.add(column: "keep_downloaded", .boolean).notNull().defaults(to: false)
+            }
+        }
+
         try migrator.migrate(pool)
     }
 

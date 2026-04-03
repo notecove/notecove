@@ -157,6 +157,9 @@ struct SettingsView: View {
     @State private var showingRemoveConfirmation = false
     @State private var sdToRemove: StorageDirectoryInfo?
 
+    // Keep downloaded
+    @ObservedObject private var downloadService = KeepDownloadedService.shared
+
     // Re-sync
     @ObservedObject private var syncService = BackgroundSyncService.shared
     @State private var showingResyncConfirmation = false
@@ -299,6 +302,24 @@ struct SettingsView: View {
                                 Text(dir.type == "icloud" ? "iCloud" : "Local")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                if dir.type == "icloud" {
+                                    if downloadService.isDownloading {
+                                        HStack(spacing: 4) {
+                                            ProgressView()
+                                                .controlSize(.mini)
+                                            Text("Downloading \(downloadService.downloadedFiles)/\(downloadService.totalFiles)")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Toggle("Keep Downloaded", isOn: Binding(
+                                        get: { dir.keepDownloaded },
+                                        set: { newValue in
+                                            storageManager.setKeepDownloaded(id: dir.id, keepDownloaded: newValue)
+                                        }
+                                    ))
+                                    .font(.caption)
+                                }
                             }
 
                             Spacer()

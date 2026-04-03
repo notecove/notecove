@@ -82,16 +82,18 @@ struct StorageDirRecord: Codable, FetchableRecord, PersistableRecord, Identifiab
     var uuid: String?
     var created: Int64
     var isActive: Bool
+    var keepDownloaded: Bool
 
     static let databaseTableName = "storage_dirs"
 
     enum CodingKeys: String, CodingKey {
         case id, name, path, uuid, created
         case isActive = "is_active"
+        case keepDownloaded = "keep_downloaded"
     }
 
     enum Columns: String, ColumnExpression {
-        case id, name, path, uuid, created, isActive = "is_active"
+        case id, name, path, uuid, created, isActive = "is_active", keepDownloaded = "keep_downloaded"
     }
 }
 

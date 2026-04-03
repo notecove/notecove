@@ -15,6 +15,7 @@ struct AddStorageView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var pickerHandler = FolderPickerHandler.shared
+    @ObservedObject private var downloadService = KeepDownloadedService.shared
     @State private var currentStep: AddStorageStep = .locationChoice
     @State private var selectedLocation: StorageLocation = .cloud
     @State private var selectedAction: OnboardingAction = .createNew
@@ -326,6 +327,22 @@ struct AddStorageView: View {
             Text("Your new storage is ready to use.")
                 .font(.body)
                 .foregroundStyle(.secondary)
+
+            if selectedLocation == .cloud && downloadService.isDownloading {
+                VStack(spacing: 8) {
+                    ProgressView(
+                        value: Double(downloadService.downloadedFiles),
+                        total: max(Double(downloadService.totalFiles), 1)
+                    )
+                    .padding(.horizontal, 40)
+
+                    Text("Downloading files for offline access (\(downloadService.downloadedFiles)/\(downloadService.totalFiles))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Downloading \(downloadService.downloadedFiles) of \(downloadService.totalFiles) files")
+            }
 
             Spacer()
 

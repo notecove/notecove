@@ -114,7 +114,8 @@ final class RecentlyDeletedIntegrationTests: XCTestCase {
             path: "/tmp/test",
             uuid: nil,
             created: Int64(Date().timeIntervalSince1970 * 1000),
-            isActive: true
+            isActive: true,
+            keepDownloaded: false
         )
         try dbManager.upsertStorageDir(sd)
 

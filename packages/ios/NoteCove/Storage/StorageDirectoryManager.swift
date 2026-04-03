@@ -104,9 +104,10 @@ final class StorageDirectoryManager: ObservableObject {
         // Validate the directory (async to avoid blocking main thread)
         var info = try await StorageDirectoryManager._validateSDAsync(at: url)
 
-        // Apply custom name if provided
+        // Apply custom name if provided; set keepDownloaded for cloud SDs
         let displayName = customName?.isEmpty == false ? customName! : info.name
-        info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: displayName)
+        let isCloud = info.type == "icloud"
+        info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: displayName, keepDownloaded: isCloud)
 
         // Check if already registered
         if let existingIndex = registeredDirectories.firstIndex(where: { $0.id == info.id }) {
@@ -120,7 +121,8 @@ final class StorageDirectoryManager: ObservableObject {
                     path: url.path,
                     uuid: nil,
                     created: Int64(Date().timeIntervalSince1970 * 1000),
-                    isActive: true
+                    isActive: true,
+                    keepDownloaded: info.keepDownloaded
                 ))
             }
             // Just set as active and return
@@ -147,7 +149,8 @@ final class StorageDirectoryManager: ObservableObject {
             path: url.path,
             uuid: nil,
             created: Int64(Date().timeIntervalSince1970 * 1000),
-            isActive: true
+            isActive: true,
+            keepDownloaded: info.keepDownloaded
         )
         do {
             try DatabaseManager.shared.upsertStorageDir(sdRecord)
@@ -188,6 +191,15 @@ final class StorageDirectoryManager: ObservableObject {
         }
 
         NSLog("[StorageDirectoryManager] Registered new SD: %@ (%@)", info.id, displayName)
+
+        // Trigger keep-downloaded for cloud SDs
+        if info.keepDownloaded {
+            NSLog("[StorageDirectoryManager] Triggering keep-downloaded for cloud SD: %@", info.id)
+            Task {
+                await KeepDownloadedService.shared.downloadAll(for: url)
+            }
+        }
+
         return info
     }
 
@@ -205,7 +217,8 @@ final class StorageDirectoryManager: ObservableObject {
                 id: old.id,
                 type: old.type,
                 url: old.url,
-                name: newName
+                name: newName,
+                keepDownloaded: old.keepDownloaded
             )
 
             // Update active directory if it's this one
@@ -222,12 +235,43 @@ final class StorageDirectoryManager: ObservableObject {
                 path: existingRecord.path,
                 uuid: existingRecord.uuid,
                 created: existingRecord.created,
-                isActive: existingRecord.isActive
+                isActive: existingRecord.isActive,
+                keepDownloaded: existingRecord.keepDownloaded
             )
             try? DatabaseManager.shared.upsertStorageDir(updatedRecord)
         }
 
         NSLog("[StorageDirectoryManager] Renamed SD %@ to: %@", id, newName)
+    }
+
+    /// Update the keepDownloaded preference for a storage directory
+    /// - Parameters:
+    ///   - id: The SD ID to update
+    ///   - keepDownloaded: Whether to keep files downloaded locally
+    func setKeepDownloaded(id: String, keepDownloaded: Bool) {
+        // Update in-memory model
+        if let index = registeredDirectories.firstIndex(where: { $0.id == id }) {
+            registeredDirectories[index].keepDownloaded = keepDownloaded
+
+            if activeDirectory?.id == id {
+                activeDirectory = registeredDirectories[index]
+            }
+        }
+
+        // Update in database
+        if var record = try? DatabaseManager.shared.fetchStorageDir(id: id) {
+            record.keepDownloaded = keepDownloaded
+            try? DatabaseManager.shared.upsertStorageDir(record)
+        }
+
+        // If toggled on, trigger immediate download
+        if keepDownloaded, let url = registeredDirectories.first(where: { $0.id == id })?.url {
+            Task {
+                await KeepDownloadedService.shared.downloadAll(for: url)
+            }
+        }
+
+        NSLog("[StorageDirectoryManager] Set keepDownloaded=%@ for SD: %@", keepDownloaded ? "true" : "false", id)
     }
 
     /// Unregister a storage directory (removes bookmark and database record, keeps files)
@@ -458,24 +502,26 @@ final class StorageDirectoryManager: ObservableObject {
         let activeId = UserDefaults.standard.string(forKey: "activeStorageDirectoryId")
 
         // Collect bookmark data synchronously (UserDefaults reads are fast)
-        let bookmarkEntries: [(id: String, name: String, data: Data)] = sdRecords.compactMap { sdRecord in
+        let bookmarkEntries: [SDBookmarkEntry] = sdRecords.compactMap { sdRecord in
             guard let data = loadBookmark(for: sdRecord.id) else {
                 NSLog("[StorageDirectoryManager] No bookmark for SD: %@", sdRecord.id)
                 return nil
             }
-            return (sdRecord.id, sdRecord.name, data)
+            return SDBookmarkEntry(id: sdRecord.id, name: sdRecord.name, data: data, keepDownloaded: sdRecord.keepDownloaded)
         }
 
         // Resolve bookmarks + validate SDs concurrently, each child task hops off the
         // main actor into the cooperative thread pool via the nonisolated static helper.
         let results: [SDRestoreResult] = await withTaskGroup(of: SDRestoreResult?.self) { group in
             for entry in bookmarkEntries {
+                let entry = entry // capture for Sendable
                 group.addTask {
                     await StorageDirectoryManager._resolveAndValidateSD(
                         sdId: entry.id,
                         sdName: entry.name,
                         bookmarkData: entry.data,
-                        targetActiveId: activeId
+                        targetActiveId: activeId,
+                        keepDownloaded: entry.keepDownloaded
                     )
                 }
             }
@@ -587,7 +633,8 @@ final class StorageDirectoryManager: ObservableObject {
         sdId: String,
         sdName: String,
         bookmarkData: Data,
-        targetActiveId: String?
+        targetActiveId: String?,
+        keepDownloaded: Bool = false
     ) async -> SDRestoreResult? {
         #if DEBUG
         let t = CFAbsoluteTimeGetCurrent()
@@ -610,7 +657,9 @@ final class StorageDirectoryManager: ObservableObject {
             }
             var info = try await _validateSDAsync(at: url)
             if !sdName.isEmpty && sdName != info.name {
-                info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: sdName)
+                info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: sdName, keepDownloaded: keepDownloaded)
+            } else {
+                info.keepDownloaded = keepDownloaded
             }
             #if DEBUG
             let ms = (CFAbsoluteTimeGetCurrent() - t) * 1000
@@ -1295,7 +1344,8 @@ final class StorageDirectoryManager: ObservableObject {
                 path: url.path,
                 uuid: nil,
                 created: Int64(Date().timeIntervalSince1970 * 1000),
-                isActive: true
+                isActive: true,
+                keepDownloaded: false
             ))
 
             NSLog("[StorageDirectoryManager] Registered test directory: \(name) (\(id))")
@@ -1314,6 +1364,15 @@ struct StorageDirectoryInfo: Identifiable, Sendable {
     let type: String    // SD-TYPE value (e.g., "local", "icloud")
     let url: URL?       // File URL (nil if access lost)
     let name: String    // Display name (folder name)
+    var keepDownloaded: Bool = false  // Whether to keep iCloud files downloaded locally
+}
+
+/// Bookmark data for restoring an SD from database
+private struct SDBookmarkEntry: Sendable {
+    let id: String
+    let name: String
+    let data: Data
+    let keepDownloaded: Bool
 }
 
 /// Result of resolving and validating one SD in the background

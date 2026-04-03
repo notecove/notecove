@@ -187,7 +187,8 @@ final class DatabaseTests: XCTestCase {
             path: "/path/to/sd1",
             uuid: "uuid-1",
             created: Int64(Date().timeIntervalSince1970 * 1000),
-            isActive: true
+            isActive: true,
+            keepDownloaded: false
         )
 
         let sd2 = StorageDirRecord(
@@ -196,7 +197,8 @@ final class DatabaseTests: XCTestCase {
             path: "/path/to/sd2",
             uuid: "uuid-2",
             created: Int64(Date().timeIntervalSince1970 * 1000),
-            isActive: false
+            isActive: false,
+            keepDownloaded: false
         )
 
         try DatabaseManager.shared.upsertStorageDir(sd1)
@@ -220,7 +222,8 @@ final class DatabaseTests: XCTestCase {
             path: "/path/to/sd-same-1",
             uuid: "uuid-same-1",
             created: Int64(Date().timeIntervalSince1970 * 1000),
-            isActive: true
+            isActive: true,
+            keepDownloaded: false
         )
 
         let sd2 = StorageDirRecord(
@@ -229,7 +232,8 @@ final class DatabaseTests: XCTestCase {
             path: "/path/to/sd-same-2",
             uuid: "uuid-same-2",
             created: Int64(Date().timeIntervalSince1970 * 1000),
-            isActive: false
+            isActive: false,
+            keepDownloaded: false
         )
 
         // Both should save without error
@@ -240,6 +244,66 @@ final class DatabaseTests: XCTestCase {
         let allSDs = try DatabaseManager.shared.fetchStorageDirs()
         let sameNameSDs = allSDs.filter { $0.name == "NoteCove" }
         XCTAssertEqual(sameNameSDs.count, 2)
+    }
+
+    // MARK: - Storage Directory keepDownloaded Tests
+
+    func testStorageDirKeepDownloadedDefaultsFalse() throws {
+        let sd = StorageDirRecord(
+            id: "sd-kd-1",
+            name: "Cloud SD",
+            path: "/path/to/cloud-sd",
+            uuid: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            isActive: false,
+            keepDownloaded: false
+        )
+
+        try DatabaseManager.shared.upsertStorageDir(sd)
+
+        let fetched = try DatabaseManager.shared.fetchStorageDir(id: "sd-kd-1")
+        XCTAssertNotNil(fetched)
+        XCTAssertEqual(fetched?.keepDownloaded, false)
+    }
+
+    func testStorageDirKeepDownloadedPersistsTrue() throws {
+        let sd = StorageDirRecord(
+            id: "sd-kd-2",
+            name: "Cloud SD Kept",
+            path: "/path/to/cloud-sd-kept",
+            uuid: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            isActive: false,
+            keepDownloaded: true
+        )
+
+        try DatabaseManager.shared.upsertStorageDir(sd)
+
+        let fetched = try DatabaseManager.shared.fetchStorageDir(id: "sd-kd-2")
+        XCTAssertNotNil(fetched)
+        XCTAssertEqual(fetched?.keepDownloaded, true)
+    }
+
+    func testStorageDirKeepDownloadedUpdatable() throws {
+        // Start with keepDownloaded = false
+        var sd = StorageDirRecord(
+            id: "sd-kd-3",
+            name: "Updatable SD",
+            path: "/path/to/updatable-sd",
+            uuid: nil,
+            created: Int64(Date().timeIntervalSince1970 * 1000),
+            isActive: false,
+            keepDownloaded: false
+        )
+
+        try DatabaseManager.shared.upsertStorageDir(sd)
+
+        // Update to keepDownloaded = true
+        sd.keepDownloaded = true
+        try DatabaseManager.shared.upsertStorageDir(sd)
+
+        let fetched = try DatabaseManager.shared.fetchStorageDir(id: "sd-kd-3")
+        XCTAssertEqual(fetched?.keepDownloaded, true)
     }
 
     // MARK: - App State Tests
@@ -618,7 +682,8 @@ final class DatabaseTests: XCTestCase {
             path: "/path",
             uuid: nil,
             created: 0,
-            isActive: true
+            isActive: true,
+            keepDownloaded: false
         )
 
         try DatabaseManager.shared.upsertStorageDir(sd)

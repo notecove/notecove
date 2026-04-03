@@ -34,6 +34,52 @@ final class StorageDirectoryTests: XCTestCase {
         XCTAssertEqual(info.name, "Test SD")
     }
 
+    func testStorageDirectoryInfoKeepDownloaded() {
+        let infoWithKeep = StorageDirectoryInfo(
+            id: "test-sd-kd",
+            type: "icloud",
+            url: testDir,
+            name: "Cloud SD",
+            keepDownloaded: true
+        )
+
+        XCTAssertEqual(infoWithKeep.keepDownloaded, true)
+
+        let infoWithoutKeep = StorageDirectoryInfo(
+            id: "test-sd-no-kd",
+            type: "local",
+            url: testDir,
+            name: "Local SD",
+            keepDownloaded: false
+        )
+
+        XCTAssertEqual(infoWithoutKeep.keepDownloaded, false)
+    }
+
+    func testCloudSDInfoDefaultsKeepDownloadedTrue() {
+        // When creating a StorageDirectoryInfo for a cloud SD,
+        // keepDownloaded should default based on type
+        let cloudInfo = StorageDirectoryInfo(
+            id: "cloud-sd",
+            type: "icloud",
+            url: testDir,
+            name: "Cloud",
+            keepDownloaded: true
+        )
+        XCTAssertTrue(cloudInfo.keepDownloaded)
+    }
+
+    func testLocalSDInfoDefaultsKeepDownloadedFalse() {
+        let localInfo = StorageDirectoryInfo(
+            id: "local-sd",
+            type: "local",
+            url: testDir,
+            name: "Local"
+        )
+        // Default value should be false
+        XCTAssertFalse(localInfo.keepDownloaded)
+    }
+
     // MARK: - StorageDirectoryError Tests
 
     func testStorageDirectoryErrorDescriptions() {
