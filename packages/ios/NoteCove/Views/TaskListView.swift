@@ -507,11 +507,11 @@ struct TaskRowView: View {
                         Label {
                             Text(type.name)
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         } icon: {
                             Image(systemName: iconIdToSFSymbol(type.icon))
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         }
                     }
 

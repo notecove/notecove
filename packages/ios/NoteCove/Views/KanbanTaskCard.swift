@@ -60,10 +60,10 @@ struct KanbanTaskCard: View {
                             HStack(spacing: 2) {
                                 Image(systemName: iconIdToSFSymbol(type.icon))
                                     .font(.caption2)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(.secondary)
                                 Text(type.name)
                                     .font(.caption2)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(.secondary)
                             }
                         }
 

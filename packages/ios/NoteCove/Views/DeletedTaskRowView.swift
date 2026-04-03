@@ -80,7 +80,7 @@ struct DeletedTaskRowView: View {
                     Label {
                         Text(type.name)
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     } icon: {
                         Text(type.icon ?? "📋")
                             .font(.caption)
