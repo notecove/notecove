@@ -78,6 +78,8 @@ const mockElectronAPI = {
     getInfo: jest.fn().mockResolvedValue(null),
     reloadFromCRDTLogs: jest.fn().mockResolvedValue({ success: true }),
     getFolderWordCount: jest.fn().mockResolvedValue(0),
+    searchUnified: jest.fn().mockResolvedValue([]),
+    getRecentlyModified: jest.fn().mockResolvedValue([]),
   },
   folder: {
     list: jest.fn().mockResolvedValue([]),
@@ -142,6 +144,9 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
     onNewFolder: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onQuickOpen: jest.fn(() => () => {
       /* unsubscribe */
     }),
     onFind: jest.fn(() => () => {

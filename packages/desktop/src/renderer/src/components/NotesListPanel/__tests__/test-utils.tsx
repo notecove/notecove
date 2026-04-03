@@ -78,6 +78,7 @@ export const mockElectronAPI = {
     create: jest.fn().mockResolvedValue('new-note-id'),
     search: jest.fn().mockResolvedValue([]),
     searchUnified: jest.fn().mockResolvedValue([]),
+    getRecentlyModified: jest.fn().mockResolvedValue([]),
     restore: jest.fn().mockResolvedValue(undefined),
     permanentDelete: jest.fn().mockResolvedValue(undefined),
     duplicate: jest.fn().mockResolvedValue('new-note-id'),

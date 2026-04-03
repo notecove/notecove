@@ -1457,6 +1457,70 @@ export class TaskRepository {
   }
 
   /**
+   * Get recently modified tasks across all SDs, sorted by modified DESC.
+   * Returns UnifiedSearchResult with type='task'.
+   */
+  async getRecentlyModifiedTasks(limit: number): Promise<UnifiedSearchResult[]> {
+    const rows = await this.adapter.all<{
+      note_id: string;
+      title: string;
+      project_id: string;
+      state_id: string;
+      priority: number;
+      state_name: string;
+      state_color: string;
+      project_slug_prefix: string;
+      folder_id: string | null;
+      created: number;
+      modified: number;
+      sd_id: string;
+    }>(
+      `SELECT
+        t.note_id,
+        n.title,
+        t.project_id,
+        t.state_id,
+        t.priority,
+        ps.name as state_name,
+        ps.color as state_color,
+        p.slug_prefix as project_slug_prefix,
+        n.folder_id,
+        n.created,
+        n.modified,
+        n.sd_id
+      FROM tasks t
+      INNER JOIN notes n ON t.note_id = n.id
+      INNER JOIN projects p ON t.project_id = p.id
+      INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id
+      WHERE n.deleted = 0
+      ORDER BY n.modified DESC
+      LIMIT ?`,
+      [limit]
+    );
+
+    return rows.map(
+      (row): UnifiedSearchResult => ({
+        type: 'task',
+        taskId: row.note_id,
+        noteId: row.note_id,
+        title: row.title,
+        snippet: '',
+        rank: 0,
+        projectId: row.project_id,
+        projectSlugPrefix: row.project_slug_prefix,
+        stateId: row.state_id,
+        stateName: row.state_name,
+        stateColor: row.state_color,
+        priority: row.priority as 1 | 2 | 3 | 4 | 5,
+        folderId: row.folder_id,
+        created: row.created,
+        modified: row.modified,
+        sdId: row.sd_id,
+      })
+    );
+  }
+
+  /**
    * Search tasks with snippet for unified search results.
    * Returns UnifiedSearchResult with type='task'.
    * Also matches task slugs (e.g., "NOTE-f94" or "f94").

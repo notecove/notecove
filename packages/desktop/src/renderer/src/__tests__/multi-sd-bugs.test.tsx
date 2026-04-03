@@ -71,6 +71,8 @@ const mockElectronAPI = {
     getDeletedNoteCount: jest.fn().mockResolvedValue(0),
     getCountForFolder: jest.fn().mockResolvedValue(0),
     emptyTrash: jest.fn().mockResolvedValue(undefined),
+    searchUnified: jest.fn().mockResolvedValue([]),
+    getRecentlyModified: jest.fn().mockResolvedValue([]),
   },
   folder: {
     list: jest.fn().mockResolvedValue([]),
@@ -131,6 +133,7 @@ const mockElectronAPI = {
   menu: {
     onNewNote: jest.fn(() => () => {}),
     onNewFolder: jest.fn(() => () => {}),
+    onQuickOpen: jest.fn(() => () => {}),
     onFind: jest.fn(() => () => {}),
     onFindInNote: jest.fn(() => () => {}),
     onToggleDarkMode: jest.fn(() => () => {}),

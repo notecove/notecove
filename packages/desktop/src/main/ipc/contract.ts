@@ -91,6 +91,10 @@ export interface IPCCommandContract {
     ];
     result: UnifiedSearchResult[];
   };
+  'note:getRecentlyModified': {
+    params: [limit?: number];
+    result: UnifiedSearchResult[];
+  };
   'note:getCountForFolder': {
     params: [sdId: string, folderId: string | null];
     result: number;

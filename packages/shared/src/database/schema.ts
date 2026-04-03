@@ -208,6 +208,9 @@ export enum AppStateKey {
 
   // Legal terms acceptance
   AcceptedTermsVersion = 'acceptedTermsVersion', // Version of legal terms user has accepted (e.g., "1.0.0")
+
+  // Quick search
+  RecentlyOpened = 'recentlyOpened', // JSON array of {id, type} tuples for recently opened items
 }
 
 /**

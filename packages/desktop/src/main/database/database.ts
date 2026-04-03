@@ -243,6 +243,35 @@ export class SqliteDatabase implements Database {
     return combined.slice(0, limit);
   }
 
+  /**
+   * Get recently modified notes and tasks across all SDs, sorted by modified DESC.
+   * Used by the quick search dialog's empty state.
+   */
+  async getRecentlyModified(limit = 20): Promise<UnifiedSearchResult[]> {
+    const noteResults = await this.noteRepo.getRecentlyModifiedExcludingTasks(limit);
+    const taskResults = await this.taskRepo.getRecentlyModifiedTasks(limit);
+
+    const combined: UnifiedSearchResult[] = [
+      ...noteResults.map(
+        (n): UnifiedSearchResult => ({
+          type: 'note',
+          noteId: n.id,
+          title: n.title,
+          snippet: '',
+          rank: 0,
+          folderId: n.folderId,
+          created: n.created,
+          modified: n.modified,
+          sdId: n.sdId,
+        })
+      ),
+      ...taskResults,
+    ];
+
+    combined.sort((a, b) => b.modified - a.modified);
+    return combined.slice(0, limit);
+  }
+
   async reindexNotes(onProgress?: (current: number, total: number) => void): Promise<void> {
     return this.noteRepo.reindexNotes(onProgress);
   }

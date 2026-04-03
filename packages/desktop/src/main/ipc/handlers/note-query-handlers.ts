@@ -24,6 +24,7 @@ export function registerNoteQueryHandlers(ctx: HandlerContext): void {
   ipcMain.handle('note:list', handleListNotes(ctx));
   ipcMain.handle('note:search', handleSearchNotes(ctx));
   ipcMain.handle('note:searchUnified', handleSearchUnified(ctx));
+  ipcMain.handle('note:getRecentlyModified', handleGetRecentlyModified(ctx));
   ipcMain.handle('note:getCountForFolder', handleGetNoteCountForFolder(ctx));
   ipcMain.handle('note:getAllNotesCount', handleGetAllNotesCount(ctx));
   ipcMain.handle('note:getDeletedNoteCount', handleGetDeletedNoteCount(ctx));
@@ -43,6 +44,7 @@ export function unregisterNoteQueryHandlers(): void {
   ipcMain.removeHandler('note:list');
   ipcMain.removeHandler('note:search');
   ipcMain.removeHandler('note:searchUnified');
+  ipcMain.removeHandler('note:getRecentlyModified');
   ipcMain.removeHandler('note:getCountForFolder');
   ipcMain.removeHandler('note:getAllNotesCount');
   ipcMain.removeHandler('note:getDeletedNoteCount');
@@ -130,6 +132,15 @@ function handleSearchUnified(ctx: HandlerContext) {
     tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
   ): Promise<import('@notecove/shared').UnifiedSearchResult[]> => {
     return await ctx.database.searchUnified(query, limit, tagFilter);
+  };
+}
+
+function handleGetRecentlyModified(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    limit?: number
+  ): Promise<import('@notecove/shared').UnifiedSearchResult[]> => {
+    return await ctx.database.getRecentlyModified(limit);
   };
 }
 
