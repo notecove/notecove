@@ -124,7 +124,78 @@ Redirect output to file. If the command fails (exit code non-zero), read the log
 
 If CI passes, tell the user and continue.
 
-### 1.6 Run release build
+### 1.6 Generate changelog
+
+Do this **before** running the release build so the changelog is included in the release commit.
+
+**Step 1: Compute new version (without bumping yet)**
+
+```bash
+nc_canary=1 node -e "
+const v = require('./package.json').version.split('.').map(Number);
+const bump = '{BUMP_TYPE}';
+if (bump === 'patch') v[2]++;
+else if (bump === 'minor') { v[1]++; v[2] = 0; }
+else if (bump === 'major') { v[0]++; v[1] = 0; v[2] = 0; }
+else { process.stdout.write(bump); process.exit(0); }
+process.stdout.write(v.join('.'));
+"
+```
+
+**Step 2: Get the last tag timestamp**
+
+```bash
+nc_canary=1 git tag --sort=-version:refname | head -1
+nc_canary=1 git log -1 --format=%at {LAST_TAG}
+```
+
+**Step 3: Fetch all Done tasks from NOTE project**
+
+```bash
+nc_canary=1 notecove task list --project NOTE --state Done --json > /tmp/release-done-tasks.json 2>&1
+```
+
+**Step 4: Filter and review candidates**
+
+Filter tasks whose `modified` timestamp (ms) is after the last tag timestamp (seconds × 1000). Present the list to the user and ask them to confirm which tasks belong to this release — some Done tasks may be stale leftovers from a previous release that weren't cleaned up.
+
+Exclude internal/meta tasks (CI improvements, skill changes, tooling-only changes). Use user-facing language.
+
+**Step 5: Create the changelog file**
+
+Write `website/src/content/changelog/v{NEW_VERSION}.md` using the Write tool:
+
+```markdown
+---
+title: 'v{NEW_VERSION}'
+version: '{NEW_VERSION}'
+date: '{TODAY_DATE}'
+---
+
+### New Features
+
+- **Feature name** — What this enables for the user.
+
+### Bug Fixes
+
+- **Bug summary** — What was broken and how it's fixed.
+```
+
+Group items into "New Features", "Bug Fixes", and optionally "Data Integrity" or other categories as appropriate. Use user-facing language — describe the change from the user's perspective, not implementation details.
+
+**Step 6: Build the website to verify**
+
+```bash
+nc_canary=1 pnpm --filter @notecove/website build > /tmp/release-website-build.log 2>&1
+```
+
+If it fails, read the log and report.
+
+**Step 7: Wait for user approval**
+
+Present the changelog to the user and **wait for them to review and approve** before proceeding to the build. They may want to edit it first.
+
+### 1.7 Run release build
 
 Remind the user that `release.sh` requires Apple notarization credentials:
 
@@ -147,69 +218,18 @@ After success, read the new version:
 nc_canary=1 node -p "require('./package.json').version"
 ```
 
-### 1.7 Commit version bump
+### 1.8 Commit version bump and changelog
 
-`release.sh` modifies `package.json` files and other version references but does NOT commit them. Commit now:
+`release.sh` modifies `package.json` files and other version references but does NOT commit them. Commit now (this includes both the version bump and the changelog written in step 1.6):
 
 ```bash
 nc_canary=1 git add -A
 nc_canary=1 nc_ci_passed=1 git commit -m "release: v{NEW_VERSION}"
 ```
 
-### 1.8 Generate changelog
+### 1.9 Delete released Done tasks
 
-**Step 1: Get the last tag timestamp**
-
-```bash
-nc_canary=1 git tag --sort=-version:refname | head -1
-nc_canary=1 git log -1 --format=%at {LAST_TAG}
-```
-
-**Step 2: Fetch all Done tasks from NOTE project**
-
-```bash
-nc_canary=1 notecove task list --project NOTE --state Done --json > /tmp/release-done-tasks.json 2>&1
-```
-
-**Step 3: Filter and review candidates**
-
-Filter tasks whose `modified` timestamp (ms) is after the last tag timestamp (seconds × 1000). Present the list to the user and ask them to confirm which tasks belong to this release — some Done tasks may be stale leftovers from a previous release that weren't cleaned up.
-
-Exclude internal/meta tasks (CI improvements, skill changes, tooling-only changes). Use user-facing language.
-
-**Step 4: Create the changelog file**
-
-Write `website/src/content/changelog/v{NEW_VERSION}.md` using the Write tool:
-
-```markdown
----
-title: 'v{NEW_VERSION}'
-version: '{NEW_VERSION}'
-date: '{TODAY_DATE}'
----
-
-### New Features
-
-- **Feature name** — What this enables for the user.
-
-### Bug Fixes
-
-- **Bug summary** — What was broken and how it's fixed.
-```
-
-Group items into "New Features", "Bug Fixes", and optionally "Data Integrity" or other categories as appropriate. Use user-facing language — describe the change from the user's perspective, not implementation details.
-
-**Step 5: Build the website to verify**
-
-```bash
-nc_canary=1 pnpm --filter @notecove/website build > /tmp/release-website-build.log 2>&1
-```
-
-If it fails, read the log and report.
-
-**Step 6: Delete released Done tasks**
-
-After confirming the changelog looks correct, delete the Done tasks from NOTE project that were included in this release. Ask the user to confirm before deleting:
+Delete the Done tasks from NOTE project that were included in this release. Ask the user to confirm before deleting:
 
 ```bash
 nc_canary=1 notecove task change {SLUG} --state Deleted --project NOTE
@@ -217,9 +237,9 @@ nc_canary=1 notecove task change {SLUG} --state Deleted --project NOTE
 
 (Or whichever deletion mechanism the CLI supports — check `notecove task --help` if uncertain.)
 
-If there are no done tickets to include, say so explicitly and skip file creation.
+If there are no done tickets to include, skip this step.
 
-### 1.9 Present summary and pause
+### 1.10 Present summary and pause
 
 Show:
 
