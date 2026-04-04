@@ -9,12 +9,10 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { AppStateKey } from '@notecove/shared';
 import { addToRecentlyOpened, parseRecentlyOpened, type RecentItem } from '../utils/recentlyOpened';
 
-export interface UseRecentlyOpenedResult {
+export function useRecentlyOpened(): {
   recentItems: RecentItem[];
   addRecentItem: (id: string, type: 'note' | 'task') => void;
-}
-
-export function useRecentlyOpened(): UseRecentlyOpenedResult {
+} {
   const [recentItems, setRecentItems] = useState<RecentItem[]>([]);
   const loadedRef = useRef(false);
 

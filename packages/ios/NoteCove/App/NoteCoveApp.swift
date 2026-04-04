@@ -34,18 +34,98 @@ struct NoteCoveApp: App {
     /// Initialize the database if not already done
     private static func initializeDatabase() {
         let dbManager = DatabaseManager.shared
-        if !dbManager.isInitialized {
-            if let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-                let dbURL = documentsURL.appendingPathComponent("notecove.db")
-                do {
-                    try dbManager.setupDatabase(at: dbURL)
-                    NSLog("[NoteCoveApp] Database initialized at %@", dbURL.path)
+        guard !dbManager.isInitialized else { return }
 
-                } catch {
-                    NSLog("[NoteCoveApp] Failed to initialize database: %@", error.localizedDescription)
-                }
+        let profileId = ProfileID.shared.id
+        let newURL = databaseURL(profileId: profileId)
+        let oldURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("notecove.db")
+
+        // Create the profiles/{id}/ directory before opening the database
+        do {
+            try FileManager.default.createDirectory(
+                at: newURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+        } catch {
+            NSLog("[NoteCoveApp] Failed to create database directory: %@", error.localizedDescription)
+        }
+
+        // One-time migration: move DB from Documents to Application Support if needed
+        let migrated = migrateDatabase(from: oldURL, to: newURL)
+        if migrated {
+            NSLog("[NoteCoveApp] Migrated database from %@ to %@", oldURL.path, newURL.path)
+        }
+
+        // Open the database (fall back to old Documents path if migration failed and new path missing)
+        let dbURL: URL
+        if FileManager.default.fileExists(atPath: newURL.path) {
+            dbURL = newURL
+        } else if FileManager.default.fileExists(atPath: oldURL.path) {
+            NSLog("[NoteCoveApp] Using legacy Documents database path as fallback")
+            dbURL = oldURL
+        } else {
+            // Fresh install — use new path
+            dbURL = newURL
+        }
+
+        do {
+            try dbManager.setupDatabase(at: dbURL)
+            NSLog("[NoteCoveApp] Database initialized at %@", dbURL.path)
+        } catch {
+            NSLog("[NoteCoveApp] Failed to initialize database: %@", error.localizedDescription)
+        }
+    }
+
+    /// Returns the canonical database URL for the given profile ID.
+    /// Location: Library/Application Support/profiles/{profileId}/notecove.db
+    static func databaseURL(profileId: String) -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("profiles/\(profileId)/notecove.db")
+    }
+
+    /// Moves the database and its WAL/SHM sidecar files from `oldURL` to `newURL`.
+    /// Returns true if the migration was performed, false if it was a no-op or not needed.
+    /// Creates the destination directory if it does not exist.
+    @discardableResult
+    static func migrateDatabase(from oldURL: URL, to newURL: URL) -> Bool {
+        let fm = FileManager.default
+
+        // No-op: new path already exists
+        guard !fm.fileExists(atPath: newURL.path) else { return false }
+        // No-op: old path does not exist (fresh install or already migrated)
+        guard fm.fileExists(atPath: oldURL.path) else { return false }
+
+        // Ensure destination directory exists
+        do {
+            try fm.createDirectory(
+                at: newURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+        } catch {
+            NSLog("[NoteCoveApp] migrateDatabase: failed to create destination dir: %@",
+                  error.localizedDescription)
+            return false
+        }
+
+        // Move main DB file
+        do {
+            try fm.moveItem(at: oldURL, to: newURL)
+        } catch {
+            NSLog("[NoteCoveApp] migrateDatabase: failed to move DB: %@", error.localizedDescription)
+            return false
+        }
+
+        // Move WAL and SHM sidecar files if present (ignore individual failures)
+        for suffix in ["-wal", "-shm"] {
+            let oldSidecar = URL(fileURLWithPath: oldURL.path + suffix)
+            let newSidecar = URL(fileURLWithPath: newURL.path + suffix)
+            if fm.fileExists(atPath: oldSidecar.path) {
+                try? fm.moveItem(at: oldSidecar, to: newSidecar)
             }
         }
+
+        return true
     }
 
     var body: some Scene {
@@ -129,6 +209,15 @@ class AppState: ObservableObject {
             UserDefaults.standard.removeObject(forKey: "hasCompletedOnboarding")
             UserDefaults.standard.removeObject(forKey: "activeStorageDirectoryId")
             LegalAcceptanceManager.shared.resetAcceptance()
+
+            // Delete database at new Application Support location (and sidecars)
+            let profileId = ProfileID.shared.id
+            let dbURL = NoteCoveApp.databaseURL(profileId: profileId)
+            for suffix in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(
+                    at: URL(fileURLWithPath: dbURL.path + suffix)
+                )
+            }
 
             // Remove stale test SD directory so each run starts with a clean slate
             if CommandLine.arguments.contains("--test-onboarding-local-sd"),
