@@ -122,7 +122,7 @@ final class SyncMonitor: ObservableObject {
                     let changedNoteIds = changes.newNotes + changes.modifiedNotes
 
                     // Update database via BackgroundSyncService
-                    await BackgroundSyncService.shared.syncChangedNotes(changedNoteIds)
+                    await BackgroundSyncService.shared.syncChangedNotes(changedNoteIds, sdId: sd.id)
 
                     totalNewNotes += changes.newNotes.count
                     totalModifiedNotes += changes.modifiedNotes.count

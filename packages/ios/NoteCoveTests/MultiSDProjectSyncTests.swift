@@ -58,7 +58,6 @@ final class MultiSDProjectSyncTests: XCTestCase {
     }
 
     /// Test that syncAllRegisteredProjects syncs projects for ALL registered SDs.
-    /// RED: This method doesn't exist yet — will fail to compile until implemented.
     func testSyncAllRegisteredProjectsSyncsNonActiveSD() async throws {
         let crdtManager = CRDTManager.shared
 
@@ -98,6 +97,50 @@ final class MultiSDProjectSyncTests: XCTestCase {
         XCTAssertTrue(
             afterProjects.contains { $0.name == "Test Blocking" },
             "Should find 'Test Blocking' project from SD-B in the DB"
+        )
+    }
+
+    /// Test that syncItemsForNonActiveSDs syncs tasks from non-active SDs to the DB.
+    /// This reproduces the bug where tasks in a non-active SD (e.g., notecove-mobile)
+    /// never appear in TaskListView because only the active SD's tasks are synced.
+    func testSyncItemsForNonActiveSDsSyncsTasks() async throws {
+        let crdtManager = CRDTManager.shared
+
+        // Create a project + task in SD-B (non-active)
+        // Temporarily point at SD-B
+        StorageDirectoryManager.shared.setTestDirectory(
+            url: secondSD.tempDir,
+            id: secondSD.sdId
+        )
+        _ = try await crdtManager.loadProjectsInfo(sdId: secondSD.sdId)
+        let projectId = try await crdtManager.createProject(
+            sdId: secondSD.sdId,
+            name: "Test Blocking",
+            slugPrefix: "TB"
+        )
+
+        // Create a task in SD-B
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
+
+        // Switch back to SD-A as active, keeping SD-B registered
+        StorageDirectoryManager.shared.setTestDirectory(
+            url: activeSD.tempDir,
+            id: activeSD.sdId
+        )
+
+        // Verify: no tasks from SD-B in DB before sync
+        let beforeTasks = try DatabaseManager.shared.getTaskIds(sdId: secondSD.sdId)
+        XCTAssertTrue(beforeTasks.isEmpty, "SD-B tasks should not be in DB before sync")
+
+        // Sync items for non-active SDs (includes projects, folders, notes, tasks)
+        let syncService = BackgroundSyncService.shared
+        await syncService.syncItemsForNonActiveSDs()
+
+        // Verify: the task from SD-B should now be in the DB
+        let afterTasks = try DatabaseManager.shared.getTaskIds(sdId: secondSD.sdId)
+        XCTAssertTrue(
+            afterTasks.contains(taskId),
+            "Task from non-active SD should be in the DB after syncItemsForNonActiveSDs"
         )
     }
 }

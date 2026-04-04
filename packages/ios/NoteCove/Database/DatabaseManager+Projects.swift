@@ -339,4 +339,25 @@ extension DatabaseManager {
             try record.save(db)
         }
     }
+
+    /// Find a project by (sd_id, slug_prefix) — used to resolve UNIQUE constraint conflicts
+    func getProjectBySlugPrefix(sdId: String, slugPrefix: String) throws -> ProjectRecord? {
+        try pool.read { db in
+            try ProjectRecord.fetchOne(db, sql: """
+                SELECT * FROM projects WHERE sd_id = ? AND slug_prefix = ?
+            """, arguments: [sdId, slugPrefix])
+        }
+    }
+
+    /// Reassign all tasks from one project ID to another (for duplicate project resolution)
+    func reassignTasks(fromProjectId: String, toProjectId: String) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE tasks SET project_id = ? WHERE project_id = ?
+            """, arguments: [toProjectId, fromProjectId])
+            let changes = db.changesCount
+            NSLog("🔄 [DatabaseManager] Reassigned tasks from project %@ to %@ (%d rows)",
+                  fromProjectId, toProjectId, changes)
+        }
+    }
 }

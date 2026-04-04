@@ -95,6 +95,18 @@ extension DatabaseManager {
         }
     }
 
+    /// Fetch all task IDs for a specific storage directory (for multi-SD sync)
+    func getTaskIds(sdId: String) throws -> Set<String> {
+        try pool.read { db in
+            let ids = try String.fetchAll(db, sql: """
+                SELECT t.note_id FROM tasks t
+                INNER JOIN notes n ON t.note_id = n.id
+                WHERE n.sd_id = ? AND n.deleted = 0
+            """, arguments: [sdId])
+            return Set(ids)
+        }
+    }
+
     /// Check if the database has no item records (notes or tasks).
     /// Used for cold start detection per ADR/storage/startup-sync-strategy.md.
     /// Returns true only when both notes and tasks tables are empty.

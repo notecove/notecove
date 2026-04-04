@@ -74,7 +74,7 @@ final class MediaActivitySyncTests: XCTestCase {
         defer { NotificationCenter.default.removeObserver(observer) }
 
         // Call syncFromActivity with both entries
-        await syncService.syncFromActivity([noteEntry, mediaEntry])
+        await syncService.syncFromActivity([noteEntry, mediaEntry], sdId: "test-sd-media")
 
         // If dedup collapsed the entries, only one type would be processed.
         // We can't easily verify both were processed (note sync will likely fail
@@ -101,7 +101,7 @@ final class MediaActivitySyncTests: XCTestCase {
         )
 
         // Both should be processed without collision
-        await syncService.syncFromActivity([folderEntry, projectEntry])
+        await syncService.syncFromActivity([folderEntry, projectEntry], sdId: "test-sd-media")
 
         // Test passes if no crash and both types are handled
     }
@@ -131,7 +131,7 @@ final class MediaActivitySyncTests: XCTestCase {
         }
         defer { NotificationCenter.default.removeObserver(observer) }
 
-        await syncService.syncFromActivity([mediaEntry])
+        await syncService.syncFromActivity([mediaEntry], sdId: "test-sd-media")
 
         XCTAssertTrue(notesDidChange, "media-note entry should trigger notesDidChange notification")
     }
@@ -159,7 +159,7 @@ final class MediaActivitySyncTests: XCTestCase {
         }
         defer { NotificationCenter.default.removeObserver(observer) }
 
-        await syncService.syncFromActivity([mediaEntry])
+        await syncService.syncFromActivity([mediaEntry], sdId: "test-sd-media")
 
         XCTAssertTrue(tasksDidChange, "media-task entry should trigger tasksDidChange notification")
     }

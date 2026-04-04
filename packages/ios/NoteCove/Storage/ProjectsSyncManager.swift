@@ -87,8 +87,37 @@ final class ProjectsSyncManager: ObservableObject {
 
                 let project = Project(from: projectInfo, sdId: sdId)
                 log("Saving project '\(project.name)' (id: \(project.id)) to database...")
-                try dbManager.saveProject(project)
-                log("✅ Saved project: \(project.name)")
+                do {
+                    try dbManager.saveProject(project)
+                    log("✅ Saved project: \(project.name)")
+                } catch {
+                    let errorMsg = "\(error)"
+                    if errorMsg.contains("UNIQUE constraint failed") && errorMsg.contains("slug_prefix") {
+                        // Duplicate slug_prefix in same SD (e.g., multiple "Test Blocking" projects
+                        // from testing). Replace the existing project with this one so the DB has
+                        // the latest project ID. Reassign any tasks from the old ID to the new one.
+                        // This ensures that when task sync runs (using CRDT project IDs), the
+                        // project referenced by tasks actually exists in the DB.
+                        if let existingProject = try? dbManager.getProjectBySlugPrefix(
+                            sdId: sdId, slugPrefix: project.slugPrefix
+                        ) {
+                            let oldId = existingProject.id
+                            log("⚠️ Duplicate slug_prefix '\(project.slugPrefix)' — replacing project \(oldId) with \(project.id)")
+                            do {
+                                try dbManager.reassignTasks(fromProjectId: oldId, toProjectId: project.id)
+                                try dbManager.hardDeleteProject(id: oldId)
+                                try dbManager.saveProject(project)
+                                log("✅ Replaced duplicate project: \(project.name)")
+                            } catch {
+                                log("❌ Error replacing duplicate project: \(error)")
+                            }
+                        } else {
+                            log("⚠️ Duplicate slug_prefix '\(project.slugPrefix)' but couldn't find existing project")
+                        }
+                    } else {
+                        log("❌ Error saving project '\(project.name)' (id: \(project.id)): \(error)")
+                    }
+                }
             }
 
             // Persist projects vector clock and document state
@@ -232,10 +261,10 @@ final class ProjectsSyncManager: ObservableObject {
     func syncIfNeeded(sdId: String) async throws {
         NSLog("🔍 [ProjectsSyncManager] Checking if sync needed for SD: \(sdId)")
 
-        // For Phase 7 (read-only), we do a simple check:
-        // If projects directory exists but database is empty, sync
-        guard let activeDir = storageManager.activeDirectory,
-              let sdURL = activeDir.url else {
+        // Resolve SD URL from the provided sdId — sync never depends on active SD
+        guard let sdInfo = storageManager.getConcurrentDirectory(id: sdId),
+              let sdURL = sdInfo.url else {
+            NSLog("⚠️ [ProjectsSyncManager] syncIfNeeded: cannot resolve URL for SD \(sdId)")
             return
         }
 

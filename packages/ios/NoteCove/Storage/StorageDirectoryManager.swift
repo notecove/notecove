@@ -708,10 +708,11 @@ final class StorageDirectoryManager: ObservableObject {
             ownProfileId: profileId
         )
 
-        // Set up callback to sync changed notes
+        // Set up callback to sync changed notes — capture sdId so sync doesn't depend on active SD
+        let capturedSdId = sdId
         ActivityMonitor.shared.onActivityDetected = { entries in
             Task.detached {
-                await BackgroundSyncService.shared.syncFromActivity(entries)
+                await BackgroundSyncService.shared.syncFromActivity(entries, sdId: capturedSdId)
             }
         }
 

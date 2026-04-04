@@ -34,7 +34,7 @@ type_body_length:
   error: 1680  # Raised to accommodate BackgroundSyncService vector clock skip optimization
 file_length:
   warning: 800
-  error: 2600  # Raised from 2500 to accommodate NoteEditorView growth
+  error: 2750  # Raised from 2600 to accommodate multi-SD sync in BackgroundSyncService
 identifier_name:
   min_length: 1  # Allow single-letter names like 't', 'i' (common in closures)
   excluded:

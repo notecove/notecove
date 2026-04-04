@@ -85,6 +85,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     func saveTask(_ task: NCTask) throws {
         let created = Int64(task.createdAt.timeIntervalSince1970 * 1000)
         let modified = Int64(task.modifiedAt.timeIntervalSince1970 * 1000)
+        NSLog("💾 [DatabaseManager] saveTask: id=%@, projectId=%@, sdId=%@, deleted=%@, title=%@",
+              task.id, task.projectId, task.sdId, task.deleted ? "true" : "false", task.title)
         try pool.write { db in
             // First ensure the note exists
             let noteExists = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM notes WHERE id = ?", arguments: [task.id]) ?? 0

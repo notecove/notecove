@@ -394,7 +394,11 @@ extension CRDTManager {
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
+        return try listNoteIds(sdURL: sdURL)
+    }
 
+    /// List all note IDs in the given storage directory URL
+    func listNoteIds(sdURL: URL) throws -> [String] {
         let notesDir = sdURL.appendingPathComponent("notes")
         guard FileManager.default.fileExists(atPath: notesDir.path) else {
             return []

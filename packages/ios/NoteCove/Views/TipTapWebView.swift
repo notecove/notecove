@@ -1122,7 +1122,7 @@ struct TipTapWebView: UIViewRepresentable {
                     } else {
                         // Sync to database - this is for UI list update
                         // Use fromLocalAutoSave: true so we don't skip due to race condition protection
-                        await BackgroundSyncService.shared.syncChangedNotes([noteId], fromLocalAutoSave: true)
+                        await BackgroundSyncService.shared.syncChangedNotes([noteId], sdId: sdId, fromLocalAutoSave: true)
                         print("[TipTapWebView] Auto-save DB sync completed for note \(noteId)")
                     }
                 }

@@ -250,7 +250,7 @@ final class MediaSyncHarnessTests: XCTestCase {
         // syncFromActivity should handle media-note — if it silently dropped the entry,
         // it would do nothing here instead of triggering the download path.
         // We verify no crash occurs and the attachments directory is correctly resolved.
-        await BackgroundSyncService.shared.syncFromActivity([entry])
+        await BackgroundSyncService.shared.syncFromActivity([entry], sdId: testSD.sdId)
 
         // The handler resolves the note directory and triggers a detached iCloud download task.
         // The attachments directory we created should still exist (handler is read-only).
@@ -280,7 +280,7 @@ final class MediaSyncHarnessTests: XCTestCase {
             instanceId: "remote-media-instance"
         )
 
-        await BackgroundSyncService.shared.syncFromActivity([entry])
+        await BackgroundSyncService.shared.syncFromActivity([entry], sdId: testSD.sdId)
 
         XCTAssertTrue(
             FileManager.default.fileExists(atPath: attachmentsDir.path),

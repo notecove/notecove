@@ -223,11 +223,11 @@ final class BackgroundSyncService: ObservableObject {
     /// Whether fullSync is currently running (prevents concurrent syncChangedNotes)
     private var isFullSyncRunning = false
 
-    /// Notes that are pending download
-    private var pendingNotes: Set<String> = []
+    /// Notes that are pending download — maps noteId → sdId
+    private var pendingNotes: [String: String] = [:]
 
-    /// Notes that failed to sync (will retry on next poll)
-    private var failedNotes: Set<String> = []
+    /// Notes that failed to sync (will retry on next poll) — maps noteId → sdId
+    private var failedNotes: [String: String] = [:]
 
     /// Notes recently synced from other instances (to prevent overwriting with stale data)
     /// Maps noteId -> timestamp of last sync from other instance
@@ -365,10 +365,10 @@ final class BackgroundSyncService: ObservableObject {
                 }
             } catch CRDTError.filesDownloading {
                 pendingDownloadCount += 1
-                pendingNotes.insert(noteId)
+                pendingNotes[noteId] = sdId
             } catch {
                 print("[BackgroundSyncService] Error syncing note \(noteId): \(error)")
-                failedNotes.insert(noteId)
+                failedNotes[noteId] = sdId
             }
             processedCount += 1
 
@@ -402,6 +402,10 @@ final class BackgroundSyncService: ObservableObject {
             print("[BackgroundSyncService] Error syncing task metadata: \(error)")
             // Not fatal - tasks can still be synced on-demand when viewing
         }
+
+        // Sync items (folders, smart folders, notes, tasks) for non-active SDs
+        // so views that query across all SDs show the full picture.
+        await syncItemsForNonActiveSDs()
 
         // Update final state
         lastFullSyncCompletedAt = Date()
@@ -703,6 +707,10 @@ final class BackgroundSyncService: ObservableObject {
               crdtInitMs, foldersMs, projectsMs, activityMs, entries.count, notesMs, noteEntriesById.count, noteSkipCount, tasksMs, taskSyncCount, taskSkipCount, verificationMs, verificationCount, totalMs)
         #endif
 
+        // Sync items (folders, smart folders, notes, tasks) for non-active SDs
+        // so views that query across all SDs show the full picture.
+        await syncItemsForNonActiveSDs()
+
         // Layer 3: Reconciliation backstop (ADR/storage/startup-sync-strategy.md)
         // Compare items on disk vs DB to catch anything missed by activity log
         Task { await self.reconcile() }
@@ -816,8 +824,8 @@ final class BackgroundSyncService: ObservableObject {
         print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): upserted to database")
 
         // Remove from pending/failed sets
-        pendingNotes.remove(noteId)
-        failedNotes.remove(noteId)
+        pendingNotes.removeValue(forKey: noteId)
+        failedNotes.removeValue(forKey: noteId)
 
         // Push to editor if note is currently open.
         // The doc is still open from loadNoteInfo (keepOpen: true) — get state directly
@@ -1241,13 +1249,12 @@ final class BackgroundSyncService: ObservableObject {
 
     /// Sync notes and tasks based on activity entries from other instances
     /// This is the main entry point when ActivityMonitor detects changes
-    func syncFromActivity(_ entries: [ActivityEntry]) async {
-        guard let activeDir = storageManager.activeDirectory,
-              let sdURL = activeDir.url else {
+    func syncFromActivity(_ entries: [ActivityEntry], sdId: String) async {
+        guard let sdInfo = storageManager.getConcurrentDirectory(id: sdId),
+              let sdURL = sdInfo.url else {
+            print("[BackgroundSyncService] syncFromActivity: cannot resolve URL for SD \(sdId)")
             return
         }
-
-        let sdId = activeDir.id
 
         // Group entries by (itemType, itemId), keeping highest sequence per type+item.
         // Composite key prevents cross-type collisions (e.g., note and media-note
@@ -1586,9 +1593,6 @@ final class BackgroundSyncService: ObservableObject {
         let batch = getNextPollingBatch(maxCount: 5)
         guard !batch.isEmpty else { return }
 
-        guard let activeDir = storageManager.activeDirectory,
-              let sdURL = activeDir.url else { return }
-
         let now = Date()
         var syncedNotes = false
         var syncedTasks = false
@@ -1600,6 +1604,13 @@ final class BackgroundSyncService: ObservableObject {
             guard let itemId = entry["itemId"] as? String,
                   let itemType = entry["itemType"] as? String,
                   let sdId = entry["sdId"] as? String else { continue }
+
+            // Resolve SD URL from the entry's sdId (not from active SD)
+            guard let sdInfo = storageManager.getConcurrentDirectory(id: sdId),
+                  let sdURL = sdInfo.url else {
+                print("[BackgroundSyncService] pollingGroupTick: cannot resolve URL for SD \(sdId), skipping \(itemType) \(itemId)")
+                continue
+            }
 
             if itemType == "note" {
                 // Trigger iCloud downloads off the main thread
@@ -1829,9 +1840,6 @@ final class BackgroundSyncService: ObservableObject {
 
     /// Add all known items to the polling group for a single poll pass
     private func runFullRepoll() async {
-        guard let activeDir = storageManager.activeDirectory else { return }
-        let sdId = activeDir.id
-
         var items: [[String: String]] = []
 
         // Get all non-deleted notes from DB
@@ -1845,13 +1853,13 @@ final class BackgroundSyncService: ObservableObject {
             }
         }
 
-        // Get all tasks from DB
+        // Get all tasks from DB — use each record's sdId
         if let taskRecords = try? dbManager.getAllTasks() {
             for record in taskRecords {
                 items.append([
                     "itemId": record.id,
                     "itemType": "task",
-                    "sdId": sdId
+                    "sdId": record.sdId
                 ])
             }
         }
@@ -1870,7 +1878,7 @@ final class BackgroundSyncService: ObservableObject {
     /// - Parameter noteIds: IDs of notes that changed
     /// - Parameter fromOtherInstance: If true, posts per-note notifications and pushes live updates to open editor
     /// - Parameter fromLocalAutoSave: If true, this is from local editing - only update modified timestamp, skip title extraction
-    func syncChangedNotes(_ noteIds: [String], fromOtherInstance: Bool = false, fromLocalAutoSave: Bool = false) async {
+    func syncChangedNotes(_ noteIds: [String], sdId: String, fromOtherInstance: Bool = false, fromLocalAutoSave: Bool = false) async {
         // Log the caller for debugging
         let caller = fromOtherInstance ? "ActivityMonitor" : (fromLocalAutoSave ? "LocalAutoSave" : "SyncMonitor")
         print("[\(logTimestamp())] [BackgroundSyncService] syncChangedNotes called by \(caller) with \(noteIds.count) notes: \(noteIds.prefix(3))...")
@@ -1914,12 +1922,12 @@ final class BackgroundSyncService: ObservableObject {
             return
         }
 
-        guard let activeDir = storageManager.activeDirectory,
-              let sdURL = activeDir.url else {
+        // Resolve SD URL from the provided sdId — sync never depends on active SD
+        guard let sdInfo = storageManager.getConcurrentDirectory(id: sdId),
+              let sdURL = sdInfo.url else {
+            print("[BackgroundSyncService] syncChangedNotes: cannot resolve URL for SD \(sdId)")
             return
         }
-
-        let sdId = activeDir.id
 
         // Clean up old entries from recentlySyncedFromOther
         let now = Date()
@@ -1993,15 +2001,15 @@ final class BackgroundSyncService: ObservableObject {
     /// Retry syncing notes that are pending download
     func retryPendingNotes() async {
         guard !pendingNotes.isEmpty else { return }
-        guard let activeDir = storageManager.activeDirectory,
-              let sdURL = activeDir.url else {
-            return
-        }
 
-        let sdId = activeDir.id
         var stillPending = 0
 
-        for noteId in pendingNotes {
+        for (noteId, sdId) in pendingNotes {
+            guard let sd = storageManager.getConcurrentDirectory(id: sdId),
+                  let sdURL = sd.url else {
+                stillPending += 1
+                continue
+            }
             do {
                 let result = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
                 if !result.synced {
@@ -2126,37 +2134,39 @@ final class BackgroundSyncService: ObservableObject {
         NSLog("📦 [BackgroundSyncService] Loaded \(projectSlugPrefixes.count) projects for slug computation")
 
         // Use pre-loaded task IDs when called from fullSync, otherwise load them now
+        // Resolve SD URL from the provided sdId — sync never depends on active SD
+        guard let sdInfo = storageManager.getConcurrentDirectory(id: sdId),
+              let sdURL = sdInfo.url else {
+            NSLog("⚠️ [BackgroundSyncService] syncTaskMetadata: cannot resolve URL for SD \(sdId)")
+            return 0
+        }
+
         let taskIds: [String]
         if let preloaded = preloadedTaskIds {
             taskIds = preloaded
         } else {
-            taskIds = try await crdtManager.listTaskIds()
+            taskIds = try await crdtManager.listTaskIds(sdURL: sdURL)
         }
         let totalTasks = taskIds.count
         NSLog("📝 [BackgroundSyncService] Found \(totalTasks) tasks in storage directory")
 
         var syncedCount = 0
 
-        // Resolve SD URL for iCloud download checks
-        let sdURL = storageManager.activeDirectory?.url
-
         for taskId in taskIds {
             do {
                 // Trigger iCloud downloads for any pending files in this task's logs dir
-                if let sdURL = sdURL {
-                    let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
-                    let logsDir = taskDir.appendingPathComponent("logs")
-                    if FileManager.default.fileExists(atPath: logsDir.path) {
-                        let pending = iCloudFileHelper.pendingDownloadCount(in: logsDir)
-                        if pending > 0 {
-                            iCloudFileHelper.startDownloadingDirectory(logsDir)
-                            // Still try to load what we have — polling will retry later
-                        }
+                let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+                let logsDir = taskDir.appendingPathComponent("logs")
+                if FileManager.default.fileExists(atPath: logsDir.path) {
+                    let pending = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+                    if pending > 0 {
+                        iCloudFileHelper.startDownloadingDirectory(logsDir)
+                        // Still try to load what we have — polling will retry later
                     }
                 }
 
-                // Extract task metadata from CRDT
-                let result = try await crdtManager.loadTaskInfo(taskId: taskId)
+                // Extract task metadata from CRDT using explicit SD URL
+                let result = try await crdtManager.loadTaskInfo(taskId: taskId, sdURL: sdURL)
 
                 // Create task from CRDT info
                 var task = NCTask(from: result.taskInfo, sdId: sdId)
@@ -2248,8 +2258,8 @@ final class BackgroundSyncService: ObservableObject {
         do {
             diskNoteIds = Set(try listNoteIds(in: sdURL))
             dbNoteIds = try dbManager.getNoteIds(sdId: sdId)
-            diskTaskIds = Set(try await crdtManager.listTaskIds())
-            dbTaskIds = try dbManager.getTaskIds()
+            diskTaskIds = Set(try await crdtManager.listTaskIds(sdURL: sdURL))
+            dbTaskIds = try dbManager.getTaskIds(sdId: sdId)
         } catch {
             NSLog("[Reconciliation] Error listing IDs: %@", error.localizedDescription)
             return
@@ -2309,7 +2319,7 @@ final class BackgroundSyncService: ObservableObject {
 
             for (index, taskId) in missingTaskIds.enumerated() {
                 do {
-                    let result = try await crdtManager.loadTaskInfo(taskId: taskId)
+                    let result = try await crdtManager.loadTaskInfo(taskId: taskId, sdURL: sdURL)
                     var task = NCTask(from: result.taskInfo, sdId: sdId)
 
                     if let projectId = result.taskInfo.projectId,
@@ -2551,6 +2561,8 @@ extension BackgroundSyncService {
         return knownSeq >= sequence
     }
 
+    // MARK: - Multi-SD Sync
+
     /// Sync projects for ALL registered SDs, not just the active one.
     /// Projects are low-cardinality singletons, so this is cheap.
     /// This ensures ProjectListView (which queries all SDs) shows
@@ -2566,5 +2578,159 @@ extension BackgroundSyncService {
                       dir.id, error.localizedDescription)
             }
         }
+    }
+
+    /// Sync folders, smart folders, notes, and tasks for ALL registered SDs
+    /// that are NOT the active directory. The active SD is handled by the
+    /// normal fullSync/incrementalSync flow; this fills in data for non-active
+    /// SDs so that views querying across all SDs (e.g., ProjectListView,
+    /// TaskListView) see the full picture.
+    func syncItemsForNonActiveSDs() async {
+        let activeId = storageManager.activeDirectory?.id
+        let directories = storageManager.registeredDirectories.filter { $0.id != activeId }
+
+        guard !directories.isEmpty else { return }
+
+        NSLog("🔄 [BackgroundSyncService] syncItemsForNonActiveSDs: syncing %d non-active SDs", directories.count)
+
+        for dir in directories {
+            guard let sdURL = dir.url else {
+                NSLog("⚠️ [BackgroundSyncService] Non-active SD %@ has no URL, skipping", dir.id)
+                continue
+            }
+
+            let sdId = dir.id
+            NSLog("🔄 [BackgroundSyncService] Syncing non-active SD: %@ at %@", sdId, sdURL.path)
+
+            // 1. Projects (singleton, cheap — must come before tasks due to FK constraint)
+            do {
+                try await projectsSyncManager.syncProjects(sdId: sdId)
+            } catch {
+                NSLog("⚠️ [BackgroundSyncService] Error syncing projects for non-active SD %@: %@",
+                      sdId, error.localizedDescription)
+            }
+
+            // 2. Folders (singleton, cheap)
+            do {
+                try await syncFolders(sdId: sdId)
+            } catch {
+                NSLog("⚠️ [BackgroundSyncService] Error syncing folders for non-active SD %@: %@",
+                      sdId, error.localizedDescription)
+            }
+
+            // 3. Smart folders (singleton, cheap)
+            do {
+                try await smartFoldersSyncManager.syncSmartFolders(sdId: sdId)
+            } catch {
+                NSLog("⚠️ [BackgroundSyncService] Error syncing smart folders for non-active SD %@: %@",
+                      sdId, error.localizedDescription)
+            }
+
+            // 4. Notes — compare disk vs DB, sync any missing
+            do {
+                let diskNoteIds = Set(try listNoteIds(in: sdURL))
+                let dbNoteIds = try dbManager.getNoteIds(sdId: sdId)
+                let missingNoteIds = diskNoteIds.subtracting(dbNoteIds)
+
+                if !missingNoteIds.isEmpty {
+                    NSLog("📝 [BackgroundSyncService] Non-active SD %@: %d notes on disk, %d in DB, %d missing",
+                          sdId, diskNoteIds.count, dbNoteIds.count, missingNoteIds.count)
+                }
+
+                for noteId in missingNoteIds {
+                    do {
+                        _ = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL)
+                    } catch {
+                        NSLog("⚠️ [BackgroundSyncService] Error syncing note %@ for non-active SD %@: %@",
+                              noteId, sdId, error.localizedDescription)
+                    }
+                }
+            } catch {
+                NSLog("⚠️ [BackgroundSyncService] Error listing/syncing notes for non-active SD %@: %@",
+                      sdId, error.localizedDescription)
+            }
+
+            // 5. Tasks — compare disk vs DB, sync any missing
+            do {
+                let diskTaskIds = Set(try await crdtManager.listTaskIds(sdURL: sdURL))
+                let dbTaskIds = try dbManager.getTaskIds(sdId: sdId)
+                let missingTaskIds = diskTaskIds.subtracting(dbTaskIds)
+
+                if !missingTaskIds.isEmpty {
+                    NSLog("📝 [BackgroundSyncService] Non-active SD %@: %d tasks on disk, %d in DB, %d missing",
+                          sdId, diskTaskIds.count, dbTaskIds.count, missingTaskIds.count)
+                }
+
+                // Sync missing tasks using the URL-parameterized variant
+                try await syncTaskMetadataForSD(sdId: sdId, sdURL: sdURL, taskIds: Array(missingTaskIds))
+            } catch {
+                NSLog("⚠️ [BackgroundSyncService] Error listing/syncing tasks for non-active SD %@: %@",
+                      sdId, error.localizedDescription)
+            }
+
+            NSLog("✅ [BackgroundSyncService] Finished syncing non-active SD: %@", sdId)
+        }
+    }
+
+    /// Sync task metadata for a specific SD using an explicit URL.
+    /// Used by syncItemsForNonActiveSDs for non-active SD task sync.
+    private func syncTaskMetadataForSD(sdId: String, sdURL: URL, taskIds: [String]) async throws {
+        guard !taskIds.isEmpty else { return }
+
+        NSLog("🔄 [BackgroundSyncService] syncTaskMetadataForSD: syncing %d tasks for SD %@", taskIds.count, sdId)
+
+        // Load projects for slug computation
+        let projectRecords = try dbManager.getProjects(sdId: sdId)
+        var projectSlugPrefixes: [String: String] = [:]
+        var projectTaskIds: [String: [String]] = [:]
+        for project in projectRecords {
+            projectSlugPrefixes[project.id] = project.slugPrefix
+            projectTaskIds[project.id] = (try? dbManager.getTasks(projectId: project.id))?.map { $0.id } ?? []
+        }
+
+        var syncedCount = 0
+
+        for taskId in taskIds {
+            do {
+                // Trigger iCloud downloads for pending files
+                let taskDir = await crdtManager.getShardedTaskDirectory(taskId: taskId, sdURL: sdURL)
+                let logsDir = taskDir.appendingPathComponent("logs")
+                if FileManager.default.fileExists(atPath: logsDir.path) {
+                    let pending = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+                    if pending > 0 {
+                        iCloudFileHelper.startDownloadingDirectory(logsDir)
+                    }
+                }
+
+                // Load task info using URL-parameterized variant
+                let result = try await crdtManager.loadTaskInfo(taskId: taskId, sdURL: sdURL)
+
+                var task = NCTask(from: result.taskInfo, sdId: sdId)
+
+                // Compute slug if we have a project slug prefix
+                if let projectId = result.taskInfo.projectId,
+                   let slugPrefix = projectSlugPrefixes[projectId] {
+                    if projectTaskIds[projectId] == nil { projectTaskIds[projectId] = [] }
+                    if !(projectTaskIds[projectId]!.contains(taskId)) {
+                        projectTaskIds[projectId]!.append(taskId)
+                    }
+                    let allIds = projectTaskIds[projectId]!
+                    if let slug = await crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds) {
+                        task.slugShort = slug.short
+                        task.slugFull = slug.full
+                    }
+                }
+
+                try dbManager.saveTask(task)
+                try dbManager.syncTaskRelationships(taskId: taskId, blockerIds: result.blockerIds, discoveredFromIds: result.discoveredFromIds)
+
+                syncedCount += 1
+            } catch {
+                NSLog("⚠️ [BackgroundSyncService] Failed to sync task %@ for non-active SD %@: %@",
+                      taskId, sdId, error.localizedDescription)
+            }
+        }
+
+        NSLog("✅ [BackgroundSyncService] Synced %d/%d tasks for non-active SD %@", syncedCount, taskIds.count, sdId)
     }
 }

@@ -311,13 +311,17 @@ extension CRDTManager {
     /// - Parameter taskId: The task ID
     /// - Returns: TaskInfoResult with metadata and vector clock
     func loadTaskInfo(taskId: String) throws -> TaskInfoResult {
-        guard isInitialized, let bridge = bridge else {
-            throw CRDTError.bridgeNotInitialized
-        }
-
         guard let activeDir = storageManager.concurrentActiveDirectory,
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
+        }
+        return try loadTaskInfo(taskId: taskId, sdURL: sdURL)
+    }
+
+    /// Load task info from an explicit SD URL (for multi-SD sync).
+    func loadTaskInfo(taskId: String, sdURL: URL) throws -> TaskInfoResult {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
         }
 
         let taskDir = getShardedTaskDirectory(taskId: taskId, sdURL: sdURL)
@@ -442,7 +446,11 @@ extension CRDTManager {
               let sdURL = activeDir.url else {
             throw CRDTError.fileNotFound("No active storage directory")
         }
+        return try listTaskIds(sdURL: sdURL)
+    }
 
+    /// List all task IDs from an explicit SD URL (for multi-SD sync).
+    func listTaskIds(sdURL: URL) throws -> [String] {
         let tasksDir = sdURL.appendingPathComponent("tasks")
 
         // Check if tasks directory exists
