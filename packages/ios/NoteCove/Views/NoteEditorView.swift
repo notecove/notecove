@@ -45,6 +45,9 @@ struct NoteEditorView: View {
     @AppStorage("showWordCount") private var showWordCount: Bool = false
     @AppStorage("spellcheckEnabled") private var spellcheckEnabled: Bool = true
     @State private var wordCount: Int? = nil
+    @State private var isWaitingForCloudDownload = false
+    @State private var cloudDownloadPendingCount = 0
+    @State private var cloudDownloadTask: Task<Void, Never>?
 
     init(
         note: Note,
@@ -70,8 +73,13 @@ struct NoteEditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             if isLoading {
-                ProgressView("Loading note...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if isWaitingForCloudDownload {
+                    CloudDownloadProgressView(pendingCount: cloudDownloadPendingCount)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ProgressView("Loading note...")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else if let error = errorMessage {
                 VStack(spacing: 16) {
                     Image(systemName: "exclamationmark.triangle")
@@ -210,6 +218,11 @@ struct NoteEditorView: View {
             loadNote(flushFirst: needsFlush, previousNoteId: oldNoteId, previousSdId: oldSdId)
         }
         .onDisappear {
+            // Cancel any in-progress cloud download wait so it doesn't mutate state after
+            // the view is gone.
+            cloudDownloadTask?.cancel()
+            cloudDownloadTask = nil
+
             // Trigger flush (fire-and-forget). The JS auto-save handler will
             // write a log file if there are pending changes. We can't await here
             // because the Coordinator (message handler) is about to be deallocated.
@@ -705,11 +718,91 @@ struct NoteEditorView: View {
 
                 // Build breadcrumb path
                 buildBreadcrumbPath()
+            } catch CRDTError.filesDownloading {
+                // Files are still being downloaded from iCloud. Wait (showing progress after 1s),
+                // then retry loading automatically once downloads complete.
+                cloudDownloadTask = Task { @MainActor in
+                    await handleCloudDownload()
+                }
             } catch {
                 print("[NoteEditorView] Error loading note: \(error)")
                 errorMessage = "Could not load note"
                 isLoading = false
             }
+        }
+    }
+
+    /// Handles the case where iCloud files are still downloading when a note is opened.
+    /// Waits 1 second silently, then shows a progress UI if still waiting.
+    /// Retries loading the note automatically once all files are available.
+    @MainActor
+    private func handleCloudDownload() async {
+        // Wait 1 second before showing any iCloud-specific UI
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+
+        guard !Task.isCancelled else { return }
+
+        guard let sdURL = storageManager.getDirectory(id: note.sdId)?.url else {
+            print("[NoteEditorView] handleCloudDownload: SD not found for \(note.sdId)")
+            errorMessage = "Could not load note"
+            isLoading = false
+            return
+        }
+
+        // Compute logs dir using the same sharded path structure as CRDTManager.getNoteDirectory
+        let noteId = note.id
+        let firstChar = String(noteId.prefix(1)).lowercased()
+        let secondChar = String(noteId.dropFirst().prefix(1)).lowercased()
+        let noteDir = sdURL
+            .appendingPathComponent("notes")
+            .appendingPathComponent(firstChar)
+            .appendingPathComponent(secondChar)
+            .appendingPathComponent(noteId)
+        let logsDir = noteDir.appendingPathComponent("logs")
+
+        // Fast path: files finished within the 1s window — just retry immediately
+        let pendingNow = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+        if pendingNow == 0 {
+            await retryLoadNote()
+            return
+        }
+
+        // Show iCloud progress UI
+        isWaitingForCloudDownload = true
+        cloudDownloadPendingCount = pendingNow
+
+        let waiter = CloudDownloadWaiter()
+        let completed = await waiter.wait(directory: logsDir) { count in
+            guard !Task.isCancelled else { return }
+            cloudDownloadPendingCount = count
+        }
+
+        guard !Task.isCancelled else { return }
+
+        isWaitingForCloudDownload = false
+
+        if !completed {
+            print("[NoteEditorView] handleCloudDownload: timed out waiting for iCloud downloads")
+            errorMessage = "Could not load note"
+            isLoading = false
+            return
+        }
+
+        await retryLoadNote()
+    }
+
+    /// Retry loading the note after iCloud files have become available.
+    @MainActor
+    private func retryLoadNote() async {
+        do {
+            let state = try await NoteDataBridge.shared.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
+            yjsStateBase64 = state
+            isLoading = false
+            buildBreadcrumbPath()
+        } catch {
+            print("[NoteEditorView] Error loading note after iCloud wait: \(error)")
+            errorMessage = "Could not load note"
+            isLoading = false
         }
     }
 
