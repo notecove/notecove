@@ -32,6 +32,10 @@ const checks = [
     cmd: 'node tools/check-entity-sync-coverage.js',
   },
   {
+    name: 'CLI Endpoint Sync Coverage',
+    cmd: 'node tools/check-cli-endpoint-sync-coverage.js',
+  },
+  {
     name: 'Rebuild for Node.js',
     cmd: 'cd packages/desktop && pnpm rebuild better-sqlite3',
   },

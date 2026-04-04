@@ -4,8 +4,73 @@
  * Common helpers and setup functions used across multiple test files.
  */
 
+import * as http from 'http';
+import { join } from 'path';
+import { homedir } from 'os';
 import { ElectronApplication, Page } from 'playwright';
 import { FileSyncSimulator } from './utils/sync-simulator';
+
+// ==================== CLI HTTP Helpers ====================
+
+/**
+ * Compute the Unix socket path for a test instance.
+ * Mirrors getSocketPath() in shared/constants/paths.
+ */
+export function getTestSocketPath(instanceId: string): string {
+  return join(
+    homedir(),
+    'Library',
+    'Application Support',
+    'Notecove',
+    'sockets',
+    `${instanceId}.sock`
+  );
+}
+
+/**
+ * Make an HTTP request to the CLI server over a Unix socket.
+ * Uses the test-mode shared secret ('Bearer test-secret').
+ */
+export function cliRequest(
+  socketPath: string,
+  method: string,
+  path: string,
+  body?: object
+): Promise<{ statusCode: number; body: unknown }> {
+  return new Promise((resolve, reject) => {
+    const bodyStr = body ? JSON.stringify(body) : undefined;
+    const options: http.RequestOptions = {
+      socketPath,
+      path,
+      method,
+      headers: {
+        Authorization: 'Bearer test-secret',
+        ...(bodyStr
+          ? {
+              'Content-Type': 'application/json',
+              'Content-Length': Buffer.byteLength(bodyStr),
+            }
+          : {}),
+      },
+    };
+
+    const req = http.request(options, (res) => {
+      let data = '';
+      res.on('data', (chunk: Buffer) => (data += chunk.toString()));
+      res.on('end', () => {
+        try {
+          resolve({ statusCode: res.statusCode ?? 0, body: data ? JSON.parse(data) : null });
+        } catch {
+          resolve({ statusCode: res.statusCode ?? 0, body: data });
+        }
+      });
+    });
+
+    req.on('error', reject);
+    if (bodyStr) req.write(bodyStr);
+    req.end();
+  });
+}
 
 /**
  * Options for waitForSyncBarrier
@@ -666,6 +731,31 @@ async function updateNoteTitle(window: Page, noteId: string, title: string): Pro
     },
     { noteId, title }
   );
+}
+
+/**
+ * Get a note by ID (returns null if not found)
+ */
+export async function getNoteById(
+  window: Page,
+  noteId: string
+): Promise<{ id: string; title: string; folderId: string | null; deleted: boolean } | null> {
+  return window.evaluate(async (noteId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    try {
+      const meta = await api.electronAPI.note.getMetadata(noteId);
+      if (!meta) return null;
+      return {
+        id: meta.noteId,
+        title: meta.title,
+        folderId: meta.folderId ?? null,
+        deleted: meta.deleted,
+      };
+    } catch {
+      return null;
+    }
+  }, noteId);
 }
 
 // ==================== Smart Folder Helpers ====================

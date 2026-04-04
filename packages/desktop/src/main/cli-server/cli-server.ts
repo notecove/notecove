@@ -1,4 +1,5 @@
 import Fastify, { FastifyInstance } from 'fastify';
+import { CLI_MUTATING_ENDPOINTS } from './cli-endpoint-registry.js';
 import * as Y from 'yjs';
 import fs from 'fs';
 import fsPromises from 'fs/promises';
@@ -616,6 +617,29 @@ export function isNoteAuthorized(
 }
 
 /**
+ * Assert that a mutating CLI endpoint is registered in the CLI_MUTATING_ENDPOINTS registry.
+ *
+ * Call this on the line immediately before fastify.post/patch/put/delete for every
+ * endpoint that writes to CRDT-backed state. Throws at server startup if the endpoint
+ * is missing from the registry, which means it also lacks a cross-machine test.
+ *
+ * Non-mutating endpoints (auth, open, reindex, storage-dirs) do NOT call this.
+ *
+ * @see ADR/testing/cli-endpoint-sync-coverage.md
+ * @see cli-endpoint-registry.json
+ */
+export function assertMutatingEndpointInRegistry(method: string, path: string): void {
+  const found = CLI_MUTATING_ENDPOINTS.some((e) => e.method === method && e.path === path);
+  if (!found) {
+    throw new Error(
+      `Mutating CLI endpoint ${method} ${path} is not in the registry. ` +
+        `Add it to packages/desktop/src/main/cli-server/cli-endpoint-registry.json ` +
+        `with a crossMachineTestFile entry pointing to an E2E sync test.`
+    );
+  }
+}
+
+/**
  * Create and start the CLI server on a Unix socket or named pipe.
  */
 export async function createCLIServer(options: CLIServerOptions): Promise<FastifyInstance> {
@@ -747,6 +771,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Task operations (Phase 6)
+  assertMutatingEndpointInRegistry('POST', '/cli/tasks');
   fastify.post<{
     Body: {
       title: string;
@@ -1126,6 +1151,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Update task
+  assertMutatingEndpointInRegistry('PATCH', '/cli/tasks/:taskId');
   fastify.patch<{
     Params: { taskId: string };
     Body: UpdateTaskInput;
@@ -1382,6 +1408,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Upload attachment for a task
+  assertMutatingEndpointInRegistry('POST', '/cli/tasks/:taskId/attachments');
   fastify.post<{
     Params: { taskId: string };
     Body: { filename?: string; mimeType?: string; data?: string };
@@ -1448,6 +1475,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Delete task
+  assertMutatingEndpointInRegistry('DELETE', '/cli/tasks/:taskId');
   fastify.delete<{
     Params: { taskId: string };
   }>('/cli/tasks/:taskId', async (request, reply) => {
@@ -1497,6 +1525,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Move task to a different project
+  assertMutatingEndpointInRegistry('POST', '/cli/tasks/:taskId/move-to-project');
   fastify.post<{
     Params: { taskId: string };
     Body: {
@@ -1719,6 +1748,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Update task content
+  assertMutatingEndpointInRegistry('PUT', '/cli/tasks/:taskId/content');
   fastify.put<{
     Params: { taskId: string };
     Body: { content: string; format?: 'text' | 'markdown' | 'json'; replace?: boolean };
@@ -2177,6 +2207,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Create a comment on a task
+  assertMutatingEndpointInRegistry('POST', '/cli/tasks/:taskId/comments');
   fastify.post<{
     Params: { taskId: string };
     Body: { content: string; authorName?: string };
@@ -2284,6 +2315,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Reply to a comment on a task
+  assertMutatingEndpointInRegistry('POST', '/cli/tasks/:taskId/comments/:threadId/replies');
   fastify.post<{
     Params: { taskId: string; threadId: string };
     Body: { content: string; authorName?: string };
@@ -2463,6 +2495,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Add blocking relationship
+  assertMutatingEndpointInRegistry('POST', '/cli/tasks/:taskId/blockers');
   fastify.post<{
     Params: { taskId: string };
     Body: { blockingTaskId: string };
@@ -2511,6 +2544,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Remove blocking relationship
+  assertMutatingEndpointInRegistry('DELETE', '/cli/tasks/:taskId/blockers/:blockerId');
   fastify.delete<{
     Params: { taskId: string; blockerId: string };
   }>('/cli/tasks/:taskId/blockers/:blockerId', async (request, reply) => {
@@ -2594,6 +2628,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Add discovered-from relationship
+  assertMutatingEndpointInRegistry('POST', '/cli/tasks/:taskId/discovered-from');
   fastify.post<{
     Params: { taskId: string };
     Body: { sourceTaskId: string };
@@ -2769,6 +2804,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Add a revision tag to a task
+  assertMutatingEndpointInRegistry('POST', '/cli/tasks/:taskId/history/tags');
   fastify.post<{
     Params: { taskId: string };
     Body: { name: string; at?: number };
@@ -2831,6 +2867,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Remove a revision tag from a task by ID
+  assertMutatingEndpointInRegistry('DELETE', '/cli/tasks/:taskId/history/tags/:tagId');
   fastify.delete<{
     Params: { taskId: string; tagId: string };
   }>('/cli/tasks/:taskId/history/tags/:tagId', async (request, reply) => {
@@ -3139,6 +3176,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Change project states/types via CRDT
+  assertMutatingEndpointInRegistry('PATCH', '/cli/projects/:slugPrefix');
   fastify.patch<{
     Params: { slugPrefix: string };
     Body: {
@@ -3257,6 +3295,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Create project
+  assertMutatingEndpointInRegistry('POST', '/cli/projects');
   fastify.post<{
     Body: {
       name: string;
@@ -3371,6 +3410,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Archive project (soft delete)
+  assertMutatingEndpointInRegistry('DELETE', '/cli/projects/:slugPrefix');
   fastify.delete<{
     Params: { slugPrefix: string };
   }>('/cli/projects/:slugPrefix', async (request, reply) => {
@@ -3412,6 +3452,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Restore an archived project
+  assertMutatingEndpointInRegistry('POST', '/cli/projects/:slugPrefix/restore');
   fastify.post<{
     Params: { slugPrefix: string };
   }>('/cli/projects/:slugPrefix/restore', async (request, reply) => {
@@ -3425,7 +3466,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
       const projectRepo = (database as SqliteDatabase).getProjectRepository();
-      const projects = await projectRepo.listProjects();
+      // Include deleted projects so we can restore archived ones
+      const projects = await projectRepo.listProjects(undefined, true);
       const project = projects.find((p: ProjectCache) => p.slugPrefix === slugPrefix);
 
       if (!project) {
@@ -3433,8 +3475,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      if (!isProjectAuthorized(request, project.id)) {
-        reply.code(403).send({ error: `Not authorized for project: ${slugPrefix}` });
+      // Archived projects are not in the resolved scope, so we check for all-projects access instead.
+      const restoreAuthScope = request.cliAuth?.scope;
+      if (!restoreAuthScope || restoreAuthScope.projects.mode !== 'all') {
+        reply.code(403).send({ error: `Restoring a project requires --all-projects access` });
         return;
       }
 
@@ -3909,6 +3953,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Upload attachment for a note
+  assertMutatingEndpointInRegistry('POST', '/cli/notes/:noteId/attachments');
   fastify.post<{
     Params: { noteId: string };
     Body: { filename?: string; mimeType?: string; data?: string };
@@ -3975,6 +4020,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Create note
+  assertMutatingEndpointInRegistry('POST', '/cli/notes');
   fastify.post<{
     Body: {
       folderId?: string | null;
@@ -4211,6 +4257,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Update note (supports replace, append, and diff)
+  assertMutatingEndpointInRegistry('PATCH', '/cli/notes/:noteId');
   fastify.patch<{
     Params: { noteId: string };
     Body: {
@@ -4478,6 +4525,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Delete note
+  assertMutatingEndpointInRegistry('DELETE', '/cli/notes/:noteId');
   fastify.delete<{
     Params: { noteId: string };
   }>('/cli/notes/:noteId', async (request, reply) => {
@@ -4659,6 +4707,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Add a revision tag to a note
+  assertMutatingEndpointInRegistry('POST', '/cli/notes/:noteId/history/tags');
   fastify.post<{
     Params: { noteId: string };
     Body: { name: string; at?: number };
@@ -4717,6 +4766,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Remove a revision tag from a note by ID
+  assertMutatingEndpointInRegistry('DELETE', '/cli/notes/:noteId/history/tags/:tagId');
   fastify.delete<{
     Params: { noteId: string; tagId: string };
   }>('/cli/notes/:noteId/history/tags/:tagId', async (request, reply) => {
@@ -4759,6 +4809,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Restore a note to a historical state
+  assertMutatingEndpointInRegistry('POST', '/cli/notes/:noteId/history/restore');
   fastify.post<{
     Params: { noteId: string };
     Body: { at?: number };
@@ -4809,6 +4860,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Duplicate a note at a historical state
+  assertMutatingEndpointInRegistry('POST', '/cli/notes/:noteId/history/duplicate');
   fastify.post<{
     Params: { noteId: string };
     Body: { at?: number; suffix?: string };
@@ -4965,6 +5017,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Create a comment on a note
+  assertMutatingEndpointInRegistry('POST', '/cli/notes/:noteId/comments');
   fastify.post<{
     Params: { noteId: string };
     Body: {
@@ -5142,6 +5195,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Reply to a comment on a note
+  assertMutatingEndpointInRegistry('POST', '/cli/notes/:noteId/comments/:threadId/replies');
   fastify.post<{
     Params: { noteId: string; threadId: string };
     Body: { content: string; authorName?: string };
@@ -5253,6 +5307,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Resolve or reopen a comment thread on a note
+  assertMutatingEndpointInRegistry('PATCH', '/cli/notes/:noteId/comments/:threadId');
   fastify.patch<{
     Params: { noteId: string; threadId: string };
     Body: { resolved: boolean };
@@ -5776,6 +5831,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   });
 
   // Create folder
+  assertMutatingEndpointInRegistry('POST', '/cli/folders');
   fastify.post<{ Body: { name: string; parentId?: string | null; sdId: string } }>(
     '/cli/folders',
     async (request, reply) => {
@@ -5883,6 +5939,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   );
 
   // Rename folder
+  assertMutatingEndpointInRegistry('PATCH', '/cli/folders/:id');
   fastify.patch<{ Params: { id: string }; Body: { name: string } }>(
     '/cli/folders/:id',
     async (request, reply) => {
@@ -5965,6 +6022,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   );
 
   // Delete folder
+  assertMutatingEndpointInRegistry('DELETE', '/cli/folders/:id');
   fastify.delete<{ Params: { id: string }; Querystring: { recursive?: string } }>(
     '/cli/folders/:id',
     async (request, reply) => {
@@ -6093,6 +6151,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   );
 
   // Move folder to a new parent (or root)
+  assertMutatingEndpointInRegistry('POST', '/cli/folders/:id/move');
   fastify.post<{ Params: { id: string }; Body: { newParentId: string | null } }>(
     '/cli/folders/:id/move',
     async (request, reply) => {

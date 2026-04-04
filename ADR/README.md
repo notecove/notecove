@@ -60,6 +60,7 @@ ADR/
 | [sloppy-sync.md](./testing/sloppy-sync.md)                   | FileSyncSimulator testing for unreliable cloud sync conditions                              | Active | testing, sync, sloppy, cloud               |
 | [crdt-inspection.md](./testing/crdt-inspection.md)           | Direct CRDT file inspection and validation patterns                                         | Active | testing, crdt, inspection, validation      |
 | [sync-test-guardrails.md](./testing/sync-test-guardrails.md) | 10-step checklist for adding new syncable entity types with required test coverage          | Active | testing, sync, guardrails, entity-type, ci |
+| [cli-endpoint-sync-coverage.md](./testing/cli-endpoint-sync-coverage.md) | Registry-based enforcement that every mutating CLI endpoint has a cross-machine sync test | Active | testing, cli, sync, cross-machine, enforcement, registry |
 | [e2e-wait-primitives.md](./testing/e2e-wait-primitives.md)   | Condition-based wait helpers for reliable E2E test timing                                   | Active | testing, e2e, wait, timing                 |
 | [ios-testing.md](./testing/ios-testing.md)                   | iOS XCTest patterns and strategies                                                          | Active | testing, ios, xctest                       |
 | [property-testing.md](./testing/property-testing.md)         | Property-based testing strategies for CRDT convergence                                      | Active | testing, property, crdt                    |
@@ -95,6 +96,7 @@ Use this table to find relevant ADRs for any work. When in doubt, use an Explore
 | Incremental sync or state vectors                       | `storage/incremental-sync-pattern.md`                                                                      |
 | Debugging data corruption or CRDT issues                | `debugging/README.md`                                                                                      |
 | Testing strategy for a new feature                      | `testing/README.md` (strategy catalog)                                                                     |
+| Adding a new mutating CLI endpoint                      | `testing/cli-endpoint-sync-coverage.md` (registry, startup check, cross-machine test)                      |
 | UI-only changes                                         | None required (unless they affect IPC calls)                                                               |
 | Simple isolated bug fixes                               | None required                                                                                              |
 

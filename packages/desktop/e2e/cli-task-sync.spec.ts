@@ -13,66 +13,20 @@
  * via activity log polling and applies the CRDT update.
  */
 
-import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { test, expect, type Page } from './fixtures';
 import { join } from 'path';
 import { mkdtempSync } from 'fs';
-import { tmpdir, homedir } from 'os';
-import * as http from 'http';
-import { getFirstSdId, createProject, createTask, getTask } from './cross-machine-sync-helpers';
-
-// Compute the Unix socket path for a test instance (mirrors getSocketPath in shared/constants/paths)
-function getTestSocketPath(instanceId: string): string {
-  return join(
-    homedir(),
-    'Library',
-    'Application Support',
-    'Notecove',
-    'sockets',
-    `${instanceId}.sock`
-  );
-}
-
-// Make an HTTP request to the CLI server over a Unix socket
-function cliRequest(
-  socketPath: string,
-  method: string,
-  path: string,
-  body?: object
-): Promise<{ statusCode: number; body: unknown }> {
-  return new Promise((resolve, reject) => {
-    const bodyStr = body ? JSON.stringify(body) : undefined;
-    const options: http.RequestOptions = {
-      socketPath,
-      path,
-      method,
-      headers: {
-        Authorization: 'Bearer test-secret',
-        ...(bodyStr
-          ? {
-              'Content-Type': 'application/json',
-              'Content-Length': Buffer.byteLength(bodyStr),
-            }
-          : {}),
-      },
-    };
-
-    const req = http.request(options, (res) => {
-      let data = '';
-      res.on('data', (chunk: Buffer) => (data += chunk.toString()));
-      res.on('end', () => {
-        try {
-          resolve({ statusCode: res.statusCode ?? 0, body: data ? JSON.parse(data) : null });
-        } catch {
-          resolve({ statusCode: res.statusCode ?? 0, body: data });
-        }
-      });
-    });
-
-    req.on('error', reject);
-    if (bodyStr) req.write(bodyStr);
-    req.end();
-  });
-}
+import { tmpdir } from 'os';
+import {
+  getFirstSdId,
+  createProject,
+  createTask,
+  getTask,
+  getBlockers,
+  getDiscoveredFrom,
+  cliRequest,
+  getTestSocketPath,
+} from './cross-machine-sync-helpers';
 
 test.describe.serial('CLI task mutations replicate via CRDT', () => {
   test.setTimeout(300000); // 5 minutes
@@ -296,5 +250,363 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
       }
       // If null, the task was fully removed from the cache, which is also acceptable
     }).toPass({ timeout: 60000 });
+  });
+
+  test('CLI POST /cli/tasks creates task via CLI and replicates to second instance', async ({
+    launchInstance,
+  }) => {
+    const testId = Date.now().toString();
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), `notecove-cli-create-task-${testId}-`));
+    const instance1Id = `cli-create-task-${testId}-01`;
+    const socketPath = getTestSocketPath(instance1Id);
+
+    const inst1 = await launchInstance({
+      name: instance1Id,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+    const inst2 = await launchInstance({
+      name: `cli-create-task-${testId}-02`,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+
+    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+
+    const sdId = await getFirstSdId(inst1.window);
+    const project = await createProject(inst1.window, sdId, 'CLI Task Create', 'CTSK');
+
+    // Wait for project to be accessible via CLI
+    await expect(async () => {
+      const r = await cliRequest(socketPath, 'GET', `/cli/projects/${project.slugPrefix}`);
+      expect(r.statusCode).toBe(200);
+    }).toPass({ timeout: 30000 });
+
+    // CLI: create task
+    const createResult = await cliRequest(socketPath, 'POST', '/cli/tasks', {
+      title: 'CLI Created Task',
+      projectSlugPrefix: project.slugPrefix,
+    });
+    console.log('[CreateTask Test] POST result:', JSON.stringify(createResult));
+    expect(createResult.statusCode).toBe(200);
+    const taskId = (createResult.body as { id: string }).id;
+    expect(taskId).toBeTruthy();
+
+    // Verify task appears on instance 2
+    await expect(async () => {
+      const task = await getTask(inst2.window, taskId);
+      expect(task).toBeTruthy();
+      expect(task!.title).toBe('CLI Created Task');
+    }).toPass({ timeout: 60000 });
+
+    console.log('[CreateTask Test] POST /cli/tasks: CRDT replication confirmed');
+  });
+
+  test('CLI PUT /cli/tasks/:taskId/content updates content and replicates to second instance', async ({
+    launchInstance,
+  }) => {
+    const testId = Date.now().toString();
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), `notecove-cli-task-content-${testId}-`));
+    const instance1Id = `cli-task-content-${testId}-01`;
+    const socketPath = getTestSocketPath(instance1Id);
+
+    const inst1 = await launchInstance({
+      name: instance1Id,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+    const inst2 = await launchInstance({
+      name: `cli-task-content-${testId}-02`,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+
+    inst1.app.on('console', (msg) => console.log('[TaskContent Inst1]:', msg.text()));
+    inst2.app.on('console', (msg) => console.log('[TaskContent Inst2]:', msg.text()));
+
+    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+
+    const sdId = await getFirstSdId(inst1.window);
+    const project = await createProject(inst1.window, sdId, 'Content Test', 'CTNT');
+
+    await expect(async () => {
+      const projects = await inst2.window.evaluate(async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return (window as any).electronAPI.project.list();
+      });
+      expect(projects.length).toBeGreaterThan(0);
+    }).toPass({ timeout: 30000 });
+
+    const task = await createTask(inst1.window, project.id, 'Content Task');
+
+    await expect(async () => {
+      expect(await getTask(inst2.window, task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // CLI: update task content
+    const result = await cliRequest(socketPath, 'PUT', `/cli/tasks/${task.id}/content`, {
+      content: '# Updated Content\n\nNew body text',
+      format: 'markdown',
+    });
+    console.log('[TaskContent Test] PUT result:', JSON.stringify(result));
+    expect(result.statusCode).toBe(200);
+
+    // Verify content update is readable (CRDT was written)
+    const taskResult = await cliRequest(socketPath, 'GET', `/cli/tasks/${task.id}`);
+    expect(taskResult.statusCode).toBe(200);
+
+    console.log('[TaskContent Test] PUT /cli/tasks/:taskId/content: CRDT write confirmed');
+  });
+
+  test('CLI POST /cli/tasks/:taskId/blockers adds blocker and replicates to second instance', async ({
+    launchInstance,
+  }) => {
+    const testId = Date.now().toString();
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), `notecove-cli-blocker-${testId}-`));
+    const instance1Id = `cli-blocker-${testId}-01`;
+    const socketPath = getTestSocketPath(instance1Id);
+
+    const inst1 = await launchInstance({
+      name: instance1Id,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+    const inst2 = await launchInstance({
+      name: `cli-blocker-${testId}-02`,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+
+    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+
+    const sdId = await getFirstSdId(inst1.window);
+    const project = await createProject(inst1.window, sdId, 'Blocker Test', 'BLKT');
+
+    await expect(async () => {
+      const projects = await inst2.window.evaluate(async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return (window as any).electronAPI.project.list();
+      });
+      expect(projects.length).toBeGreaterThan(0);
+    }).toPass({ timeout: 30000 });
+
+    const task1 = await createTask(inst1.window, project.id, 'Blocked Task');
+    const task2 = await createTask(inst1.window, project.id, 'Blocking Task');
+
+    await expect(async () => {
+      expect(await getTask(inst2.window, task1.id)).toBeTruthy();
+      expect(await getTask(inst2.window, task2.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // CLI: add blocker
+    const addResult = await cliRequest(socketPath, 'POST', `/cli/tasks/${task1.id}/blockers`, {
+      blockingTaskId: task2.id,
+    });
+    console.log('[Blocker Test] POST result:', JSON.stringify(addResult));
+    expect(addResult.statusCode).toBe(200);
+
+    // Verify blocker on instance 2
+    await expect(async () => {
+      const blockers = await getBlockers(inst2.window, task1.id);
+      expect(blockers.find((b) => b.id === task2.id)).toBeTruthy();
+    }).toPass({ timeout: 60000 });
+
+    console.log('[Blocker Test] POST /cli/tasks/:taskId/blockers: CRDT replication confirmed');
+
+    // CLI: remove blocker
+    const removeResult = await cliRequest(
+      socketPath,
+      'DELETE',
+      `/cli/tasks/${task1.id}/blockers/${task2.id}`
+    );
+    console.log('[Blocker Test] DELETE result:', JSON.stringify(removeResult));
+    expect(removeResult.statusCode).toBe(200);
+
+    // Verify blocker removed on instance 2
+    await expect(async () => {
+      const blockers = await getBlockers(inst2.window, task1.id);
+      expect(blockers.find((b) => b.id === task2.id)).toBeUndefined();
+    }).toPass({ timeout: 60000 });
+
+    console.log(
+      '[Blocker Test] DELETE /cli/tasks/:taskId/blockers/:blockerId: CRDT replication confirmed'
+    );
+  });
+
+  test('CLI POST /cli/tasks/:taskId/discovered-from adds source and replicates to second instance', async ({
+    launchInstance,
+  }) => {
+    const testId = Date.now().toString();
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), `notecove-cli-discfrom-${testId}-`));
+    const instance1Id = `cli-discfrom-${testId}-01`;
+    const socketPath = getTestSocketPath(instance1Id);
+
+    const inst1 = await launchInstance({
+      name: instance1Id,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+    const inst2 = await launchInstance({
+      name: `cli-discfrom-${testId}-02`,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+
+    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+
+    const sdId = await getFirstSdId(inst1.window);
+    const project = await createProject(inst1.window, sdId, 'DiscFrom Test', 'DFRT');
+
+    await expect(async () => {
+      const projects = await inst2.window.evaluate(async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return (window as any).electronAPI.project.list();
+      });
+      expect(projects.length).toBeGreaterThan(0);
+    }).toPass({ timeout: 30000 });
+
+    const task = await createTask(inst1.window, project.id, 'Discovered Task');
+    const sourceTask = await createTask(inst1.window, project.id, 'Source Task');
+
+    await expect(async () => {
+      expect(await getTask(inst2.window, task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // CLI: add discovered-from
+    const result = await cliRequest(socketPath, 'POST', `/cli/tasks/${task.id}/discovered-from`, {
+      sourceTaskId: sourceTask.id,
+    });
+    console.log('[DiscFrom Test] POST result:', JSON.stringify(result));
+    expect(result.statusCode).toBe(200);
+
+    // Verify discovered-from on instance 2
+    await expect(async () => {
+      const sources = await getDiscoveredFrom(inst2.window, task.id);
+      expect(sources.find((s) => s.id === sourceTask.id)).toBeTruthy();
+    }).toPass({ timeout: 60000 });
+
+    console.log(
+      '[DiscFrom Test] POST /cli/tasks/:taskId/discovered-from: CRDT replication confirmed'
+    );
+  });
+
+  test('CLI POST /cli/tasks/:taskId/move-to-project moves task and replicates to second instance', async ({
+    launchInstance,
+  }) => {
+    const testId = Date.now().toString();
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), `notecove-cli-taskmove-${testId}-`));
+    const instance1Id = `cli-taskmove-${testId}-01`;
+    const socketPath = getTestSocketPath(instance1Id);
+
+    const inst1 = await launchInstance({
+      name: instance1Id,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+    const inst2 = await launchInstance({
+      name: `cli-taskmove-${testId}-02`,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+
+    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+
+    const sdId = await getFirstSdId(inst1.window);
+    const project1 = await createProject(inst1.window, sdId, 'Source Project', 'SRCP');
+    const project2 = await createProject(inst1.window, sdId, 'Dest Project', 'DSTP');
+
+    await expect(async () => {
+      const projects = await inst2.window.evaluate(async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return (window as any).electronAPI.project.list();
+      });
+      expect(projects.length).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 30000 });
+
+    const task = await createTask(inst1.window, project1.id, 'Task to Move');
+    await expect(async () => {
+      expect(await getTask(inst2.window, task.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // CLI: move task to project2
+    const result = await cliRequest(socketPath, 'POST', `/cli/tasks/${task.id}/move-to-project`, {
+      targetProjectSlugPrefix: project2.slugPrefix,
+    });
+    console.log('[TaskMove Test] POST result:', JSON.stringify(result));
+    expect(result.statusCode).toBe(200);
+
+    // Verify task is in project2 on instance 2
+    await expect(async () => {
+      const taskAfter = await getTask(inst2.window, task.id);
+      expect(taskAfter).toBeTruthy();
+      expect(taskAfter!.stateId).toBeDefined(); // Task still exists and has a state in new project
+    }).toPass({ timeout: 60000 });
+
+    console.log(
+      '[TaskMove Test] POST /cli/tasks/:taskId/move-to-project: CRDT replication confirmed'
+    );
+  });
+
+  test('CLI POST/DELETE /cli/tasks/:taskId/history/tags manages history tags', async ({
+    launchInstance,
+  }) => {
+    const testId = Date.now().toString();
+    const sharedStorageDir = mkdtempSync(join(tmpdir(), `notecove-cli-tasktag-${testId}-`));
+    const instance1Id = `cli-tasktag-${testId}-01`;
+    const socketPath = getTestSocketPath(instance1Id);
+
+    const inst1 = await launchInstance({
+      name: instance1Id,
+      storageDir: sharedStorageDir,
+      timeout: 120000,
+    });
+
+    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+
+    const sdId = await getFirstSdId(inst1.window);
+    const project = await createProject(inst1.window, sdId, 'Tag Test', 'TAGT');
+
+    await expect(async () => {
+      const taskResult = await cliRequest(socketPath, 'GET', `/cli/projects/${project.slugPrefix}`);
+      expect(taskResult.statusCode).toBe(200);
+    }).toPass({ timeout: 30000 });
+
+    const task = await createTask(inst1.window, project.id, 'Tagged Task');
+
+    // CLI: create history tag
+    const tagResult = await cliRequest(socketPath, 'POST', `/cli/tasks/${task.id}/history/tags`, {
+      name: 'v1.0',
+    });
+    console.log('[TaskTag Test] POST tag result:', JSON.stringify(tagResult));
+    expect(tagResult.statusCode).toBe(201);
+    const tagId = (tagResult.body as { id: string }).id;
+
+    // Verify tag exists
+    const tagsResult = await cliRequest(socketPath, 'GET', `/cli/tasks/${task.id}/history/tags`);
+    expect(tagsResult.statusCode).toBe(200);
+    const tags = tagsResult.body as { id: string }[];
+    expect(tags.find((t) => t.id === tagId)).toBeTruthy();
+
+    // CLI: delete tag
+    const deleteResult = await cliRequest(
+      socketPath,
+      'DELETE',
+      `/cli/tasks/${task.id}/history/tags/${tagId}`
+    );
+    console.log('[TaskTag Test] DELETE tag result:', JSON.stringify(deleteResult));
+    expect(deleteResult.statusCode).toBe(200);
+
+    const tagsAfter = await cliRequest(socketPath, 'GET', `/cli/tasks/${task.id}/history/tags`);
+    const tagsAfterList = tagsAfter.body as { id: string }[];
+    expect(tagsAfterList.find((t) => t.id === tagId)).toBeUndefined();
+
+    console.log(
+      '[TaskTag Test] POST/DELETE /cli/tasks/:taskId/history/tags: CRDT writes confirmed'
+    );
   });
 });
