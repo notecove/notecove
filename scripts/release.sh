@@ -100,14 +100,11 @@ echo ""
 echo "Building desktop app..."
 cd packages/desktop
 
-# Force isNightly=false before building. gen-build-info.js (run by prebuild) uses
-# git describe --exact-match to detect releases, but the tag isn't created until
-# Mode 3 (finalize). Without this, every release build shows "nightly" in the UI.
-echo '{"isNightly":false}' > src/main/build-info.json
-echo "  Forced build-info.json: isNightly=false"
-
 echo "  Building electron-vite..."
-pnpm build
+# NOTECOVE_RELEASE=true tells gen-build-info.js (run by prebuild) to write
+# isNightly:false. The tag isn't created until Mode 3, so git --exact-match
+# would otherwise mark every release build as a nightly.
+NOTECOVE_RELEASE=true pnpm build
 
 echo "  Building CLI bundle..."
 pnpm build:cli

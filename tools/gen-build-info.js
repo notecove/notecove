@@ -24,21 +24,28 @@ const outputPath =
   process.env.BUILD_INFO_OUTPUT ??
   resolve(__dirname, '../packages/desktop/src/main/build-info.json');
 
-let isTaggedRelease = false;
-try {
-  execSync('git describe --tags --exact-match HEAD', { stdio: 'pipe' });
-  isTaggedRelease = true;
-} catch {
-  isTaggedRelease = false;
-}
-
+// NOTECOVE_RELEASE=true lets release.sh force isNightly=false without needing a tag.
+// Tags are created in Mode 3 (finalize), but the build happens in Mode 1 — so HEAD
+// is never tagged at build time.
 let buildInfo;
-if (isTaggedRelease) {
+if (process.env.NOTECOVE_RELEASE === 'true') {
   buildInfo = { isNightly: false };
 } else {
-  const commit = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
-  const date = new Date().toISOString().slice(0, 10);
-  buildInfo = { isNightly: true, commit, date };
+  let isTaggedRelease = false;
+  try {
+    execSync('git describe --tags --exact-match HEAD', { stdio: 'pipe' });
+    isTaggedRelease = true;
+  } catch {
+    isTaggedRelease = false;
+  }
+
+  if (isTaggedRelease) {
+    buildInfo = { isNightly: false };
+  } else {
+    const commit = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
+    const date = new Date().toISOString().slice(0, 10);
+    buildInfo = { isNightly: true, commit, date };
+  }
 }
 
 writeFileSync(outputPath, JSON.stringify(buildInfo, null, 2) + '\n');
