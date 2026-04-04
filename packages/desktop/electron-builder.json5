@@ -53,7 +53,14 @@
   ],
   "fileAssociations": [
     {
-      "ext": ["md", "markdown"],
+      "ext": "md",
+      "name": "Markdown Document",
+      "description": "Markdown file",
+      "mimeType": "text/markdown",
+      "role": "Editor"
+    },
+    {
+      "ext": "markdown",
       "name": "Markdown Document",
       "description": "Markdown file",
       "mimeType": "text/markdown",
