@@ -494,6 +494,16 @@ function handleUpdateTask(ctx: HandlerContext) {
       updates,
     });
 
+    // When stateId changes, tasks blocked by this task may update their
+    // hasUncompletedBlockers value. Re-fetch and broadcast each so renderers
+    // don't show stale blocked indicators.
+    if (updates.stateId !== undefined) {
+      const blockedTasks = await taskRepo.getBlockedByTasks(taskId);
+      for (const blockedTask of blockedTasks) {
+        broadcastToAll('task:updated', { task: blockedTask });
+      }
+    }
+
     return task;
   };
 }
@@ -1189,6 +1199,14 @@ function handleUpdateTaskState(ctx: HandlerContext) {
       projectId: task.projectId,
       newStateId: stateId,
     });
+
+    // When a task transitions state, tasks it blocks may change their
+    // hasUncompletedBlockers value. Re-fetch and broadcast each affected task
+    // so renderers update without a full reload.
+    const blockedTasks = await taskRepo.getBlockedByTasks(taskId);
+    for (const blockedTask of blockedTasks) {
+      broadcastToAll('task:updated', { task: blockedTask });
+    }
 
     return task;
   };

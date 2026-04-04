@@ -172,6 +172,24 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 SET modified = ?
                 WHERE id = ?
             """, arguments: [now, id])
+
+            // Recompute uncompleted blocker_count for all tasks blocked by this task.
+            // When a task transitions to a terminal state it no longer blocks others.
+            try db.execute(sql: """
+                UPDATE tasks
+                SET blocker_count = (
+                    SELECT COUNT(*) FROM task_relationships tr
+                    JOIN tasks bt ON tr.related_task_id = bt.note_id
+                    JOIN project_states ps ON bt.state_id = ps.id AND bt.project_id = ps.project_id
+                    WHERE tr.task_id = tasks.note_id
+                      AND tr.relationship_type = 'blocks'
+                      AND ps.is_terminal = 0
+                )
+                WHERE note_id IN (
+                    SELECT task_id FROM task_relationships
+                    WHERE related_task_id = ? AND relationship_type = 'blocks'
+                )
+            """, arguments: [id])
         }
     }
 
@@ -430,6 +448,22 @@ extension DatabaseManager {
                     VALUES (?, ?, 'discovered_from', ?)
                 """, arguments: [taskId, discoveredId, now])
             }
+
+            // Recompute blocker_count for this task now that relationships are up-to-date.
+            // The CRDT-supplied blockerCount is a raw total; we recompute from the DB so
+            // that already-completed blockers do not inflate the count.
+            try db.execute(sql: """
+                UPDATE tasks
+                SET blocker_count = (
+                    SELECT COUNT(*) FROM task_relationships tr
+                    JOIN tasks bt ON tr.related_task_id = bt.note_id
+                    JOIN project_states ps ON bt.state_id = ps.id AND bt.project_id = ps.project_id
+                    WHERE tr.task_id = ?
+                      AND tr.relationship_type = 'blocks'
+                      AND ps.is_terminal = 0
+                )
+                WHERE note_id = ?
+            """, arguments: [taskId, taskId])
         }
     }
 }

@@ -205,6 +205,7 @@ describe('Task Handlers (Phase 5)', () => {
       mocks.database.getTaskRepository.mockReturnValue({
         getTask: jest.fn().mockResolvedValue(updatedTask),
         updateTask: jest.fn().mockResolvedValue(updatedTask),
+        getBlockedByTasks: jest.fn().mockResolvedValue([]),
       } as any);
 
       const result = (await invokeHandler('task:update', mockEvent, taskId, updates)) as any;
@@ -249,6 +250,7 @@ describe('Task Handlers (Phase 5)', () => {
       mocks.database.getTaskRepository.mockReturnValue({
         getTask: jest.fn().mockResolvedValue(updatedTask),
         updateTask: jest.fn().mockResolvedValue(updatedTask),
+        getBlockedByTasks: jest.fn().mockResolvedValue([]),
       } as any);
 
       await invokeHandler('task:update', mockEvent, taskId, updates);
