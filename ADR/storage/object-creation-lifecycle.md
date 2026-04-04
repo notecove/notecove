@@ -36,7 +36,7 @@ Every mutation to shared state — creation, update, soft-delete, restore, and p
 
 ## Why This Order Matters
 
-- **CRDT first**: CRDT is authoritative (see `Storage_Implementation_Tenets.md`, tenet #4). If the app crashes between steps, the CRDT has the data and the SQL cache can be rebuilt.
+- **CRDT first**: CRDT is authoritative (see `ADR/storage/Storage_Implementation_Tenets.md`, tenet #4). If the app crashes between steps, the CRDT has the data and the SQL cache can be rebuilt.
 - **Activity log second**: Other instances discover changes via the activity log fast path. Without it, they must rely on file watching (unreliable over cloud sync) or the 30-minute full repoll. This is the difference between sub-second sync and multi-minute sync.
 - **SQL last**: The database is a write-through cache. It must never contain data that isn't in the CRDT.
 

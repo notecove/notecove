@@ -380,7 +380,7 @@ When activity log reaches **100,000 entries**, compact the file:
 3. Keep the most recent 10,000 entries
 4. Write to a new file, then delete the prior activity file
 
-See `ADR/Storage_Implementation_Tenets.md` for the full compaction algorithm.
+See `ADR/storage/Storage_Implementation_Tenets.md` for the full compaction algorithm.
 
 ---
 
@@ -411,7 +411,7 @@ note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|1702234567890|{"macbook-abc123":{"sequence":42
 
 #### Vector Clock Conflict Resolution
 
-See `ADR/Storage_Implementation_Tenets.md` for the full deletion conflict resolution algorithm, including the decision tree for concurrent delete-vs-update scenarios.
+See `ADR/storage/Storage_Implementation_Tenets.md` for the full deletion conflict resolution algorithm, including the decision tree for concurrent delete-vs-update scenarios.
 
 ---
 

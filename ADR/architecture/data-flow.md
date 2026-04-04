@@ -72,7 +72,19 @@ The UI **always** reads from the database. Never from CRDT files, never by repla
 
 4. **The DB is a denormalized view** — it's fine (and expected) to store derived/computed data in the DB that could theoretically be recomputed from CRDT. Examples: note titles, content previews, content text (for FTS), headings, link metadata. The cost of storage is trivial compared to the cost of CRDT replay.
 
-5. **CRDT is authoritative** — if there's ever a conflict between DB cache and CRDT state, CRDT wins. The DB can always be rebuilt from CRDT (see tenet #4 in [Storage Implementation Tenets](../Storage_Implementation_Tenets.md)). The "resync from CRDT" option in the Tools menu exists for this reason.
+5. **CRDT is authoritative** — if there's ever a conflict between DB cache and CRDT state, CRDT wins. The DB can always be rebuilt from CRDT (see tenet #4 in [Storage Implementation Tenets](../storage/Storage_Implementation_Tenets.md)). The "resync from CRDT" option in the Tools menu exists for this reason.
+
+## Active SD Is a UI Concern
+
+The concept of an "Active SD" — which Storage Directory the user currently has open or selected — belongs entirely to the user interface layer. **The sync system has no concept of an active SD.** It syncs all attached Storage Directories continuously and equally, regardless of which one the user is looking at.
+
+Concretely:
+
+- The sync poller, activity log consumer, and CRDT merge logic run on **all** attached SDs at all times.
+- "Active SD" is a piece of renderer/UI state that controls what is displayed, not what is synced.
+- No sync code should ever read or branch on "which SD is active". If you find yourself wanting to do that, it is a sign that logic intended for the UI layer has leaked into the sync layer.
+
+This boundary prevents a class of bugs where switching SDs in the UI inadvertently pauses or skips sync for other SDs.
 
 ## What This Means in Practice
 
@@ -103,7 +115,7 @@ func handleGetHeadingsForNote(noteId: String) {
 
 ## Relation to Existing Tenets
 
-This ADR formalizes and elaborates on two existing tenets from [Storage Implementation Tenets](../Storage_Implementation_Tenets.md):
+This ADR formalizes and elaborates on two existing tenets from [Storage Implementation Tenets](../storage/Storage_Implementation_Tenets.md):
 
 - **Tenet #5**: _"For any structure that results from CRDTs, cache the snapshot in the database"_
 - **Tenet #8**: _"The UI should only read from the database, never the raw files"_

@@ -8,46 +8,46 @@ ADRs are organized by category:
 
 ```
 ADR/
-├── storage/          # Storage format, CRDT, sync architecture
+├── storage/          # Storage format, CRDT, sync architecture, implementation tenets
 ├── architecture/     # High-level architectural decisions
-└── integration/      # Integration patterns and protocols
+├── integration/      # Integration patterns and protocols
+├── testing/          # Testing strategies and patterns
+└── debugging/        # Debugging runbooks and tooling
 ```
 
 ## Index
 
-### Root-Level
-
-| Document                                                               | Description                                                                                                      | Status | Tags                                                |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------- |
-| [Storage_Implementation_Tenets.md](./Storage_Implementation_Tenets.md) | Authoritative tenets for storage: file formats, CRDT scheme, activity logs, deletion, snapshots, write invariant | Active | storage, crdt, tenets, activity-log, deletion, sync |
-
 ### Storage
 
-| Document                                                               | Description                                                                                                                  | Status | Tags                                                       |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------- |
-| [format-design.md](./storage/format-design.md)                         | Authoritative specification for CRDT-based storage format, including binary file formats, sync behavior, and database schema | Active | storage, crdt, yjs, file-format, sync                      |
-| [supplemental.md](./storage/supplemental.md)                           | Platform-specific implementation details, debugging tips, and cross-platform sync patterns                                   | Active | storage, platform, debug, desktop, ios                     |
-| [sync-coordination.md](./storage/sync-coordination.md)                 | Technical specifications for cross-instance synchronization including activity logs, deletion logs, and polling mechanisms   | Active | sync, coordination, activity-log, deletion-log, polling    |
-| [yjs-sync-architecture.md](./storage/yjs-sync-architecture.md)         | Comprehensive documentation for Yjs sync architecture including desktop and iOS sync flows                                   | Active | yjs, sync, crdt, desktop, ios                              |
-| [startup-sync-strategy.md](./storage/startup-sync-strategy.md)         | Startup sync behavior: cold vs warm start, incremental sync, staleness detection, and reconciliation                         | Active | sync, startup, performance, activity-log, incremental-sync |
-| [activity-log-consumption.md](./storage/activity-log-consumption.md)   | Correct patterns for consuming activity log entries, sequence verification, and avoiding stale reads                         | Active | sync, activity-log, consumption, polling, vector-clock     |
-| [incremental-sync-pattern.md](./storage/incremental-sync-pattern.md)   | Incremental sync using CRDT state vectors to avoid full document reloads                                                     | Active | sync, crdt, performance, incremental, state-vector         |
-| [object-creation-lifecycle.md](./storage/object-creation-lifecycle.md) | Required write sequence for all mutations: CRDT → activity log → SQL. Per-entity details and audit results                   | Active | storage, crdt, creation, mutation, invariant, activity-log |
+| Document                                                                       | Description                                                                                                                  | Status | Tags                                                       |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------- |
+| [Storage_Implementation_Tenets.md](./storage/Storage_Implementation_Tenets.md) | Authoritative tenets for storage: file formats, CRDT scheme, activity logs, deletion, snapshots, write invariant             | Active | storage, crdt, tenets, activity-log, deletion, sync        |
+| [format-design.md](./storage/format-design.md)                                 | Authoritative specification for CRDT-based storage format, including binary file formats, sync behavior, and database schema | Active | storage, crdt, yjs, file-format, sync                      |
+| [supplemental.md](./storage/supplemental.md)                                   | Platform-specific implementation details, debugging tips, and cross-platform sync patterns                                   | Active | storage, platform, debug, desktop, ios                     |
+| [sync-coordination.md](./storage/sync-coordination.md)                         | Technical specifications for cross-instance synchronization including activity logs, deletion logs, and polling mechanisms   | Active | sync, coordination, activity-log, deletion-log, polling    |
+| [yjs-sync-architecture.md](./storage/yjs-sync-architecture.md)                 | Comprehensive documentation for Yjs sync architecture including desktop and iOS sync flows                                   | Active | yjs, sync, crdt, desktop, ios                              |
+| [startup-sync-strategy.md](./storage/startup-sync-strategy.md)                 | Startup sync behavior: cold vs warm start, incremental sync, staleness detection, and reconciliation                         | Active | sync, startup, performance, activity-log, incremental-sync |
+| [activity-log-consumption.md](./storage/activity-log-consumption.md)           | Correct patterns for consuming activity log entries, sequence verification, and avoiding stale reads                         | Active | sync, activity-log, consumption, polling, vector-clock     |
+| [incremental-sync-pattern.md](./storage/incremental-sync-pattern.md)           | Incremental sync using CRDT state vectors to avoid full document reloads                                                     | Active | sync, crdt, performance, incremental, state-vector         |
+| [object-creation-lifecycle.md](./storage/object-creation-lifecycle.md)         | Required write sequence for all mutations: CRDT → activity log → SQL. Per-entity details and audit results                   | Active | storage, crdt, creation, mutation, invariant, activity-log |
+| [task-crdt-structure.md](./storage/task-crdt-structure.md)                     | Y.Doc structure for tasks: metadata map fields, task-specific fields, subtask linking                                        | Active | storage, crdt, tasks, yjs, metadata                        |
 
 ### Architecture
 
-| Document                                                                          | Description                                                                                                                | Status | Tags                                                     |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------- |
-| [data-flow.md](./architecture/data-flow.md)                                       | Data flow architecture: UI reads from DB, CRDT is write authority, DB is write-through cache                               | Active | architecture, data-flow, crdt, database, ui, cache       |
-| [cross-sd-move-state-machine.md](./architecture/cross-sd-move-state-machine.md)   | Architecture for robust cross-Storage Directory note moves with crash recovery and multi-instance coordination             | Active | architecture, state-machine, cross-sd, sync, recovery    |
-| [ios-desktop-schema-alignment.md](./architecture/ios-desktop-schema-alignment.md) | iOS/Desktop SQLite schema alignment strategy, naming conventions, migration approach, and rollback strategy                | Active | architecture, schema, ios, desktop, database, migration  |
-| [emoji-system.md](./architecture/emoji-system.md)                                 | Emoji shortcode system: registry format, storage as shortcodes, rendering at display time, autocomplete on desktop and iOS | Active | emoji, shortcodes, autocomplete, rendering, desktop, ios |
+| Document                                                                          | Description                                                                                                                | Status | Tags                                                         |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------ |
+| [data-flow.md](./architecture/data-flow.md)                                       | Data flow architecture: UI reads from DB, CRDT is write authority, DB is write-through cache                               | Active | architecture, data-flow, crdt, database, ui, cache           |
+| [cross-sd-move-state-machine.md](./architecture/cross-sd-move-state-machine.md)   | Architecture for robust cross-Storage Directory note moves with crash recovery and multi-instance coordination             | Active | architecture, state-machine, cross-sd, sync, recovery        |
+| [cross-sd-migration-protocol.md](./architecture/cross-sd-migration-protocol.md)   | Formally-verified protocol for migrating CRDT files when a note/task moves to a different Storage Directory                | Active | architecture, crdt, cross-sd, migration, formal-verification |
+| [ios-desktop-schema-alignment.md](./architecture/ios-desktop-schema-alignment.md) | iOS/Desktop SQLite schema alignment strategy, naming conventions, migration approach, and rollback strategy                | Active | architecture, schema, ios, desktop, database, migration      |
+| [emoji-system.md](./architecture/emoji-system.md)                                 | Emoji shortcode system: registry format, storage as shortcodes, rendering at display time, autocomplete on desktop and iOS | Active | emoji, shortcodes, autocomplete, rendering, desktop, ios     |
 
 ### Integration
 
-| Document                                         | Description                                                                       | Status | Tags                                   |
-| ------------------------------------------------ | --------------------------------------------------------------------------------- | ------ | -------------------------------------- |
-| [ipc-protocol.md](./integration/ipc-protocol.md) | Inter-process communication protocol between Electron main and renderer processes | Active | ipc, electron, protocol, communication |
+| Document                                                         | Description                                                                             | Status | Tags                                     |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------ | ---------------------------------------- |
+| [ipc-protocol.md](./integration/ipc-protocol.md)                 | Inter-process communication protocol between Electron main and renderer processes       | Active | ipc, electron, protocol, communication   |
+| [cli-ipc-architecture.md](./integration/cli-ipc-architecture.md) | CLI↔Desktop communication via HTTP-over-Unix-socket: instance registry, discovery, auth | Active | cli, ipc, unix-socket, instance-registry |
 
 ### Testing
 
@@ -65,22 +65,38 @@ ADR/
 | [property-testing.md](./testing/property-testing.md)         | Property-based testing strategies for CRDT convergence                                      | Active | testing, property, crdt                    |
 | [future-strategies.md](./testing/future-strategies.md)       | Planned but not yet implemented testing strategies                                          | Draft  | testing, future, planned                   |
 
+### Debugging
+
+| Document                           | Description                                                                     | Status | Tags                            |
+| ---------------------------------- | ------------------------------------------------------------------------------- | ------ | ------------------------------- |
+| [README.md](./debugging/README.md) | Debugging runbook: maps symptoms to diagnostic tools and step-by-step workflows | Active | debugging, runbook, crdt, tools |
+
 ## When to Read ADRs
 
 ### For AI Agents (Claude)
 
-See [CLAUDE.md](../CLAUDE.md) for instructions on when Claude should read ADRs during feature development and bug fixes.
+Use this table to find relevant ADRs for any work. When in doubt, use an Explore subagent to search the ADR directory.
 
-Quick reference:
-
-- **Storage/CRDT/Sync work** → Read `ADR/storage/` + `ADR/Storage_Implementation_Tenets.md`
-- **Adding or modifying write paths** (create, update, delete) → Read `ADR/Storage_Implementation_Tenets.md` (write invariant section) + `ADR/storage/object-creation-lifecycle.md`
-- **Adding new entity types** → Read `ADR/testing/sync-test-guardrails.md` (mandatory 10-step checklist)
-- **Cross-SD operations** → Read `ADR/architecture/cross-sd-move-state-machine.md`
-- **IPC/Electron work** → Read `ADR/integration/ipc-protocol.md`
-- **Emoji shortcodes/autocomplete** → Read `ADR/architecture/emoji-system.md`
-- **Testing strategies** → Read `ADR/testing/README.md`
-- **If unsure** → Use Explore subagent to determine relevance
+| You are working on...                                   | Read these ADRs                                                                                            |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Storage, CRDT, or sync logic                            | `storage/Storage_Implementation_Tenets.md`, `storage/format-design.md`, `storage/yjs-sync-architecture.md` |
+| Adding or modifying a write path (create/update/delete) | `storage/Storage_Implementation_Tenets.md` (write invariant), `storage/object-creation-lifecycle.md`       |
+| Adding a new syncable entity type                       | `testing/sync-test-guardrails.md` (mandatory 10-step checklist)                                            |
+| Data flow / UI-reads-from-DB pattern                    | `architecture/data-flow.md`                                                                                |
+| Active SD concept or sync-layer SD selection            | `architecture/data-flow.md` ("Active SD Is a UI Concern" section)                                          |
+| Cross-SD move or copy operations                        | `architecture/cross-sd-move-state-machine.md`                                                              |
+| Moving CRDT files between Storage Directories           | `architecture/cross-sd-migration-protocol.md`                                                              |
+| IPC / Electron main↔renderer communication              | `integration/ipc-protocol.md`                                                                              |
+| CLI↔Desktop communication or instance discovery         | `integration/cli-ipc-architecture.md`                                                                      |
+| Database schema or iOS/Desktop migrations               | `architecture/ios-desktop-schema-alignment.md`                                                             |
+| Emoji shortcodes or autocomplete                        | `architecture/emoji-system.md`                                                                             |
+| Task CRDT structure or task metadata fields             | `storage/task-crdt-structure.md`                                                                           |
+| Sync startup behavior or staleness detection            | `storage/startup-sync-strategy.md`, `storage/activity-log-consumption.md`                                  |
+| Incremental sync or state vectors                       | `storage/incremental-sync-pattern.md`                                                                      |
+| Debugging data corruption or CRDT issues                | `debugging/README.md`                                                                                      |
+| Testing strategy for a new feature                      | `testing/README.md` (strategy catalog)                                                                     |
+| UI-only changes                                         | None required (unless they affect IPC calls)                                                               |
+| Simple isolated bug fixes                               | None required                                                                                              |
 
 ### For Human Developers
 
@@ -123,10 +139,11 @@ When creating a new ADR:
 1. Choose the appropriate category directory
 2. Use kebab-case for filenames (e.g., `feature-name.md`)
 3. Add frontmatter with status, date, and tags
-4. Update this README.md index
-5. If relevant to AI agents, update CLAUDE.md guidance
+4. **Update this README.md index** — add a row to the appropriate table and a row to the "When to Read ADRs" routing table if it introduces new guidance
+5. If the ADR adds new Claude guidance, check whether `CLAUDE.md` needs updating too
 
 ## History
 
+- 2026-04-04: Moved `Storage_Implementation_Tenets.md` and `task-crdt-structure.md` into `storage/`; added missing documents to index; expanded AI routing table
 - 2026-01-28: Initial ADR structure created, migrated technical documents from website
 - ADRs contain decisions and specifications from 2025-01 through 2025-11

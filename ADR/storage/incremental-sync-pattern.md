@@ -240,7 +240,7 @@ All tests pass ✅
 ## Related ADRs
 
 - **Storage Format**: `ADR/storage/format-design.md` (directory sharding specification updated)
-- **Storage Tenets**: `ADR/Storage_Implementation_Tenets.md` (tenet #4: activity log primacy)
+- **Storage Tenets**: `ADR/storage/Storage_Implementation_Tenets.md` (tenet #4: activity log primacy)
 - **Y.js Sync**: `ADR/storage/yjs-sync-architecture.md` (CRDT sync fundamentals)
 
 ## References

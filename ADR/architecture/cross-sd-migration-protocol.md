@@ -231,6 +231,6 @@ No conflicts. Each tombstone applies only to its own item ID. Each migration is 
 
 - Quint spec: `formal-specs/cross-sd-migration/cross_sd_migration.qnt`
 - TLA+ spec: `formal-specs/cross-sd-migration/CrossSdMigration.tla`
-- Tenets: `ADR/Storage_Implementation_Tenets.md`
+- Tenets: `ADR/storage/Storage_Implementation_Tenets.md`
 - Storage format: `ADR/storage/format-design.md`
 - Sync architecture: `ADR/storage/yjs-sync-architecture.md`

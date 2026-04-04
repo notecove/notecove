@@ -113,29 +113,9 @@ If you see `NODE_MODULE_VERSION` mismatch errors, rebuild for the appropriate en
 
 ## Architecture Decision Records (ADRs)
 
-When working on features or fixing bugs, you may need context from our ADRs located in `ADR/`:
+ADRs live in `ADR/`. Before implementing any non-trivial feature or bug fix, consult `ADR/README.md` — it has the full index and a routing table mapping what you're working on to which ADRs to read. If unsure, use an Explore subagent to search the ADR directory.
 
-**When to read ADRs:**
-
-- **Storage/CRDT/Sync work**: Read `ADR/storage/` + `ADR/Storage_Implementation_Tenets.md`
-- **Adding or modifying write paths** (create, update, delete): Read `ADR/Storage_Implementation_Tenets.md` (write invariant section) + `ADR/storage/object-creation-lifecycle.md`
-- **Adding new entity types**: Read `ADR/testing/sync-test-guardrails.md` (mandatory 10-step checklist)
-- **Data flow / UI-reads-from-DB pattern**: Read `ADR/architecture/data-flow.md`
-- **Cross-SD operations** (move, copy): Read `ADR/architecture/cross-sd-move-state-machine.md`
-- **IPC/Electron work**: Read `ADR/integration/ipc-protocol.md`
-- **Database schema / iOS migrations**: Read `ADR/architecture/ios-desktop-schema-alignment.md`
-- **Testing/Verification work**: Read `ADR/testing/` for testing strategies and patterns
-- **Adding new entity types or fields**: Read `ADR/testing/sync-test-guardrails.md` for the complete checklist of files to create/update and sync test requirements
-- **Debugging data issues or investigating corruption**: Read `ADR/debugging/README.md` for the debugging runbook — maps symptoms to diagnostic tools and workflows. Primary tool: `notecove-admin crdt-health <sd-path>`
-- **If unsure**: Spawn an Explore subagent to determine which ADRs are relevant to your work
-
-**When NOT to read ADRs:**
-
-- UI-only changes (unless they affect IPC calls)
-- Simple bug fixes in isolated components
-- Test-only changes
-
-See `ADR/README.md` for a complete index and descriptions.
+**When adding a new ADR file, you must update `ADR/README.md`** — add it to the index table and, if it introduces routing guidance for Claude, add a row to the "When to Read ADRs" table.
 
 ## STOP AND ASK BEFORE:
 

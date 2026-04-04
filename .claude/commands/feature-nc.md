@@ -144,13 +144,7 @@ Before planning, check if this feature adds/removes/changes anything in the webs
 
 **ADR Context Check:**
 
-Before planning, check if this feature relates to documented architecture:
-
-- **Storage/CRDT/Sync work**: Read `ADR/storage/` for context on storage format, sync architecture
-- **Cross-SD operations**: Read `ADR/architecture/cross-sd-move-state-machine.md`
-- **IPC changes**: Read `ADR/integration/ipc-protocol.md`
-- **If unsure**: Use Explore subagent to determine which ADRs are relevant (results will be persisted automatically — see "Persisting Explore subagent results" above)
-- Note any architectural constraints or patterns that must be followed
+Consult `ADR/README.md` — it has a routing table mapping what you're working on to which ADRs to read. If unsure whether any ADR applies, use an Explore subagent to search the `ADR/` directory (persist results per "Persisting Explore subagent results" above).
 
 **Verification Plan:**
 
