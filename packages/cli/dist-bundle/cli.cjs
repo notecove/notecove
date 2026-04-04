@@ -39300,6 +39300,7 @@ var AppStateKey;
   AppStateKey2["FullRepollIntervalMinutes"] = "fullRepollIntervalMinutes";
   AppStateKey2["FastPathMaxDelaySeconds"] = "fastPathMaxDelaySeconds";
   AppStateKey2["AcceptedTermsVersion"] = "acceptedTermsVersion";
+  AppStateKey2["RecentlyOpened"] = "recentlyOpened";
 })(AppStateKey || (AppStateKey = {}));
 
 // ../shared/dist/esm/database/types.js
@@ -47687,19 +47688,8 @@ function splitLines(text2) {
 
 // ../shared/dist/esm/feature-flags/types.js
 var FeatureFlag;
-(function(FeatureFlag2) {
-  FeatureFlag2["Telemetry"] = "telemetry";
+/* @__PURE__ */ (function(FeatureFlag2) {
 })(FeatureFlag || (FeatureFlag = {}));
-var DEFAULT_FEATURE_FLAGS = {
-  [FeatureFlag.Telemetry]: false
-};
-var FEATURE_FLAG_METADATA = {
-  [FeatureFlag.Telemetry]: {
-    name: "Telemetry",
-    description: "Enable metrics collection and telemetry settings",
-    requiresRestart: false
-  }
-};
 
 // ../shared/dist/esm/emojis/emoji-types.js
 var EmojiCategory;
@@ -51524,7 +51514,7 @@ var REMOTE_WRAPPER = `${REMOTE_LIB_DIR}/notecove`;
 var REMOTE_BUNDLE = `${REMOTE_LIB_DIR}/cli.cjs`;
 
 // src/version.ts
-var CLI_VERSION = "0.3.12";
+var CLI_VERSION = "0.3.13";
 
 // src/commands/serve.ts
 function getRemotePaths(platform, instanceId, homeDir = "~") {
