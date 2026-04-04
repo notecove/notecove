@@ -232,10 +232,8 @@ nc_canary=1 nc_ci_passed=1 git commit -m "release: v{NEW_VERSION}"
 Delete the Done tasks from NOTE project that were included in this release. Ask the user to confirm before deleting:
 
 ```bash
-nc_canary=1 notecove task change {SLUG} --state Deleted --project NOTE
+nc_canary=1 notecove task delete {SLUG} --project NOTE --yes
 ```
-
-(Or whichever deletion mechanism the CLI supports — check `notecove task --help` if uncertain.)
 
 If there are no done tickets to include, skip this step.
 
