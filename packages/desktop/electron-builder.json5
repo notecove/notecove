@@ -14,19 +14,14 @@
   },
   "directories": {
     "buildResources": "build",
-    "output": "release/${version}"
+    // Output outside packages/desktop so release artifacts are never inside the
+    // source tree and cannot be accidentally bundled into a subsequent build's asar.
+    "output": "../../desktop-release/${version}"
   },
-  "files": [
-    // Use object form for dist-electron so electron-builder doesn't respect
-    // the root .gitignore (which excludes packages/desktop/dist-electron/).
-    {
-      "from": "dist-electron",
-      "to": "dist-electron",
-      "filter": ["**/*"]
-    },
-    "package.json",
-    "node_modules/**/*"
-  ],
+  // No "files" property here — we use packages/desktop/.npmignore instead.
+  // When .npmignore is present, electron-builder uses it in place of .gitignore,
+  // so dist-electron (excluded from root .gitignore) is correctly included.
+  // Setting an explicit "files" config would override .npmignore entirely.
   "asarUnpack": [
     "node_modules/**/*.node",
     "node_modules/**/*.dylib",
@@ -67,6 +62,10 @@
   ],
   "mac": {
     "files": [
+      // Belt-and-suspenders: exclude any release output that lands inside packages/desktop
+      // (shouldn't happen with output set to ../../desktop-release, but safety net)
+      "!release/**",
+      "!coverage/**",
       // Exclude non-macOS sharp platform binaries
       "!node_modules/@img/sharp-linux-*",
       "!node_modules/@img/sharp-win32-*",

@@ -44,7 +44,7 @@ if [[ -z "$VERSION" || -z "$DEST" ]]; then
   exit 1
 fi
 
-RELEASE_DIR="$REPO_ROOT/packages/desktop/release/$VERSION"
+RELEASE_DIR="$REPO_ROOT/desktop-release/$VERSION"
 
 if [[ ! -d "$RELEASE_DIR" ]]; then
   echo "Error: Release directory not found: $RELEASE_DIR"

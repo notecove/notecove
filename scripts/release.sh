@@ -133,7 +133,7 @@ echo ""
 # Build Linux separately on a Linux host when needed.
 
 # Move MCP package into release artifacts dir
-RELEASE_DIR="$REPO_ROOT/packages/desktop/release/$NEW_VERSION"
+RELEASE_DIR="$REPO_ROOT/desktop-release/$NEW_VERSION"
 if [ -f "$REPO_ROOT/notecove-mcp.mcpb" ]; then
   mv "$REPO_ROOT/notecove-mcp.mcpb" "$RELEASE_DIR/notecove-mcp.mcpb"
   echo "MCP package: $RELEASE_DIR/notecove-mcp.mcpb"

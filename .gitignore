@@ -61,6 +61,7 @@ packages/desktop/.vite/
 packages/desktop/.electron-vite/
 packages/desktop/dist-electron/
 packages/desktop/release/
+desktop-release/
 
 # CLI build artifacts
 packages/admin-cli/dist-bundle/
