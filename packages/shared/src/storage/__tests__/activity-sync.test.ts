@@ -322,6 +322,41 @@ describe('ActivitySync', () => {
       jest.useRealTimers();
     });
 
+    it('should retry task reload when FOREIGN KEY constraint fails (project not yet synced)', async () => {
+      jest.useFakeTimers();
+
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      // New format: itemType|itemId|sequence (instance comes from filename, not log entry)
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('task|task-1|100\n'));
+
+      // reloadItem: fails with FK constraint twice, then succeeds (project arrives)
+      let callCount = 0;
+      const reloadItemMock = jest.fn().mockImplementation(() => {
+        callCount++;
+        if (callCount <= 2) {
+          return Promise.reject(new Error('SqliteError: FOREIGN KEY constraint failed'));
+        }
+        return Promise.resolve();
+      });
+      mockCallbacks.reloadItem = reloadItemMock;
+      mockCallbacks.fastPathMaxDelayMs = 2000;
+
+      const syncPromise = sync.syncFromOtherInstances();
+
+      for (let i = 0; i < 10; i++) {
+        await Promise.resolve();
+        jest.advanceTimersByTime(200);
+        await Promise.resolve();
+      }
+
+      await syncPromise;
+
+      // Should have retried and eventually succeeded
+      expect(callCount).toBeGreaterThanOrEqual(3);
+
+      jest.useRealTimers();
+    });
+
     it('should call onHandoffToPollingGroup when fast path times out', async () => {
       // Use fake timers to avoid long waits in tests
       jest.useFakeTimers();

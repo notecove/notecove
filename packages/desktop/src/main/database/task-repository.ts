@@ -956,6 +956,24 @@ export class TaskRepository {
         listPosition = generateKeyBetween(lastTask?.list_position ?? null, null);
       }
 
+      // Validate parentTaskId — it must exist in the tasks table or the FK will fail.
+      // Parent may not exist if: (a) it was deleted on another device, or (b) it hasn't been
+      // imported yet (ordering during cold-start discovery). Use NULL in either case; if the
+      // parent arrives later, the relationship sync will update this field.
+      let resolvedParentTaskId: string | null = input.parentTaskId;
+      if (resolvedParentTaskId !== null) {
+        const parentExists = await this.adapter.get<{ note_id: string }>(
+          'SELECT note_id FROM tasks WHERE note_id = ?',
+          [resolvedParentTaskId]
+        );
+        if (!parentExists) {
+          console.log(
+            `[TaskRepository] Task ${input.id} parent ${resolvedParentTaskId} not in DB yet, storing as root task`
+          );
+          resolvedParentTaskId = null;
+        }
+      }
+
       // Insert task record
       await this.adapter.exec(
         `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, parent_task_id, position, list_position, folder_list_position, assignee_id, created, modified)
@@ -966,7 +984,7 @@ export class TaskRepository {
           stateId,
           input.priority ?? DEFAULT_PRIORITY,
           input.typeId,
-          input.parentTaskId,
+          resolvedParentTaskId,
           position,
           listPosition,
           input.folderListPosition ?? null,
@@ -1060,9 +1078,24 @@ export class TaskRepository {
         taskUpdates.push('type_id = ?');
         taskParams.push(input.typeId);
       }
-      // parentTaskId: null is a valid value (no parent), so always update it
+      // parentTaskId: null is a valid value (no parent), so always update it.
+      // But validate that the parent exists first — if it doesn't, keep the current value
+      // to avoid a FK violation. If parent arrives later, a subsequent sync will update it.
+      let resolvedParentTaskId: string | null = input.parentTaskId;
+      if (resolvedParentTaskId !== null) {
+        const parentExists = await this.adapter.get<{ note_id: string }>(
+          'SELECT note_id FROM tasks WHERE note_id = ?',
+          [resolvedParentTaskId]
+        );
+        if (!parentExists) {
+          console.log(
+            `[TaskRepository] Task ${input.id} update: parent ${resolvedParentTaskId} not in DB yet, keeping current parent`
+          );
+          resolvedParentTaskId = existingTask.parentTaskId ?? null;
+        }
+      }
       taskUpdates.push('parent_task_id = ?');
-      taskParams.push(input.parentTaskId);
+      taskParams.push(resolvedParentTaskId);
       if (input.listPosition !== null) {
         taskUpdates.push('list_position = ?');
         taskParams.push(input.listPosition);

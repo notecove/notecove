@@ -226,11 +226,14 @@ async function importTask(
     console.log(
       `[discoverNewItems] Upgrading orphan note ${taskId} to task (was incorrectly imported as note)`
     );
-    // Update the existing note record with correct metadata from CRDT
+    // Update the existing note record with correct metadata from CRDT.
+    // Always use the local sdId (not crdtMetadata.sdId which may be from a different profile).
+    // Using the original SD ID here would fail the notes.sd_id → storage_dirs.id FK when
+    // a new profile connects to an existing SD.
     await database.upsertNote({
       id: taskId,
       title: resolvedTitle,
-      sdId: crdtMetadata.sdId ?? sdId,
+      sdId,
       folderId: crdtMetadata.folderId,
       created: crdtMetadata.created ?? Date.now(),
       modified: crdtMetadata.modified ?? Date.now(),
@@ -247,9 +250,10 @@ async function importTask(
     {
       id: taskId,
       title: resolvedTitle,
-      // Fall back to the discovery sdId — crdtMetadata.sdId may be undefined for tasks
-      // created on a different device where the sdId field wasn't stored in the CRDT map.
-      sdId: crdtMetadata.sdId ?? sdId,
+      // Always use the local sdId — crdtMetadata.sdId may be from a different profile/device.
+      // Using the original SD ID would fail the FK constraint when a new profile connects to
+      // an existing SD (the original SD ID won't exist in this profile's storage_dirs).
+      sdId,
       folderId: crdtMetadata.folderId,
       created: crdtMetadata.created ?? Date.now(),
       modified: crdtMetadata.modified ?? Date.now(),
@@ -403,7 +407,23 @@ export async function discoverNewItems(
           await new Promise((resolve) => setTimeout(resolve, 0));
         }
       } catch (error: unknown) {
-        console.error(`[discoverNewItems] Failed to import ${itemType} ${itemId}:`, error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        const errorName = error instanceof Error ? error.name : '';
+        if (
+          (errorMessage.includes('FOREIGN KEY constraint failed') ||
+            errorMessage.includes('Project does not exist') ||
+            errorMessage.includes('Project states do not exist')) &&
+          itemType === 'task'
+        ) {
+          // Task's parent project hasn't been imported yet. Projects sync in parallel with
+          // discovery — by the time all initial syncs complete, the project will be available.
+          // index.ts runs a second discoverAllSDs pass after syncs complete to pick these up.
+          console.log(
+            `[discoverNewItems] FK constraint for task ${itemId} (project not yet imported), deferred to post-sync pass [${errorName}: ${errorMessage}]`
+          );
+        } else {
+          console.error(`[discoverNewItems] Failed to import ${itemType} ${itemId}:`, error);
+        }
       }
     }
 

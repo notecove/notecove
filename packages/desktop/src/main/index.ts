@@ -1756,6 +1756,16 @@ void app.whenReady().then(async () => {
     void Promise.all([discoveryPromise, syncsPromise]).then(async () => {
       console.log('[Init] All initial syncs complete');
 
+      // Second discovery pass: pick up tasks that failed with FK constraint during the
+      // first pass (their parent projects weren't imported yet at that time — projects
+      // sync in parallel and may finish after discoverAllSDs). This pass is idempotent:
+      // items already in the DB are skipped.
+      const postSyncDiscovered =
+        database && crdtManager ? await discoverAllSDs(allStorageDirs, database, crdtManager) : 0;
+      if (postSyncDiscovered > 0) {
+        console.log(`[Init] Post-sync discovery found ${postSyncDiscovered} additional item(s)`);
+      }
+
       // Run cleanup and recovery AFTER syncs complete
       // These operations may depend on sync state being up-to-date
       console.log('[Init] Running auto-cleanup for old deleted notes...');

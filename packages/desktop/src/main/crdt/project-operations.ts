@@ -228,7 +228,11 @@ export class ProjectsManager {
         continue;
       }
 
-      // Upsert project directly via SQL (bypass validation since CRDT is source of truth)
+      // Upsert project directly via SQL (bypass validation since CRDT is source of truth).
+      // Use `sdId` (the current local SD ID) rather than `project.sdId` (the original SD ID
+      // from the CRDT) because in a new-profile-pointing-at-existing-SD scenario, the original
+      // SD ID doesn't exist in storage_dirs, which would cause a FK violation that gets
+      // silently swallowed and leaves the project out of the DB entirely.
       const db = this.database.getAdapter();
       try {
         await db.exec(
@@ -245,7 +249,7 @@ export class ProjectsManager {
              sort_order = excluded.sort_order`,
           [
             project.id,
-            project.sdId,
+            sdId,
             project.name,
             project.slugPrefix,
             project.description ?? null,

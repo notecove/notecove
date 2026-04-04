@@ -1301,6 +1301,78 @@ describe('TaskRepository', () => {
     });
   });
 
+  describe('upsertTaskFromSync parentTaskId FK safety', () => {
+    const taskId = 'task-fk-safety-001' as UUID;
+    const missingParentId = 'parent-does-not-exist-999' as UUID;
+
+    const makeSyncInput = (
+      overrides: Partial<Parameters<typeof repository.upsertTaskFromSync>[0]> = {}
+    ) => ({
+      id: taskId,
+      title: 'FK Safety Task',
+      sdId: testSdId,
+      folderId: null as string | null,
+      created: 1000,
+      modified: 1000,
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      projectId: testProjectId,
+      stateId: triageStateId,
+      priority: null as import('@notecove/shared').TaskPriority | null,
+      typeId: null as string | null,
+      parentTaskId: null as string | null,
+      listPosition: null as string | null,
+      folderListPosition: null as string | null,
+      boardPositions: null as Record<string, import('@notecove/shared').TaskBoardPosition> | null,
+      ...overrides,
+    });
+
+    it('INSERT path: stores task with NULL parent when parentTaskId does not exist in DB', async () => {
+      await expect(
+        repository.upsertTaskFromSync(makeSyncInput({ parentTaskId: missingParentId }))
+      ).resolves.not.toThrow();
+
+      const task = await repository.getTask(taskId);
+      expect(task).not.toBeNull();
+      expect(task!.parentTaskId).toBeNull();
+    });
+
+    it('UPDATE path: does not throw and keeps existing parent when new parentTaskId does not exist in DB', async () => {
+      // First insert: no parent
+      await repository.upsertTaskFromSync(makeSyncInput({ modified: 1000 }));
+      const inserted = await repository.getTask(taskId);
+      expect(inserted!.parentTaskId).toBeNull();
+
+      // Update: incoming sync has a parent that doesn't exist in DB
+      await expect(
+        repository.upsertTaskFromSync(
+          makeSyncInput({ modified: 2000, parentTaskId: missingParentId })
+        )
+      ).resolves.not.toThrow();
+
+      const updated = await repository.getTask(taskId);
+      expect(updated!.parentTaskId).toBeNull(); // keeps NULL, not the invalid parent
+    });
+
+    it('UPDATE path: sets parent correctly when parentTaskId exists in DB', async () => {
+      // Create a real parent task
+      const parent = await repository.createTask(createTestTaskInput({ title: 'Real Parent' }));
+
+      // Insert task without parent
+      await repository.upsertTaskFromSync(makeSyncInput({ modified: 1000 }));
+
+      // Update with a valid parent
+      await repository.upsertTaskFromSync(
+        makeSyncInput({ modified: 2000, parentTaskId: parent.id })
+      );
+
+      const updated = await repository.getTask(taskId);
+      expect(updated!.parentTaskId).toBe(parent.id);
+    });
+  });
+
   describe('moveTaskToProjectCrossSD', () => {
     const targetSdId = 'sd-target-cross-001' as UUID;
     const targetProjectId = 'project-cross-target-001' as UUID;

@@ -901,6 +901,28 @@ export class ActivitySync {
           continue;
         }
 
+        // FOREIGN KEY constraint failure means the task's parent project hasn't been
+        // synced to SQLite yet (projects arrive via their own activity log entries).
+        // Retry — the project will land shortly and the subsequent attempt will succeed.
+        if (errorMessage.includes('FOREIGN KEY constraint failed')) {
+          if (this.callbacks.logger) {
+            this.callbacks.logger.debug(
+              '[ActivitySync] FK constraint failed (project not yet synced), retrying',
+              {
+                attempt: attempt + 1,
+                retryAfterMs: delay,
+                error: errorMessage,
+              }
+            );
+          } else {
+            console.log(
+              `[ActivitySync] FK constraint failed (attempt ${attempt + 1}), will retry after ${delay}ms`
+            );
+          }
+          await this.sleep(delay);
+          continue;
+        }
+
         // Other error (corrupted file, permissions, etc.) - give up
         console.error(
           `[ActivitySync] Failed to reload note ${noteId} for sequence ${profileSeq} (attempt ${attempt + 1}):`,

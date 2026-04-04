@@ -411,6 +411,93 @@ describe('discoverNewItems', () => {
     expect(mockDatabase.getTagsForNote).toHaveBeenCalledWith('taggednoteid12');
     expect(mockDatabase.addTagToNote).toHaveBeenCalledWith('taggednoteid12', 'new-tag-id');
   });
+
+  it('should defer tasks that fail with FOREIGN KEY constraint to the post-sync pass', async () => {
+    // Bug: when a new profile connects to an existing SD, tasks may be discovered before
+    // their parent project is imported into the database. The tasks table has a FK constraint
+    // on project_id → projects(id). Without special handling, these errors are logged as
+    // errors and the tasks are permanently dropped.
+    //
+    // Fix: FK-failed tasks are logged (not error-logged) and deferred. index.ts runs a
+    // second discoverAllSDs pass after all initial syncs complete, at which point the
+    // project is available and the task imports successfully.
+
+    const taskDoc = new Y.Doc();
+    const metadata = taskDoc.getMap('metadata');
+    taskDoc.transact(() => {
+      metadata.set('sdId', 'test-sd');
+      metadata.set('created', 1000);
+      metadata.set('modified', 2000);
+      metadata.set('deleted', false);
+      metadata.set('pinned', false);
+      metadata.set('folderId', null);
+      metadata.set('isTask', true);
+      metadata.set('projectId', 'project-1');
+      metadata.set('title', 'FK Deferred Task');
+    });
+
+    mockCrdtManager.loadNoteForImport.mockResolvedValue({
+      doc: taskDoc,
+      vectorClock: {},
+      isTask: true,
+    });
+
+    // Task fails with FK constraint (project not yet in DB)
+    const err = new Error('FOREIGN KEY constraint failed');
+    err.name = 'SqliteError';
+    mockTaskRepo.upsertTaskFromSync.mockRejectedValue(err);
+
+    mockFs.readdir.mockImplementation(async (path) => {
+      const p = String(path);
+      if (p.endsWith('/notes')) throw new Error('ENOENT');
+      if (p.endsWith('/tasks')) return ['f'] as any;
+      if (p.endsWith('/tasks/f')) return ['k'] as any;
+      if (p.endsWith('/tasks/f/k')) return ['fkdefer-task-1'] as any;
+      if (p.endsWith('/deleted') || p.endsWith('/deletion')) throw new Error('ENOENT');
+      return [] as any;
+    });
+
+    const consoleErrorSpy = jest.spyOn(console, 'error');
+    const consoleLogSpy = jest.spyOn(console, 'log');
+
+    const discovered = await discoverNewItems(
+      'test-sd',
+      '/sd/path',
+      mockDatabase as any,
+      mockCrdtManager as any
+    );
+
+    // Task is NOT discovered in this pass (project not ready)
+    expect(discovered.has('fkdefer-task-1')).toBe(false);
+
+    // Should log a deferred message (not an error)
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      expect.stringContaining('deferred to post-sync pass')
+    );
+    // Should NOT log an error for FK failures — that would be confusing/misleading
+    expect(consoleErrorSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining('Failed to import'),
+      expect.anything()
+    );
+
+    consoleErrorSpy.mockRestore();
+    consoleLogSpy.mockRestore();
+
+    // Simulate the post-sync pass: project is now available, task imports successfully
+    mockTaskRepo.upsertTaskFromSync.mockResolvedValue({ id: 'fkdefer-task-1' });
+    // Reset getTask to return null (task not in DB yet)
+    mockTaskRepo.getTask.mockResolvedValue(null);
+
+    const discovered2 = await discoverNewItems(
+      'test-sd',
+      '/sd/path',
+      mockDatabase as any,
+      mockCrdtManager as any
+    );
+
+    // Task should be discovered in the second pass
+    expect(discovered2.has('fkdefer-task-1')).toBe(true);
+  });
 });
 
 describe('discoverAllSDs', () => {

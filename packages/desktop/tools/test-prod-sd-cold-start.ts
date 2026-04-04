@@ -57,19 +57,16 @@ async function main() {
   console.log('\n--- App initialized, waiting for discovery to complete ---');
   await window.waitForTimeout(60000); // Give extra time for 300+ notes + 400+ tasks
 
-  // Check folders
-  const sdId = await window.evaluate(async () => {
-    const api = (window as any).electronAPI;
-    const sds = await api.sd.list();
-    return sds[0]?.id;
-  });
-  console.log(`\nSD ID: ${sdId}`);
-
+  // Check folders and get sdId from folder list (avoids IPC serialization issues)
   const folders = await window.evaluate(async () => {
     const api = (window as any).electronAPI;
     const allFolders = await api.folder.listAll();
     return allFolders;
   });
+
+  // Extract sdId from first SD in folder list
+  const sdId: string = (folders[0]?.sdId as string) ?? '';
+  console.log(`\nSD ID: ${sdId}`);
 
   console.log('\n=== FOLDER RESULTS ===');
   for (const sdFolders of folders) {
@@ -94,12 +91,24 @@ async function main() {
     }
   }
 
-  // Check notes
-  const notes = await window.evaluate(async (querySdId: string) => {
+  // Check notes and tasks — get sdId inside evaluate to avoid Playwright serialization issues
+  const { notes, tasks } = await window.evaluate(async () => {
     const api = (window as any).electronAPI;
-    const noteList = await api.note.list({ sdId: querySdId });
-    return noteList;
-  }, sdId as string);
+    const sds = await api.sd.list();
+    const querySdId: string = sds[0]?.id ?? sds[0]?.sdId ?? '';
+    // note.list takes positional sdId string; project.list takes no args; task.list takes filter
+    const noteList = await api.note.list(querySdId);
+    const allProjects = await api.project.list();
+    const taskResults: { projectSlug: string; taskCount: number }[] = [];
+    for (const project of allProjects) {
+      const projectTasks = await api.task.listByProject(project.id);
+      taskResults.push({
+        projectSlug: project.slug as string,
+        taskCount: (projectTasks as unknown[]).length,
+      });
+    }
+    return { notes: noteList as unknown[], tasks: taskResults };
+  });
 
   console.log('\n=== NOTE RESULTS ===');
   console.log(`Total notes discovered: ${notes.length}`);
@@ -107,6 +116,14 @@ async function main() {
   // Check if there's a gap
   console.log(`Expected: ~314 (from disk scan)`);
   console.log(`Deficit: ${314 - notes.length} notes not discovered`);
+
+  console.log('\n=== TASK RESULTS ===');
+  let totalTasks = 0;
+  for (const p of tasks) {
+    console.log(`  ${p.projectSlug}: ${p.taskCount} tasks`);
+    totalTasks += p.taskCount;
+  }
+  console.log(`Total tasks: ${totalTasks}`);
 
   // Close
   try {
