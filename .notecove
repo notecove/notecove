@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "profileId": "cqgvdjjwtfh3k1fpr14yjm70ja",
+  "profileId": "3vxe4xgc7kp71n0g6e6azs0tcq",
   "scope": {
     "projects": {
       "mode": "allowlist",
@@ -14,13 +14,11 @@
       "folderAccess": {
         "mode": "allowlist",
         "allowedFolderIds": [
-          "nnfatwdn9yaakvfrpztz0rtkz5",
           "208ggds8sr14k2kjeh3sahygsr"
         ],
         "inheritSubfolders": true
       }
     }
   },
-  "sharedSecret": "cd7a44f1e367781812d9c5db102ccd0f3e6938ffc433f9d4faa941372004c477",
-  "mcpSecret": "75d5ab7db6253059e8042e110fc5353751da848a964a5f0078d7d91ccfce9476"
+  "sharedSecret": "55a55a2fc288867c9551515d52f3a1c9212e1bc8d04916391046c33d3db9ff8b"
 }
