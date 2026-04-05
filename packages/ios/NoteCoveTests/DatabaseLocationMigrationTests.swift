@@ -1,8 +1,9 @@
 import XCTest
 @testable import NoteCove
 
-/// Tests for the one-time database location migration:
-/// Documents/notecove.db → Library/Application Support/profiles/{profileId}/notecove.db
+/// Tests for database location migrations:
+/// - Documents/notecove.db → Library/Application Support/profiles/{profileId}/notecove.db (legacy)
+/// - Application Support → app group container (so widget extension can read the DB)
 @MainActor
 final class DatabaseLocationMigrationTests: XCTestCase {
 
@@ -22,18 +23,7 @@ final class DatabaseLocationMigrationTests: XCTestCase {
 
     // MARK: - Path computation
 
-    func testNewPathUsesApplicationSupportDirectory() {
-        let appSupportDir = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        )[0]
-        let url = NoteCoveApp.databaseURL(profileId: "testprofile123")
-        XCTAssertTrue(
-            url.path.hasPrefix(appSupportDir.path),
-            "DB path must be under Application Support, got: \(url.path)"
-        )
-    }
-
-    func testNewPathIncludesProfileId() {
+    func testDatabaseURLContainsProfileId() {
         let profileId = "abc123xyz456"
         let url = NoteCoveApp.databaseURL(profileId: profileId)
         XCTAssertTrue(
@@ -41,6 +31,64 @@ final class DatabaseLocationMigrationTests: XCTestCase {
             "DB path must contain profiles/{profileId}, got: \(url.path)"
         )
         XCTAssertEqual(url.lastPathComponent, "notecove.db")
+    }
+
+    /// The canonical DB path must be under the app group container so the widget extension
+    /// can read it. When running in the simulator (which honours app group entitlements from
+    /// the test host), containerURL returns a real path. As a safety net the implementation
+    /// falls back to Application Support when the app group container is unavailable.
+    func testDatabaseURLUsesAppGroupContainer() throws {
+        let url = NoteCoveApp.databaseURL(profileId: "testprofile123")
+        guard let appGroupURL = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: NoteCoveApp.appGroupIdentifier
+        ) else {
+            // App group not available in this test environment — skip rather than false-fail
+            throw XCTSkip("App group container not available in this environment")
+        }
+        XCTAssertTrue(
+            url.path.hasPrefix(appGroupURL.path),
+            "DB path must be under app group container \(appGroupURL.path), got: \(url.path)"
+        )
+    }
+
+    // MARK: - App Support → App Group migration (new)
+
+    func testAppSupportToAppGroupMigration() throws {
+        let appSupportPath = tempDir.appendingPathComponent("AppSupport/profiles/pid/notecove.db")
+        let appGroupPath   = tempDir.appendingPathComponent("AppGroup/profiles/pid/notecove.db")
+
+        try FileManager.default.createDirectory(
+            at: appSupportPath.deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: appSupportPath.path, contents: Data("db-data".utf8))
+
+        let result = NoteCoveApp.migrateDatabase(from: appSupportPath, to: appGroupPath)
+
+        XCTAssertTrue(result, "Migration from AppSupport to app group should return true")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: appGroupPath.path),
+                      "DB must exist at app group path after migration")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: appSupportPath.path),
+                       "DB must not remain at Application Support path after migration")
+        let content = try Data(contentsOf: appGroupPath)
+        XCTAssertEqual(content, Data("db-data".utf8), "DB content must be preserved after migration")
+    }
+
+    func testAppSupportToAppGroupMigrationMovesWAL() throws {
+        let appSupportPath = tempDir.appendingPathComponent("AppSupport/profiles/pid/notecove.db")
+        let appSupportWAL  = tempDir.appendingPathComponent("AppSupport/profiles/pid/notecove.db-wal")
+        let appGroupPath   = tempDir.appendingPathComponent("AppGroup/profiles/pid/notecove.db")
+        let appGroupWAL    = tempDir.appendingPathComponent("AppGroup/profiles/pid/notecove.db-wal")
+
+        try FileManager.default.createDirectory(
+            at: appSupportPath.deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: appSupportPath.path, contents: Data("db".utf8))
+        FileManager.default.createFile(atPath: appSupportWAL.path, contents: Data("wal".utf8))
+
+        NoteCoveApp.migrateDatabase(from: appSupportPath, to: appGroupPath)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: appGroupWAL.path),
+                      "-wal sidecar must be moved to app group location")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: appSupportWAL.path),
+                       "-wal sidecar must not remain at Application Support location")
     }
 
     // MARK: - Migration: old → new

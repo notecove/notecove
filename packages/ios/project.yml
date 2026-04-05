@@ -102,6 +102,8 @@ targets:
       - package: GRDB
       - package: zstd
         product: zstd
+      - target: NoteCoveWidget
+        embed: true
     entitlements:
       path: NoteCove/NoteCove.entitlements
       properties:
@@ -113,6 +115,64 @@ targets:
           - CloudDocuments
         com.apple.developer.ubiquity-container-identifiers:
           - iCloud.io.notecove.NoteCove
+
+  NoteCoveWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NoteCoveWidget
+        excludes:
+          - "**/*.entitlements"
+      # Shared types compiled into the widget module
+      - path: NoteCove/Database/Schema.swift
+        type: file
+      - path: NoteCove/Database/SmartFolderQueryBuilder.swift
+        type: file
+      - path: NoteCove/Models/SmartFolder.swift
+        type: file
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCove.widget
+        INFOPLIST_FILE: NoteCoveWidget/Info.plist
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_ENTITLEMENTS: NoteCoveWidget/NoteCoveWidget.entitlements
+        DEVELOPMENT_TEAM: "29MP97KQH3"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "6.0"
+    dependencies:
+      - package: GRDB
+    entitlements:
+      path: NoteCoveWidget/NoteCoveWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.io.notecove.NoteCove
+
+  NoteCoveWidgetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: NoteCoveWidgetTests
+      # Include widget sources for testing; exclude the @main bundle entry point and plists
+      - path: NoteCoveWidget
+        excludes:
+          - "**/*.entitlements"
+          - "**/*.plist"
+          - NoteCoveWidgetBundle.swift
+      - path: NoteCove/Database/Schema.swift
+        type: file
+      - path: NoteCove/Database/SmartFolderQueryBuilder.swift
+        type: file
+      - path: NoteCove/Models/SmartFolder.swift
+        type: file
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCoveWidgetTests
+        TEST_HOST: ""
+        BUNDLE_LOADER: ""
+    dependencies:
+      - package: GRDB
 
   NoteCoveTests:
     type: bundle.unit-test
@@ -146,7 +206,9 @@ schemes:
     build:
       targets:
         NoteCove: all
+        NoteCoveWidget: all
         NoteCoveTests: [test]
+        NoteCoveWidgetTests: [test]
         NoteCoveUITests: [test]
     run:
       config: Debug
@@ -154,9 +216,11 @@ schemes:
       config: Debug
       targets:
         - NoteCoveTests
+        - NoteCoveWidgetTests
         - NoteCoveUITests
       coverageTargets:
         - NoteCove
+        - NoteCoveWidget
       gatherCoverageData: true
     profile:
       config: Release

@@ -533,7 +533,7 @@ struct SmartFolderEditorView: View {
             includeNotes = filter.itemTypes.contains("note")
             includeTasks = filter.itemTypes.contains("task")
             combineMode = filter.combineMode
-            includeSubfolders = filter.includeSubfolders
+            includeSubfolders = filter.includeSubfolders ?? false
 
             if let folderIds = filter.folderIds, !folderIds.isEmpty {
                 folderScope = "specific"

@@ -49,6 +49,34 @@
                ReferencedContainer = "container:NoteCove.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "EFC4952CB58235775D6ADB27"
+               BuildableName = "NoteCoveWidget.appex"
+               BlueprintName = "NoteCoveWidget"
+               ReferencedContainer = "container:NoteCove.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "325B6D6584AE0C8FA43FE49D"
+               BuildableName = "NoteCoveWidgetTests.xctest"
+               BlueprintName = "NoteCoveWidgetTests"
+               ReferencedContainer = "container:NoteCove.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -84,6 +112,17 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "325B6D6584AE0C8FA43FE49D"
+               BuildableName = "NoteCoveWidgetTests.xctest"
+               BlueprintName = "NoteCoveWidgetTests"
+               ReferencedContainer = "container:NoteCove.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "54F68CEFD6F20C3C74819C93"
                BuildableName = "NoteCoveUITests.xctest"
                BlueprintName = "NoteCoveUITests"
@@ -99,6 +138,13 @@
             BlueprintIdentifier = "A6F610A7C1215B680EA5F4E1"
             BuildableName = "NoteCove.app"
             BlueprintName = "NoteCove"
+            ReferencedContainer = "container:NoteCove.xcodeproj">
+         </BuildableReference>
+         <BuildableReference
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "EFC4952CB58235775D6ADB27"
+            BuildableName = "NoteCoveWidget.appex"
+            BlueprintName = "NoteCoveWidget"
             ReferencedContainer = "container:NoteCove.xcodeproj">
          </BuildableReference>
       </CodeCoverageTargets>

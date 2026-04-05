@@ -8,7 +8,7 @@ struct SmartFolderFilterConfig: Codable {
     let version: Int
     let itemTypes: [String]  // "note", "task"
     let folderIds: [String]?
-    let includeSubfolders: Bool
+    let includeSubfolders: Bool?  // nil treated as false; optional for backwards compatibility
     let tagFilter: TagFilterConfig?
     let textSearch: String?
     let createdAfter: Int64?
@@ -117,7 +117,7 @@ enum SmartFolderQueryBuilder {
 
         // Folder filtering
         if let folderIds = filter.folderIds, !folderIds.isEmpty {
-            if filter.includeSubfolders {
+            if filter.includeSubfolders == true {
                 // Recursive CTE for subfolder traversal
                 let placeholders = folderIds.map { _ in "?" }.joined(separator: ", ")
                 // We'll prepend the CTE to the final query

@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 @main
 struct NoteCoveApp: App {
@@ -37,36 +38,51 @@ struct NoteCoveApp: App {
         guard !dbManager.isInitialized else { return }
 
         let profileId = ProfileID.shared.id
-        let newURL = databaseURL(profileId: profileId)
-        let oldURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+
+        // Publish profile ID to shared app group defaults so the widget extension can find the DB
+        UserDefaults(suiteName: appGroupIdentifier)?.set(profileId, forKey: "NoteCove.Widget.ActiveProfileID")
+
+        // Canonical path: app group container (readable by widget) or AppSupport fallback
+        let canonicalURL = databaseURL(profileId: profileId)
+
+        // Legacy paths in order newest-first (each was the canonical path in a prior version)
+        let legacyAppSupportURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("profiles/\(profileId)/notecove.db")
+        let legacyDocumentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("notecove.db")
 
-        // Create the profiles/{id}/ directory before opening the database
+        // Create canonical directory
         do {
             try FileManager.default.createDirectory(
-                at: newURL.deletingLastPathComponent(),
+                at: canonicalURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
         } catch {
             NSLog("[NoteCoveApp] Failed to create database directory: %@", error.localizedDescription)
         }
 
-        // One-time migration: move DB from Documents to Application Support if needed
-        let migrated = migrateDatabase(from: oldURL, to: newURL)
-        if migrated {
-            NSLog("[NoteCoveApp] Migrated database from %@ to %@", oldURL.path, newURL.path)
+        // One-time migrations: move DB from legacy locations to canonical (newest legacy first)
+        if !FileManager.default.fileExists(atPath: canonicalURL.path) {
+            if migrateDatabase(from: legacyAppSupportURL, to: canonicalURL) {
+                NSLog("[NoteCoveApp] Migrated DB: Application Support → app group container")
+            } else if migrateDatabase(from: legacyDocumentsURL, to: canonicalURL) {
+                NSLog("[NoteCoveApp] Migrated DB: Documents → app group container")
+            }
         }
 
-        // Open the database (fall back to old Documents path if migration failed and new path missing)
+        // Determine actual path to open (canonical preferred, then legacy fallbacks)
         let dbURL: URL
-        if FileManager.default.fileExists(atPath: newURL.path) {
-            dbURL = newURL
-        } else if FileManager.default.fileExists(atPath: oldURL.path) {
-            NSLog("[NoteCoveApp] Using legacy Documents database path as fallback")
-            dbURL = oldURL
+        if FileManager.default.fileExists(atPath: canonicalURL.path) {
+            dbURL = canonicalURL
+        } else if FileManager.default.fileExists(atPath: legacyAppSupportURL.path) {
+            NSLog("[NoteCoveApp] Using legacy Application Support path as fallback")
+            dbURL = legacyAppSupportURL
+        } else if FileManager.default.fileExists(atPath: legacyDocumentsURL.path) {
+            NSLog("[NoteCoveApp] Using legacy Documents path as fallback")
+            dbURL = legacyDocumentsURL
         } else {
-            // Fresh install — use new path
-            dbURL = newURL
+            // Fresh install
+            dbURL = canonicalURL
         }
 
         do {
@@ -77,11 +93,18 @@ struct NoteCoveApp: App {
         }
     }
 
+    /// The app group identifier shared between the main app and widget extensions.
+    static let appGroupIdentifier = "group.io.notecove.NoteCove"
+
     /// Returns the canonical database URL for the given profile ID.
-    /// Location: Library/Application Support/profiles/{profileId}/notecove.db
+    /// Location: <AppGroup>/profiles/{profileId}/notecove.db
+    /// Falls back to Application Support when the app group container is unavailable
+    /// (test environments, simulators without provisioning).
     static func databaseURL(profileId: String) -> URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("profiles/\(profileId)/notecove.db")
+        let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroupIdentifier
+        ) ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return container.appendingPathComponent("profiles/\(profileId)/notecove.db")
     }
 
     /// Moves the database and its WAL/SHM sidecar files from `oldURL` to `newURL`.
@@ -138,6 +161,11 @@ struct NoteCoveApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     handleScenePhaseChange(newPhase)
                 }
+                .onOpenURL { url in
+                    if let destination = DeepLinkHandler.parse(url) {
+                        appState.pendingDeepLink = destination
+                    }
+                }
                 .onAppear {
                     // Restore storage directory access on launch
                     storageManager.restoreAccess()
@@ -168,12 +196,16 @@ struct NoteCoveApp: App {
             Task {
                 await KeepDownloadedService.shared.refreshAll()
             }
+            // Reload widget timelines so they reflect current data
+            WidgetCenter.shared.reloadTimelines(ofKind: "NoteCoveSmartFolderWidget")
         case .inactive:
             // Keep access during brief inactive periods
             break
         case .background:
             // Release security-scoped resource access in background
             storageManager.releaseAccess()
+            // Reload widget timelines so changes made during this session are reflected
+            WidgetCenter.shared.reloadTimelines(ofKind: "NoteCoveSmartFolderWidget")
         @unknown default:
             break
         }
@@ -188,6 +220,10 @@ class AppState: ObservableObject {
 
     /// Whether legal terms need to be accepted (separate from onboarding)
     @Published var needsLegalAcceptance: Bool = false
+
+    /// Pending deep link destination to navigate to once the UI is ready.
+    /// Set by the URL handler; consumed and cleared by ContentView.
+    @Published var pendingDeepLink: DeepLinkDestination? = nil
 
     /// Instance ID for this device (for CRDT vector clocks)
     var instanceId: String {

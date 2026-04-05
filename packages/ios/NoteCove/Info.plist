@@ -56,5 +56,16 @@
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>NoteCove needs access to your photo library to insert images into notes and tasks.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>notecove</string>
+			</array>
+			<key>CFBundleURLName</key>
+			<string>io.notecove.NoteCove</string>
+		</dict>
+	</array>
 </dict>
 </plist>

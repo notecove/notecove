@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" fill="none">
+  <g transform="scale(0.15625)">
+    <!-- Mast -->
+    <rect x="244" y="71" width="24" height="300" rx="12" fill="white"/>
+    <!-- Flag pointing left -->
+    <path d="M 256,71 L 218,85 L 256,99 Z" fill="white" opacity="0.9"/>
+    <!-- Main sail -->
+    <path d="M 293,86 L 410,334 Q 414,343 404,343 L 309,343 Q 293,343 293,327 Z" fill="white" opacity="0.95"/>
+    <!-- Jib -->
+    <path d="M 220,145 L 103,335 Q 98,343 108,343 L 204,343 Q 220,343 220,327 Z" fill="white" opacity="0.68"/>
+    <!-- Rudder -->
+    <path d="M 115,385 C 100,400 95,432 102,462 C 107,478 148,478 152,462 C 158,432 152,400 140,385 Z" fill="white" opacity="0.8"/>
+    <!-- Hull -->
+    <path d="M 108,371 C 98,396 103,424 141,439 C 181,454 221,461 256,461 C 294,461 339,449 384,426 C 404,414 419,389 411,371 C 359,360 256,357 108,371 Z" fill="white"/>
+    <!-- Hull underside shadow -->
+    <path d="M 141,439 Q 256,471 384,426 L 366,439 Q 256,481 156,451 Z" fill="white" opacity="0.72"/>
+    <!-- Waves -->
+    <path d="M0 436 C64 404, 128 468, 204 436 S344 404, 444 436 S490 468, 512 436 V512 H0 Z" fill="white" opacity="0.48"/>
+    <path d="M0 462 C56 438, 112 488, 184 462 S316 438, 408 462 S484 488, 512 462 V512 H0 Z" fill="white" opacity="0.32"/>
+  </g>
+</svg>
