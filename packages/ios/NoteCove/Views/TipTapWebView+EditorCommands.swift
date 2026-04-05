@@ -104,4 +104,28 @@ extension TipTapWebView {
     static func deleteTable(in webView: WKWebView?) {
         webView?.evaluateJavaScript("NoteCoveEditor.deleteTable()", completionHandler: nil)
     }
+
+    // MARK: - Search Commands
+
+    static func setSearchTerm(_ term: String, in webView: WKWebView?) {
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: term, options: [.fragmentsAllowed]),
+              let jsonStr = String(data: jsonData, encoding: .utf8) else { return }
+        webView?.evaluateJavaScript("NoteCoveEditor.setSearchTerm(\(jsonStr))", completionHandler: nil)
+    }
+
+    static func setCaseSensitive(_ enabled: Bool, in webView: WKWebView?) {
+        webView?.evaluateJavaScript("NoteCoveEditor.setCaseSensitive(\(enabled ? "true" : "false"))", completionHandler: nil)
+    }
+
+    static func nextMatch(in webView: WKWebView?) {
+        webView?.evaluateJavaScript("NoteCoveEditor.nextMatch()", completionHandler: nil)
+    }
+
+    static func previousMatch(in webView: WKWebView?) {
+        webView?.evaluateJavaScript("NoteCoveEditor.previousMatch()", completionHandler: nil)
+    }
+
+    static func clearSearch(in webView: WKWebView?) {
+        webView?.evaluateJavaScript("NoteCoveEditor.clearSearch()", completionHandler: nil)
+    }
 }

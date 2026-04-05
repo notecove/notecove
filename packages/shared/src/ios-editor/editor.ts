@@ -79,6 +79,7 @@ import { TriStateTaskItem } from './nodes/task-item.js';
 // External shared modules
 import { CollapsibleHeading } from '../extensions/ios-collapsible-heading.js';
 import { CollapseDecorations } from '../extensions/ios-collapse-decorations.js';
+import { iOSSearchAndReplace } from './extensions/search-and-replace.js';
 import { getEmojiRegistry, loadBlobEmojis, type EmojiPack } from '../emojis/index.js';
 
 // ============================================================================
@@ -164,6 +165,16 @@ function performAutoSave(): void {
 // ============================================================================
 // NoteCoveEditor API
 // ============================================================================
+
+/** Scroll the current search match into view after decorations have been painted. */
+function scrollToCurrentSearchResult() {
+  requestAnimationFrame(() => {
+    const el = document.querySelector<HTMLElement>(
+      '.search-result-current, .link-search-result-current + .task-link, .link-search-result-current + .inter-note-link'
+    );
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+}
 
 /**
  * iOS Editor Bridge API
@@ -269,6 +280,7 @@ export const NoteCoveEditor = {
         iOSEmojiAutoreplace,
         iOSTaskLink,
         iOSFolderLink,
+        iOSSearchAndReplace,
       ],
       editorProps: {
         attributes: {
@@ -859,6 +871,52 @@ export const NoteCoveEditor = {
     if (!editor) return;
     const tr = editor.state.tr.setMeta('forceTaskLinkDecoration', true);
     editor.view.dispatch(tr);
+  },
+
+  // MARK: - Search
+
+  setSearchTerm(term: string) {
+    editor?.commands.setSearchTerm(term);
+    if (editor) {
+      const tr = editor.state.tr.setMeta('searchTermChanged', true);
+      editor.view.dispatch(tr);
+    }
+    scrollToCurrentSearchResult();
+  },
+
+  setCaseSensitive(enabled: boolean) {
+    editor?.commands.setCaseSensitive(enabled);
+    if (editor) {
+      const tr = editor.state.tr.setMeta('searchTermChanged', true);
+      editor.view.dispatch(tr);
+    }
+    scrollToCurrentSearchResult();
+  },
+
+  nextMatch() {
+    editor?.commands.nextSearchResult();
+    if (editor) {
+      const tr = editor.state.tr.setMeta('searchTermChanged', true);
+      editor.view.dispatch(tr);
+    }
+    scrollToCurrentSearchResult();
+  },
+
+  previousMatch() {
+    editor?.commands.previousSearchResult();
+    if (editor) {
+      const tr = editor.state.tr.setMeta('searchTermChanged', true);
+      editor.view.dispatch(tr);
+    }
+    scrollToCurrentSearchResult();
+  },
+
+  clearSearch() {
+    editor?.commands.clearSearch();
+    if (editor) {
+      const tr = editor.state.tr.setMeta('searchTermChanged', true);
+      editor.view.dispatch(tr);
+    }
   },
 
   // MARK: - Folder Links

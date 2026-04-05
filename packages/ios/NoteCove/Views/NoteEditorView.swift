@@ -38,6 +38,12 @@ struct NoteEditorView: View {
     @State private var mentionPopoverHandle: String?
     @State private var mentionPopoverDisplayName: String?
     @State private var showingEmojiPicker = false
+    // Search state
+    @State private var showSearchPanel = false
+    @State private var searchText = ""
+    @State private var searchMatchCurrent = 0
+    @State private var searchMatchTotal = 0
+    @State private var searchCaseSensitive = false
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -101,7 +107,25 @@ struct NoteEditorView: View {
                                 showingEmojiPicker = true
                             }, onAddComment: {
                                 handleAddComment()
+                            }, onOpenSearch: {
+                                showSearchPanel = true
                             })
+                        }
+
+                        // Search panel
+                        if showSearchPanel {
+                            EditorSearchPanel(
+                                searchText: $searchText,
+                                currentMatch: searchMatchCurrent,
+                                totalMatches: searchMatchTotal,
+                                isCaseSensitive: $searchCaseSensitive,
+                                webView: editorWebView,
+                                onClose: {
+                                    showSearchPanel = false
+                                    searchText = ""
+                                    TipTapWebView.clearSearch(in: editorWebView)
+                                }
+                            )
                         }
 
                         makeTipTapWebView()
@@ -151,6 +175,14 @@ struct NoteEditorView: View {
                 }
             }
 
+            // Hidden Cmd+F shortcut for hardware keyboard users
+            ToolbarItem(placement: .keyboard) {
+                Button(action: { showSearchPanel = true }) {
+                    EmptyView()
+                }
+                .keyboardShortcut("f", modifiers: .command)
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
                 // Edit/Done toggle
                 if storageManager.activeDirectory != nil && yjsStateBase64 != nil {
@@ -162,23 +194,23 @@ struct NoteEditorView: View {
                     }
                 }
 
-                Button(action: { togglePin() }) {
-                    Label(displayIsPinned ? "Unpin" : "Pin", systemImage: displayIsPinned ? "pin.fill" : "pin")
-                }
-
-                Button(action: { showCommentPanel = true }) {
-                    Label("Comments", systemImage: "bubble.left.and.text.bubble.right")
-                }
-
-                // Maximize/Restore button
-                Button(action: { isMaximized.toggle() }) {
-                    Label(
-                        isMaximized ? "Restore" : "Maximize",
-                        systemImage: isMaximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
-                    )
-                }
-
                 Menu {
+                    Button(action: { showSearchPanel = true }) {
+                        Label("Find in Note", systemImage: "magnifyingglass")
+                    }
+                    Button(action: { showCommentPanel = true }) {
+                        Label("Comments", systemImage: "bubble.left.and.text.bubble.right")
+                    }
+                    Button(action: { togglePin() }) {
+                        Label(displayIsPinned ? "Unpin" : "Pin", systemImage: displayIsPinned ? "pin.fill" : "pin")
+                    }
+                    Button(action: { isMaximized.toggle() }) {
+                        Label(
+                            isMaximized ? "Restore" : "Maximize",
+                            systemImage: isMaximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+                        )
+                    }
+                    Divider()
                     Button(action: {}) {
                         Label("Move to Folder", systemImage: "folder")
                     }
@@ -204,6 +236,12 @@ struct NoteEditorView: View {
             loadNote()
         }
         .onChange(of: note.id) { oldNoteId, _ in
+            // Clear search state when navigating to a different note
+            showSearchPanel = false
+            searchText = ""
+            searchMatchCurrent = 0
+            searchMatchTotal = 0
+
             // Capture state before resetting. note.id is already the NEW note;
             // oldNoteId (from onChange parameter) is the note we're leaving.
             let needsFlush = isEditorReady && editorWebView != nil
@@ -329,7 +367,11 @@ struct NoteEditorView: View {
             onShowMentionPopover: handleShowMentionPopoverLocal,
             onTaskLinkClicked: handleTaskLinkClickedLocal,
             onFolderLinkClicked: handleFolderLinkClickedLocal,
-            pendingHeadingId: pendingHeadingId
+            pendingHeadingId: pendingHeadingId,
+            onSearchMatchUpdate: { current, total in
+                searchMatchCurrent = current
+                searchMatchTotal = total
+            }
         )
     }
 

@@ -74,6 +74,14 @@ export function getNoteTitle(noteId: string): string | undefined {
 }
 
 /**
+ * Get display text for a note link for use in search.
+ * Returns the current title from cache if available, otherwise falls back to embedded title.
+ */
+export function getNoteDisplayTextForSearch(noteId: string, embeddedTitle: string): string {
+  return noteTitleCache.get(noteId) ?? embeddedTitle;
+}
+
+/**
  * Update the heading text cache (called from Swift)
  * @param noteId - The note containing the heading
  * @param headingId - The heading ID (h_XXXXXXXX format)

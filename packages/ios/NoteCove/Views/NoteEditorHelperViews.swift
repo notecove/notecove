@@ -36,6 +36,7 @@ struct EditorFormattingToolbar: View {
     var onInsertImage: (() -> Void)?
     var onOpenEmojiPicker: (() -> Void)?
     var onAddComment: (() -> Void)?
+    var onOpenSearch: (() -> Void)?
     @State private var showingHeadingPicker = false
     @State private var showingListPicker = false
 
@@ -141,6 +142,13 @@ struct EditorFormattingToolbar: View {
 
                 // Comment
                 toolbarButton(icon: "bubble.left", label: "Add Comment", hint: "Add a comment to selected text", action: { onAddComment?() })
+
+                Divider()
+                    .frame(height: 24)
+                    .padding(.horizontal, 4)
+
+                // Find in note
+                toolbarButton(icon: "magnifyingglass", label: "Find in Note", hint: "Find text in this note", action: { onOpenSearch?() })
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)

@@ -21,6 +21,7 @@ struct TipTapWebView: UIViewRepresentable {
     let onTaskLinkClicked: ((String) -> Void)?  // Called when a task link is clicked (taskId)
     let onFolderLinkClicked: ((String) -> Void)?  // Called when a folder link is clicked (folderId)
     let pendingHeadingId: String?  // Heading to scroll to after loading
+    let onSearchMatchUpdate: ((Int, Int) -> Void)?  // Called when search matches change (current 1-based, total)
 
     init(
         noteId: String,
@@ -40,7 +41,8 @@ struct TipTapWebView: UIViewRepresentable {
         onShowMentionPopover: ((String, String, String) -> Void)? = nil,
         onTaskLinkClicked: ((String) -> Void)? = nil,
         onFolderLinkClicked: ((String) -> Void)? = nil,
-        pendingHeadingId: String? = nil
+        pendingHeadingId: String? = nil,
+        onSearchMatchUpdate: ((Int, Int) -> Void)? = nil
     ) {
         self.noteId = noteId
         self.sdId = sdId
@@ -60,6 +62,7 @@ struct TipTapWebView: UIViewRepresentable {
         self.onTaskLinkClicked = onTaskLinkClicked
         self.onFolderLinkClicked = onFolderLinkClicked
         self.pendingHeadingId = pendingHeadingId
+        self.onSearchMatchUpdate = onSearchMatchUpdate
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -270,6 +273,11 @@ struct TipTapWebView: UIViewRepresentable {
             case "imageInserted":
                 // Image was inserted into editor, nothing to do
                 print("[TipTapWebView] Image inserted: \(body["imageId"] ?? "unknown")")
+
+            case "searchMatchUpdate":
+                let current = body["current"] as? Int ?? 0
+                let total = body["total"] as? Int ?? 0
+                parent.onSearchMatchUpdate?(current, total)
 
             case "autoSave":
                 // Handle auto-save from JS debounce

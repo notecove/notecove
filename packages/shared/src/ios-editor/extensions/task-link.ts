@@ -135,6 +135,18 @@ export function markTaskLinkBroken(taskId: string): void {
 }
 
 /**
+ * Get display text for a task link for use in search.
+ * Returns "slug title" if the task is cached, otherwise falls back to the embedded title.
+ */
+export function getTaskDisplayTextForSearch(taskId: string, embeddedTitle: string): string {
+  const task = taskDataCache.get(taskId);
+  if (task) {
+    return `${task.slug} ${task.title}`;
+  }
+  return embeddedTitle;
+}
+
+/**
  * Clear the task link cache (called when switching notes or on demand)
  */
 export function clearTaskLinkCache(): void {

@@ -53,6 +53,12 @@ struct TaskDetailView: View {
 
     // Remote deletion
     @State private var showDeletedAlert = false
+    // Search state
+    @State private var showSearchPanel = false
+    @State private var searchText = ""
+    @State private var searchMatchCurrent = 0
+    @State private var searchMatchTotal = 0
+    @State private var searchCaseSensitive = false
 
     // Toolbar delete
     @State private var showingDeleteConfirmation = false
@@ -90,7 +96,25 @@ struct TaskDetailView: View {
                 if isEditing {
                     EditorFormattingToolbar(webView: editorWebView, onInsertImage: {
                         showingImagePicker = true
+                    }, onOpenSearch: {
+                        showSearchPanel = true
                     })
+                }
+
+                // Search panel
+                if showSearchPanel {
+                    EditorSearchPanel(
+                        searchText: $searchText,
+                        currentMatch: searchMatchCurrent,
+                        totalMatches: searchMatchTotal,
+                        isCaseSensitive: $searchCaseSensitive,
+                        webView: editorWebView,
+                        onClose: {
+                            showSearchPanel = false
+                            searchText = ""
+                            TipTapWebView.clearSearch(in: editorWebView)
+                        }
+                    )
                 }
 
                 ScrollView {
@@ -122,6 +146,14 @@ struct TaskDetailView: View {
         .navigationTitle("Task Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // Hidden Cmd+F shortcut for hardware keyboard users
+            ToolbarItem(placement: .keyboard) {
+                Button(action: { showSearchPanel = true }) {
+                    EmptyView()
+                }
+                .keyboardShortcut("f", modifiers: .command)
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
                 // Edit/Done toggle
                 if yjsStateBase64 != nil {
@@ -134,13 +166,16 @@ struct TaskDetailView: View {
                 }
 
                 Menu {
-                    Button(action: { loadProjectsAndShowMoveSheet() }) {
-                        Label("Move to Project...", systemImage: "arrow.right.doc.on.clipboard")
+                    Button(action: { showSearchPanel = true }) {
+                        Label("Find in Task", systemImage: "magnifyingglass")
                     }
                     Button(action: { showCommentPanel = true }) {
                         Label("Comments", systemImage: "bubble.left.and.text.bubble.right")
                     }
                     Divider()
+                    Button(action: { loadProjectsAndShowMoveSheet() }) {
+                        Label("Move to Project...", systemImage: "arrow.right.doc.on.clipboard")
+                    }
                     Button(role: .destructive, action: { showingDeleteConfirmation = true }) {
                         Label("Delete", systemImage: "trash")
                     }
@@ -386,7 +421,11 @@ struct TaskDetailView: View {
                     yjsStateBase64: yjsStateBase64,
                     bodyFontFamilyCss: bodyFontFamily.cssValue,
                     webViewBinding: $editorWebView,
-                    onReady: handleEditorReady
+                    onReady: handleEditorReady,
+                    onSearchMatchUpdate: { current, total in
+                        searchMatchCurrent = current
+                        searchMatchTotal = total
+                    }
                 )
                 .frame(minHeight: 200)
                 .cornerRadius(10)

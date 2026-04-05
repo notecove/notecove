@@ -692,6 +692,67 @@
         background-color: rgba(88, 86, 214, 0.3);
       }
     }
+
+    /* Search highlight decorations */
+    .ProseMirror .search-result {
+      background-color: rgba(255, 213, 79, 0.5);
+      border-radius: 2px;
+    }
+
+    .ProseMirror .search-result-current {
+      background-color: rgba(255, 149, 0, 0.6);
+      border-radius: 2px;
+      outline: 2px solid #007aff;
+      outline-offset: 1px;
+    }
+
+    /* Link chip search highlights — the raw [[T:...]] text is hidden (font-size:0),
+       so we highlight the adjacent visible chip via sibling selector.
+       Two selectors handle both ProseMirror decoration outcomes:
+       merged (same element) and nested (link-search-result wraps hidden text). */
+    .ProseMirror .task-link-hidden.link-search-result + .task-link,
+    .ProseMirror .link-search-result + .task-link,
+    .ProseMirror .inter-note-link-hidden.link-search-result + .inter-note-link,
+    .ProseMirror .link-search-result + .inter-note-link {
+      background-color: rgba(255, 213, 79, 0.5);
+      border-radius: 3px;
+    }
+
+    .ProseMirror .task-link-hidden.link-search-result-current + .task-link,
+    .ProseMirror .link-search-result-current + .task-link,
+    .ProseMirror .inter-note-link-hidden.link-search-result-current + .inter-note-link,
+    .ProseMirror .link-search-result-current + .inter-note-link {
+      background-color: rgba(255, 149, 0, 0.6);
+      border-radius: 3px;
+      outline: 2px solid #007aff;
+      outline-offset: 1px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .ProseMirror .search-result {
+        background-color: rgba(255, 213, 79, 0.3);
+      }
+
+      .ProseMirror .search-result-current {
+        background-color: rgba(255, 149, 0, 0.45);
+        outline-color: #0a84ff;
+      }
+
+      .ProseMirror .task-link-hidden.link-search-result + .task-link,
+      .ProseMirror .link-search-result + .task-link,
+      .ProseMirror .inter-note-link-hidden.link-search-result + .inter-note-link,
+      .ProseMirror .link-search-result + .inter-note-link {
+        background-color: rgba(255, 213, 79, 0.3);
+      }
+
+      .ProseMirror .task-link-hidden.link-search-result-current + .task-link,
+      .ProseMirror .link-search-result-current + .task-link,
+      .ProseMirror .inter-note-link-hidden.link-search-result-current + .inter-note-link,
+      .ProseMirror .link-search-result-current + .inter-note-link {
+        background-color: rgba(255, 149, 0, 0.45);
+        outline-color: #0a84ff;
+      }
+    }
   </style>
 </head>
 <body>
