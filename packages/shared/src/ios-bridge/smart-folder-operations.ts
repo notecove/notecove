@@ -12,6 +12,9 @@ import { base64ToUint8Array, uint8ArrayToBase64, decodeVarintAt } from './utils.
 import { parseLogFilenameHelper } from './file-utils.js';
 import { openSmartFolderDocs, smartFolderVectorClocks } from './state.js';
 import type { VectorClock } from './types.js';
+import { buildFilterSQL, type FilterResult } from '../filters/sql-filter-builder.js';
+import { buildSortSQL } from '../filters/sql-sort-builder.js';
+import type { FilterConfig, SortConfig } from '../types/smart-folder-types.js';
 
 /**
  * Create a new smart folders document for an SD.
@@ -38,6 +41,8 @@ export function loadSmartFoldersDoc(sdId: string, stateBase64: string): void {
 
 /**
  * Apply a smart folders log file with vector clock tracking.
+ * Uses the NCLG binary format: 5-byte header (magic + version) followed by
+ * length-prefixed records (varint payload_len, 8-byte timestamp, varint seq, Yjs update).
  */
 export function applySmartFoldersLogFile(
   sdId: string,
@@ -51,44 +56,99 @@ export function applySmartFoldersLogFile(
   }
 
   const logFileBytes = base64ToUint8Array(logFileBase64);
-  let appliedCount = 0;
-  let offset = 0;
 
-  while (offset < logFileBytes.length) {
-    const result = decodeVarintAt(logFileBytes, offset);
-    if (!result) break;
-    const recordLen = result.value;
-    offset = result.offset;
-
-    if (offset + recordLen > logFileBytes.length) break;
-
-    const recordBytes = logFileBytes.slice(offset, offset + recordLen);
-    offset += recordLen;
-
-    try {
-      Y.applyUpdate(doc.doc, recordBytes, 'remote');
-      appliedCount++;
-    } catch {
-      // Skip corrupted records
-    }
+  // Validate header (5 bytes minimum)
+  if (logFileBytes.length < 5) {
+    return 0;
   }
 
-  // Track vector clock if filename provided
+  // Parse 4-byte big-endian magic + 1-byte version
+  const magic =
+    (logFileBytes[0]! << 24) |
+    (logFileBytes[1]! << 16) |
+    (logFileBytes[2]! << 8) |
+    logFileBytes[3]!;
+  const version = logFileBytes[4]!;
+
+  if (magic !== 0x4e434c47 /* "NCLG" */ || version !== 1) {
+    return 0;
+  }
+
+  // Set up vector clock tracking
+  let instanceId: string | null = null;
+  let startSequence = 0;
+  let clock: VectorClock | undefined;
+
   if (filename) {
     const parsed = parseLogFilenameHelper(filename);
     if (parsed) {
-      const vc: VectorClock = smartFolderVectorClocks.get(sdId) ?? {};
-      const instanceId = parsed.instanceId;
-      const existing = vc[instanceId];
-      if (!existing || parsed.sequence > existing.sequence) {
-        vc[instanceId] = {
-          sequence: parsed.sequence,
-          offset: 0,
-          file: filename,
-        };
+      instanceId = parsed.instanceId;
+      clock = smartFolderVectorClocks.get(sdId);
+      if (!clock) {
+        clock = {};
+        smartFolderVectorClocks.set(sdId, clock);
       }
-      smartFolderVectorClocks.set(sdId, vc);
+      const existingEntry = clock[instanceId];
+      if (existingEntry && existingEntry.file === filename) {
+        startSequence = existingEntry.sequence;
+      } else if (existingEntry && filename <= existingEntry.file) {
+        return 0; // Older file, skip
+      }
     }
+  }
+
+  // Parse records starting after 5-byte header
+  let offset = 5;
+  let appliedCount = 0;
+  let maxSequence = startSequence;
+
+  while (offset < logFileBytes.length) {
+    try {
+      // Read payload length (varint); 0 = termination sentinel
+      const lengthResult = decodeVarintAt(logFileBytes, offset);
+      const payloadLength = lengthResult.value;
+      offset += lengthResult.bytesRead;
+
+      if (payloadLength === 0) break;
+
+      if (offset + payloadLength > logFileBytes.length) break;
+
+      // Skip 8-byte timestamp
+      offset += 8;
+
+      // Read sequence number (varint)
+      const sequenceResult = decodeVarintAt(logFileBytes, offset);
+      const sequence = sequenceResult.value;
+      offset += sequenceResult.bytesRead;
+
+      // Remaining payload bytes are the Yjs update
+      const dataLength = payloadLength - 8 - sequenceResult.bytesRead;
+      const updateData = logFileBytes.slice(offset, offset + dataLength);
+      offset += dataLength;
+
+      // Skip records already applied per vector clock
+      if (instanceId && sequence <= startSequence) {
+        continue;
+      }
+
+      Y.applyUpdate(doc.doc, updateData, 'remote');
+      appliedCount++;
+
+      if (sequence > maxSequence) {
+        maxSequence = sequence;
+      }
+    } catch {
+      break;
+    }
+  }
+
+  // Update vector clock
+  if (instanceId && clock && maxSequence > startSequence) {
+    clock[instanceId] = {
+      sequence: maxSequence,
+      offset: logFileBytes.length,
+      file: filename!,
+    };
   }
 
   return appliedCount;
@@ -310,4 +370,88 @@ export function deleteSmartFolder(sdId: string, folderId: string): string {
   } finally {
     doc.doc.off('update', updateHandler);
   }
+}
+
+// iOS NoteRecord columns — must match the Swift NoteRecord struct
+const IOS_NOTE_COLUMNS =
+  'n.id, n.title, n.sd_id, n.folder_id, n.created, n.modified, n.deleted, n.pinned, n.content_preview, n.content_text';
+
+function getCteParamsIOS(filter: FilterResult): (string | number)[] {
+  if (!filter.cte) return [];
+  const placeholderCount = (filter.cte.match(/\?/g) || []).length;
+  return filter.params.slice(0, placeholderCount);
+}
+
+function getNonCteParamsIOS(filter: FilterResult): (string | number)[] {
+  if (!filter.cte) return [...filter.params];
+  const placeholderCount = (filter.cte.match(/\?/g) || []).length;
+  return filter.params.slice(placeholderCount);
+}
+
+/**
+ * Build a SQL query for a smart folder that returns iOS NoteRecord-compatible rows.
+ *
+ * Uses the shared filter/sort builders so all filter logic (tag names, task
+ * conditions, FTS5, etc.) is maintained in one place.
+ *
+ * Returns a JSON string: { sql: string, params: (string | number)[] }
+ */
+export function buildSmartFolderQueryForIOS(
+  filterJson: string,
+  sortJson: string,
+  sdId: string
+): string {
+  const filter = JSON.parse(filterJson) as FilterConfig;
+  const sort = JSON.parse(sortJson) as SortConfig;
+
+  const filterResult = buildFilterSQL(filter);
+  const sortResult = buildSortSQL(sort);
+
+  const hasNotes = filter.itemTypes.includes('note');
+  const hasTasks = filter.itemTypes.includes('task');
+
+  const parts: string[] = [];
+  const params: (string | number)[] = [];
+
+  // CTE (recursive subfolder traversal)
+  if (filterResult.cte) {
+    parts.push(filterResult.cte);
+    params.push(...getCteParamsIOS(filterResult));
+  }
+
+  parts.push(`SELECT ${IOS_NOTE_COLUMNS}`);
+
+  // FROM clause — FTS5 requires notes_fts as the primary table
+  if (filterResult.ftsRequired) {
+    parts.push('FROM notes_fts');
+    parts.push('INNER JOIN notes n ON notes_fts.note_id = n.id');
+  } else {
+    parts.push('FROM notes n');
+    if (filterResult.joins) {
+      parts.push(filterResult.joins);
+    }
+  }
+
+  // WHERE clause: SD scope + item type + filter conditions
+  const whereParts: string[] = [`n.sd_id = ?`];
+  params.push(sdId);
+
+  // Item type scoping
+  if (hasNotes && !hasTasks) {
+    whereParts.push('NOT EXISTS (SELECT 1 FROM tasks _t WHERE _t.note_id = n.id)');
+  } else if (hasTasks && !hasNotes) {
+    whereParts.push('EXISTS (SELECT 1 FROM tasks _t WHERE _t.note_id = n.id)');
+  }
+
+  // Filter conditions from shared builder (already includes n.deleted = 0)
+  whereParts.push(filterResult.where);
+  params.push(...getNonCteParamsIOS(filterResult));
+
+  parts.push(`WHERE ${whereParts.join(' AND ')}`);
+
+  // ORDER BY (sort joins for manual sort not supported on iOS)
+  parts.push(`ORDER BY ${sortResult.orderBy}`);
+
+  const sql = parts.join(' ');
+  return JSON.stringify({ sql, params });
 }

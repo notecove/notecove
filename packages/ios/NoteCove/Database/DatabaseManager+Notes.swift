@@ -146,8 +146,37 @@ extension DatabaseManager {
 
     /// Insert or update a note
     func upsertNote(_ note: NoteRecord) throws {
+        let tagNames = TagExtractor.extractTags(from: note.title + " " + note.contentText)
         try pool.write { db in
             try note.save(db)
+            try syncNoteTags(db: db, noteId: note.id, tagNames: tagNames)
+        }
+    }
+
+    /// Sync content-extracted tags for a note within an existing write transaction.
+    /// Finds or creates tag records by name, then replaces this note's note_tags entries.
+    func syncNoteTags(db: Database, noteId: String, tagNames: [String]) throws {
+        // Remove existing tags for this note
+        try db.execute(sql: "DELETE FROM note_tags WHERE note_id = ?", arguments: [noteId])
+
+        guard !tagNames.isEmpty else { return }
+
+        for name in tagNames {
+            // Find or create the tag by name
+            let tagId: String
+            if let existing = try TagRecord.filter(TagRecord.Columns.name == name).fetchOne(db) {
+                tagId = existing.id
+            } else {
+                let newTag = TagRecord(id: Base32IdGenerator.generate(), name: name)
+                try newTag.insert(db)
+                tagId = newTag.id
+            }
+
+            // Link note to tag
+            try db.execute(
+                sql: "INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?, ?)",
+                arguments: [noteId, tagId]
+            )
         }
     }
 

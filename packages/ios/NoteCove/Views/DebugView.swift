@@ -217,7 +217,7 @@ struct DebugView: View {
         var tables: [TableInfo] = []
 
         // Get table counts
-        let tableNames = ["notes", "notes_fts", "folders", "storage_directories", "profiles", "sync_state"]
+        let tableNames = ["notes", "tasks", "smart_folders", "project_states", "notes_fts", "folders", "storage_directories", "profiles", "sync_state"]
 
         for name in tableNames {
             if let count = try? dbManager.getRowCount(tableName: name) {

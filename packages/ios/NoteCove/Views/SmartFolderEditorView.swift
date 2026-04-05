@@ -130,7 +130,7 @@ struct SmartFolderEditorView: View {
     private var filterSection: some View {
         Section("Filters") {
             // Item types
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text("Item Types")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -149,10 +149,8 @@ struct SmartFolderEditorView: View {
                 Toggle("Include subfolders", isOn: $includeSubfolders)
             }
 
-            // Tags
-            if !availableTags.isEmpty {
-                tagPicker
-            }
+            // Tags (always show; empty state when no tags exist)
+            tagPicker
 
             // Date filters
             dateFilters
@@ -212,6 +210,12 @@ struct SmartFolderEditorView: View {
 
     @ViewBuilder
     private var tagPickerList: some View {
+        if availableTags.isEmpty {
+            Text("No tags in this space yet")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("No tags available for filtering")
+        }
         ForEach(availableTags, id: \.id) { (tag: TagRecord) in
             HStack {
                 Text(tag.name)
@@ -294,23 +298,21 @@ struct SmartFolderEditorView: View {
                 Text("Completed only").tag("completed")
             }
 
-            HStack {
-                Text("Min Priority")
-                Spacer()
-                TextField("1", text: $minPriority)
-                    .keyboardType(.numberPad)
-                    .frame(width: 60)
-                    .multilineTextAlignment(.trailing)
+            Picker("Min Priority", selection: $minPriority) {
+                Text("Any").tag("")
+                ForEach(TaskPriority.allCases, id: \.self) { priority in
+                    Text(priority.displayName).tag("\(priority.rawValue)")
+                }
             }
+            .accessibilityHint("Show tasks at this priority or higher importance")
 
-            HStack {
-                Text("Max Priority")
-                Spacer()
-                TextField("5", text: $maxPriority)
-                    .keyboardType(.numberPad)
-                    .frame(width: 60)
-                    .multilineTextAlignment(.trailing)
+            Picker("Max Priority", selection: $maxPriority) {
+                Text("Any").tag("")
+                ForEach(TaskPriority.allCases, id: \.self) { priority in
+                    Text(priority.displayName).tag("\(priority.rawValue)")
+                }
             }
+            .accessibilityHint("Show tasks at this priority or lower importance")
         }
     }
 

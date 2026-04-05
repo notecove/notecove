@@ -44,6 +44,7 @@ A JSON array of every mutating CLI endpoint:
 ```
 
 **Rules:**
+
 - Only CRDT-backed endpoints are listed. Non-mutating and infrastructure endpoints
   (`/cli/auth`, `/cli/open`, `/cli/tools/reindex-indexes`, `/cli/storage-dirs`,
   `/instance/open-file`) are excluded.
@@ -92,13 +93,13 @@ Cross-machine tests follow the pattern established in `e2e/cli-task-sync.spec.ts
 
 Test files by entity type:
 
-| Entity | File |
-|--------|------|
-| Notes | `e2e/cli-note-sync.spec.ts` |
-| Tasks | `e2e/cli-task-sync.spec.ts` |
-| Folders | `e2e/cli-folder-sync.spec.ts` |
-| Projects | `e2e/cli-project-sync.spec.ts` |
-| Comments | `e2e/cli-comment-sync.spec.ts` |
+| Entity      | File                              |
+| ----------- | --------------------------------- |
+| Notes       | `e2e/cli-note-sync.spec.ts`       |
+| Tasks       | `e2e/cli-task-sync.spec.ts`       |
+| Folders     | `e2e/cli-folder-sync.spec.ts`     |
+| Projects    | `e2e/cli-project-sync.spec.ts`    |
+| Comments    | `e2e/cli-comment-sync.spec.ts`    |
 | Attachments | `e2e/cli-attachment-sync.spec.ts` |
 
 ## Adding a New Mutating Endpoint

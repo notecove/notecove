@@ -21,6 +21,8 @@ final class SyncMonitor: ObservableObject {
     private var lastKnownNoteModTimes: [String: [String: Date]] = [:]
     /// Track folder mod time per SD: [sdId: Date]
     private var lastKnownFolderModTime: [String: Date] = [:]
+    /// Track virtual-folders/logs mod time per SD for smart folder change detection: [sdId: Date]
+    private var lastKnownSmartFolderLogModTime: [String: Date] = [:]
     private var pollingTimer: Timer?
     private var isInForeground = true
 
@@ -132,6 +134,18 @@ final class SyncMonitor: ObservableObject {
                 // Check for folder changes
                 if checkForFolderChanges(in: url, sdId: sd.id) {
                     hadFolderChanges = true
+                }
+
+                // Check for smart folder changes (virtual-folders/logs directory) or pending download retry
+                let needsSmartFolderSync = smartFolderLogsDidChange(in: url, sdId: sd.id)
+                    || SmartFoldersSyncManager.shared.hasPendingDownloadRetry(for: sd.id)
+                if needsSmartFolderSync {
+                    NSLog("[SyncMonitor] Smart folder sync triggered for SD: %@", sd.id)
+                    do {
+                        try await SmartFoldersSyncManager.shared.syncIfNeeded(sdId: sd.id)
+                    } catch {
+                        NSLog("[SyncMonitor] Smart folder sync failed for SD %@: %@", sd.id, error.localizedDescription)
+                    }
                 }
             } catch {
                 print("[SyncMonitor] Sync error for SD \(sd.id): \(error)")
@@ -326,12 +340,53 @@ final class SyncMonitor: ObservableObject {
     func clearCache() {
         lastKnownNoteModTimes.removeAll()
         lastKnownFolderModTime.removeAll()
+        lastKnownSmartFolderLogModTime.removeAll()
     }
 
     /// Clear cache for a specific SD (e.g., when SD is removed)
     func clearCache(forSD sdId: String) {
         lastKnownNoteModTimes.removeValue(forKey: sdId)
         lastKnownFolderModTime.removeValue(forKey: sdId)
+        lastKnownSmartFolderLogModTime.removeValue(forKey: sdId)
+    }
+
+    /// Check if smart folder log files (virtual-folders/logs) have changed in a specific SD.
+    /// Returns true when a change is detected (but not on the very first observation, to avoid
+    /// triggering a sync on every cold start before the initial fullSync has run).
+    private func smartFolderLogsDidChange(in sdURL: URL, sdId: String) -> Bool {
+        let fm = FileManager.default
+        let logsDir = sdURL
+            .appendingPathComponent("virtual-folders")
+            .appendingPathComponent("logs")
+
+        guard fm.fileExists(atPath: logsDir.path) else {
+            return false
+        }
+
+        var latestModTime: Date = .distantPast
+
+        if let logFiles = try? fm.contentsOfDirectory(
+            at: logsDir,
+            includingPropertiesForKeys: [.contentModificationDateKey]
+        ) {
+            for logFile in logFiles where logFile.pathExtension == "crdtlog" || logFile.lastPathComponent.hasSuffix(".crdtlog.zst") {
+                if let values = try? logFile.resourceValues(forKeys: [.contentModificationDateKey]),
+                   let modDate = values.contentModificationDate,
+                   modDate > latestModTime {
+                    latestModTime = modDate
+                }
+            }
+        }
+
+        let lastKnown = lastKnownSmartFolderLogModTime[sdId] ?? .distantPast
+        let isFirstObservation = lastKnown == .distantPast
+        if latestModTime > lastKnown {
+            lastKnownSmartFolderLogModTime[sdId] = latestModTime
+            // Don't fire on first observation — fullSync already handles the initial load
+            return !isFirstObservation
+        }
+
+        return false
     }
 
     /// Check if folder CRDT files have changed in a specific SD

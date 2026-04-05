@@ -240,7 +240,9 @@ extension DatabaseManager {
             // Sanitize table name to prevent SQL injection
             let validTables = ["notes", "notes_fts", "folders", "storage_dirs", "tags", "note_tags",
                                "app_state", "schema_version", "note_sync_state", "folder_sync_state",
-                               "activity_log_state", "images"]
+                               "activity_log_state", "images", "tasks", "smart_folders",
+                               "project_states", "project_types", "projects", "task_board_positions",
+                               "task_relationships"]
             guard validTables.contains(tableName) else {
                 return 0
             }

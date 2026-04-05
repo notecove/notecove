@@ -51,20 +51,20 @@ ADR/
 
 ### Testing
 
-| Document                                                     | Description                                                                                 | Status | Tags                                       |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ------ | ------------------------------------------ |
-| [README.md](./testing/README.md)                             | Testing strategy catalog: overview of all available testing strategies and when to use each | Active | testing, strategy, overview                |
-| [unit-tests.md](./testing/unit-tests.md)                     | Jest unit testing patterns and best practices                                               | Active | testing, unit, jest                        |
-| [e2e-playwright.md](./testing/e2e-playwright.md)             | Playwright E2E testing patterns for Electron desktop app                                    | Active | testing, e2e, playwright, electron         |
-| [multi-instance.md](./testing/multi-instance.md)             | Two-instance shared-SD testing for cross-instance sync behavior                             | Active | testing, sync, multi-instance              |
-| [sloppy-sync.md](./testing/sloppy-sync.md)                   | FileSyncSimulator testing for unreliable cloud sync conditions                              | Active | testing, sync, sloppy, cloud               |
-| [crdt-inspection.md](./testing/crdt-inspection.md)           | Direct CRDT file inspection and validation patterns                                         | Active | testing, crdt, inspection, validation      |
-| [sync-test-guardrails.md](./testing/sync-test-guardrails.md) | 10-step checklist for adding new syncable entity types with required test coverage          | Active | testing, sync, guardrails, entity-type, ci |
-| [cli-endpoint-sync-coverage.md](./testing/cli-endpoint-sync-coverage.md) | Registry-based enforcement that every mutating CLI endpoint has a cross-machine sync test | Active | testing, cli, sync, cross-machine, enforcement, registry |
-| [e2e-wait-primitives.md](./testing/e2e-wait-primitives.md)   | Condition-based wait helpers for reliable E2E test timing                                   | Active | testing, e2e, wait, timing                 |
-| [ios-testing.md](./testing/ios-testing.md)                   | iOS XCTest patterns and strategies                                                          | Active | testing, ios, xctest                       |
-| [property-testing.md](./testing/property-testing.md)         | Property-based testing strategies for CRDT convergence                                      | Active | testing, property, crdt                    |
-| [future-strategies.md](./testing/future-strategies.md)       | Planned but not yet implemented testing strategies                                          | Draft  | testing, future, planned                   |
+| Document                                                                 | Description                                                                                 | Status | Tags                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------- |
+| [README.md](./testing/README.md)                                         | Testing strategy catalog: overview of all available testing strategies and when to use each | Active | testing, strategy, overview                              |
+| [unit-tests.md](./testing/unit-tests.md)                                 | Jest unit testing patterns and best practices                                               | Active | testing, unit, jest                                      |
+| [e2e-playwright.md](./testing/e2e-playwright.md)                         | Playwright E2E testing patterns for Electron desktop app                                    | Active | testing, e2e, playwright, electron                       |
+| [multi-instance.md](./testing/multi-instance.md)                         | Two-instance shared-SD testing for cross-instance sync behavior                             | Active | testing, sync, multi-instance                            |
+| [sloppy-sync.md](./testing/sloppy-sync.md)                               | FileSyncSimulator testing for unreliable cloud sync conditions                              | Active | testing, sync, sloppy, cloud                             |
+| [crdt-inspection.md](./testing/crdt-inspection.md)                       | Direct CRDT file inspection and validation patterns                                         | Active | testing, crdt, inspection, validation                    |
+| [sync-test-guardrails.md](./testing/sync-test-guardrails.md)             | 10-step checklist for adding new syncable entity types with required test coverage          | Active | testing, sync, guardrails, entity-type, ci               |
+| [cli-endpoint-sync-coverage.md](./testing/cli-endpoint-sync-coverage.md) | Registry-based enforcement that every mutating CLI endpoint has a cross-machine sync test   | Active | testing, cli, sync, cross-machine, enforcement, registry |
+| [e2e-wait-primitives.md](./testing/e2e-wait-primitives.md)               | Condition-based wait helpers for reliable E2E test timing                                   | Active | testing, e2e, wait, timing                               |
+| [ios-testing.md](./testing/ios-testing.md)                               | iOS XCTest patterns and strategies                                                          | Active | testing, ios, xctest                                     |
+| [property-testing.md](./testing/property-testing.md)                     | Property-based testing strategies for CRDT convergence                                      | Active | testing, property, crdt                                  |
+| [future-strategies.md](./testing/future-strategies.md)                   | Planned but not yet implemented testing strategies                                          | Draft  | testing, future, planned                                 |
 
 ### Debugging
 

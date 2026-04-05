@@ -82,19 +82,20 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Save or update a task
-    func saveTask(_ task: NCTask) throws {
+    func saveTask(_ task: NCTask, contentText: String = "") throws {
         let created = Int64(task.createdAt.timeIntervalSince1970 * 1000)
         let modified = Int64(task.modifiedAt.timeIntervalSince1970 * 1000)
         NSLog("💾 [DatabaseManager] saveTask: id=%@, projectId=%@, sdId=%@, deleted=%@, title=%@",
               task.id, task.projectId, task.sdId, task.deleted ? "true" : "false", task.title)
+        let preview = String(contentText.prefix(200))
         try pool.write { db in
             // First ensure the note exists
             let noteExists = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM notes WHERE id = ?", arguments: [task.id]) ?? 0
             if noteExists == 0 {
-                // Insert note record
+                // Insert note record with content
                 try db.execute(sql: """
                     INSERT INTO notes (id, sd_id, title, folder_id, created, modified, deleted, pinned, content_preview, content_text)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 0, '', '')
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
                 """, arguments: [
                     task.id,
                     task.sdId,
@@ -102,21 +103,45 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                     task.folderId,
                     created,
                     modified,
-                    task.deleted ? 1 : 0
+                    task.deleted ? 1 : 0,
+                    preview,
+                    contentText
                 ])
             } else {
-                // Update note record including deleted status
-                try db.execute(sql: """
-                    UPDATE notes
-                    SET title = ?, folder_id = ?, modified = ?, deleted = ?
-                    WHERE id = ?
-                """, arguments: [
-                    task.title,
-                    task.folderId,
-                    modified,
-                    task.deleted ? 1 : 0,
-                    task.id
-                ])
+                // Update note record including content if provided
+                if contentText.isEmpty {
+                    try db.execute(sql: """
+                        UPDATE notes
+                        SET title = ?, folder_id = ?, modified = ?, deleted = ?
+                        WHERE id = ?
+                    """, arguments: [
+                        task.title,
+                        task.folderId,
+                        modified,
+                        task.deleted ? 1 : 0,
+                        task.id
+                    ])
+                } else {
+                    try db.execute(sql: """
+                        UPDATE notes
+                        SET title = ?, folder_id = ?, modified = ?, deleted = ?, content_text = ?, content_preview = ?
+                        WHERE id = ?
+                    """, arguments: [
+                        task.title,
+                        task.folderId,
+                        modified,
+                        task.deleted ? 1 : 0,
+                        contentText,
+                        preview,
+                        task.id
+                    ])
+                }
+            }
+
+            // Sync note tags from content
+            if !contentText.isEmpty {
+                let tagNames = TagExtractor.extractTags(from: task.title + " " + contentText)
+                try syncNoteTags(db: db, noteId: task.id, tagNames: tagNames)
             }
 
             // Upsert task record

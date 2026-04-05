@@ -655,7 +655,7 @@ final class BackgroundSyncService: ObservableObject {
                         }
                     }
 
-                    try dbManager.saveTask(task)
+                    try dbManager.saveTask(task, contentText: result.contentText)
                     taskSyncCount += 1
 
                     // Check if vector clock confirms the expected sequence
@@ -921,8 +921,8 @@ final class BackgroundSyncService: ObservableObject {
             }
         }
 
-        // Save to database
-        try dbManager.saveTask(task)
+        // Save to database (also updates content_text and note_tags)
+        try dbManager.saveTask(task, contentText: result.contentText)
 
         // Sync relationships (blockers, discovered-from) to task_relationships table
         try dbManager.syncTaskRelationships(taskId: taskId, blockerIds: result.blockerIds, discoveredFromIds: result.discoveredFromIds)
@@ -2189,8 +2189,8 @@ final class BackgroundSyncService: ObservableObject {
                     NSLog("⚠️ [BackgroundSyncService] Could not compute slug for task \(taskId) - projectId: \(result.taskInfo.projectId ?? "nil")")
                 }
 
-                // Save to tasks table
-                try dbManager.saveTask(task)
+                // Save to tasks table (also updates content_text and note_tags)
+                try dbManager.saveTask(task, contentText: result.contentText)
 
                 // Sync relationships (blockers, discovered-from) to task_relationships table
                 try dbManager.syncTaskRelationships(taskId: taskId, blockerIds: result.blockerIds, discoveredFromIds: result.discoveredFromIds)
@@ -2335,7 +2335,7 @@ final class BackgroundSyncService: ObservableObject {
                         }
                     }
 
-                    try dbManager.saveTask(task)
+                    try dbManager.saveTask(task, contentText: result.contentText)
                     syncedCount += 1
                 } catch {
                     NSLog("[Reconciliation] Error syncing task %@: %@", taskId, error.localizedDescription)

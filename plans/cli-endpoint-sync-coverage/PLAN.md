@@ -11,6 +11,7 @@
 ## Context
 
 All 31 CRDT-backed CLI endpoints are implemented correctly (CRDT-before-SQL). However:
+
 - Only task mutations have cross-machine E2E tests (`cli-task-sync.spec.ts`)
 - Folder/note/project/comment mutations have **no** cross-machine coverage
 - No mechanical enforcement ensures new mutating endpoints ever get cross-machine tests
@@ -37,7 +38,7 @@ Two pieces of infrastructure, plus the actual tests:
     - No duplicate `method+path` entries
     - All `crossMachineTestFile` values are non-empty strings with `.spec.ts` suffix
     - The registry is non-empty
-  - [ ] 🟥 *(Registry doesn't exist yet — test will fail to compile. That's expected TDD RED.)*
+  - [ ] 🟥 _(Registry doesn't exist yet — test will fail to compile. That's expected TDD RED.)_
   - [ ] 🟥 Update PLAN.md
 
 - [x] 🟩 **Step 2: Create registry file**
@@ -72,7 +73,7 @@ Two pieces of infrastructure, plus the actual tests:
     - Reads `cli-endpoint-registry.json` directly via `fs.readFileSync` + `JSON.parse` (no build step needed)
     - For each entry, checks `packages/desktop/e2e/{crossMachineTestFile}` exists
     - Exits non-zero with clear error if any are missing
-  - [ ] 🟥 *(Do NOT add to ci-local.js yet — test files don't exist. Added after Phase 2.)*
+  - [ ] 🟥 _(Do NOT add to ci-local.js yet — test files don't exist. Added after Phase 2.)_
   - [ ] 🟥 Update PLAN.md
 
 ---
@@ -173,46 +174,47 @@ Each test spec follows the `cli-task-sync.spec.ts` pattern: two instances share 
 
 31 endpoints mapped to 6 cross-machine test files:
 
-| Method | Path | Test File |
-|--------|------|-----------|
-| POST | /cli/notes | cli-note-sync.spec.ts |
-| PATCH | /cli/notes/:noteId | cli-note-sync.spec.ts |
-| DELETE | /cli/notes/:noteId | cli-note-sync.spec.ts |
-| POST | /cli/notes/:noteId/history/duplicate | cli-note-sync.spec.ts |
-| POST | /cli/notes/:noteId/history/restore | cli-note-sync.spec.ts |
-| POST | /cli/notes/:noteId/history/tags | cli-note-sync.spec.ts |
-| DELETE | /cli/notes/:noteId/history/tags/:tagId | cli-note-sync.spec.ts |
-| POST | /cli/notes/:noteId/comments | cli-comment-sync.spec.ts |
-| PATCH | /cli/notes/:noteId/comments/:threadId | cli-comment-sync.spec.ts |
-| POST | /cli/notes/:noteId/comments/:threadId/replies | cli-comment-sync.spec.ts |
-| POST | /cli/notes/:noteId/attachments | cli-attachment-sync.spec.ts |
-| POST | /cli/tasks | cli-task-sync.spec.ts |
-| PATCH | /cli/tasks/:taskId | cli-task-sync.spec.ts |
-| DELETE | /cli/tasks/:taskId | cli-task-sync.spec.ts |
-| PUT | /cli/tasks/:taskId/content | cli-task-sync.spec.ts |
-| POST | /cli/tasks/:taskId/move-to-project | cli-task-sync.spec.ts |
-| POST | /cli/tasks/:taskId/blockers | cli-task-sync.spec.ts |
-| DELETE | /cli/tasks/:taskId/blockers/:blockerId | cli-task-sync.spec.ts |
-| POST | /cli/tasks/:taskId/discovered-from | cli-task-sync.spec.ts |
-| POST | /cli/tasks/:taskId/comments | cli-comment-sync.spec.ts |
-| POST | /cli/tasks/:taskId/comments/:threadId/replies | cli-comment-sync.spec.ts |
-| POST | /cli/tasks/:taskId/attachments | cli-attachment-sync.spec.ts |
-| POST | /cli/tasks/:taskId/history/tags | cli-task-sync.spec.ts |
-| DELETE | /cli/tasks/:taskId/history/tags/:tagId | cli-task-sync.spec.ts |
-| POST | /cli/folders | cli-folder-sync.spec.ts |
-| PATCH | /cli/folders/:id | cli-folder-sync.spec.ts |
-| DELETE | /cli/folders/:id | cli-folder-sync.spec.ts |
-| POST | /cli/folders/:id/move | cli-folder-sync.spec.ts |
-| POST | /cli/projects | cli-project-sync.spec.ts |
-| PATCH | /cli/projects/:slugPrefix | cli-project-sync.spec.ts |
-| DELETE | /cli/projects/:slugPrefix | cli-project-sync.spec.ts |
-| POST | /cli/projects/:slugPrefix/restore | cli-project-sync.spec.ts |
+| Method | Path                                          | Test File                   |
+| ------ | --------------------------------------------- | --------------------------- |
+| POST   | /cli/notes                                    | cli-note-sync.spec.ts       |
+| PATCH  | /cli/notes/:noteId                            | cli-note-sync.spec.ts       |
+| DELETE | /cli/notes/:noteId                            | cli-note-sync.spec.ts       |
+| POST   | /cli/notes/:noteId/history/duplicate          | cli-note-sync.spec.ts       |
+| POST   | /cli/notes/:noteId/history/restore            | cli-note-sync.spec.ts       |
+| POST   | /cli/notes/:noteId/history/tags               | cli-note-sync.spec.ts       |
+| DELETE | /cli/notes/:noteId/history/tags/:tagId        | cli-note-sync.spec.ts       |
+| POST   | /cli/notes/:noteId/comments                   | cli-comment-sync.spec.ts    |
+| PATCH  | /cli/notes/:noteId/comments/:threadId         | cli-comment-sync.spec.ts    |
+| POST   | /cli/notes/:noteId/comments/:threadId/replies | cli-comment-sync.spec.ts    |
+| POST   | /cli/notes/:noteId/attachments                | cli-attachment-sync.spec.ts |
+| POST   | /cli/tasks                                    | cli-task-sync.spec.ts       |
+| PATCH  | /cli/tasks/:taskId                            | cli-task-sync.spec.ts       |
+| DELETE | /cli/tasks/:taskId                            | cli-task-sync.spec.ts       |
+| PUT    | /cli/tasks/:taskId/content                    | cli-task-sync.spec.ts       |
+| POST   | /cli/tasks/:taskId/move-to-project            | cli-task-sync.spec.ts       |
+| POST   | /cli/tasks/:taskId/blockers                   | cli-task-sync.spec.ts       |
+| DELETE | /cli/tasks/:taskId/blockers/:blockerId        | cli-task-sync.spec.ts       |
+| POST   | /cli/tasks/:taskId/discovered-from            | cli-task-sync.spec.ts       |
+| POST   | /cli/tasks/:taskId/comments                   | cli-comment-sync.spec.ts    |
+| POST   | /cli/tasks/:taskId/comments/:threadId/replies | cli-comment-sync.spec.ts    |
+| POST   | /cli/tasks/:taskId/attachments                | cli-attachment-sync.spec.ts |
+| POST   | /cli/tasks/:taskId/history/tags               | cli-task-sync.spec.ts       |
+| DELETE | /cli/tasks/:taskId/history/tags/:tagId        | cli-task-sync.spec.ts       |
+| POST   | /cli/folders                                  | cli-folder-sync.spec.ts     |
+| PATCH  | /cli/folders/:id                              | cli-folder-sync.spec.ts     |
+| DELETE | /cli/folders/:id                              | cli-folder-sync.spec.ts     |
+| POST   | /cli/folders/:id/move                         | cli-folder-sync.spec.ts     |
+| POST   | /cli/projects                                 | cli-project-sync.spec.ts    |
+| PATCH  | /cli/projects/:slugPrefix                     | cli-project-sync.spec.ts    |
+| DELETE | /cli/projects/:slugPrefix                     | cli-project-sync.spec.ts    |
+| POST   | /cli/projects/:slugPrefix/restore             | cli-project-sync.spec.ts    |
 
 ---
 
 ## Design Compliance
 
 **Documents checked:**
+
 - `ADR/integration/ipc-protocol.md` — CLI mutation tenet (CRDT before SQL). Plan complies: tests verify cross-machine replication which is only possible if CRDT is written.
 - `ADR/storage/object-creation-lifecycle.md` — mutation invariant. Plan complies: Phase 3 updates this document if new violations are found.
 - `ADR/testing/sync-test-guardrails.md` — entity sync coverage pattern. Plan extends this pattern to CLI endpoints with an analogous CI script.

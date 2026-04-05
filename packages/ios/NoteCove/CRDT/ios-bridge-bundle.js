@@ -15386,6 +15386,264 @@ ${err2.toString()}`);
     }
   }
 
+  // src/filters/sql-filter-builder.ts
+  function buildFilterSQL(config, noteIdColumn = "n.id") {
+    const mandatoryClauses = [];
+    const mandatoryParams = [];
+    const userClauses = [];
+    const userParams = [];
+    let joins = "";
+    let cte = "";
+    mandatoryClauses.push("n.deleted = 0");
+    buildFolderFilter(config, mandatoryClauses, mandatoryParams, (c) => {
+      cte = c;
+    });
+    buildTagFilter(config, noteIdColumn, userClauses, userParams);
+    const ftsJoin = buildTextSearchFilter(config, noteIdColumn, userClauses, userParams);
+    if (ftsJoin) {
+      joins = ftsJoin;
+    }
+    buildDateFilters(config, userClauses, userParams);
+    if (config.itemTypes.includes("task") && config.task) {
+      buildTaskFilters(config.task, userClauses, userParams);
+    }
+    let userWhere = "";
+    if (userClauses.length > 0) {
+      const combiner = config.combineMode === "or" ? " OR " : " AND ";
+      userWhere = userClauses.join(combiner);
+    }
+    let where = mandatoryClauses.join(" AND ");
+    if (userWhere) {
+      if (config.combineMode === "or" && userClauses.length > 1) {
+        where += ` AND (${userWhere})`;
+      } else {
+        where += ` AND ${userWhere}`;
+      }
+    }
+    return {
+      where,
+      params: [...mandatoryParams, ...userParams],
+      joins,
+      cte,
+      itemTypes: [...config.itemTypes],
+      ftsRequired: joins !== ""
+    };
+  }
+  function buildFolderFilter(config, clauses, params2, setCte) {
+    const folderIds = config.folderIds;
+    if (!folderIds || folderIds.length === 0) {
+      return;
+    }
+    if (config.includeSubfolders) {
+      const placeholders = folderIds.map(() => "?").join(", ");
+      setCte(
+        `WITH RECURSIVE folder_tree AS (SELECT id FROM folders WHERE id IN (${placeholders}) UNION ALL SELECT f.id FROM folders f JOIN folder_tree ft ON f.parent_id = ft.id WHERE f.deleted = 0)`
+      );
+      params2.push(...folderIds);
+      clauses.push("n.folder_id IN (SELECT id FROM folder_tree)");
+    } else {
+      const placeholders = folderIds.map(() => "?").join(", ");
+      clauses.push(`n.folder_id IN (${placeholders})`);
+      params2.push(...folderIds);
+    }
+  }
+  function buildTagFilter(config, noteIdColumn, clauses, params2) {
+    if (!config.tagFilter) {
+      return;
+    }
+    const includeNames = config.tagFilter.includeTagNames?.filter((n) => n.length > 0) ?? [];
+    const excludeNames = config.tagFilter.excludeTagNames?.filter((n) => n.length > 0) ?? [];
+    const includeIds = includeNames.length === 0 ? config.tagFilter.includeTagIds?.filter((id2) => id2.length > 0) ?? [] : [];
+    const excludeIds = excludeNames.length === 0 ? config.tagFilter.excludeTagIds?.filter((id2) => id2.length > 0) ?? [] : [];
+    if (includeNames.length === 0 && excludeNames.length === 0 && includeIds.length === 0 && excludeIds.length === 0) {
+      return;
+    }
+    if (includeNames.length > 0) {
+      const placeholders = includeNames.map(() => "?").join(", ");
+      clauses.push(
+        `${noteIdColumn} IN (SELECT nt.note_id FROM note_tags nt INNER JOIN tags t ON nt.tag_id = t.id WHERE t.name IN (${placeholders}) GROUP BY nt.note_id HAVING COUNT(DISTINCT nt.tag_id) = ?)`
+      );
+      params2.push(...includeNames, includeNames.length);
+    }
+    if (excludeNames.length > 0) {
+      const placeholders = excludeNames.map(() => "?").join(", ");
+      clauses.push(
+        `${noteIdColumn} NOT IN (SELECT nt.note_id FROM note_tags nt INNER JOIN tags t ON nt.tag_id = t.id WHERE t.name IN (${placeholders}))`
+      );
+      params2.push(...excludeNames);
+    }
+    if (includeIds.length > 0) {
+      const placeholders = includeIds.map(() => "?").join(", ");
+      clauses.push(
+        `${noteIdColumn} IN (SELECT note_id FROM note_tags WHERE tag_id IN (${placeholders}) GROUP BY note_id HAVING COUNT(DISTINCT tag_id) = ?)`
+      );
+      params2.push(...includeIds, includeIds.length);
+    }
+    if (excludeIds.length > 0) {
+      const placeholders = excludeIds.map(() => "?").join(", ");
+      clauses.push(
+        `${noteIdColumn} NOT IN (SELECT note_id FROM note_tags WHERE tag_id IN (${placeholders}))`
+      );
+      params2.push(...excludeIds);
+    }
+  }
+  function buildTextSearchFilter(config, noteIdColumn, clauses, params2) {
+    if (!config.textSearch || config.textSearch.trim().length === 0) {
+      return null;
+    }
+    let searchTerm = config.textSearch.trim();
+    searchTerm = searchTerm.replace(/#(\w+)/g, "__hashtag__$1");
+    searchTerm = searchTerm.replace(/\/(\w+)/g, "__slash__$1");
+    clauses.push(`notes_fts MATCH ?`);
+    params2.push(searchTerm);
+    return `INNER JOIN notes_fts ON notes_fts.note_id = ${noteIdColumn}`;
+  }
+  function buildDateFilters(config, clauses, params2) {
+    if (config.createdAfter !== null) {
+      clauses.push("n.created >= ?");
+      params2.push(config.createdAfter);
+    }
+    if (config.createdBefore !== null) {
+      clauses.push("n.created <= ?");
+      params2.push(config.createdBefore);
+    }
+    if (config.modifiedAfter !== null) {
+      clauses.push("n.modified >= ?");
+      params2.push(config.modifiedAfter);
+    }
+    if (config.modifiedBefore !== null) {
+      clauses.push("n.modified <= ?");
+      params2.push(config.modifiedBefore);
+    }
+  }
+  function buildTaskFilters(task, clauses, params2) {
+    if (task.projectIds && task.projectIds.length > 0) {
+      const placeholders = task.projectIds.map(() => "?").join(", ");
+      clauses.push(`t.project_id IN (${placeholders})`);
+      params2.push(...task.projectIds);
+    }
+    if (task.stateIds && task.stateIds.length > 0) {
+      const placeholders = task.stateIds.map(() => "?").join(", ");
+      clauses.push(`t.state_id IN (${placeholders})`);
+      params2.push(...task.stateIds);
+    }
+    if (task.isTerminal !== null) {
+      clauses.push(
+        `EXISTS (SELECT 1 FROM project_states ps WHERE ps.id = t.state_id AND ps.project_id = t.project_id AND ps.is_terminal = ?)`
+      );
+      params2.push(task.isTerminal ? 1 : 0);
+    }
+    if (task.typeIds && task.typeIds.length > 0) {
+      const placeholders = task.typeIds.map(() => "?").join(", ");
+      clauses.push(`t.type_id IN (${placeholders})`);
+      params2.push(...task.typeIds);
+    }
+    if (task.minPriority !== null) {
+      clauses.push("t.priority >= ?");
+      params2.push(task.minPriority);
+    }
+    if (task.maxPriority !== null) {
+      clauses.push("t.priority <= ?");
+      params2.push(task.maxPriority);
+    }
+    if (task.hasParent !== null) {
+      clauses.push(task.hasParent ? "t.parent_task_id IS NOT NULL" : "t.parent_task_id IS NULL");
+    }
+    if (task.hasChildren !== null) {
+      if (task.hasChildren) {
+        clauses.push("EXISTS (SELECT 1 FROM tasks child WHERE child.parent_task_id = t.note_id)");
+      } else {
+        clauses.push("NOT EXISTS (SELECT 1 FROM tasks child WHERE child.parent_task_id = t.note_id)");
+      }
+    }
+    if (task.hasBlockers !== null) {
+      if (task.hasBlockers) {
+        clauses.push(
+          `EXISTS (SELECT 1 FROM task_relationships tr WHERE tr.task_id = t.note_id AND tr.relationship_type = 'blocks')`
+        );
+      } else {
+        clauses.push(
+          `NOT EXISTS (SELECT 1 FROM task_relationships tr WHERE tr.task_id = t.note_id AND tr.relationship_type = 'blocks')`
+        );
+      }
+    }
+    if (task.hasUncompletedBlockers !== null) {
+      if (task.hasUncompletedBlockers) {
+        clauses.push(
+          `EXISTS (SELECT 1 FROM task_relationships tr JOIN tasks bt ON tr.related_task_id = bt.note_id JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id WHERE tr.task_id = t.note_id AND tr.relationship_type = 'blocks' AND bps.is_terminal = 0)`
+        );
+      } else {
+        clauses.push(
+          `NOT EXISTS (SELECT 1 FROM task_relationships tr JOIN tasks bt ON tr.related_task_id = bt.note_id JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id WHERE tr.task_id = t.note_id AND tr.relationship_type = 'blocks' AND bps.is_terminal = 0)`
+        );
+      }
+    }
+  }
+
+  // src/filters/sql-sort-builder.ts
+  function buildSortSQL(config, context) {
+    const orderParts = [];
+    let joins = "";
+    const params2 = [];
+    orderParts.push("n.pinned DESC");
+    const primary = buildSortExpression(config.field, config.direction, context);
+    orderParts.push(primary.expression);
+    if (primary.join) {
+      joins = primary.join;
+    }
+    params2.push(...primary.params);
+    if (config.secondaryField) {
+      const secondaryDir = config.secondaryDirection ?? "asc";
+      const secondary = buildSortExpression(config.secondaryField, secondaryDir, context);
+      orderParts.push(secondary.expression);
+      if (secondary.join && !joins) {
+        joins = secondary.join;
+      }
+      params2.push(...secondary.params);
+    }
+    return {
+      orderBy: orderParts.join(", "),
+      joins,
+      params: params2
+    };
+  }
+  function buildSortExpression(field, direction, context) {
+    const dir = direction.toUpperCase();
+    switch (field) {
+      case "title":
+        return { expression: `n.title COLLATE NOCASE ${dir}`, params: [] };
+      case "created":
+        return { expression: `n.created ${dir}`, params: [] };
+      case "modified":
+        return { expression: `n.modified ${dir}`, params: [] };
+      case "state":
+        return { expression: `t.state_id ${dir}`, params: [] };
+      case "priority":
+        return { expression: `t.priority ${dir}`, params: [] };
+      case "type":
+        return { expression: `t.type_id ${dir}`, params: [] };
+      case "project":
+        return { expression: `t.project_id ${dir}`, params: [] };
+      case "manual":
+        return buildManualSort(dir, context);
+      default:
+        return { expression: `n.modified ${dir}`, params: [] };
+    }
+  }
+  function buildManualSort(direction, context) {
+    if (context?.type === "smart-folder") {
+      return {
+        expression: `sfip.position ${direction} NULLS LAST`,
+        join: `LEFT JOIN smart_folder_item_positions sfip ON sfip.item_id = n.id AND sfip.smart_folder_id = ?`,
+        params: [context.smartFolderId]
+      };
+    }
+    return {
+      expression: `n.list_position ${direction} NULLS LAST`,
+      params: []
+    };
+  }
+
   // src/ios-bridge/smart-folder-operations.ts
   function createSmartFoldersDoc(sdId) {
     if (openSmartFolderDocs.has(sdId)) {
@@ -15409,37 +15667,69 @@ ${err2.toString()}`);
       openSmartFolderDocs.set(sdId, doc2);
     }
     const logFileBytes = base64ToUint8Array(logFileBase64);
-    let appliedCount = 0;
-    let offset = 0;
-    while (offset < logFileBytes.length) {
-      const result = decodeVarintAt(logFileBytes, offset);
-      if (!result) break;
-      const recordLen = result.value;
-      offset = result.offset;
-      if (offset + recordLen > logFileBytes.length) break;
-      const recordBytes = logFileBytes.slice(offset, offset + recordLen);
-      offset += recordLen;
-      try {
-        applyUpdate(doc2.doc, recordBytes, "remote");
-        appliedCount++;
-      } catch {
-      }
+    if (logFileBytes.length < 5) {
+      return 0;
     }
+    const magic = logFileBytes[0] << 24 | logFileBytes[1] << 16 | logFileBytes[2] << 8 | logFileBytes[3];
+    const version = logFileBytes[4];
+    if (magic !== 1313033287 || version !== 1) {
+      return 0;
+    }
+    let instanceId = null;
+    let startSequence = 0;
+    let clock;
     if (filename) {
       const parsed = parseLogFilenameHelper(filename);
       if (parsed) {
-        const vc = smartFolderVectorClocks.get(sdId) ?? {};
-        const instanceId = parsed.instanceId;
-        const existing = vc[instanceId];
-        if (!existing || parsed.sequence > existing.sequence) {
-          vc[instanceId] = {
-            sequence: parsed.sequence,
-            offset: 0,
-            file: filename
-          };
+        instanceId = parsed.instanceId;
+        clock = smartFolderVectorClocks.get(sdId);
+        if (!clock) {
+          clock = {};
+          smartFolderVectorClocks.set(sdId, clock);
         }
-        smartFolderVectorClocks.set(sdId, vc);
+        const existingEntry = clock[instanceId];
+        if (existingEntry && existingEntry.file === filename) {
+          startSequence = existingEntry.sequence;
+        } else if (existingEntry && filename <= existingEntry.file) {
+          return 0;
+        }
       }
+    }
+    let offset = 5;
+    let appliedCount = 0;
+    let maxSequence = startSequence;
+    while (offset < logFileBytes.length) {
+      try {
+        const lengthResult = decodeVarintAt(logFileBytes, offset);
+        const payloadLength = lengthResult.value;
+        offset += lengthResult.bytesRead;
+        if (payloadLength === 0) break;
+        if (offset + payloadLength > logFileBytes.length) break;
+        offset += 8;
+        const sequenceResult = decodeVarintAt(logFileBytes, offset);
+        const sequence = sequenceResult.value;
+        offset += sequenceResult.bytesRead;
+        const dataLength = payloadLength - 8 - sequenceResult.bytesRead;
+        const updateData = logFileBytes.slice(offset, offset + dataLength);
+        offset += dataLength;
+        if (instanceId && sequence <= startSequence) {
+          continue;
+        }
+        applyUpdate(doc2.doc, updateData, "remote");
+        appliedCount++;
+        if (sequence > maxSequence) {
+          maxSequence = sequence;
+        }
+      } catch {
+        break;
+      }
+    }
+    if (instanceId && clock && maxSequence > startSequence) {
+      clock[instanceId] = {
+        sequence: maxSequence,
+        offset: logFileBytes.length,
+        file: filename
+      };
     }
     return appliedCount;
   }
@@ -15586,6 +15876,54 @@ ${err2.toString()}`);
       doc2.doc.off("update", updateHandler);
     }
   }
+  var IOS_NOTE_COLUMNS = "n.id, n.title, n.sd_id, n.folder_id, n.created, n.modified, n.deleted, n.pinned, n.content_preview, n.content_text";
+  function getCteParamsIOS(filter) {
+    if (!filter.cte) return [];
+    const placeholderCount = (filter.cte.match(/\?/g) || []).length;
+    return filter.params.slice(0, placeholderCount);
+  }
+  function getNonCteParamsIOS(filter) {
+    if (!filter.cte) return [...filter.params];
+    const placeholderCount = (filter.cte.match(/\?/g) || []).length;
+    return filter.params.slice(placeholderCount);
+  }
+  function buildSmartFolderQueryForIOS(filterJson, sortJson, sdId) {
+    const filter = JSON.parse(filterJson);
+    const sort = JSON.parse(sortJson);
+    const filterResult = buildFilterSQL(filter);
+    const sortResult = buildSortSQL(sort);
+    const hasNotes = filter.itemTypes.includes("note");
+    const hasTasks = filter.itemTypes.includes("task");
+    const parts = [];
+    const params2 = [];
+    if (filterResult.cte) {
+      parts.push(filterResult.cte);
+      params2.push(...getCteParamsIOS(filterResult));
+    }
+    parts.push(`SELECT ${IOS_NOTE_COLUMNS}`);
+    if (filterResult.ftsRequired) {
+      parts.push("FROM notes_fts");
+      parts.push("INNER JOIN notes n ON notes_fts.note_id = n.id");
+    } else {
+      parts.push("FROM notes n");
+      if (filterResult.joins) {
+        parts.push(filterResult.joins);
+      }
+    }
+    const whereParts = [`n.sd_id = ?`];
+    params2.push(sdId);
+    if (hasNotes && !hasTasks) {
+      whereParts.push("NOT EXISTS (SELECT 1 FROM tasks _t WHERE _t.note_id = n.id)");
+    } else if (hasTasks && !hasNotes) {
+      whereParts.push("EXISTS (SELECT 1 FROM tasks _t WHERE _t.note_id = n.id)");
+    }
+    whereParts.push(filterResult.where);
+    params2.push(...getNonCteParamsIOS(filterResult));
+    parts.push(`WHERE ${whereParts.join(" AND ")}`);
+    parts.push(`ORDER BY ${sortResult.orderBy}`);
+    const sql = parts.join(" ");
+    return JSON.stringify({ sql, params: params2 });
+  }
 
   // src/ios-bridge/index.ts
   var bridge = {
@@ -15731,6 +16069,7 @@ ${err2.toString()}`);
     createSmartFolder,
     updateSmartFolder,
     deleteSmartFolder,
+    buildSmartFolderQueryForIOS,
     // ==================== Polling Operations ====================
     pollingGroupAdd,
     pollingGroupRemove,

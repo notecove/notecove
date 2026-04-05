@@ -33,8 +33,14 @@ import {
   createProject,
   getProjectsState,
 } from '../project-operations.js';
+import {
+  createSmartFoldersDoc,
+  applySmartFoldersLogFile,
+  extractSmartFolders,
+  closeSmartFoldersDoc,
+} from '../smart-folder-operations.js';
 import { extractTaskInfo } from '../task-operations.js';
-import { openNotes, openFolderTrees, openProjectsDocs } from '../state.js';
+import { openNotes, openFolderTrees, openProjectsDocs, openSmartFolderDocs } from '../state.js';
 import { generateCompactId } from '../../utils/uuid-encoding.js';
 
 // Helper: encode Uint8Array to base64
@@ -61,6 +67,7 @@ describe('Cross-Platform Log Format Round-Trip', () => {
     openNotes.clear();
     openFolderTrees.clear();
     openProjectsDocs.clear();
+    openSmartFolderDocs.clear();
   });
 
   // ==================== Notes ====================
@@ -521,6 +528,73 @@ describe('Cross-Platform Log Format Round-Trip', () => {
       const parsed = parseLogFile(terminated);
       expect(parsed.records).toHaveLength(1);
       expect(parsed.terminated).toBe(true);
+    });
+  });
+
+  // ==================== Smart Folders ====================
+
+  describe('Smart Folders: desktop writes NCLG log → iOS bridge reads', () => {
+    const sdId = 'sf-cross-platform-test-sd';
+
+    afterEach(() => {
+      try {
+        closeSmartFoldersDoc(sdId);
+      } catch {
+        // ignore if already closed
+      }
+    });
+
+    it('should apply a desktop-written NCLG log file and extract the smart folder', () => {
+      // Simulate desktop creating a smart folder: get a Yjs update
+      const { SmartFolderDoc } =
+        require('../../crdt/smart-folder-doc.js') as typeof import('../../crdt/smart-folder-doc.js');
+      const doc = SmartFolderDoc.create(sdId);
+      let capturedUpdate: Uint8Array | null = null;
+      doc.doc.on('update', (update: Uint8Array) => {
+        capturedUpdate = update;
+      });
+      doc.createFolder({
+        name: 'From Desktop',
+        icon: 'star',
+        sdId,
+      });
+      expect(capturedUpdate).not.toBeNull();
+
+      // Desktop writes it as an NCLG log file via createLogFileFromUpdate
+      const updateBase64 = uint8ArrayToBase64(capturedUpdate!);
+      const logFileBase64 = createLogFileFromUpdate(updateBase64, Date.now(), 1);
+
+      // iOS bridge reads it via applySmartFoldersLogFile
+      createSmartFoldersDoc(sdId);
+      const recordCount = applySmartFoldersLogFile(
+        sdId,
+        logFileBase64,
+        'test-profile.test-instance.1234567890.crdtlog'
+      );
+      expect(recordCount).toBe(1);
+
+      // Verify the smart folder is extractable
+      const folders = extractSmartFolders(sdId);
+      expect(folders).toHaveLength(1);
+      expect(folders[0]!.name).toBe('From Desktop');
+      expect(folders[0]!.deleted).toBe(false);
+    });
+
+    it('should return 0 for a file with wrong magic (not NCLG format)', () => {
+      createSmartFoldersDoc(sdId);
+
+      // Build a fake file with wrong magic
+      const fake = new Uint8Array([0x00, 0x01, 0x02, 0x03, 0x01, 0xff]);
+      const fakeBase64 = uint8ArrayToBase64(fake);
+
+      const recordCount = applySmartFoldersLogFile(sdId, fakeBase64);
+      expect(recordCount).toBe(0);
+    });
+
+    it('should return 0 for a file shorter than 5 bytes', () => {
+      createSmartFoldersDoc(sdId);
+      const tooShort = uint8ArrayToBase64(new Uint8Array([0x4e, 0x43]));
+      expect(applySmartFoldersLogFile(sdId, tooShort)).toBe(0);
     });
   });
 });

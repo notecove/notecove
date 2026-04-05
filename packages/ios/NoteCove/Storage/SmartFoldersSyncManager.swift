@@ -23,6 +23,15 @@ final class SmartFoldersSyncManager: ObservableObject {
 
     @Published private(set) var lastError: Error?
 
+    /// SDs for which the last sync threw filesDownloading — these need a retry
+    /// even if the log directory's mod time hasn't changed.
+    private(set) var pendingDownloadRetry: Set<String> = []
+
+    /// Whether a specific SD has a pending download retry
+    func hasPendingDownloadRetry(for sdId: String) -> Bool {
+        pendingDownloadRetry.contains(sdId)
+    }
+
     private init() {}
 
     // MARK: - Smart Folder Sync
@@ -81,9 +90,15 @@ final class SmartFoldersSyncManager: ObservableObject {
             NotificationCenter.default.post(name: .smartFoldersDidChange, object: nil)
 
             lastError = nil
+            pendingDownloadRetry.remove(sdId)
             let vectorClock = BackgroundSyncService.parseVectorClock(vectorClockJson)
             NSLog("[SmartFoldersSyncManager] Smart folders sync complete")
             return BackgroundSyncService.SingletonSyncResult(synced: true, vectorClock: vectorClock)
+        } catch CRDTError.filesDownloading(let count) {
+            NSLog("[SmartFoldersSyncManager] \(count) smart folder log files downloading — will retry")
+            pendingDownloadRetry.insert(sdId)
+            lastError = CRDTError.filesDownloading(count: count)
+            throw CRDTError.filesDownloading(count: count)
         } catch {
             NSLog("[SmartFoldersSyncManager] Error syncing smart folders: \(error)")
             lastError = error
@@ -98,6 +113,12 @@ final class SmartFoldersSyncManager: ObservableObject {
 
     /// Check if smart folders need syncing
     func syncIfNeeded(sdId: String) async throws {
+        // Skip if CRDT bridge is not ready yet; the sync will be retried on app resume
+        guard crdtManager.isInitialized else {
+            NSLog("[SmartFoldersSyncManager] CRDT not initialized, skipping sync for SD: \(sdId)")
+            return
+        }
+
         guard let sd = storageManager.getDirectory(id: sdId),
               let sdURL = sd.url else {
             return
@@ -106,8 +127,9 @@ final class SmartFoldersSyncManager: ObservableObject {
         let smartFoldersDir = await crdtManager.getSmartFoldersDirectory(sdURL: sdURL)
         let logsDir = smartFoldersDir.appendingPathComponent("logs")
 
-        if FileManager.default.fileExists(atPath: logsDir.path) {
-            // Smart folders directory exists — sync
+        if FileManager.default.fileExists(atPath: logsDir.path) || pendingDownloadRetry.contains(sdId) {
+            // Smart folders directory exists (or a previous attempt triggered a download and needs retry)
+            pendingDownloadRetry.remove(sdId)
             try await syncSmartFolders(sdId: sdId)
         }
     }

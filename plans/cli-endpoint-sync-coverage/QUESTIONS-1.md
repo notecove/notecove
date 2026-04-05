@@ -7,6 +7,7 @@
 There is one existing cross-machine CLI test: `e2e/cli-task-sync.spec.ts`. It tests CLI task mutations (PATCH state, DELETE) via HTTP-over-Unix-socket between two shared-SD instances. **This is only for tasks.**
 
 For folders:
+
 - `e2e/folder-sync.spec.ts` tests folder move/rename/delete, but **via IPC** (`electronAPI.folder.move()`), not via the CLI HTTP endpoint `POST /cli/folders/:id/move`
 - `cli-server/__tests__/folder-endpoints-integration.test.ts` has unit tests for create/rename/delete but **no test for `POST /cli/folders/:id/move`**
 
@@ -17,8 +18,9 @@ Looking at the `POST /cli/folders/:id/move` implementation (cli-server.ts:6180),
 ### March 2026 audit items
 
 The `ADR/storage/object-creation-lifecycle.md` lists a March 2026 audit with these CRITICAL CLI items:
+
 - #4: CLI Projects: ALL ops SQL-only, no CRDT → status "Fixing"
-- #5: CLI Task soft delete: SQL-only → status "Fixing"  
+- #5: CLI Task soft delete: SQL-only → status "Fixing"
 - #6: CLI Note soft delete: SQL-only → status "Fixing"
 - #7: CLI Task field updates (except title): SQL-only → status "Fixing"
 
@@ -26,11 +28,12 @@ I don't know which of these are fully fixed. This needs to be checked before wri
 
 ### Existing mechanical enforcement gap
 
-`tools/check-entity-sync-coverage.js` enforces that every *entity type* has sync test files. But there's nothing enforcing that every *mutating CLI endpoint* has a cross-machine test. These are different levels of coverage.
+`tools/check-entity-sync-coverage.js` enforces that every _entity type_ has sync test files. But there's nothing enforcing that every _mutating CLI endpoint_ has a cross-machine test. These are different levels of coverage.
 
 ### Full list of mutating CLI endpoints (47 total)
 
 **CRDT-backed (must sync):**
+
 - `POST /cli/notes` — create note
 - `PATCH /cli/notes/:noteId` — update note metadata
 - `DELETE /cli/notes/:noteId` — soft delete note
@@ -64,6 +67,7 @@ I don't know which of these are fully fixed. This needs to be checked before wri
 - `POST /cli/projects/:slugPrefix/restore` — restore project
 
 **NOT sync-relevant (no CRDT data, infra/utility):**
+
 - `POST /cli/auth` — auth token setup
 - `POST /cli/open` — opens UI, no data mutation
 - `POST /instance/open-file` — opens file in UI
@@ -79,6 +83,7 @@ I don't know which of these are fully fixed. This needs to be checked before wri
 ### Q1: Projects — fix first or test-first?
 
 The March 2026 audit says CLI project operations are "SQL-only" (no CRDT). Status was "Fixing". Are these now fixed? If not, do you want:
+
 - (a) Fix them first (TDD: write cross-machine test → fix implementation → test passes)
 - (b) Skip CLI project cross-machine tests for now (explicit deferral)
 
@@ -91,6 +96,7 @@ Items #5, #6, #7 (task soft delete, note soft delete, task field updates) were S
 ### Q3: Scope for cross-machine tests — all or triage?
 
 You said "all mutating endpoints." I count 31 CRDT-backed endpoints across notes, tasks, folders, and projects. Some are niche (history tags, discovered-from, attachments). Should I:
+
 - (a) Cover all 31 with cross-machine tests
 - (b) Cover the core mutations (create/update/delete/move) for each entity type and defer edge cases (history tags, discovered-from, attachments)
 - (c) Your call — just tell me which to exclude
@@ -102,6 +108,7 @@ Attachments are binary files uploaded to the SD. Do cross-machine tests for `POS
 ### Q5: ADR — new file or update existing?
 
 For the mechanical enforcement ADR, options:
+
 - (a) New ADR: `ADR/testing/cli-endpoint-sync-coverage.md` — documents the requirement that every mutating CLI endpoint has a cross-machine test and the CI script that enforces it
 - (b) Update `ADR/integration/ipc-protocol.md` — add a section on required cross-machine test coverage for CLI mutations
 - (c) Update the existing ADR/testing/sync-test-guardrails.md to extend its scope to CLI endpoints
@@ -109,6 +116,7 @@ For the mechanical enforcement ADR, options:
 ### Q6: Mechanical enforcement mechanism
 
 The existing `check-entity-sync-coverage.js` reads an entity registry and checks test files exist. For CLI endpoints, options:
+
 - (a) New registry: add a `cliMutationEndpoints` array to `entity-registry.ts` (or new file) listing each endpoint with its expected cross-machine test file. A CI script checks these files exist.
 - (b) Convention-based: require that `e2e/cli-{entity}-sync.spec.ts` contains a test for every endpoint in the server that matches `{entity}` (grep-based CI check)
 - (c) Annotation in `cli-server.ts`: a comment/decorator above each mutating endpoint that names the cross-machine test. CI script greps for unannotated mutations.

@@ -10,11 +10,15 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
   Checkbox,
+  FormControl,
   FormControlLabel,
   FormGroup,
   FormLabel,
+  InputLabel,
+  MenuItem,
   Radio,
   RadioGroup,
+  Select,
   TextField,
   Typography,
 } from '@mui/material';
@@ -410,30 +414,44 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
 
           {/* Priority Range */}
           <Box sx={{ display: 'flex', gap: 2, mt: 1.5 }}>
-            <TextField
-              label="Min priority"
-              type="number"
-              size="small"
-              value={taskConfig.minPriority ?? ''}
-              onChange={(e) => {
-                const val = e.target.value ? parseInt(e.target.value, 10) : null;
-                updateTaskFilter({ minPriority: val });
-              }}
-              inputProps={{ min: 1, max: 5 }}
-              sx={{ flex: 1 }}
-            />
-            <TextField
-              label="Max priority"
-              type="number"
-              size="small"
-              value={taskConfig.maxPriority ?? ''}
-              onChange={(e) => {
-                const val = e.target.value ? parseInt(e.target.value, 10) : null;
-                updateTaskFilter({ maxPriority: val });
-              }}
-              inputProps={{ min: 1, max: 5 }}
-              sx={{ flex: 1 }}
-            />
+            <FormControl size="small" sx={{ flex: 1 }}>
+              <InputLabel id="min-priority-label">Min priority</InputLabel>
+              <Select
+                labelId="min-priority-label"
+                label="Min priority"
+                value={taskConfig.minPriority ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value === '' ? null : Number(e.target.value);
+                  updateTaskFilter({ minPriority: val });
+                }}
+              >
+                <MenuItem value="">Any</MenuItem>
+                <MenuItem value={1}>Highest</MenuItem>
+                <MenuItem value={2}>High</MenuItem>
+                <MenuItem value={3}>Medium</MenuItem>
+                <MenuItem value={4}>Low</MenuItem>
+                <MenuItem value={5}>Lowest</MenuItem>
+              </Select>
+            </FormControl>
+            <FormControl size="small" sx={{ flex: 1 }}>
+              <InputLabel id="max-priority-label">Max priority</InputLabel>
+              <Select
+                labelId="max-priority-label"
+                label="Max priority"
+                value={taskConfig.maxPriority ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value === '' ? null : Number(e.target.value);
+                  updateTaskFilter({ maxPriority: val });
+                }}
+              >
+                <MenuItem value="">Any</MenuItem>
+                <MenuItem value={1}>Highest</MenuItem>
+                <MenuItem value={2}>High</MenuItem>
+                <MenuItem value={3}>Medium</MenuItem>
+                <MenuItem value={4}>Low</MenuItem>
+                <MenuItem value={5}>Lowest</MenuItem>
+              </Select>
+            </FormControl>
           </Box>
         </Box>
       )}

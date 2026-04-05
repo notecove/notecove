@@ -199,6 +199,7 @@ const bridge = {
   createSmartFolder: smartFolderOperations.createSmartFolder,
   updateSmartFolder: smartFolderOperations.updateSmartFolder,
   deleteSmartFolder: smartFolderOperations.deleteSmartFolder,
+  buildSmartFolderQueryForIOS: smartFolderOperations.buildSmartFolderQueryForIOS,
 
   // ==================== Polling Operations ====================
   pollingGroupAdd: pollingOperations.pollingGroupAdd,

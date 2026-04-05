@@ -46,6 +46,12 @@ struct DebugUtilitiesView: View {
                         Label("Path Reg", systemImage: "externaldrive")
                     }
                     .tag(4)
+
+                SmartFolderDebugger()
+                    .tabItem {
+                        Label("Smart Folders", systemImage: "folder.badge.gearshape")
+                    }
+                    .tag(5)
             }
             .navigationTitle("Debug Utilities")
             .navigationBarTitleDisplayMode(.inline)
@@ -573,6 +579,195 @@ struct DebugPathRegistration: View {
         statusMessage = "Registered '\(name)' (id: \(sdId), type: \(sdType))"
         isError = false
         NSLog("[DebugPathRegistration] Registered path: %@ with SD_ID: %@", path, sdId)
+    }
+}
+
+// MARK: - Smart Folder Debugger
+
+struct SmartFolderDebugInfo: Identifiable {
+    let id: String
+    let name: String
+    let sdId: String
+    let filterJson: String
+    let generatedSQL: String
+    let params: [String]
+    let resultCount: Int
+    let errorMessage: String?
+    let taskCountForSD: Int
+    let tagCountForSD: Int
+    let taggedTaskCount: Int
+    let emptyContentTaskCount: Int
+    let sampleTaskContent: String
+    let tagNameNoteCounts: [(String, Int)]
+}
+
+struct SmartFolderDebugger: View {
+    @State private var folders: [SmartFolderDebugInfo] = []
+    @State private var isLoading = false
+    @State private var tableStats: String = ""
+
+    var body: some View {
+        List {
+            Section("Actions") {
+                Button("Refresh") {
+                    load()
+                }
+            }
+
+            if !tableStats.isEmpty {
+                Section("Table Counts") {
+                    Text(tableStats)
+                        .font(.caption)
+                        .fontDesign(.monospaced)
+                }
+            }
+
+            if isLoading {
+                Section {
+                    ProgressView()
+                }
+            } else if folders.isEmpty {
+                Section {
+                    Text("No smart folders found")
+                        .foregroundStyle(.secondary)
+                        .italic()
+                }
+            } else {
+                ForEach(folders) { sf in
+                    Section(sf.name) {
+                        LabeledContent("SD", value: sf.sdId)
+                        LabeledContent("Results", value: "\(sf.resultCount)")
+                            .foregroundStyle(sf.errorMessage != nil ? .red : .primary)
+                        LabeledContent("Tasks in SD", value: sf.taskCountForSD == -1 ? "err" : "\(sf.taskCountForSD)")
+                        LabeledContent("Tags in SD (note_tags)", value: sf.tagCountForSD == -1 ? "err" : "\(sf.tagCountForSD)")
+                        LabeledContent("Tagged tasks in SD", value: sf.taggedTaskCount == -1 ? "err" : "\(sf.taggedTaskCount)")
+                        LabeledContent("Task notes w/ empty content", value: sf.emptyContentTaskCount == -1 ? "err" : "\(sf.emptyContentTaskCount)")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sample task content:")
+                                .font(.caption2).fontWeight(.semibold)
+                            Text(sf.sampleTaskContent)
+                                .font(.caption2).fontDesign(.monospaced)
+                        }
+                        ForEach(sf.tagNameNoteCounts, id: \.0) { (tag, count) in
+                            LabeledContent("Notes with tag '\(tag)'", value: count == -1 ? "err" : "\(count)")
+                        }
+
+                        if let err = sf.errorMessage {
+                            Text("Error: \(err)")
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        }
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Filter JSON:")
+                                .font(.caption2)
+                                .fontWeight(.semibold)
+                            Text(sf.filterJson)
+                                .font(.caption2)
+                                .fontDesign(.monospaced)
+                        }
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Generated SQL:")
+                                .font(.caption2)
+                                .fontWeight(.semibold)
+                            Text(sf.generatedSQL)
+                                .font(.caption2)
+                                .fontDesign(.monospaced)
+                        }
+
+                        if !sf.params.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Params: \(sf.params.joined(separator: ", "))")
+                                    .font(.caption2)
+                                    .fontDesign(.monospaced)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Smart Folders")
+        .onAppear { load() }
+    }
+
+    private func load() {
+        isLoading = true
+        Task { @MainActor in
+            folders = loadSmartFolderDebugInfo()
+            tableStats = loadTableStats()
+            isLoading = false
+        }
+    }
+
+    private func loadTableStats() -> String {
+        let db = DatabaseManager.shared
+        guard db.isInitialized else { return "DB not initialized" }
+        var lines: [String] = []
+        for table in ["notes", "tasks", "smart_folders", "project_states", "note_tags", "tags"] {
+            if let count = try? db.getRowCount(tableName: table) {
+                lines.append("\(table): \(count)")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private func loadSmartFolderDebugInfo() -> [SmartFolderDebugInfo] {
+        let db = DatabaseManager.shared
+        guard db.isInitialized,
+              let allFolders = try? db.fetchAllSmartFolders() else { return [] }
+
+        return allFolders.map { folder in
+            let queryInfo = SmartFolderQueryBuilder.buildQuery(
+                filterJson: folder.filterJson,
+                sortJson: folder.sortJson,
+                sdId: folder.sdId
+            )
+
+            var resultCount = 0
+            var errorMsg: String? = nil
+            do {
+                let results = try db.executeSmartFolderQuery(record: folder)
+                resultCount = results.count
+            } catch {
+                errorMsg = error.localizedDescription
+            }
+
+            let taskCountForSD = (try? db.getTaskCountForSD(sdId: folder.sdId)) ?? -1
+            let tagCountForSD = (try? db.getTagCountForSD(sdId: folder.sdId)) ?? -1
+            let taggedTaskCount = (try? db.getTaggedTaskCountForSD(sdId: folder.sdId)) ?? -1
+            let emptyContentTaskCount = (try? db.getEmptyContentTaskCountForSD(sdId: folder.sdId)) ?? -1
+            let sampleTaskContent = (try? db.sampleTaskContentText(sdId: folder.sdId)) ?? "(err)"
+
+            // Extract tag names from filterJson
+            let tagParams: [String] = {
+                guard let data = folder.filterJson.data(using: .utf8),
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let tagFilter = json["tagFilter"] as? [String: Any] else { return [] }
+                let includeNames = tagFilter["includeTagNames"] as? [String] ?? []
+                let excludeNames = tagFilter["excludeTagNames"] as? [String] ?? []
+                return includeNames + excludeNames
+            }()
+            let tagNameNoteCounts: [(String, Int)] = tagParams.map { tag in
+                let count = (try? db.getNoteCountForTagName(tag, sdId: folder.sdId)) ?? -1
+                return (tag, count)
+            }
+
+            return SmartFolderDebugInfo(
+                id: folder.id, name: folder.name, sdId: folder.sdId,
+                filterJson: folder.filterJson,
+                generatedSQL: queryInfo?.sql ?? "(build failed — CRDT bridge not initialized?)",
+                params: queryInfo?.params.map { "\($0)" } ?? [],
+                resultCount: resultCount,
+                errorMessage: errorMsg,
+                taskCountForSD: taskCountForSD,
+                tagCountForSD: tagCountForSD,
+                taggedTaskCount: taggedTaskCount,
+                emptyContentTaskCount: emptyContentTaskCount,
+                sampleTaskContent: sampleTaskContent,
+                tagNameNoteCounts: tagNameNoteCounts
+            )
+        }
     }
 }
 

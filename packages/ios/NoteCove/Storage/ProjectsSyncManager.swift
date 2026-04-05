@@ -185,7 +185,7 @@ final class ProjectsSyncManager: ObservableObject {
                 }
             }
 
-            try dbManager.saveTask(task)
+            try dbManager.saveTask(task, contentText: result.contentText)
             NSLog("✅ [ProjectsSyncManager] Saved task: \(task.title)")
 
             lastError = nil

@@ -22,3 +22,5 @@ packages/ios/NoteCove/Editor/Resources/ios-editor.html
 website/.astro
 # Generated at build time
 packages/desktop/src/changelogs.json
+# Local debug/test data (not committed)
+tmpsd/

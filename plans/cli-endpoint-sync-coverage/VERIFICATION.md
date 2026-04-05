@@ -2,23 +2,23 @@
 
 ## Automated Testing
 
-| Strategy | Tests | Status |
-|----------|-------|--------|
-| Unit: registry completeness | `cli-endpoint-registry.test.ts` | 🟥 To Do |
-| Unit: wrapper enforcement | `cli-endpoint-registration.test.ts` | 🟥 To Do |
-| E2E cross-machine: folders | `e2e/cli-folder-sync.spec.ts` | 🟥 To Do |
-| E2E cross-machine: notes | `e2e/cli-note-sync.spec.ts` | 🟥 To Do |
-| E2E cross-machine: projects | `e2e/cli-project-sync.spec.ts` | 🟥 To Do |
-| E2E cross-machine: comments | `e2e/cli-comment-sync.spec.ts` | 🟥 To Do |
-| E2E cross-machine: tasks (extended) | `e2e/cli-task-sync.spec.ts` | 🟥 To Do |
-| E2E cross-machine: attachments | `e2e/cli-attachment-sync.spec.ts` | 🟥 To Do |
-| CI: test file coverage | `tools/check-cli-endpoint-sync-coverage.js` | 🟥 To Do |
+| Strategy                            | Tests                                       | Status   |
+| ----------------------------------- | ------------------------------------------- | -------- |
+| Unit: registry completeness         | `cli-endpoint-registry.test.ts`             | 🟥 To Do |
+| Unit: wrapper enforcement           | `cli-endpoint-registration.test.ts`         | 🟥 To Do |
+| E2E cross-machine: folders          | `e2e/cli-folder-sync.spec.ts`               | 🟥 To Do |
+| E2E cross-machine: notes            | `e2e/cli-note-sync.spec.ts`                 | 🟥 To Do |
+| E2E cross-machine: projects         | `e2e/cli-project-sync.spec.ts`              | 🟥 To Do |
+| E2E cross-machine: comments         | `e2e/cli-comment-sync.spec.ts`              | 🟥 To Do |
+| E2E cross-machine: tasks (extended) | `e2e/cli-task-sync.spec.ts`                 | 🟥 To Do |
+| E2E cross-machine: attachments      | `e2e/cli-attachment-sync.spec.ts`           | 🟥 To Do |
+| CI: test file coverage              | `tools/check-cli-endpoint-sync-coverage.js` | 🟥 To Do |
 
 ## Manual Verification
 
-| Check | Why Manual? | Status |
-|-------|-------------|--------|
-| (none) | | |
+| Check  | Why Manual? | Status |
+| ------ | ----------- | ------ |
+| (none) |             |        |
 
 ## Verification Checklist
 

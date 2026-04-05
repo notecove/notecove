@@ -304,6 +304,8 @@ extension CRDTManager {
         /// Relationship IDs extracted from CRDT (blocker task IDs and discovered-from task IDs)
         let blockerIds: [String]
         let discoveredFromIds: [String]
+        /// Plain text content extracted from the task note body (may be empty)
+        let contentText: String
     }
 
     /// Load a task and extract its metadata (including task-specific fields)
@@ -432,7 +434,8 @@ extension CRDTManager {
             let jsonData = try JSONSerialization.data(withJSONObject: dict)
             let decoder = JSONDecoder()
             let taskInfo = try decoder.decode(TaskInfo.self, from: jsonData)
-            return TaskInfoResult(taskInfo: taskInfo, vectorClock: vectorClock, blockerIds: blockerIds, discoveredFromIds: discoveredFromIds)
+            // Use the preview as content text — it contains the full visible body text
+            return TaskInfoResult(taskInfo: taskInfo, vectorClock: vectorClock, blockerIds: blockerIds, discoveredFromIds: discoveredFromIds, contentText: taskInfo.preview)
         } catch {
             throw CRDTError.javaScriptError("Failed to decode task metadata: \(error)")
         }

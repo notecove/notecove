@@ -115,6 +115,29 @@ extension CRDTManager {
         }
     }
 
+    // MARK: - Smart Folder Query Building
+
+    /// Build a SQL query for a smart folder using the shared TypeScript filter/sort builders.
+    /// Returns (sql, params) or nil on failure.
+    func buildSmartFolderQuery(filterJson: String, sortJson: String, sdId: String) -> (sql: String, params: [Any])? {
+        guard isInitialized, let bridge = bridge else { return nil }
+
+        guard let result = bridge.invokeMethod("buildSmartFolderQueryForIOS", withArguments: [filterJson, sortJson, sdId]),
+              let jsonString = result.toString(),
+              let data = jsonString.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let sql = obj["sql"] as? String,
+              let rawParams = obj["params"] as? [Any] else {
+            if let exception = jsContext?.exception {
+                NSLog("[CRDTManager] buildSmartFolderQueryForIOS exception: \(exception)")
+                jsContext?.exception = nil
+            }
+            return nil
+        }
+
+        return (sql: sql, params: rawParams)
+    }
+
     // MARK: - Smart Folder CRUD
 
     /// Create a new smart folder
@@ -312,6 +335,14 @@ extension CRDTManager {
             return
         }
 
+        // Trigger iCloud downloads for any files not yet available locally
+        let pendingCount = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+        if pendingCount > 0 {
+            NSLog("[CRDTManager+SmartFolders] \(pendingCount) log files pending iCloud download, triggering downloads")
+            iCloudFileHelper.startDownloadingDirectory(logsDir)
+            throw CRDTError.filesDownloading(count: pendingCount)
+        }
+
         let contents = try FileManager.default.contentsOfDirectory(atPath: logsDir.path)
         let logFiles = contents.filter { $0.hasSuffix(".crdtlog") || $0.hasSuffix(".crdtlog.zst") }
             .sorted()
@@ -323,6 +354,12 @@ extension CRDTManager {
         var totalRecords = 0
         for filename in logFiles {
             let logFile = logsDir.appendingPathComponent(filename)
+
+            // Skip files not yet downloaded from iCloud
+            guard iCloudFileHelper.isAvailableLocally(logFile) else {
+                NSLog("[CRDTManager+SmartFolders] Skipping not-downloaded file: \(filename)")
+                continue
+            }
 
             do {
                 var logData = try Data(contentsOf: logFile)

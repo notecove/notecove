@@ -553,10 +553,7 @@ struct NoteListView: View {
         }
     }
 
-    /// Whether we should show tasks interleaved with notes in the current view
-    private var shouldShowFolderTasks: Bool {
-        !isViewingRecentlyDeleted && !isViewingSmartFolder && !isInSearchMode
-    }
+
 
     /// Notes and tasks interleaved by modified date for normal folder/SD/AllNotes views
     private var displayedFolderItems: [FolderContentItem] {
@@ -688,88 +685,127 @@ struct NoteListView: View {
         // - Folder selected → filter by folderId only (non-deleted)
         // - SD selected (no folder) → filter by sdId only (non-deleted)
         // - Neither (All Notes) → all notes (non-deleted)
-        let observation: ValueObservation<ValueReducers.Fetch<[NoteRecord]>>
         if isViewingRecentlyDeleted {
             // Recently Deleted folder: get all deleted notes
             print("[NoteListView] Observing deleted notes (Recently Deleted)")
-            observation = dbManager.observeDeletedNotes()
-        } else if let sfId = smartFolderId {
-            // Smart folder: execute smart folder query
-            print("[NoteListView] Observing smart folder results: \(sfId)")
-            observation = dbManager.observeSmartFolderResults(smartFolderId: sfId)
-        } else if let folderId = folder?.id {
-            // Folder selected: get notes in that folder (non-deleted)
-            print("[NoteListView] Observing notes by folder: \(folderId)")
-            observation = dbManager.observeNotesByFolder(folderId: folderId)
-        } else if let sdId = sdId {
-            // SD selected but no folder: get all notes in that SD (non-deleted)
-            print("[NoteListView] Observing notes by SD: \(sdId)")
-            observation = dbManager.observeNotesBySd(sdId: sdId)
-        } else {
-            // Neither: get all notes across all SDs (non-deleted)
-            print("[NoteListView] Observing all notes")
-            observation = dbManager.observeAllNotes()
-        }
-
-        observationCancellable = observation.start(
-            in: dbManager.pool,
-            scheduling: .immediate,
-            onError: { error in
-                Task { @MainActor in
-                    print("[NoteListView] Database observation error: \(error)")
-                    errorMessage = "Could not load notes"
-                    isLoading = false
+            let observation = dbManager.observeDeletedNotes()
+            observationCancellable = observation.start(
+                in: dbManager.pool,
+                scheduling: .immediate,
+                onError: { error in
+                    Task { @MainActor in
+                        print("[NoteListView] Database observation error: \(error)")
+                        errorMessage = "Could not load notes"
+                        isLoading = false
+                    }
+                },
+                onChange: { noteRecords in
+                    Task { @MainActor in
+                        notes = noteRecords.map { Note(from: $0) }
+                        isLoading = false
+                    }
                 }
-            },
-            onChange: { noteRecords in
-                Task { @MainActor in
-                    if !firstCallbackReceived {
-                        firstCallbackReceived = true
-                        #if DEBUG
-                        let firstCallbackMs = (CFAbsoluteTimeGetCurrent() - tObserve) * 1000
-                        NSLog("[Startup] firstListRender=%.1fms (%d notes)", firstCallbackMs, noteRecords.count)
-                        #endif
-                    }
-
-                    let newNotes = noteRecords.map { Note(from: $0) }
-                    print("[NoteListView] GRDB observation fired with \(newNotes.count) notes")
-                    if let first = newNotes.first {
-                        print("[NoteListView] GRDB first note title: '\(first.title)'")
-                    }
-                    notes = newNotes
-                    print("[NoteListView] Set notes state variable to \(newNotes.count) notes")
-
-                    // Update polling group with visible note IDs for priority tracking
-                    if let activeSdId = storageManager.activeDirectory?.id {
-                        BackgroundSyncService.shared.updateVisibleNotes(
-                            newNotes.map { $0.id },
-                            sdId: activeSdId
-                        )
-                    }
-
-                    // Update selectedNote if it exists in the new data
-                    // This ensures title/preview updates propagate to the editor
-                    if let currentSelected = selectedNote,
-                       let updatedNote = newNotes.first(where: { $0.id == currentSelected.id }) {
-                        if updatedNote.title != currentSelected.title ||
-                           updatedNote.preview != currentSelected.preview ||
-                           updatedNote.modifiedAt != currentSelected.modifiedAt {
-                            selectedNote = updatedNote
-                        }
-                    }
-
-                    isLoading = false
-                    print("[NoteListView] Set isLoading = false")
-                }
-            }
-        )
-
-        // Also observe deleted tasks when viewing Recently Deleted
-        if isViewingRecentlyDeleted {
+            )
             startObservingDeletedTasks()
             stopObservingFolderTasks()
+        } else if let sfId = smartFolderId {
+            // Smart folder: use separated observation to correctly split notes vs tasks
+            print("[NoteListView] Observing smart folder items (separated): \(sfId)")
+            let observation = dbManager.observeSmartFolderItemsSeparated(smartFolderId: sfId)
+            observationCancellable = observation.start(
+                in: dbManager.pool,
+                scheduling: .immediate,
+                onError: { error in
+                    Task { @MainActor in
+                        print("[NoteListView] Smart folder observation error: \(error)")
+                        errorMessage = "Could not load smart folder"
+                        isLoading = false
+                    }
+                },
+                onChange: { items in
+                    Task { @MainActor in
+                        if !firstCallbackReceived {
+                            firstCallbackReceived = true
+                            #if DEBUG
+                            let firstCallbackMs = (CFAbsoluteTimeGetCurrent() - tObserve) * 1000
+                            NSLog("[Startup] firstListRender=%.1fms (%d notes, %d tasks)", firstCallbackMs, items.notes.count, items.tasks.count)
+                            #endif
+                        }
+                        notes = items.notes.map { Note(from: $0) }
+                        let newTasks = items.tasks.map { NCTask(from: $0) }
+                        folderTasks = newTasks
+                        loadProjectsForFolderTasks(newTasks)
+                        isLoading = false
+                    }
+                }
+            )
+            deletedTasksCancellable?.cancel()
+            deletedTasks = []
         } else {
-            // Cancel deleted task observation when not in Recently Deleted
+            // Normal note observation (folder / SD / All Notes)
+            let observation: ValueObservation<ValueReducers.Fetch<[NoteRecord]>>
+            if let folderId = folder?.id {
+                print("[NoteListView] Observing notes by folder: \(folderId)")
+                observation = dbManager.observeNotesByFolder(folderId: folderId)
+            } else if let sdId = sdId {
+                print("[NoteListView] Observing notes by SD: \(sdId)")
+                observation = dbManager.observeNotesBySd(sdId: sdId)
+            } else {
+                print("[NoteListView] Observing all notes")
+                observation = dbManager.observeAllNotes()
+            }
+
+            observationCancellable = observation.start(
+                in: dbManager.pool,
+                scheduling: .immediate,
+                onError: { error in
+                    Task { @MainActor in
+                        print("[NoteListView] Database observation error: \(error)")
+                        errorMessage = "Could not load notes"
+                        isLoading = false
+                    }
+                },
+                onChange: { noteRecords in
+                    Task { @MainActor in
+                        if !firstCallbackReceived {
+                            firstCallbackReceived = true
+                            #if DEBUG
+                            let firstCallbackMs = (CFAbsoluteTimeGetCurrent() - tObserve) * 1000
+                            NSLog("[Startup] firstListRender=%.1fms (%d notes)", firstCallbackMs, noteRecords.count)
+                            #endif
+                        }
+
+                        let newNotes = noteRecords.map { Note(from: $0) }
+                        print("[NoteListView] GRDB observation fired with \(newNotes.count) notes")
+                        if let first = newNotes.first {
+                            print("[NoteListView] GRDB first note title: '\(first.title)'")
+                        }
+                        notes = newNotes
+                        print("[NoteListView] Set notes state variable to \(newNotes.count) notes")
+
+                        // Update polling group with visible note IDs for priority tracking
+                        if let activeSdId = storageManager.activeDirectory?.id {
+                            BackgroundSyncService.shared.updateVisibleNotes(
+                                newNotes.map { $0.id },
+                                sdId: activeSdId
+                            )
+                        }
+
+                        // Update selectedNote if it exists in the new data
+                        if let currentSelected = selectedNote,
+                           let updatedNote = newNotes.first(where: { $0.id == currentSelected.id }) {
+                            if updatedNote.title != currentSelected.title ||
+                               updatedNote.preview != currentSelected.preview ||
+                               updatedNote.modifiedAt != currentSelected.modifiedAt {
+                                selectedNote = updatedNote
+                            }
+                        }
+
+                        isLoading = false
+                        print("[NoteListView] Set isLoading = false")
+                    }
+                }
+            )
             deletedTasksCancellable?.cancel()
             deletedTasks = []
             startObservingFolderTasks()

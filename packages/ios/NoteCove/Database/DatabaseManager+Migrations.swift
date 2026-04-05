@@ -144,6 +144,16 @@ extension DatabaseManager {
             }
         }
 
+        // Migration 27: Backfill note_tags from existing note content hashtags
+        migrator.registerMigration("v27_backfill_note_tags") { db in
+            try self.backfillNoteTagsFromContent(in: db)
+        }
+
+        // Migration 28: Re-backfill note_tags including title field (fixes tasks missing hashtags from title)
+        migrator.registerMigration("v28_backfill_note_tags_with_title") { db in
+            try self.backfillNoteTagsFromContent(in: db)
+        }
+
         try migrator.migrate(pool)
     }
 
@@ -1237,5 +1247,50 @@ extension DatabaseManager {
         try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_note_folder_links_source ON note_folder_links(source_note_id)")
         try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_note_folder_links_target ON note_folder_links(target_folder_id)")
         NSLog("🔄 [DatabaseManager] Migration v25: Added note_folder_links table for folder link tracking")
+    }
+
+    /// Migration v27: Backfill note_tags from inline content hashtags for all existing notes.
+    nonisolated private func backfillNoteTagsFromContent(in db: Database) throws {
+        // Tag name → tag ID cache for this migration
+        var tagIdByName: [String: String] = [:]
+
+        // Load existing tags to avoid duplicates
+        let existingTags = try Row.fetchAll(db, sql: "SELECT id, name FROM tags")
+        for row in existingTags {
+            tagIdByName[row["name"]] = row["id"]
+        }
+
+        let notes = try Row.fetchAll(db, sql: "SELECT id, title, content_text FROM notes WHERE deleted = 0")
+        var noteCount = 0
+
+        for note in notes {
+            let noteId: String = note["id"]
+            let title: String = note["title"] ?? ""
+            let contentText: String = note["content_text"] ?? ""
+            let tagNames = TagExtractor.extractTags(from: title + " " + contentText)
+            guard !tagNames.isEmpty else { continue }
+
+            // Delete existing auto-extracted tags for this note (from prior partial runs)
+            try db.execute(sql: "DELETE FROM note_tags WHERE note_id = ?", arguments: [noteId])
+
+            for name in tagNames {
+                let tagId: String
+                if let existing = tagIdByName[name] {
+                    tagId = existing
+                } else {
+                    let newId = Base32IdGenerator.generate()
+                    try db.execute(sql: "INSERT OR IGNORE INTO tags (id, name) VALUES (?, ?)", arguments: [newId, name])
+                    tagIdByName[name] = newId
+                    tagId = newId
+                }
+                try db.execute(
+                    sql: "INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?, ?)",
+                    arguments: [noteId, tagId]
+                )
+            }
+            noteCount += 1
+        }
+
+        NSLog("🔄 [DatabaseManager] Backfilled note_tags for \(noteCount) notes (title+content)")
     }
 }

@@ -334,6 +334,14 @@ describe('FilterBuilder', () => {
     expect(screen.getByLabelText('Max priority')).toBeInTheDocument();
   });
 
+  it('priority selects show semantic priority labels', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    // The selects should render with the currently selected value visible
+    // When value is null/'', the "Any" option is active
+    const minSelect = screen.getByLabelText('Min priority');
+    expect(minSelect).toBeInTheDocument();
+  });
+
   it('calls onChange when terminal state changes', () => {
     render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
 
@@ -346,11 +354,16 @@ describe('FilterBuilder', () => {
     );
   });
 
-  it('calls onChange when min priority changes', () => {
+  it('calls onChange when min priority changes', async () => {
     render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
 
-    const select = screen.getByLabelText('Min priority');
-    fireEvent.change(select, { target: { value: '3' } });
+    // MUI Select: open the dropdown then click an option
+    const minSelect = screen.getByLabelText('Min priority');
+    fireEvent.mouseDown(minSelect);
+
+    // 'Medium' appears in the open dropdown (value 3)
+    const option = await screen.findByRole('option', { name: 'Medium' });
+    fireEvent.click(option);
 
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -22,6 +22,10 @@ struct SmartFolderFilterConfig: Codable {
 struct TagFilterConfig: Codable {
     let includeTagIds: [String]?
     let excludeTagIds: [String]?
+    /// Preferred over includeTagIds — resolved by tag name at query time (cross-profile compatible)
+    let includeTagNames: [String]?
+    /// Preferred over excludeTagIds — resolved by tag name at query time (cross-profile compatible)
+    let excludeTagNames: [String]?
 }
 
 struct TaskFilterConfig: Codable {
@@ -76,6 +80,7 @@ enum SmartFolderQueryBuilder {
             return nil
         }
 
+        NSLog("[SmartFolderQueryBuilder] Filter: itemTypes=\(filter.itemTypes), combineMode=\(filter.combineMode), textSearch=\(filter.textSearch ?? "(nil)"), task=\(filter.task != nil ? "set" : "nil")")
         return buildQuery(filter: filter, sort: sort, sdId: sdId)
     }
 
@@ -134,10 +139,39 @@ enum SmartFolderQueryBuilder {
             }
         }
 
+        // Text search (FTS5)
+        var ftsRequired = false
+        if let textSearch = filter.textSearch, !textSearch.isEmpty {
+            ftsRequired = true
+            let escaped = textSearch.replacingOccurrences(of: "\"", with: "\"\"")
+            conditions.append("notes_fts MATCH ?")
+            params.append("\"\(escaped)\"*")
+        }
+
         // Tag filtering
+        // Prefer name-based lookup (cross-profile compatible) over ID-based (profile-local)
         if let tagFilter = filter.tagFilter {
-            if let includeTags = tagFilter.includeTagIds, !includeTags.isEmpty {
-                let placeholders = includeTags.map { _ in "?" }.joined(separator: ", ")
+            let includeNames = tagFilter.includeTagNames?.filter { !$0.isEmpty } ?? []
+            let excludeNames = tagFilter.excludeTagNames?.filter { !$0.isEmpty } ?? []
+            // Only fall back to IDs if names are not provided (matching TypeScript behavior)
+            let includeIds = includeNames.isEmpty ? (tagFilter.includeTagIds?.filter { !$0.isEmpty } ?? []) : []
+            let excludeIds = excludeNames.isEmpty ? (tagFilter.excludeTagIds?.filter { !$0.isEmpty } ?? []) : []
+
+            if !includeNames.isEmpty {
+                let placeholders = includeNames.map { _ in "?" }.joined(separator: ", ")
+                conditions.append("""
+                    n.id IN (
+                        SELECT nt.note_id FROM note_tags nt
+                        INNER JOIN tags tg ON nt.tag_id = tg.id
+                        WHERE tg.name IN (\(placeholders))
+                        GROUP BY nt.note_id
+                        HAVING COUNT(DISTINCT nt.tag_id) = ?
+                    )
+                    """)
+                params.append(contentsOf: includeNames)
+                params.append(includeNames.count)
+            } else if !includeIds.isEmpty {
+                let placeholders = includeIds.map { _ in "?" }.joined(separator: ", ")
                 conditions.append("""
                     n.id IN (
                         SELECT note_id FROM note_tags
@@ -146,19 +180,29 @@ enum SmartFolderQueryBuilder {
                         HAVING COUNT(DISTINCT tag_id) = ?
                     )
                     """)
-                params.append(contentsOf: includeTags)
-                params.append(includeTags.count)
+                params.append(contentsOf: includeIds)
+                params.append(includeIds.count)
             }
 
-            if let excludeTags = tagFilter.excludeTagIds, !excludeTags.isEmpty {
-                let placeholders = excludeTags.map { _ in "?" }.joined(separator: ", ")
+            if !excludeNames.isEmpty {
+                let placeholders = excludeNames.map { _ in "?" }.joined(separator: ", ")
+                conditions.append("""
+                    n.id NOT IN (
+                        SELECT nt.note_id FROM note_tags nt
+                        INNER JOIN tags tg ON nt.tag_id = tg.id
+                        WHERE tg.name IN (\(placeholders))
+                    )
+                    """)
+                params.append(contentsOf: excludeNames)
+            } else if !excludeIds.isEmpty {
+                let placeholders = excludeIds.map { _ in "?" }.joined(separator: ", ")
                 conditions.append("""
                     n.id NOT IN (
                         SELECT note_id FROM note_tags
                         WHERE tag_id IN (\(placeholders))
                     )
                     """)
-                params.append(contentsOf: excludeTags)
+                params.append(contentsOf: excludeIds)
             }
         }
 
@@ -231,11 +275,23 @@ enum SmartFolderQueryBuilder {
 
             if !taskConditions.isEmpty {
                 let joined = taskConditions.joined(separator: " AND ")
-                conditions.append("""
-                    EXISTS (
-                        SELECT 1 FROM tasks t2 WHERE t2.note_id = n.id AND \(joined)
-                    )
-                    """)
+                if hasNotes {
+                    // Both notes and tasks: notes (no task record) should always pass;
+                    // tasks must satisfy the task conditions.
+                    conditions.append("""
+                        (
+                            NOT EXISTS (SELECT 1 FROM tasks t3 WHERE t3.note_id = n.id)
+                            OR EXISTS (SELECT 1 FROM tasks t2 WHERE t2.note_id = n.id AND \(joined))
+                        )
+                        """)
+                } else {
+                    // Tasks only: all items are tasks, so task conditions apply directly.
+                    conditions.append("""
+                        EXISTS (
+                            SELECT 1 FROM tasks t2 WHERE t2.note_id = n.id AND \(joined)
+                        )
+                        """)
+                }
             }
         }
 
@@ -259,10 +315,13 @@ enum SmartFolderQueryBuilder {
         let orderBy = buildSortSQL(sort: sort)
 
         // Build final query - return NoteRecord columns
+        let fromClause = ftsRequired
+            ? "FROM notes_fts INNER JOIN notes n ON notes_fts.note_id = n.id"
+            : "FROM notes n"
         let sql = """
             SELECT n.id, n.title, n.sd_id, n.folder_id, n.created, n.modified,
                    n.deleted, n.pinned, n.content_preview, n.content_text
-            FROM notes n
+            \(fromClause)
             WHERE \(whereClause)
             ORDER BY \(orderBy)
             """
