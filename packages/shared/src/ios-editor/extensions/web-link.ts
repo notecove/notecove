@@ -318,7 +318,10 @@ function isPositionInChipLink(
   );
 
   for (const deco of decorations) {
-    if (pos > deco.from && pos <= deco.to) {
+    // Strictly inside: pos must be > from AND < to.
+    // deco.to is the position after the chip — using < (not <=) prevents
+    // the ArrowRight fallback from silently intercepting the event there.
+    if (pos > deco.from && pos < deco.to) {
       return { from: deco.from, to: deco.to };
     }
   }

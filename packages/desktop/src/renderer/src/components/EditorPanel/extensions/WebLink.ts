@@ -162,9 +162,11 @@ function isPositionInChipLink(
 
   // Find if we're within any of the hidden link ranges
   for (const deco of decorations) {
-    // Check if pos is at or just after the decoration's end
-    // (because cursor can be at the end of the hidden text)
-    if (pos > deco.from && pos <= deco.to) {
+    // Check if pos is strictly inside the hidden range (not at either endpoint).
+    // deco.to is the position *after* the last hidden character — the cursor is
+    // after the chip there, not inside it.  Using < (not <=) prevents the cursor
+    // guard from incorrectly ejecting the cursor when it sits just after the chip.
+    if (pos > deco.from && pos < deco.to) {
       // Get the link mark at this position
       const node = state.doc.nodeAt(deco.from);
       if (node) {

@@ -521,6 +521,13 @@ export function getTipTapEditorStyles(
       '& .link-chip--loading': {
         opacity: 0.7,
       },
+      // Shown when the chip's text range is selected (e.g. after first Backspace press)
+      '& .link-chip--selected': {
+        outline: `2px solid ${theme.palette.primary.main}`,
+        outlineOffset: '1px',
+        backgroundColor:
+          theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.10)',
+      },
       '& .link-chip-favicon': {
         width: '14px',
         height: '14px',

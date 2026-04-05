@@ -958,6 +958,51 @@ test.describe('Web Links - Bare URL Sync', () => {
   });
 });
 
+test.describe('Web Links - Chip backspace deletion', () => {
+  test('Backspace twice deletes a chip; first Backspace shows selection highlight', async ({
+    page,
+  }) => {
+    await page.evaluate(async () => {
+      await window.electronAPI.appState.set('linkDisplayPreference', 'chip');
+    });
+    await page.reload();
+    await page.waitForLoadState('domcontentloaded');
+    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+
+    // Type URL followed by space to trigger autolinking, then some text
+    await page.keyboard.type('AB https://example.com CD');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // Wait for chip to appear
+    await expect(page.locator('.ProseMirror .link-chip')).toBeVisible({ timeout: 5000 });
+
+    // Navigate to end, press ArrowLeft three times to get past "CD" and space,
+    // landing cursor just after the chip
+    await page.keyboard.press('Meta+ArrowDown');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+    await page.keyboard.press('End');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+    await page.keyboard.press('ArrowLeft'); // D
+    await page.keyboard.press('ArrowLeft'); // C
+    await page.keyboard.press('ArrowLeft'); // space between chip and CD
+
+    // First Backspace: should select the chip (visual highlight via link-chip--selected class)
+    await page.keyboard.press('Backspace');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+    await expect(page.locator('.ProseMirror .link-chip--selected')).toBeVisible({ timeout: 3000 });
+
+    // Second Backspace: should delete the chip
+    await page.keyboard.press('Backspace');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+    await expect(page.locator('.ProseMirror .link-chip')).not.toBeVisible({ timeout: 3000 });
+  });
+});
+
 test.describe('Web Links - Chip cursor navigation', () => {
   test('ArrowRight from before chip lands after chip, not inside it', async ({ page }) => {
     // Switch to chip display mode so links render as chips

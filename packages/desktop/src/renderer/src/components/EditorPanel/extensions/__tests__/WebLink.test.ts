@@ -344,9 +344,20 @@ describe('WebLink chip arrow key navigation', () => {
     editor.destroy();
   });
 
-  function pressArrow(key: 'ArrowLeft' | 'ArrowRight') {
+  function pressKey(key: string) {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
     editor.view.someProp('handleKeyDown', (f) => f(editor.view, event));
+  }
+
+  function pressArrow(key: 'ArrowLeft' | 'ArrowRight') {
+    pressKey(key);
+  }
+
+  function pressKeyAndReturnHandled(key: string): boolean | undefined {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    return editor.view.someProp('handleKeyDown', (f) => f(editor.view, event)) as
+      | boolean
+      | undefined;
   }
 
   it('chip plugin should have decorations for chip link', () => {
@@ -406,5 +417,34 @@ describe('WebLink chip arrow key navigation', () => {
     pressArrow('ArrowRight');
     // Should NOT jump — cursor stays after chip (handler returns false)
     expect(editor.state.selection.from).toBe(AFTER_CHIP);
+  });
+
+  // --- Backspace / cursor-guard tests (these fail before the pos < deco.to fix) ---
+
+  it('ArrowRight at AFTER_CHIP is not intercepted by chip handler', () => {
+    editor.commands.setTextSelection(AFTER_CHIP);
+    // The handler should return false (not consume the event) at AFTER_CHIP
+    const handled = pressKeyAndReturnHandled('ArrowRight');
+    expect(handled).toBeFalsy();
+  });
+
+  it('cursor guard does not eject cursor at AFTER_CHIP when arriving from a later position', () => {
+    // Simulate: user was somewhere after the chip, then clicked just after the chip.
+    // oldPos > chipRange.from triggers the ejection bug.
+    editor.commands.setTextSelection(15); // position in " after" text
+    editor.commands.setTextSelection(AFTER_CHIP);
+    // Without the fix, cursor guard sees pos===deco.to as "inside chip" and
+    // ejects the cursor backwards to BEFORE_CHIP (8).
+    expect(editor.state.selection.from).toBe(AFTER_CHIP);
+  });
+
+  it('Backspace from AFTER_CHIP selects the chip range', () => {
+    // Arrive at AFTER_CHIP from a later position (triggers the ejection without fix)
+    editor.commands.setTextSelection(15);
+    editor.commands.setTextSelection(AFTER_CHIP);
+    // First Backspace should select the chip
+    pressKey('Backspace');
+    expect(editor.state.selection.from).toBe(BEFORE_CHIP);
+    expect(editor.state.selection.to).toBe(AFTER_CHIP);
   });
 });

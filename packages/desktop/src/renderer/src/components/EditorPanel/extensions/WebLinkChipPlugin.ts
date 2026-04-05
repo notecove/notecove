@@ -406,6 +406,20 @@ export function createWebLinkChipPlugin(): Plugin<DecorationSet> {
         update(view) {
           // Update the module-level view reference
           currentEditorView = view;
+
+          // Update selection highlight on chip widgets.
+          // When the editor selection covers a chip's text range, add the
+          // link-chip--selected class to give the user visual feedback that
+          // the chip is selected and will be deleted on the next Backspace.
+          const chipElements = view.dom.querySelectorAll<HTMLElement>('[data-link-from]');
+          const { selection } = view.state;
+          chipElements.forEach((chip) => {
+            const chipFrom = parseInt(chip.getAttribute('data-link-from') ?? '-1', 10);
+            const chipTo = parseInt(chip.getAttribute('data-link-to') ?? '-1', 10);
+            const isSelected =
+              !selection.empty && selection.from <= chipFrom && chipTo <= selection.to;
+            chip.classList.toggle('link-chip--selected', isSelected);
+          });
         },
         destroy() {
           // Clear the view reference on destroy

@@ -97,4 +97,21 @@ describe('iOS WebLink chip arrow key navigation', () => {
     // Should NOT jump — cursor stays after chip (handler returns false)
     expect(editor.state.selection.from).toBe(AFTER_CHIP);
   });
+
+  // --- isPositionInChipLink endpoint fix (fails before pos < deco.to fix) ---
+
+  it('ArrowRight at AFTER_CHIP is not intercepted by chip handler', () => {
+    editor.commands.setTextSelection(AFTER_CHIP);
+    const event = new KeyboardEvent('keydown', {
+      key: 'ArrowRight',
+      bubbles: true,
+      cancelable: true,
+    });
+    // Without the fix, isPositionInChipLink returns true at deco.to (AFTER_CHIP),
+    // so the inside-chip fallback in ArrowRight fires and returns true.
+    const handled = editor.view.someProp('handleKeyDown', (f) => f(editor.view, event)) as
+      | boolean
+      | undefined;
+    expect(handled).toBeFalsy();
+  });
 });
