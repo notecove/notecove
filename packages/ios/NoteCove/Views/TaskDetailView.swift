@@ -54,6 +54,9 @@ struct TaskDetailView: View {
     // Remote deletion
     @State private var showDeletedAlert = false
 
+    // Toolbar delete
+    @State private var showingDeleteConfirmation = false
+
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var dbManager = DatabaseManager.shared
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
@@ -137,8 +140,22 @@ struct TaskDetailView: View {
                     Button(action: { showCommentPanel = true }) {
                         Label("Comments", systemImage: "bubble.left.and.text.bubble.right")
                     }
+                    Divider()
+                    Button(role: .destructive, action: { showingDeleteConfirmation = true }) {
+                        Label("Delete", systemImage: "trash")
+                    }
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
+                }
+                .confirmationDialog(
+                    "Move task to Recently Deleted?",
+                    isPresented: $showingDeleteConfirmation,
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete", role: .destructive) {
+                        deleteTask()
+                    }
+                    Button("Cancel", role: .cancel) {}
                 }
             }
         }
@@ -665,6 +682,24 @@ struct TaskDetailView: View {
                         Divider()
                     }
                 }
+            }
+        }
+    }
+
+    private func deleteTask() {
+        Task { @MainActor in
+            do {
+                let taskBridge = TaskDataBridge.shared
+                if !taskBridge.isInitialized {
+                    try await taskBridge.initialize()
+                }
+                try await taskBridge.deleteTask(taskId: task.id, sdId: task.sdId)
+                NSLog("[TaskDetailView] Deleted task \(task.id)")
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                dismiss()
+            } catch {
+                NSLog("[TaskDetailView] Error deleting task: \(error)")
+                errorMessage = "Could not delete task"
             }
         }
     }

@@ -2431,4 +2431,32 @@ final class TaskTrackingUITests: XCTestCase {
             "Previously visible task '\(targetLabel)' should still be visible (scroll position preserved)"
         )
     }
+
+    // MARK: - Toolbar Delete Tests
+
+    /// Test that the '...' toolbar menu in TaskDetailView contains a Delete option
+    func testTaskDetailToolbarDeleteOption() throws {
+        let app = launchAppWithTestData()
+
+        guard navigateToFirstTask(app: app) else {
+            throw XCTSkip("Could not navigate to a task")
+        }
+
+        sleep(2)
+
+        // Tap the '...' (More) menu button in the toolbar
+        let moreButton = app.buttons["More"]
+        guard moreButton.waitForExistence(timeout: 3) else {
+            throw XCTSkip("More button not found in toolbar")
+        }
+        moreButton.tap()
+        sleep(1)
+
+        // Assert that the Delete option is present in the menu
+        let deleteButton = app.buttons["Delete"]
+        XCTAssertTrue(
+            deleteButton.waitForExistence(timeout: 2),
+            "Delete option should exist in the '...' toolbar menu"
+        )
+    }
 }
