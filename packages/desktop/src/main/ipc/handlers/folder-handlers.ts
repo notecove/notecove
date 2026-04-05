@@ -439,9 +439,9 @@ function handleMoveFolder(ctx: HandlerContext) {
   };
 }
 
-function handleEmitFolderSelected(ctx: HandlerContext) {
-  return (_event: IpcMainInvokeEvent, folderId: string): void => {
-    ctx.broadcastToAll('folder:selected', folderId);
+function handleEmitFolderSelected(_ctx: HandlerContext) {
+  return (event: IpcMainInvokeEvent, folderId: string): void => {
+    event.sender.send('folder:selected', folderId);
   };
 }
 

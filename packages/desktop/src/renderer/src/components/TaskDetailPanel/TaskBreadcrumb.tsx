@@ -8,6 +8,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import { Home as HomeIcon, ChevronRight as ChevronRightIcon } from '@mui/icons-material';
+import { IS_MINIMAL_WINDOW } from '../../hooks/useWindowMode';
 
 interface TaskBreadcrumbProps {
   sdId: string | undefined;
@@ -114,15 +115,20 @@ export const TaskBreadcrumb: React.FC<TaskBreadcrumbProps> = ({ sdId, folderId }
           <ChevronRightIcon sx={{ fontSize: 16, mx: 0.5, color: 'text.disabled' }} />
           <Typography
             variant="body2"
-            onClick={() => {
-              void window.electronAPI.folder.emitSelected(folder.id);
-            }}
+            onClick={
+              IS_MINIMAL_WINDOW
+                ? undefined
+                : () => {
+                    void window.electronAPI.folder.emitSelected(folder.id);
+                  }
+            }
             sx={{
               color: 'text.secondary',
               fontSize: '0.813rem',
               whiteSpace: 'nowrap',
-              cursor: 'pointer',
-              '&:hover': { textDecoration: 'underline' },
+              ...(IS_MINIMAL_WINDOW
+                ? {}
+                : { cursor: 'pointer', '&:hover': { textDecoration: 'underline' } }),
             }}
           >
             {folder.name}

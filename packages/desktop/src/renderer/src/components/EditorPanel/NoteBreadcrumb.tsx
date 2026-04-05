@@ -13,6 +13,7 @@ import {
   PushPinOutlined as PushPinOutlinedIcon,
 } from '@mui/icons-material';
 import { EmojiText } from '../EmojiText/EmojiText';
+import { IS_MINIMAL_WINDOW } from '../../hooks/useWindowMode';
 
 interface NoteBreadcrumbProps {
   noteId: string | null;
@@ -186,15 +187,20 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
             <ChevronRightIcon sx={{ fontSize: 16, mx: 0.5, color: 'text.disabled' }} />
             <Typography
               variant="body2"
-              onClick={() => {
-                void window.electronAPI.folder.emitSelected(folder.id);
-              }}
+              onClick={
+                IS_MINIMAL_WINDOW
+                  ? undefined
+                  : () => {
+                      void window.electronAPI.folder.emitSelected(folder.id);
+                    }
+              }
               sx={{
                 color: 'text.secondary',
                 fontSize: '0.813rem',
                 whiteSpace: 'nowrap',
-                cursor: 'pointer',
-                '&:hover': { textDecoration: 'underline' },
+                ...(IS_MINIMAL_WINDOW
+                  ? {}
+                  : { cursor: 'pointer', '&:hover': { textDecoration: 'underline' } }),
               }}
             >
               {folder.name}

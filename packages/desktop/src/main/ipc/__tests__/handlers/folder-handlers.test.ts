@@ -1244,24 +1244,28 @@ describe('Folder Handlers', () => {
   });
 
   describe('folder:emitSelected', () => {
-    it('should broadcast folder selection to all windows', async () => {
-      const mockEvent = {} as any;
+    it('should send folder selection only to the sender window, not all windows', async () => {
+      const mockSend = jest.fn();
+      const mockEvent = { sender: { send: mockSend } } as any;
       const folderId = 'folder-123';
 
-      // Mock BrowserWindow to capture broadcasts
+      // Set up a separate window to confirm broadcast does NOT occur
       const { BrowserWindow } = await import('electron');
-      const mockWindow = {
+      const otherWindow = {
         webContents: {
           send: jest.fn(),
           isDestroyed: jest.fn().mockReturnValue(false),
         },
         isDestroyed: jest.fn().mockReturnValue(false),
       };
-      (BrowserWindow.getAllWindows as jest.Mock).mockReturnValue([mockWindow]);
+      (BrowserWindow.getAllWindows as jest.Mock).mockReturnValue([otherWindow]);
 
       await invokeHandler('folder:emitSelected', mockEvent, folderId);
 
-      expect(mockWindow.webContents.send).toHaveBeenCalledWith('folder:selected', folderId);
+      // Must send to the originating window's sender
+      expect(mockSend).toHaveBeenCalledWith('folder:selected', folderId);
+      // Must NOT broadcast to other windows
+      expect(otherWindow.webContents.send).not.toHaveBeenCalledWith('folder:selected', folderId);
     });
   });
 
