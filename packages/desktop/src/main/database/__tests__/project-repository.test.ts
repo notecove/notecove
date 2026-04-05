@@ -620,4 +620,68 @@ describe('ProjectRepository', () => {
       expect(updatedTask!.stateId).toBe('closed');
     });
   });
+
+  describe('syncTypesFromCrdt', () => {
+    let project: ProjectCache;
+    let taskRepository: TaskRepository;
+
+    beforeEach(async () => {
+      project = await repository.createProject({
+        name: 'Type Test Project',
+        slugPrefix: 'TYPTEST',
+        sdId: testSdId,
+      });
+      taskRepository = new TaskRepository(adapter);
+    });
+
+    it('should nullify type_id on tasks whose type no longer exists after sync', async () => {
+      // Create a task with a type
+      const types = await repository.getTypes(project.id);
+      const bugType = types[0]!;
+
+      const task = await taskRepository.createTask({
+        title: 'Test Task',
+        projectId: project.id,
+        sdId: testSdId,
+        typeId: bugType.id,
+      });
+
+      // Verify task has the type set
+      const before = await taskRepository.getTask(task.id);
+      expect(before!.typeId).toBe(bugType.id);
+
+      // Sync without that type (simulate it being deleted)
+      const remainingTypes = types.filter((t) => t.id !== bugType.id);
+
+      await repository.syncTypesFromCrdt(project.id, remainingTypes);
+
+      // Give the background cleanup a moment to run
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      // Task's type_id should be nullified
+      const after = await taskRepository.getTask(task.id);
+      expect(after!.typeId).toBeNull();
+    });
+
+    it('should not modify tasks whose type still exists after sync', async () => {
+      const types = await repository.getTypes(project.id);
+      const bugType = types[0]!;
+
+      const task = await taskRepository.createTask({
+        title: 'Test Task',
+        projectId: project.id,
+        sdId: testSdId,
+        typeId: bugType.id,
+      });
+
+      // Sync with same types (getTypes already returns TypeConfig[])
+      const sameTypes = [...types];
+
+      await repository.syncTypesFromCrdt(project.id, sameTypes);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const after = await taskRepository.getTask(task.id);
+      expect(after!.typeId).toBe(bugType.id);
+    });
+  });
 });

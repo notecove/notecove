@@ -222,6 +222,14 @@ export function useFolderTasks(
       });
     });
 
+    const cleanupStateRemoved = window.electronAPI.project.onStateRemoved(() => {
+      if (isActive) void loadTasks();
+    });
+
+    const cleanupTypeRemoved = window.electronAPI.project.onTypeRemoved(() => {
+      if (isActive) void loadTasks();
+    });
+
     return () => {
       isActive = false;
       cleanupCreated();
@@ -229,6 +237,8 @@ export function useFolderTasks(
       cleanupDeleted();
       cleanupPermanentDeleted();
       cleanupPinned();
+      cleanupStateRemoved();
+      cleanupTypeRemoved();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folderId, tagFilterKey, refreshCounter]);
@@ -336,6 +346,14 @@ export function useAllTasks(
       });
     });
 
+    const cleanupStateRemoved = window.electronAPI.project.onStateRemoved(() => {
+      if (isActive) void loadTasks();
+    });
+
+    const cleanupTypeRemoved = window.electronAPI.project.onTypeRemoved(() => {
+      if (isActive) void loadTasks();
+    });
+
     return () => {
       isActive = false;
       cleanupCreated();
@@ -343,6 +361,8 @@ export function useAllTasks(
       cleanupDeleted();
       cleanupPermanentDeleted();
       cleanupPinned();
+      cleanupStateRemoved();
+      cleanupTypeRemoved();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sdId, tagFilterKey]);
@@ -458,6 +478,14 @@ export function useProjectTasks(projectId: string | null, filter?: Partial<TaskF
       );
     });
 
+    const cleanupStateRemoved = window.electronAPI.project.onStateRemoved((data) => {
+      if (isActive && data.projectId === projectId) void loadTasks();
+    });
+
+    const cleanupTypeRemoved = window.electronAPI.project.onTypeRemoved((data) => {
+      if (isActive && data.projectId === projectId) void loadTasks();
+    });
+
     return () => {
       isActive = false;
       cleanupCreated();
@@ -465,6 +493,8 @@ export function useProjectTasks(projectId: string | null, filter?: Partial<TaskF
       cleanupDeleted();
       cleanupPermanentDeleted();
       cleanupPinned();
+      cleanupStateRemoved();
+      cleanupTypeRemoved();
     };
     // Intentionally listing specific filter properties to avoid unnecessary re-fetches
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -537,6 +567,8 @@ export function useSearchTasks(query: string, filter?: Partial<TaskFilter>) {
     const cleanupDeleted = window.electronAPI.task.onDeleted(debouncedRefresh);
     const cleanupPermanentDeleted = window.electronAPI.task.onPermanentDeleted(debouncedRefresh);
     const cleanupPinned = window.electronAPI.task.onPinned(debouncedRefresh);
+    const cleanupStateRemoved = window.electronAPI.project.onStateRemoved(debouncedRefresh);
+    const cleanupTypeRemoved = window.electronAPI.project.onTypeRemoved(debouncedRefresh);
 
     return () => {
       isActive = false;
@@ -549,6 +581,8 @@ export function useSearchTasks(query: string, filter?: Partial<TaskFilter>) {
       cleanupDeleted();
       cleanupPermanentDeleted();
       cleanupPinned();
+      cleanupStateRemoved();
+      cleanupTypeRemoved();
     };
     // Intentionally listing specific filter properties to avoid unnecessary re-fetches
     // eslint-disable-next-line react-hooks/exhaustive-deps

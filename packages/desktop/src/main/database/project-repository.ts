@@ -653,6 +653,29 @@ export class ProjectRepository {
       await this.adapter.rollback();
       throw error;
     }
+
+    // Background cleanup: nullify type_id on tasks whose type no longer exists.
+    // Fire-and-forget so it doesn't block the IPC response, even for large task counts.
+    if (types.length > 0) {
+      const typeIds = types.map((t) => t.id);
+      const placeholders = typeIds.map(() => '?').join(', ');
+      void this.adapter
+        .exec(
+          `UPDATE tasks SET type_id = NULL WHERE project_id = ? AND type_id IS NOT NULL AND type_id NOT IN (${placeholders})`,
+          [projectId, ...typeIds]
+        )
+        .catch((err: unknown) => {
+          console.error('[syncTypesFromCrdt] Background type_id cleanup failed:', err);
+        });
+    } else {
+      void this.adapter
+        .exec(`UPDATE tasks SET type_id = NULL WHERE project_id = ? AND type_id IS NOT NULL`, [
+          projectId,
+        ])
+        .catch((err: unknown) => {
+          console.error('[syncTypesFromCrdt] Background type_id cleanup failed:', err);
+        });
+    }
   }
 
   // ============================================================================

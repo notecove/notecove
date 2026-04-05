@@ -185,6 +185,10 @@ export const mockElectronAPI = {
     onStateUpdated: jest.fn().mockReturnValue(noop),
     onStateRemoved: jest.fn().mockReturnValue(noop),
     onStatesReordered: jest.fn().mockReturnValue(noop),
+    onTypeAdded: jest.fn().mockReturnValue(noop),
+    onTypeUpdated: jest.fn().mockReturnValue(noop),
+    onTypeRemoved: jest.fn().mockReturnValue(noop),
+    onTypesReordered: jest.fn().mockReturnValue(noop),
   },
 };
 
@@ -304,6 +308,10 @@ export function setupMocks(): void {
   mockElectronAPI.project.onStateUpdated.mockReturnValue(noop);
   mockElectronAPI.project.onStateRemoved.mockReturnValue(noop);
   mockElectronAPI.project.onStatesReordered.mockReturnValue(noop);
+  mockElectronAPI.project.onTypeAdded.mockReturnValue(noop);
+  mockElectronAPI.project.onTypeUpdated.mockReturnValue(noop);
+  mockElectronAPI.project.onTypeRemoved.mockReturnValue(noop);
+  mockElectronAPI.project.onTypesReordered.mockReturnValue(noop);
   mockElectronAPI.appState.get.mockImplementation((key: string) => {
     if (key === 'searchQuery') return Promise.resolve(null);
     if (key === 'selectedFolderId') return Promise.resolve(null);

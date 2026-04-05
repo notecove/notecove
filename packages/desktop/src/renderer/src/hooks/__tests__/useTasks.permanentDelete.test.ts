@@ -34,6 +34,10 @@ Object.defineProperty(window, 'electronAPI', {
       onPermanentDeleted: mockOnPermanentDeleted,
       onPinned: jest.fn().mockReturnValue(noop),
     },
+    project: {
+      onStateRemoved: jest.fn().mockReturnValue(noop),
+      onTypeRemoved: jest.fn().mockReturnValue(noop),
+    },
   },
 });
 

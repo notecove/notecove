@@ -7,6 +7,8 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import {
   useFolderTasks,
+  useAllTasks,
+  useProjectTasks,
   useSearchTasks,
   useDiscoveredFromTasks,
   useExposedTasks,
@@ -31,6 +33,8 @@ let onBlockerAddedCallbacks: Array<(data: { taskId: string; blockerTaskId: strin
 let onBlockerRemovedCallbacks: Array<(data: { taskId: string; blockerTaskId: string }) => void> =
   [];
 let onStateChangedCallbacks: Array<(data: { task: TaskCache }) => void> = [];
+let onStateRemovedCallbacks: Array<(data: { projectId: string; stateId: string }) => void> = [];
+let onTypeRemovedCallbacks: Array<(data: { projectId: string; typeId: string }) => void> = [];
 
 const mockTaskList = jest.fn();
 const mockTaskSearch = jest.fn();
@@ -95,6 +99,20 @@ const mockOnStateChanged = jest.fn().mockImplementation((cb) => {
   };
 });
 
+const mockTaskListByProject = jest.fn();
+const mockOnStateRemoved = jest.fn().mockImplementation((cb) => {
+  onStateRemovedCallbacks.push(cb);
+  return () => {
+    onStateRemovedCallbacks = onStateRemovedCallbacks.filter((c) => c !== cb);
+  };
+});
+const mockOnTypeRemoved = jest.fn().mockImplementation((cb) => {
+  onTypeRemovedCallbacks.push(cb);
+  return () => {
+    onTypeRemovedCallbacks = onTypeRemovedCallbacks.filter((c) => c !== cb);
+  };
+});
+
 const mockGetDiscoveredFrom = jest.fn();
 const mockGetChildren = jest.fn();
 const mockAddDiscoveredFrom = jest.fn();
@@ -112,6 +130,7 @@ Object.defineProperty(window, 'electronAPI', {
   value: {
     task: {
       list: mockTaskList,
+      listByProject: mockTaskListByProject,
       search: mockTaskSearch,
       onCreated: mockOnCreated,
       onUpdated: mockOnUpdated,
@@ -131,6 +150,10 @@ Object.defineProperty(window, 'electronAPI', {
       getBlockedBy: mockGetBlockedBy,
       addBlocker: mockAddBlocker,
       removeBlocker: mockRemoveBlocker,
+    },
+    project: {
+      onStateRemoved: mockOnStateRemoved,
+      onTypeRemoved: mockOnTypeRemoved,
     },
   },
 });
@@ -180,6 +203,8 @@ function resetCallbacks() {
   onBlockerAddedCallbacks = [];
   onBlockerRemovedCallbacks = [];
   onStateChangedCallbacks = [];
+  onStateRemovedCallbacks = [];
+  onTypeRemovedCallbacks = [];
 }
 
 describe('useFolderTasks', () => {
@@ -853,5 +878,287 @@ describe('useChildTasks', () => {
     });
 
     expect(result.current.children).toHaveLength(0);
+  });
+});
+
+describe('useFolderTasks - project event reactivity', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetCallbacks();
+    mockTaskList.mockReset();
+    mockTaskList.mockResolvedValue([]);
+  });
+
+  it('re-fetches tasks when onStateRemoved fires', async () => {
+    const initial = [createMockTask({ id: 'task-1', stateName: 'Old State' })];
+    const updated = [createMockTask({ id: 'task-1', stateName: 'To Do' })];
+    mockTaskList.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
+
+    const { result } = renderHook(() => useFolderTasks('folder-1'));
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.stateName).toBe('Old State');
+    });
+
+    act(() => {
+      for (const cb of onStateRemovedCallbacks) {
+        cb({ projectId: 'project-1', stateId: 'old-state-id' });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.stateName).toBe('To Do');
+    });
+
+    expect(mockTaskList).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-fetches tasks when onTypeRemoved fires', async () => {
+    const initial = [createMockTask({ id: 'task-1', typeName: 'Bug' })];
+    const updated = [createMockTask({ id: 'task-1', typeName: null })];
+    mockTaskList.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
+
+    const { result } = renderHook(() => useFolderTasks('folder-1'));
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.typeName).toBe('Bug');
+    });
+
+    act(() => {
+      for (const cb of onTypeRemovedCallbacks) {
+        cb({ projectId: 'project-1', typeId: 'bug-type-id' });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.typeName).toBeNull();
+    });
+
+    expect(mockTaskList).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('useAllTasks - project event reactivity', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetCallbacks();
+    mockTaskList.mockReset();
+    mockTaskList.mockResolvedValue([]);
+  });
+
+  it('re-fetches tasks when onStateRemoved fires', async () => {
+    const initial = [createMockTask({ id: 'task-1', stateName: 'Old State' })];
+    const updated = [createMockTask({ id: 'task-1', stateName: 'To Do' })];
+    mockTaskList.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
+
+    const { result } = renderHook(() => useAllTasks('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.stateName).toBe('Old State');
+    });
+
+    act(() => {
+      for (const cb of onStateRemovedCallbacks) {
+        cb({ projectId: 'project-1', stateId: 'old-state-id' });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.stateName).toBe('To Do');
+    });
+
+    expect(mockTaskList).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-fetches tasks when onTypeRemoved fires', async () => {
+    const initial = [createMockTask({ id: 'task-1', typeName: 'Bug' })];
+    const updated = [createMockTask({ id: 'task-1', typeName: null })];
+    mockTaskList.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
+
+    const { result } = renderHook(() => useAllTasks('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.typeName).toBe('Bug');
+    });
+
+    act(() => {
+      for (const cb of onTypeRemovedCallbacks) {
+        cb({ projectId: 'project-1', typeId: 'bug-type-id' });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.typeName).toBeNull();
+    });
+
+    expect(mockTaskList).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('useProjectTasks - project event reactivity', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetCallbacks();
+    mockTaskListByProject.mockReset();
+    mockTaskListByProject.mockResolvedValue([]);
+  });
+
+  it('re-fetches tasks when onStateRemoved fires for same project', async () => {
+    const initial = [createMockTask({ id: 'task-1', projectId: 'project-1', stateName: 'Old' })];
+    const updated = [createMockTask({ id: 'task-1', projectId: 'project-1', stateName: 'To Do' })];
+    mockTaskListByProject.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
+
+    const { result } = renderHook(() => useProjectTasks('project-1'));
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.stateName).toBe('Old');
+    });
+
+    act(() => {
+      for (const cb of onStateRemovedCallbacks) {
+        cb({ projectId: 'project-1', stateId: 'old-state-id' });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.stateName).toBe('To Do');
+    });
+
+    expect(mockTaskListByProject).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not re-fetch when onStateRemoved fires for a different project', async () => {
+    const initial = [createMockTask({ id: 'task-1', projectId: 'project-1' })];
+    mockTaskListByProject.mockResolvedValue(initial);
+
+    renderHook(() => useProjectTasks('project-1'));
+
+    await waitFor(() => {
+      expect(mockTaskListByProject).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      for (const cb of onStateRemovedCallbacks) {
+        cb({ projectId: 'project-other', stateId: 'some-state' });
+      }
+    });
+
+    // Still only 1 call — no reload triggered for different project
+    expect(mockTaskListByProject).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-fetches tasks when onTypeRemoved fires for same project', async () => {
+    const initial = [createMockTask({ id: 'task-1', projectId: 'project-1', typeName: 'Bug' })];
+    const updated = [createMockTask({ id: 'task-1', projectId: 'project-1', typeName: null })];
+    mockTaskListByProject.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
+
+    const { result } = renderHook(() => useProjectTasks('project-1'));
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.typeName).toBe('Bug');
+    });
+
+    act(() => {
+      for (const cb of onTypeRemovedCallbacks) {
+        cb({ projectId: 'project-1', typeId: 'bug-type-id' });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.typeName).toBeNull();
+    });
+
+    expect(mockTaskListByProject).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not re-fetch when onTypeRemoved fires for a different project', async () => {
+    const initial = [createMockTask({ id: 'task-1', projectId: 'project-1', typeName: 'Bug' })];
+    mockTaskListByProject.mockResolvedValue(initial);
+
+    renderHook(() => useProjectTasks('project-1'));
+
+    await waitFor(() => {
+      expect(mockTaskListByProject).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      for (const cb of onTypeRemovedCallbacks) {
+        cb({ projectId: 'project-other', typeId: 'some-type' });
+      }
+    });
+
+    expect(mockTaskListByProject).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useSearchTasks - project event reactivity', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+    resetCallbacks();
+    mockTaskSearch.mockReset();
+    mockTaskSearch.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('re-executes search when onStateRemoved fires', async () => {
+    const initial = [createMockTask({ id: 'task-1', stateName: 'Old State' })];
+    const updated = [createMockTask({ id: 'task-1', stateName: 'To Do' })];
+    mockTaskSearch.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
+
+    const { result } = renderHook(() => useSearchTasks('matching'));
+
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.stateName).toBe('Old State');
+    });
+
+    act(() => {
+      for (const cb of onStateRemovedCallbacks) {
+        cb({ projectId: 'project-1', stateId: 'old-state-id' });
+      }
+      jest.advanceTimersByTime(500);
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.stateName).toBe('To Do');
+    });
+
+    expect(mockTaskSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-executes search when onTypeRemoved fires', async () => {
+    const initial = [createMockTask({ id: 'task-1', typeName: 'Bug' })];
+    const updated = [createMockTask({ id: 'task-1', typeName: null })];
+    mockTaskSearch.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
+
+    const { result } = renderHook(() => useSearchTasks('matching'));
+
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.typeName).toBe('Bug');
+    });
+
+    act(() => {
+      for (const cb of onTypeRemovedCallbacks) {
+        cb({ projectId: 'project-1', typeId: 'bug-type-id' });
+      }
+      jest.advanceTimersByTime(500);
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.typeName).toBeNull();
+    });
+
+    expect(mockTaskSearch).toHaveBeenCalledTimes(2);
   });
 });
