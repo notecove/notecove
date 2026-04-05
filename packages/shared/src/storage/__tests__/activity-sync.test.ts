@@ -988,6 +988,99 @@ describe('ActivitySync', () => {
     });
   });
 
+  describe('forInitialSync: skip missing items immediately', () => {
+    let syncWithChecks: ActivitySync;
+
+    beforeEach(() => {
+      const callbacksWithChecks: jest.Mocked<ActivitySyncCallbacks> = {
+        reloadNote: jest.fn().mockResolvedValue(undefined),
+        reloadItem: jest.fn().mockResolvedValue(undefined),
+        getLoadedNotes: jest.fn().mockReturnValue([]),
+        checkItemExists: jest.fn().mockResolvedValue(false), // items do NOT exist on disk
+        checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+      };
+      syncWithChecks = new ActivitySync(
+        mockFs,
+        instanceId,
+        activityDir,
+        'test-sd',
+        callbacksWithChecks
+      );
+    });
+
+    it('should skip items immediately when forInitialSync=true and item does not exist on disk', async () => {
+      // Activity log references a note that was permanently deleted (no longer on disk)
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(
+        new TextEncoder().encode('note|deleted-note-1|5\nnote|deleted-note-2|3\n')
+      );
+      mockFs.stat.mockResolvedValue({ size: 999, mtimeMs: 0, ctimeMs: 0 });
+
+      const start = Date.now();
+      await syncWithChecks.syncFromOtherInstances(true);
+      await syncWithChecks.waitForPendingSyncs();
+      const elapsed = Date.now() - start;
+
+      // Should complete quickly (no 44-second retry cycle)
+      expect(elapsed).toBeLessThan(500);
+      // Should NOT call reloadItem for deleted notes
+      const callbacks = (syncWithChecks as any).callbacks as jest.Mocked<ActivitySyncCallbacks>;
+      expect(callbacks.reloadItem).not.toHaveBeenCalled();
+    });
+
+    it('should still retry when forInitialSync=false (live sync) even if item not on disk yet', async () => {
+      // Same scenario but live sync: item will eventually appear
+      const callbacksLive: jest.Mocked<ActivitySyncCallbacks> = {
+        reloadNote: jest.fn().mockResolvedValue(undefined),
+        reloadItem: jest.fn().mockResolvedValue(undefined),
+        getLoadedNotes: jest.fn().mockReturnValue([]),
+        checkItemExists: jest.fn().mockResolvedValue(false), // not on disk
+        checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+        fastPathMaxDelayMs: 200, // short timeout so test doesn't take forever
+      };
+      const syncLive = new ActivitySync(mockFs, instanceId, activityDir, 'test-sd', callbacksLive);
+
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note|new-note-1|1\n'));
+      mockFs.stat.mockResolvedValue({ size: 999, mtimeMs: 0, ctimeMs: 0 });
+
+      await syncLive.syncFromOtherInstances(false); // forInitialSync = false
+      // Wait for retries to exhaust (200ms max)
+      await sleep(500);
+
+      // Should have tried to reload multiple times (retried, not skipped immediately)
+      // checkCRDTLogExists is called on each retry attempt
+      expect(callbacksLive.checkCRDTLogExists).toHaveBeenCalled();
+    });
+
+    it('should sync items that DO exist on disk even with forInitialSync=true', async () => {
+      const callbacksExists: jest.Mocked<ActivitySyncCallbacks> = {
+        reloadNote: jest.fn().mockResolvedValue(undefined),
+        reloadItem: jest.fn().mockResolvedValue(undefined),
+        getLoadedNotes: jest.fn().mockReturnValue([]),
+        checkItemExists: jest.fn().mockResolvedValue(true), // item DOES exist on disk
+        checkCRDTLogExists: jest.fn().mockResolvedValue(true), // CRDT log ready
+      };
+      const syncExists = new ActivitySync(
+        mockFs,
+        instanceId,
+        activityDir,
+        'test-sd',
+        callbacksExists
+      );
+
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('note|existing-note-1|5\n'));
+      mockFs.stat.mockResolvedValue({ size: 999, mtimeMs: 0, ctimeMs: 0 });
+
+      await syncExists.syncFromOtherInstances(true);
+      await syncExists.waitForPendingSyncs();
+
+      // Should have synced (reloadItem called)
+      expect(callbacksExists.reloadItem).toHaveBeenCalledWith('note', 'existing-note-1', 'test-sd');
+    });
+  });
+
   describe('cleanupOwnStaleEntries with new format', () => {
     it('should clean up stale entries in new format', async () => {
       mockFs.exists.mockResolvedValue(true);

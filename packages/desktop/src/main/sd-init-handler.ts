@@ -3,7 +3,10 @@
  *
  * Handles the full initialization sequence when a new storage directory is created:
  * structure setup, SD marker, activity dir, StorageManager registration, folder tree loading,
- * watcher setup, profile presence, and existing note scanning.
+ * watcher setup, and profile presence.
+ *
+ * Note discovery (loading existing notes/tasks into the DB) runs in the background after
+ * the initial sync completes, so the IPC response returns quickly.
  *
  * Extracted from index.ts to reduce god-file complexity.
  */
@@ -11,10 +14,6 @@
 import { join } from 'path';
 import {
   SyncDirectoryStructure,
-  extractTitleFromDoc,
-  extractTextAndSnippet,
-  extractTags,
-  resolveLinks,
   SDMarker,
   type SDType,
   type AppendLogManager,
@@ -33,6 +32,7 @@ import {
   recordCloudSyncWarningDismissed,
 } from './cloud-sync-warning-state';
 import { pinSDOffline } from './cloud-sync-pinner';
+import { discoverNewItems } from './note-discovery';
 
 /** URL for the "Learn More" button on cloud sync warnings */
 const CLOUD_SYNC_LEARN_MORE_URL = 'https://notecove.app/docs/guide/cloud-sync-offline';
@@ -89,7 +89,7 @@ export function createSDInitHandler(
       console.log(`[Init] ===== Initializing new SD: ${sdId} at ${sdPath} =====`);
 
       // 1. Create SD config and initialize structure
-      sendProgress(1, 8, 'Creating storage directory structure...');
+      sendProgress(1, 5, 'Creating storage directory structure...');
       console.log(`[Init] Step 1: Creating SD structure`);
       const sdConfig = { id: sdId, path: sdPath, label: '' };
       const newSdStructure = new SyncDirectoryStructure(fsAdapter, sdConfig);
@@ -103,20 +103,20 @@ export function createSDInitHandler(
       }
 
       // 2. Ensure activity directory exists (required for watchers)
-      sendProgress(2, 8, 'Setting up activity tracking...');
+      sendProgress(2, 5, 'Setting up activity tracking...');
       const activityDir = join(sdPath, 'activity');
       console.log(`[Init] Step 2: Creating activity directory at ${activityDir}`);
       await fsAdapter.mkdir(activityDir);
       console.log(`[Init] Step 2: Activity directory created successfully`);
 
       // 3. Register with StorageManager
-      sendProgress(3, 8, 'Registering storage directory...');
+      sendProgress(3, 5, 'Registering storage directory...');
       console.log(`[Init] Step 3: Registering with StorageManager`);
       storageManager.registerSD(sdId, sdPath);
       console.log(`[Init] Step 3: Registered with StorageManager`);
 
       // 4. Load folder tree for this SD and populate DB cache
-      sendProgress(4, 8, 'Loading folder structure...');
+      sendProgress(4, 5, 'Loading folder structure...');
       console.log(`[Init] Step 4: Loading folder tree`);
       const folderTree = await crdtManager.loadFolderTree(sdId);
       // Populate DB cache from CRDT (DB-first: renderer reads from DB, not CRDT)
@@ -147,7 +147,7 @@ export function createSDInitHandler(
       }
 
       // 5. Set up watchers for this SD
-      sendProgress(5, 8, 'Setting up file watchers...');
+      sendProgress(5, 5, 'Setting up file watchers...');
       console.log(`[Init] Step 5: Setting up watchers`);
       const sdWatcherResult = await sdWatcherManager.setupSDWatchers(
         sdId,
@@ -159,10 +159,24 @@ export function createSDInitHandler(
         crdtManager,
         database
       );
-      // For runtime SD addition, run initial sync in background (non-blocking)
-      // This allows the UI to respond immediately while sync happens asynchronously
-      void sdWatcherResult.runInitialSync().then(() => {
+      // Run initial sync and item discovery in background — non-blocking.
+      // Items are imported via activity-log sync (runInitialSync) and then any
+      // remaining on-disk items are caught by discoverNewItems.  Both run after
+      // the IPC response returns so the UI becomes responsive immediately.
+      void sdWatcherResult.runInitialSync().then(async () => {
         console.log(`[Init] Step 5: Initial sync complete for SD: ${sdId}`);
+        // Second pass: pick up any items that exist on disk but were not in the
+        // activity log (e.g. pre-activity-log notes) or whose project hadn't synced yet.
+        try {
+          const discovered = await discoverNewItems(sdId, sdPath, database, crdtManager);
+          if (discovered.size > 0) {
+            console.log(
+              `[Init] Post-sync discovery found ${discovered.size} item(s) for SD: ${sdId}`
+            );
+          }
+        } catch (err) {
+          console.error(`[Init] Post-sync discovery failed for SD: ${sdId}:`, err);
+        }
       });
       console.log(`[Init] Step 5: Watchers set up, initial sync running in background`);
 
@@ -172,116 +186,8 @@ export function createSDInitHandler(
         console.log(`[Init] Step 5.5: Profile presence written`);
       }
 
-      // 6. Scan for existing notes on disk and load them into database
-      // Sub-phases: scanning → loading (with per-item progress) → indexing
-      console.log(`[Init] Step 6: Scanning for existing notes`);
-      try {
-        // 6a. Scan: discover all notes on disk
-        // listNotes() traverses the sharded directory structure — can take a moment on large SDs
-        sendProgress(6, 8, 'Scanning storage for notes...');
-
-        const noteDirectories = await newSdStructure.listNotes();
-        let loadedCount = 0;
-
-        // Filter out system/junk files — accept any alphanumeric ID format
-        // (UUIDs, CUIDs, base32 IDs, etc.)
-        const isValidNoteId = (id: string): boolean => {
-          return (
-            !id.startsWith('.') &&
-            id.length > 0 &&
-            id !== 'undefined' &&
-            id !== 'Icon' &&
-            !id.includes('\r') &&
-            id !== 'desktop.ini' &&
-            id !== 'Thumbs.db' &&
-            !/\s\(\d+\)$/.test(id)
-          );
-        };
-
-        const validNoteIds = noteDirectories.filter(isValidNoteId);
-        const totalNotes = validNoteIds.length;
-
-        console.log(`[Init] Step 6a: Found ${totalNotes} notes on disk`);
-        sendProgress(6, 8, `Found ${totalNotes} notes`);
-
-        // 6b. Load: import each note into database with per-item progress
-        sendProgress(7, 8, 'Loading notes...', 0, totalNotes);
-
-        for (let i = 0; i < validNoteIds.length; i++) {
-          const noteId = validNoteIds[i] as string;
-
-          // Emit per-item progress frequently for responsive UI
-          if (i % 5 === 0 || i === validNoteIds.length - 1) {
-            sendProgress(7, 8, 'Loading notes...', i + 1, totalNotes);
-          }
-
-          // Check if note is already in database
-          const existingNote = await database.getNote(noteId);
-          if (existingNote) continue;
-
-          try {
-            // Load note from disk
-            await crdtManager.loadNote(noteId, sdId);
-
-            // Extract metadata and insert into database
-            const noteDoc = crdtManager.getNoteDoc(noteId);
-            const doc = crdtManager.getDocument(noteId);
-            if (doc) {
-              const crdtMetadata = noteDoc?.getMetadata();
-              const folderId = crdtMetadata?.folderId ?? null;
-              // Extract title and strip any HTML/XML tags that might be present
-              let title = extractTitleFromDoc(doc, 'content');
-              // Strip HTML/XML tags from title
-              title = title.replace(/<[^>]+>/g, '').trim() || 'Untitled';
-
-              // Extract text content for tag indexing and caching
-              const content = doc.getXmlFragment('content');
-              const { contentText, contentPreview } = extractTextAndSnippet(content, 200);
-
-              // Resolve [[uuid]] links to [[title]] in title and preview
-              const linkResolver = async (linkNoteId: string) => {
-                const linkedNote = await database.getNote(linkNoteId);
-                return linkedNote?.title ?? null;
-              };
-              const resolvedTitle = await resolveLinks(title, linkResolver);
-              const resolvedPreview = await resolveLinks(contentPreview, linkResolver);
-
-              await database.upsertNote({
-                id: noteId,
-                title: resolvedTitle,
-                sdId,
-                folderId,
-                created: crdtMetadata?.created ?? Date.now(),
-                modified: crdtMetadata?.modified ?? Date.now(),
-                deleted: crdtMetadata?.deleted ?? false,
-                pinned: crdtMetadata?.pinned ?? false,
-                contentPreview: resolvedPreview,
-                contentText,
-              });
-
-              // Extract and index tags
-              const tags = extractTags(contentText);
-              for (const tagName of tags) {
-                const tag =
-                  (await database.getTagByName(tagName)) ?? (await database.createTag(tagName));
-                await database.addTagToNote(noteId, tag.id);
-              }
-
-              loadedCount++;
-            }
-          } catch (error) {
-            console.error(`[Init] Failed to load note ${noteId}:`, error);
-          }
-        }
-
-        // 6c. Done
-        sendProgress(8, 8, `Loaded ${loadedCount} notes`);
-        console.log(`[Init] Step 6: Loaded ${loadedCount} existing notes from disk`);
-      } catch (error) {
-        console.error(`[Init] Failed to scan for existing notes:`, error);
-      }
-
-      // Send completion
+      // Send completion — note/task discovery runs in background (above), so the
+      // IPC response and progress dialog close quickly without blocking on disk I/O.
       safeBroadcast('sd:init-complete', { sdId });
 
       console.log(`[Init] ===== Successfully initialized new SD: ${sdId} =====`);

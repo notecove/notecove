@@ -424,7 +424,7 @@ export class ActivitySync {
    * Returns a set of note IDs that were affected by the sync.
    * Polls for update files in parallel to avoid head-of-line blocking.
    */
-  async syncFromOtherInstances(): Promise<Set<string>> {
+  async syncFromOtherInstances(forInitialSync = false): Promise<Set<string>> {
     const affectedNotes = new Set<string>();
 
     try {
@@ -537,7 +537,7 @@ export class ActivitySync {
               // If there's no pending sync, start one
               // Otherwise, the pending sync will be followed by another sync for the highest sequence
               if (!this.pendingSyncs.has(itemId)) {
-                this.startSyncChain(itemId, itemType);
+                this.startSyncChain(itemId, itemType, forInitialSync);
               }
             } else if (
               itemType === 'folder' ||
@@ -560,7 +560,7 @@ export class ActivitySync {
 
               // If there's no pending sync, start one
               if (!this.pendingSyncs.has(itemId)) {
-                this.startSyncChain(itemId, itemType);
+                this.startSyncChain(itemId, itemType, forInitialSync);
               }
             } else if (itemType === 'media-note' || itemType === 'media-task') {
               // Media items signal file availability - call reloadItem to notify
@@ -609,7 +609,7 @@ export class ActivitySync {
    * @param itemId The item ID to sync
    * @param itemType The item type ('note' or 'task')
    */
-  private startSyncChain(itemId: string, itemType: ActivityItemType): void {
+  private startSyncChain(itemId: string, itemType: ActivityItemType, isInitialSync = false): void {
     // Use itemId for internal tracking (replaces noteId variable name)
     const noteId = itemId;
     const syncOneAndContinue = async (): Promise<void> => {
@@ -642,7 +642,8 @@ export class ActivitySync {
         target.profileSeq,
         noteId,
         target.sourceInstanceId,
-        itemType
+        itemType,
+        isInitialSync
       );
 
       // Note: Line count watermark is already updated in syncFromOtherInstances
@@ -713,7 +714,8 @@ export class ActivitySync {
     profileSeq: string,
     itemId: string,
     sourceInstanceId: string,
-    itemType: ActivityItemType
+    itemType: ActivityItemType,
+    isInitialSync = false
   ): Promise<boolean> {
     // Use itemId internally (replaces noteId variable name for backward compatibility)
     const noteId = itemId;
@@ -768,10 +770,21 @@ export class ActivitySync {
       );
     }
 
-    // NOTE: We don't check for permanent deletion upfront anymore.
-    // An item might not exist on disk yet because the CRDT files haven't synced.
-    // Instead, we rely on the retry loop to wait for CRDT files.
-    // The retry loop will timeout after all retries if files never appear.
+    // For initial sync (SD just added to a profile), all CRDT files are already present on disk.
+    // Items absent from disk were permanently deleted and will never appear — skip them immediately
+    // rather than burning through 44 seconds of exponential-backoff retries per item.
+    // For live sync (watcher-triggered), we do NOT check upfront because the directory may not
+    // exist yet while cloud storage is still downloading the newly-created item.
+    if (isInitialSync && this.callbacks.checkItemExists) {
+      const exists = await this.callbacks.checkItemExists(itemType, noteId);
+      if (!exists) {
+        console.log(
+          `[ActivitySync] Initial sync: ${itemType} ${noteId} not on disk, treating as permanently deleted`
+        );
+        this.clearPendingSequences(noteId);
+        return true; // Advance watermark, skip this item
+      }
+    }
 
     for (let attempt = 0; attempt < delays.length; attempt++) {
       const delay = delays[attempt] ?? 0;

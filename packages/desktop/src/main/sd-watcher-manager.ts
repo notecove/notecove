@@ -1267,7 +1267,9 @@ export class SDWatcherManager {
         // Perform initial sync from other instances on startup
         console.log(`[Init] Performing initial sync from other instances for SD: ${sdId}`);
         try {
-          const affectedNotes = await activitySync.syncFromOtherInstances();
+          // Pass forInitialSync=true so items absent from disk are skipped immediately
+          // rather than waiting through 44s of exponential-backoff retries.
+          const affectedNotes = await activitySync.syncFromOtherInstances(true);
 
           // Track active syncs for UI (only when actual changes detected)
           if (affectedNotes.size > 0) {
