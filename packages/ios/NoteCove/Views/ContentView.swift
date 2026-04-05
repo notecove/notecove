@@ -302,16 +302,30 @@ struct ContentView: View {
         }
         .sheet(item: $taskLinkDestination) { destination in
             NavigationStack {
-                TaskDetailView(task: destination.task, project: destination.project)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") {
-                                taskLinkDestination = nil
-                            }
-                            .accessibilityLabel("Done")
-                            .accessibilityHint("Double tap to dismiss the task detail")
-                        }
+                TaskDetailView(
+                    task: destination.task,
+                    project: destination.project,
+                    onNoteLinkClicked: { noteId, headingId in
+                        taskLinkDestination = nil
+                        navigateToNote(id: noteId, headingId: headingId)
+                    },
+                    onTaskLinkClicked: { taskId in
+                        navigateToTask(id: taskId)
+                    },
+                    onFolderLinkClicked: { folderId in
+                        taskLinkDestination = nil
+                        navigateToFolder(id: folderId)
                     }
+                )
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") {
+                            taskLinkDestination = nil
+                        }
+                        .accessibilityLabel("Done")
+                        .accessibilityHint("Double tap to dismiss the task detail")
+                    }
+                }
             }
         }
     }

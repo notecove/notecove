@@ -63,14 +63,28 @@ struct TaskDetailView: View {
     // Toolbar delete
     @State private var showingDeleteConfirmation = false
 
+    // Link navigation callbacks (forwarded to TipTapWebView)
+    let onNoteLinkClicked: ((String, String?) -> Void)?
+    let onTaskLinkClicked: ((String) -> Void)?
+    let onFolderLinkClicked: ((String) -> Void)?
+
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var dbManager = DatabaseManager.shared
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @AppStorage("bodyFontFamily") private var bodyFontFamily: BodyFontFamily = .system
 
-    init(task: NCTask, project: Project) {
+    init(
+        task: NCTask,
+        project: Project,
+        onNoteLinkClicked: ((String, String?) -> Void)? = nil,
+        onTaskLinkClicked: ((String) -> Void)? = nil,
+        onFolderLinkClicked: ((String) -> Void)? = nil
+    ) {
         self.task = task
         self.project = project
+        self.onNoteLinkClicked = onNoteLinkClicked
+        self.onTaskLinkClicked = onTaskLinkClicked
+        self.onFolderLinkClicked = onFolderLinkClicked
         _editableTitle = State(initialValue: task.title)
         _editableStateId = State(initialValue: task.stateId)
         _editablePriority = State(initialValue: task.priority)
@@ -425,7 +439,10 @@ struct TaskDetailView: View {
                     onSearchMatchUpdate: { current, total in
                         searchMatchCurrent = current
                         searchMatchTotal = total
-                    }
+                    },
+                    onNoteLinkClicked: onNoteLinkClicked,
+                    onTaskLinkClicked: onTaskLinkClicked,
+                    onFolderLinkClicked: onFolderLinkClicked
                 )
                 .frame(minHeight: 200)
                 .cornerRadius(10)
@@ -758,10 +775,9 @@ struct TaskDetailView: View {
     private func loadTaskDetails() {
         isLoading = true
 
-        // Resolve sdId from active SD
-        if let activeDir = storageManager.activeDirectory {
-            sdId = activeDir.id
-        }
+        // Use the task's own SD, not the active directory.
+        // ae62c602 fixed all write paths; this fixes the read path missed in that commit.
+        sdId = task.sdId
 
         // Load parent task
         if let parentId = task.parentTaskId {
