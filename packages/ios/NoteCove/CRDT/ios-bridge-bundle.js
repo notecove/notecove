@@ -15517,15 +15517,30 @@ ${err2.toString()}`);
     }
   }
   function buildTaskFilters(task, clauses, params2) {
-    if (task.projectIds && task.projectIds.length > 0) {
-      const placeholders = task.projectIds.map(() => "?").join(", ");
-      clauses.push(`t.project_id IN (${placeholders})`);
-      params2.push(...task.projectIds);
-    }
-    if (task.stateIds && task.stateIds.length > 0) {
-      const placeholders = task.stateIds.map(() => "?").join(", ");
-      clauses.push(`t.state_id IN (${placeholders})`);
-      params2.push(...task.stateIds);
+    if (task.statesByProject && Object.keys(task.statesByProject).length > 0) {
+      const orParts = [];
+      for (const [projectId, stateIds] of Object.entries(task.statesByProject)) {
+        if (stateIds.length === 0) {
+          orParts.push(`t.project_id = ?`);
+          params2.push(projectId);
+        } else {
+          const placeholders = stateIds.map(() => "?").join(", ");
+          orParts.push(`(t.project_id = ? AND t.state_id IN (${placeholders}))`);
+          params2.push(projectId, ...stateIds);
+        }
+      }
+      clauses.push(`(${orParts.join(" OR ")})`);
+    } else {
+      if (task.projectIds && task.projectIds.length > 0) {
+        const placeholders = task.projectIds.map(() => "?").join(", ");
+        clauses.push(`t.project_id IN (${placeholders})`);
+        params2.push(...task.projectIds);
+      }
+      if (task.stateIds && task.stateIds.length > 0) {
+        const placeholders = task.stateIds.map(() => "?").join(", ");
+        clauses.push(`t.state_id IN (${placeholders})`);
+        params2.push(...task.stateIds);
+      }
     }
     if (task.isTerminal !== null) {
       clauses.push(
@@ -15533,7 +15548,19 @@ ${err2.toString()}`);
       );
       params2.push(task.isTerminal ? 1 : 0);
     }
-    if (task.typeIds && task.typeIds.length > 0) {
+    if (task.typesByProject && Object.keys(task.typesByProject).length > 0) {
+      const orParts = [];
+      for (const [projectId, typeIds] of Object.entries(task.typesByProject)) {
+        if (typeIds.length > 0) {
+          const placeholders = typeIds.map(() => "?").join(", ");
+          orParts.push(`(t.project_id = ? AND t.type_id IN (${placeholders}))`);
+          params2.push(projectId, ...typeIds);
+        }
+      }
+      if (orParts.length > 0) {
+        clauses.push(`(${orParts.join(" OR ")})`);
+      }
+    } else if (task.typeIds && task.typeIds.length > 0) {
       const placeholders = task.typeIds.map(() => "?").join(", ");
       clauses.push(`t.type_id IN (${placeholders})`);
       params2.push(...task.typeIds);

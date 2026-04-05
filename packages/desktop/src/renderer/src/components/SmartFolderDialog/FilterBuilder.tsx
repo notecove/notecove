@@ -3,7 +3,7 @@
  *
  * UI for configuring smart folder filter settings.
  * Sections: item types, text search, combine mode, date filters,
- * folder scope, and task-specific filters.
+ * folder scope, tags, and task-specific filters.
  */
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -23,6 +23,7 @@ import {
   Typography,
 } from '@mui/material';
 import type { FilterConfig, TaskFilterConfig } from '@notecove/shared';
+import type { StateConfig, TypeConfig } from '@notecove/shared';
 import { TagChips, type TagChipData } from '../TagPanel/TagChips';
 import { FolderCheckboxTree, type FolderData } from './FolderCheckboxTree';
 
@@ -32,9 +33,19 @@ interface FilterBuilderProps {
   sdId: string;
 }
 
+interface ProjectOption {
+  id: string;
+  name: string;
+}
+
 export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, sdId }) => {
   const [folders, setFolders] = useState<FolderData[]>([]);
   const [tags, setTags] = useState<TagChipData[]>([]);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
+  // Map from projectId → its states
+  const [projectStates, setProjectStates] = useState<Record<string, StateConfig[]>>({});
+  // Map from projectId → its types
+  const [projectTypes, setProjectTypes] = useState<Record<string, TypeConfig[]>>({});
 
   // Load folders for folder scope section
   useEffect(() => {
@@ -72,6 +83,57 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
     };
     void loadTags();
   }, []);
+
+  // Load projects for project filter section
+  useEffect(() => {
+    const loadProjects = async () => {
+      try {
+        const list = await window.electronAPI.project.list();
+        setProjects(
+          (list as ProjectOption[])
+            .filter(
+              (p: ProjectOption & { deleted?: boolean }) => !(p as { deleted?: boolean }).deleted
+            )
+            .map((p: ProjectOption) => ({ id: p.id, name: p.name }))
+        );
+      } catch {
+        // Silently fail
+      }
+    };
+    void loadProjects();
+  }, []);
+
+  // Derive selected project IDs from statesByProject (new) or projectIds (legacy)
+  const currentProjectIds = useMemo<string[]>(() => {
+    if (value.task?.statesByProject) return Object.keys(value.task.statesByProject);
+    return value.task?.projectIds ?? [];
+  }, [value.task?.statesByProject, value.task?.projectIds]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Load states and types for currently-selected projects
+  useEffect(() => {
+    const ids = currentProjectIds;
+    if (ids.length === 0) return;
+
+    const loadForProject = async (projectId: string) => {
+      if (projectStates[projectId] !== undefined) return; // already loaded
+      try {
+        const states: StateConfig[] = await window.electronAPI.project.getStates(projectId);
+        setProjectStates((prev) => ({ ...prev, [projectId]: states }));
+      } catch {
+        // Silently fail
+      }
+      try {
+        const types: TypeConfig[] = await window.electronAPI.project.getTypes(projectId);
+        setProjectTypes((prev) => ({ ...prev, [projectId]: types }));
+      } catch {
+        // Silently fail
+      }
+    };
+
+    for (const id of ids) {
+      void loadForProject(id);
+    }
+  }, [currentProjectIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleItemTypeToggle = (type: 'note' | 'task') => {
     const current = value.itemTypes;
@@ -151,6 +213,83 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
     } else {
       updateTaskFilter({ isTerminal: val === 'completed' });
     }
+  };
+
+  // --- Project filter helpers ---
+
+  // Current per-project state/type selections
+  const currentStatesByProject = taskConfig.statesByProject ?? {};
+  const currentTypesByProject = taskConfig.typesByProject ?? {};
+
+  const handleProjectToggle = (projectId: string) => {
+    const isSelected = currentProjectIds.includes(projectId);
+    const newStatesByProject = { ...currentStatesByProject };
+    const newTypesByProject = { ...currentTypesByProject };
+
+    if (isSelected) {
+      delete newStatesByProject[projectId];
+      delete newTypesByProject[projectId];
+    } else {
+      newStatesByProject[projectId] = [];
+      // Load states/types if not already loaded
+      if (projectStates[projectId] === undefined) {
+        void window.electronAPI.project
+          .getStates(projectId)
+          .then((states: StateConfig[]) => {
+            setProjectStates((prev) => ({ ...prev, [projectId]: states }));
+          })
+          .catch(() => {});
+        void window.electronAPI.project
+          .getTypes(projectId)
+          .then((types: TypeConfig[]) => {
+            setProjectTypes((prev) => ({ ...prev, [projectId]: types }));
+          })
+          .catch(() => {});
+      }
+    }
+
+    updateTaskFilter({
+      statesByProject: Object.keys(newStatesByProject).length > 0 ? newStatesByProject : null,
+      typesByProject: Object.keys(newTypesByProject).length > 0 ? newTypesByProject : null,
+      // Clear legacy flat fields
+      projectIds: null,
+      stateIds: null,
+      typeIds: null,
+    });
+  };
+
+  const handleStateToggle = (stateId: string, projectId: string) => {
+    const projectStatesSelected = currentStatesByProject[projectId] ?? [];
+    const isSelected = projectStatesSelected.includes(stateId);
+    const newProjectStates = isSelected
+      ? projectStatesSelected.filter((id) => id !== stateId)
+      : [...projectStatesSelected, stateId];
+    updateTaskFilter({
+      statesByProject: { ...currentStatesByProject, [projectId]: newProjectStates },
+    });
+  };
+
+  const handleTypeToggle = (typeId: string, projectId: string) => {
+    const projectTypesSelected = currentTypesByProject[projectId] ?? [];
+    const isSelected = projectTypesSelected.includes(typeId);
+    const newProjectTypes = isSelected
+      ? projectTypesSelected.filter((id) => id !== typeId)
+      : [...projectTypesSelected, typeId];
+    updateTaskFilter({
+      typesByProject: { ...currentTypesByProject, [projectId]: newProjectTypes },
+    });
+  };
+
+  // Boolean filter helpers: null → 'any', true → 'yes', false → 'no'
+  const boolFilterToString = (val: boolean | null): string => {
+    if (val === null) return 'any';
+    return val ? 'yes' : 'no';
+  };
+
+  const stringToBoolFilter = (str: string): boolean | null => {
+    if (str === 'yes') return true;
+    if (str === 'no') return false;
+    return null;
   };
 
   // --- Tag filter helpers ---
@@ -452,6 +591,127 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
                 <MenuItem value={5}>Lowest</MenuItem>
               </Select>
             </FormControl>
+          </Box>
+
+          {/* Projects */}
+          {projects.length > 0 && (
+            <Box sx={{ mt: 2 }}>
+              <FormLabel component="legend">
+                <Typography variant="subtitle2">Projects</Typography>
+              </FormLabel>
+              <FormGroup sx={{ mt: 0.5 }}>
+                {projects.map((project) => (
+                  <FormControlLabel
+                    key={project.id}
+                    control={
+                      <Checkbox
+                        checked={currentProjectIds.includes(project.id)}
+                        onChange={() => handleProjectToggle(project.id)}
+                      />
+                    }
+                    label={project.name}
+                  />
+                ))}
+              </FormGroup>
+            </Box>
+          )}
+
+          {/* States — grouped by project, only shown when projects are selected and have states */}
+          {currentProjectIds.some((id) => (projectStates[id] ?? []).length > 0) && (
+            <Box sx={{ mt: 2 }}>
+              <FormLabel component="legend">
+                <Typography variant="subtitle2">States</Typography>
+              </FormLabel>
+              {currentProjectIds.map((projectId) => {
+                const states = projectStates[projectId] ?? [];
+                if (states.length === 0) return null;
+                const projectName = projects.find((p) => p.id === projectId)?.name ?? projectId;
+                const selectedForProject = currentStatesByProject[projectId] ?? [];
+                return (
+                  <Box key={projectId} sx={{ mt: 1 }}>
+                    <Typography variant="caption" color="text.secondary">
+                      {projectName}
+                    </Typography>
+                    <FormGroup sx={{ mt: 0.25 }}>
+                      {states.map((state) => (
+                        <FormControlLabel
+                          key={`${projectId}:${state.id}`}
+                          control={
+                            <Checkbox
+                              checked={selectedForProject.includes(state.id)}
+                              onChange={() => handleStateToggle(state.id, projectId)}
+                            />
+                          }
+                          label={state.name}
+                        />
+                      ))}
+                    </FormGroup>
+                  </Box>
+                );
+              })}
+            </Box>
+          )}
+
+          {/* Types — grouped by project, only shown when projects are selected and have types */}
+          {currentProjectIds.some((id) => (projectTypes[id] ?? []).length > 0) && (
+            <Box sx={{ mt: 2 }}>
+              <FormLabel component="legend">
+                <Typography variant="subtitle2">Types</Typography>
+              </FormLabel>
+              {currentProjectIds.map((projectId) => {
+                const types = projectTypes[projectId] ?? [];
+                if (types.length === 0) return null;
+                const projectName = projects.find((p) => p.id === projectId)?.name ?? projectId;
+                const selectedForProject = currentTypesByProject[projectId] ?? [];
+                return (
+                  <Box key={projectId} sx={{ mt: 1 }}>
+                    <Typography variant="caption" color="text.secondary">
+                      {projectName}
+                    </Typography>
+                    <FormGroup sx={{ mt: 0.25 }}>
+                      {types.map((type) => (
+                        <FormControlLabel
+                          key={`${projectId}:${type.id}`}
+                          control={
+                            <Checkbox
+                              checked={selectedForProject.includes(type.id)}
+                              onChange={() => handleTypeToggle(type.id, projectId)}
+                            />
+                          }
+                          label={type.name}
+                        />
+                      ))}
+                    </FormGroup>
+                  </Box>
+                );
+              })}
+            </Box>
+          )}
+
+          {/* Boolean Filters */}
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, mt: 2 }}>
+            {(
+              [
+                { key: 'hasParent', label: 'Has parent' },
+                { key: 'hasChildren', label: 'Has children' },
+                { key: 'hasBlockers', label: 'Has blockers' },
+                { key: 'hasUncompletedBlockers', label: 'Has uncompleted blockers' },
+              ] as const
+            ).map(({ key, label }) => (
+              <FormControl key={key} size="small">
+                <InputLabel id={`${key}-label`}>{label}</InputLabel>
+                <Select
+                  labelId={`${key}-label`}
+                  label={label}
+                  value={boolFilterToString(taskConfig[key])}
+                  onChange={(e) => updateTaskFilter({ [key]: stringToBoolFilter(e.target.value) })}
+                >
+                  <MenuItem value="any">Any</MenuItem>
+                  <MenuItem value="yes">Yes</MenuItem>
+                  <MenuItem value="no">No</MenuItem>
+                </Select>
+              </FormControl>
+            ))}
           </Box>
         </Box>
       )}

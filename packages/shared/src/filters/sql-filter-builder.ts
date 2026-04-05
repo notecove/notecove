@@ -282,18 +282,34 @@ function buildTaskFilters(
   clauses: string[],
   params: (string | number)[]
 ): void {
-  // Project IDs
-  if (task.projectIds && task.projectIds.length > 0) {
-    const placeholders = task.projectIds.map(() => '?').join(', ');
-    clauses.push(`t.project_id IN (${placeholders})`);
-    params.push(...task.projectIds);
-  }
+  // Per-project state filtering (replaces projectIds + stateIds when present)
+  if (task.statesByProject && Object.keys(task.statesByProject).length > 0) {
+    const orParts: string[] = [];
+    for (const [projectId, stateIds] of Object.entries(task.statesByProject)) {
+      if (stateIds.length === 0) {
+        orParts.push(`t.project_id = ?`);
+        params.push(projectId);
+      } else {
+        const placeholders = stateIds.map(() => '?').join(', ');
+        orParts.push(`(t.project_id = ? AND t.state_id IN (${placeholders}))`);
+        params.push(projectId, ...stateIds);
+      }
+    }
+    clauses.push(`(${orParts.join(' OR ')})`);
+  } else {
+    // Project IDs (flat, backwards compat)
+    if (task.projectIds && task.projectIds.length > 0) {
+      const placeholders = task.projectIds.map(() => '?').join(', ');
+      clauses.push(`t.project_id IN (${placeholders})`);
+      params.push(...task.projectIds);
+    }
 
-  // State IDs
-  if (task.stateIds && task.stateIds.length > 0) {
-    const placeholders = task.stateIds.map(() => '?').join(', ');
-    clauses.push(`t.state_id IN (${placeholders})`);
-    params.push(...task.stateIds);
+    // State IDs (flat, backwards compat)
+    if (task.stateIds && task.stateIds.length > 0) {
+      const placeholders = task.stateIds.map(() => '?').join(', ');
+      clauses.push(`t.state_id IN (${placeholders})`);
+      params.push(...task.stateIds);
+    }
   }
 
   // Terminal state
@@ -304,8 +320,21 @@ function buildTaskFilters(
     params.push(task.isTerminal ? 1 : 0);
   }
 
-  // Type IDs
-  if (task.typeIds && task.typeIds.length > 0) {
+  // Per-project type filtering (replaces typeIds when present)
+  if (task.typesByProject && Object.keys(task.typesByProject).length > 0) {
+    const orParts: string[] = [];
+    for (const [projectId, typeIds] of Object.entries(task.typesByProject)) {
+      if (typeIds.length > 0) {
+        const placeholders = typeIds.map(() => '?').join(', ');
+        orParts.push(`(t.project_id = ? AND t.type_id IN (${placeholders}))`);
+        params.push(projectId, ...typeIds);
+      }
+    }
+    if (orParts.length > 0) {
+      clauses.push(`(${orParts.join(' OR ')})`);
+    }
+  } else if (task.typeIds && task.typeIds.length > 0) {
+    // Type IDs (flat, backwards compat)
     const placeholders = task.typeIds.map(() => '?').join(', ');
     clauses.push(`t.type_id IN (${placeholders})`);
     params.push(...task.typeIds);

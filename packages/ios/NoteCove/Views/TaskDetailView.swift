@@ -436,13 +436,13 @@ struct TaskDetailView: View {
                     bodyFontFamilyCss: bodyFontFamily.cssValue,
                     webViewBinding: $editorWebView,
                     onReady: handleEditorReady,
+                    onNoteLinkClicked: onNoteLinkClicked,
+                    onTaskLinkClicked: onTaskLinkClicked,
+                    onFolderLinkClicked: onFolderLinkClicked,
                     onSearchMatchUpdate: { current, total in
                         searchMatchCurrent = current
                         searchMatchTotal = total
-                    },
-                    onNoteLinkClicked: onNoteLinkClicked,
-                    onTaskLinkClicked: onTaskLinkClicked,
-                    onFolderLinkClicked: onFolderLinkClicked
+                    }
                 )
                 .frame(minHeight: 200)
                 .cornerRadius(10)

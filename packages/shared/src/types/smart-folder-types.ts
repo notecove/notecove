@@ -123,11 +123,24 @@ export interface TaskFilterConfig {
   /** Filter by state IDs, or null for all states */
   stateIds: string[] | null;
 
+  /**
+   * Per-project state selections. When present, replaces both projectIds and stateIds.
+   * Keys are project IDs (= the selected projects). Values are selected state IDs for
+   * that project — an empty array means "no state restriction for this project".
+   */
+  statesByProject?: Record<string, string[]> | null;
+
   /** Filter by terminal state: true = completed only, false = active only, null = all */
   isTerminal: boolean | null;
 
   /** Filter by type IDs, or null for all types */
   typeIds: string[] | null;
+
+  /**
+   * Per-project type selections. When present, replaces typeIds.
+   * Keys are project IDs. Values are selected type IDs for that project.
+   */
+  typesByProject?: Record<string, string[]> | null;
 
   /** Minimum priority (inclusive), or null for no minimum */
   minPriority: number | null;

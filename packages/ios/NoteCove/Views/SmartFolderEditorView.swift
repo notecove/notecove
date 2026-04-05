@@ -25,9 +25,7 @@ struct SmartFolderEditorView: View {
     @State private var createdBefore: Date?
     @State private var modifiedAfter: Date?
     @State private var modifiedBefore: Date?
-    @State private var taskTerminalFilter = "all"  // "all", "active", "completed"
-    @State private var minPriority: String = ""
-    @State private var maxPriority: String = ""
+    @State private var filterState = SmartFolderEditorFilterState()
 
     // Sort state
     @State private var sortField = "modified"
@@ -38,6 +36,7 @@ struct SmartFolderEditorView: View {
     // Data for pickers
     @State private var availableFolders: [FolderRecord] = []
     @State private var availableTags: [TagRecord] = []
+    @State private var availableProjects: [Project] = []
 
     private var isEditing: Bool { existingFolder != nil }
 
@@ -292,13 +291,13 @@ struct SmartFolderEditorView: View {
     @ViewBuilder
     private var taskFilters: some View {
         DisclosureGroup("Task Filters") {
-            Picker("Status", selection: $taskTerminalFilter) {
+            Picker("Status", selection: $filterState.taskTerminalFilter) {
                 Text("All tasks").tag("all")
                 Text("Active only").tag("active")
                 Text("Completed only").tag("completed")
             }
 
-            Picker("Min Priority", selection: $minPriority) {
+            Picker("Min Priority", selection: $filterState.minPriority) {
                 Text("Any").tag("")
                 ForEach(TaskPriority.allCases, id: \.self) { priority in
                     Text(priority.displayName).tag("\(priority.rawValue)")
@@ -306,13 +305,161 @@ struct SmartFolderEditorView: View {
             }
             .accessibilityHint("Show tasks at this priority or higher importance")
 
-            Picker("Max Priority", selection: $maxPriority) {
+            Picker("Max Priority", selection: $filterState.maxPriority) {
                 Text("Any").tag("")
                 ForEach(TaskPriority.allCases, id: \.self) { priority in
                     Text(priority.displayName).tag("\(priority.rawValue)")
                 }
             }
             .accessibilityHint("Show tasks at this priority or lower importance")
+
+            if !availableProjects.isEmpty {
+                projectFilterPicker
+            }
+
+            if selectedProjects.contains(where: { !$0.states.isEmpty }) {
+                stateFilterPicker
+            }
+
+            if selectedProjects.contains(where: { !$0.types.isEmpty }) {
+                typeFilterPicker
+            }
+
+            booleanFilters
+        }
+    }
+
+    @ViewBuilder
+    private var projectFilterPicker: some View {
+        DisclosureGroup("Projects (\(filterState.selectedProjectIds.count))") {
+            ForEach(availableProjects, id: \.id) { project in
+                HStack {
+                    Text(project.name)
+                    Spacer()
+                    if filterState.selectedProjectIds.contains(project.id) {
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { toggleProject(project.id) }
+                .accessibilityLabel(project.name)
+                .accessibilityHint(filterState.selectedProjectIds.contains(project.id) ? "Tap to deselect" : "Tap to select")
+                .accessibilityAddTraits(filterState.selectedProjectIds.contains(project.id) ? .isSelected : [])
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var stateFilterPicker: some View {
+        let totalSelected = filterState.selectedStatesByProject.values.reduce(0) { $0 + $1.count }
+        DisclosureGroup("States (\(totalSelected))") {
+            ForEach(selectedProjects.filter { !$0.states.isEmpty }, id: \.id) { project in
+                Text(project.name)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+                ForEach(project.states, id: \.id) { state in
+                    stateRow(state, projectId: project.id)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func stateRow(_ state: StateConfig, projectId: String) -> some View {
+        let isSelected = filterState.selectedStatesByProject[projectId]?.contains(state.id) == true
+        HStack {
+            Text(state.name)
+            Spacer()
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isSelected {
+                filterState.selectedStatesByProject[projectId]?.remove(state.id)
+            } else {
+                if filterState.selectedStatesByProject[projectId] == nil {
+                    filterState.selectedStatesByProject[projectId] = []
+                }
+                filterState.selectedStatesByProject[projectId]?.insert(state.id)
+            }
+        }
+        .accessibilityLabel(state.name)
+        .accessibilityHint(isSelected ? "Tap to deselect" : "Tap to select")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var typeFilterPicker: some View {
+        let totalSelected = filterState.selectedTypesByProject.values.reduce(0) { $0 + $1.count }
+        DisclosureGroup("Types (\(totalSelected))") {
+            ForEach(selectedProjects.filter { !$0.types.isEmpty }, id: \.id) { project in
+                Text(project.name)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+                ForEach(project.types, id: \.id) { taskType in
+                    typeRow(taskType, projectId: project.id)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func typeRow(_ taskType: TypeConfig, projectId: String) -> some View {
+        let isSelected = filterState.selectedTypesByProject[projectId]?.contains(taskType.id) == true
+        HStack {
+            Text(taskType.name)
+            Spacer()
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isSelected {
+                filterState.selectedTypesByProject[projectId]?.remove(taskType.id)
+            } else {
+                if filterState.selectedTypesByProject[projectId] == nil {
+                    filterState.selectedTypesByProject[projectId] = []
+                }
+                filterState.selectedTypesByProject[projectId]?.insert(taskType.id)
+            }
+        }
+        .accessibilityLabel(taskType.name)
+        .accessibilityHint(isSelected ? "Tap to deselect" : "Tap to select")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var booleanFilters: some View {
+        Picker("Has parent", selection: hasParentBinding) {
+            Text("Any").tag("any")
+            Text("Yes").tag("yes")
+            Text("No").tag("no")
+        }
+        Picker("Has children", selection: hasChildrenBinding) {
+            Text("Any").tag("any")
+            Text("Yes").tag("yes")
+            Text("No").tag("no")
+        }
+        Picker("Has blockers", selection: hasBlockersBinding) {
+            Text("Any").tag("any")
+            Text("Yes").tag("yes")
+            Text("No").tag("no")
+        }
+        Picker("Has uncompleted blockers", selection: hasUncompletedBlockersBinding) {
+            Text("Any").tag("any")
+            Text("Yes").tag("yes")
+            Text("No").tag("no")
         }
     }
 
@@ -369,12 +516,14 @@ struct SmartFolderEditorView: View {
         do {
             availableFolders = try dbManager.fetchFolders(sdId: sdId)
             availableTags = try dbManager.fetchAllTags()
+            let projectRecords = try dbManager.getProjects(sdId: sdId)
+            availableProjects = projectRecords.compactMap { try? dbManager.getFullProject(id: $0.id) }
         } catch {
             NSLog("[SmartFolderEditorView] Error loading data: \(error)")
         }
     }
 
-    private func loadExistingFolder(_ folder: SmartFolder) {
+    func loadExistingFolder(_ folder: SmartFolder) {
         name = folder.name
         selectedIcon = folder.icon
 
@@ -410,11 +559,7 @@ struct SmartFolderEditorView: View {
             }
 
             if let taskFilter = filter.task {
-                if let isTerminal = taskFilter.isTerminal {
-                    taskTerminalFilter = isTerminal ? "completed" : "active"
-                }
-                if let min = taskFilter.minPriority { minPriority = "\(min)" }
-                if let max = taskFilter.maxPriority { maxPriority = "\(max)" }
+                filterState.load(from: taskFilter)
             }
         }
 
@@ -443,9 +588,60 @@ struct SmartFolderEditorView: View {
         }
     }
 
+    // MARK: - Project/State/Type filter helpers
+
+    private var selectedProjects: [Project] {
+        availableProjects.filter { filterState.selectedProjectIds.contains($0.id) }
+    }
+
+    private func toggleProject(_ projectId: String) {
+        if filterState.selectedProjectIds.contains(projectId) {
+            filterState.selectedProjectIds.remove(projectId)
+            filterState.selectedStatesByProject.removeValue(forKey: projectId)
+            filterState.selectedTypesByProject.removeValue(forKey: projectId)
+        } else {
+            filterState.selectedProjectIds.insert(projectId)
+        }
+    }
+
+    // MARK: - Boolean filter bindings
+
+    private func boolToFilter(_ val: Bool?) -> String {
+        guard let val = val else { return "any" }
+        return val ? "yes" : "no"
+    }
+
+    private func filterToBool(_ val: String) -> Bool? {
+        switch val {
+        case "yes": return true
+        case "no": return false
+        default: return nil
+        }
+    }
+
+    private var hasParentBinding: Binding<String> {
+        Binding(get: { boolToFilter(filterState.hasParent) },
+                set: { filterState.hasParent = filterToBool($0) })
+    }
+
+    private var hasChildrenBinding: Binding<String> {
+        Binding(get: { boolToFilter(filterState.hasChildren) },
+                set: { filterState.hasChildren = filterToBool($0) })
+    }
+
+    private var hasBlockersBinding: Binding<String> {
+        Binding(get: { boolToFilter(filterState.hasBlockers) },
+                set: { filterState.hasBlockers = filterToBool($0) })
+    }
+
+    private var hasUncompletedBlockersBinding: Binding<String> {
+        Binding(get: { boolToFilter(filterState.hasUncompletedBlockers) },
+                set: { filterState.hasUncompletedBlockers = filterToBool($0) })
+    }
+
     // MARK: - Build Config JSON
 
-    private func buildFilterJson() -> String {
+    func buildFilterJson() -> String {
         var itemTypes: [String] = []
         if includeNotes { itemTypes.append("note") }
         if includeTasks { itemTypes.append("task") }
@@ -486,15 +682,7 @@ struct SmartFolderEditorView: View {
         }
 
         if includeTasks {
-            var taskDict: [String: Any] = [:]
-            if taskTerminalFilter == "active" {
-                taskDict["isTerminal"] = false
-            } else if taskTerminalFilter == "completed" {
-                taskDict["isTerminal"] = true
-            }
-            if let min = Int(minPriority) { taskDict["minPriority"] = min }
-            if let max = Int(maxPriority) { taskDict["maxPriority"] = max }
-            if !taskDict.isEmpty {
+            if let taskDict = filterState.buildTaskDict() {
                 dict["task"] = taskDict
             }
         }
@@ -506,7 +694,7 @@ struct SmartFolderEditorView: View {
         return json
     }
 
-    private func buildSortJson() -> String {
+    func buildSortJson() -> String {
         var dict: [String: String] = [
             "field": sortField,
             "direction": sortDirection,

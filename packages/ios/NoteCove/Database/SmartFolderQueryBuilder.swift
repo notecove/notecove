@@ -31,8 +31,10 @@ struct TagFilterConfig: Codable {
 struct TaskFilterConfig: Codable {
     let projectIds: [String]?
     let stateIds: [String]?
+    let statesByProject: [String: [String]]?
     let isTerminal: Bool?
     let typeIds: [String]?
+    let typesByProject: [String: [String]]?
     let minPriority: Int?
     let maxPriority: Int?
     let hasParent: Bool?
@@ -228,16 +230,32 @@ enum SmartFolderQueryBuilder {
         if let taskFilter = filter.task, hasTasks {
             var taskConditions: [String] = []
 
-            if let projectIds = taskFilter.projectIds, !projectIds.isEmpty {
-                let placeholders = projectIds.map { _ in "?" }.joined(separator: ", ")
-                taskConditions.append("t2.project_id IN (\(placeholders))")
-                params.append(contentsOf: projectIds)
-            }
+            if let statesByProject = taskFilter.statesByProject, !statesByProject.isEmpty {
+                var orParts: [String] = []
+                for (projectId, stateIds) in statesByProject {
+                    if stateIds.isEmpty {
+                        orParts.append("t2.project_id = ?")
+                        params.append(projectId)
+                    } else {
+                        let placeholders = stateIds.map { _ in "?" }.joined(separator: ", ")
+                        orParts.append("(t2.project_id = ? AND t2.state_id IN (\(placeholders)))")
+                        params.append(projectId)
+                        params.append(contentsOf: stateIds)
+                    }
+                }
+                taskConditions.append("(\(orParts.joined(separator: " OR ")))")
+            } else {
+                if let projectIds = taskFilter.projectIds, !projectIds.isEmpty {
+                    let placeholders = projectIds.map { _ in "?" }.joined(separator: ", ")
+                    taskConditions.append("t2.project_id IN (\(placeholders))")
+                    params.append(contentsOf: projectIds)
+                }
 
-            if let stateIds = taskFilter.stateIds, !stateIds.isEmpty {
-                let placeholders = stateIds.map { _ in "?" }.joined(separator: ", ")
-                taskConditions.append("t2.state_id IN (\(placeholders))")
-                params.append(contentsOf: stateIds)
+                if let stateIds = taskFilter.stateIds, !stateIds.isEmpty {
+                    let placeholders = stateIds.map { _ in "?" }.joined(separator: ", ")
+                    taskConditions.append("t2.state_id IN (\(placeholders))")
+                    params.append(contentsOf: stateIds)
+                }
             }
 
             if let isTerminal = taskFilter.isTerminal {
@@ -251,7 +269,18 @@ enum SmartFolderQueryBuilder {
                 params.append(isTerminal ? 1 : 0)
             }
 
-            if let typeIds = taskFilter.typeIds, !typeIds.isEmpty {
+            if let typesByProject = taskFilter.typesByProject, !typesByProject.isEmpty {
+                var orParts: [String] = []
+                for (projectId, typeIds) in typesByProject where !typeIds.isEmpty {
+                    let placeholders = typeIds.map { _ in "?" }.joined(separator: ", ")
+                    orParts.append("(t2.project_id = ? AND t2.type_id IN (\(placeholders)))")
+                    params.append(projectId)
+                    params.append(contentsOf: typeIds)
+                }
+                if !orParts.isEmpty {
+                    taskConditions.append("(\(orParts.joined(separator: " OR ")))")
+                }
+            } else if let typeIds = taskFilter.typeIds, !typeIds.isEmpty {
                 let placeholders = typeIds.map { _ in "?" }.joined(separator: ", ")
                 taskConditions.append("t2.type_id IN (\(placeholders))")
                 params.append(contentsOf: typeIds)

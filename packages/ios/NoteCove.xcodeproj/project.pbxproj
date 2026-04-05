@@ -1035,6 +1035,7 @@
 		43A54FC507E113FE8199C7E5 /* emoji_u1f938_1f3fc_200d_2642.svg in Resources */ = {isa = PBXBuildFile; fileRef = 97688D908A4AE70F08AC80CD /* emoji_u1f938_1f3fc_200d_2642.svg */; };
 		43BA19E0D92A48568A588BC3 /* emoji_u1f405.svg in Resources */ = {isa = PBXBuildFile; fileRef = 26F73A0702B70783F6AA0636 /* emoji_u1f405.svg */; };
 		43BBBD1504D4701555B18CDE /* SmartFolderQueryBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79301885BE95E77D91E7BA82 /* SmartFolderQueryBuilderTests.swift */; };
+		52A9C3D071E48B6F1C3D7A05 /* SmartFolderEditorFilterStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3F2A1C8E94D701A2F6C5D8E /* SmartFolderEditorFilterStateTests.swift */; };
 		43BFFB445E1A631C2F060728 /* emoji_u1f40d.svg in Resources */ = {isa = PBXBuildFile; fileRef = B2DFEABAE85F351CB272A880 /* emoji_u1f40d.svg */; };
 		43CA7907F252346D8470ED70 /* emoji_u1f44f_1f3fd.svg in Resources */ = {isa = PBXBuildFile; fileRef = D6BBFEA96B8A88B95CEF1E6E /* emoji_u1f44f_1f3fd.svg */; };
 		43DAFDAE3DCDD85234F136AB /* factory worker dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = D972BB9D471C3E78DA9B54F6 /* factory worker dark skin tone.svg */; };
@@ -2689,6 +2690,7 @@
 		B2C1EFD2F9D6A0473EF5E653 /* pregnant man dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = A2AD312FCCF46DC968B37074 /* pregnant man dark skin tone.svg */; };
 		B2C5BCE65D8098574778B593 /* ActivityMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 908880A716BD8039A5B7AB30 /* ActivityMonitor.swift */; };
 		B2D00E0DB96E205F7DE63431 /* emoji_u270a.svg in Resources */ = {isa = PBXBuildFile; fileRef = F61EFFB8884527500D889C4E /* emoji_u270a.svg */; };
+		467C241DF58E2DBC20D1B746 /* SmartFolderEditorFilterState.swift in Sources */ = {isa = PBXBuildFile; fileRef = E375433AB93F60CDB6AC9C1C /* SmartFolderEditorFilterState.swift */; };
 		B2D6F96FD90A83407F35A51D /* SmartFolderEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0A45CA87755C4E417EF25D /* SmartFolderEditorView.swift */; };
 		B2F13C6FC817221D47748D0D /* pilot dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = BB60C973E371BCDA5FFE4159 /* pilot dark skin tone.svg */; };
 		B334B6FC69D66550E47F6B09 /* person with white cane medium skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = CB94DB42F3CB6ED8435F373F /* person with white cane medium skin tone.svg */; };
@@ -4971,6 +4973,7 @@
 		4EF2A343C45FCFEB4830B8BB /* emoji_u1f9d1_1f3fc_200d_1f91d_200d_1f9d1_1f3fe.svg */ = {isa = PBXFileReference; path = emoji_u1f9d1_1f3fc_200d_1f91d_200d_1f9d1_1f3fe.svg; sourceTree = "<group>"; };
 		4EF7D000F8208F1821F03F15 /* bell pepper.svg */ = {isa = PBXFileReference; path = "bell pepper.svg"; sourceTree = "<group>"; };
 		4F0A45CA87755C4E417EF25D /* SmartFolderEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartFolderEditorView.swift; sourceTree = "<group>"; };
+		E375433AB93F60CDB6AC9C1C /* SmartFolderEditorFilterState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartFolderEditorFilterState.swift; sourceTree = "<group>"; };
 		4F2B3506E0E5041033058386 /* emoji_u1f486_1f3ff_200d_2640.svg */ = {isa = PBXFileReference; path = emoji_u1f486_1f3ff_200d_2640.svg; sourceTree = "<group>"; };
 		4F2E91AB7697A7C021F654B5 /* emoji_u270c.svg */ = {isa = PBXFileReference; path = emoji_u270c.svg; sourceTree = "<group>"; };
 		4F421D2CC9EB59D1B1278CF7 /* emoji_u1f4aa_1f3fe.svg */ = {isa = PBXFileReference; path = emoji_u1f4aa_1f3fe.svg; sourceTree = "<group>"; };
@@ -5630,6 +5633,7 @@
 		78CC03364428FD48F1E8BFD3 /* emoji_u1f482_1f3fb_200d_2640.svg */ = {isa = PBXFileReference; path = emoji_u1f482_1f3fb_200d_2640.svg; sourceTree = "<group>"; };
 		78DE52A9CB20E8799FAC68F6 /* emoji_u1f64f_1f3fd.svg */ = {isa = PBXFileReference; path = emoji_u1f64f_1f3fd.svg; sourceTree = "<group>"; };
 		79301885BE95E77D91E7BA82 /* SmartFolderQueryBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartFolderQueryBuilderTests.swift; sourceTree = "<group>"; };
+		B3F2A1C8E94D701A2F6C5D8E /* SmartFolderEditorFilterStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartFolderEditorFilterStateTests.swift; sourceTree = "<group>"; };
 		793C1C89FE329D13AF46578A /* emoji_u26f9_1f3fc_200d_2640.svg */ = {isa = PBXFileReference; path = emoji_u26f9_1f3fc_200d_2640.svg; sourceTree = "<group>"; };
 		796D71472F1F205EB446705F /* MentionPopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MentionPopoverView.swift; sourceTree = "<group>"; };
 		797A50AA755C882EF4B703B0 /* KeepDownloadedService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeepDownloadedService.swift; sourceTree = "<group>"; };
@@ -7776,6 +7780,7 @@
 				0788A4E74D9771BFF1CBB0B7 /* SlugGenerationTests.swift */,
 				DC5EA404568F5AB3C8E36622 /* SmartFolderCRDTTests.swift */,
 				79301885BE95E77D91E7BA82 /* SmartFolderQueryBuilderTests.swift */,
+				B3F2A1C8E94D701A2F6C5D8E /* SmartFolderEditorFilterStateTests.swift */,
 				84EE4863DF3DF22B18495EE4 /* SnapshotCompressionTests.swift */,
 				49C2655AA7AF3267E94167E8 /* SnapshotManagerTests.swift */,
 				24FA2DBD1A6944132D8DB425 /* StorageDirectoryTests.swift */,
@@ -11589,6 +11594,7 @@
 				C2D618E1754E5DAE8F3B0021 /* ReadOnlyNoteWebView.swift */,
 				473C9B9B7A539231CDCE76BE /* SettingsView.swift */,
 				4F0A45CA87755C4E417EF25D /* SmartFolderEditorView.swift */,
+				E375433AB93F60CDB6AC9C1C /* SmartFolderEditorFilterState.swift */,
 				F29789D2CD25FC20ED238DC7 /* SmartFoldersSidebarSection.swift */,
 				F09CFE82DED30D37BF9D0A69 /* StandaloneLegalAcceptanceView.swift */,
 				43A82AAA528E5E4DBB5FF841 /* StateEditorView.swift */,
@@ -15534,6 +15540,7 @@
 				2326D0CE8F3FA19B29BAB31D /* SettingsView.swift in Sources */,
 				58C15EE097677690580191B7 /* SharedUtilitiesBridge.swift in Sources */,
 				D58017557B6849FD8DF3CB8C /* SmartFolder.swift in Sources */,
+				467C241DF58E2DBC20D1B746 /* SmartFolderEditorFilterState.swift in Sources */,
 				B2D6F96FD90A83407F35A51D /* SmartFolderEditorView.swift in Sources */,
 				A8DBCDB37206B4C38C1A0E0F /* SmartFolderQueryBuilder.swift in Sources */,
 				21EEE1326105609F44248885 /* SmartFoldersSidebarSection.swift in Sources */,
@@ -15623,6 +15630,7 @@
 				0041E0329599AB21D8084E62 /* SlugGenerationTests.swift in Sources */,
 				71AEF23E172000944F962745 /* SmartFolderCRDTTests.swift in Sources */,
 				43BBBD1504D4701555B18CDE /* SmartFolderQueryBuilderTests.swift in Sources */,
+				52A9C3D071E48B6F1C3D7A05 /* SmartFolderEditorFilterStateTests.swift in Sources */,
 				FE60D7A5A05FA1511B2CDD27 /* SnapshotCompressionTests.swift in Sources */,
 				55C2FDF2A75FEE8F4840DAEF /* SnapshotManagerTests.swift in Sources */,
 				88D906F3ED8A50AAC02561CC /* StorageDirectoryTests.swift in Sources */,

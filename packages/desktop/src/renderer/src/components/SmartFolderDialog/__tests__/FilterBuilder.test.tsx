@@ -15,6 +15,8 @@ const noop = () => {};
 const mockFolderList = jest.fn().mockResolvedValue([]);
 const mockTagGetAll = jest.fn().mockResolvedValue([]);
 const mockProjectList = jest.fn().mockResolvedValue([]);
+const mockProjectGetStates = jest.fn().mockResolvedValue([]);
+const mockProjectGetTypes = jest.fn().mockResolvedValue([]);
 
 beforeAll(() => {
   Object.defineProperty(window, 'electronAPI', {
@@ -37,6 +39,8 @@ beforeAll(() => {
       },
       project: {
         list: mockProjectList,
+        getStates: mockProjectGetStates,
+        getTypes: mockProjectGetTypes,
         onCreated: jest.fn().mockReturnValue(noop),
         onUpdated: jest.fn().mockReturnValue(noop),
         onDeleted: jest.fn().mockReturnValue(noop),
@@ -51,6 +55,8 @@ beforeEach(() => {
   mockFolderList.mockResolvedValue([]);
   mockTagGetAll.mockResolvedValue([]);
   mockProjectList.mockResolvedValue([]);
+  mockProjectGetStates.mockResolvedValue([]);
+  mockProjectGetTypes.mockResolvedValue([]);
 });
 
 const defaultFilter: FilterConfig = {
@@ -568,6 +574,356 @@ describe('FilterBuilder', () => {
 
     expect(screen.getByText(/#Alpha/)).toBeInTheDocument();
     expect(screen.queryByText(/#beta/)).not.toBeInTheDocument();
+  });
+
+  // --- Project / State / Type / Boolean Filters ---
+
+  const emptyTask = {
+    projectIds: null,
+    stateIds: null,
+    isTerminal: null,
+    typeIds: null,
+    minPriority: null,
+    maxPriority: null,
+    hasParent: null,
+    hasChildren: null,
+    hasBlockers: null,
+    hasUncompletedBlockers: null,
+  };
+
+  it('shows Projects section in task filters when projects exist', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha Project', deleted: false }]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => {
+      expect(screen.getByText('Projects')).toBeInTheDocument();
+    });
+  });
+
+  it('hides Projects section when no projects exist', async () => {
+    mockProjectList.mockResolvedValue([]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => {
+      // Let async loads settle
+      expect(screen.queryByText('Projects')).not.toBeInTheDocument();
+    });
+  });
+
+  it('calls onChange with statesByProject when a project checkbox is checked', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha Project', deleted: false }]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => screen.getByLabelText('Alpha Project'));
+
+    fireEvent.click(screen.getByLabelText('Alpha Project'));
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ statesByProject: { 'proj-1': [] } }),
+      })
+    );
+  });
+
+  it('calls onChange removing project from statesByProject when an already-checked project is unchecked', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha Project', deleted: false }]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      task: { ...emptyTask, statesByProject: { 'proj-1': [] } },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => screen.getByLabelText('Alpha Project'));
+
+    fireEvent.click(screen.getByLabelText('Alpha Project'));
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ statesByProject: null }),
+      })
+    );
+  });
+
+  it('hides States section when no projects are selected', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha', deleted: false }]);
+    mockProjectGetStates.mockResolvedValue([
+      { id: 'state-1', name: 'In Progress', color: '#000', isTerminal: false, order: 0 },
+    ]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => screen.getByText('Alpha'));
+    expect(screen.queryByText('States')).not.toBeInTheDocument();
+  });
+
+  it('shows States section with project states when a project is selected', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha', deleted: false }]);
+    mockProjectGetStates.mockResolvedValue([
+      { id: 'state-1', name: 'In Progress', color: '#000', isTerminal: false, order: 0 },
+    ]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      task: { ...emptyTask, statesByProject: { 'proj-1': [] } },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => {
+      expect(screen.getByText('States')).toBeInTheDocument();
+      expect(screen.getByLabelText('In Progress')).toBeInTheDocument();
+    });
+  });
+
+  it('calls onChange with statesByProject when a state checkbox is checked', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha', deleted: false }]);
+    mockProjectGetStates.mockResolvedValue([
+      { id: 'state-1', name: 'In Progress', color: '#000', isTerminal: false, order: 0 },
+    ]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      task: { ...emptyTask, statesByProject: { 'proj-1': [] } },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => screen.getByLabelText('In Progress'));
+
+    fireEvent.click(screen.getByLabelText('In Progress'));
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ statesByProject: { 'proj-1': ['state-1'] } }),
+      })
+    );
+  });
+
+  it('clears state selections when a project is deselected', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha', deleted: false }]);
+    mockProjectGetStates.mockResolvedValue([
+      { id: 'state-1', name: 'In Progress', color: '#000', isTerminal: false, order: 0 },
+    ]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      task: { ...emptyTask, statesByProject: { 'proj-1': ['state-1'] } },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => screen.getByLabelText('Alpha'));
+
+    // Uncheck the project
+    fireEvent.click(screen.getByLabelText('Alpha'));
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ statesByProject: null }),
+      })
+    );
+  });
+
+  it('hides Types section when no projects are selected', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha', deleted: false }]);
+    mockProjectGetTypes.mockResolvedValue([{ id: 'type-1', name: 'Bug', order: 0 }]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => screen.getByText('Alpha'));
+    expect(screen.queryByText('Types')).not.toBeInTheDocument();
+  });
+
+  it('shows Types section with project types when a project is selected', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha', deleted: false }]);
+    mockProjectGetTypes.mockResolvedValue([{ id: 'type-1', name: 'Bug', order: 0 }]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      task: { ...emptyTask, statesByProject: { 'proj-1': [] } },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => {
+      expect(screen.getByText('Types')).toBeInTheDocument();
+      expect(screen.getByLabelText('Bug')).toBeInTheDocument();
+    });
+  });
+
+  it('calls onChange with typesByProject when a type checkbox is checked', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha', deleted: false }]);
+    mockProjectGetTypes.mockResolvedValue([{ id: 'type-1', name: 'Bug', order: 0 }]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      task: { ...emptyTask, statesByProject: { 'proj-1': [] } },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => screen.getByLabelText('Bug'));
+
+    fireEvent.click(screen.getByLabelText('Bug'));
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ typesByProject: { 'proj-1': ['type-1'] } }),
+      })
+    );
+  });
+
+  it('clears type selections when a project is deselected', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha', deleted: false }]);
+    mockProjectGetTypes.mockResolvedValue([{ id: 'type-1', name: 'Bug', order: 0 }]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      task: {
+        ...emptyTask,
+        statesByProject: { 'proj-1': [] },
+        typesByProject: { 'proj-1': ['type-1'] },
+      },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => screen.getByLabelText('Alpha'));
+
+    fireEvent.click(screen.getByLabelText('Alpha'));
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ statesByProject: null, typesByProject: null }),
+      })
+    );
+  });
+
+  it('pre-fills checked projects from value prop', async () => {
+    mockProjectList.mockResolvedValue([
+      { id: 'proj-1', name: 'Alpha', deleted: false },
+      { id: 'proj-2', name: 'Beta', deleted: false },
+    ]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      task: { ...emptyTask, statesByProject: { 'proj-1': [] } },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Alpha')).toBeChecked();
+      expect(screen.getByLabelText('Beta')).not.toBeChecked();
+    });
+  });
+
+  it('pre-fills checked states from value prop', async () => {
+    mockProjectList.mockResolvedValue([{ id: 'proj-1', name: 'Alpha', deleted: false }]);
+    mockProjectGetStates.mockResolvedValue([
+      { id: 'state-1', name: 'In Progress', color: '#000', isTerminal: false, order: 0 },
+      { id: 'state-2', name: 'Done', color: '#0f0', isTerminal: true, order: 1 },
+    ]);
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      task: { ...emptyTask, statesByProject: { 'proj-1': ['state-1'] } },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    await waitFor(() => {
+      expect(screen.getByLabelText('In Progress')).toBeChecked();
+      expect(screen.getByLabelText('Done')).not.toBeChecked();
+    });
+  });
+
+  it('renders boolean filter selects in task filters section', () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expect(screen.getByLabelText('Has parent')).toBeInTheDocument();
+    expect(screen.getByLabelText('Has children')).toBeInTheDocument();
+    expect(screen.getByLabelText('Has blockers')).toBeInTheDocument();
+    expect(screen.getByLabelText('Has uncompleted blockers')).toBeInTheDocument();
+  });
+
+  it('calls onChange with hasParent: true when Has parent is set to Yes', async () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    fireEvent.mouseDown(screen.getByLabelText('Has parent'));
+    const option = await screen.findByRole('option', { name: 'Yes' });
+    fireEvent.click(option);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ hasParent: true }),
+      })
+    );
+  });
+
+  it('calls onChange with hasParent: false when Has parent is set to No', async () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    fireEvent.mouseDown(screen.getByLabelText('Has parent'));
+    const option = await screen.findByRole('option', { name: 'No' });
+    fireEvent.click(option);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ hasParent: false }),
+      })
+    );
+  });
+
+  it('calls onChange with hasParent: null when Has parent is set to Any', async () => {
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      task: { ...emptyTask, hasParent: true },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+
+    fireEvent.mouseDown(screen.getByLabelText('Has parent'));
+    const option = await screen.findByRole('option', { name: 'Any' });
+    fireEvent.click(option);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ hasParent: null }),
+      })
+    );
+  });
+
+  it('calls onChange with hasChildren: true when Has children is set to Yes', async () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    fireEvent.mouseDown(screen.getByLabelText('Has children'));
+    const option = await screen.findByRole('option', { name: 'Yes' });
+    fireEvent.click(option);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ hasChildren: true }),
+      })
+    );
+  });
+
+  it('calls onChange with hasBlockers: true when Has blockers is set to Yes', async () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    fireEvent.mouseDown(screen.getByLabelText('Has blockers'));
+    const option = await screen.findByRole('option', { name: 'Yes' });
+    fireEvent.click(option);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ hasBlockers: true }),
+      })
+    );
+  });
+
+  it('calls onChange with hasUncompletedBlockers: true when Has uncompleted blockers is set to Yes', async () => {
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+
+    fireEvent.mouseDown(screen.getByLabelText('Has uncompleted blockers'));
+    const option = await screen.findByRole('option', { name: 'Yes' });
+    fireEvent.click(option);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({ hasUncompletedBlockers: true }),
+      })
+    );
+  });
+
+  it('pre-fills boolean filters from value prop', () => {
+    const filter: FilterConfig = {
+      ...defaultFilter,
+      task: {
+        ...emptyTask,
+        hasParent: true,
+        hasChildren: false,
+        hasBlockers: null,
+        hasUncompletedBlockers: true,
+      },
+    };
+    render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    // MUI Select renders the current value as visible text
+    // The select labeled 'Has parent' should show 'Yes'
+    const hasParentSelect = screen.getByLabelText('Has parent');
+    expect(hasParentSelect).toBeInTheDocument();
+    // DOM value for MUI Select is represented as aria-label on the combobox
+    // Verify the displayed text (the select's inner text)
+    expect(hasParentSelect.closest('.MuiFormControl-root')).toHaveTextContent('Yes');
+    expect(screen.getByLabelText('Has children').closest('.MuiFormControl-root')).toHaveTextContent(
+      'No'
+    );
   });
 
   it('tag search does not affect saved filter state', async () => {

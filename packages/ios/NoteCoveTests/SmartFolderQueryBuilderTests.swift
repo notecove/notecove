@@ -227,8 +227,8 @@ final class SmartFolderQueryBuilderTests: XCTestCase {
 
     func testQuery_TaskTerminalFilter_Active() {
         let taskFilter = TaskFilterConfig(
-            projectIds: nil, stateIds: nil, isTerminal: false,
-            typeIds: nil, minPriority: nil, maxPriority: nil,
+            projectIds: nil, stateIds: nil, statesByProject: nil, isTerminal: false,
+            typeIds: nil, typesByProject: nil, minPriority: nil, maxPriority: nil,
             hasParent: nil, hasChildren: nil, hasBlockers: nil,
             hasUncompletedBlockers: nil, colors: nil
         )
@@ -239,8 +239,8 @@ final class SmartFolderQueryBuilderTests: XCTestCase {
 
     func testQuery_TaskTerminalFilter_Completed() {
         let taskFilter = TaskFilterConfig(
-            projectIds: nil, stateIds: nil, isTerminal: true,
-            typeIds: nil, minPriority: nil, maxPriority: nil,
+            projectIds: nil, stateIds: nil, statesByProject: nil, isTerminal: true,
+            typeIds: nil, typesByProject: nil, minPriority: nil, maxPriority: nil,
             hasParent: nil, hasChildren: nil, hasBlockers: nil,
             hasUncompletedBlockers: nil, colors: nil
         )
@@ -250,8 +250,8 @@ final class SmartFolderQueryBuilderTests: XCTestCase {
 
     func testQuery_TaskPriorityRange() {
         let taskFilter = TaskFilterConfig(
-            projectIds: nil, stateIds: nil, isTerminal: nil,
-            typeIds: nil, minPriority: 2, maxPriority: 4,
+            projectIds: nil, stateIds: nil, statesByProject: nil, isTerminal: nil,
+            typeIds: nil, typesByProject: nil, minPriority: 2, maxPriority: 4,
             hasParent: nil, hasChildren: nil, hasBlockers: nil,
             hasUncompletedBlockers: nil, colors: nil
         )
@@ -262,8 +262,8 @@ final class SmartFolderQueryBuilderTests: XCTestCase {
 
     func testQuery_TaskProjectIds() {
         let taskFilter = TaskFilterConfig(
-            projectIds: ["proj-1", "proj-2"], stateIds: nil, isTerminal: nil,
-            typeIds: nil, minPriority: nil, maxPriority: nil,
+            projectIds: ["proj-1", "proj-2"], stateIds: nil, statesByProject: nil, isTerminal: nil,
+            typeIds: nil, typesByProject: nil, minPriority: nil, maxPriority: nil,
             hasParent: nil, hasChildren: nil, hasBlockers: nil,
             hasUncompletedBlockers: nil, colors: nil
         )
@@ -273,8 +273,8 @@ final class SmartFolderQueryBuilderTests: XCTestCase {
 
     func testQuery_TaskHasParent() {
         let taskFilter = TaskFilterConfig(
-            projectIds: nil, stateIds: nil, isTerminal: nil,
-            typeIds: nil, minPriority: nil, maxPriority: nil,
+            projectIds: nil, stateIds: nil, statesByProject: nil, isTerminal: nil,
+            typeIds: nil, typesByProject: nil, minPriority: nil, maxPriority: nil,
             hasParent: true, hasChildren: nil, hasBlockers: nil,
             hasUncompletedBlockers: nil, colors: nil
         )
@@ -284,8 +284,8 @@ final class SmartFolderQueryBuilderTests: XCTestCase {
 
     func testQuery_TaskNoParent() {
         let taskFilter = TaskFilterConfig(
-            projectIds: nil, stateIds: nil, isTerminal: nil,
-            typeIds: nil, minPriority: nil, maxPriority: nil,
+            projectIds: nil, stateIds: nil, statesByProject: nil, isTerminal: nil,
+            typeIds: nil, typesByProject: nil, minPriority: nil, maxPriority: nil,
             hasParent: false, hasChildren: nil, hasBlockers: nil,
             hasUncompletedBlockers: nil, colors: nil
         )
@@ -412,8 +412,8 @@ final class SmartFolderQueryBuilderTests: XCTestCase {
 
     func testQuery_TaskFilter_WithBothTypes_NotesAlwaysPass() {
         let taskFilter = TaskFilterConfig(
-            projectIds: ["proj-1"], stateIds: nil, isTerminal: nil,
-            typeIds: nil, minPriority: nil, maxPriority: nil,
+            projectIds: ["proj-1"], stateIds: nil, statesByProject: nil, isTerminal: nil,
+            typeIds: nil, typesByProject: nil, minPriority: nil, maxPriority: nil,
             hasParent: nil, hasChildren: nil, hasBlockers: nil,
             hasUncompletedBlockers: nil, colors: nil
         )
@@ -431,8 +431,8 @@ final class SmartFolderQueryBuilderTests: XCTestCase {
 
     func testQuery_TaskFilter_TasksOnly_RequiresTaskConditions() {
         let taskFilter = TaskFilterConfig(
-            projectIds: ["proj-1"], stateIds: nil, isTerminal: nil,
-            typeIds: nil, minPriority: nil, maxPriority: nil,
+            projectIds: ["proj-1"], stateIds: nil, statesByProject: nil, isTerminal: nil,
+            typeIds: nil, typesByProject: nil, minPriority: nil, maxPriority: nil,
             hasParent: nil, hasChildren: nil, hasBlockers: nil,
             hasUncompletedBlockers: nil, colors: nil
         )
