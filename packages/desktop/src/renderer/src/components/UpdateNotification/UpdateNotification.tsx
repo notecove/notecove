@@ -5,8 +5,7 @@
  * auto-update is checking, downloading, or ready to install.
  *
  * States:
- *  - hidden (no update activity)
- *  - checking ("Checking for updates...")
+ *  - hidden (no update activity or checking)
  *  - downloading ("Downloading update... X%")
  *  - downloaded ("Update ready. Restart now?" with Restart/Later buttons)
  *  - error (shows error message, auto-hides after 10s)
@@ -93,8 +92,8 @@ export function UpdateNotification(): React.ReactElement | null {
     setDismissed(true);
   }, []);
 
-  // Don't show anything if idle or dismissed
-  if (state === 'idle' || dismissed) {
+  // Don't show anything if idle, checking, or dismissed
+  if (state === 'idle' || state === 'checking' || dismissed) {
     return null;
   }
 
@@ -138,8 +137,6 @@ export function UpdateNotification(): React.ReactElement | null {
 
   return (
     <div style={bannerStyle} data-testid="update-notification">
-      {state === 'checking' && <span>Checking for updates...</span>}
-
       {state === 'downloading' && (
         <span>
           Downloading update {updateVersion ? `v${updateVersion}` : ''}... {downloadPercent}%

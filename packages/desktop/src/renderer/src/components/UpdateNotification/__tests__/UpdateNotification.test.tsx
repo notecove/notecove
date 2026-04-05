@@ -73,14 +73,15 @@ describe('UpdateNotification', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('should show "Checking for updates..." during check', () => {
+  it('should not show banner during checking state', () => {
     render(<UpdateNotification />);
 
     act(() => {
       listeners['checking']?.();
     });
 
-    expect(screen.getByText(/checking for updates/i)).toBeInTheDocument();
+    expect(screen.queryByText(/checking for updates/i)).not.toBeInTheDocument();
+    expect(document.querySelector('[data-testid="update-notification"]')).toBeNull();
   });
 
   it('should hide banner when no update is available', () => {
@@ -90,7 +91,8 @@ describe('UpdateNotification', () => {
       listeners['checking']?.();
     });
 
-    expect(screen.getByText(/checking for updates/i)).toBeInTheDocument();
+    // No banner during checking
+    expect(document.querySelector('[data-testid="update-notification"]')).toBeNull();
 
     act(() => {
       listeners['notAvailable']?.({ version: '0.3.5' });

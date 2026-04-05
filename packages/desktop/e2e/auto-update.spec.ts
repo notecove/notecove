@@ -52,7 +52,7 @@ test.describe('Auto-Update', () => {
     expect(menuItemInfo.visible).toBe(false);
   });
 
-  test('UpdateNotification shows "checking" state when update:checking event fires', async ({
+  test('UpdateNotification does not show banner when update:checking event fires', async ({
     page,
     electronApp,
   }) => {
@@ -70,10 +70,10 @@ test.describe('Auto-Update', () => {
       }
     });
 
-    // The notification banner should appear with "Checking for updates..."
-    const notification = page.locator('[data-testid="update-notification"]');
-    await expect(notification).toBeVisible({ timeout: 5000 });
-    await expect(notification).toContainText('Checking for updates');
+    // The notification banner should NOT appear during the checking state
+    await page.waitForTimeout(500);
+    const notification = await page.locator('[data-testid="update-notification"]').count();
+    expect(notification).toBe(0);
   });
 
   test('UpdateNotification shows download progress', async ({ page, electronApp }) => {
