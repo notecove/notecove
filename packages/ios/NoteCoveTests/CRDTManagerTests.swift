@@ -1079,7 +1079,126 @@ final class CRDTManagerTests: XCTestCase {
         bridge.invokeMethod("closeNote", withArguments: [taskId])
     }
 
-    /// Test that comment ops (addCommentThread, updateCommentThread, deleteCommentThread)
+    /// Regression guard: task state, priority, and type persist through a full CRDT
+    /// close-and-reload cycle.  Each field is updated via the JS bridge directly, the
+    /// resulting delta is written to disk, the note is closed, then reloaded from disk
+    /// with loadTaskInfo.  This confirms that updateTaskState/Priority/Type correctly
+    /// encodes field changes and that loadTaskInfo correctly decodes them.
+    func testTaskFieldRoundtrip() async throws {
+        try await crdtManager.initialize()
+
+        // Set up a temp storage directory
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("task-roundtrip-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let testSdId = "roundtrip-sd-\(UUID().uuidString)"
+        StorageDirectoryManager.shared.setTestDirectory(url: tempDir, id: testSdId)
+        defer {
+            StorageDirectoryManager.shared.clearTestDirectory()
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let bridge = crdtManager.bridge!
+        // Must be a valid UUID or Base32 ID — normalizeUuid rejects other formats
+        let taskId = UUID().uuidString.lowercased()
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+
+        // Create task in JS with initial metadata
+        bridge.invokeMethod("createNote", withArguments: [taskId])
+        let taskMeta: [String: Any] = [
+            "id": taskId,
+            "sdId": testSdId,
+            "projectId": "proj-test",
+            "created": now,
+            "modified": now,
+        ]
+        guard let initResult = bridge.invokeMethod("initializeTask", withArguments: [taskId, taskMeta]),
+              let initDict = initResult.toDictionary() as? [String: Any],
+              let initStateBase64 = initDict["updateBase64"] as? String else {
+            XCTFail("Failed to initialize task via bridge"); return
+        }
+
+        // Compute sharded task directory path (mirrors getShardedTaskDirectory logic)
+        let shard1 = String(taskId.prefix(1)).lowercased()
+        let shard2 = String(taskId.dropFirst().prefix(1)).lowercased()
+        let taskDir = tempDir
+            .appendingPathComponent("tasks")
+            .appendingPathComponent(shard1)
+            .appendingPathComponent(shard2)
+            .appendingPathComponent(taskId)
+        let logsDir = taskDir.appendingPathComponent("logs")
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+
+        // Write initial state to disk
+        try await crdtManager.createNewLogFile(
+            in: logsDir,
+            profileId: "test-profile",
+            instanceId: "test-instance-init",
+            timestamp: now,
+            updateBase64: initStateBase64,
+            sequence: 1
+        )
+
+        // Update state via bridge, write delta to disk
+        guard let stateResult = bridge.invokeMethod("updateTaskState", withArguments: [taskId, "state-done"]),
+              let stateDict = stateResult.toDictionary() as? [String: Any],
+              let stateDelta = stateDict["updateBase64"] as? String else {
+            XCTFail("updateTaskState should return {updateBase64: string}"); return
+        }
+        try await crdtManager.createNewLogFile(
+            in: logsDir,
+            profileId: "test-profile",
+            instanceId: "test-instance-state",
+            timestamp: now + 1,
+            updateBase64: stateDelta,
+            sequence: 2
+        )
+
+        // Update priority via bridge, write delta to disk
+        guard let priorityResult = bridge.invokeMethod("updateTaskPriority", withArguments: [taskId, 2]),
+              let priorityDict = priorityResult.toDictionary() as? [String: Any],
+              let priorityDelta = priorityDict["updateBase64"] as? String else {
+            XCTFail("updateTaskPriority should return {updateBase64: string}"); return
+        }
+        try await crdtManager.createNewLogFile(
+            in: logsDir,
+            profileId: "test-profile",
+            instanceId: "test-instance-priority",
+            timestamp: now + 2,
+            updateBase64: priorityDelta,
+            sequence: 3
+        )
+
+        // Update type via bridge, write delta to disk
+        guard let typeResult = bridge.invokeMethod("updateTaskType", withArguments: [taskId, "type-bug"]),
+              let typeDict = typeResult.toDictionary() as? [String: Any],
+              let typeDelta = typeDict["updateBase64"] as? String else {
+            XCTFail("updateTaskType should return {updateBase64: string}"); return
+        }
+        try await crdtManager.createNewLogFile(
+            in: logsDir,
+            profileId: "test-profile",
+            instanceId: "test-instance-type",
+            timestamp: now + 3,
+            updateBase64: typeDelta,
+            sequence: 4
+        )
+
+        // Close the JS note (simulates real close before navigating away)
+        bridge.invokeMethod("closeNote", withArguments: [taskId])
+
+        // Reload from disk (fresh JS doc, applies all log files)
+        let result = try await crdtManager.loadTaskInfo(taskId: taskId, sdURL: tempDir)
+
+        XCTAssertEqual(result.taskInfo.stateId, "state-done",
+                       "stateId should persist through CRDT close+reload")
+        XCTAssertEqual(result.taskInfo.priority, 2,
+                       "priority should persist through CRDT close+reload")
+        XCTAssertEqual(result.taskInfo.typeId, "type-bug",
+                       "typeId should persist through CRDT close+reload")
+    }
+
+    /// Comment ops (addCommentThread, updateCommentThread, deleteCommentThread)
     /// return delta updates smaller than the full document state.
     ///
     /// Regression guard: ensures SV is captured BEFORE mutation in all comment write paths.

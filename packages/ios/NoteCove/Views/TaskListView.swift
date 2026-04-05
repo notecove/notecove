@@ -23,6 +23,9 @@ struct TaskListView: View {
     @State private var tasks: [NCTask] = []
     @State private var selectedStateId: String?
     @State private var isLoading = false
+    /// Optimistic field overrides from TaskDetailView, applied on top of GRDB results
+    /// until the CRDT write propagates to the SQL cache.
+    @State private var pendingTaskChanges: [String: TaskPendingChange] = [:]
     @State private var errorMessage: String?
     @State private var observationCancellable: AnyDatabaseCancellable?
     @State private var taskToDelete: NCTask?
@@ -172,6 +175,22 @@ struct TaskListView: View {
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             refreshProject()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .taskPendingFieldChange)) { notification in
+            guard let userInfo = notification.userInfo,
+                  let taskId = userInfo["taskId"] as? String else { return }
+            var change = pendingTaskChanges[taskId] ?? TaskPendingChange()
+            if let stateId = userInfo["stateId"] as? String {
+                change.stateId = stateId
+            }
+            if userInfo["priority"] != nil {
+                change.priority = userInfo["priority"] as? Int
+            }
+            if let rawTypeId = userInfo["typeId"] {
+                // NSNull means the user cleared the type (set to nil)
+                change.typeId = rawTypeId is NSNull ? Optional<String>.none : (rawTypeId as? String)
+            }
+            pendingTaskChanges[taskId] = change
+        }
         .onChange(of: project.id) { oldValue, newValue in
             NSLog("[TaskListView] Project changed from \(oldValue) to \(newValue)")
             startObservingTasks()
@@ -317,7 +336,41 @@ struct TaskListView: View {
                     NSLog("⚠️ [TaskListView] ALL tasks disappeared! project=\(project.id), previousCount=\(previousCount)")
                 }
                 Task { @MainActor in
-                    self.tasks = taskRecords.map { NCTask(from: $0) }
+                    var updatedTasks = taskRecords.map { NCTask(from: $0) }
+                    // Apply pending field changes on top of DB results so optimistic
+                    // updates from TaskDetailView aren't overwritten before the CRDT
+                    // write propagates to the SQL cache.
+                    for taskId in Array(self.pendingTaskChanges.keys) {
+                        guard let idx = updatedTasks.firstIndex(where: { $0.id == taskId }) else { continue }
+                        var pending = self.pendingTaskChanges[taskId]!
+                        if let stateId = pending.stateId {
+                            if updatedTasks[idx].stateId == stateId {
+                                pending.stateId = nil
+                            } else {
+                                updatedTasks[idx].stateId = stateId
+                            }
+                        }
+                        if let priorityOverride = pending.priority {
+                            if updatedTasks[idx].priority?.rawValue == priorityOverride {
+                                pending.priority = nil
+                            } else {
+                                updatedTasks[idx].priority = priorityOverride.flatMap { TaskPriority(rawValue: $0) }
+                            }
+                        }
+                        if let typeIdOverride = pending.typeId {
+                            if updatedTasks[idx].typeId == typeIdOverride {
+                                pending.typeId = nil
+                            } else {
+                                updatedTasks[idx].typeId = typeIdOverride
+                            }
+                        }
+                        if pending.isEmpty {
+                            self.pendingTaskChanges.removeValue(forKey: taskId)
+                        } else {
+                            self.pendingTaskChanges[taskId] = pending
+                        }
+                    }
+                    self.tasks = updatedTasks
                     self.isLoading = false
                 }
             }

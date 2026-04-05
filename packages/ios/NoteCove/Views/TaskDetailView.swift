@@ -1126,6 +1126,14 @@ struct TaskDetailView: View {
         errorMessage = nil
         isUpdating = true
 
+        // Notify list views immediately so they can show the new value before the
+        // async CRDT write propagates to the SQL cache (avoids stale state on back-nav).
+        NotificationCenter.default.post(
+            name: .taskPendingFieldChange,
+            object: nil,
+            userInfo: ["taskId": task.id, "stateId": stateId]
+        )
+
         Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
@@ -1155,6 +1163,13 @@ struct TaskDetailView: View {
         errorMessage = nil
         isUpdating = true
 
+        // Notify list views immediately (see updateTaskState comment)
+        NotificationCenter.default.post(
+            name: .taskPendingFieldChange,
+            object: nil,
+            userInfo: ["taskId": task.id, "priority": priority as Any]
+        )
+
         Task { @MainActor in
             do {
                 let bridge = TaskDataBridge.shared
@@ -1183,6 +1198,14 @@ struct TaskDetailView: View {
     private func updateTaskType(_ typeId: String?) {
         errorMessage = nil
         isUpdating = true
+
+        // Notify list views immediately (see updateTaskState comment).
+        // Use NSNull() as a storable sentinel for nil (NSDictionary can't hold Swift nil).
+        NotificationCenter.default.post(
+            name: .taskPendingFieldChange,
+            object: nil,
+            userInfo: ["taskId": task.id, "typeId": (typeId as AnyObject?) ?? NSNull()]
+        )
 
         Task { @MainActor in
             do {

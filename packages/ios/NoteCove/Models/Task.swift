@@ -279,3 +279,28 @@ struct TaskBoardPosition: Codable, Hashable {
     let position: Double
 }
 
+// MARK: - Pending Field Changes
+
+/// Optimistic field values for a task that has been edited but whose CRDT write
+/// hasn't yet propagated through to the SQLite cache.  Applied on top of GRDB
+/// results in list views so the user sees their change immediately after navigating
+/// back — without writing SQL before the CRDT (which would violate the
+/// CRDT→ActivityLog→SQL invariant in object-creation-lifecycle.md).
+struct TaskPendingChange {
+    var stateId: String?
+    var priority: Int??   // .some(nil) = pending clear; .none = no pending change
+    var typeId: String??  // same sentinel pattern
+
+    var isEmpty: Bool {
+        stateId == nil && priority == nil && typeId == nil
+    }
+}
+
+extension Notification.Name {
+    /// Posted by TaskDetailView immediately before dispatching the async CRDT Task,
+    /// carrying the new field values so list views can apply them optimistically.
+    /// userInfo keys: "taskId" (String), plus any of "stateId" (String),
+    /// "priority" (Int?), "typeId" (String?).
+    static let taskPendingFieldChange = Notification.Name("NoteCove.taskPendingFieldChange")
+}
+
