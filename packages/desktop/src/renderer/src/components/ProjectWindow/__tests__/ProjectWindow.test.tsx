@@ -11,6 +11,9 @@ import { ProjectWindow } from '../ProjectWindow';
 // Captured onViewBacklinks callback so tests can fire it
 let capturedViewBacklinksCallback: (() => void) | null = null;
 
+// Captured onViewHistory callback so tests can fire it
+let capturedViewHistoryCallback: (() => void) | null = null;
+
 // Mock electron API
 const mockElectronAPI = {
   project: {
@@ -25,6 +28,10 @@ const mockElectronAPI = {
     onFindInNote: jest.fn(() => jest.fn()), // Returns cleanup function
     onViewBacklinks: jest.fn((cb: () => void) => {
       capturedViewBacklinksCallback = cb;
+      return jest.fn(); // cleanup
+    }),
+    onViewHistory: jest.fn((cb: () => void) => {
+      capturedViewHistoryCallback = cb;
       return jest.fn(); // cleanup
     }),
   },
@@ -126,10 +133,15 @@ describe('ProjectWindow', () => {
     jest.clearAllMocks();
     capturedTaskDetailPanelProps = {};
     capturedViewBacklinksCallback = null;
+    capturedViewHistoryCallback = null;
     mockElectronAPI.project.getViewMode.mockResolvedValue('kanban');
     mockElectronAPI.project.setViewMode.mockResolvedValue(undefined);
     mockElectronAPI.menu.onViewBacklinks.mockImplementation((cb: () => void) => {
       capturedViewBacklinksCallback = cb;
+      return jest.fn();
+    });
+    mockElectronAPI.menu.onViewHistory.mockImplementation((cb: () => void) => {
+      capturedViewHistoryCallback = cb;
       return jest.fn();
     });
   });
@@ -344,6 +356,85 @@ describe('ProjectWindow', () => {
       onClose();
 
       // TaskDetailPanel unmounts; backlinks state should have been reset
+      await waitFor(() => {
+        expect(screen.queryByTestId('task-detail-panel')).not.toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('History Panel', () => {
+    it('opens history panel when onViewHistory fires with a task selected', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      // Select a task
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('task-detail-panel')).toBeInTheDocument();
+      });
+
+      // Fire the menu event
+      capturedViewHistoryCallback?.();
+
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['showHistoryPanel']).toBe(true);
+      });
+    });
+
+    it('does not open history panel when no task is selected', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      // No task selected — fire the menu event
+      capturedViewHistoryCallback?.();
+
+      // TaskDetailPanel is not rendered
+      expect(screen.queryByTestId('task-detail-panel')).not.toBeInTheDocument();
+    });
+
+    it('closes history panel when selected task changes', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      // Select a task and open history
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('task-detail-panel')).toBeInTheDocument();
+      });
+
+      capturedViewHistoryCallback?.();
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['showHistoryPanel']).toBe(true);
+      });
+
+      // Deselect (close the panel via onClose)
+      const { onClose } = capturedTaskDetailPanelProps as { onClose: () => void };
+      onClose();
+
+      // TaskDetailPanel unmounts; history state should have been reset
       await waitFor(() => {
         expect(screen.queryByTestId('task-detail-panel')).not.toBeInTheDocument();
       });

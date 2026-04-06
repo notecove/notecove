@@ -23,6 +23,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchPanelOpen, setSearchPanelOpen] = useState(false);
   const [backlinksOpen, setBacklinksOpen] = useState(false);
+  const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
   const hasLoadedInitialViewMode = React.useRef(false);
 
   // Open a note in a new minimal window (project windows don't have a note editor pane)
@@ -207,6 +208,22 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
     setBacklinksOpen(false);
   }, [selectedTaskId]);
 
+  // Listen for menu "View History" command
+  useEffect(() => {
+    const cleanup = window.electronAPI.menu.onViewHistory(() => {
+      if (selectedTaskId) {
+        setHistoryPanelOpen(true);
+      }
+    });
+
+    return cleanup;
+  }, [selectedTaskId]);
+
+  // Close history panel when selected task changes
+  useEffect(() => {
+    setHistoryPanelOpen(false);
+  }, [selectedTaskId]);
+
   return (
     <Box
       sx={{
@@ -275,6 +292,8 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
                 onSearchPanelClose={() => setSearchPanelOpen(false)}
                 showBacklinksPanel={backlinksOpen}
                 onBacklinksPanelClose={() => setBacklinksOpen(false)}
+                showHistoryPanel={historyPanelOpen}
+                onHistoryPanelClose={() => setHistoryPanelOpen(false)}
               />
             </Box>
           </>
