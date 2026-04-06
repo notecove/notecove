@@ -212,6 +212,9 @@ export enum AppStateKey {
 
   // Quick search
   RecentlyOpened = 'recentlyOpened', // JSON array of {id, type} tuples for recently opened items
+
+  // Editor outline TOC
+  ShowOutlineToc = 'showOutlineToc', // Show outline table of contents panel (default: true)
 }
 
 /**

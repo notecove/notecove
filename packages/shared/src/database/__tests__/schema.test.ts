@@ -123,6 +123,10 @@ describe('Database Schema', () => {
     it('should have AcceptedTermsVersion key for legal terms acceptance tracking', () => {
       expect(AppStateKey.AcceptedTermsVersion).toBe('acceptedTermsVersion');
     });
+
+    it('should have ShowOutlineToc key for outline TOC panel setting', () => {
+      expect(AppStateKey.ShowOutlineToc).toBe('showOutlineToc');
+    });
   });
 
   describe('Type Definitions', () => {

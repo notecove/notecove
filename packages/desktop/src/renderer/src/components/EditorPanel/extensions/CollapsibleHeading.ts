@@ -51,6 +51,11 @@ declare module '@tiptap/core' {
        * Expand all headings in the document
        */
       expandAllHeadings: () => ReturnType;
+      /**
+       * Expand a specific heading by its heading ID (data-heading-id attribute).
+       * No-op if the heading is already expanded or the ID is not found.
+       */
+      expandHeadingById: (headingId: string) => ReturnType;
     };
   }
 }
@@ -201,6 +206,27 @@ export const CollapsibleHeading = Heading.extend<CollapsibleHeadingOptions>({
           });
 
           return changed;
+        },
+      expandHeadingById:
+        (headingId: string) =>
+        ({ tr, state, dispatch }) => {
+          let found = false;
+
+          state.doc.descendants((node, pos) => {
+            if (found) return false; // stop traversal once found
+            if (node.type.name === 'heading' && node.attrs['id'] === headingId) {
+              found = true;
+              if (node.attrs['collapsed'] && dispatch) {
+                tr.setNodeMarkup(pos, undefined, {
+                  ...node.attrs,
+                  collapsed: false,
+                });
+              }
+            }
+            return !found;
+          });
+
+          return found;
         },
     };
   },

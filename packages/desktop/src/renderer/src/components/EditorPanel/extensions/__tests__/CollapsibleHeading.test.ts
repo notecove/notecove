@@ -287,6 +287,54 @@ describe('CollapsibleHeading Extension', () => {
     });
   });
 
+  describe('expandHeadingById', () => {
+    // Valid IDs: h_ + 8 base64url chars
+    const ID_A = 'h_abcdefgh';
+    const ID_B = 'h_12345678';
+    const ID_C = 'h_aaaaaaaa';
+
+    it('should expand a collapsed heading by its id', () => {
+      editor.commands.setContent(
+        `<h1 data-collapsed="true" data-heading-id="${ID_A}">Section</h1><p>body</p>`
+      );
+
+      expect(editor.state.doc.child(0).attrs['collapsed']).toBe(true);
+
+      editor.commands.expandHeadingById(ID_A);
+
+      expect(editor.state.doc.child(0).attrs['collapsed']).toBe(false);
+    });
+
+    it('should be a no-op for an already-expanded heading', () => {
+      editor.commands.setContent(`<h1 data-heading-id="${ID_A}">Section</h1><p>body</p>`);
+
+      expect(editor.state.doc.child(0).attrs['collapsed']).toBe(false);
+
+      editor.commands.expandHeadingById(ID_A);
+
+      expect(editor.state.doc.child(0).attrs['collapsed']).toBe(false);
+    });
+
+    it('should return false (no-op) if headingId not found', () => {
+      editor.commands.setContent(`<h1 data-heading-id="${ID_A}">Section</h1>`);
+
+      const result = editor.commands.expandHeadingById('h_notfound');
+      expect(result).toBe(false);
+    });
+
+    it('should only expand the matching heading, not others', () => {
+      editor.commands.setContent(
+        `<h1 data-collapsed="true" data-heading-id="${ID_B}">First</h1>` +
+          `<h2 data-collapsed="true" data-heading-id="${ID_C}">Second</h2>`
+      );
+
+      editor.commands.expandHeadingById(ID_B);
+
+      expect(editor.state.doc.child(0).attrs['collapsed']).toBe(false);
+      expect(editor.state.doc.child(1).attrs['collapsed']).toBe(true);
+    });
+  });
+
   describe('input rules', () => {
     // Note: Input rules are inherited from the base Heading extension.
     // Direct input rule testing requires simulating actual keystrokes,

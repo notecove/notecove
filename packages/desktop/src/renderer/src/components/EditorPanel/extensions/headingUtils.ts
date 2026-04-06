@@ -1,3 +1,41 @@
+import type { JSONContent } from '@tiptap/core';
+
+/**
+ * A heading entry extracted from a TipTap document for use in the outline TOC.
+ */
+export interface TocHeading {
+  id: string;
+  text: string;
+  level: 1 | 2 | 3 | 4 | 5 | 6;
+}
+
+/**
+ * Extract all headings from a TipTap document JSON, in document order.
+ *
+ * Skips headings with no id (not yet assigned by the headingIdPlugin).
+ * Includes collapsed headings so they remain visible in the outline TOC.
+ */
+export function extractHeadingsFromDoc(doc: JSONContent): TocHeading[] {
+  const headings: TocHeading[] = [];
+
+  for (const node of doc.content ?? []) {
+    if (node.type === 'heading') {
+      const id = node.attrs?.['id'] as string | null | undefined;
+      if (!id) continue;
+
+      const text = (node.content ?? [])
+        .filter((child) => child.type === 'text')
+        .map((child) => child.text ?? '')
+        .join('');
+
+      const level = (node.attrs?.['level'] as number) ?? 1;
+      headings.push({ id, text, level: level as TocHeading['level'] });
+    }
+  }
+
+  return headings;
+}
+
 /**
  * Utility for scrolling to a heading element by its heading ID.
  *

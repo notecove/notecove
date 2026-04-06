@@ -5,7 +5,15 @@
  * Syncs with main process CRDT via IPC.
  */
 
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import {
+  useEffect,
+  useState,
+  useRef,
+  useMemo,
+  useCallback,
+  useImperativeHandle,
+  forwardRef,
+} from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import type { Editor } from '@tiptap/core';
 import {
@@ -37,7 +45,11 @@ import { DatePickerDialog } from './DatePickerDialog';
 import { MentionPopover } from './MentionPopover';
 // clearNoteTitleCache and prefetchNoteTitles are used by useNoteSync
 import { setWebLinkCallbacks } from './extensions/WebLink';
-import { scrollToHeadingById } from './extensions/headingUtils';
+import {
+  scrollToHeadingById,
+  extractHeadingsFromDoc,
+  type TocHeading,
+} from './extensions/headingUtils';
 import { getTipTapEditorStyles } from './tipTapEditorStyles';
 import { getEditorExtensions, type EditorExtensionCallbacks } from './getEditorExtensions';
 import { useNoteSync, type UseNoteSyncRefs, type UseNoteSyncState } from './useNoteSync';
@@ -76,6 +88,18 @@ import { SearchPanel } from './SearchPanel';
 
 // Debug flag for selection/blur investigation
 const DEBUG_SELECTION = false;
+
+/**
+ * Imperative handle for TipTapEditor — allows parent components to trigger
+ * scroll-to-heading actions without prop drilling.
+ */
+export interface TipTapEditorHandle {
+  /**
+   * Expand the heading (if collapsed) and scroll to it.
+   * No-op if the editor is not ready or the heading ID is not found.
+   */
+  scrollToAndExpandHeading: (headingId: string) => void;
+}
 
 /**
  * User profile for comment authorship
@@ -123,31 +147,37 @@ interface TipTapEditorProps {
   /** When true, toolbar uses position:sticky so it stays visible when the editor
    *  is embedded inside a scroll container (e.g. task detail panel). */
   stickyToolbar?: boolean;
+  /** Called whenever the heading list changes (live, from editor state). Used by OutlineTocPanel. */
+  onHeadingsChange?: (headings: TocHeading[]) => void;
 }
 
-export const TipTapEditor: React.FC<TipTapEditorProps> = ({
-  noteId,
-  readOnly = false,
-  isNewlyCreated = false,
-  onNoteLoaded,
-  onTitleChange,
-  showSearchPanel = false,
-  onSearchPanelClose,
-  onNavigateToNote,
-  searchTerm = '',
-  onSearchTermChange,
-  selectedThreadId,
-  onCommentClick,
-  onEditorBodyClick,
-  onAddComment,
-  onViewComments,
-  hideCommentButtons = false,
-  pendingHeadingId,
-  onTaskClick,
-  onEditorReady,
-  skipWindowStateReport = false,
-  stickyToolbar = false,
-}) => {
+export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(function TipTapEditor(
+  {
+    noteId,
+    readOnly = false,
+    isNewlyCreated = false,
+    onNoteLoaded,
+    onTitleChange,
+    showSearchPanel = false,
+    onSearchPanelClose,
+    onNavigateToNote,
+    searchTerm = '',
+    onSearchTermChange,
+    selectedThreadId,
+    onCommentClick,
+    onEditorBodyClick,
+    onAddComment,
+    onViewComments,
+    hideCommentButtons = false,
+    pendingHeadingId,
+    onTaskClick,
+    onEditorReady,
+    skipWindowStateReport = false,
+    stickyToolbar = false,
+    onHeadingsChange,
+  },
+  ref
+) {
   const theme = useTheme();
   const { strikethrough } = useCheckboxSettings();
   const { fontFamilyCss } = useFontSettings();
@@ -788,18 +818,23 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         },
       },
     },
-    // Track content changes for title extraction
+    // Track content changes for title extraction and heading updates
     onUpdate: ({ editor }) => {
-      // Don't extract title while loading a note
+      // Don't extract while loading a note
       if (isLoadingRef.current) {
         console.log('[TipTapEditor] onUpdate fired but loading flag is set, skipping');
         return;
       }
 
-      // Don't extract title if no note is selected
+      // Don't extract if no note is selected
       if (!noteIdRef.current) {
         console.log('[TipTapEditor] onUpdate fired but no noteId, skipping');
         return;
+      }
+
+      // Update outline TOC headings on every content change
+      if (onHeadingsChange) {
+        onHeadingsChange(extractHeadingsFromDoc(editor.getJSON()));
       }
 
       // Don't extract title if editor is read-only (e.g., for deleted notes)
@@ -891,6 +926,27 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     noteSyncOptions
   );
 
+  // Expose imperative handle for scroll-to-heading (used by OutlineTocPanel via EditorPanel)
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToAndExpandHeading: (headingId: string) => {
+        if (!editor || editor.isDestroyed) return;
+        editor.commands.expandHeadingById(headingId);
+        if (editorContainerRef.current) {
+          scrollToHeadingById(editorContainerRef.current, headingId);
+        }
+      },
+    }),
+    [editor]
+  );
+
+  // Stable callback for heading extraction — called on update and after load
+  const extractAndReportHeadings = useCallback(() => {
+    if (!editor || editor.isDestroyed || !onHeadingsChange) return;
+    onHeadingsChange(extractHeadingsFromDoc(editor.getJSON()));
+  }, [editor, onHeadingsChange]);
+
   // Sync readOnly prop to editor's editable state (handles async metadata updates)
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
@@ -931,6 +987,13 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       clearTimeout(scrollTimer);
     };
   }, [pendingHeadingId, isLoading, editor]);
+
+  // Extract headings after note finishes loading (initial TOC population)
+  useEffect(() => {
+    if (!isLoading && editor && !editor.isDestroyed) {
+      extractAndReportHeadings();
+    }
+  }, [isLoading, editor, extractAndReportHeadings]);
 
   // Handle image drag-and-drop and keyboard shortcuts
   // Pass noteId for ordinal-based media storage (Phase 12)
@@ -1911,4 +1974,4 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       )}
     </Box>
   );
-};
+});

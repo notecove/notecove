@@ -25,6 +25,7 @@ import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { useFontSettings } from '../../contexts/FontSettingsContext';
 import { useWordCountSettings, type NumberFormat } from '../../contexts/WordCountSettingsContext';
 import { useSpellcheckSettings } from '../../contexts/SpellcheckSettingsContext';
+import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext';
 import { FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
 import { THEME_PRESETS, type ThemePresetId } from '../../themePresets';
 
@@ -64,6 +65,16 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
     setSpellcheckEnabled,
     isLoading: spellcheckLoading,
   } = useSpellcheckSettings();
+
+  const {
+    showOutlineToc,
+    setShowOutlineToc,
+    isLoading: outlineTocLoading,
+  } = useOutlineTocSettings();
+
+  const handleOutlineTocToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
+    void setShowOutlineToc(event.target.checked);
+  };
 
   const handlePresetSelect = (presetId: ThemePresetId): void => {
     if (presetId === themePreset) return;
@@ -405,6 +416,30 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
             Thousands separator style for word counts and document statistics
           </Typography>
         </Box>
+      </Box>
+
+      <Divider sx={{ my: 2 }} />
+
+      {/* Editor outline TOC */}
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+        <Typography variant="subtitle2" gutterBottom>
+          Outline
+        </Typography>
+
+        <FormControlLabel
+          control={
+            <Switch
+              checked={showOutlineToc}
+              onChange={handleOutlineTocToggle}
+              disabled={outlineTocLoading}
+            />
+          }
+          label="Show outline panel"
+        />
+
+        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+          Show a clickable table of contents to the left of notes (when the window is wide enough)
+        </Typography>
       </Box>
     </Box>
   );

@@ -75,33 +75,52 @@ let capturedEditorCallbacks: {
 } = {};
 
 // Mock TipTap editor
-jest.mock('../TipTapEditor', () => ({
-  TipTapEditor: ({
-    noteId,
-    onTitleChange,
-    onEditorBodyClick,
-    onCommentClick,
-    onAddComment,
-    onViewComments,
-  }: {
-    noteId: string | null;
-    onTitleChange?: (title: string) => void;
-    onEditorBodyClick?: () => void;
-    onCommentClick?: (threadId: string) => void;
-    onAddComment?: (params: { threadId: string }) => void;
-    onViewComments?: () => void;
-  }) => {
-    // Capture callbacks for test interaction
-    capturedEditorCallbacks = { onEditorBodyClick, onCommentClick, onAddComment, onViewComments };
-    // Simulate title change on mount
-    if (onTitleChange) {
-      setTimeout(() => {
-        onTitleChange('Test Note');
-      }, 0);
+jest.mock('../TipTapEditor', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require('react');
+  const TipTapEditorMock = React.forwardRef(
+    (
+      {
+        noteId,
+        onTitleChange,
+        onEditorBodyClick,
+        onCommentClick,
+        onAddComment,
+        onViewComments,
+      }: {
+        noteId: string | null;
+        onTitleChange?: (title: string) => void;
+        onEditorBodyClick?: () => void;
+        onCommentClick?: (threadId: string) => void;
+        onAddComment?: (params: { threadId: string }) => void;
+        onViewComments?: () => void;
+      },
+      _ref: React.Ref<unknown>
+    ) => {
+      // Capture callbacks for test interaction
+      capturedEditorCallbacks = {
+        onEditorBodyClick,
+        onCommentClick,
+        onAddComment,
+        onViewComments,
+      };
+      // Simulate title change on mount
+      if (onTitleChange) {
+        setTimeout(() => {
+          onTitleChange('Test Note');
+        }, 0);
+      }
+      return React.createElement(
+        'div',
+        { 'data-testid': 'tiptap-editor' },
+        `TipTap Editor Mock (noteId: ${noteId ?? 'none'})`
+      );
     }
-    return <div data-testid="tiptap-editor">TipTap Editor Mock (noteId: {noteId ?? 'none'})</div>;
-  },
-}));
+  );
+  TipTapEditorMock.displayName = 'TipTapEditor';
+  return { TipTapEditor: TipTapEditorMock };
+});
+
 
 // Track onTitleChange references to verify stability
 const titleChangeRefs: unknown[] = [];

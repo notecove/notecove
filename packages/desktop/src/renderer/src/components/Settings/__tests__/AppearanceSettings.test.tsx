@@ -8,6 +8,7 @@ import { AppearanceSettings } from '../AppearanceSettings';
 import { CheckboxSettingsProvider } from '../../../contexts/CheckboxSettingsContext';
 import { WordCountSettingsProvider } from '../../../contexts/WordCountSettingsContext';
 import { SpellcheckSettingsProvider } from '../../../contexts/SpellcheckSettingsContext';
+import { OutlineTocSettingsProvider } from '../../../contexts/OutlineTocSettingsContext';
 import type { ThemePresetId } from '../../../themePresets';
 
 // Mock window.electronAPI
@@ -51,6 +52,7 @@ beforeEach(() => {
     if (key === 'wordCountWpm') return Promise.resolve('200');
     if (key === 'wordCountNumberFormat') return Promise.resolve('system');
     if (key === 'spellcheckEnabled') return Promise.resolve('true');
+    if (key === 'showOutlineToc') return Promise.resolve('true');
     return Promise.resolve(null);
   });
 });
@@ -61,7 +63,9 @@ function renderWithProvider(themePreset: ThemePresetId = 'light') {
     <SpellcheckSettingsProvider>
       <CheckboxSettingsProvider>
         <WordCountSettingsProvider>
-          <AppearanceSettings themePreset={themePreset} />
+          <OutlineTocSettingsProvider>
+            <AppearanceSettings themePreset={themePreset} />
+          </OutlineTocSettingsProvider>
         </WordCountSettingsProvider>
       </CheckboxSettingsProvider>
     </SpellcheckSettingsProvider>
@@ -420,6 +424,39 @@ describe('AppearanceSettings', () => {
           'wordCountNumberFormat',
           'commas'
         );
+      });
+    });
+  });
+
+  describe('Outline TOC toggle', () => {
+    it('should render show outline panel toggle', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Show outline panel')).toBeInTheDocument();
+      });
+    });
+
+    it('should show outline toggle as checked by default', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Show outline panel')).toBeChecked();
+      });
+    });
+
+    it('should save outline TOC setting when toggled off', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Show outline panel')).toBeInTheDocument();
+      });
+
+      const toggle = screen.getByLabelText('Show outline panel');
+      fireEvent.click(toggle);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.set).toHaveBeenCalledWith('showOutlineToc', 'false');
       });
     });
   });
