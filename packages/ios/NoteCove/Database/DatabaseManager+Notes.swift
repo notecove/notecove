@@ -77,7 +77,9 @@ extension DatabaseManager {
     func getNoteIds(sdId: String) throws -> Set<String> {
         try pool.read { db in
             let ids = try String.fetchAll(db, sql: """
-                SELECT id FROM notes WHERE sd_id = ? AND deleted = 0
+                SELECT notes.id FROM notes
+                LEFT JOIN tasks ON tasks.note_id = notes.id
+                WHERE notes.sd_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL
             """, arguments: [sdId])
             return Set(ids)
         }

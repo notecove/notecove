@@ -165,6 +165,11 @@ struct SettingsView: View {
     @State private var showingResyncConfirmation = false
     @State private var showingResyncProgress = false
 
+    // Sync diagnostic
+    @State private var showingDiagnosticResult = false
+    @State private var diagnosticResultMessage = ""
+    @State private var diagnosticResultIsError = false
+
     // User settings
     @State private var username: String = ""
     @State private var userHandle: String = ""
@@ -404,10 +409,18 @@ struct SettingsView: View {
                     }
                     .accessibilityLabel("Re-sync all notes")
                     .accessibilityHint("Double tap to re-read all notes from storage files")
+
+                    Button {
+                        writeSyncDiagnostic()
+                    } label: {
+                        Label("Write Sync Diagnostic", systemImage: "stethoscope")
+                    }
+                    .accessibilityLabel("Write sync diagnostic")
+                    .accessibilityHint("Double tap to write a diagnostic manifest for each storage location")
                 } header: {
                     Text("Data")
                 } footer: {
-                    Text("Re-syncs all notes from storage files. Use this if notes appear out of date or missing.")
+                    Text("Re-syncs all notes from storage files. Use this if notes appear out of date or missing. Write Sync Diagnostic captures a snapshot of all entities for troubleshooting sync issues.")
                 }
 
                 #if DEBUG
@@ -521,6 +534,14 @@ struct SettingsView: View {
             } message: {
                 Text("This will re-read all notes from storage files. The app will remain usable during the sync.")
             }
+            .alert(
+                diagnosticResultIsError ? "Sync Diagnostic Failed" : "Sync Diagnostic Written",
+                isPresented: $showingDiagnosticResult
+            ) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(diagnosticResultMessage)
+            }
             .sheet(isPresented: $showingResyncProgress) {
                 NavigationStack {
                     SyncProgressView(syncService: syncService) {
@@ -580,6 +601,39 @@ struct SettingsView: View {
                 await MainActor.run {
                     isLoadingUserSettings = false
                 }
+            }
+        }
+    }
+
+    /// Write a sync diagnostic manifest for each registered storage directory
+    private func writeSyncDiagnostic() {
+        Task {
+            var writtenPaths: [String] = []
+            var firstError: Error?
+
+            for dir in storageManager.registeredDirectories {
+                guard let url = dir.url else { continue }
+                do {
+                    let writer = await SyncManifestWriter(
+                        dbManager: DatabaseManager.shared, sdURL: url, sdId: dir.id)
+                    let filePath = try await writer.write()
+                    writtenPaths.append(filePath.lastPathComponent)
+                } catch {
+                    firstError = error
+                    NSLog("[SettingsView] Sync diagnostic failed for SD %@: %@", dir.id, error.localizedDescription)
+                }
+            }
+
+            await MainActor.run {
+                if let error = firstError, writtenPaths.isEmpty {
+                    diagnosticResultIsError = true
+                    diagnosticResultMessage = error.localizedDescription
+                } else {
+                    diagnosticResultIsError = false
+                    let count = writtenPaths.count
+                    diagnosticResultMessage = "Wrote \(count) manifest\(count != 1 ? "s" : "") to the diagnostics folder in each storage location."
+                }
+                showingDiagnosticResult = true
             }
         }
     }

@@ -9702,8 +9702,10 @@ ${err2.toString()}`);
       return descendants;
     }
     /**
-     * Check if a folder has any deleted ancestor
-     * Used to filter out orphaned folders whose parent was deleted
+     * Check if a folder has any deleted ancestor.
+     * Returns false for folders whose parent ID is set but the parent doesn't exist in the
+     * CRDT (orphaned by a bug) — those are treated as root-level rather than hidden.
+     * Returns true only when an ancestor is explicitly soft-deleted.
      */
     hasDeletedAncestor(folderId, folderMap) {
       const map2 = folderMap ?? new Map(this.getAllFolders().map((f) => [f.id, f]));
@@ -9723,7 +9725,7 @@ ${err2.toString()}`);
         }
         const parent = map2.get(folder.parentId);
         if (!parent) {
-          return true;
+          return false;
         }
         if (parent.deleted) {
           return true;
@@ -12739,7 +12741,7 @@ ${err2.toString()}`);
     if (!folderTree) {
       throw new Error(`Folder tree for SD ${sdId} is not open`);
     }
-    const folders = folderTree.getVisibleFolders();
+    const folders = folderTree.getAllFolders();
     return folders.map((f) => ({
       id: f.id,
       name: f.name,
@@ -13623,10 +13625,10 @@ ${err2.toString()}`);
     }
     const metadata = noteDoc.metadata;
     const isTask = metadata.get("isTask");
-    if (!isTask) {
+    if (isTask === false) {
       throw new Error(`Note is not a task`);
     }
-    const id2 = metadata.get("id");
+    const id2 = metadata.get("id") ?? noteId;
     const title = metadata.get("title") || "";
     const folderId = metadata.get("folderId");
     const content = noteDoc.content;
@@ -13660,10 +13662,10 @@ ${err2.toString()}`);
       console.warn("[extractTaskInfo] Error extracting preview:", e);
     }
     const preview = previewText.trim().slice(0, 200);
-    const created = metadata.get("created");
-    const modified = metadata.get("modified");
-    const deleted = metadata.get("deleted");
-    const pinned = metadata.get("pinned");
+    const created = metadata.get("created") ?? 0;
+    const modified = metadata.get("modified") ?? 0;
+    const deleted = metadata.get("deleted") ?? false;
+    const pinned = metadata.get("pinned") ?? false;
     const projectId = metadata.get("projectId");
     const stateId = metadata.get("stateId");
     const typeId = metadata.get("typeId");

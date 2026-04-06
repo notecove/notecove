@@ -35,9 +35,10 @@ jest.mock('../safe-broadcast', () => ({
 
 describe('createActivitySyncCallbacks', () => {
   // Mock helpers
-  function createMockNoteDoc(metadata: Record<string, unknown>) {
+  function createMockNoteDoc(metadata: Record<string, unknown>, hasMetadata = true) {
     return {
       getMetadata: jest.fn().mockReturnValue(metadata),
+      hasMetadata: jest.fn().mockReturnValue(hasMetadata),
       getRelationships: jest.fn().mockReturnValue({ blockers: [], discoveredFrom: [] }),
     };
   }
@@ -452,6 +453,65 @@ describe('createActivitySyncCallbacks', () => {
           title: '[Moved] My Important Note',
           deleted: true,
         })
+      );
+    });
+  });
+
+  describe('reloadNote - ghost note resurrection prevention', () => {
+    it('should NOT import a note that has no content and no CRDT metadata (permanently deleted ghost)', async () => {
+      const { context, crdtManager, database } = createMockContext();
+      const noteId = '5Xwulp7vQOCoGo-BCzIxFA';
+      const sdId = 'test-sd';
+
+      // Note is NOT in the DB (was permanently deleted)
+      database.getNote.mockResolvedValue(null);
+
+      // CRDT load succeeds but returns an empty snapshot (ENOENT → createEmpty)
+      // hasMetadata() returns false because required fields are missing
+      const emptyNoteDoc = createMockNoteDoc({}, false); // hasMetadata = false
+      const emptyYDoc = createMockYDoc(0); // no content
+
+      crdtManager.getNoteDoc.mockReturnValue(emptyNoteDoc);
+      crdtManager.getDocument.mockReturnValue(emptyYDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      // The function throws (error bubbles up to the watcher retry loop) — that's expected
+      await expect(callbacks.reloadNote(noteId, sdId)).rejects.toThrow();
+
+      // Should NOT resurrect the ghost — upsertNote must not be called
+      expect(database.upsertNote).not.toHaveBeenCalled();
+      // Should unload to clean up before throwing
+      expect(crdtManager.unloadNote).toHaveBeenCalledWith(noteId);
+    });
+
+    it('should import a note that has no content but valid CRDT metadata (empty note)', async () => {
+      const { context, crdtManager, database } = createMockContext();
+      const noteId = 'empty-note-with-valid-metadata';
+      const sdId = 'test-sd';
+
+      database.getNote.mockResolvedValue(null);
+
+      // CRDT has valid metadata (hasMetadata = true) but empty content (new blank note)
+      const metadata = {
+        isTask: false,
+        folderId: 'folder-1',
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+      };
+      const mockNoteDoc = createMockNoteDoc(metadata, true); // hasMetadata = true
+      const emptyYDoc = createMockYDoc(0); // no content yet
+
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(emptyYDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadNote(noteId, sdId);
+
+      // Should import: valid metadata means this is a real (empty) note
+      expect(database.upsertNote).toHaveBeenCalledWith(
+        expect.objectContaining({ id: noteId, sdId })
       );
     });
   });

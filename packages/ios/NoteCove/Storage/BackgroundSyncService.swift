@@ -725,8 +725,10 @@ final class BackgroundSyncService: ObservableObject {
         // Load folder tree from disk
         _ = try await crdtManager.loadFolderTreeState(sdId: sdId)
 
-        // Get all visible folders
-        let folderInfos = try await crdtManager.getVisibleFolders(sdId: sdId)
+        // Get ALL folders including deleted ones so that cross-device deletions are
+        // written to the local DB (deleted=true). Previously this called getVisibleFolders
+        // which silently skipped deleted entries, leaving stale active records in the DB.
+        let folderInfos = try await crdtManager.extractFolders(sdId: sdId)
 
         // Convert to database records and upsert
         for folderInfo in folderInfos {
@@ -2321,6 +2323,18 @@ final class BackgroundSyncService: ObservableObject {
                 do {
                     let result = try await crdtManager.loadTaskInfo(taskId: taskId, sdURL: sdURL)
                     var task = NCTask(from: result.taskInfo, sdId: sdId)
+
+                    // Skip tasks whose project is absent (old-format) or not yet in DB.
+                    // project_id is NOT NULL in schema; FK constraint would fail otherwise.
+                    if let projectId = result.taskInfo.projectId {
+                        guard projectSlugPrefixes[projectId] != nil else {
+                            NSLog("[Reconciliation] Skipping task %@ — project %@ not in DB yet", taskId, projectId)
+                            continue
+                        }
+                    } else {
+                        NSLog("[Reconciliation] Skipping task %@ — no projectId (old-format)", taskId)
+                        continue
+                    }
 
                     if let projectId = result.taskInfo.projectId,
                        let slugPrefix = projectSlugPrefixes[projectId] {

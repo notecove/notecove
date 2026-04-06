@@ -215,9 +215,15 @@ export function createActivitySyncCallbacks(
         // metadata, the file is still being written/synced — retry later.
         // However, a note with valid metadata but empty content IS a valid note
         // (user created a note with just a title, no body). Import it as-is.
-        if (content.length === 0 && !crdtMetadata) {
+        //
+        // IMPORTANT: use hasMetadata() rather than !crdtMetadata.  getMetadata()
+        // always returns an object (with default values), so !crdtMetadata is always
+        // false and the guard would never fire.  hasMetadata() explicitly checks that
+        // the four required fields (id, sdId, created, modified) are present —
+        // absent on an empty snapshot created when CRDT files don't exist.
+        if (content.length === 0 && !noteDoc?.hasMetadata()) {
           console.log(
-            `[ActivitySync] Note ${noteId} has no content or metadata - file may be incomplete, will retry`
+            `[ActivitySync] Note ${noteId} has no content or metadata - file may be incomplete or permanently deleted, will retry`
           );
           // Debug: broadcast empty note
           safeBroadcast('test:activity-watcher-debug', {

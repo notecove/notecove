@@ -59,6 +59,7 @@ import {
   updateViewHistoryMenuLabel,
   type MenuDependencies,
 } from './menu';
+import { writeSyncManifest } from './sync-manifest-writer';
 import { SDWatcherManager } from './sd-watcher-manager';
 import {
   createWindow as createWindowImpl,
@@ -562,6 +563,7 @@ async function initializeDatabase(profileId?: string): Promise<SqliteDatabase> {
  * Wrapper function to create menu with current global state
  */
 function createMenu(): void {
+  const db = database; // capture to narrow type in closure
   const deps: MenuDependencies = {
     mainWindow,
     syncStatusWindow,
@@ -575,6 +577,17 @@ function createMenu(): void {
     autoUpdateService,
     onThemeChanged: handleThemeChanged,
   };
+  if (db) {
+    deps.writeSyncManifests = async () => {
+      const sds = await db.getAllStorageDirs();
+      const paths: string[] = [];
+      for (const sd of sds) {
+        const filePath = await writeSyncManifest(db, sd.id, sd.path);
+        paths.push(filePath);
+      }
+      return paths;
+    };
+  }
   createMenuImpl(deps);
 }
 

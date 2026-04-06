@@ -162,8 +162,10 @@ export class FolderTreeDoc {
   }
 
   /**
-   * Check if a folder has any deleted ancestor
-   * Used to filter out orphaned folders whose parent was deleted
+   * Check if a folder has any deleted ancestor.
+   * Returns false for folders whose parent ID is set but the parent doesn't exist in the
+   * CRDT (orphaned by a bug) — those are treated as root-level rather than hidden.
+   * Returns true only when an ancestor is explicitly soft-deleted.
    */
   hasDeletedAncestor(folderId: UUID, folderMap?: Map<UUID, FolderData>): boolean {
     const map = folderMap ?? new Map(this.getAllFolders().map((f) => [f.id, f]));
@@ -178,6 +180,7 @@ export class FolderTreeDoc {
 
       const folder = map.get(currentId);
       if (!folder) {
+        // The folder itself doesn't exist in the CRDT — treat as invalid.
         return true;
       }
 
@@ -187,7 +190,10 @@ export class FolderTreeDoc {
 
       const parent = map.get(folder.parentId);
       if (!parent) {
-        return true;
+        // Parent ID is set but parent doesn't exist — folder is an orphan (e.g. parent
+        // was created by an early bug and never made it into the CRDT). Treat as
+        // root-level rather than hiding it.
+        return false;
       }
 
       if (parent.deleted) {

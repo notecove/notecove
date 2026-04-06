@@ -35,6 +35,55 @@ describe('Task Bridge Operations', () => {
   });
 
   describe('extractTaskInfo', () => {
+    it('should handle old-format tasks with missing isTask and id metadata', () => {
+      // Old-format tasks (22-char base64url IDs, pre-Crockford migration) may not have
+      // isTask or id set in their CRDT metadata map. We must treat missing isTask as true
+      // and fall back to the noteId parameter for missing id.
+      const OLD_FORMAT_ID = '8lztnlMcQLGbDc5H9GCt8g';
+      const noteDoc = new NoteDoc(OLD_FORMAT_ID);
+      // Simulate old-format CRDT: set some metadata but NOT isTask or id
+      noteDoc.metadata.set('created', 1700000000000);
+      noteDoc.metadata.set('modified', 1700000000000);
+      noteDoc.metadata.set('projectId', TEST_PROJECT_ID);
+      // isTask and id intentionally NOT set
+      openNotes.set(OLD_FORMAT_ID, noteDoc);
+
+      // Should not throw "Note is not a task" — missing isTask means it IS a task
+      const info = extractTaskInfo(OLD_FORMAT_ID);
+      expect(info.isTask).toBe(true);
+      // id should fall back to the noteId parameter
+      expect(info.id).toBe(OLD_FORMAT_ID);
+      expect(info.projectId).toBe(TEST_PROJECT_ID);
+    });
+
+    it('should provide defaults for old-format tasks missing created/modified/deleted/pinned', () => {
+      // Old-format tasks may have none of the required timestamp/boolean fields set.
+      // Swift's JSONDecoder requires non-optional Int64 for created/modified, so we
+      // must provide numeric defaults rather than returning undefined.
+      const OLD_FORMAT_ID = '8lztnlMcQLGbDc5H9GCt8g';
+      const noteDoc = new NoteDoc(OLD_FORMAT_ID);
+      // Simulate the most minimal old-format CRDT: only projectId is set
+      noteDoc.metadata.set('projectId', TEST_PROJECT_ID);
+      // created, modified, deleted, pinned intentionally NOT set
+      openNotes.set(OLD_FORMAT_ID, noteDoc);
+
+      const info = extractTaskInfo(OLD_FORMAT_ID);
+      // Numeric timestamps must be numbers (not undefined) for Swift JSONDecoder
+      expect(typeof info.created).toBe('number');
+      expect(typeof info.modified).toBe('number');
+      // Booleans must be booleans (not undefined)
+      expect(typeof info.deleted).toBe('boolean');
+      expect(typeof info.pinned).toBe('boolean');
+    });
+
+    it('should still reject notes with explicit isTask=false', () => {
+      const noteDoc = new NoteDoc(TEST_TASK_ID);
+      noteDoc.metadata.set('isTask', false);
+      openNotes.set(TEST_TASK_ID, noteDoc);
+
+      expect(() => extractTaskInfo(TEST_TASK_ID)).toThrow('Note is not a task');
+    });
+
     it('should extract full task info from note CRDT', () => {
       // Create a task note
       const noteDoc = new NoteDoc(TEST_TASK_ID);

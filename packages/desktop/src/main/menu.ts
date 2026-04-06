@@ -61,6 +61,8 @@ export interface MenuDependencies {
   }) => BrowserWindow;
   /** Called after theme preset is saved and broadcast, so main process can update cached window background color */
   onThemeChanged?: (presetId: string) => void;
+  /** Writes sync diagnostic manifests for all SDs, returns written file paths */
+  writeSyncManifests?: () => Promise<string[]>;
 }
 
 /**
@@ -857,6 +859,29 @@ export function createMenu(deps: MenuDependencies): void {
           label: 'Report Issue',
           click: () => {
             void shell.openExternal('https://github.com/notecove/notecove/issues/new');
+          },
+        },
+        { type: 'separator' as const },
+        {
+          label: 'Write Sync Diagnostic',
+          click: () => {
+            if (!deps.writeSyncManifests) return;
+            void deps
+              .writeSyncManifests()
+              .then((paths) => {
+                void dialog.showMessageBox({
+                  type: 'info',
+                  title: 'Sync Diagnostic Written',
+                  message: `Wrote ${paths.length} manifest${paths.length !== 1 ? 's' : ''}`,
+                  detail: paths.join('\n'),
+                });
+              })
+              .catch((err: unknown) => {
+                void dialog.showErrorBox(
+                  'Sync Diagnostic Failed',
+                  err instanceof Error ? err.message : String(err)
+                );
+              });
           },
         },
         { type: 'separator' as const },

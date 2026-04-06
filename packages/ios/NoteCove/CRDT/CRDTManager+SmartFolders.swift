@@ -368,6 +368,11 @@ extension CRDTManager {
                     logData = try ZstdCompression.decompress(logData)
                 }
 
+                guard !logData.isEmpty else {
+                    NSLog("[CRDTManager+SmartFolders] Skipping empty log file: \(filename)")
+                    continue
+                }
+
                 let logBase64 = logData.base64EncodedString()
 
                 let result = bridge.invokeMethod("applySmartFoldersLogFile", withArguments: [sdId, logBase64, filename])

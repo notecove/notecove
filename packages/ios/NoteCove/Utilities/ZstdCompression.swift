@@ -14,9 +14,19 @@ enum ZstdCompression {
 
     /// Decompress zstd-compressed data.
     /// - Parameter data: Compressed data
-    /// - Returns: Decompressed data
+    /// - Returns: Decompressed data (may be empty for valid zero-content frames)
     static func decompress(_ data: Data) throws -> Data {
-        return try ZStd.decompress(data)
+        do {
+            return try ZStd.decompress(data)
+        } catch {
+            // ZStd.decompress throws ZStdOutOfMemoryError("Can't allocate memory in size: 0")
+            // when the frame decompresses to 0 bytes (valid empty compressed log).
+            // The `requiredSize` property is internal to the package so we match on the message.
+            if error.localizedDescription == "Can't allocate memory in size: 0" {
+                return Data()
+            }
+            throw error
+        }
     }
 
     /// Check if data starts with the zstd magic number (0xFD2FB528).

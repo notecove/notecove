@@ -1001,7 +1001,7 @@ describe('FolderTreeDoc', () => {
       treeDoc.destroy();
     });
 
-    it('should return true when parent does not exist (orphaned)', () => {
+    it('should return false when parent does not exist (orphaned — treat as root-level)', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const orphan: FolderData = {
@@ -1015,7 +1015,9 @@ describe('FolderTreeDoc', () => {
 
       treeDoc.createFolder(orphan);
 
-      expect(treeDoc.hasDeletedAncestor('orphan' as UUID)).toBe(true);
+      // Parent doesn't exist in CRDT (e.g. orphaned by an early bug) — treat as
+      // root-level rather than hiding it.
+      expect(treeDoc.hasDeletedAncestor('orphan' as UUID)).toBe(false);
 
       treeDoc.destroy();
     });
@@ -1109,6 +1111,48 @@ describe('FolderTreeDoc', () => {
 
       expect(visible).toHaveLength(2);
       expect(visible.map((f) => f.id).sort()).toEqual(['child1', 'root1']);
+
+      treeDoc.destroy();
+    });
+
+    it('should include folders whose parent does not exist in CRDT (orphaned by early bug)', () => {
+      const treeDoc = new FolderTreeDoc(sdId);
+
+      const real: FolderData = {
+        id: 'real' as UUID,
+        name: 'Real',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      };
+      // Simulates folders whose parent was never created in the CRDT (early bug scenario).
+      // These should appear as root-level visible folders rather than being hidden.
+      const orphan1: FolderData = {
+        id: 'orphan1' as UUID,
+        name: 'Orphan1',
+        parentId: 'ghost-parent' as UUID,
+        sdId,
+        order: 1,
+        deleted: false,
+      };
+      const orphan2: FolderData = {
+        id: 'orphan2' as UUID,
+        name: 'Orphan2',
+        parentId: 'ghost-parent' as UUID,
+        sdId,
+        order: 2,
+        deleted: false,
+      };
+
+      treeDoc.createFolder(real);
+      treeDoc.createFolder(orphan1);
+      treeDoc.createFolder(orphan2);
+
+      const visible = treeDoc.getVisibleFolders();
+
+      expect(visible).toHaveLength(3);
+      expect(visible.map((f) => f.id).sort()).toEqual(['orphan1', 'orphan2', 'real']);
 
       treeDoc.destroy();
     });

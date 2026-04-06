@@ -37,14 +37,26 @@ extension CRDTManager {
                     continue
                 }
 
-                let data = try readLogFileData(at: file)
-                let base64 = data.base64EncodedString()
+                // Skip files not yet downloaded from iCloud — don't block on other files
+                guard iCloudFileHelper.isAvailableLocally(file) else {
+                    NSLog("[CRDTManager+Folders] Skipping not-downloaded file: %@", filename)
+                    continue
+                }
 
-                bridge.invokeMethod("applyFolderTreeLogFile", withArguments: [sdId, base64, filename])
-
-                if let exception = jsContext?.exception {
-                    print("[CRDTManager] Error applying folder log file \(filename): \(exception)")
-                    jsContext?.exception = nil
+                do {
+                    let data = try readLogFileData(at: file)
+                    guard !data.isEmpty else {
+                        NSLog("[CRDTManager+Folders] Skipping empty log file: %@", filename)
+                        continue
+                    }
+                    let base64 = data.base64EncodedString()
+                    bridge.invokeMethod("applyFolderTreeLogFile", withArguments: [sdId, base64, filename])
+                    if let exception = jsContext?.exception {
+                        NSLog("[CRDTManager+Folders] Error applying %@: %@", filename, exception.toString() ?? "?")
+                        jsContext?.exception = nil
+                    }
+                } catch {
+                    NSLog("[CRDTManager+Folders] Error reading %@: %@", filename, error.localizedDescription)
                 }
             }
         }

@@ -180,7 +180,11 @@ export function closeFolderTree(sdId: string): void {
 }
 
 /**
- * Extract all folders from a folder tree.
+ * Extract all folders from a folder tree, including soft-deleted ones.
+ *
+ * Returns ALL folders (deleted and non-deleted) so that the iOS sync layer can
+ * upsert the full folder state — including deleted=true — into the local DB.
+ * Callers that need only visible folders should filter on `deleted === false`.
  */
 export function extractFolders(sdId: string): FolderInfo[] {
   const folderTree = openFolderTrees.get(sdId);
@@ -188,8 +192,7 @@ export function extractFolders(sdId: string): FolderInfo[] {
     throw new Error(`Folder tree for SD ${sdId} is not open`);
   }
 
-  // Use getVisibleFolders to filter out deleted folders and orphans
-  const folders = folderTree.getVisibleFolders();
+  const folders = folderTree.getAllFolders();
   return folders.map((f) => ({
     id: f.id,
     name: f.name,

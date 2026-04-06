@@ -194,8 +194,9 @@ extension CRDTManager {
         let attributes = try fm.attributesOfItem(atPath: fileURL.path)
         guard let fileSize = attributes[.size] as? Int else { return false }
 
-        // File must be larger than header (5 bytes) to have any content
-        guard fileSize > logHeaderSize else { return false }
+        // File must be at least the header size (5 bytes) — header-only files
+        // (crash artifacts from desktop) are valid and appendable at offset 5.
+        guard fileSize >= logHeaderSize else { return false }
 
         // Check if file is under rotation limit
         guard fileSize < defaultRotationSize else { return false }
@@ -414,6 +415,10 @@ func prepareLogFilesForBridge(logsDir: URL) throws -> [[String: String]] {
         if file.lastPathComponent.hasSuffix(".crdtlog.zst") {
             data = try ZstdCompression.decompress(data)
         }
+
+        // Skip empty log files — they contribute nothing to document state and
+        // the JS bridge cannot handle a zero-length buffer (allocates size: 0).
+        guard !data.isEmpty else { continue }
 
         result.append([
             "path": file.path,

@@ -297,8 +297,11 @@ actor CRDTManager: ObservableObject {
         }
         jsContext = context
 
-        // Set up exception handler with detailed diagnostics
-        context.exceptionHandler = { _, exception in
+        // Set up exception handler with detailed diagnostics.
+        // IMPORTANT: when an exceptionHandler is registered, JSCore does NOT set context.exception
+        // automatically — the handler is the sole notification. We re-set it here so that all
+        // existing `jsContext?.exception` checks throughout the codebase continue to work.
+        context.exceptionHandler = { ctx, exception in
             if let exc = exception {
                 let message = exc.objectForKeyedSubscript("message")?.toString() ?? exc.toString()
                 let stack = exc.objectForKeyedSubscript("stack")?.toString() ?? "no stack"
@@ -307,6 +310,8 @@ actor CRDTManager: ObservableObject {
                 let sourceURL = exc.objectForKeyedSubscript("sourceURL")?.toString() ?? "?"
                 NSLog("[CRDTManager] JS Exception: %@ at %@:%@:%@", message ?? "nil", sourceURL ?? "?", line ?? "?", column ?? "?")
                 NSLog("[CRDTManager] JS Stack: %@", stack ?? "no stack")
+                // Re-set so callers can inspect via jsContext?.exception
+                ctx?.exception = exc
             }
         }
 

@@ -86,14 +86,17 @@ export function extractTaskInfo(noteId: string): TaskInfo {
   }
 
   const metadata = noteDoc.metadata;
-  const isTask = metadata.get('isTask') as boolean;
+  // Old-format tasks (pre-Crockford migration, 22-char base64url IDs) may not have
+  // isTask set in their metadata. Treat undefined/missing as true; only reject explicit false.
+  const isTask = metadata.get('isTask') as boolean | undefined;
 
-  if (!isTask) {
+  if (isTask === false) {
     throw new Error(`Note is not a task`);
   }
 
   // Get basic note fields
-  const id = metadata.get('id') as string;
+  // Old-format tasks may not have 'id' in metadata — fall back to the noteId parameter.
+  const id = (metadata.get('id') as string | undefined) ?? noteId;
   const title = (metadata.get('title') as string) || '';
   const folderId = metadata.get('folderId') as string | null;
 
@@ -129,10 +132,12 @@ export function extractTaskInfo(noteId: string): TaskInfo {
     console.warn('[extractTaskInfo] Error extracting preview:', e);
   }
   const preview = previewText.trim().slice(0, 200);
-  const created = metadata.get('created') as number;
-  const modified = metadata.get('modified') as number;
-  const deleted = metadata.get('deleted') as boolean;
-  const pinned = metadata.get('pinned') as boolean;
+  // Old-format tasks may be missing timestamp and boolean fields.
+  // Provide safe defaults so Swift's JSONDecoder (which expects non-optional Int64/Bool) succeeds.
+  const created = (metadata.get('created') as number | undefined) ?? 0;
+  const modified = (metadata.get('modified') as number | undefined) ?? 0;
+  const deleted = (metadata.get('deleted') as boolean | undefined) ?? false;
+  const pinned = (metadata.get('pinned') as boolean | undefined) ?? false;
 
   // Get task-specific fields
   const projectId = metadata.get('projectId') as string | null;

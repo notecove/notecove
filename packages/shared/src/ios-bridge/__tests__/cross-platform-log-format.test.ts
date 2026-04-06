@@ -310,6 +310,37 @@ describe('Cross-Platform Log Format Round-Trip', () => {
       expect(folders[0]!.name).toBe('Personal');
       expect(folders[0]!.id).toBe('folder-002');
     });
+
+    it('extractFolders should include soft-deleted folders so syncFolders can write deleted=true to DB', () => {
+      // Regression: syncFolders must upsert deleted folders so cross-device deletions
+      // propagate to the iOS DB. Previously syncFolders called getVisibleFolders which
+      // silently skipped deleted entries, leaving stale active records in the iOS DB.
+      const sdId = 'sd-folder-deleted-sync';
+
+      // Build a desktop doc that creates then soft-deletes a folder
+      const desktopDoc = new FolderTreeDoc(sdId);
+      desktopDoc.createFolder({
+        id: 'folder-del-001',
+        name: 'ToBeDeleted',
+        parentId: null,
+        sdId,
+        order: 0,
+        deleted: false,
+      });
+      desktopDoc.deleteFolder('folder-del-001');
+      const state = desktopDoc.encodeStateAsUpdate();
+
+      const logFile = createLogFile([{ timestamp: 1700000002000, sequence: 1, data: state }]);
+      createFolderTree(sdId);
+      applyFolderTreeLogFile(sdId, uint8ArrayToBase64(logFile));
+
+      // extractFolders must return ALL folders including deleted ones so that
+      // Swift syncFolders can upsert them with deleted=true into the iOS DB.
+      const all = extractFolders(sdId);
+      const deleted = all.find((f) => f.id === 'folder-del-001');
+      expect(deleted).toBeDefined();
+      expect(deleted!.deleted).toBe(true);
+    });
   });
 
   // ==================== Projects ====================

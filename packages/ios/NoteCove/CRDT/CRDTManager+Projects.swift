@@ -1094,6 +1094,11 @@ extension CRDTManager {
                     NSLog("[loadProjectsDocFromDisk] Decompressed \(filename)")
                 }
 
+                guard !logData.isEmpty else {
+                    NSLog("[loadProjectsDocFromDisk] Skipping empty log file: \(filename)")
+                    continue
+                }
+
                 let logBase64 = logData.base64EncodedString()
 
                 // Apply the log file (pass filename for vector clock tracking)
