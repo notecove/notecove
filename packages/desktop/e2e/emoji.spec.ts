@@ -36,6 +36,7 @@ test.describe('Emoji', () => {
     await createButton.click();
     const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
     await expect(editorEl).toBeVisible({ timeout: 5000 });
+    await editorEl.click(); // ensure body editor has focus before typing
 
     // Type emoji shortcode (thumbs up is :+1:)
     await page.keyboard.type(':+1: ');
@@ -209,6 +210,7 @@ test.describe('Emoji', () => {
     await createButton.click();
     const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
     await expect(editorEl).toBeVisible({ timeout: 5000 });
+    await editorEl.click(); // ensure body editor has focus before typing
 
     // Type colon and partial emoji name
     await page.keyboard.type(':thu');
@@ -232,6 +234,7 @@ test.describe('Emoji', () => {
     await createButton.click();
     const editorEl = page.locator('.ProseMirror[contenteditable="true"]');
     await expect(editorEl).toBeVisible({ timeout: 5000 });
+    await editorEl.click(); // ensure body editor has focus before typing
 
     // Type colon and partial emoji name (search for thumbs)
     await page.keyboard.type(':thu');
