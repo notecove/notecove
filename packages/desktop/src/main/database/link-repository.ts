@@ -4,6 +4,7 @@
  */
 
 import type { BacklinkItem, DatabaseAdapter, NoteCache, UUID } from '@notecove/shared';
+import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 
 export class LinkRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -156,8 +157,15 @@ export class LinkRepository {
       const base = this.mapNoteRow(row);
       const item: BacklinkItem = { ...base };
       if (row.project_slug_prefix && row.state_name && row.state_color) {
+        let slug: string;
+        try {
+          slug = formatTaskSlug(row.project_slug_prefix, row.id, MIN_UNIQUE_PREFIX_LENGTH).short;
+        } catch {
+          slug = `${row.project_slug_prefix}-${row.id.substring(0, MIN_UNIQUE_PREFIX_LENGTH)}`;
+        }
         item.task = {
           projectSlugPrefix: row.project_slug_prefix,
+          slug,
           stateName: row.state_name,
           stateColor: row.state_color,
         };

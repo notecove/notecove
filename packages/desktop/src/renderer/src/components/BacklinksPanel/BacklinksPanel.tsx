@@ -119,7 +119,7 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
               {/* Task slug chip */}
               {item.task && (
                 <Chip
-                  label={item.task.projectSlugPrefix}
+                  label={item.task.slug}
                   size="small"
                   sx={{
                     height: 18,

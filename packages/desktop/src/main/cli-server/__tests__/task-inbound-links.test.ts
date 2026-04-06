@@ -67,6 +67,7 @@ const taskBacklink: BacklinkItem = {
   contentText: 'Task preview',
   task: {
     projectSlugPrefix: 'WORK',
+    slug: 'WORK-abc',
     stateName: 'Doing',
     stateColor: '#22C55E',
   },

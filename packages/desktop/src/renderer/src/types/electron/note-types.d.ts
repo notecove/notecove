@@ -28,6 +28,7 @@ export interface NoteListItem {
 export interface BacklinkListItem extends NoteListItem {
   task?: {
     projectSlugPrefix: string;
+    slug: string;
     stateName: string;
     stateColor: string;
   };

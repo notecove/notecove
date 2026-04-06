@@ -131,6 +131,8 @@ describe('LinkRepository.getBacklinksEnriched', () => {
     expect(backlinks[0]!.task!.projectSlugPrefix).toBe('TEST');
     expect(backlinks[0]!.task!.stateName).toBe('Open');
     expect(backlinks[0]!.task!.stateColor).toBe('#22C55E');
+    // slug should be short form: projectSlugPrefix-{uniquePrefix}
+    expect(backlinks[0]!.task!.slug).toMatch(/^TEST-[A-Za-z0-9_-]{3,}$/);
   });
 
   it('should return both notes and tasks as backlinks', async () => {
@@ -214,5 +216,6 @@ describe('LinkRepository.getBacklinksEnriched', () => {
     expect(backlinks[0]!.id).toBe(sourceTaskNoteId);
     expect(backlinks[0]!.task).toBeDefined();
     expect(backlinks[0]!.task!.projectSlugPrefix).toBe('TEST');
+    expect(backlinks[0]!.task!.slug).toMatch(/^TEST-[A-Za-z0-9_-]{3,}$/);
   });
 });

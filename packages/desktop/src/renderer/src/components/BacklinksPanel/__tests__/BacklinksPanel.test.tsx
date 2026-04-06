@@ -52,6 +52,7 @@ const taskBacklink: BacklinkListItem = {
   contentText: 'Full task text',
   task: {
     projectSlugPrefix: 'BUG',
+    slug: 'BUG-abc',
     stateName: 'Open',
     stateColor: '#22C55E',
   },
@@ -93,8 +94,8 @@ describe('BacklinksPanel', () => {
     await waitFor(() => {
       expect(screen.getByText('Fix the login bug')).toBeInTheDocument();
     });
-    // The slug prefix chip should be visible
-    expect(screen.getByText('BUG')).toBeInTheDocument();
+    // The slug chip should show the full short slug
+    expect(screen.getByText('BUG-abc')).toBeInTheDocument();
   });
 
   it('shows empty state message when no backlinks', async () => {

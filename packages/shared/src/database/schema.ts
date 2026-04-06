@@ -71,6 +71,7 @@ export interface NoteLink {
 export interface BacklinkItem extends NoteCache {
   task?: {
     projectSlugPrefix: string;
+    slug: string;
     stateName: string;
     stateColor: string;
   };
