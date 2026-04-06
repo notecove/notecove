@@ -213,6 +213,17 @@ describe('CloudSyncWarningBanner', () => {
     });
   });
 
+  describe('Learn More', () => {
+    it('opens the correct learn-more URL when Learn More is clicked', () => {
+      render(<CloudSyncWarningBanner />);
+      fireWarning(ICLOUD_WARNING);
+      fireEvent.click(screen.getByRole('button', { name: /learn more/i }));
+      expect(mockElectronAPI.shell.openExternal).toHaveBeenCalledWith(
+        'https://notecove.io/docs/howto/keep-data-offline'
+      );
+    });
+  });
+
   describe('Accessibility - D-02 ARIA live regions', () => {
     it('should have role="alert" on the banner element', () => {
       render(<CloudSyncWarningBanner />);

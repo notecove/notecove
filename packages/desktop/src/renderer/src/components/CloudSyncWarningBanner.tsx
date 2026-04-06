@@ -30,7 +30,7 @@ interface CloudSyncWarning {
   canAutoPin: boolean;
 }
 
-const LEARN_MORE_URL = 'https://notecove.app/docs/guide/cloud-sync-offline';
+const LEARN_MORE_URL = 'https://notecove.io/docs/howto/keep-data-offline';
 
 /** Per-provider manual instructions shown when "Show Instructions" is clicked */
 const MANUAL_INSTRUCTIONS: Record<string, string> = {
