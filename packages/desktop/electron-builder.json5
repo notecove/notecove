@@ -131,6 +131,9 @@
   },
   "win": {
     "files": [
+      // Belt-and-suspenders: exclude any release output that lands inside packages/desktop
+      "!release/**",
+      "!coverage/**",
       // Exclude non-Windows sharp platform binaries
       "!node_modules/@img/sharp-darwin-*",
       "!node_modules/@img/sharp-linux-*",
@@ -165,6 +168,10 @@
   },
   "linux": {
     "files": [
+      // Belt-and-suspenders: exclude any release output that lands inside packages/desktop
+      // (shouldn't happen with output set to ../../desktop-release, but safety net)
+      "!release/**",
+      "!coverage/**",
       // Exclude non-Linux sharp platform binaries
       "!node_modules/@img/sharp-darwin-*",
       "!node_modules/@img/sharp-win32-*",
