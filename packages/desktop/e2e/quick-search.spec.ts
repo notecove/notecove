@@ -89,7 +89,8 @@ test.describe('Quick Search Dialog', () => {
     await searchInput.press('ArrowDown');
 
     // Verify selection changed (the selected item gets highlighted via MUI's selected prop)
-    const selectedItem = page.locator('.Mui-selected');
+    // Scope to the dialog and to ListItemButton to avoid matching filter toggles or note list items
+    const selectedItem = page.locator('[role="dialog"] .MuiListItemButton-root.Mui-selected');
     await expect(selectedItem).toBeVisible({ timeout: 1000 });
 
     // Press Enter to select it — this should close the dialog and navigate

@@ -122,6 +122,9 @@ test-sds/
 
 testlog.out
 
+# TLA+ / TLC model checker run outputs
+packages/ios/formal/states/
+
 # Generated constants (from build scripts)
 packages/shared/src/constants/legal-version.generated.ts
 packages/desktop/src/main/build-info.json

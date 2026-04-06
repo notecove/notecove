@@ -990,6 +990,7 @@ test.describe('Web Links - Chip backspace deletion', () => {
     await page.keyboard.press('ArrowLeft'); // D
     await page.keyboard.press('ArrowLeft'); // C
     await page.keyboard.press('ArrowLeft'); // space between chip and CD
+    await page.waitForTimeout(KEYBOARD_SETTLE); // let cursor guard settle before Backspace
 
     // First Backspace: should select the chip (visual highlight via link-chip--selected class)
     await page.keyboard.press('Backspace');

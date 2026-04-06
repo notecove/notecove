@@ -1,0 +1,61 @@
+import XCTest
+@testable import NoteCove
+
+final class DeepLinkTests: XCTestCase {
+
+    // MARK: - Note links
+
+    func testParsesNoteURL() {
+        let url = URL(string: "notecove://note/abc123")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .note(id: "abc123"))
+    }
+
+    func testParsesNoteURLWithLongId() {
+        let id = "7ybhtt4hq5pre4q4d81t7h7qqg"
+        let url = URL(string: "notecove://note/\(id)")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .note(id: id))
+    }
+
+    // MARK: - Task links
+
+    func testParsesTaskURL() {
+        let url = URL(string: "notecove://task/xyz789")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .task(id: "xyz789"))
+    }
+
+    func testParsesTaskURLWithLongId() {
+        let id = "1shrqe596s2j8y4tjw4we0yge0"
+        let url = URL(string: "notecove://task/\(id)")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .task(id: id))
+    }
+
+    // MARK: - Invalid / unknown URLs
+
+    func testReturnsNilForUnknownHost() {
+        let url = URL(string: "notecove://folder/abc")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertNil(result)
+    }
+
+    func testReturnsNilForMissingId() {
+        let url = URL(string: "notecove://note")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertNil(result)
+    }
+
+    func testReturnsNilForEmptyId() {
+        let url = URL(string: "notecove://note/")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertNil(result)
+    }
+
+    func testReturnsNilForWrongScheme() {
+        let url = URL(string: "https://notecove.io/note/abc")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertNil(result)
+    }
+}

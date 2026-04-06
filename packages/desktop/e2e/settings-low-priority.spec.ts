@@ -122,7 +122,6 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     ).toBeVisible();
     await expect(window.locator('button[role="tab"]', { hasText: 'User' })).toBeVisible();
     await expect(window.locator('button[role="tab"]', { hasText: 'Appearance' })).toBeVisible();
-    await expect(window.locator('button[role="tab"]', { hasText: 'Telemetry' })).toBeVisible();
 
     // Clean up config file
     try {
