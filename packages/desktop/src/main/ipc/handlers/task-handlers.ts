@@ -32,6 +32,8 @@ import { TaskDeletionService } from '../../services/task-deletion-service.js';
 import { CrdtMigrationService } from '../../services/crdt-migration-service.js';
 import { rewriteTaskReferencesForMove } from '../../utils/task-reference-rewriter.js';
 import { rewriteTaskLinksInFragment } from '../../utils/wikilink-rewriter.js';
+import { syncNoteIndexes } from '../../sync-note-indexes.js';
+import { extractTextAndSnippet } from '@notecove/shared';
 
 /**
  * After a task is created or deleted, check if other tasks in the project
@@ -813,7 +815,8 @@ export async function rewriteTaskLinksInCrdts(
   oldTaskId: string,
   newTaskId: string,
   crdtManager: HandlerContext['crdtManager'],
-  logger: HandlerContext['logger']
+  logger: HandlerContext['logger'],
+  database?: HandlerContext['database']
 ): Promise<void> {
   for (const item of items) {
     try {
@@ -824,6 +827,23 @@ export async function rewriteTaskLinksInCrdts(
         noteDoc.doc.transact(() => {
           rewriteTaskLinksInFragment(noteDoc.content, oldTaskId, newTaskId);
         }, 'task-ref-rewrite');
+
+        // Re-index task links so note_task_links reflects the rewritten IDs.
+        // This is necessary because task bodies may not have been indexed at
+        // creation time, so rewriteTaskReferencesForMove can't update them.
+        // Only re-index when CRDT content is non-empty: notes whose content lives
+        // only in the SQL cache (empty CRDT) must not have their SQL links cleared.
+        // For those notes, rewriteTaskReferencesForMove already handles the SQL update.
+        if (database) {
+          const doc = crdtManager.getDocument(item.id);
+          if (doc) {
+            const content = doc.getXmlFragment('content');
+            const { contentText } = extractTextAndSnippet(content, 200, !item.isTask);
+            if (contentText) {
+              await syncNoteIndexes(database, item.id, contentText);
+            }
+          }
+        }
       }
 
       await crdtManager.unloadNote(item.id);
@@ -950,7 +970,15 @@ async function handleMoveTaskToProjectCrossSD(args: {
   );
 
   // Rewrite CRDT content for notes and task bodies that link to the old task ID.
-  await rewriteTaskLinksInCrdts(crdtLinkItems, existingTask.id, newTaskId, crdtManager, ctx.logger);
+  // Pass database so note_task_links gets re-indexed after each rewrite.
+  await rewriteTaskLinksInCrdts(
+    crdtLinkItems,
+    existingTask.id,
+    newTaskId,
+    crdtManager,
+    ctx.logger,
+    database
+  );
 
   // Notify UI: old task is deleted, new task arrived in target project
   broadcastToAll('task:deleted', { taskId: existingTask.id });

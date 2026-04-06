@@ -270,7 +270,8 @@ test.describe('Full-Stack: Real iOS app → Desktop sync', () => {
       expect(alpha).toBeTruthy();
     }).toPass({ timeout: 60000 });
 
-    // Step 9: Verify "Alpha Test Task" (created by CRDTManager.createNewTask() on iOS) appears.
+    // Step 9: Verify tasks (created by CRDTManager.createNewTask() on iOS) appear.
+    // TestDataSetup creates 15 tasks named "Alpha Test Task 1" through "Alpha Test Task 15".
     const projects = await listProjects(window, sdId);
     const alphaProject = projects.find((p) => p.name === 'Test Project Alpha')!;
     console.log(`[Full-Stack] Alpha project ID: ${alphaProject.id}`);
@@ -280,10 +281,10 @@ test.describe('Full-Stack: Real iOS app → Desktop sync', () => {
       console.log(
         `[Full-Stack] Tasks in alpha project (${tasks.length}): ${JSON.stringify(tasks.map((t) => t.title))}`
       );
-      const found = tasks.find((t) => t.title === 'Alpha Test Task');
+      const found = tasks.find((t) => t.title.startsWith('Alpha Test Task'));
       expect(found).toBeTruthy();
     }).toPass({ timeout: 60000 });
 
-    console.log('[Full-Stack] ✅ iOS-created task "Alpha Test Task" is visible on desktop');
+    console.log('[Full-Stack] ✅ iOS-created tasks "Alpha Test Task N" are visible on desktop');
   });
 });

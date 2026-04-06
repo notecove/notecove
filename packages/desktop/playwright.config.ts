@@ -25,4 +25,19 @@ export default defineConfig({
   // Clear macOS saved application state before/after tests to prevent crash dialogs
   globalSetup: require.resolve('./e2e/global-setup.ts'),
   globalTeardown: require.resolve('./e2e/global-teardown.ts'),
+  projects: [
+    {
+      // iOS tests invoke xcodebuild on the same simulator and MUST run serially
+      // to avoid conflicts between concurrent xcodebuild invocations.
+      name: 'ios',
+      testMatch: '**/ios-*.spec.ts',
+      fullyParallel: false,
+      workers: 1,
+    },
+    {
+      // All other E2E tests run in parallel
+      name: 'desktop',
+      testIgnore: ['**/ios-*.spec.ts', '**/capture-screenshots.spec.ts'],
+    },
+  ],
 });

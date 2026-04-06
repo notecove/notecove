@@ -84,7 +84,16 @@ export class CrdtMigrationService {
   ) {}
 
   async migrate(input: MigrationInput): Promise<void> {
-    const { itemType, itemId, newItemId, sourceSdId, targetSdId, targetFolderId, title } = input;
+    const {
+      itemType,
+      itemId,
+      newItemId,
+      sourceSdId,
+      targetSdId,
+      targetFolderId,
+      title,
+      projectId,
+    } = input;
 
     const sourcePath = await this.sdDirProvider(sourceSdId);
     const targetPath = await this.sdDirProvider(targetSdId);
@@ -152,6 +161,7 @@ export class CrdtMigrationService {
         modified: Date.now(),
         folderId: targetFolderId,
         ...(title !== undefined ? { title } : {}),
+        ...(projectId !== undefined ? { projectId } : {}),
       });
       const afterMeta = noteDoc.getMetadata();
       console.log(

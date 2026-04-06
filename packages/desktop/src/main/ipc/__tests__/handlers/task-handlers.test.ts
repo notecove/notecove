@@ -139,6 +139,7 @@ describe('Task Handlers (Phase 5)', () => {
         prepareTaskCreation: jest.fn().mockResolvedValue(mockPrepared),
         insertPreparedTask: jest.fn().mockResolvedValue(mockTask),
         getTask: jest.fn().mockResolvedValue(mockTask),
+        listTasks: jest.fn().mockResolvedValue([]),
       } as any);
 
       mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
@@ -206,6 +207,7 @@ describe('Task Handlers (Phase 5)', () => {
         getTask: jest.fn().mockResolvedValue(updatedTask),
         updateTask: jest.fn().mockResolvedValue(updatedTask),
         getBlockedByTasks: jest.fn().mockResolvedValue([]),
+        listTasks: jest.fn().mockResolvedValue([]),
       } as any);
 
       const result = (await invokeHandler('task:update', mockEvent, taskId, updates)) as any;
@@ -251,6 +253,7 @@ describe('Task Handlers (Phase 5)', () => {
         getTask: jest.fn().mockResolvedValue(updatedTask),
         updateTask: jest.fn().mockResolvedValue(updatedTask),
         getBlockedByTasks: jest.fn().mockResolvedValue([]),
+        listTasks: jest.fn().mockResolvedValue([]),
       } as any);
 
       await invokeHandler('task:update', mockEvent, taskId, updates);
@@ -303,6 +306,7 @@ describe('Task Handlers (Phase 5)', () => {
       mocks.database.getTaskRepository.mockReturnValue({
         getTask: jest.fn().mockResolvedValue(mockTask),
         deleteTask: jest.fn().mockResolvedValue(undefined),
+        listTasks: jest.fn().mockResolvedValue([]),
       } as any);
 
       await invokeHandler('task:delete', mockEvent, taskId);
@@ -340,6 +344,7 @@ describe('Task Handlers (Phase 5)', () => {
       mocks.database.getTaskRepository.mockReturnValue({
         getTask: jest.fn().mockResolvedValue(mockTask),
         deleteTask: jest.fn().mockResolvedValue(undefined),
+        listTasks: jest.fn().mockResolvedValue([]),
       } as any);
 
       await invokeHandler('task:delete', mockEvent, taskId);
@@ -448,6 +453,7 @@ describe('Task Handlers (Phase 5)', () => {
         prepareTaskCreation: jest.fn().mockResolvedValue(mockPreparedNoContent),
         insertPreparedTask: jest.fn().mockResolvedValue(mockTask),
         getTask: jest.fn().mockResolvedValue(mockTask),
+        listTasks: jest.fn().mockResolvedValue([]),
       } as any);
 
       mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
@@ -544,6 +550,7 @@ describe('Task Handlers (Phase 5)', () => {
         prepareTaskCreation: jest.fn().mockResolvedValue(mockPreparedWithContent),
         insertPreparedTask: jest.fn().mockResolvedValue(mockTask),
         getTask: jest.fn().mockResolvedValue(mockTask),
+        listTasks: jest.fn().mockResolvedValue([]),
       } as any);
 
       mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
@@ -638,6 +645,7 @@ describe('Task Handlers (Phase 5)', () => {
           return mockTask;
         }),
         getTask: jest.fn().mockResolvedValue(mockTask),
+        listTasks: jest.fn().mockResolvedValue([]),
       } as any);
 
       mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
