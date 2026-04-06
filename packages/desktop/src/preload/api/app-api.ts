@@ -69,6 +69,14 @@ export const appApi = {
   },
 
   /**
+   * Claim the startup tip slot for this session. Returns true only for the first
+   * window opened after app launch; subsequent windows get false and should skip
+   * showing the tip automatically on mount.
+   */
+  claimStartupTip: (): Promise<boolean> =>
+    ipcRenderer.invoke('app:claimStartupTip') as Promise<boolean>,
+
+  /**
    * Listen for the main process requesting the Did You Know? dialog to be shown
    * (triggered by Help > Show Tip menu item). Returns a cleanup function.
    */

@@ -390,6 +390,11 @@ function App(): React.ReactElement | null {
       try {
         if (window.electronAPI.isTestMode) return;
 
+        // Only show on the first window opened this session; subsequent windows skip.
+        const claimed = await window.electronAPI.app.claimStartupTip();
+        if (cancelled) return;
+        if (!claimed) return;
+
         const [disabled, serialized] = await Promise.all([
           window.electronAPI.appState.get(DIDJA_KNOW_DISABLED_KEY),
           window.electronAPI.appState.get(DIDJA_KNOW_ORDER_KEY),

@@ -709,6 +709,8 @@ declare global {
         getInfo: () => Promise<AppInfo>;
         /** Signal that the renderer has finished initial load and is ready */
         signalReady: () => void;
+        /** Claim the startup tip slot — only the first window per session gets true. */
+        claimStartupTip: () => Promise<boolean>;
         /** Listen for Help > Show Tip menu item. Returns cleanup function. */
         onShowTip: (callback: () => void) => () => void;
       };

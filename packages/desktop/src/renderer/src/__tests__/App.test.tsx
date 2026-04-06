@@ -341,6 +341,7 @@ const mockElectronAPI = {
     }),
     signalReady: jest.fn(),
     onShowTip: jest.fn().mockReturnValue(() => {}),
+    claimStartupTip: jest.fn().mockResolvedValue(true),
   },
   theme: {
     set: jest.fn().mockResolvedValue(undefined),
@@ -1765,6 +1766,29 @@ describe('App', () => {
 
       // useSystemTheme should have been called (App imports and uses the hook)
       expect(matchMediaMock).toHaveBeenCalledWith('(prefers-color-scheme: dark)');
+    });
+  });
+
+  describe('Did You Know? startup tip', () => {
+    it('does not show the tip dialog when claimStartupTip returns false (already shown in another window)', async () => {
+      // Disable test mode so the tip logic actually runs for this test.
+      (mockElectronAPI as { isTestMode: boolean }).isTestMode = false;
+
+      // Simulate a second window: claimStartupTip returns false because tip was
+      // already claimed by the first window this session.
+      mockElectronAPI.app.claimStartupTip.mockResolvedValue(false);
+      // Tips are not disabled (would show if claim succeeded)
+      mockElectronAPI.appState.get.mockResolvedValue(null);
+
+      render(<App />);
+      await waitFor(() => {
+        expect(mockElectronAPI.app.claimStartupTip).toHaveBeenCalled();
+      });
+
+      expect(screen.queryByRole('dialog', { name: /did you know/i })).not.toBeInTheDocument();
+
+      // Restore test mode for subsequent tests
+      (mockElectronAPI as { isTestMode: boolean }).isTestMode = true;
     });
   });
 });

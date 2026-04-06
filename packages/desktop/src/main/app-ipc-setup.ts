@@ -9,6 +9,12 @@ import { ipcMain, shell, clipboard } from 'electron';
 import * as path from 'path';
 import { getProfileStorage } from './profile-picker';
 
+// Session-level: track which webContents ID claimed the startup tip.
+// Using the window's ID (not a boolean) lets React StrictMode re-invoke the
+// effect from the same window without losing the claim, while other windows
+// still get false.
+let startupTipWindowId: number | null = null;
+
 export type BuildInfo = { isNightly: false } | { isNightly: true; commit: string; date: string };
 
 interface IPCSetupDependencies {
@@ -83,6 +89,18 @@ export function registerBasicIPCHandlers(deps: IPCSetupDependencies): void {
       }
     }
     return await shell.openPath(filePath);
+  });
+
+  // Claim the startup tip slot — only the first window per session gets it.
+  // Tracking by sender ID lets the same window re-claim (React StrictMode double-invoke),
+  // while other windows still get false.
+  ipcMain.handle('app:claimStartupTip', (event) => {
+    const senderId = event.sender.id;
+    if (startupTipWindowId === null) {
+      startupTipWindowId = senderId;
+      return true;
+    }
+    return startupTipWindowId === senderId;
   });
 
   // Register clipboard IPC handlers (for copy functionality and testing)
