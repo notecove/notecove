@@ -566,12 +566,20 @@ extension CRDTManager {
             let instanceId = InstanceID.sharedForCRDT!.id
             let timestamp = now
 
+            // Reserve the sequence number via the same getNextSequenceNumber path used by
+            // saveTaskUpdate, so the in-memory counter is incremented before writing the log
+            // file. Hardcoding 1 here would leave sequenceNumbers at 0 for this task, causing
+            // the next saveTaskUpdate call (e.g. updateTaskTitle) to also get seq=1.
+            let creationSeq = await MainActor.run {
+                ActivityLogger.shared.getNextSequenceNumber(itemType: .task, itemId: taskId)
+            }
+
             guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
                   let filename = filenameResult.toString() else {
                 throw CRDTError.javaScriptError("Failed to generate log filename")
             }
 
-            guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [stateBase64, timestamp, 1]),
+            guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [stateBase64, timestamp, creationSeq]),
                   let logDataBase64 = logDataResult.toString() else {
                 throw CRDTError.javaScriptError("Failed to create log file")
             }
@@ -584,9 +592,10 @@ extension CRDTManager {
             try logData.write(to: fileURL)
 
             // Record activity for sync (use 'task' item type)
-            let createdTaskId = taskId
+            let stuTaskId = taskId
+            let stuCreationSeq = creationSeq
             Task { @MainActor in
-                ActivityLogger.shared.recordActivity(itemType: .task, itemId: createdTaskId, sequenceNumber: 1)
+                ActivityLogger.shared.recordActivity(itemType: .task, itemId: stuTaskId, sequenceNumber: stuCreationSeq)
             }
 
             // Close the task after creating
@@ -594,6 +603,22 @@ extension CRDTManager {
         } catch {
             bridge.invokeMethod("closeNote", withArguments: [taskId])
             throw error
+        }
+
+        // Sync the new task to the database immediately, matching the createNewNote() pattern.
+        // Without this, updateTaskTitle/updateTaskState DB cache updates silently no-op because
+        // the row doesn't exist yet. If syncTask() in CreateTaskView fails or the app crashes
+        // before it runs, the task would be invisible on other devices.
+        do {
+            let taskInfoResult = try loadTaskInfo(taskId: taskId, sdURL: sdURL)
+            let task = NCTask(from: taskInfoResult.taskInfo, sdId: activeDir.id)
+            let t = task
+            let contentText = taskInfoResult.contentText
+            try await MainActor.run { try DatabaseManager.shared.saveTask(t, contentText: contentText) }
+            print("[CRDTManager] Created new task and synced to database: \(taskId)")
+        } catch {
+            print("[CRDTManager] Warning: Created task \(taskId) but failed to sync to database: \(error)")
+            // Don't throw — the task was created on disk successfully
         }
 
         print("[CRDTManager] Created new task: \(taskId)")

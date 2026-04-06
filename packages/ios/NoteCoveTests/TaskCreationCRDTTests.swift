@@ -199,4 +199,54 @@ final class TaskCreationCRDTTests: XCTestCase {
         result = try await crdtManager.loadTaskInfo(taskId: taskId)
         XCTAssertEqual(result.taskInfo.title, "Second Title", "Updated title must persist after second close")
     }
+
+    /// Regression test: createNewTask() must immediately sync the new task row to the SQL cache,
+    /// without the caller needing to call syncTask() separately.
+    ///
+    /// Bug: createNewNote() syncs to DB immediately (CRDTManager+Notes.swift:361-378), but
+    /// createNewTask() did not. Field updates (updateTaskTitle, updateTaskState) silently
+    /// no-op their DB cache updates because the row doesn't exist yet, and the task can become
+    /// invisible on other devices if syncTask() in CreateTaskView fails before running.
+    func testCreateNewTaskSyncsToDatabase() async throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+
+        // Mirror production: the project must exist in DB before task creation.
+        // In the app, the user picks a project from a list that was already synced to DB.
+        let project = Project(
+            id: projectId, sdId: sdId, name: "Test Project", slugPrefix: "TST",
+            defaultFolderId: nil, createdAt: Date(), modifiedAt: Date(),
+            states: [], types: [], boards: []
+        )
+        try DatabaseManager.shared.saveProject(project)
+
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
+
+        // Do NOT call ProjectsSyncManager.syncTask or BackgroundSyncService.syncTask.
+        // createNewTask() itself must have written the row.
+        let record = try DatabaseManager.shared.getTask(id: taskId)
+        XCTAssertNotNil(record, "createNewTask() must sync the new task to the database immediately, without the caller calling syncTask()")
+    }
+
+    /// Regression test: the activity log sequence number for task creation must be tracked
+    /// via getNextSequenceNumber(), not hardcoded as 1. This ensures subsequent saveTaskUpdate()
+    /// calls get seq=2 (not another seq=1), preventing duplicate sequence numbers in both the
+    /// activity log and the CRDT log file records.
+    func testCreateNewTaskSequenceNumberNotDuplicated() async throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+
+        // Configure ActivityLogger so it actually records (avoids "not configured" early return)
+        let activityDir = tempDir.appendingPathComponent("activity")
+        ActivityLogger.shared.configureForTesting(
+            profileId: "test-profile",
+            instanceId: "test-instance",
+            activityDir: activityDir
+        )
+
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
+
+        // After creation, the in-memory sequence counter must be at 1 for this task.
+        // The next getNextSequenceNumber call must return 2 (not 1 again).
+        let nextSeq = await MainActor.run { ActivityLogger.shared.getNextSequenceNumber(forTask: taskId) }
+        XCTAssertEqual(nextSeq, 2, "After createNewTask() records seq=1, the next sequence for this task must be 2, not 1 again. Got \(nextSeq).")
+    }
 }
