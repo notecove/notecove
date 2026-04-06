@@ -121,7 +121,6 @@ jest.mock('../TipTapEditor', () => {
   return { TipTapEditor: TipTapEditorMock };
 });
 
-
 // Track onTitleChange references to verify stability
 const titleChangeRefs: unknown[] = [];
 

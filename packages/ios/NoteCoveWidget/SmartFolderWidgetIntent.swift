@@ -9,4 +9,11 @@ struct SmartFolderWidgetIntent: WidgetConfigurationIntent {
 
     @Parameter(title: "Smart Folder")
     var smartFolder: SmartFolderEntity?
+
+    @Parameter(title: "Show Title", default: true)
+    var showTitle: Bool
+
+    init() {
+        self.showTitle = true
+    }
 }

@@ -27,7 +27,7 @@ struct SmartFolderProvider: AppIntentTimelineProvider {
     func snapshot(for configuration: SmartFolderWidgetIntent, in context: Context) async -> SmartFolderEntry {
         NSLog("[Widget] snapshot called, family=\(context.family), isPreview=\(context.isPreview)")
         do {
-            let entry = try buildEntry(for: configuration, maxItems: maxItems(for: context.family))
+            let entry = try buildEntry(for: configuration, maxItems: maxItems(for: context.family, showTitle: configuration.showTitle))
             NSLog("[Widget] snapshot success: folder=%@, items=%d", entry.folderName, entry.items.count)
             return entry
         } catch {
@@ -40,7 +40,7 @@ struct SmartFolderProvider: AppIntentTimelineProvider {
         NSLog("[Widget] timeline called, family=\(context.family)")
         let entry: SmartFolderEntry
         do {
-            entry = try buildEntry(for: configuration, maxItems: maxItems(for: context.family))
+            entry = try buildEntry(for: configuration, maxItems: maxItems(for: context.family, showTitle: configuration.showTitle))
             NSLog("[Widget] timeline success: folder=%@, items=%d", entry.folderName, entry.items.count)
         } catch {
             NSLog("[Widget] timeline error: %@", error.localizedDescription)
@@ -126,12 +126,12 @@ struct SmartFolderProvider: AppIntentTimelineProvider {
             .first
     }
 
-    private func maxItems(for family: WidgetFamily) -> Int {
+    func maxItems(for family: WidgetFamily, showTitle: Bool) -> Int {
         switch family {
-        case .systemSmall:          return 3
-        case .systemMedium:         return 3
-        case .systemLarge:          return 8
-        case .systemExtraLarge:     return 8
+        case .systemSmall:          return showTitle ? 2 : 3
+        case .systemMedium:         return showTitle ? 2 : 3
+        case .systemLarge:          return showTitle ? 6 : 7
+        case .systemExtraLarge:     return showTitle ? 6 : 7
         case .accessoryRectangular: return 2
         default:                    return 3
         }

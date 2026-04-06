@@ -161,6 +161,47 @@ final class SmartFolderProviderTests: XCTestCase {
         XCTAssertEqual(noteItem.preview, "Discussed roadmap")
     }
 
+    // MARK: - maxItems(for:showTitle:)
+
+    private let provider = SmartFolderProvider()
+
+    func testMaxItemsSmallWithTitle() {
+        XCTAssertEqual(provider.maxItems(for: .systemSmall, showTitle: true), 2)
+    }
+
+    func testMaxItemsSmallWithoutTitle() {
+        XCTAssertEqual(provider.maxItems(for: .systemSmall, showTitle: false), 3)
+    }
+
+    func testMaxItemsMediumWithTitle() {
+        XCTAssertEqual(provider.maxItems(for: .systemMedium, showTitle: true), 2)
+    }
+
+    func testMaxItemsMediumWithoutTitle() {
+        XCTAssertEqual(provider.maxItems(for: .systemMedium, showTitle: false), 3)
+    }
+
+    func testMaxItemsLargeWithTitle() {
+        XCTAssertEqual(provider.maxItems(for: .systemLarge, showTitle: true), 6)
+    }
+
+    func testMaxItemsLargeWithoutTitle() {
+        XCTAssertEqual(provider.maxItems(for: .systemLarge, showTitle: false), 7)
+    }
+
+    func testMaxItemsExtraLargeWithTitle() {
+        XCTAssertEqual(provider.maxItems(for: .systemExtraLarge, showTitle: true), 6)
+    }
+
+    func testMaxItemsExtraLargeWithoutTitle() {
+        XCTAssertEqual(provider.maxItems(for: .systemExtraLarge, showTitle: false), 7)
+    }
+
+    func testMaxItemsAccessoryRectangularUnchanged() {
+        XCTAssertEqual(provider.maxItems(for: .accessoryRectangular, showTitle: true), 2)
+        XCTAssertEqual(provider.maxItems(for: .accessoryRectangular, showTitle: false), 2)
+    }
+
     // MARK: - SmartFolderEntry
 
     func testEntryHasCorrectFolderName() throws {

@@ -101,20 +101,22 @@ private struct SmartFolderHomeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header
-            HStack(spacing: 4) {
-                Image(systemName: systemImage(for: entry.folderIcon))
-                    .font(.caption2)
-                    .foregroundStyle(ncTeal)
-                Text(entry.folderName)
-                    .font(.caption2)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-            }
-            .padding(.bottom, 2)
+            // Header (shown only when showTitle is enabled)
+            if entry.configuration.showTitle {
+                HStack(spacing: 4) {
+                    Image(systemName: systemImage(for: entry.folderIcon))
+                        .font(.caption2)
+                        .foregroundStyle(ncTeal)
+                    Text(entry.folderName)
+                        .font(.caption2)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+                .padding(.bottom, 2)
 
-            Divider().overlay(ncTeal.opacity(0.4))
+                Divider().overlay(ncTeal.opacity(0.4))
+            }
 
             if entry.items.isEmpty {
                 Spacer()
