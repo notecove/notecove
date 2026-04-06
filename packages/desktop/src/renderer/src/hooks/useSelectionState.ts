@@ -423,6 +423,10 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   useEffect(() => {
     const cleanupTaskDeleted = window.electronAPI.task.onDeleted((data) => {
       if (selectedTaskIdRef.current === data.taskId) {
+        if (minimalModeRef.current) {
+          window.close();
+          return;
+        }
         console.log('[App] Clearing selectedTaskId - task was deleted');
         setSelectedTaskId(null);
       }

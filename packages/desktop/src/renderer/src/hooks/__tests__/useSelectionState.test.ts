@@ -260,6 +260,48 @@ describe('useSelectionState — task.onDeleted clears selectedTaskId', () => {
 
     expect(result.current.selectedTaskId).toBeNull();
   });
+
+  it('calls window.close() instead of clearing selectedTaskId in minimal mode', () => {
+    const closeSpy = jest.spyOn(window, 'close').mockImplementation(() => {});
+
+    const minimalConfig: SelectionStateConfig = { ...defaultConfig, minimalMode: true };
+    const { result } = renderHook(() => useSelectionState(minimalConfig));
+
+    act(() => {
+      result.current.setSelectedTaskId('task-1');
+    });
+
+    expect(result.current.selectedTaskId).toBe('task-1');
+
+    act(() => {
+      onTaskDeletedCallback?.({ taskId: 'task-1', projectId: 'proj-1' });
+    });
+
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(result.current.selectedTaskId).toBe('task-1'); // NOT cleared
+
+    closeSpy.mockRestore();
+  });
+
+  it('does not call window.close() when a different task is deleted in minimal mode', () => {
+    const closeSpy = jest.spyOn(window, 'close').mockImplementation(() => {});
+
+    const minimalConfig: SelectionStateConfig = { ...defaultConfig, minimalMode: true };
+    const { result } = renderHook(() => useSelectionState(minimalConfig));
+
+    act(() => {
+      result.current.setSelectedTaskId('task-1');
+    });
+
+    act(() => {
+      onTaskDeletedCallback?.({ taskId: 'task-2', projectId: 'proj-1' });
+    });
+
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(result.current.selectedTaskId).toBe('task-1');
+
+    closeSpy.mockRestore();
+  });
 });
 
 describe('useSelectionState — pool window initialNoteId reactivity', () => {
