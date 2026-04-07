@@ -350,16 +350,32 @@ final class BackgroundSyncService: ObservableObject {
             isDownloadingFromCloud: false
         ))
 
+        // Preload project slug prefixes for inline task sync.
+        // This ensures that when we call syncSingleTaskRecord immediately after syncNote,
+        // we already have the project metadata needed for slug computation.
+        // Prevents the intermediate DB state where task-notes appear as plain notes in
+        // smart folders (between note sync and the batch syncTaskMetadata pass).
+        let inlineProjectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
+        var inlineProjectSlugPrefixes: [String: String] = [:]
+        var inlineProjectTaskIds: [String: [String]] = [:]
+        for project in inlineProjectRecords {
+            inlineProjectSlugPrefixes[project.id] = project.slugPrefix
+            inlineProjectTaskIds[project.id] = (try? dbManager.getTasks(projectId: project.id))?.map { $0.id } ?? []
+        }
+        let taskIdSet = Set(taskIds)
+
         // Sync each note (skip filesystem snapshot writes — they already exist on disk)
         #if DEBUG
         let tNotes = CFAbsoluteTimeGetCurrent()
         #endif
         var processedCount = 0
         for noteId in noteIds {
+            var noteSynced = false
             do {
                 let result = try await syncNote(noteId: noteId, sdId: sdId, sdURL: sdURL, saveFilesystemSnapshot: false)
                 if result.synced {
                     syncedCount += 1
+                    noteSynced = true
                 } else {
                     pendingDownloadCount += 1
                 }
@@ -370,6 +386,27 @@ final class BackgroundSyncService: ObservableObject {
                 print("[BackgroundSyncService] Error syncing note \(noteId): \(error)")
                 failedNotes[noteId] = sdId
             }
+
+            // Inline task sync: if this note is a task and was successfully synced,
+            // write the task record immediately so smart folders never see the note
+            // in the transient "task-as-plain-note" state.
+            // Failures are non-fatal — syncTaskMetadata below acts as a safety net.
+            if noteSynced && taskIdSet.contains(noteId) {
+                do {
+                    try await syncSingleTaskRecord(
+                        taskId: noteId,
+                        sdId: sdId,
+                        sdURL: sdURL,
+                        projectSlugPrefixes: &inlineProjectSlugPrefixes,
+                        projectTaskIds: &inlineProjectTaskIds
+                    )
+                } catch {
+                    NSLog("⚠️ [BackgroundSyncService] Inline task sync failed for %@: %@",
+                          noteId, error.localizedDescription)
+                    // Not fatal — syncTaskMetadata below will retry
+                }
+            }
+
             processedCount += 1
 
             // Update progress and yield to let SwiftUI render the progress bar
@@ -524,6 +561,28 @@ final class BackgroundSyncService: ObservableObject {
         var noteSkipCount = 0
         var taskSkipCount = 0
 
+        // Deduplicate task entries upfront so the note pass can inline-sync tasks.
+        // Note and task entries for the same ID arrive in the same sync round (via distinct
+        // SD path prefixes), so this covers the common case completely.
+        var taskEntriesById: [String: ActivityEntry] = [:]
+        for entry in entries.filter({ $0.itemType == "task" }) {
+            if let existing = taskEntriesById[entry.itemId] {
+                if entry.sequence > existing.sequence { taskEntriesById[entry.itemId] = entry }
+            } else {
+                taskEntriesById[entry.itemId] = entry
+            }
+        }
+
+        // Preload project slug prefixes for inline task sync during the note pass.
+        let incrementalProjectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
+        var incrementalProjectSlugPrefixes: [String: String] = [:]
+        var incrementalProjectTaskIds: [String: [String]] = [:]
+        for project in incrementalProjectRecords {
+            incrementalProjectSlugPrefixes[project.id] = project.slugPrefix
+            incrementalProjectTaskIds[project.id] =
+                (try? dbManager.getTasks(projectId: project.id))?.map { $0.id } ?? []
+        }
+
         // Sync changed notes from activity entries
         #if DEBUG
         let tNotes = CFAbsoluteTimeGetCurrent()
@@ -589,6 +648,37 @@ final class BackgroundSyncService: ObservableObject {
                         reason: "fast-path-handoff"
                     )
                 }
+
+                // Inline task sync: if this note is also a task (entry arrived in same sync
+                // round), sync the task record immediately after the note so smart folders
+                // never see the task-note as a plain note.
+                if result.synced, let taskEntry = taskEntriesById[noteId] {
+                    let alreadyUpToDate = Self.shouldSkipActivityEntry(
+                        itemId: noteId,
+                        instanceId: taskEntry.instanceId,
+                        sequence: taskEntry.sequence,
+                        preloadedVectorClocks: preloadedVectorClocks
+                    )
+                    if alreadyUpToDate {
+                        taskSkipCount += 1
+                        taskEntriesById.removeValue(forKey: noteId)
+                    } else {
+                        do {
+                            try await syncSingleTaskRecord(
+                                taskId: noteId,
+                                sdId: sdId,
+                                sdURL: sdURL,
+                                projectSlugPrefixes: &incrementalProjectSlugPrefixes,
+                                projectTaskIds: &incrementalProjectTaskIds
+                            )
+                            taskEntriesById.removeValue(forKey: noteId)
+                        } catch {
+                            NSLog("⚠️ [BackgroundSyncService] Inline task sync failed for %@: %@",
+                                  noteId, error.localizedDescription)
+                            // Entry stays in taskEntriesById for retry in the task pass below
+                        }
+                    }
+                }
             } catch {
                 print("[BackgroundSyncService] Error syncing note \(noteId) during incremental sync: \(error)")
             }
@@ -601,32 +691,15 @@ final class BackgroundSyncService: ObservableObject {
         #if DEBUG
         let tTasks = CFAbsoluteTimeGetCurrent()
         #endif
-        let taskEntries = entries.filter { $0.itemType == "task" }
         var taskSyncCount = 0
 
-        if !taskEntries.isEmpty {
-            // Deduplicate: keep highest sequence per taskId
-            var taskEntriesById: [String: ActivityEntry] = [:]
-            for entry in taskEntries {
-                if let existing = taskEntriesById[entry.itemId] {
-                    if entry.sequence > existing.sequence {
-                        taskEntriesById[entry.itemId] = entry
-                    }
-                } else {
-                    taskEntriesById[entry.itemId] = entry
-                }
-            }
-
-            let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
-            var projectSlugPrefixes: [String: String] = [:]
-            // Pre-load all task IDs per project (DB + batch) for correct unique-prefix-length computation
-            var projectTaskIds: [String: [String]] = [:]
-            for project in projectRecords {
-                projectSlugPrefixes[project.id] = project.slugPrefix
-                let dbIds = (try? dbManager.getTasks(projectId: project.id))?.map { $0.id } ?? []
-                projectTaskIds[project.id] = dbIds
-            }
-            // Note: batch task IDs not yet in DB are appended to allIds inside the loop below.
+        // Process remaining task entries (those not already synced inline in the note pass above).
+        // taskEntriesById was populated upfront and has entries removed as they were processed.
+        if !taskEntriesById.isEmpty {
+            // Re-use the project prefix maps populated before the note pass.
+            // (Already updated in-place by syncSingleTaskRecord calls above.)
+            var projectSlugPrefixes = incrementalProjectSlugPrefixes
+            var projectTaskIds = incrementalProjectTaskIds
 
             for (taskId, entry) in taskEntriesById {
                 // Skip CRDT load if DB already has this sequence
@@ -2156,73 +2229,110 @@ final class BackgroundSyncService: ObservableObject {
 
         for taskId in taskIds {
             do {
-                // Trigger iCloud downloads for any pending files in this task's logs dir
-                let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
-                let logsDir = taskDir.appendingPathComponent("logs")
-                if FileManager.default.fileExists(atPath: logsDir.path) {
-                    let pending = iCloudFileHelper.pendingDownloadCount(in: logsDir)
-                    if pending > 0 {
-                        iCloudFileHelper.startDownloadingDirectory(logsDir)
-                        // Still try to load what we have — polling will retry later
-                    }
-                }
-
-                // Extract task metadata from CRDT using explicit SD URL
-                let result = try await crdtManager.loadTaskInfo(taskId: taskId, sdURL: sdURL)
-
-                // Create task from CRDT info
-                var task = NCTask(from: result.taskInfo, sdId: sdId)
-
-                // Compute slug if we have a project slug prefix
-                if let projectId = result.taskInfo.projectId,
-                   let slugPrefix = projectSlugPrefixes[projectId] {
-                    // Accumulate this task's ID into the project map (handles tasks not yet in DB)
-                    if projectTaskIds[projectId] == nil { projectTaskIds[projectId] = [] }
-                    if !(projectTaskIds[projectId]!.contains(taskId)) {
-                        projectTaskIds[projectId]!.append(taskId)
-                    }
-                    let allIds = projectTaskIds[projectId]!
-                    if let slug = await crdtManager.computeTaskSlug(taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds) {
-                        task.slugShort = slug.short
-                        task.slugFull = slug.full
-                        NSLog("🏷️ [BackgroundSyncService] Computed slug for task \(taskId): \(slug.short)")
-                    }
-                } else {
-                    NSLog("⚠️ [BackgroundSyncService] Could not compute slug for task \(taskId) - projectId: \(result.taskInfo.projectId ?? "nil")")
-                }
-
-                // Save to tasks table (also updates content_text and note_tags)
-                try dbManager.saveTask(task, contentText: result.contentText)
-
-                // Sync relationships (blockers, discovered-from) to task_relationships table
-                try dbManager.syncTaskRelationships(taskId: taskId, blockerIds: result.blockerIds, discoveredFromIds: result.discoveredFromIds)
-
-                syncedCount += 1
-
-                // Update combined progress so tasks appear in the progress bar
-                if preloadedTaskIds != nil {
-                    syncState = .syncing(progress: SyncProgress(
-                        totalNotes: totalNotes,
-                        syncedNotes: totalNotes, // notes phase complete
-                        totalTasks: totalTasks,
-                        syncedTasks: syncedCount,
-                        pendingDownloads: pendingDownloadCount,
-                        isDownloadingFromCloud: pendingDownloadCount > 0
-                    ))
-                }
-
-                if syncedCount % 10 == 0 {
-                    NSLog("📝 [BackgroundSyncService] Synced \(syncedCount)/\(totalTasks) tasks...")
-                }
+                try await syncSingleTaskRecord(
+                    taskId: taskId,
+                    sdId: sdId,
+                    sdURL: sdURL,
+                    projectSlugPrefixes: &projectSlugPrefixes,
+                    projectTaskIds: &projectTaskIds
+                )
             } catch {
                 NSLog("⚠️ [BackgroundSyncService] Failed to sync task \(taskId): \(error)")
                 // Continue with other tasks even if one fails
                 continue
             }
+
+            syncedCount += 1
+
+            // Update combined progress so tasks appear in the progress bar
+            if preloadedTaskIds != nil {
+                syncState = .syncing(progress: SyncProgress(
+                    totalNotes: totalNotes,
+                    syncedNotes: totalNotes, // notes phase complete
+                    totalTasks: totalTasks,
+                    syncedTasks: syncedCount,
+                    pendingDownloads: pendingDownloadCount,
+                    isDownloadingFromCloud: pendingDownloadCount > 0
+                ))
+            }
+
+            if syncedCount % 10 == 0 {
+                NSLog("📝 [BackgroundSyncService] Synced \(syncedCount)/\(totalTasks) tasks...")
+            }
         }
 
         NSLog("✅ [BackgroundSyncService] Synced \(syncedCount) tasks total")
         return syncedCount
+    }
+
+    /// Syncs a single task's CRDT metadata into the `tasks` table.
+    ///
+    /// Called inline during note sync (in `fullSync` and `incrementalSync`) so that
+    /// the note record and its task record are written atomically — preventing the
+    /// intermediate state where a task-note appears as a plain note in smart folders.
+    ///
+    /// Also called by `syncTaskMetadata` for its batch sweep and by `syncTaskMetadataForSD`
+    /// for non-active SD reconciliation.
+    ///
+    /// - Parameters:
+    ///   - taskId: The note ID that is also a task (note_id in tasks table).
+    ///   - sdId: Storage directory ID.
+    ///   - sdURL: Resolved URL of the storage directory (caller must provide).
+    ///   - projectSlugPrefixes: Per-project slug prefix map (mutated to accumulate new task IDs).
+    ///   - projectTaskIds: Per-project task ID lists for slug uniqueness computation (mutated).
+    private func syncSingleTaskRecord(
+        taskId: String,
+        sdId: String,
+        sdURL: URL,
+        projectSlugPrefixes: inout [String: String],
+        projectTaskIds: inout [String: [String]]
+    ) async throws {
+        // Trigger iCloud downloads for any pending files in this task's logs dir
+        let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
+        let logsDir = taskDir.appendingPathComponent("logs")
+        if FileManager.default.fileExists(atPath: logsDir.path) {
+            let pending = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+            if pending > 0 {
+                iCloudFileHelper.startDownloadingDirectory(logsDir)
+                // Still try to load what we have — polling will retry later
+            }
+        }
+
+        // Extract task metadata from CRDT using explicit SD URL
+        let result = try await crdtManager.loadTaskInfo(taskId: taskId, sdURL: sdURL)
+
+        // Create task from CRDT info
+        var task = NCTask(from: result.taskInfo, sdId: sdId)
+
+        // Compute slug if we have a project slug prefix
+        if let projectId = result.taskInfo.projectId,
+           let slugPrefix = projectSlugPrefixes[projectId] {
+            // Accumulate this task's ID into the project map (handles tasks not yet in DB)
+            if projectTaskIds[projectId] == nil { projectTaskIds[projectId] = [] }
+            if !(projectTaskIds[projectId]!.contains(taskId)) {
+                projectTaskIds[projectId]!.append(taskId)
+            }
+            let allIds = projectTaskIds[projectId]!
+            if let slug = await crdtManager.computeTaskSlug(
+                taskId: taskId, projectSlugPrefix: slugPrefix, allProjectTaskIds: allIds
+            ) {
+                task.slugShort = slug.short
+                task.slugFull = slug.full
+                NSLog("🏷️ [BackgroundSyncService] Computed slug for task \(taskId): \(slug.short)")
+            }
+        } else {
+            NSLog("⚠️ [BackgroundSyncService] Could not compute slug for task \(taskId) - projectId: \(result.taskInfo.projectId ?? "nil")")
+        }
+
+        // Save to tasks table (also updates content_text and note_tags)
+        try dbManager.saveTask(task, contentText: result.contentText)
+
+        // Sync relationships (blockers, discovered-from) to task_relationships table
+        try dbManager.syncTaskRelationships(
+            taskId: taskId,
+            blockerIds: result.blockerIds,
+            discoveredFromIds: result.discoveredFromIds
+        )
     }
 
     // MARK: - Reconciliation (Layer 3 backstop)

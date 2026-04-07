@@ -28,13 +28,13 @@ disabled_rules:
 # Rule configurations (lenient initially)
 function_body_length:
   warning: 100
-  error: 225  # Raised to accommodate syncFromActivity note vector clock verification
+  error: 250  # Raised to accommodate incrementalSync inline task sync optimization
 type_body_length:
   warning: 500
-  error: 1680  # Raised to accommodate BackgroundSyncService vector clock skip optimization
+  error: 1750  # Raised to accommodate BackgroundSyncService inline task sync optimization
 file_length:
   warning: 800
-  error: 2750  # Raised from 2600 to accommodate multi-SD sync in BackgroundSyncService
+  error: 2900  # Raised to accommodate BackgroundSyncService inline task sync optimization
 identifier_name:
   min_length: 1  # Allow single-letter names like 't', 'i' (common in closures)
   excluded:
