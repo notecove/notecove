@@ -28,6 +28,9 @@ export function extractHeadingsFromDoc(doc: JSONContent): TocHeading[] {
         .map((child) => child.text ?? '')
         .join('');
 
+      // Skip headings with no visible text (e.g. the blank title placeholder)
+      if (!text.trim()) continue;
+
       const level = (node.attrs?.['level'] as number) ?? 1;
       headings.push({ id, text, level: level as TocHeading['level'] });
     }

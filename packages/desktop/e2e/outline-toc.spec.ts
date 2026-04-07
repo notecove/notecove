@@ -10,9 +10,13 @@
 import { test, expect } from './fixtures';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
-// Width at which the TOC panel becomes visible (must match component logic)
-const TOC_VISIBLE_THRESHOLD = 800;
-// A width below which the TOC panel is hidden
+// The component hides the TOC when the *editor panel container* is < 800px.
+// The editor panel takes ~50% of the viewport (default [25,25,50] split), so
+// the viewport must be > 1600px for the container to exceed the threshold.
+// Use 1800px to give ample headroom.
+const TOC_VISIBLE_VIEWPORT_WIDTH = 1800;
+// A viewport width below which the editor container (~50%) stays under 800px,
+// so the TOC stays hidden.
 const TOC_HIDDEN_WIDTH = 600;
 
 async function createNoteWithHeadings(window: import('playwright').Page): Promise<void> {
@@ -65,7 +69,7 @@ test.describe('Outline TOC Panel', () => {
     await window.waitForLoadState('domcontentloaded');
 
     // Make the window wide enough for the TOC panel
-    await window.setViewportSize({ width: TOC_VISIBLE_THRESHOLD + 200, height: 800 });
+    await window.setViewportSize({ width: TOC_VISIBLE_VIEWPORT_WIDTH, height: 800 });
 
     await waitForEditorReady(window);
     await createNoteWithHeadings(window);
@@ -92,7 +96,7 @@ test.describe('Outline TOC Panel', () => {
   test('TOC disappears when note has no headings', async ({ launchInstance, storageDir }) => {
     const { window } = await launchInstance({ storageDir });
     await window.waitForLoadState('domcontentloaded');
-    await window.setViewportSize({ width: TOC_VISIBLE_THRESHOLD + 200, height: 800 });
+    await window.setViewportSize({ width: TOC_VISIBLE_VIEWPORT_WIDTH, height: 800 });
     await waitForEditorReady(window);
 
     // Create a note with no headings (just plain text)
@@ -111,7 +115,7 @@ test.describe('Outline TOC Panel', () => {
   test('clicking a TOC heading scrolls to that heading', async ({ launchInstance, storageDir }) => {
     const { window } = await launchInstance({ storageDir });
     await window.waitForLoadState('domcontentloaded');
-    await window.setViewportSize({ width: TOC_VISIBLE_THRESHOLD + 200, height: 600 });
+    await window.setViewportSize({ width: TOC_VISIBLE_VIEWPORT_WIDTH, height: 600 });
     await waitForEditorReady(window);
 
     // Create a note with many headings + content to make it scrollable
@@ -178,7 +182,7 @@ test.describe('Outline TOC Panel', () => {
   }) => {
     const { window } = await launchInstance({ storageDir });
     await window.waitForLoadState('domcontentloaded');
-    await window.setViewportSize({ width: TOC_VISIBLE_THRESHOLD + 200, height: 800 });
+    await window.setViewportSize({ width: TOC_VISIBLE_VIEWPORT_WIDTH, height: 800 });
     await waitForEditorReady(window);
 
     await createNoteWithHeadings(window);
@@ -216,7 +220,7 @@ test.describe('Outline TOC Panel', () => {
   test('TOC updates in real time as headings are added', async ({ launchInstance, storageDir }) => {
     const { window } = await launchInstance({ storageDir });
     await window.waitForLoadState('domcontentloaded');
-    await window.setViewportSize({ width: TOC_VISIBLE_THRESHOLD + 200, height: 800 });
+    await window.setViewportSize({ width: TOC_VISIBLE_VIEWPORT_WIDTH, height: 800 });
     await waitForEditorReady(window);
 
     // Create a blank note

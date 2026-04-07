@@ -86,7 +86,7 @@ describe('extractHeadingsFromDoc', () => {
     ]);
   });
 
-  it('handles heading with empty text', () => {
+  it('skips headings with empty text (e.g. blank title placeholder)', () => {
     const doc = makeDoc([
       {
         type: 'heading',
@@ -94,7 +94,18 @@ describe('extractHeadingsFromDoc', () => {
         content: [],
       },
     ]);
-    expect(extractHeadingsFromDoc(doc)).toEqual([{ id: 'h_empty001', text: '', level: 1 }]);
+    expect(extractHeadingsFromDoc(doc)).toEqual([]);
+  });
+
+  it('skips headings with whitespace-only text', () => {
+    const doc = makeDoc([
+      {
+        type: 'heading',
+        attrs: { level: 1, id: 'h_space001', collapsed: false },
+        content: [{ type: 'text', text: '   ' }],
+      },
+    ]);
+    expect(extractHeadingsFromDoc(doc)).toEqual([]);
   });
 
   it('handles doc with no content property', () => {
