@@ -433,13 +433,12 @@ struct ContentView: View {
                 print("[ContentView] Task not found: \(id)")
                 return
             }
-            guard let projectRecord = try dbManager.getProject(id: taskRecord.projectId) else {
+            guard let project = try dbManager.getFullProject(id: taskRecord.projectId) else {
                 print("[ContentView] Project not found for task: \(taskRecord.projectId)")
                 return
             }
 
             let task = NCTask(from: taskRecord)
-            let project = Project(from: projectRecord)
             taskLinkDestination = TaskLinkDestination(id: task.id, task: task, project: project)
             print("[ContentView] Successfully opening task: \(taskRecord.title)")
         } catch {

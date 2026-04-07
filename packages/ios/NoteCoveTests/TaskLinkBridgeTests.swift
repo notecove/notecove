@@ -149,6 +149,48 @@ final class TaskLinkBridgeTests: XCTestCase {
         XCTAssertNil(matchedState, "Mismatched state ID should return nil")
     }
 
+    /// Regression test for NOTE-y89: Task detail card doesn't show the state.
+    ///
+    /// Bug: ContentView.navigateToTask() loaded the project via getProject()+Project(from:)
+    /// which initializes states=[], types=[], boards=[]. TaskDetailView then had no states
+    /// to display, so the state badge was hidden and the picker had no options.
+    ///
+    /// Fix: use getFullProject() so the project arrives fully populated.
+    func testNavigateToTask_projectMustHaveStatesForDetailView() throws {
+        let states = [
+            StateConfig(id: "state-todo", name: "To Do", color: "#3B82F6", isTerminal: false, sortOrder: 0),
+            StateConfig(id: "state-done", name: "Done", color: "#10B981", isTerminal: true, sortOrder: 1)
+        ]
+        try createProjectWithStates(id: "proj-nav", slugPrefix: "NAV", states: states)
+        try createTask(
+            id: "task-nav",
+            title: "Navigation test task",
+            projectId: "proj-nav",
+            stateId: "state-todo",
+            slugShort: "NAV-001",
+            slugFull: "NAV-001:aaa"
+        )
+
+        // Demonstrate the bug: Project(from: ProjectRecord) has no states.
+        // This is what navigateToTask used to do, causing the state badge to disappear.
+        let record = try XCTUnwrap(DatabaseManager.shared.getProject(id: "proj-nav"))
+        let incompleteProject = Project(from: record)
+        XCTAssertEqual(incompleteProject.states.count, 0,
+            "Project(from: ProjectRecord) intentionally omits states — callers must use getFullProject()")
+        let task = try XCTUnwrap(DatabaseManager.shared.getTask(id: "task-nav"))
+        XCTAssertNil(incompleteProject.resolveState(stateId: task.stateId),
+            "Without states, resolveState returns nil — state badge would not appear in TaskDetailView (the bug)")
+
+        // The fix: getFullProject() loads states so TaskDetailView can show the badge.
+        let fullProject = try XCTUnwrap(DatabaseManager.shared.getFullProject(id: "proj-nav"))
+        XCTAssertEqual(fullProject.states.count, 2,
+            "getFullProject must return all project states")
+        let resolvedState = fullProject.resolveState(stateId: task.stateId)
+        XCTAssertNotNil(resolvedState,
+            "With states loaded, resolveState must return a non-nil StateConfig so the badge is shown")
+        XCTAssertEqual(resolvedState?.name, "To Do")
+    }
+
     func testGetTaskLinkData_multipleTasksInProject() throws {
         let states = [
             StateConfig(id: "s1", name: "To Do", color: "#3B82F6", isTerminal: false, sortOrder: 0),
