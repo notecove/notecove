@@ -42,10 +42,7 @@ async function addCommentOnSelection(page: Page): Promise<void> {
 
 /** Get the contenteditable input inside the first comment thread's edit box. */
 function commentEditField(page: Page) {
-  return page
-    .locator('[data-testid="comment-thread"]')
-    .first()
-    .locator('[contenteditable="true"]');
+  return page.locator('[data-testid="comment-thread"]').first().locator('[contenteditable="true"]');
 }
 
 async function countCommentHighlights(page: Page): Promise<number> {

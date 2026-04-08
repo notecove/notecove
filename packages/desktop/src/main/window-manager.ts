@@ -236,9 +236,15 @@ export function createWindow(
   // Show a confirmation dialog when the renderer blocks window close due to
   // unsaved comment content. Skip in test/headless mode to avoid blocking teardown.
   // Only applies to main note/task windows (not utility windows like about, syncStatus, etc.)
-  const isContentWindow = !options?.about && !options?.syncStatus && !options?.noteInfo &&
-    !options?.storageInspector && !options?.sdPicker && !options?.printPreview &&
-    !options?.presentation && !options?.speakerNotes;
+  const isContentWindow =
+    !options?.about &&
+    !options?.syncStatus &&
+    !options?.noteInfo &&
+    !options?.storageInspector &&
+    !options?.sdPicker &&
+    !options?.printPreview &&
+    !options?.presentation &&
+    !options?.speakerNotes;
   if (isContentWindow) {
     newWindow.webContents.on('will-prevent-unload', (event) => {
       const isTestMode = process.env['NODE_ENV'] === 'test' || process.env['E2E_HEADLESS'] === '1';
