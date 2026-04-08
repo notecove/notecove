@@ -203,17 +203,21 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   const handleReorderEnd = useCallback(async () => {
     const order = localOrderRef.current;
     if (!order) return;
-    setLocalOrder(null);
     localOrderRef.current = null;
 
     // Find the SD for these projects (all projects in this list share an SD via the active SD)
     const firstProject = projects.find((p) => order.includes(p.id));
-    if (!firstProject) return;
+    if (!firstProject) {
+      setLocalOrder(null);
+      return;
+    }
 
     try {
       await window.electronAPI.project.reorder(firstProject.sdId, order);
     } catch (error) {
       console.error('[ProjectsSection] Failed to reorder projects:', error);
+    } finally {
+      setLocalOrder(null);
     }
   }, [projects]);
 

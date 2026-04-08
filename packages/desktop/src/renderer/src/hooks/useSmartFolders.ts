@@ -53,9 +53,16 @@ export function useSmartFolders(sdId: string | null | undefined) {
       }
     });
 
-    const cleanupReordered = window.electronAPI.smartFolder.onReordered(() => {
+    const cleanupReordered = window.electronAPI.smartFolder.onReordered((data) => {
       if (isActive) {
-        void load();
+        setSmartFolders((prev) => {
+          const orderMap = new Map(data.folderIds.map((id, i) => [id, i]));
+          return [...prev].sort((a, b) => {
+            const aOrder = orderMap.has(a.id) ? (orderMap.get(a.id) as number) : prev.length;
+            const bOrder = orderMap.has(b.id) ? (orderMap.get(b.id) as number) : prev.length;
+            return aOrder - bOrder;
+          });
+        });
       }
     });
 

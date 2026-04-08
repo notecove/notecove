@@ -189,13 +189,14 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
   const handleReorderEnd = useCallback(async () => {
     const order = localOrderRef.current;
     if (!order || !activeSdId) return;
-    setLocalOrder(null);
     localOrderRef.current = null;
 
     try {
       await window.electronAPI.smartFolder.reorder(activeSdId, order);
     } catch (error) {
       console.error('[SmartFolderPanel] Failed to reorder smart folders:', error);
+    } finally {
+      setLocalOrder(null);
     }
   }, [activeSdId]);
 

@@ -10,6 +10,7 @@ import type { SmartFolderCacheData } from '../../types/electron';
 let onUpdatedCallback:
   | ((data: { sdId: string; operation: string; smartFolderId: string }) => void)
   | null = null;
+let onReorderedCallbacks: Array<(data: { sdId: string; folderIds: string[] }) => void> = [];
 const mockList = jest.fn();
 const mockOnUpdated = jest.fn().mockImplementation((cb) => {
   onUpdatedCallback = cb;
@@ -17,8 +18,11 @@ const mockOnUpdated = jest.fn().mockImplementation((cb) => {
     onUpdatedCallback = null;
   };
 });
-const mockOnReordered = jest.fn().mockImplementation(() => {
-  return () => {};
+const mockOnReordered = jest.fn().mockImplementation((cb) => {
+  onReorderedCallbacks.push(cb);
+  return () => {
+    onReorderedCallbacks = onReorderedCallbacks.filter((c) => c !== cb);
+  };
 });
 
 Object.defineProperty(window, 'electronAPI', {
@@ -55,6 +59,7 @@ describe('useSmartFolders', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     onUpdatedCallback = null;
+    onReorderedCallbacks = [];
     mockList.mockResolvedValue([]);
   });
 
@@ -225,5 +230,70 @@ describe('useSmartFolders', () => {
     unmount();
 
     expect(onUpdatedCallback).toBeNull();
+  });
+
+  describe('onReordered', () => {
+    it('sorts folders directly using folderIds without calling list API', async () => {
+      const folders = [
+        createMockSmartFolder({ id: 'sf-1', name: 'Alpha', order: 0 }),
+        createMockSmartFolder({ id: 'sf-2', name: 'Beta', order: 1 }),
+        createMockSmartFolder({ id: 'sf-3', name: 'Gamma', order: 2 }),
+      ];
+      mockList.mockResolvedValue(folders);
+
+      const { result } = renderHook(() => useSmartFolders('sd-1'));
+
+      await waitFor(() => {
+        expect(result.current.loading).toBe(false);
+      });
+
+      // Reset call count after initial load
+      mockList.mockClear();
+
+      // Fire onReordered with reversed order
+      act(() => {
+        for (const cb of onReorderedCallbacks) {
+          cb({ sdId: 'sd-1', folderIds: ['sf-3', 'sf-2', 'sf-1'] });
+        }
+      });
+
+      // Should NOT have called the list API again
+      expect(mockList).not.toHaveBeenCalled();
+
+      // Should have sorted folders to match folderIds order
+      expect(result.current.smartFolders[0]!.id).toBe('sf-3');
+      expect(result.current.smartFolders[1]!.id).toBe('sf-2');
+      expect(result.current.smartFolders[2]!.id).toBe('sf-1');
+    });
+
+    it('places folders not in folderIds at the end', async () => {
+      const folders = [
+        createMockSmartFolder({ id: 'sf-1', name: 'Alpha', order: 0 }),
+        createMockSmartFolder({ id: 'sf-2', name: 'Beta', order: 1 }),
+        createMockSmartFolder({ id: 'sf-3', name: 'Gamma', order: 2 }),
+      ];
+      mockList.mockResolvedValue(folders);
+
+      const { result } = renderHook(() => useSmartFolders('sd-1'));
+
+      await waitFor(() => {
+        expect(result.current.loading).toBe(false);
+      });
+
+      mockList.mockClear();
+
+      // Only sf-2 and sf-1 in the new order — sf-3 not included
+      act(() => {
+        for (const cb of onReorderedCallbacks) {
+          cb({ sdId: 'sd-1', folderIds: ['sf-2', 'sf-1'] });
+        }
+      });
+
+      expect(mockList).not.toHaveBeenCalled();
+
+      expect(result.current.smartFolders[0]!.id).toBe('sf-2');
+      expect(result.current.smartFolders[1]!.id).toBe('sf-1');
+      expect(result.current.smartFolders[2]!.id).toBe('sf-3');
+    });
   });
 });

@@ -1235,9 +1235,16 @@ export function useProjects(includeDeleted = false) {
       }
     });
 
-    const cleanupReordered = window.electronAPI.project.onReordered?.(() => {
+    const cleanupReordered = window.electronAPI.project.onReordered?.((data) => {
       if (isActive) {
-        void loadProjects();
+        setProjects((prev) => {
+          const orderMap = new Map(data.projectIds.map((id, i) => [id, i]));
+          return [...prev].sort((a, b) => {
+            const aOrder = orderMap.has(a.id) ? (orderMap.get(a.id) as number) : prev.length;
+            const bOrder = orderMap.has(b.id) ? (orderMap.get(b.id) as number) : prev.length;
+            return aOrder - bOrder;
+          });
+        });
       }
     });
 
