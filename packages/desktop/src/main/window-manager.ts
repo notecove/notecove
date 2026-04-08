@@ -3,7 +3,7 @@
  * Handles window creation, restoration, and state management
  */
 
-import { app, BrowserWindow, screen } from 'electron';
+import { app, BrowserWindow, dialog, screen } from 'electron';
 import { join } from 'path';
 import { is } from '@electron-toolkit/utils';
 import { loopRecorder } from './loop-recorder';
@@ -233,6 +233,40 @@ export function createWindow(
     loopRecorder.recordRendererLog(level, message, line, sourceId, newWindow.id);
   });
 
+  // Show a confirmation dialog when the renderer blocks window close due to
+  // unsaved comment content. Skip in test/headless mode to avoid blocking teardown.
+  // Only applies to main note/task windows (not utility windows like about, syncStatus, etc.)
+  const isContentWindow = !options?.about && !options?.syncStatus && !options?.noteInfo &&
+    !options?.storageInspector && !options?.sdPicker && !options?.printPreview &&
+    !options?.presentation && !options?.speakerNotes;
+  if (isContentWindow) {
+    newWindow.webContents.on('will-prevent-unload', (event) => {
+      const isTestMode = process.env['NODE_ENV'] === 'test' || process.env['E2E_HEADLESS'] === '1';
+      if (isTestMode) {
+        // Force-close in tests — don't block teardown with a native dialog
+        event.preventDefault();
+        return;
+      }
+      // Do NOT call event.preventDefault() yet — window stays open while dialog is shown.
+      // If user confirms, newWindow.destroy() is called below.
+      void dialog
+        .showMessageBox(newWindow, {
+          type: 'question',
+          buttons: ['Cancel', 'Close Anyway'],
+          defaultId: 0,
+          cancelId: 0,
+          message: 'You have unsaved comments',
+          detail: 'If you close this window, your unsaved comments will be lost.',
+        })
+        .then(({ response }) => {
+          if (response === 1) {
+            // Must use destroy() — close() would re-trigger beforeunload
+            newWindow.destroy();
+          }
+        });
+    });
+  }
+
   // Remove menu bar for About windows on Windows/Linux
   // (On macOS, the app menu is global so this only affects Windows/Linux)
   if (options?.about && process.platform !== 'darwin') {
@@ -368,6 +402,9 @@ export function createWindow(
   }
   if (options?.sdName) {
     params.set('sdName', options.sdName);
+  }
+  if (process.env['NODE_ENV'] === 'test' || process.env['E2E_HEADLESS'] === '1') {
+    params.set('testMode', '1');
   }
 
   const queryString = params.toString();

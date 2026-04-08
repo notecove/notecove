@@ -11,6 +11,30 @@ import {
   loadBlobEmojis,
   type EmojiPack,
 } from '@notecove/shared';
+import { hasUnsavedComments } from './utils/unsaved-comment-state';
+
+// Block window close when there are unsaved comment inputs.
+// The main process `will-prevent-unload` handler (window-manager.ts) shows
+// a native confirmation dialog when this fires.
+// Skip entirely in test mode (testMode URL param set by main process) to avoid
+// CDP dialog errors in Playwright tests.
+function isTestMode(): boolean {
+  try {
+    const searchParams = new URLSearchParams(window.location.search);
+    if (searchParams.get('testMode')) return true;
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^[#?]/, ''));
+    return !!hashParams.get('testMode');
+  } catch {
+    return false;
+  }
+}
+
+window.addEventListener('beforeunload', (e) => {
+  if (!isTestMode() && hasUnsavedComments()) {
+    e.preventDefault();
+    e.returnValue = ''; // Required for Electron will-prevent-unload to fire
+  }
+});
 
 // Set dev mode flag for debug tooling (used by Image extension, etc.)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

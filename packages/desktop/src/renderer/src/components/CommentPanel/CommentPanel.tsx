@@ -7,7 +7,7 @@
  * Phase 1 - Minimal Vertical Slice
  */
 
-import React, { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useState, useCallback, useRef } from 'react';
 import {
   Box,
   Typography,
@@ -36,6 +36,7 @@ import {
 } from '@mui/icons-material';
 import type { CommentThread, CommentReply, CommentReaction } from '@notecove/shared/comments';
 import { decodeAnchorPosition } from '../../utils/comment-anchors';
+import { notifyUnsavedComment } from '../../utils/unsaved-comment-state';
 import { ReactionPicker } from './ReactionPicker';
 import { ReactionDisplay } from './ReactionDisplay';
 import { CommentContent } from './CommentContent';
@@ -103,6 +104,18 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   const hasLoadedRef = useRef(false);
   // Current user profile for comment authorship
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+
+  // Stable instance ID for unsaved-comment-state registry
+  const instanceId = useId();
+
+  // Register/unregister unsaved content in the global close guard registry
+  useEffect(() => {
+    const hasContent = replyText.trim() !== '' || editText.trim() !== '';
+    notifyUnsavedComment(instanceId, hasContent);
+    return () => {
+      notifyUnsavedComment(instanceId, false);
+    };
+  }, [instanceId, replyText, editText]);
 
   // Fetch current user profile on mount and subscribe to changes
   useEffect(() => {
@@ -344,7 +357,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   }, [editingThreadId, threads, noteId]);
 
   // Discard draft when user navigates away from an empty-content thread
-  // (clicks a different thread, clicks editor)
+  // (clicks a different thread, clicks editor).
+  // If the user has typed content, keep the input open — don't dismiss on blur.
   useEffect(() => {
     if (!editingThreadId) return;
     // Only fire when the selection has moved away from the thread being edited
@@ -353,12 +367,16 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
     const draft = pendingDraftRef.current;
     if (!draft || draft.threadId !== editingThreadId) return;
 
-    // Thread is a draft (never saved) — delete it
+    // Only discard the draft when the edit field is empty.
+    // If the user typed content, keep the input alive.
+    if (editText.trim() !== '') return;
+
+    // Thread is an empty draft — delete it
     pendingDraftRef.current = null;
     setEditingThreadId(null);
     setEditText('');
     void window.electronAPI.comment.deleteThread(draft.noteId, draft.threadId);
-  }, [selectedThreadId, editingThreadId]);
+  }, [selectedThreadId, editingThreadId, editText]);
 
   // Discard draft on unmount (e.g. navigating to a different note)
   useEffect(() => {

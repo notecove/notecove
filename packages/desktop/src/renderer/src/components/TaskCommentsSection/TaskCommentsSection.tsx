@@ -5,7 +5,7 @@
  * Simplified version of CommentPanel focused on document-level discussions.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import {
   Box,
   Typography,
@@ -33,6 +33,7 @@ import { ReactionPicker } from '../CommentPanel/ReactionPicker';
 import { ReactionDisplay } from '../CommentPanel/ReactionDisplay';
 import { CommentTextField } from '../CommentPanel/CommentTextField';
 import { useTaskComments, type ThreadWithDetails } from './useTaskComments';
+import { notifyUnsavedComment } from '../../utils/unsaved-comment-state';
 
 interface TaskCommentsSectionProps {
   taskId: string;
@@ -61,6 +62,19 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
 
   const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  // Stable instance ID for unsaved-comment-state registry
+  const instanceId = useId();
+
+  // Register/unregister unsaved content in the global close guard registry
+  useEffect(() => {
+    const hasContent =
+      newCommentText.trim() !== '' || replyText.trim() !== '' || editText.trim() !== '';
+    notifyUnsavedComment(instanceId, hasContent);
+    return () => {
+      notifyUnsavedComment(instanceId, false);
+    };
+  }, [instanceId, newCommentText, replyText, editText]);
 
   // Format date for display
   const formatDate = (timestamp: number) => {
