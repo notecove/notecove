@@ -15557,7 +15557,7 @@ ${err2.toString()}`);
         params2.push(...task.stateIds);
       }
     }
-    if (task.isTerminal !== null) {
+    if (task.isTerminal != null) {
       clauses.push(
         `EXISTS (SELECT 1 FROM project_states ps WHERE ps.id = t.state_id AND ps.project_id = t.project_id AND ps.is_terminal = ?)`
       );
@@ -15580,25 +15580,25 @@ ${err2.toString()}`);
       clauses.push(`t.type_id IN (${placeholders})`);
       params2.push(...task.typeIds);
     }
-    if (task.minPriority !== null) {
+    if (task.minPriority != null) {
       clauses.push("t.priority >= ?");
       params2.push(task.minPriority);
     }
-    if (task.maxPriority !== null) {
+    if (task.maxPriority != null) {
       clauses.push("t.priority <= ?");
       params2.push(task.maxPriority);
     }
-    if (task.hasParent !== null) {
+    if (task.hasParent != null) {
       clauses.push(task.hasParent ? "t.parent_task_id IS NOT NULL" : "t.parent_task_id IS NULL");
     }
-    if (task.hasChildren !== null) {
+    if (task.hasChildren != null) {
       if (task.hasChildren) {
         clauses.push("EXISTS (SELECT 1 FROM tasks child WHERE child.parent_task_id = t.note_id)");
       } else {
         clauses.push("NOT EXISTS (SELECT 1 FROM tasks child WHERE child.parent_task_id = t.note_id)");
       }
     }
-    if (task.hasBlockers !== null) {
+    if (task.hasBlockers != null) {
       if (task.hasBlockers) {
         clauses.push(
           `EXISTS (SELECT 1 FROM task_relationships tr WHERE tr.task_id = t.note_id AND tr.relationship_type = 'blocks')`
@@ -15609,7 +15609,7 @@ ${err2.toString()}`);
         );
       }
     }
-    if (task.hasUncompletedBlockers !== null) {
+    if (task.hasUncompletedBlockers != null) {
       if (task.hasUncompletedBlockers) {
         clauses.push(
           `EXISTS (SELECT 1 FROM task_relationships tr JOIN tasks bt ON tr.related_task_id = bt.note_id JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id WHERE tr.task_id = t.note_id AND tr.relationship_type = 'blocks' AND bps.is_terminal = 0)`
