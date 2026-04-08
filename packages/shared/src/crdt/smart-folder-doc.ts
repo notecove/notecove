@@ -280,7 +280,9 @@ export class SmartFolderDoc {
       id: id,
       name: (folderMap.get('name') as string) ?? '',
       icon: (folderMap.get('icon') as SmartFolderIcon) ?? 'folder',
-      filter: filterJson ? (JSON.parse(filterJson) as FilterConfig) : DEFAULT_FILTER_CONFIG,
+      filter: filterJson
+        ? { ...DEFAULT_FILTER_CONFIG, ...(JSON.parse(filterJson) as FilterConfig) }
+        : DEFAULT_FILTER_CONFIG,
       sort: sortJson ? (JSON.parse(sortJson) as SortConfig) : DEFAULT_SORT_CONFIG,
       sdId: (folderMap.get('sdId') as UUID) ?? '',
       created: (folderMap.get('created') as number) ?? now,

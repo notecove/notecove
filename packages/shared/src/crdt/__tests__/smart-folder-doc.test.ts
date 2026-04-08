@@ -473,6 +473,35 @@ describe('SmartFolderDoc', () => {
     });
   });
 
+  describe('legacy filter migration', () => {
+    it('should backfill missing date fields from legacy JSON that predates date filter support', () => {
+      // Simulate a filter saved before createdAfter/createdBefore/modifiedAfter/modifiedBefore
+      // were added to FilterConfig — those fields will be absent from the stored JSON.
+      const legacyFilter = {
+        version: 1,
+        itemTypes: ['note', 'task'],
+        folderIds: null,
+        includeSubfolders: true,
+        tagFilter: null,
+        textSearch: null,
+        combineMode: 'and',
+        // intentionally omitting: createdAfter, createdBefore, modifiedAfter, modifiedBefore
+      };
+
+      const doc = new SmartFolderDoc(testSdId);
+      // Create the folder normally first, then overwrite the filter with legacy JSON
+      const folder = doc.createFolder(makeInput());
+      const folderMap = doc.smartFolders.get(folder.id)!;
+      folderMap.set('filter', JSON.stringify(legacyFilter));
+
+      const retrieved = doc.getFolder(folder.id)!;
+      expect(retrieved.filter.createdAfter).toBe(null);
+      expect(retrieved.filter.createdBefore).toBe(null);
+      expect(retrieved.filter.modifiedAfter).toBe(null);
+      expect(retrieved.filter.modifiedBefore).toBe(null);
+    });
+  });
+
   describe('serialization', () => {
     it('should encode and decode state', () => {
       const doc1 = new SmartFolderDoc(testSdId);

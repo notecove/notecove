@@ -926,6 +926,22 @@ describe('FilterBuilder', () => {
     );
   });
 
+  it('renders without crashing when date fields are undefined (legacy filter config)', async () => {
+    // Simulate a FilterConfig loaded from a legacy CRDT record that predates date filter fields.
+    // JSON.parse of old stored data returns undefined for missing fields despite the TS type.
+    const legacyFilter = {
+      ...defaultFilter,
+      createdAfter: undefined,
+      createdBefore: undefined,
+      modifiedAfter: undefined,
+      modifiedBefore: undefined,
+    } as unknown as FilterConfig;
+
+    expect(() => {
+      render(<FilterBuilder value={legacyFilter} onChange={onChange} sdId="sd-1" />);
+    }).not.toThrow();
+  });
+
   it('tag search does not affect saved filter state', async () => {
     mockTagGetAll.mockResolvedValue([
       { id: 'tag-1', name: 'alpha', count: 1 },

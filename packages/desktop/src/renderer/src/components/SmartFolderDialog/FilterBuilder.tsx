@@ -154,8 +154,8 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
   };
 
   // --- Date helpers ---
-  const timestampToDateStr = (ts: number | null): string => {
-    if (ts === null) return '';
+  const timestampToDateStr = (ts: number | null | undefined): string => {
+    if (ts == null) return '';
     return new Date(ts).toISOString().split('T')[0] ?? '';
   };
 

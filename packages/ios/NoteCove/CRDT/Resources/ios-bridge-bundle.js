@@ -11100,7 +11100,7 @@ ${err2.toString()}`);
         id: id2,
         name: folderMap.get("name") ?? "",
         icon: folderMap.get("icon") ?? "folder",
-        filter: filterJson ? JSON.parse(filterJson) : DEFAULT_FILTER_CONFIG,
+        filter: filterJson ? { ...DEFAULT_FILTER_CONFIG, ...JSON.parse(filterJson) } : DEFAULT_FILTER_CONFIG,
         sort: sortJson ? JSON.parse(sortJson) : DEFAULT_SORT_CONFIG,
         sdId: folderMap.get("sdId") ?? "",
         created: folderMap.get("created") ?? now,
