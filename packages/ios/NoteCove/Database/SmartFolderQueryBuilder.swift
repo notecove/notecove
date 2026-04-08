@@ -302,6 +302,18 @@ enum SmartFolderQueryBuilder {
                     : "t2.parent_task_id IS NULL")
             }
 
+            if let hasBlockers = taskFilter.hasBlockers {
+                taskConditions.append(hasBlockers
+                    ? "EXISTS (SELECT 1 FROM task_relationships tr WHERE tr.task_id = t2.note_id AND tr.relationship_type = 'blocks')"
+                    : "NOT EXISTS (SELECT 1 FROM task_relationships tr WHERE tr.task_id = t2.note_id AND tr.relationship_type = 'blocks')")
+            }
+
+            if let hasUncompletedBlockers = taskFilter.hasUncompletedBlockers {
+                taskConditions.append(hasUncompletedBlockers
+                    ? "EXISTS (SELECT 1 FROM task_relationships tr JOIN tasks bt ON tr.related_task_id = bt.note_id JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id WHERE tr.task_id = t2.note_id AND tr.relationship_type = 'blocks' AND bps.is_terminal = 0)"
+                    : "NOT EXISTS (SELECT 1 FROM task_relationships tr JOIN tasks bt ON tr.related_task_id = bt.note_id JOIN project_states bps ON bt.state_id = bps.id AND bt.project_id = bps.project_id WHERE tr.task_id = t2.note_id AND tr.relationship_type = 'blocks' AND bps.is_terminal = 0)")
+            }
+
             if !taskConditions.isEmpty {
                 let joined = taskConditions.joined(separator: " AND ")
                 if hasNotes {

@@ -1,6 +1,9 @@
 import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
+  // renovate runs as a GitHub App / local CLI — not imported, not detected by knip
+  ignoreDependencies: ['renovate'],
+  ignoreBinaries: ['renovate'],
   workspaces: {
     // --- root (tools / scripts) ---------------------------------------------
     '.': {

@@ -1026,16 +1026,18 @@ struct NoteListView: View {
         let dbManager = DatabaseManager.shared
         guard dbManager.isInitialized else { return }
 
+        // Smart folders are handled entirely by the GRDB ValueObservation in startObservingNotes.
+        // Manually refreshing would incorrectly set `notes` to include task notes, causing
+        // items to appear as both NoteRowView and TaskRowView.
+        if isViewingSmartFolder { return }
+
         do {
             // Match desktop query logic:
-            // - Smart folder → execute smart folder query
             // - Folder selected → filter by folderId only
             // - SD selected (no folder) → filter by sdId only
             // - Neither (All Notes) → all notes
             let noteRecords: [NoteRecord]
-            if let sfId = smartFolderId {
-                noteRecords = try dbManager.executeSmartFolderQuery(smartFolderId: sfId)
-            } else if let folderId = folder?.id {
+            if let folderId = folder?.id {
                 noteRecords = try dbManager.getNotesByFolder(folderId: folderId)
             } else if let sdId = sdId {
                 noteRecords = try dbManager.getNotesBySd(sdId: sdId)

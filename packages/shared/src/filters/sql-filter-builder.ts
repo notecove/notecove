@@ -313,7 +313,8 @@ function buildTaskFilters(
   }
 
   // Terminal state
-  if (task.isTerminal !== null) {
+  // Use != null (loose) to guard against both null and undefined (missing key in stored JSON)
+  if (task.isTerminal != null) {
     clauses.push(
       `EXISTS (SELECT 1 FROM project_states ps WHERE ps.id = t.state_id AND ps.project_id = t.project_id AND ps.is_terminal = ?)`
     );
@@ -341,22 +342,23 @@ function buildTaskFilters(
   }
 
   // Priority range
-  if (task.minPriority !== null) {
+  // Use != null (loose) to guard against both null and undefined (missing key in stored JSON)
+  if (task.minPriority != null) {
     clauses.push('t.priority >= ?');
     params.push(task.minPriority);
   }
-  if (task.maxPriority !== null) {
+  if (task.maxPriority != null) {
     clauses.push('t.priority <= ?');
     params.push(task.maxPriority);
   }
 
   // Has parent
-  if (task.hasParent !== null) {
+  if (task.hasParent != null) {
     clauses.push(task.hasParent ? 't.parent_task_id IS NOT NULL' : 't.parent_task_id IS NULL');
   }
 
   // Has children
-  if (task.hasChildren !== null) {
+  if (task.hasChildren != null) {
     if (task.hasChildren) {
       clauses.push('EXISTS (SELECT 1 FROM tasks child WHERE child.parent_task_id = t.note_id)');
     } else {
@@ -365,7 +367,7 @@ function buildTaskFilters(
   }
 
   // Has blockers
-  if (task.hasBlockers !== null) {
+  if (task.hasBlockers != null) {
     if (task.hasBlockers) {
       clauses.push(
         `EXISTS (SELECT 1 FROM task_relationships tr WHERE tr.task_id = t.note_id AND tr.relationship_type = 'blocks')`
@@ -378,7 +380,8 @@ function buildTaskFilters(
   }
 
   // Has uncompleted blockers
-  if (task.hasUncompletedBlockers !== null) {
+  // Use != null (loose) to guard against both null and undefined (missing key in stored JSON)
+  if (task.hasUncompletedBlockers != null) {
     if (task.hasUncompletedBlockers) {
       clauses.push(
         `EXISTS (SELECT 1 FROM task_relationships tr ` +

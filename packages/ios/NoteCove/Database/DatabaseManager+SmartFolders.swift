@@ -219,6 +219,7 @@ extension DatabaseManager {
             guard let record = try SmartFolderRecord
                 .filter(SmartFolderRecord.Columns.id == smartFolderId)
                 .fetchOne(db) else {
+                NSLog("[SmartFolder] observeSmartFolderItemsSeparated: record not found for id=\(smartFolderId)")
                 return SmartFolderItems(notes: [], tasks: [])
             }
 
@@ -227,10 +228,17 @@ extension DatabaseManager {
                 sortJson: record.sortJson,
                 sdId: record.sdId
             ) else {
+                NSLog("[SmartFolder] observeSmartFolderItemsSeparated: buildQuery returned nil for '\(record.name)'")
+                NSLog("[SmartFolder]   filterJson: \(record.filterJson)")
+                NSLog("[SmartFolder]   sortJson: \(record.sortJson)")
                 return SmartFolderItems(notes: [], tasks: [])
             }
 
+            NSLog("[SmartFolder] '\(record.name)' SQL: \(query.sql)")
+            NSLog("[SmartFolder] '\(record.name)' params: \(query.params)")
+
             let allNoteRecords = try NoteRecord.fetchAll(db, sql: query.sql, arguments: StatementArguments(query.params))
+            NSLog("[SmartFolder] '\(record.name)' allNoteRecords count: \(allNoteRecords.count)")
             guard !allNoteRecords.isEmpty else {
                 return SmartFolderItems(notes: [], tasks: [])
             }
@@ -254,7 +262,7 @@ extension DatabaseManager {
                 taskRecords = []
             } else {
                 let taskPlaceholders = taskNoteIds.map { _ in "?" }.joined(separator: ", ")
-                taskRecords = try TaskRecord.fetchAll(db, sql: """
+                let taskSQL = """
                     SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                            t.project_id, t.state_id, t.type_id, t.priority,
                            t.parent_task_id, t.assignee_id, t.position, t.list_position,
@@ -265,9 +273,12 @@ extension DatabaseManager {
                     FROM tasks t
                     INNER JOIN notes n ON t.note_id = n.id
                     WHERE t.note_id IN (\(taskPlaceholders))
-                """, arguments: StatementArguments(taskNoteIds))
+                    """
+                NSLog("[SmartFolder] Fetching task records SQL: \(taskSQL)")
+                taskRecords = try TaskRecord.fetchAll(db, sql: taskSQL, arguments: StatementArguments(taskNoteIds))
             }
 
+            NSLog("[SmartFolder] '\(record.name)' taskNoteIds: \(taskNoteIds.count), noteRecords: \(noteRecords.count), taskRecords: \(taskRecords.count)")
             return SmartFolderItems(notes: noteRecords, tasks: taskRecords)
         }
     }
