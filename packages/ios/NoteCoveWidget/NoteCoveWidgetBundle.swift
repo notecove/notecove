@@ -27,11 +27,36 @@ struct SmartFolderWidget: Widget {
     }
 }
 
+// MARK: - Quick Add Widget
+
+struct QuickAddWidget: Widget {
+    let kind = "NoteCoveQuickAddWidget"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(
+            kind: kind,
+            intent: QuickAddWidgetIntent.self,
+            provider: QuickAddProvider()
+        ) { entry in
+            QuickAddWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Quick Add Task")
+        .description("Tap to create a new task.")
+        .supportedFamilies([
+            .systemSmall,
+            .accessoryCircular,
+            .accessoryRectangular,
+            .accessoryInline,
+        ])
+    }
+}
+
 // MARK: - Bundle
 
 @main
 struct NoteCoveWidgetBundle: WidgetBundle {
     var body: some Widget {
         SmartFolderWidget()
+        QuickAddWidget()
     }
 }

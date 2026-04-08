@@ -29,6 +29,8 @@ struct ContentView: View {
     @State private var isEditorMaximized = false  // Maximize editor state (not persisted)
     @State private var isProjectMaximized = false  // Maximize project task list state (not persisted)
     @State private var taskLinkDestination: TaskLinkDestination?  // Task to show when a task link is tapped
+    @State private var quickAddProject: Project?  // Project to use when new-task deep link opens CreateTaskView
+    @State private var showingQuickAddTask = false  // Controls the quick-add task sheet
 
     // Test-only: direct navigation to first project's TaskListView (--navigate-to-projects)
     @State private var testNavProject: Project?
@@ -298,8 +300,9 @@ struct ContentView: View {
             guard let destination else { return }
             appState.pendingDeepLink = nil
             switch destination {
-            case .note(let id):   navigateToNote(id: id)
-            case .task(let id):   navigateToTask(id: id)
+            case .note(let id):              navigateToNote(id: id)
+            case .task(let id):              navigateToTask(id: id)
+            case .newTask(let projectId):    navigateToNewTask(projectId: projectId)
             }
         }
         .sheet(isPresented: $showingSettings) {
@@ -307,6 +310,13 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingDebug) {
             DebugView()
+        }
+        .sheet(isPresented: $showingQuickAddTask) {
+            if let project = quickAddProject {
+                CreateTaskView(project: project) { _ in
+                    showingQuickAddTask = false
+                }
+            }
         }
         .sheet(item: $taskLinkDestination) { destination in
             NavigationStack {
@@ -466,6 +476,56 @@ struct ContentView: View {
             print("[ContentView] Successfully navigated to folder: \(folderRecord.name)")
         } catch {
             print("[ContentView] Error navigating to folder: \(error)")
+        }
+    }
+
+    /// Open the new task creation form, optionally pre-selecting a project by ID.
+    /// Falls back to the first available project if no projectId is provided or the project is not found.
+    /// Silently does nothing if no projects exist.
+    private func navigateToNewTask(projectId: String?) {
+        print("[ContentView] navigateToNewTask projectId=\(projectId ?? "nil")")
+
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else {
+            print("[ContentView] Database not initialized, cannot open new task form")
+            return
+        }
+
+        do {
+            let project: Project?
+            if let pid = projectId {
+                project = try dbManager.getFullProject(id: pid)
+            } else {
+                project = nil
+            }
+
+            // Fall back to the first available project if the requested one wasn't found
+            let resolved: Project?
+            if let p = project {
+                resolved = p
+            } else {
+                guard let activeSD = StorageDirectoryManager.shared.activeDirectory else {
+                    print("[ContentView] No active SD, cannot resolve project for new task")
+                    return
+                }
+                let records = try dbManager.getProjects(sdId: activeSD.id)
+                if let first = records.first {
+                    resolved = try dbManager.getFullProject(id: first.id)
+                } else {
+                    resolved = nil
+                }
+            }
+
+            guard let finalProject = resolved else {
+                print("[ContentView] No project available for new task form")
+                return
+            }
+
+            quickAddProject = finalProject
+            showingQuickAddTask = true
+            print("[ContentView] Opening quick-add task form for project: \(finalProject.name)")
+        } catch {
+            print("[ContentView] Error resolving project for new task: \(error)")
         }
     }
 

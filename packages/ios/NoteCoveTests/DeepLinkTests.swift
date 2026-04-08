@@ -33,6 +33,28 @@ final class DeepLinkTests: XCTestCase {
         XCTAssertEqual(result, .task(id: id))
     }
 
+    // MARK: - New task links
+
+    func testParsesNewTaskURLWithoutProject() {
+        let url = URL(string: "notecove://new-task")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .newTask(projectId: nil))
+    }
+
+    func testParsesNewTaskURLWithProject() {
+        let projectId = "abc123projectid"
+        let url = URL(string: "notecove://new-task/\(projectId)")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .newTask(projectId: projectId))
+    }
+
+    func testParsesNewTaskURLWithLongProjectId() {
+        let projectId = "7x0yasxkwgsxajjef9zabr55fh"
+        let url = URL(string: "notecove://new-task/\(projectId)")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .newTask(projectId: projectId))
+    }
+
     // MARK: - Invalid / unknown URLs
 
     func testReturnsNilForUnknownHost() {

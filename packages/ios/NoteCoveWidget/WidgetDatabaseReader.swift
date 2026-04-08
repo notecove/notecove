@@ -29,6 +29,19 @@ struct WidgetDatabaseReader {
         dbQueue = try DatabaseQueue(path: databaseURL.path, configuration: config)
     }
 
+    // MARK: - Projects
+
+    /// Returns all non-deleted, non-purged projects ordered by sort_order ascending.
+    func fetchProjects() throws -> [ProjectRecord] {
+        try dbQueue.read { db in
+            try ProjectRecord
+                .filter(ProjectRecord.Columns.deleted == false)
+                .filter(ProjectRecord.Columns.purged == false)
+                .order(ProjectRecord.Columns.sortOrder)
+                .fetchAll(db)
+        }
+    }
+
     // MARK: - Smart Folders
 
     /// Returns all non-deleted smart folders ordered by sort_order ascending.

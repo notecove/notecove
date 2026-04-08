@@ -227,6 +227,106 @@ final class TaskCreationCRDTTests: XCTestCase {
         XCTAssertNotNil(record, "createNewTask() must sync the new task to the database immediately, without the caller calling syncTask()")
     }
 
+    /// Regression test: full CreateTaskView flow must persist the user-typed title in the DB.
+    ///
+    /// Bug: tasks created via the Quick Add widget (or normal CreateTaskView) appear as
+    /// "Untitled Task" in the kanban board immediately after creation.
+    ///
+    /// The flow is: createNewTask (DB insert, empty title) → loadTaskState → updateTaskTitle
+    /// (DB cache update + CRDT write) → closeTask → syncTask (CRDT read → DB update).
+    /// All three DB writes must produce the correct title; this test verifies the final state.
+    func testFullCreateFlowPersistsTitleInDatabase() async throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+        let expectedTitle = "My Widget Task"
+
+        // Mirror production: project must exist in DB (user picks from list)
+        let project = Project(
+            id: projectId, sdId: sdId, name: "Test Project", slugPrefix: "TST",
+            defaultFolderId: nil, createdAt: Date(), modifiedAt: Date(),
+            states: [], types: [], boards: []
+        )
+        try DatabaseManager.shared.saveProject(project)
+
+        // Step 1: createNewTask — inserts row with empty title
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
+
+        let afterCreate = try DatabaseManager.shared.getTask(id: taskId)
+        XCTAssertNotNil(afterCreate, "Row must exist after createNewTask")
+        XCTAssertEqual(afterCreate?.title ?? "nil", "", "Title after createNewTask must be empty (not yet set)")
+
+        // Step 2: loadTaskState (mirrors CreateTaskView opening the task for editing)
+        _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+
+        // Step 3: updateTaskTitle — writes to CRDT log AND updates DB cache
+        try await crdtManager.updateTaskTitle(taskId: taskId, sdId: sdId, title: expectedTitle)
+
+        let afterUpdate = try DatabaseManager.shared.getTask(id: taskId)
+        XCTAssertEqual(afterUpdate?.title, expectedTitle,
+                       "DB title must be '\(expectedTitle)' immediately after updateTaskTitle (cache update). Got: '\(afterUpdate?.title ?? "nil")'")
+
+        // Step 4: closeTask
+        await crdtManager.closeTask(taskId: taskId)
+
+        // Step 5: syncTask — reads CRDT from disk and writes back to DB
+        // This is the critical step: if it reads empty title from CRDT and overwrites the
+        // correct title from the cache update, the kanban will show "Untitled Task".
+        try await ProjectsSyncManager.shared.syncTask(taskId: taskId, sdId: sdId)
+
+        let afterSync = try DatabaseManager.shared.getTask(id: taskId)
+        XCTAssertEqual(afterSync?.title, expectedTitle,
+                       "DB title must still be '\(expectedTitle)' after syncTask. Got: '\(afterSync?.title ?? "nil")' — syncTask must not overwrite title with empty CRDT value")
+    }
+
+    /// Regression test: a stale fullSync saveTask (loaded before title was written to CRDT)
+    /// must NOT overwrite a correct title that was written by syncTask or updateTaskTitle.
+    ///
+    /// Root cause: BackgroundSyncService.fullSync loads task info (empty title, seq=1) before
+    /// updateTaskTitle appends seq=2. Later, fullSync.saveTask runs AFTER syncTask has written
+    /// the correct title, clobbering it with the stale empty title.
+    ///
+    /// Fix: saveTask guards the UPDATE with `AND modified <= ?` so a row with a newer
+    /// modified timestamp is never overwritten by older data.
+    func testStaleFullSyncDoesNotOverwriteCorrectTitle() async throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+        let expectedTitle = "Correct Title"
+
+        let project = Project(
+            id: projectId, sdId: sdId, name: "Test Project", slugPrefix: "TST",
+            defaultFolderId: nil, createdAt: Date(), modifiedAt: Date(),
+            states: [], types: [], boards: []
+        )
+        try DatabaseManager.shared.saveProject(project)
+
+        // Step 1: createNewTask → row inserted with empty title + creation modified timestamp
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
+
+        // Step 2: fullSync reads the CRDT NOW (stale — only seq=1, empty title)
+        // capturing the stale NCTask before the title is set
+        let staleInfo = try await crdtManager.loadTaskInfo(taskId: taskId, sdURL: tempDir)
+        let staleTask = NCTask(from: staleInfo.taskInfo, sdId: sdId)
+        XCTAssertEqual(staleTask.title, "", "Stale task title should be empty before updateTaskTitle")
+
+        // Step 3: createTask flow — load, update title, close, syncTask
+        _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+        try await crdtManager.updateTaskTitle(taskId: taskId, sdId: sdId, title: expectedTitle)
+        await crdtManager.closeTask(taskId: taskId)
+        try await ProjectsSyncManager.shared.syncTask(taskId: taskId, sdId: sdId)
+
+        let afterSync = try DatabaseManager.shared.getTask(id: taskId)
+        XCTAssertEqual(afterSync?.title, expectedTitle, "DB must have correct title after syncTask")
+
+        // Step 4: fullSync.saveTask runs with STALE data (empty title, older modified)
+        // This simulates fullSync completing its save after syncTask has already written correctly
+        try DatabaseManager.shared.saveTask(staleTask, contentText: staleInfo.contentText)
+
+        // The stale write must be rejected — title must still be correct
+        let afterStaleWrite = try DatabaseManager.shared.getTask(id: taskId)
+        XCTAssertEqual(
+            afterStaleWrite?.title, expectedTitle,
+            "Stale fullSync saveTask must not overwrite correct title. Got: '\(afterStaleWrite?.title ?? "nil")'"
+        )
+    }
+
     /// Regression test: the activity log sequence number for task creation must be tracked
     /// via getNextSequenceNumber(), not hardcoded as 1. This ensures subsequent saveTaskUpdate()
     /// calls get seq=2 (not another seq=1), preventing duplicate sequence numbers in both the

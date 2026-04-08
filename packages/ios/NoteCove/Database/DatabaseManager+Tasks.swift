@@ -108,24 +108,28 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                     contentText
                 ])
             } else {
-                // Update note record including content if provided
+                // Update note record only if our data is at least as new as the DB.
+                // This prevents a stale BackgroundSyncService.fullSync (which may have read
+                // the task CRDT before updateTaskTitle wrote seq=2) from overwriting a correct
+                // title that was already written by syncTask or updateTaskTitle's cache update.
                 if contentText.isEmpty {
                     try db.execute(sql: """
                         UPDATE notes
                         SET title = ?, folder_id = ?, modified = ?, deleted = ?
-                        WHERE id = ?
+                        WHERE id = ? AND modified <= ?
                     """, arguments: [
                         task.title,
                         task.folderId,
                         modified,
                         task.deleted ? 1 : 0,
-                        task.id
+                        task.id,
+                        modified
                     ])
                 } else {
                     try db.execute(sql: """
                         UPDATE notes
                         SET title = ?, folder_id = ?, modified = ?, deleted = ?, content_text = ?, content_preview = ?
-                        WHERE id = ?
+                        WHERE id = ? AND modified <= ?
                     """, arguments: [
                         task.title,
                         task.folderId,
@@ -133,7 +137,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                         task.deleted ? 1 : 0,
                         contentText,
                         preview,
-                        task.id
+                        task.id,
+                        modified
                     ])
                 }
             }
@@ -144,7 +149,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 try syncNoteTags(db: db, noteId: task.id, tagNames: tagNames)
             }
 
-            // Upsert task record
+            // Upsert task record — only update if our data is at least as new as the DB.
+            // The WHERE clause on DO UPDATE prevents stale fullSync writes from clobbering
+            // fresher data written by syncTask or performTaskUpdate cache updates.
             try db.execute(sql: """
                 INSERT INTO tasks (note_id, project_id, state_id, type_id, priority, parent_task_id,
                                    assignee_id, created, modified,
@@ -163,6 +170,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                     child_count = excluded.child_count,
                     blocker_count = excluded.blocker_count,
                     discovered_from_count = excluded.discovered_from_count
+                WHERE excluded.modified >= tasks.modified
             """, arguments: [
                 task.id,
                 task.projectId,
