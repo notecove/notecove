@@ -268,6 +268,24 @@ export function extractNoteMetadata(noteId: string): NoteInfo {
 
   const metadata = noteDoc.metadata;
   const content = noteDoc.content;
+
+  // Detect uninitialized/orphaned notes (e.g., from a failed duplicate operation where
+  // the CRDT directory was partially created but metadata was never written).
+  // Treat these as deleted so they don't appear as phantom "Untitled" notes in the list.
+  if (!noteDoc.hasMetadata()) {
+    const now = Date.now();
+    return {
+      id: noteId,
+      title: 'Untitled',
+      preview: '',
+      folderId: null,
+      created: now,
+      modified: now,
+      deleted: true,
+      pinned: false,
+    };
+  }
+
   const isTask = (metadata.get('isTask') as boolean | undefined) ?? false;
 
   // Log CRDT content structure for tasks

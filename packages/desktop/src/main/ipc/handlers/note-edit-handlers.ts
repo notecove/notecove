@@ -105,12 +105,12 @@ function handleDuplicateNote(ctx: HandlerContext) {
 
     await crdtManager.loadNote(newNoteId, destSdId);
 
-    const newDoc = crdtManager.getDocument(newNoteId);
-    if (!newDoc) {
-      throw new Error(`Failed to get CRDT document for new note ${newNoteId}`);
-    }
-
     try {
+      const newDoc = crdtManager.getDocument(newNoteId);
+      if (!newDoc) {
+        throw new Error(`Failed to get CRDT document for new note ${newNoteId}`);
+      }
+
       // Update content to include "Copy of" prefix
       const contentFragment = newDoc.getXmlFragment('content');
       if (contentFragment.length > 0) {
@@ -348,6 +348,12 @@ function handleDuplicateNote(ctx: HandlerContext) {
     } catch (error) {
       // Clean up the newly created CRDT document on failure (if not already unloaded)
       await crdtManager.unloadNote(newNoteId);
+      // Also remove any partially-created CRDT directory from disk so iCloud doesn't
+      // sync orphaned files to other devices, creating phantom "Untitled" notes.
+      if (destSd) {
+        const destCrdtDir = join(destSd.path, getShardedPath('notes', newNoteId));
+        await fsp.rm(destCrdtDir, { recursive: true, force: true }).catch(() => {});
+      }
       throw error;
     }
   };

@@ -90,6 +90,50 @@ describe('BUG-4: loadNoteFromCache ref counting', () => {
   });
 });
 
+describe('extractNoteMetadata with empty/uninitialized metadata', () => {
+  it('should return deleted=true when note metadata is completely empty (orphaned phantom note)', () => {
+    const noteId = 'phantom-note-empty-meta';
+
+    // Create a note but do NOT call initializeNote — simulates an orphaned note
+    // created by a failed duplicate operation where metadata was never written
+    createNote(noteId);
+    // Do not set any metadata fields — metadata.size === 0
+
+    const result = extractNoteMetadata(noteId);
+
+    // Phantom notes should be treated as deleted so they don't appear in the note list
+    expect(result.deleted).toBe(true);
+    // ID should still be the noteId so the DB record can be found
+    expect(result.id).toBe(noteId);
+
+    closeNote(noteId);
+  });
+
+  it('should return normal metadata when note has been initialized', () => {
+    const noteId = 'initialized-note';
+    const now = Date.now();
+
+    createNote(noteId);
+    const noteDoc = openNotes.get(noteId)!;
+    noteDoc.doc.transact(() => {
+      noteDoc.metadata.set('id', noteId);
+      noteDoc.metadata.set('sdId', 'test-sd');
+      noteDoc.metadata.set('created', now);
+      noteDoc.metadata.set('modified', now);
+      noteDoc.metadata.set('deleted', false);
+      noteDoc.metadata.set('pinned', false);
+    });
+
+    const result = extractNoteMetadata(noteId);
+
+    // Initialized note should NOT be treated as deleted
+    expect(result.deleted).toBe(false);
+    expect(result.id).toBe(noteId);
+
+    closeNote(noteId);
+  });
+});
+
 describe('extractContent strips formatting tags', () => {
   function makeFormattedNoteState(): string {
     const doc = new Y.Doc();
@@ -139,6 +183,7 @@ describe('extractContent strips formatting tags', () => {
 
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set('id', noteId);
+      noteDoc.metadata.set('sdId', 'test-sd');
       noteDoc.metadata.set('created', Date.now());
       noteDoc.metadata.set('modified', Date.now());
       noteDoc.metadata.set('deleted', false);

@@ -12430,6 +12430,19 @@ ${err2.toString()}`);
     }
     const metadata = noteDoc.metadata;
     const content = noteDoc.content;
+    if (!noteDoc.hasMetadata()) {
+      const now2 = Date.now();
+      return {
+        id: noteId,
+        title: "Untitled",
+        preview: "",
+        folderId: null,
+        created: now2,
+        modified: now2,
+        deleted: true,
+        pinned: false
+      };
+    }
     const isTask = metadata.get("isTask") ?? false;
     if (isTask) {
       console.log(`[ios-bridge] Extracting metadata for task: ${noteId}`);

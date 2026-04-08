@@ -61,6 +61,8 @@ jest.mock('fs/promises', () => ({
   unlink: jest.fn().mockResolvedValue(undefined),
   mkdir: jest.fn().mockResolvedValue(undefined),
   access: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
+  cp: jest.fn().mockRejectedValue({ code: 'ENOENT' }), // Source CRDT dir won't exist in tests
+  rm: jest.fn().mockResolvedValue(undefined),
 }));
 
 // Mock safe-broadcast to capture broadcast calls
@@ -663,6 +665,54 @@ describe('Note Edit Handlers', () => {
           expect(firstText.toString()).toBe('Copy of My Note Title');
         }
       }
+    });
+  });
+
+  describe('note:duplicate - error cleanup', () => {
+    it('should delete partially-created CRDT directory on failure', async () => {
+      const originalNoteId = 'note-cleanup-test';
+      const sdId = 'test-sd';
+      const sdPath = '/test/sd';
+      const mockNote = {
+        id: originalNoteId,
+        title: 'My Note',
+        sdId,
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'My Note',
+        contentText: 'My Note',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.database.getStorageDir.mockResolvedValue({
+        id: sdId,
+        uuid: 'test-uuid',
+        name: 'Test SD',
+        path: sdPath,
+        created: Date.now(),
+        isActive: true,
+      });
+
+      // Make getDocument return null → handler throws "Failed to get CRDT document"
+      // This simulates a failure after the CRDT directory may have been partially created
+      mocks.crdtManager.getDocument.mockReturnValue(null);
+
+      const fsp = await import('fs/promises');
+      const rmMock = fsp.rm as jest.MockedFunction<typeof fsp.rm>;
+      rmMock.mockClear();
+
+      await expect(invokeHandler('note:duplicate', {} as any, originalNoteId)).rejects.toThrow(
+        'Failed to get CRDT document'
+      );
+
+      // CRDT directory cleanup must be called so orphaned files don't sync to other devices
+      expect(rmMock).toHaveBeenCalledWith(
+        expect.stringContaining(`notes`),
+        expect.objectContaining({ recursive: true, force: true })
+      );
     });
   });
 
