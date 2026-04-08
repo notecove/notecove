@@ -37,8 +37,44 @@ Safely merge the current feature branch into `main` via fast-forward, without re
 
    Do **not** proceed until the user resolves this.
 
-3. **Check for uncommitted changes.**
-   - If there are any, stop and ask the user if they want to commit them first, or stash them.
+3. **Check for uncommitted changes and untracked files.**
+
+   Run:
+
+   ```bash
+   nc_canary=1 git status --porcelain
+   ```
+
+   Parse the output into two categories:
+
+   - **Tracked changes**: any line where the first two characters are **not** `??` — staged additions, modifications, deletions, renames
+   - **Untracked files**: lines starting with `??`
+
+   If either category is non-empty, stop immediately and show them clearly, e.g.:
+
+   ```
+   Tracked changes not committed:
+     M  src/foo.ts
+     D  src/bar.ts
+
+   Untracked files (not in .gitignore):
+     WIP-feature.md
+     makedev1
+   ```
+
+   For each non-empty category, ask the user what to do:
+
+   - **For tracked changes** — choose one:
+     - **Commit**: stage all tracked changes and commit (ask for a commit message)
+     - **Discard**: revert them with `git restore <files>` — warn this is destructive and confirm before acting
+     - **Leave**: proceed with the merge and leave the changes in place
+
+   - **For untracked files** — choose one:
+     - **Commit**: `git add <files>` then commit (ask for a commit message; can be combined with tracked-change commit if both are being committed)
+     - **Delete**: `rm <files>` — confirm the full list before deleting
+     - **Leave**: proceed with the merge and leave the files in place
+
+   Do **not** proceed to step 4 until the user has given a choice for every non-empty category and any chosen actions have been carried out.
 
 4. **Rebase the feature branch on top of `main`** — replays your feature commits on top of `main`'s current tip. This rewrites only the feature branch commits; nothing at or below `main`'s tip is touched:
 
