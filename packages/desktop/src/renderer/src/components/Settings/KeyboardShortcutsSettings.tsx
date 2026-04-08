@@ -81,6 +81,7 @@ const SHORTCUT_CATEGORIES: ShortcutCategory[] = [
       { action: 'Toggle Left Sidebar', mac: 'Cmd+Shift+1', win: 'Ctrl+Shift+1' },
       { action: 'Toggle Notes List', mac: 'Cmd+Shift+0', win: 'Ctrl+Shift+0' },
       { action: 'Toggle Dark Mode', mac: 'Cmd+Shift+D', win: 'Ctrl+Shift+D' },
+      { action: 'Toggle Outline Panel', mac: 'Cmd+Shift+O', win: 'Ctrl+Shift+O' },
       { action: 'Present Mode', mac: 'Cmd+Shift+P', win: 'Ctrl+Shift+P' },
       { action: 'Print', mac: 'Cmd+P', win: 'Ctrl+P' },
       { action: 'Export to Markdown', mac: 'Cmd+Shift+E', win: 'Ctrl+Shift+E' },

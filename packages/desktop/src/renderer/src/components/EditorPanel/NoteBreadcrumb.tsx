@@ -11,9 +11,11 @@ import {
   ChevronRight as ChevronRightIcon,
   PushPin as PushPinIcon,
   PushPinOutlined as PushPinOutlinedIcon,
+  Toc as TocIcon,
 } from '@mui/icons-material';
 import { EmojiText } from '../EmojiText/EmojiText';
 import { IS_MINIMAL_WINDOW } from '../../hooks/useWindowMode';
+import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext';
 
 interface NoteBreadcrumbProps {
   noteId: string | null;
@@ -37,6 +39,7 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
   const [sdName, setSdName] = useState<string>('');
   const [folderPath, setFolderPath] = useState<{ name: string; id: string }[]>([]);
   const [pinned, setPinned] = useState<boolean>(false);
+  const { outlineTocVisible, setOutlineTocVisible } = useOutlineTocSettings();
 
   // Fetch SD name
   useEffect(() => {
@@ -130,6 +133,18 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
     });
   }, [noteId]);
 
+  // Keyboard shortcut: Cmd+Shift+O / Ctrl+Shift+O to toggle outline visibility
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key.toLowerCase() === 'o' && event.shiftKey && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        setOutlineTocVisible(!outlineTocVisible);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
+  }, [outlineTocVisible, setOutlineTocVisible]);
+
   // Don't render if no note is selected
   if (!noteId) {
     return null;
@@ -153,6 +168,19 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
         flexShrink: 0,
       }}
     >
+      {/* Outline toggle — always on the left so it's near the panel it controls */}
+      <Tooltip title={outlineTocVisible ? 'Hide outline' : 'Show outline'}>
+        <IconButton
+          size="small"
+          onClick={() => setOutlineTocVisible(!outlineTocVisible)}
+          color={outlineTocVisible ? 'primary' : 'default'}
+          aria-label={outlineTocVisible ? 'Hide outline' : 'Show outline'}
+          sx={{ mr: 0.5 }}
+        >
+          <TocIcon sx={{ fontSize: 16 }} />
+        </IconButton>
+      </Tooltip>
+
       {isLoading && (
         <Skeleton
           data-testid="breadcrumb-skeleton"

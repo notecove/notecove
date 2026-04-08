@@ -78,7 +78,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   onTaskClick,
 }) => {
   const theme = useTheme();
-  const { showOutlineToc } = useOutlineTocSettings();
+  const { outlineTocVisible } = useOutlineTocSettings();
   const [isNoteDeleted, setIsNoteDeleted] = useState(false);
   // Lifted search term state - retained across panel open/close, cleared on note switch
   const [searchTerm, setSearchTerm] = useState('');
@@ -93,9 +93,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   // Container ref + width state for responsive TOC visibility
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
-  // TOC is visible when setting is enabled, width is sufficient, and there are headings
+  // TOC is visible when session state is enabled, width is sufficient, and there are headings
   const showToc =
-    showOutlineToc && containerWidth >= TOC_VISIBILITY_THRESHOLD && tocHeadings.length > 0;
+    outlineTocVisible && containerWidth >= TOC_VISIBILITY_THRESHOLD && tocHeadings.length > 0;
   // Track saved panel size
   const [savedPanelSize, setSavedPanelSize] = useState<number>(() => {
     const saved = localStorage.getItem(SIDE_PANEL_STORAGE_KEY);

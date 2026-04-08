@@ -24,10 +24,11 @@ beforeEach(() => {
 });
 
 function TestConsumer() {
-  const { showOutlineToc, isLoading } = useOutlineTocSettings();
+  const { showOutlineToc, outlineTocVisible, isLoading } = useOutlineTocSettings();
   return (
     <div>
       <span data-testid="showOutlineToc">{String(showOutlineToc)}</span>
+      <span data-testid="outlineTocVisible">{String(outlineTocVisible)}</span>
       <span data-testid="isLoading">{String(isLoading)}</span>
     </div>
   );
@@ -47,6 +48,7 @@ describe('OutlineTocSettingsContext', () => {
       });
 
       expect(screen.getByTestId('showOutlineToc')).toHaveTextContent('true');
+      expect(screen.getByTestId('outlineTocVisible')).toHaveTextContent('true');
     });
 
     it('should load false when stored as "false"', async () => {
@@ -63,6 +65,7 @@ describe('OutlineTocSettingsContext', () => {
       });
 
       expect(screen.getByTestId('showOutlineToc')).toHaveTextContent('false');
+      expect(screen.getByTestId('outlineTocVisible')).toHaveTextContent('false');
     });
 
     it('should load true when stored as "true"', async () => {
@@ -79,6 +82,7 @@ describe('OutlineTocSettingsContext', () => {
       });
 
       expect(screen.getByTestId('showOutlineToc')).toHaveTextContent('true');
+      expect(screen.getByTestId('outlineTocVisible')).toHaveTextContent('true');
     });
   });
 
@@ -129,6 +133,99 @@ describe('OutlineTocSettingsContext', () => {
       await waitFor(() => {
         expect(mockElectronAPI.appState.set).toHaveBeenCalledWith('showOutlineToc', 'true');
       });
+    });
+
+    it('should also update outlineTocVisible when default changes (Option B)', async () => {
+      mockElectronAPI.appState.get.mockResolvedValue('true');
+
+      function SetterTest() {
+        const { setShowOutlineToc, outlineTocVisible } = useOutlineTocSettings();
+        return (
+          <>
+            <span data-testid="outlineTocVisible">{String(outlineTocVisible)}</span>
+            <button onClick={() => void setShowOutlineToc(false)}>Disable</button>
+          </>
+        );
+      }
+
+      render(
+        <OutlineTocSettingsProvider>
+          <SetterTest />
+        </OutlineTocSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('outlineTocVisible')).toHaveTextContent('true');
+      });
+
+      screen.getByText('Disable').click();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('outlineTocVisible')).toHaveTextContent('false');
+      });
+    });
+  });
+
+  describe('setOutlineTocVisible', () => {
+    it('should toggle session state without touching appState', async () => {
+      function ToggleTest() {
+        const { outlineTocVisible, setOutlineTocVisible } = useOutlineTocSettings();
+        return (
+          <>
+            <span data-testid="outlineTocVisible">{String(outlineTocVisible)}</span>
+            <button onClick={() => setOutlineTocVisible(false)}>Hide</button>
+          </>
+        );
+      }
+
+      render(
+        <OutlineTocSettingsProvider>
+          <ToggleTest />
+        </OutlineTocSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('outlineTocVisible')).toHaveTextContent('true');
+      });
+
+      screen.getByText('Hide').click();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('outlineTocVisible')).toHaveTextContent('false');
+      });
+      // Session toggle must NOT persist to appState
+      expect(mockElectronAPI.appState.set).not.toHaveBeenCalled();
+    });
+
+    it('should toggle back to visible', async () => {
+      mockElectronAPI.appState.get.mockResolvedValue('false');
+
+      function ToggleTest() {
+        const { outlineTocVisible, setOutlineTocVisible } = useOutlineTocSettings();
+        return (
+          <>
+            <span data-testid="outlineTocVisible">{String(outlineTocVisible)}</span>
+            <button onClick={() => setOutlineTocVisible(true)}>Show</button>
+          </>
+        );
+      }
+
+      render(
+        <OutlineTocSettingsProvider>
+          <ToggleTest />
+        </OutlineTocSettingsProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('outlineTocVisible')).toHaveTextContent('false');
+      });
+
+      screen.getByText('Show').click();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('outlineTocVisible')).toHaveTextContent('true');
+      });
+      expect(mockElectronAPI.appState.set).not.toHaveBeenCalled();
     });
   });
 });

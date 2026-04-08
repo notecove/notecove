@@ -433,7 +433,7 @@ describe('AppearanceSettings', () => {
       renderWithProvider();
 
       await waitFor(() => {
-        expect(screen.getByLabelText('Show outline panel')).toBeInTheDocument();
+        expect(screen.getByLabelText('Show outline panel by default')).toBeInTheDocument();
       });
     });
 
@@ -441,7 +441,7 @@ describe('AppearanceSettings', () => {
       renderWithProvider();
 
       await waitFor(() => {
-        expect(screen.getByLabelText('Show outline panel')).toBeChecked();
+        expect(screen.getByLabelText('Show outline panel by default')).toBeChecked();
       });
     });
 
@@ -449,10 +449,10 @@ describe('AppearanceSettings', () => {
       renderWithProvider();
 
       await waitFor(() => {
-        expect(screen.getByLabelText('Show outline panel')).toBeInTheDocument();
+        expect(screen.getByLabelText('Show outline panel by default')).toBeInTheDocument();
       });
 
-      const toggle = screen.getByLabelText('Show outline panel');
+      const toggle = screen.getByLabelText('Show outline panel by default');
       fireEvent.click(toggle);
 
       await waitFor(() => {

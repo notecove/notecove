@@ -11,6 +11,23 @@ import '@testing-library/jest-dom';
 import { NoteBreadcrumb } from '../NoteBreadcrumb';
 
 // ---------------------------------------------------------------------------
+// OutlineTocSettingsContext mock
+// ---------------------------------------------------------------------------
+
+const mockSetOutlineTocVisible = jest.fn();
+let mockOutlineTocVisible = true;
+
+jest.mock('../../../contexts/OutlineTocSettingsContext', () => ({
+  useOutlineTocSettings: () => ({
+    outlineTocVisible: mockOutlineTocVisible,
+    setOutlineTocVisible: mockSetOutlineTocVisible,
+    showOutlineToc: mockOutlineTocVisible,
+    setShowOutlineToc: jest.fn(),
+    isLoading: false,
+  }),
+}));
+
+// ---------------------------------------------------------------------------
 // electronAPI mock
 // ---------------------------------------------------------------------------
 
@@ -46,6 +63,7 @@ beforeEach(() => {
   mockSdList.mockResolvedValue([{ id: 'sd-1', name: 'My SD' }]);
   mockFolderList.mockResolvedValue([{ id: 'folder-1', name: 'Notes', parentId: null }]);
   mockGetMetadata.mockResolvedValue({ pinned: false });
+  mockOutlineTocVisible = true;
 });
 
 // ---------------------------------------------------------------------------
@@ -210,6 +228,81 @@ describe('NoteBreadcrumb', () => {
       });
 
       expect(screen.getByText('Notes')).toHaveStyle({ cursor: 'pointer' });
+    });
+  });
+
+  describe('outline toggle button', () => {
+    const baseProps = {
+      noteId: 'note-abc',
+      noteSdId: 'sd-1',
+      noteFolderId: 'folder-1',
+      noteTitle: 'My Note',
+    };
+
+    it('renders the outline toggle button when noteId is set', () => {
+      renderBreadcrumb(baseProps);
+      expect(
+        screen.getByRole('button', { name: /hide outline|show outline/i })
+      ).toBeInTheDocument();
+    });
+
+    it('does not render the outline toggle button when noteId is null', () => {
+      renderBreadcrumb({ noteId: null });
+      expect(
+        screen.queryByRole('button', { name: /hide outline|show outline/i })
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows "Hide outline" tooltip when outline is visible', () => {
+      mockOutlineTocVisible = true;
+      renderBreadcrumb(baseProps);
+      expect(screen.getByRole('button', { name: 'Hide outline' })).toBeInTheDocument();
+    });
+
+    it('shows "Show outline" tooltip when outline is hidden', () => {
+      mockOutlineTocVisible = false;
+      renderBreadcrumb(baseProps);
+      expect(screen.getByRole('button', { name: 'Show outline' })).toBeInTheDocument();
+    });
+
+    it('calls setOutlineTocVisible(false) when clicked and outline is visible', () => {
+      mockOutlineTocVisible = true;
+      renderBreadcrumb(baseProps);
+      fireEvent.click(screen.getByRole('button', { name: 'Hide outline' }));
+      expect(mockSetOutlineTocVisible).toHaveBeenCalledWith(false);
+    });
+
+    it('calls setOutlineTocVisible(true) when clicked and outline is hidden', () => {
+      mockOutlineTocVisible = false;
+      renderBreadcrumb(baseProps);
+      fireEvent.click(screen.getByRole('button', { name: 'Show outline' }));
+      expect(mockSetOutlineTocVisible).toHaveBeenCalledWith(true);
+    });
+
+    it('renders toggle button even when there are no headings (no noteSdId)', () => {
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: 'sd-1',
+        noteFolderId: null,
+        noteTitle: undefined,
+      });
+      expect(
+        screen.getByRole('button', { name: /hide outline|show outline/i })
+      ).toBeInTheDocument();
+    });
+
+    it('calls setOutlineTocVisible on Cmd+Shift+O keydown', () => {
+      mockOutlineTocVisible = true;
+      renderBreadcrumb(baseProps);
+      fireEvent.keyDown(window, { key: 'o', shiftKey: true, metaKey: true });
+      expect(mockSetOutlineTocVisible).toHaveBeenCalledWith(false);
+    });
+
+    it('calls setOutlineTocVisible on Ctrl+Shift+O keydown', () => {
+      mockOutlineTocVisible = false;
+      renderBreadcrumb(baseProps);
+      fireEvent.keyDown(window, { key: 'o', shiftKey: true, ctrlKey: true });
+      expect(mockSetOutlineTocVisible).toHaveBeenCalledWith(true);
     });
   });
 

@@ -434,11 +434,12 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
               disabled={outlineTocLoading}
             />
           }
-          label="Show outline panel"
+          label="Show outline panel by default"
         />
 
         <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
-          Show a clickable table of contents to the left of notes (when the window is wide enough)
+          Sets the default visibility of the outline panel (when the window is wide enough). Can be
+          toggled per-session with the button in the note header.
         </Typography>
       </Box>
     </Box>
