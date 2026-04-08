@@ -175,6 +175,9 @@ struct TaskListView: View {
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             refreshProject()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .tasksDidChange)) { _ in
+            startObservingTasks()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .taskPendingFieldChange)) { notification in
             guard let userInfo = notification.userInfo,
                   let taskId = userInfo["taskId"] as? String else { return }

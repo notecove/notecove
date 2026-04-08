@@ -2459,4 +2459,59 @@ final class TaskTrackingUITests: XCTestCase {
             "Delete option should exist in the '...' toolbar menu"
         )
     }
+
+    // MARK: - Kanban Board Refresh Tests
+
+    /// Regression test: newly created task must appear on the kanban board immediately
+    /// after creation, without requiring the user to navigate away and back.
+    /// NOTE-v6s: Newly locally created tasks don't show on the board unless I navigate away and back.
+    func testNewTaskAppearsOnBoardWithoutNavigation() throws {
+        let app = launchAppWithTestData()
+
+        guard navigateToFirstProject(app: app) else {
+            throw XCTSkip("Could not navigate to project")
+        }
+
+        sleep(2)
+
+        // Switch to Board view
+        let viewModePicker = app.segmentedControls["viewModePicker"]
+        guard viewModePicker.waitForExistence(timeout: 3) else {
+            throw XCTSkip("View mode picker not found — project may have no states")
+        }
+        viewModePicker.buttons["Board"].tap()
+        sleep(2)
+
+        // Tap "New Task"
+        let newTaskButton = app.buttons["New Task"]
+        guard newTaskButton.waitForExistence(timeout: 3) else {
+            throw XCTSkip("New Task button not found")
+        }
+        newTaskButton.tap()
+
+        // Fill in title
+        let titleField = app.textFields["Task Title"]
+        guard titleField.waitForExistence(timeout: 3) else {
+            throw XCTSkip("Task title field not found")
+        }
+        let taskTitle = "BoardRefreshTest-\(Int(Date().timeIntervalSince1970))"
+        titleField.tap()
+        titleField.typeText(taskTitle)
+
+        // Tap Create
+        let createButton = app.buttons["Create"]
+        XCTAssertTrue(createButton.waitForExistence(timeout: 2), "Create button should exist")
+        createButton.tap()
+
+        // Wait for sheet to dismiss — do NOT navigate away
+        sleep(3)
+
+        // The new task title should appear in the board without navigation.
+        // Board cards render as static text, not list cells.
+        let taskText = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", taskTitle)).firstMatch
+        XCTAssertTrue(
+            taskText.waitForExistence(timeout: 5),
+            "Newly created task '\(taskTitle)' should appear on the board without navigating away"
+        )
+    }
 }

@@ -152,6 +152,9 @@ struct KanbanBoardView: View {
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             refreshProject()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .tasksDidChange)) { _ in
+            startObservingTasks()
+        }
         .sheet(isPresented: $showingBoardEditor) {
             BoardEditorView(
                 project: project,

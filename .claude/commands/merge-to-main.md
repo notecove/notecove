@@ -46,7 +46,6 @@ Safely merge the current feature branch into `main` via fast-forward, without re
    ```
 
    Parse the output into two categories:
-
    - **Tracked changes**: any line where the first two characters are **not** `??` — staged additions, modifications, deletions, renames
    - **Untracked files**: lines starting with `??`
 
@@ -63,7 +62,6 @@ Safely merge the current feature branch into `main` via fast-forward, without re
    ```
 
    For each non-empty category, ask the user what to do:
-
    - **For tracked changes** — choose one:
      - **Commit**: stage all tracked changes and commit (ask for a commit message)
      - **Discard**: revert them with `git restore <files>` — warn this is destructive and confirm before acting
