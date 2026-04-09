@@ -164,7 +164,7 @@ function createPopulatedXmlElement(node: ProseMirrorNode): Y.XmlElement {
   if (node.attrs) {
     for (const [key, value] of Object.entries(node.attrs)) {
       if (value !== undefined && value !== null) {
-        element.setAttribute(key, value as string | number);
+        element.setAttribute(key, value as string);
       }
     }
   }

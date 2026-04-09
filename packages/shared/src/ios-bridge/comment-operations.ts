@@ -223,9 +223,8 @@ export function addCommentReaction(
   // Capture state vector before mutation for delta encoding
   const sv = Y.encodeStateVector(noteDoc.doc);
 
-  // For thread reactions, targetId is the threadId. For reply reactions, targetId is the replyId
-  // and we need the thread containing it - for now we only support thread reactions
-  const threadId = reaction.targetType === 'thread' ? reaction.targetId : reaction.targetId;
+  // For now we only support thread reactions — targetId is always the threadId
+  const threadId = reaction.targetId;
   const reactionId = noteDoc.addReaction(threadId, reaction);
 
   const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);

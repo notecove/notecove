@@ -352,7 +352,6 @@ export class TimelineBuilder {
           currentWindow.divergeTime = u.timestamp;
         }
       }
-
     }
 
     if (currentWindow) {

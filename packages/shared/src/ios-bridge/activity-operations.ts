@@ -97,6 +97,7 @@ export function processActivityFile(
         firstPart === 'task' ||
         firstPart === 'folder' ||
         firstPart === 'project' ||
+        firstPart === 'virtual-folder' ||
         firstPart === 'media-note' ||
         firstPart === 'media-task'
       ) {

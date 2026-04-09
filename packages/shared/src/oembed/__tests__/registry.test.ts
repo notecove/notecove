@@ -2,6 +2,45 @@ import { OEmbedRegistry, createRegistry, schemeToRegex, matchesScheme } from '..
 import type { OEmbedProvider } from '../types.js';
 import providersJson from '../providers.json';
 
+const testProviders: OEmbedProvider[] = [
+  {
+    provider_name: 'YouTube',
+    provider_url: 'https://www.youtube.com/',
+    endpoints: [
+      {
+        schemes: [
+          'https://*.youtube.com/watch*',
+          'https://*.youtube.com/v/*',
+          'https://youtu.be/*',
+          'https://*.youtube.com/shorts/*',
+        ],
+        url: 'https://www.youtube.com/oembed',
+        formats: ['json'],
+      },
+    ],
+  },
+  {
+    provider_name: 'Vimeo',
+    provider_url: 'https://vimeo.com/',
+    endpoints: [
+      {
+        schemes: ['https://vimeo.com/*', 'https://player.vimeo.com/video/*'],
+        url: 'https://vimeo.com/api/oembed.json',
+      },
+    ],
+  },
+  {
+    provider_name: 'Twitter',
+    provider_url: 'https://twitter.com/',
+    endpoints: [
+      {
+        schemes: ['https://twitter.com/*/status/*', 'https://*.twitter.com/*/status/*'],
+        url: 'https://publish.twitter.com/oembed',
+      },
+    ],
+  },
+];
+
 describe('oEmbed Registry', () => {
   describe('schemeToRegex', () => {
     it('should convert simple wildcard pattern', () => {
@@ -53,45 +92,6 @@ describe('oEmbed Registry', () => {
   });
 
   describe('OEmbedRegistry', () => {
-    const testProviders: OEmbedProvider[] = [
-      {
-        provider_name: 'YouTube',
-        provider_url: 'https://www.youtube.com/',
-        endpoints: [
-          {
-            schemes: [
-              'https://*.youtube.com/watch*',
-              'https://*.youtube.com/v/*',
-              'https://youtu.be/*',
-              'https://*.youtube.com/shorts/*',
-            ],
-            url: 'https://www.youtube.com/oembed',
-            formats: ['json'],
-          },
-        ],
-      },
-      {
-        provider_name: 'Vimeo',
-        provider_url: 'https://vimeo.com/',
-        endpoints: [
-          {
-            schemes: ['https://vimeo.com/*', 'https://player.vimeo.com/video/*'],
-            url: 'https://vimeo.com/api/oembed.json',
-          },
-        ],
-      },
-      {
-        provider_name: 'Twitter',
-        provider_url: 'https://twitter.com/',
-        endpoints: [
-          {
-            schemes: ['https://twitter.com/*/status/*', 'https://*.twitter.com/*/status/*'],
-            url: 'https://publish.twitter.com/oembed',
-          },
-        ],
-      },
-    ];
-
     let registry: OEmbedRegistry;
 
     beforeEach(() => {
@@ -278,42 +278,3 @@ describe('oEmbed Registry', () => {
     });
   });
 });
-
-const testProviders: OEmbedProvider[] = [
-  {
-    provider_name: 'YouTube',
-    provider_url: 'https://www.youtube.com/',
-    endpoints: [
-      {
-        schemes: [
-          'https://*.youtube.com/watch*',
-          'https://*.youtube.com/v/*',
-          'https://youtu.be/*',
-          'https://*.youtube.com/shorts/*',
-        ],
-        url: 'https://www.youtube.com/oembed',
-        formats: ['json'],
-      },
-    ],
-  },
-  {
-    provider_name: 'Vimeo',
-    provider_url: 'https://vimeo.com/',
-    endpoints: [
-      {
-        schemes: ['https://vimeo.com/*', 'https://player.vimeo.com/video/*'],
-        url: 'https://vimeo.com/api/oembed.json',
-      },
-    ],
-  },
-  {
-    provider_name: 'Twitter',
-    provider_url: 'https://twitter.com/',
-    endpoints: [
-      {
-        schemes: ['https://twitter.com/*/status/*', 'https://*.twitter.com/*/status/*'],
-        url: 'https://publish.twitter.com/oembed',
-      },
-    ],
-  },
-];
