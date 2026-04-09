@@ -1,10 +1,11 @@
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import {
   getConfigOrFail,
   getClient,
   getProjectSlug,
   resolveSlugOrExit,
 } from '../../utils/index.js';
+import { userOption } from '../../utils/options.js';
 import chalk from 'chalk';
 
 interface ListCommentsOptions {
@@ -13,15 +14,13 @@ interface ListCommentsOptions {
 }
 
 interface AddCommentOptions {
-  project?: string;
   json?: boolean;
-  user?: string;
+  user: string;
 }
 
 interface ReplyCommentOptions {
-  project?: string;
   json?: boolean;
-  user?: string;
+  user: string;
 }
 
 export function createTaskCommentsCommand(): Command {
@@ -31,7 +30,7 @@ export function createTaskCommentsCommand(): Command {
   cmd
     .command('list')
     .description('List comments on a task')
-    .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
+    .argument('<slug>', 'Task slug (e.g., PROJ-8gv) or ID')
     .option('--project <slug>', 'Project slug prefix')
     .option('--json', 'Output as JSON')
     .action(async (slug: string, options: ListCommentsOptions) => {
@@ -108,21 +107,25 @@ export function createTaskCommentsCommand(): Command {
   cmd
     .command('add')
     .description('Add a comment to a task')
-    .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
+    .argument('<slug>', 'Full task slug with project prefix (e.g., PROJ-8gv)')
     .argument('<content>', 'Comment content')
-    .option('--user <name>', 'Your display name for the comment author (required)')
-    .option('--project <slug>', 'Project slug prefix')
+    .addOption(userOption())
+    .addOption(new Option('--project <slug>').hideHelp()) // parsed by commander but NOT forwarded to action — value deliberately discarded
     .option('--json', 'Output as JSON')
     .action(async (slug: string, content: string, options: AddCommentOptions) => {
       const { config } = getConfigOrFail();
-      const projectSlug = getProjectSlug(config, options.project, slug);
-      const client = await getClient(config);
+      const projectSlug = getProjectSlug(config, undefined, slug);
 
-      if (!options.user) {
-        console.error(chalk.red('Error:'), '--user <name> is required');
+      if (!projectSlug) {
+        console.error(
+          chalk.red('Error:'),
+          'Could not determine project — provide a full slug with project prefix (e.g., PROJ-8gv)'
+        );
         process.exit(1);
         return;
       }
+
+      const client = await getClient(config);
 
       try {
         // Resolve slug to task ID
@@ -154,23 +157,27 @@ export function createTaskCommentsCommand(): Command {
   cmd
     .command('reply')
     .description('Reply to a comment on a task')
-    .argument('<slug>', 'Task slug (e.g., ABC-123) or ID')
+    .argument('<slug>', 'Full task slug with project prefix (e.g., PROJ-8gv)')
     .argument('<thread-id>', 'Comment thread ID to reply to')
     .argument('<content>', 'Reply content')
-    .option('--user <name>', 'Your display name for the reply author (required)')
-    .option('--project <slug>', 'Project slug prefix')
+    .addOption(userOption())
+    .addOption(new Option('--project <slug>').hideHelp()) // parsed by commander but NOT forwarded to action — value deliberately discarded
     .option('--json', 'Output as JSON')
     .action(
       async (slug: string, threadId: string, content: string, options: ReplyCommentOptions) => {
         const { config } = getConfigOrFail();
-        const projectSlug = getProjectSlug(config, options.project, slug);
-        const client = await getClient(config);
+        const projectSlug = getProjectSlug(config, undefined, slug);
 
-        if (!options.user) {
-          console.error(chalk.red('Error:'), '--user <name> is required');
+        if (!projectSlug) {
+          console.error(
+            chalk.red('Error:'),
+            'Could not determine project — provide a full slug with project prefix (e.g., PROJ-8gv)'
+          );
           process.exit(1);
           return;
         }
+
+        const client = await getClient(config);
 
         try {
           // Resolve slug to task ID

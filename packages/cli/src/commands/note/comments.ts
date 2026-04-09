@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
+import { userOption } from '../../utils/options.js';
 import { readContentFromPath } from '../../utils/content-source.js';
 import chalk from 'chalk';
 
@@ -15,12 +16,90 @@ interface NoteCommentsAddOptions {
   markColStart?: string;
   markColEnd?: string;
   markText?: string;
-  user?: string;
+  user: string;
 }
 
 interface NoteCommentsReplyOptions {
   json?: boolean;
-  user?: string;
+  user: string;
+}
+
+interface MarkParams {
+  markLine: number;
+  markColStart: number;
+  /** 1-indexed, exclusive */
+  markColEnd: number;
+  markText?: string;
+}
+
+/**
+ * Resolves comment content from one of three mutually exclusive sources:
+ * positional argument, --content flag, or --content-file flag.
+ * Calls process.exit(1) if more than one source is provided.
+ * Returns null if no source is provided (caller must handle the missing-content case).
+ */
+async function resolveContent(
+  positionalContent: string | undefined,
+  options: Pick<NoteCommentsAddOptions, 'content' | 'contentFile'>
+): Promise<string | null> {
+  const sourcesProvided = [positionalContent, options.content, options.contentFile].filter(
+    (v) => v !== undefined
+  ).length;
+
+  if (sourcesProvided > 1) {
+    console.error(
+      chalk.red('Error:'),
+      'Specify content from only one source: positional argument, --content, or --content-file'
+    );
+    process.exit(1);
+  }
+
+  if (options.contentFile !== undefined) {
+    return readContentFromPath(options.contentFile);
+  }
+  if (options.content !== undefined) {
+    return options.content;
+  }
+  if (positionalContent !== undefined) {
+    return positionalContent;
+  }
+  return null;
+}
+
+/**
+ * Parses and validates mark (text-selection anchor) parameters.
+ * All three positional params (markLine, markColStart, markColEnd) must be provided together.
+ * Calls process.exit(1) if only a subset is supplied.
+ * Returns undefined when none are provided.
+ */
+function resolveMarkParams(
+  options: Pick<NoteCommentsAddOptions, 'markLine' | 'markColStart' | 'markColEnd' | 'markText'>
+): MarkParams | undefined {
+  const markLine = options.markLine !== undefined ? parseInt(options.markLine, 10) : undefined;
+  const markColStart =
+    options.markColStart !== undefined ? parseInt(options.markColStart, 10) : undefined;
+  const markColEnd =
+    options.markColEnd !== undefined ? parseInt(options.markColEnd, 10) : undefined;
+
+  const markParamCount = [markLine, markColStart, markColEnd].filter((v) => v !== undefined).length;
+
+  if (markParamCount > 0 && markParamCount < 3) {
+    console.error(
+      chalk.red('Error:'),
+      '--mark-line, --mark-col-start, and --mark-col-end must all be provided together'
+    );
+    process.exit(1);
+  }
+
+  if (markLine !== undefined && markColStart !== undefined && markColEnd !== undefined) {
+    return {
+      markLine,
+      markColStart,
+      markColEnd,
+      markText: options.markText,
+    };
+  }
+  return undefined;
 }
 
 export function createNoteCommentsCommand(): Command {
@@ -107,7 +186,7 @@ export function createNoteCommentsCommand(): Command {
     .option('--mark-col-start <n>', 'Start column (1-indexed) of the text selection')
     .option('--mark-col-end <n>', 'End column (1-indexed, exclusive) of the text selection')
     .option('--mark-text <text>', 'Expected text at the selection (validated against document)')
-    .option('--user <name>', 'Your display name for the comment author (required)')
+    .addOption(userOption())
     .option('--json', 'Output as JSON')
     .action(
       async (
@@ -119,67 +198,13 @@ export function createNoteCommentsCommand(): Command {
         const client = await getClient(config);
 
         try {
-          // Resolve content from exactly one source
-          const contentSources = [positionalContent, options.content, options.contentFile].filter(
-            (v) => v !== undefined
-          );
-          if (contentSources.length > 1) {
-            console.error(
-              chalk.red('Error:'),
-              'Specify content from only one source: positional argument, --content, or --content-file'
-            );
-            process.exit(1);
-          }
-
-          let content: string;
-          if (options.contentFile !== undefined) {
-            content = await readContentFromPath(options.contentFile);
-          } else if (options.content !== undefined) {
-            content = options.content;
-          } else if (positionalContent !== undefined) {
-            content = positionalContent;
-          } else {
+          const content = await resolveContent(positionalContent, options); // exits on invalid input
+          if (content === null) {
             console.error(chalk.red('Error:'), 'Comment content is required');
             process.exit(1);
-            return;
           }
 
-          // Validate mark params: all three required together, or none
-          const markLine =
-            options.markLine !== undefined ? parseInt(options.markLine, 10) : undefined;
-          const markColStart =
-            options.markColStart !== undefined ? parseInt(options.markColStart, 10) : undefined;
-          const markColEnd =
-            options.markColEnd !== undefined ? parseInt(options.markColEnd, 10) : undefined;
-
-          const markParamCount = [markLine, markColStart, markColEnd].filter(
-            (v) => v !== undefined
-          ).length;
-          if (markParamCount > 0 && markParamCount < 3) {
-            console.error(
-              chalk.red('Error:'),
-              '--mark-line, --mark-col-start, and --mark-col-end must all be provided together'
-            );
-            process.exit(1);
-            return;
-          }
-
-          const markParams =
-            markLine !== undefined && markColStart !== undefined && markColEnd !== undefined
-              ? {
-                  markLine,
-                  markColStart,
-                  markColEnd,
-                  ...(options.markText !== undefined ? { markText: options.markText } : {}),
-                }
-              : undefined;
-
-          if (!options.user) {
-            console.error(chalk.red('Error:'), '--user <name> is required');
-            process.exit(1);
-            return;
-          }
-
+          const markParams = resolveMarkParams(options); // exits on invalid input
           const result = await client.createNoteComment(noteId, content, markParams, options.user);
 
           if (options.json) {
@@ -209,7 +234,7 @@ export function createNoteCommentsCommand(): Command {
     .argument('<note-id>', 'Note ID (full or prefix)')
     .argument('<thread-id>', 'Comment thread ID to reply to')
     .argument('<content>', 'Reply content')
-    .option('--user <name>', 'Your display name for the reply author (required)')
+    .addOption(userOption())
     .option('--json', 'Output as JSON')
     .action(
       async (
@@ -220,12 +245,6 @@ export function createNoteCommentsCommand(): Command {
       ) => {
         const { config } = getConfigOrFail();
         const client = await getClient(config);
-
-        if (!options.user) {
-          console.error(chalk.red('Error:'), '--user <name> is required');
-          process.exit(1);
-          return;
-        }
 
         try {
           const result = await client.replyToNoteComment(noteId, threadId, content, options.user);

@@ -25,6 +25,7 @@ describe('note comments command', () => {
   let consoleLogSpy: jest.SpyInstance;
   let consoleErrorSpy: jest.SpyInstance;
   let processExitSpy: jest.SpyInstance;
+  let stderrSpy: jest.SpyInstance;
 
   // Create a fresh command tree for each test so commander state doesn't leak between tests
   function createTestCommand(): Command {
@@ -59,6 +60,7 @@ describe('note comments command', () => {
     processExitSpy = jest.spyOn(process, 'exit').mockImplementation(() => {
       throw new Error('process.exit called');
     });
+    stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   });
 
   afterEach(() => {
@@ -66,6 +68,7 @@ describe('note comments command', () => {
     consoleLogSpy.mockRestore();
     consoleErrorSpy.mockRestore();
     processExitSpy.mockRestore();
+    stderrSpy.mockRestore();
   });
 
   describe('list', () => {
@@ -223,10 +226,37 @@ describe('note comments command', () => {
         cmd.parseAsync(['node', 'test', 'comments', 'add', 'note-123', 'My comment'])
       ).rejects.toThrow('process.exit called');
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.stringContaining('--user')
-      );
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("required option '--user"));
+      expect(mockClient.createNoteComment).not.toHaveBeenCalled();
+    });
+
+    it('should error when --user is an empty string on add', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync(['node', 'test', 'comments', 'add', 'note-123', 'My comment', '--user', ''])
+      ).rejects.toThrow('process.exit called');
+
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('value cannot be blank'));
+      expect(mockClient.createNoteComment).not.toHaveBeenCalled();
+    });
+
+    it('should error when --user is whitespace only on add', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'add',
+          'note-123',
+          'My comment',
+          '--user',
+          '   ',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('value cannot be blank'));
+      expect(mockClient.createNoteComment).not.toHaveBeenCalled();
     });
 
     it('should add a comment using --content flag', async () => {
@@ -485,6 +515,19 @@ describe('note comments command', () => {
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Server error');
     });
+
+    it('should error when no content is provided', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync(['node', 'test', 'comments', 'add', 'note-123', '--user', 'Drew'])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        'Comment content is required'
+      );
+      expect(mockClient.createNoteComment).not.toHaveBeenCalled();
+    });
   });
 
   describe('reply', () => {
@@ -524,10 +567,48 @@ describe('note comments command', () => {
         cmd.parseAsync(['node', 'test', 'comments', 'reply', 'note-123', 'thread-1', 'My reply'])
       ).rejects.toThrow('process.exit called');
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.stringContaining('--user')
-      );
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("required option '--user"));
+      expect(mockClient.replyToNoteComment).not.toHaveBeenCalled();
+    });
+
+    it('should error when --user is an empty string on reply', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'reply',
+          'note-123',
+          'thread-1',
+          'My reply',
+          '--user',
+          '',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('value cannot be blank'));
+      expect(mockClient.replyToNoteComment).not.toHaveBeenCalled();
+    });
+
+    it('should error when --user is whitespace only on reply', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'reply',
+          'note-123',
+          'thread-1',
+          'My reply',
+          '--user',
+          '   ',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('value cannot be blank'));
+      expect(mockClient.replyToNoteComment).not.toHaveBeenCalled();
     });
 
     it('should output JSON when --json flag is used', async () => {

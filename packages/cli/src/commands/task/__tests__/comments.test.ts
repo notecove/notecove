@@ -18,6 +18,7 @@ describe('task comments command', () => {
   let consoleLogSpy: jest.SpyInstance;
   let consoleErrorSpy: jest.SpyInstance;
   let processExitSpy: jest.SpyInstance;
+  let stderrSpy: jest.SpyInstance;
 
   function createTestCommand(): Command {
     const parent = new Command('task');
@@ -53,6 +54,7 @@ describe('task comments command', () => {
     processExitSpy = jest.spyOn(process, 'exit').mockImplementation(() => {
       throw new Error('process.exit called');
     });
+    stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   });
 
   afterEach(() => {
@@ -60,6 +62,7 @@ describe('task comments command', () => {
     consoleLogSpy.mockRestore();
     consoleErrorSpy.mockRestore();
     processExitSpy.mockRestore();
+    stderrSpy.mockRestore();
   });
 
   describe('add', () => {
@@ -76,7 +79,7 @@ describe('task comments command', () => {
         'test',
         'comments',
         'add',
-        'TEST-abc',
+        'TEST-8gv',
         'My comment',
         '--user',
         'Drew',
@@ -89,13 +92,40 @@ describe('task comments command', () => {
     it('should error when --user flag is missing on add', async () => {
       const cmd = createTestCommand();
       await expect(
-        cmd.parseAsync(['node', 'test', 'comments', 'add', 'TEST-abc', 'My comment'])
+        cmd.parseAsync(['node', 'test', 'comments', 'add', 'TEST-8gv', 'My comment'])
       ).rejects.toThrow('process.exit called');
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.stringContaining('--user')
-      );
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("required option '--user"));
+      expect(mockClient.createComment).not.toHaveBeenCalled();
+    });
+
+    it('should error when --user is an empty string on add', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync(['node', 'test', 'comments', 'add', 'TEST-8gv', 'My comment', '--user', ''])
+      ).rejects.toThrow('process.exit called');
+
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('value cannot be blank'));
+      expect(mockClient.createComment).not.toHaveBeenCalled();
+    });
+
+    it('should error when --user is whitespace only on add', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'add',
+          'TEST-8gv',
+          'My comment',
+          '--user',
+          '   ',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('value cannot be blank'));
+      expect(mockClient.createComment).not.toHaveBeenCalled();
     });
 
     it('should output JSON when --json flag is used', async () => {
@@ -111,7 +141,7 @@ describe('task comments command', () => {
         'test',
         'comments',
         'add',
-        'TEST-abc',
+        'TEST-8gv',
         'My comment',
         '--user',
         'Drew',
@@ -131,7 +161,7 @@ describe('task comments command', () => {
           'test',
           'comments',
           'add',
-          'TEST-abc',
+          'TEST-8gv',
           'My comment',
           '--user',
           'Drew',
@@ -139,6 +169,30 @@ describe('task comments command', () => {
       ).rejects.toThrow('process.exit called');
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Server error');
+    });
+
+    it('should error when project slug cannot be determined', async () => {
+      (utils.getProjectSlug as jest.Mock).mockReturnValue(null);
+
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'add',
+          'TEST-8gv',
+          'My comment',
+          '--user',
+          'Drew',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringContaining('Could not determine project')
+      );
+      expect(mockClient.createComment).not.toHaveBeenCalled();
     });
   });
 
@@ -155,7 +209,7 @@ describe('task comments command', () => {
         'test',
         'comments',
         'reply',
-        'TEST-abc',
+        'TEST-8gv',
         'thread-1',
         'My reply',
         '--user',
@@ -174,13 +228,51 @@ describe('task comments command', () => {
     it('should error when --user flag is missing on reply', async () => {
       const cmd = createTestCommand();
       await expect(
-        cmd.parseAsync(['node', 'test', 'comments', 'reply', 'TEST-abc', 'thread-1', 'My reply'])
+        cmd.parseAsync(['node', 'test', 'comments', 'reply', 'TEST-8gv', 'thread-1', 'My reply'])
       ).rejects.toThrow('process.exit called');
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.stringContaining('--user')
-      );
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("required option '--user"));
+      expect(mockClient.replyToComment).not.toHaveBeenCalled();
+    });
+
+    it('should error when --user is an empty string on reply', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'reply',
+          'TEST-8gv',
+          'thread-1',
+          'My reply',
+          '--user',
+          '',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('value cannot be blank'));
+      expect(mockClient.replyToComment).not.toHaveBeenCalled();
+    });
+
+    it('should error when --user is whitespace only on reply', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'reply',
+          'TEST-8gv',
+          'thread-1',
+          'My reply',
+          '--user',
+          '   ',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('value cannot be blank'));
+      expect(mockClient.replyToComment).not.toHaveBeenCalled();
     });
 
     it('should output JSON when --json flag is used', async () => {
@@ -195,7 +287,7 @@ describe('task comments command', () => {
         'test',
         'comments',
         'reply',
-        'TEST-abc',
+        'TEST-8gv',
         'thread-1',
         'My reply',
         '--user',
@@ -216,7 +308,7 @@ describe('task comments command', () => {
           'test',
           'comments',
           'reply',
-          'TEST-abc',
+          'TEST-8gv',
           'thread-1',
           'My reply',
           '--user',
@@ -225,6 +317,31 @@ describe('task comments command', () => {
       ).rejects.toThrow('process.exit called');
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Thread not found');
+    });
+
+    it('should error when project slug cannot be determined', async () => {
+      (utils.getProjectSlug as jest.Mock).mockReturnValue(null);
+
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'reply',
+          'TEST-8gv',
+          'thread-1',
+          'My reply',
+          '--user',
+          'Drew',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringContaining('Could not determine project')
+      );
+      expect(mockClient.replyToComment).not.toHaveBeenCalled();
     });
   });
 });
