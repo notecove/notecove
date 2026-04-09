@@ -8,6 +8,35 @@
   // use prebuilt binaries where available (e.g. @img/sharp-*).
   "npmRebuild": true,
   "buildDependenciesFromSource": false,
+  // Electron fuse hardening — see ADR/security/electron-hardening.md
+  // These are one-time-per-build bit flags embedded in the Electron binary before signing.
+  "electronFuses": {
+    // Keep enabled: the CLI runner uses ELECTRON_RUN_AS_NODE=1 to invoke the
+    // Electron binary as a plain Node.js runtime. Disabling this breaks the CLI
+    // for users without a separate Node.js install. Revisit when a standalone
+    // CLI binary (e.g. Bun compile) is available.
+    "runAsNode": true,
+    // Safe: NoteCove has zero cookie usage (no session.cookies, no document.cookie).
+    // Enables encryption as defense-in-depth if cookies are ever introduced.
+    "enableCookieEncryption": true,
+    // Prevents NODE_OPTIONS environment variable from injecting arbitrary code.
+    "enableNodeOptionsEnvironmentVariable": false,
+    // Prevents --inspect/--debug flags from opening a TCP debugging port (RCE vector).
+    "enableNodeCliInspectArguments": false,
+    // Validates app.asar SHA256 hash at runtime; app terminates on mismatch.
+    // Requires onlyLoadAppFromAsar to prevent bypass via loose files.
+    "enableEmbeddedAsarIntegrityValidation": true,
+    // Required companion to enableEmbeddedAsarIntegrityValidation — prevents
+    // bypassing ASAR integrity by placing a loose file next to the binary.
+    "onlyLoadAppFromAsar": true,
+    // No benefit for NoteCove's setup (contextIsolation already in place).
+    "loadBrowserProcessSpecificV8Snapshot": false,
+    // Safe: the app uses loadFile() for local HTML only and communicates via
+    // IPC exclusively — no cross-origin file:// fetches or service workers.
+    "grantFileProtocolExtraPrivileges": false,
+    // Note: wasmTrapHandlers is not configurable via electron-builder 26.x —
+    // it defaults to enabled and requires no explicit setting.
+  },
   "publish": {
     "provider": "generic",
     "url": "https://notecove.io/updates/"

@@ -1,0 +1,101 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+/**
+ * Parses a JSON5 file, handling // single-line comments and trailing commas.
+ * Uses a state machine to avoid stripping // inside string literals (e.g. URLs).
+ */
+function parseJson5(content: string): Record<string, unknown> {
+  let stripped = '';
+  let inString = false;
+  let i = 0;
+  while (i < content.length) {
+    const ch = content[i];
+    if (inString) {
+      if (ch === '\\') {
+        // Escape sequence — copy both chars verbatim
+        stripped += ch + (content[i + 1] ?? '');
+        i += 2;
+        continue;
+      }
+      if (ch === '"') inString = false;
+      stripped += ch;
+    } else {
+      if (ch === '"') {
+        inString = true;
+        stripped += ch;
+      } else if (ch === '/' && content[i + 1] === '/') {
+        // Single-line comment — skip to end of line
+        while (i < content.length && content[i] !== '\n') i++;
+        i--;
+      } else {
+        stripped += ch;
+      }
+    }
+    i++;
+  }
+  const withoutTrailingCommas = stripped.replace(/,(\s*[}\]])/g, '$1');
+  return JSON.parse(withoutTrailingCommas) as Record<string, unknown>;
+}
+
+describe('electron-builder.json5 configuration', () => {
+  let config: Record<string, unknown>;
+
+  beforeAll(() => {
+    const configPath = join(__dirname, '../../../electron-builder.json5');
+    const content = readFileSync(configPath, 'utf-8');
+    config = parseJson5(content);
+  });
+
+  describe('electronFuses', () => {
+    let fuses: Record<string, unknown>;
+
+    beforeAll(() => {
+      fuses = config['electronFuses'] as Record<string, unknown>;
+    });
+
+    it('has an electronFuses block', () => {
+      expect(fuses).toBeDefined();
+      expect(typeof fuses).toBe('object');
+    });
+
+    it('keeps RunAsNode enabled (CLI dependency)', () => {
+      expect(fuses['runAsNode']).toBe(true);
+    });
+
+    it('enables cookie encryption', () => {
+      expect(fuses['enableCookieEncryption']).toBe(true);
+    });
+
+    it('disables NODE_OPTIONS environment variable injection', () => {
+      expect(fuses['enableNodeOptionsEnvironmentVariable']).toBe(false);
+    });
+
+    it('disables Node.js CLI inspect arguments (prevents --inspect RCE vector)', () => {
+      expect(fuses['enableNodeCliInspectArguments']).toBe(false);
+    });
+
+    it('enables embedded ASAR integrity validation', () => {
+      expect(fuses['enableEmbeddedAsarIntegrityValidation']).toBe(true);
+    });
+
+    it('enforces loading app only from ASAR', () => {
+      expect(fuses['onlyLoadAppFromAsar']).toBe(true);
+    });
+
+    it('does not load browser-process-specific V8 snapshot', () => {
+      expect(fuses['loadBrowserProcessSpecificV8Snapshot']).toBe(false);
+    });
+
+    it('disables extra file:// protocol privileges (app uses IPC only, not cross-origin file://)', () => {
+      expect(fuses['grantFileProtocolExtraPrivileges']).toBe(false);
+    });
+
+    it('does not set wasmTrapHandlers (not configurable in electron-builder 26.x, defaults to enabled)', () => {
+      // wasmTrapHandlers is not a recognized option in electron-builder 26.x schema.
+      // The fuse is enabled by default; we assert it is absent from the config
+      // rather than explicitly set, to keep the build valid.
+      expect(fuses['wasmTrapHandlers']).toBeUndefined();
+    });
+  });
+});

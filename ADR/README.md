@@ -11,6 +11,7 @@ ADR/
 ├── storage/          # Storage format, CRDT, sync architecture, implementation tenets
 ├── architecture/     # High-level architectural decisions
 ├── integration/      # Integration patterns and protocols
+├── security/         # Security posture, fuse hardening, threat model decisions
 ├── testing/          # Testing strategies and patterns
 └── debugging/        # Debugging runbooks and tooling
 ```
@@ -66,6 +67,12 @@ ADR/
 | [property-testing.md](./testing/property-testing.md)                     | Property-based testing strategies for CRDT convergence                                      | Active | testing, property, crdt                                  |
 | [future-strategies.md](./testing/future-strategies.md)                   | Planned but not yet implemented testing strategies                                          | Draft  | testing, future, planned                                 |
 
+### Security
+
+| Document                                                  | Description                                                                                                                             | Status | Tags                                      |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------- |
+| [electron-hardening.md](./security/electron-hardening.md) | Electron fuse configuration: rationale per fuse, RunAsNode/CLI dependency, unpacked-natives gap, CVE status, source protection decision | Active | security, electron, fuses, hardening, cli |
+
 ### Debugging
 
 | Document                           | Description                                                                     | Status | Tags                            |
@@ -99,6 +106,7 @@ Use this table to find relevant ADRs for any work. When in doubt, use an Explore
 | Adding a new mutating CLI endpoint                      | `testing/cli-endpoint-sync-coverage.md` (registry, startup check, cross-machine test)                      |
 | UI-only changes                                         | None required (unless they affect IPC calls)                                                               |
 | Simple isolated bug fixes                               | None required                                                                                              |
+| Electron security configuration or fuse hardening       | `security/electron-hardening.md`                                                                           |
 
 ### For Human Developers
 
@@ -146,6 +154,7 @@ When creating a new ADR:
 
 ## History
 
+- 2026-04-08: Added `security/electron-hardening.md`; created `security/` category
 - 2026-04-04: Moved `Storage_Implementation_Tenets.md` and `task-crdt-structure.md` into `storage/`; added missing documents to index; expanded AI routing table
 - 2026-01-28: Initial ADR structure created, migrated technical documents from website
 - ADRs contain decisions and specifications from 2025-01 through 2025-11

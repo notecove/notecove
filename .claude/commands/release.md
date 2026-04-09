@@ -218,6 +218,43 @@ After success, read the new version:
 nc_canary=1 node -p "require('./package.json').version"
 ```
 
+### 1.7.5 Verify Electron fuses on the built app
+
+After the build succeeds, locate the built `.app` and verify that fuses were applied correctly.
+
+**Step 1: Find the built app**
+
+```bash
+nc_canary=1 find "$REPO_ROOT/desktop-release/{NEW_VERSION}" -name "NoteCove.app" -maxdepth 2 | head -1
+```
+
+Where `$REPO_ROOT` is the repository root and `{NEW_VERSION}` is the version just built (from step 1.7).
+
+**Step 2: Read the fuse state**
+
+```bash
+nc_canary=1 npx @electron/fuses read --app "/path/to/NoteCove.app"
+```
+
+**Step 3: Assert expected values**
+
+The output must show:
+
+| Fuse                                    | Expected     |
+| --------------------------------------- | ------------ |
+| `RunAsNode`                             | Enabled      |
+| `EnableCookieEncryption`                | Enabled      |
+| `EnableNodeOptionsEnvironmentVariable`  | **Disabled** |
+| `EnableNodeCliInspectArguments`         | **Disabled** |
+| `EnableEmbeddedAsarIntegrityValidation` | Enabled      |
+| `OnlyLoadAppFromAsar`                   | Enabled      |
+| `LoadBrowserProcessSpecificV8Snapshot`  | Disabled     |
+| `GrantFileProtocolExtraPrivileges`      | **Disabled** |
+
+If any of the bolded critical fuses (`EnableNodeOptionsEnvironmentVariable`, `EnableNodeCliInspectArguments`, `GrantFileProtocolExtraPrivileges`) show as **Enabled**, **abort the release** and investigate. This means `electronFuses` in `electron-builder.json5` may have been changed or electron-builder did not apply them.
+
+For reference, see `ADR/security/electron-hardening.md` for rationale on each fuse.
+
 ### 1.8 Commit version bump and changelog
 
 `release.sh` modifies `package.json` files and other version references but does NOT commit them. Commit now (this includes both the version bump and the changelog written in step 1.6):

@@ -40,7 +40,7 @@ allowed-tools:
      - **Mark as Doing immediately:** if the task state is not already `Doing`, run `notecove task change $ARGUMENTS --state "Doing" --project NOTE` — this prevents `/feature-next` from offering the same ticket to another worker
      - **Tag with worktree:** append `#wt-{wtName}` to the task description via `notecove task change $ARGUMENTS --content "$(existing content) #wt-{wtName}" --project NOTE`. This makes the active worktree visible when viewing the task on phone or kanban.
      - Save the task `id` field as `{sourceTaskId}` and the short slug (e.g. `NOTE-964`) as `{sourceTicketSlug}`
-   - **Otherwise** (plain-text prompt, no NOTE-* ticket):
+   - **Otherwise** (plain-text prompt, no NOTE-\* ticket):
      - **Create a NOTE ticket** so this session is tracked in the backlog for changelog purposes:
        `notecove task create "$ARGUMENTS" --project NOTE --json --content "#wt-{wtName}" --content-format markdown`
      - Parse the JSON output: save `id` as `{sourceTaskId}` and `slug.short` as `{sourceTicketSlug}`
@@ -57,7 +57,7 @@ allowed-tools:
    - Run `mktemp /tmp/nc-prompt-XXXXXX` via Bash and capture the **returned path from stdout** — this is `{tempFile}`. Do NOT use the literal pattern `/tmp/nc-prompt-XXXXXX` as the file path.
    - Use the Write tool to write the prompt content to `{tempFile}`, starting with `# Prompt`:
      - Always include a source task link on the next line — `Source task: [[T:{sourceTaskId}|{taskTitle}]]` — where `{sourceTaskId}` is the `id` field saved in step 0 (whether the ticket was pre-existing or auto-created)
-     - Then write the feature description: the task body for NOTE-* invocations, or the `$ARGUMENTS` text for plain-text invocations
+     - Then write the feature description: the task body for NOTE-\* invocations, or the `$ARGUMENTS` text for plain-text invocations
    - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
    - The note title will be derived from the first line of content, so start the content with `# Prompt`
    - Run `notecove open {noteId}` to open the note for the user
