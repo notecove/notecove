@@ -9,7 +9,7 @@
 
 import type { EmojiRegistry } from './emoji-registry';
 
-const EMOJI_SHORTCODE_PATTERN = /:([^\s:]+):/g;
+const EMOJI_SHORTCODE_PATTERN = /:([^\s:]+):/;
 
 /**
  * Replace emoji shortcodes with their Unicode characters in plain text.

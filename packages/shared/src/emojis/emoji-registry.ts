@@ -100,7 +100,7 @@ export class EmojiRegistry {
 
   /**
    * Search emojis by query
-   * Performs substring matching on shortcodes, names, and tags
+   * Performs prefix matching on shortcodes, names, and tags
    * Returns results sorted by relevance
    */
   search(query: string, limit?: number): EmojiSearchResult[] {
