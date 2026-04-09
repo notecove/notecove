@@ -74,14 +74,6 @@ export function assignNewItemPositions(
 }
 
 /**
- * Detect positions for items that are no longer in the current result set.
- * These orphaned positions should be cleaned up lazily.
- *
- * @param positions - Current position map (itemId -> position string)
- * @param currentItemIds - Set of item IDs currently matching the filter/folder
- * @returns Array of orphaned item IDs that should have their positions removed
- */
-/**
  * Calculate positions for a drag-reorder operation, assigning positions
  * to neighbors that don't have them yet (on-demand initialization).
  *
