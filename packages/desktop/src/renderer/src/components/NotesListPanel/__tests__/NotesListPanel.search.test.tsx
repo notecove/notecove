@@ -356,6 +356,68 @@ describe('NotesListPanel - Search', () => {
     });
   });
 
+  describe('task search results display slug', () => {
+    it('should display slug on task cards returned in search results', async () => {
+      jest.useRealTimers();
+
+      const taskSearchResults = [
+        {
+          type: 'task' as const,
+          taskId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+          noteId: 'note-for-task',
+          title: 'My Test Task',
+          snippet: 'task snippet',
+          rank: 1,
+          projectId: 'project-1',
+          projectSlugPrefix: 'NOTE',
+          stateId: 'state-1',
+          stateName: 'To Do',
+          stateColor: '#6B7280',
+          priority: 3 as const,
+          folderId: 'folder-123',
+          created: Date.now(),
+          modified: Date.now(),
+          sdId: 'default',
+        },
+      ];
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue(taskSearchResults);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      // Wait for component to load
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Search notes...')).toBeInTheDocument();
+      });
+
+      // Type in the search input
+      const searchInput = screen.getByPlaceholderText('Search notes...');
+      fireEvent.change(searchInput, { target: { value: 'My Test' } });
+
+      // Wait for search to fire and task card to render
+      await waitFor(() => {
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalled();
+      });
+
+      // The task card should display with the slug badge
+      // formatTaskSlug with prefix 'NOTE' and the taskId should produce a slug
+      // that renders as "NOTE-{uniquePrefix}" in the card
+      await waitFor(() => {
+        expect(screen.getByText('My Test Task')).toBeInTheDocument();
+      });
+
+      // Check that the slug is rendered (NOTE- prefix followed by unique prefix chars)
+      const slugElement = screen.getByText(/^NOTE-/);
+      expect(slugElement).toBeInTheDocument();
+
+      unmount();
+    });
+  });
+
   describe('Search preservation during note events', () => {
     const searchNotes = [
       {

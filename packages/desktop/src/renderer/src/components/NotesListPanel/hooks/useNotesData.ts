@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Note } from '../NotesListPanelUtils';
 import { isSmartFolder } from '../NotesListPanelUtils';
 import type { TaskCache } from '../../../types/electron';
+import { formatTaskSlug } from '@notecove/shared';
 
 interface UseNotesDataOptions {
   /** Active storage directory ID */
@@ -138,6 +139,7 @@ export function useNotesData({
               childCount: 0,
               hasUncompletedBlockers: false,
               projectSlugPrefix: result.projectSlugPrefix,
+              slug: formatTaskSlug(result.projectSlugPrefix || '', result.taskId, 3),
             });
           }
         }
