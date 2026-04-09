@@ -140,6 +140,8 @@ export class ProfileLock {
   /**
    * Check if a process is still running.
    * Uses process.kill(pid, 0) which checks if the process exists without killing it.
+   * Note: On Unix, returns false for processes owned by different users (EPERM),
+   * which could cause false stale-lock detection in multi-user environments.
    */
   private isProcessRunning(pid: number): boolean {
     try {

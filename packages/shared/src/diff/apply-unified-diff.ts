@@ -156,7 +156,7 @@ export function applyUnifiedDiff(original: string, diff: string): string {
 
     if (pos > resultLines.length) {
       throw new DiffApplyError(
-        `Hunk starts at line ${hunk.origStart} but file only has ${origLines.length} lines`
+        `Hunk starts at line ${hunk.origStart} but file only has ${resultLines.length} lines`
       );
     }
 

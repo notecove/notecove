@@ -4,8 +4,6 @@
  * Types for the Google Docs-style commenting feature.
  * Comments are anchored to text selections using Yjs RelativePosition
  * for robust positioning across concurrent edits.
- *
- * @see plans/note-comments/PLAN.md
  */
 
 import type { EntityId } from '../types.js';

@@ -315,7 +315,6 @@ export class TimelineBuilder {
         prev.push(u);
       }
 
-      const prevSeen = lastSeen.get(u.instanceId);
       lastSeen.set(u.instanceId, u.timestamp);
 
       if (!currentWindow) {
@@ -354,10 +353,6 @@ export class TimelineBuilder {
         }
       }
 
-      // If this instance was idle within this window (gap from its own last update
-      // exceeds threshold), it re-entered — treat as same window since the window
-      // overall hasn't closed yet (another instance kept it alive).
-      void prevSeen;
     }
 
     if (currentWindow) {

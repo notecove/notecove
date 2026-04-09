@@ -170,7 +170,7 @@ export class ProfileStorage {
       const content = JSON.stringify(config, null, 2);
       const data = new TextEncoder().encode(content);
 
-      // Write to disk (FileSystemAdapter handles atomic write)
+      // Write to disk (atomicity depends on FileSystemAdapter implementation)
       await this.fs.writeFile(this.configPath, data);
 
       console.log(`[ProfileStorage] Saved ${config.profiles.length} profiles`);
