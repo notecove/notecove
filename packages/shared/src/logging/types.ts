@@ -75,6 +75,11 @@ export interface ErrorContext {
   component: string;
 
   /**
+   * Error category for classification
+   */
+  category?: ErrorCategory;
+
+  /**
    * Additional context data
    */
   data?: Record<string, unknown>;
@@ -83,6 +88,9 @@ export interface ErrorContext {
    * Whether this error is recoverable
    */
   recoverable?: boolean;
+
+  /** Allow arbitrary additional context fields */
+  [key: string]: unknown;
 }
 
 /**
@@ -139,7 +147,10 @@ export enum ErrorCategory {
   /** Database operations (query, index) */
   Database = 'database',
 
-  /** Network/sync operations */
+  /** Network operations (fetch, API calls) */
+  Network = 'network',
+
+  /** Sync operations (file sync, replication) */
   Sync = 'sync',
 
   /** User input validation */
