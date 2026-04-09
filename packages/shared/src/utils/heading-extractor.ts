@@ -245,8 +245,8 @@ export function extractHeadingsFromFragment(fragment: Y.XmlFragment): HeadingInf
     if (node.nodeName === 'heading') {
       // Get the level attribute (default to 1)
       const levelAttr = node.getAttribute('level');
-      const level =
-        typeof levelAttr === 'number' ? levelAttr : parseInt(String(levelAttr), 10) || 1;
+      const parsed = typeof levelAttr === 'number' ? levelAttr : parseInt(String(levelAttr), 10);
+      const level = isNaN(parsed) ? 1 : parsed;
       // Get the id attribute (may be undefined for old notes)
       const existingId = node.getAttribute('id');
 

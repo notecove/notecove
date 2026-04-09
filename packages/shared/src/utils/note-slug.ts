@@ -52,7 +52,7 @@ export interface FormattedNoteSlug {
 export interface ParsedNoteSlug {
   /** The portion of the encoded ID that was provided */
   partialId: string;
-  /** True if the full 22-char ID was provided */
+  /** True if the full 26-char ID was provided */
   isComplete: boolean;
 }
 

@@ -113,7 +113,7 @@ function resolveLinksFast(text: string, titleMap: Map<string, string | null>): s
 export interface ResolvableItem {
   title?: string;
   snippet?: string;
-  [key: string]: any; // Allow other fields to pass through
+  [key: string]: unknown; // Allow other fields to pass through
 }
 
 /**

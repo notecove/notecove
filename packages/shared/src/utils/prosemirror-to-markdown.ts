@@ -202,7 +202,7 @@ function convertParagraph(node: JSONContent): string {
 }
 
 function convertHeading(node: JSONContent): string {
-  const level = (node.attrs?.['level'] as number) || 1;
+  const level = (node.attrs?.['level'] as number) ?? 1;
   const prefix = '#'.repeat(level) + ' ';
 
   if (!node.content || node.content.length === 0) {
