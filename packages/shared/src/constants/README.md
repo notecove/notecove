@@ -20,7 +20,7 @@ The `legal-version.json` file at the repository root contains:
 
 ```json
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "lastUpdated": "2026-01-18",
   "description": "Legal terms version - increment when Terms of Service or Privacy Policy changes"
 }
@@ -28,13 +28,13 @@ The `legal-version.json` file at the repository root contains:
 
 ### Desktop (TypeScript)
 
-The desktop app uses `packages/shared/src/constants/legal.ts` which reads the JSON file at runtime:
+The desktop app uses `packages/shared/src/constants/legal.ts` which reads from `legal-version.generated.ts` — a file generated at build time by `scripts/generate-legal-version.mjs`. This embeds the version as a constant, so no runtime file I/O is needed (important for packaged Electron apps where the source JSON isn't bundled):
 
 ```typescript
 import { getCurrentLegalVersion, isLegalVersionCurrent } from '@notecove/shared/constants/legal';
 
-// Get current version
-const version = getCurrentLegalVersion(); // "1.0.0"
+// Get current version (embedded at build time)
+const version = getCurrentLegalVersion(); // "1.0.1"
 
 // Check if user has accepted current version
 const hasAccepted = isLegalVersionCurrent(storedVersion);

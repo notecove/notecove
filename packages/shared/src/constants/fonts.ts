@@ -109,17 +109,9 @@ export function getFontFamilyCss(fontFamily: BodyFontFamily): string {
 }
 
 /**
- * Valid font family IDs
+ * Valid font family IDs (derived from FONT_FAMILIES to avoid drift)
  */
-const VALID_FONT_FAMILIES: readonly string[] = [
-  'system',
-  'helvetica',
-  'verdana',
-  'georgia',
-  'times',
-  'palatino',
-  'monospace',
-];
+const VALID_FONT_FAMILIES: readonly string[] = FONT_FAMILIES.map((f) => f.id);
 
 /**
  * Check if a value is a valid body font family
