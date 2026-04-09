@@ -114,7 +114,7 @@ export const CollapsibleHeading = Heading.extend<CollapsibleHeadingOptions>({
         const headings: boolean[] = [];
         this.editor.state.doc.descendants((node) => {
           if (node.type.name === 'heading') {
-            headings.push(node.attrs['collapsed'] as boolean);
+            headings.push((node.attrs['collapsed'] as boolean) ?? false);
           }
           return true;
         });
@@ -221,7 +221,7 @@ export const CollapsibleHeading = Heading.extend<CollapsibleHeadingOptions>({
       toggleButton.setAttribute('aria-label', 'Toggle heading collapse');
 
       // Create the actual heading element
-      const level = node.attrs['level'] as Level;
+      const level = (node.attrs['level'] as Level) ?? 1;
       const headingElement = document.createElement(`h${level}`);
 
       // Apply HTML attributes to heading
@@ -241,7 +241,7 @@ export const CollapsibleHeading = Heading.extend<CollapsibleHeadingOptions>({
       };
 
       // Initial state
-      updateVisualState(node.attrs['collapsed'] as boolean, level);
+      updateVisualState((node.attrs['collapsed'] as boolean) ?? false, level);
 
       // Click handler for toggle button
       toggleButton.addEventListener('click', (event) => {

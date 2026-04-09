@@ -14155,7 +14155,7 @@ ${err2.toString()}`);
       throw new Error(`Note ${noteId} is not open`);
     }
     const sv = encodeStateVector(noteDoc.doc);
-    const threadId = reaction.targetType === "thread" ? reaction.targetId : reaction.targetId;
+    const threadId = reaction.targetId;
     const reactionId = noteDoc.addReaction(threadId, reaction);
     const update = encodeStateAsUpdate(noteDoc.doc, sv);
     const updateBase64 = uint8ArrayToBase64(update);
@@ -14309,7 +14309,7 @@ ${err2.toString()}`);
       let itemType = null;
       if (parts.length >= 3) {
         const firstPart = parts[0];
-        if (firstPart === "note" || firstPart === "task" || firstPart === "folder" || firstPart === "project" || firstPart === "media-note" || firstPart === "media-task") {
+        if (firstPart === "note" || firstPart === "task" || firstPart === "folder" || firstPart === "project" || firstPart === "virtual-folder" || firstPart === "media-note" || firstPart === "media-task") {
           itemType = firstPart;
           noteId = parts[1] ?? "";
           const thirdField = parts[2] ?? "0";

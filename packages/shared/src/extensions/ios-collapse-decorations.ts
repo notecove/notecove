@@ -38,8 +38,8 @@ function calculateHiddenRanges(doc: ProseMirrorNode): { from: number; to: number
     const nodeEnd = offset + node.nodeSize;
 
     if (node.type.name === 'heading') {
-      const level = node.attrs['level'] as number;
-      const collapsed = node.attrs['collapsed'] as boolean;
+      const level = (node.attrs['level'] as number) ?? 1;
+      const collapsed = (node.attrs['collapsed'] as boolean) ?? false;
 
       // This heading terminates any active collapse of same or lower level number
       // (lower number = higher importance, e.g., h1 terminates h2)
