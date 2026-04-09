@@ -859,6 +859,10 @@ export class TaskRepository {
    * Upsert a task from sync (cross-instance sync)
    * Used when receiving task data from another instance via activity log.
    * This handles both creation and update of tasks.
+   *
+   * @remarks Deletion is a monotonic state transition — `input.deleted=true` will
+   * propagate even when `input.modified ≤ existingTask.modified`. This ensures
+   * concurrent field-update + delete scenarios always converge to deleted.
    */
   async upsertTaskFromSync(
     input: {
@@ -1008,7 +1012,7 @@ export class TaskRepository {
     } else {
       // Task exists - update it
       // Preserve deleted state from database if already deleted (same as notes)
-      const deletedState = existingTask.deleted ? true : input.deleted;
+      const resolvedDeleted = existingTask.deleted ? true : input.deleted;
 
       // Validate state exists if being updated (prevent LEFT JOIN failure in getTask)
       if (input.stateId !== null && input.stateId !== existingTask.stateId) {
@@ -1053,13 +1057,25 @@ export class TaskRepository {
             input.sdId,
             input.folderId,
             input.modified,
-            deletedState ? 1 : 0,
+            resolvedDeleted ? 1 : 0,
             input.pinned ? 1 : 0,
             input.contentPreview,
             input.contentText,
             input.id,
           ]
         );
+      }
+
+      // Deletion is a monotonic state transition — propagate regardless of timestamp ordering.
+      // In concurrent field-update + delete scenarios (e.g. A updated title at T2, B deleted
+      // at T1 ≤ T2), the timestamp guard above blocks the general notes update, but the
+      // deletion must still propagate. We intentionally do NOT advance notes.modified here:
+      // the prior content-update timestamp correctly represents the last meaningful change,
+      // and the CRDT metadata.modified (authoritative) already reflects the merged state.
+      if (resolvedDeleted && !existingTask.deleted) {
+        await this.adapter.exec(`UPDATE notes SET deleted = 1 WHERE id = ? AND deleted = 0`, [
+          input.id,
+        ]);
       }
 
       // Update task record (only fields that can be synced)
