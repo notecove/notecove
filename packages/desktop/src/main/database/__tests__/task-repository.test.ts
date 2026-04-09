@@ -1579,7 +1579,7 @@ describe('TaskRepository', () => {
   });
 
   describe('upsertTaskFromSync deletion propagation despite timestamp guard', () => {
-    const taskId = crypto.randomUUID() as UUID;
+    const taskId = crypto.randomUUID() as EntityId;
 
     const makeDeletionSyncInput = (
       overrides: Partial<Parameters<typeof repository.upsertTaskFromSync>[0]> = {}

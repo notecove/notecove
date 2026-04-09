@@ -93,4 +93,3 @@ export function getProjectSlug(
 // Re-export utilities
 export * from './slug.js';
 export * from './output.js';
-export { userOption } from './options.js';
