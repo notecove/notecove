@@ -456,9 +456,8 @@ export function formatTaskForCLI(task: TaskCache) {
  * Slugs are already pre-computed per-task by TaskRepository.
  *
  * @param tasks - The tasks to format
- * @param _allProjectTaskIds - Deprecated, no longer used (slugs pre-computed in TaskCache)
  */
-export function formatTasksForCLI(tasks: TaskCache[], _allProjectTaskIds?: string[]) {
+export function formatTasksForCLI(tasks: TaskCache[]) {
   if (tasks.length === 0) return [];
   return tasks.map((task) => formatTaskForCLI(task));
 }
@@ -467,10 +466,7 @@ export function formatTasksForCLI(tasks: TaskCache[], _allProjectTaskIds?: strin
  * Convenience helper for single-task endpoints.
  * Slug is already pre-computed in TaskCache.
  */
-function formatOneSingleTask(
-  task: TaskCache,
-  _projectRepo?: { getTaskIdsForProject: (id: string) => Promise<string[]> }
-) {
+function formatOneSingleTask(task: TaskCache) {
   return formatTaskForCLI(task);
 }
 
@@ -715,7 +711,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     request.cliAuth = auth;
 
     // Update last-used timestamp (fire-and-forget)
-    touchCLIAuthorizationLastUsed(db, secret).catch(() => {});
+    touchCLIAuthorizationLastUsed(db, secret).catch((err) =>
+      console.error('[CLI Server] Failed to touch last_used_at:', err)
+    );
 
     // Resolve scope to concrete IDs
     try {
@@ -964,7 +962,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         folderId: task.folderId,
       });
 
-      return formatOneSingleTask(task, projectRepo);
+      return formatOneSingleTask(task);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -1004,7 +1002,6 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     try {
       const { database, crdtManager, storageManager } = handlerContext;
       const taskRepo = (database as SqliteDatabase).getTaskRepository();
-      const projectRepo = (database as SqliteDatabase).getProjectRepository();
       const task = await taskRepo.getTask(taskId);
 
       if (!task) {
@@ -1035,7 +1032,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         description = content || undefined;
         contentJson = hContentJson;
         return {
-          ...formatOneSingleTask(task, projectRepo),
+          ...formatOneSingleTask(task),
           description,
           ...(contentJson !== undefined ? { contentJson } : {}),
           historicalAt: historicalTs,
@@ -1139,7 +1136,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       return {
-        ...formatOneSingleTask(task, projectRepo),
+        ...formatOneSingleTask(task),
         description,
         ...(contentJson !== undefined ? { contentJson } : {}),
       };
@@ -1242,7 +1239,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         updates,
       });
 
-      return formatOneSingleTask(task, projectRepo);
+      return formatOneSingleTask(task);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -1694,7 +1691,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         });
         broadcastToAll('task:updated', { task: newTask });
 
-        return formatOneSingleTask(newTask, projectRepo);
+        return formatOneSingleTask(newTask);
       }
 
       // Perform the SQL move with CLI-appropriate options:
@@ -1740,7 +1737,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
       }
 
-      return formatOneSingleTask(movedTask, projectRepo);
+      return formatOneSingleTask(movedTask);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -2008,10 +2005,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         ? authorizedTasks.slice(offsetNum, offsetNum + limitNum)
         : authorizedTasks.slice(offsetNum);
 
-      const allProjectTaskIds = projectId
-        ? await projectRepo.getActiveTaskIdsForProject(projectId)
-        : pagedTasks.map((t) => t.id);
-      return formatTasksForCLI(pagedTasks, allProjectTaskIds);
+      return formatTasksForCLI(pagedTasks);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -2087,10 +2081,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const limitNum = limit ? parseInt(limit) : undefined;
       const limitedTasks = limitNum ? authorizedTasks.slice(0, limitNum) : authorizedTasks;
 
-      const allProjectTaskIds = projectId
-        ? await projectRepo.getActiveTaskIdsForProject(projectId)
-        : limitedTasks.map((t) => t.id);
-      return formatTasksForCLI(limitedTasks, allProjectTaskIds);
+      return formatTasksForCLI(limitedTasks);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -2146,10 +2137,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const limitNum = limit ? parseInt(limit) : undefined;
       const limitedTasks = limitNum ? authorizedTasks.slice(0, limitNum) : authorizedTasks;
 
-      const allProjectTaskIds = filter.projectId
-        ? await projectRepo.getActiveTaskIdsForProject(filter.projectId)
-        : limitedTasks.map((t) => t.id);
-      return formatTasksForCLI(limitedTasks, allProjectTaskIds);
+      return formatTasksForCLI(limitedTasks);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -2448,9 +2436,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const children = await taskRepo.getChildTasks(taskId);
 
-      const projectRepo = (database as SqliteDatabase).getProjectRepository();
-      const allProjectTaskIds = await projectRepo.getActiveTaskIdsForProject(task.projectId);
-      return formatTasksForCLI(children, allProjectTaskIds);
+      return formatTasksForCLI(children);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -2485,9 +2471,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const blockers = await taskRepo.getBlockingTasks(taskId);
 
-      const projectRepo = (database as SqliteDatabase).getProjectRepository();
-      const allProjectTaskIds = await projectRepo.getActiveTaskIdsForProject(task.projectId);
-      return formatTasksForCLI(blockers, allProjectTaskIds);
+      return formatTasksForCLI(blockers);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -2618,9 +2602,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const discoveredFromTasks = await taskRepo.getDiscoveredFromTasks(taskId);
 
-      const projectRepo = (database as SqliteDatabase).getProjectRepository();
-      const allProjectTaskIds = await projectRepo.getActiveTaskIdsForProject(task.projectId);
-      return formatTasksForCLI(discoveredFromTasks, allProjectTaskIds);
+      return formatTasksForCLI(discoveredFromTasks);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -4145,16 +4127,6 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         // Add content if provided
         if (content) {
           const contentFragment = doc.getXmlFragment('content');
-
-          console.log(
-            `[CLI Server] About to modify Y.Doc for note ${noteId}, format: ${contentFormat}`
-          );
-          if (process.env['NODE_ENV'] === 'test') {
-            fs.appendFileSync(
-              '/tmp/crdt-debug.log',
-              `${new Date().toISOString()} [CLI Server] About to modify Y.Doc for note ${noteId}, format: ${contentFormat}\n`
-            );
-          }
 
           switch (contentFormat) {
             case 'markdown': {

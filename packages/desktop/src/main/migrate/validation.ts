@@ -5,7 +5,7 @@
  */
 
 import * as fs from 'fs/promises';
-import { existsSync, statSync } from 'fs';
+import { existsSync } from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import type { PreMigrationValidation, PostMigrationValidation, IdMigrationMap } from './types';
@@ -68,7 +68,7 @@ async function getDirectorySize(dirPath: string): Promise<number> {
         totalSize += await getDirectorySize(entryPath);
       } else if (entry.isFile()) {
         try {
-          const stats = statSync(entryPath);
+          const stats = await fs.stat(entryPath);
           totalSize += stats.size;
         } catch {
           // Skip inaccessible files

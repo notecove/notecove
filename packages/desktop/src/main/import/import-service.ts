@@ -223,6 +223,7 @@ export class ImportService {
 
           // Extract all wikilink titles from this note's content
           let match;
+          titleMarkerPattern.lastIndex = 0;
           while ((match = titleMarkerPattern.exec(contentText)) !== null) {
             const title = match[1]?.trim().toLowerCase();
             if (title) {

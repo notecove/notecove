@@ -141,12 +141,9 @@ export class VideoStorageService {
         };
 
         // Convert Node.js Buffer to MP4BoxBuffer
-        // Create ArrayBuffer and copy data
         const arrayBuffer = new ArrayBuffer(buffer.length);
         const view = new Uint8Array(arrayBuffer);
-        for (let i = 0; i < buffer.length; ++i) {
-          view[i] = buffer[i]!;
-        }
+        view.set(buffer);
 
         // Create MP4BoxBuffer with fileStart property
         // eslint-disable-next-line @typescript-eslint/no-unsafe-call

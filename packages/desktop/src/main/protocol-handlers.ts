@@ -7,6 +7,7 @@
 
 import { protocol } from 'electron';
 import * as fs from 'fs';
+import * as fsPromises from 'fs/promises';
 import * as path from 'path';
 import * as mime from 'mime-types';
 
@@ -57,7 +58,9 @@ export function setupProtocolHandlers(isPathAllowed?: PathValidator): void {
       }
 
       // Security check: ensure file exists and is readable
-      if (!fs.existsSync(filePath)) {
+      try {
+        await fsPromises.access(filePath, fs.constants.R_OK);
+      } catch {
         console.error(`[Protocol] Video file not found: ${filePath}`);
         return new Response('File not found', { status: 404 });
       }
@@ -67,7 +70,7 @@ export function setupProtocolHandlers(isPathAllowed?: PathValidator): void {
       const mimeType = mime.lookup(ext) || 'video/mp4';
 
       // Get file stats for content-length header
-      const stats = fs.statSync(filePath);
+      const stats = await fsPromises.stat(filePath);
 
       // Handle range requests for video seeking
       const rangeHeader = request.headers.get('range');
