@@ -213,18 +213,15 @@ export const MIME_TYPE_TO_ATTACHMENT_TYPE: Record<string, AttachmentType> = {
  * Attachment type to supported MIME types mapping
  */
 export const ATTACHMENT_TYPE_TO_MIME_TYPES: Record<AttachmentType, string[]> = {
-  [AttachmentType.Image]: [
-    'image/jpeg',
-    'image/jpg',
-    'image/png',
-    'image/gif',
-    'image/webp',
-    'image/svg+xml',
-    'image/heic',
-    'image/heif',
-  ],
-  [AttachmentType.PDF]: ['application/pdf'],
-  [AttachmentType.Video]: ['video/mp4', 'video/webm', 'video/quicktime'],
+  [AttachmentType.Image]: Object.entries(MIME_TYPE_TO_ATTACHMENT_TYPE)
+    .filter(([, type]) => type === AttachmentType.Image)
+    .map(([mime]) => mime),
+  [AttachmentType.PDF]: Object.entries(MIME_TYPE_TO_ATTACHMENT_TYPE)
+    .filter(([, type]) => type === AttachmentType.PDF)
+    .map(([mime]) => mime),
+  [AttachmentType.Video]: Object.entries(MIME_TYPE_TO_ATTACHMENT_TYPE)
+    .filter(([, type]) => type === AttachmentType.Video)
+    .map(([mime]) => mime),
   [AttachmentType.File]: Object.entries(MIME_TYPE_TO_ATTACHMENT_TYPE)
     .filter(([, type]) => type === AttachmentType.File)
     .map(([mime]) => mime),

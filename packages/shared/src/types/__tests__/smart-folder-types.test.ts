@@ -261,7 +261,6 @@ describe('smart-folder-types', () => {
           hasChildren: null,
           hasBlockers: null,
           hasUncompletedBlockers: null,
-          colors: null,
         },
       };
       expect(validateFilterConfig(config)).toBeNull();
@@ -282,7 +281,6 @@ describe('smart-folder-types', () => {
           hasChildren: null,
           hasBlockers: null,
           hasUncompletedBlockers: null,
-          colors: null,
         },
       };
       expect(validateFilterConfig(config)).toBe(
@@ -359,6 +357,7 @@ describe('smart-folder-types', () => {
         created: Date.now(),
         modified: Date.now(),
         deleted: false,
+        order: 0,
       };
       expect(folder.id).toBeTruthy();
       expect(folder.name).toBe('My Smart Folder');
@@ -414,7 +413,6 @@ describe('smart-folder-types', () => {
         hasChildren: null,
         hasBlockers: null,
         hasUncompletedBlockers: null,
-        colors: null,
       };
       expect(taskFilter.projectIds).toBeNull();
     });

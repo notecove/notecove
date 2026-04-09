@@ -19,7 +19,7 @@ export interface Project {
   /** Display name (can change) */
   name: string;
 
-  /** Slug prefix for task identifiers (immutable, max 10 chars, lowercase, no hyphens) */
+  /** Slug prefix for task identifiers (immutable, max 10 chars, uppercase, no hyphens) */
   slugPrefix: string;
 
   /** Storage directory ID */
