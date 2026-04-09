@@ -326,10 +326,10 @@ export class ProjectsDoc {
     const now = Date.now();
 
     const project = {
-      id: metadataMap.get('id') as EntityId,
-      name: metadataMap.get('name') as string,
-      slugPrefix: metadataMap.get('slugPrefix') as string,
-      sdId: metadataMap.get('sdId') as EntityId,
+      id: (metadataMap.get('id') as EntityId) ?? ('' as EntityId),
+      name: (metadataMap.get('name') as string) ?? '',
+      slugPrefix: (metadataMap.get('slugPrefix') as string) ?? '',
+      sdId: (metadataMap.get('sdId') as EntityId) ?? ('' as EntityId),
       description: (metadataMap.get('description') as string | null) ?? null,
       defaultFolderId: (metadataMap.get('defaultFolderId') as EntityId | null) ?? null,
       deleted: (metadataMap.get('deleted') as boolean | undefined) ?? false,

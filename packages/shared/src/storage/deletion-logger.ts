@@ -120,17 +120,12 @@ export class DeletionLogger {
    * Append a line to the deletion log
    */
   private async appendLine(line: string): Promise<void> {
+    const data = new TextEncoder().encode(line + '\n');
     try {
-      // Read existing content
-      const existingData = await this.fs.readFile(this.deletionLogPath);
-      const existingText = new TextDecoder().decode(existingData);
-      const newText = existingText + line + '\n';
-      const newData = new TextEncoder().encode(newText);
-      await this.fs.writeFile(this.deletionLogPath, newData);
+      await this.fs.appendFile(this.deletionLogPath, data);
     } catch {
       // File doesn't exist, create it
-      const newData = new TextEncoder().encode(line + '\n');
-      await this.fs.writeFile(this.deletionLogPath, newData);
+      await this.fs.writeFile(this.deletionLogPath, data);
     }
   }
 

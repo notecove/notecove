@@ -53,9 +53,6 @@ export interface SyncResult {
 export class LogSync {
   private readonly fs: FileSystemAdapter;
   private readonly instanceId: string;
-  // TODO: Use callbacks for notifying about new records
-  // private readonly callbacks: LogSyncCallbacks;
-
   /** Track last seen state per instance: instanceId -> { file, sequence, offset } */
   private lastSeen = new Map<string, InstanceState>();
 

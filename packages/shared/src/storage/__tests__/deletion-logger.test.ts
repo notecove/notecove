@@ -16,6 +16,7 @@ describe('DeletionLogger', () => {
     mockFs = {
       readFile: jest.fn(),
       writeFile: jest.fn(),
+      appendFile: jest.fn(),
       listFiles: jest.fn(),
       mkdir: jest.fn(),
       exists: jest.fn(),
@@ -38,44 +39,40 @@ describe('DeletionLogger', () => {
     it('should append deletion entry to log file', async () => {
       const noteId = 'note-123';
 
-      // File doesn't exist yet
-      mockFs.readFile.mockRejectedValueOnce(new Error('ENOENT'));
-
       await logger.recordDeletion(noteId);
+
+      expect(mockFs.appendFile).toHaveBeenCalledWith(
+        `${deletionDir}/${profileId}.${instanceId}.log`,
+        expect.any(Uint8Array)
+      );
+
+      // Verify content format: noteId|timestamp\n
+      const writtenData = mockFs.appendFile.mock.calls[0]?.[1] as Uint8Array;
+      const writtenText = new TextDecoder().decode(writtenData);
+      expect(writtenText).toMatch(/^note-123\|\d+\n$/);
+    });
+
+    it('should fall back to writeFile when appendFile fails (file does not exist)', async () => {
+      mockFs.appendFile.mockRejectedValueOnce(new Error('ENOENT'));
+
+      await logger.recordDeletion('note-200');
 
       expect(mockFs.writeFile).toHaveBeenCalledWith(
         `${deletionDir}/${profileId}.${instanceId}.log`,
         expect.any(Uint8Array)
       );
 
-      // Verify content format: noteId|timestamp\n
       const writtenData = mockFs.writeFile.mock.calls[0]?.[1] as Uint8Array;
       const writtenText = new TextDecoder().decode(writtenData);
-      expect(writtenText).toMatch(/^note-123\|\d+\n$/);
-    });
-
-    it('should append to existing log file', async () => {
-      const existingContent = 'note-100|1700000000000\n';
-      mockFs.readFile.mockResolvedValueOnce(new TextEncoder().encode(existingContent));
-
-      await logger.recordDeletion('note-200');
-
-      const writtenData = mockFs.writeFile.mock.calls[0]?.[1] as Uint8Array;
-      const writtenText = new TextDecoder().decode(writtenData);
-
-      // Should have both entries
-      expect(writtenText).toContain('note-100|1700000000000\n');
       expect(writtenText).toMatch(/note-200\|\d+\n$/);
     });
 
     it('should include timestamp in deletion entry', async () => {
-      mockFs.readFile.mockRejectedValueOnce(new Error('ENOENT'));
-
       const beforeTimestamp = Date.now();
       await logger.recordDeletion('note-123');
       const afterTimestamp = Date.now();
 
-      const writtenData = mockFs.writeFile.mock.calls[0]?.[1] as Uint8Array;
+      const writtenData = mockFs.appendFile.mock.calls[0]?.[1] as Uint8Array;
       const writtenText = new TextDecoder().decode(writtenData);
       const [, timestampStr] = writtenText.trim().split('|');
       const timestamp = parseInt(timestampStr ?? '0', 10);
@@ -104,18 +101,15 @@ describe('DeletionLogger', () => {
       const timestamp = 1700000000000;
       const vectorClock = { 'desktop-1': 42, 'ios-1': 17 };
 
-      // File doesn't exist yet
-      mockFs.readFile.mockRejectedValueOnce(new Error('ENOENT'));
-
       await logger.recordDeletionWithVectorClock(itemType, itemId, timestamp, vectorClock);
 
-      expect(mockFs.writeFile).toHaveBeenCalledWith(
+      expect(mockFs.appendFile).toHaveBeenCalledWith(
         `${deletionDir}/${profileId}.${instanceId}.log`,
         expect.any(Uint8Array)
       );
 
       // Verify content format: itemtype|itemid|timestamp|vectorclock\n
-      const writtenData = mockFs.writeFile.mock.calls[0]?.[1] as Uint8Array;
+      const writtenData = mockFs.appendFile.mock.calls[0]?.[1] as Uint8Array;
       const writtenText = new TextDecoder().decode(writtenData);
       expect(writtenText).toBe('note|note-123|1700000000000|{"desktop-1":42,"ios-1":17}\n');
     });
@@ -126,11 +120,9 @@ describe('DeletionLogger', () => {
       const timestamp = 1700000000000;
       const vectorClock = { 'desktop-1': 100 };
 
-      mockFs.readFile.mockRejectedValueOnce(new Error('ENOENT'));
-
       await logger.recordDeletionWithVectorClock(itemType, itemId, timestamp, vectorClock);
 
-      const writtenData = mockFs.writeFile.mock.calls[0]?.[1] as Uint8Array;
+      const writtenData = mockFs.appendFile.mock.calls[0]?.[1] as Uint8Array;
       const writtenText = new TextDecoder().decode(writtenData);
       expect(writtenText).toBe('task|task-456|1700000000000|{"desktop-1":100}\n');
     });
@@ -141,11 +133,9 @@ describe('DeletionLogger', () => {
       const timestamp = 1700000000000;
       const vectorClock = {}; // Empty clock
 
-      mockFs.readFile.mockRejectedValueOnce(new Error('ENOENT'));
-
       await logger.recordDeletionWithVectorClock(itemType, itemId, timestamp, vectorClock);
 
-      const writtenData = mockFs.writeFile.mock.calls[0]?.[1] as Uint8Array;
+      const writtenData = mockFs.appendFile.mock.calls[0]?.[1] as Uint8Array;
       const writtenText = new TextDecoder().decode(writtenData);
       expect(writtenText).toBe('note|note-789|1700000000000|{}\n');
     });
@@ -161,11 +151,9 @@ describe('DeletionLogger', () => {
         'desktop-2': 5,
       };
 
-      mockFs.readFile.mockRejectedValueOnce(new Error('ENOENT'));
-
       await logger.recordDeletionWithVectorClock(itemType, itemId, timestamp, vectorClock);
 
-      const writtenData = mockFs.writeFile.mock.calls[0]?.[1] as Uint8Array;
+      const writtenData = mockFs.appendFile.mock.calls[0]?.[1] as Uint8Array;
       const writtenText = new TextDecoder().decode(writtenData);
       // JSON.stringify order is not guaranteed, so parse and compare
       const parts = writtenText.trim().split('|');
@@ -178,11 +166,7 @@ describe('DeletionLogger', () => {
       expect(parsedVc).toEqual(vectorClock);
     });
 
-    it('should append to existing log file with mixed formats', async () => {
-      // Existing log has old format entries
-      const existingContent = 'note-100|1700000000000\nnote-200|1700000001000\n';
-      mockFs.readFile.mockResolvedValueOnce(new TextEncoder().encode(existingContent));
-
+    it('should append new format entry to existing log via appendFile', async () => {
       const itemType = 'note';
       const itemId = 'note-300';
       const timestamp = 1700000002000;
@@ -190,18 +174,13 @@ describe('DeletionLogger', () => {
 
       await logger.recordDeletionWithVectorClock(itemType, itemId, timestamp, vectorClock);
 
-      const writtenData = mockFs.writeFile.mock.calls[0]?.[1] as Uint8Array;
+      // appendFile only writes the new entry, not the whole file
+      const writtenData = mockFs.appendFile.mock.calls[0]?.[1] as Uint8Array;
       const writtenText = new TextDecoder().decode(writtenData);
-
-      // Should have old format entries AND new format entry
-      expect(writtenText).toContain('note-100|1700000000000\n');
-      expect(writtenText).toContain('note-200|1700000001000\n');
-      expect(writtenText).toContain('note|note-300|1700000002000|{"desktop-1":50}\n');
+      expect(writtenText).toBe('note|note-300|1700000002000|{"desktop-1":50}\n');
     });
 
     it('should parse deletion entry format correctly', async () => {
-      mockFs.readFile.mockRejectedValueOnce(new Error('ENOENT'));
-
       const itemType = 'task';
       const itemId = 'task-xyz';
       const timestamp = 1234567890123;
@@ -209,7 +188,7 @@ describe('DeletionLogger', () => {
 
       await logger.recordDeletionWithVectorClock(itemType, itemId, timestamp, vectorClock);
 
-      const writtenData = mockFs.writeFile.mock.calls[0]?.[1] as Uint8Array;
+      const writtenData = mockFs.appendFile.mock.calls[0]?.[1] as Uint8Array;
       const writtenText = new TextDecoder().decode(writtenData).trim();
 
       // Parse the line

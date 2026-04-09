@@ -17,47 +17,30 @@ import * as Y from 'yjs';
  * @returns The extracted title (first line with text) or "Untitled"
  */
 export function extractTitleFromFragment(fragment: Y.XmlFragment): string {
-  console.log('[TitleExtractor] ========== Extracting title from fragment ==========');
-  console.log('[TitleExtractor] Fragment length:', fragment.length);
-  console.log('[TitleExtractor] Fragment type:', fragment.constructor.name);
-
   // Iterate through top-level nodes
   for (let i = 0; i < fragment.length; i++) {
     const node = fragment.get(i);
-    console.log(`[TitleExtractor] Node ${i}:`, node ? node.constructor.name : 'null');
 
     if (!node) {
-      console.log(`[TitleExtractor] Node ${i} is null, skipping`);
       continue;
     }
 
     // Check if it's an XmlElement (like <p>, <h1>, etc.)
     if (node instanceof Y.XmlElement) {
-      console.log(`[TitleExtractor] Node ${i} is XmlElement, tag:`, node.nodeName);
-      console.log(`[TitleExtractor] Node ${i} has ${node.length} children`);
       const text = extractTextFromElement(node);
-      console.log(`[TitleExtractor] Node ${i} extracted text: "${text}"`);
-      console.log(`[TitleExtractor] Node ${i} trimmed length: ${text.trim().length}`);
       if (text.trim().length > 0) {
-        console.log(`[TitleExtractor] ✅ Returning title: "${text.trim()}"`);
         return text.trim();
       }
     }
     // Check if it's an XmlText node
     else if (node instanceof Y.XmlText) {
       const text = extractPlainTextFromXmlText(node);
-      console.log(`[TitleExtractor] Node ${i} is XmlText: "${text}"`);
       if (text.trim().length > 0) {
-        console.log(`[TitleExtractor] ✅ Returning title from XmlText: "${text.trim()}"`);
         return text.trim();
       }
-    } else {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any
-      console.log(`[TitleExtractor] Node ${i} is unknown type: ${(node as any).constructor.name}`);
     }
   }
 
-  console.log('[TitleExtractor] ❌ No title found, returning "Untitled"');
   return 'Untitled';
 }
 

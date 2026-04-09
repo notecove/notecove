@@ -10107,10 +10107,10 @@ ${err2.toString()}`);
       }
       const now = Date.now();
       const project = {
-        id: metadataMap.get("id"),
-        name: metadataMap.get("name"),
-        slugPrefix: metadataMap.get("slugPrefix"),
-        sdId: metadataMap.get("sdId"),
+        id: metadataMap.get("id") ?? "",
+        name: metadataMap.get("name") ?? "",
+        slugPrefix: metadataMap.get("slugPrefix") ?? "",
+        sdId: metadataMap.get("sdId") ?? "",
         description: metadataMap.get("description") ?? null,
         defaultFolderId: metadataMap.get("defaultFolderId") ?? null,
         deleted: metadataMap.get("deleted") ?? false,
@@ -11123,38 +11123,23 @@ ${err2.toString()}`);
 
   // src/crdt/title-extractor.ts
   function extractTitleFromFragment(fragment) {
-    console.log("[TitleExtractor] ========== Extracting title from fragment ==========");
-    console.log("[TitleExtractor] Fragment length:", fragment.length);
-    console.log("[TitleExtractor] Fragment type:", fragment.constructor.name);
     for (let i = 0; i < fragment.length; i++) {
       const node = fragment.get(i);
-      console.log(`[TitleExtractor] Node ${i}:`, node ? node.constructor.name : "null");
       if (!node) {
-        console.log(`[TitleExtractor] Node ${i} is null, skipping`);
         continue;
       }
       if (node instanceof YXmlElement) {
-        console.log(`[TitleExtractor] Node ${i} is XmlElement, tag:`, node.nodeName);
-        console.log(`[TitleExtractor] Node ${i} has ${node.length} children`);
         const text2 = extractTextFromElement(node);
-        console.log(`[TitleExtractor] Node ${i} extracted text: "${text2}"`);
-        console.log(`[TitleExtractor] Node ${i} trimmed length: ${text2.trim().length}`);
         if (text2.trim().length > 0) {
-          console.log(`[TitleExtractor] \u2705 Returning title: "${text2.trim()}"`);
           return text2.trim();
         }
       } else if (node instanceof YXmlText) {
         const text2 = extractPlainTextFromXmlText(node);
-        console.log(`[TitleExtractor] Node ${i} is XmlText: "${text2}"`);
         if (text2.trim().length > 0) {
-          console.log(`[TitleExtractor] \u2705 Returning title from XmlText: "${text2.trim()}"`);
           return text2.trim();
         }
-      } else {
-        console.log(`[TitleExtractor] Node ${i} is unknown type: ${node.constructor.name}`);
       }
     }
-    console.log('[TitleExtractor] \u274C No title found, returning "Untitled"');
     return "Untitled";
   }
   function extractPlainTextFromXmlText(xmlText) {

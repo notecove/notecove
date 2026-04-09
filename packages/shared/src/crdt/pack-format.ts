@@ -237,7 +237,12 @@ export function validatePackData(pack: PackData): void {
   // Check sequence numbers are contiguous
   for (let i = 0; i < pack.updates.length; i++) {
     const update = pack.updates[i];
-    if (!update) continue;
+    if (!update) {
+      console.error(
+        `[PackFormat] Null entry in packed updates at index ${i} (expected seq ${startSeq + i})`
+      );
+      continue;
+    }
 
     const expectedSeq = startSeq + i;
     if (update.seq !== expectedSeq) {
