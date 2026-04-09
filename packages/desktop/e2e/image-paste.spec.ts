@@ -241,7 +241,7 @@ test.describe('Image Paste - HTML with Remote Images', () => {
 test.describe('Image Paste - Edge Cases', () => {
   test('should handle paste when editor is empty', async ({ page, electronApp }) => {
     // Wait for default note to load
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
     const editor = page.locator('.ProseMirror');
 
     // Clear any default content

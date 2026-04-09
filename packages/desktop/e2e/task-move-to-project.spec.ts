@@ -5,9 +5,10 @@
  */
 
 import { test, expect, type Page } from './fixtures';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.beforeEach(async ({ page }) => {
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+  await waitForEditorReady(page, { timeout: 15000 });
 });
 
 // Helper: get default SD

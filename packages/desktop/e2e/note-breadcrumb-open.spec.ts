@@ -11,7 +11,8 @@ import { join, resolve } from 'path';
 import { mkdtempSync, rmSync, writeFileSync, readdirSync, readFileSync } from 'fs';
 import { tmpdir, homedir } from 'os';
 import { execSync } from 'child_process';
-import type { ElectronApplication } from '@playwright/test';
+import type { ElectronApplication } from './fixtures';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 const cliPath = resolve(__dirname, '..', '..', 'cli', 'dist', 'index.js');
 
@@ -19,7 +20,7 @@ let testCwd: string;
 
 test.beforeEach(async ({ page }) => {
   testCwd = mkdtempSync(join(tmpdir(), 'notecove-breadcrumb-cwd-'));
-  await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
+  await waitForEditorReady(page, { timeout: 15000 });
   await page.waitForTimeout(3000);
 });
 

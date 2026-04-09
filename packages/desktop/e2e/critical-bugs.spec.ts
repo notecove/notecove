@@ -11,7 +11,11 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
-import { DEBOUNCE_SAVE_PERIOD, captureNoteIdForNewNoteWait } from './utils/e2e-wait-helpers';
+import {
+  DEBOUNCE_SAVE_PERIOD,
+  captureNoteIdForNewNoteWait,
+  waitForEditorReady,
+} from './utils/e2e-wait-helpers';
 
 /**
  * FileSyncSimulator propagation time (ms). The simulator uses 1-2s delays per sync,
@@ -108,7 +112,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
       console.log('[Instance1]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(window1, { timeout: 15000 });
 
     // Launch instance 2 connected to SD2
     console.log('[Bug 1] Launching instance 2 on SD2...');
@@ -123,7 +127,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
       console.log('[Instance2]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     // Wait for initial bidirectional sync to settle via FileSyncSimulator —
     // no observable signal; sync happens via OS file system outside app awareness
@@ -177,7 +181,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
       console.log('[Instance2 Reload]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     // Verify the note appears in instance 2
     const noteButton2 = window2.locator(`text=${noteTitle}`).first();
@@ -214,7 +218,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
       console.log('[Instance2 Reload2]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(window2, { timeout: 15000 });
 
     // Verify both notes are visible
     const noteButton2AfterReload = window2.locator(`text=${noteTitle}`).first();

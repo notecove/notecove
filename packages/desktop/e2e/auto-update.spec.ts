@@ -7,6 +7,7 @@
  */
 
 import { test, expect } from './fixtures';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -57,7 +58,7 @@ test.describe('Auto-Update', () => {
     electronApp,
   }) => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     // Verify no notification is visible initially
     const initialNotification = await page.locator('[data-testid="update-notification"]').count();
@@ -78,7 +79,7 @@ test.describe('Auto-Update', () => {
 
   test('UpdateNotification shows download progress', async ({ page, electronApp }) => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     // Send update:available followed by download progress
     await electronApp.evaluate(({ BrowserWindow }) => {
@@ -113,7 +114,7 @@ test.describe('Auto-Update', () => {
     electronApp,
   }) => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     // Send update:downloaded event
     await electronApp.evaluate(({ BrowserWindow }) => {
@@ -136,7 +137,7 @@ test.describe('Auto-Update', () => {
 
   test('Clicking "Later" dismisses the notification', async ({ page, electronApp }) => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     // Show the update downloaded notification
     await electronApp.evaluate(({ BrowserWindow }) => {
@@ -161,7 +162,7 @@ test.describe('Auto-Update', () => {
     electronApp,
   }) => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     // Send update:error event
     await electronApp.evaluate(({ BrowserWindow }) => {

@@ -15,6 +15,7 @@ import { test, expect, type Page, type ElectronApplication, electron } from './f
 import { join } from 'path';
 import { mkdir, writeFile } from 'fs/promises';
 import { MAIN_PATH } from './fixtures';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 /**
  * Helper to get the first window with measurement of how long it takes.
@@ -90,7 +91,7 @@ test.describe('Non-Blocking Startup', () => {
     const window = _unused;
 
     // Wait for the app to be interactive
-    await window.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(window, { timeout: 15000 });
 
     console.log('[Non-Blocking Startup] App is interactive');
 

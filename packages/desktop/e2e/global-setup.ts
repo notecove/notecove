@@ -8,7 +8,7 @@
 
 import { rmSync, existsSync, readdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { homedir, tmpdir } from 'os';
+import { homedir } from 'os';
 import { execSync } from 'child_process';
 
 /**

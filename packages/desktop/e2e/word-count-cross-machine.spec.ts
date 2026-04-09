@@ -22,7 +22,7 @@ import { FileSyncSimulator, SimulatorLogger } from './utils/sync-simulator';
 import { waitForFileSyncBarrier } from './cross-machine-sync-helpers';
 import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 import { getFirstSdId, createFolder, createNoteViaAPI } from './utils/typed-api-helpers';
-import { type Page } from '@playwright/test';
+import type { Page } from './fixtures';
 
 /**
  * Enable word count and include-subfolders settings via the Settings UI.

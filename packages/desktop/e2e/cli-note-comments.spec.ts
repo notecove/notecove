@@ -10,6 +10,7 @@ import { join, resolve } from 'path';
 import { writeFileSync, readdirSync, readFileSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir, homedir } from 'os';
 import { execSync } from 'child_process';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 const cliPath = resolve(__dirname, '..', '..', 'cli', 'dist', 'index.js');
 
@@ -19,7 +20,7 @@ test.beforeEach(async ({ page }) => {
   testCwd = mkdtempSync(join(tmpdir(), 'notecove-cli-comments-cwd-'));
 
   await page.waitForSelector('body', { timeout: 10000 });
-  await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
+  await waitForEditorReady(page, { timeout: 15000 });
   await page.waitForTimeout(3000);
 });
 

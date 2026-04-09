@@ -12,13 +12,14 @@
  */
 
 import { test, expect } from './fixtures';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe('Word Count Settings', () => {
   test('word count switches are enabled and functional', async ({ launchInstance, storageDir }) => {
     const { window } = await launchInstance({ storageDir });
 
     await window.waitForLoadState('domcontentloaded');
-    await window.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(window, { timeout: 15000 });
 
     // Create a note so we have content for word count to operate on
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+n' : 'Control+n');
@@ -100,7 +101,7 @@ test.describe('Word Count Settings', () => {
     const { window } = await launchInstance({ storageDir });
 
     await window.waitForLoadState('domcontentloaded');
-    await window.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(window, { timeout: 15000 });
 
     // Open Settings → Appearance tab
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
@@ -141,7 +142,7 @@ test.describe('Word Count Settings', () => {
     const { window } = await launchInstance({ storageDir });
 
     await window.waitForLoadState('domcontentloaded');
-    await window.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(window, { timeout: 15000 });
 
     // Open Settings → Appearance tab
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');

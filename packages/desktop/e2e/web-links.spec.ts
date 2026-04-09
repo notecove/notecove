@@ -7,6 +7,7 @@
 import { test, expect } from './fixtures';
 import {
   waitForAppReady,
+  waitForEditorReady,
   KEYBOARD_SETTLE,
   CLIPBOARD_SETTLE,
   YJS_UNDO_CAPTURE_TIMEOUT,
@@ -18,7 +19,7 @@ test.describe.configure({ mode: 'serial' });
 // Clean up all notes and set link preference before each test
 test.beforeEach(async ({ page }) => {
   await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+  await waitForEditorReady(page, { timeout: 15000 });
 
   // Set link display preference to 'none' so links appear as plain links
   // This ensures tests can find visible a.web-link elements
@@ -29,7 +30,7 @@ test.beforeEach(async ({ page }) => {
   // Reload the page so the preference is picked up by the React context
   await page.reload();
   await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+  await waitForEditorReady(page, { timeout: 15000 });
 
   await page.evaluate(async () => {
     const sds = await window.electronAPI.sd.list();
@@ -967,7 +968,7 @@ test.describe('Web Links - Chip backspace deletion', () => {
     });
     await page.reload();
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     await page.click('button[title="Create note"]');
     const editor = page.locator('.ProseMirror');
@@ -1012,7 +1013,7 @@ test.describe('Web Links - Chip cursor navigation', () => {
     });
     await page.reload();
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     await page.click('button[title="Create note"]');
     const editor = page.locator('.ProseMirror');
@@ -1069,7 +1070,7 @@ test.describe('Web Links - Chip cursor navigation', () => {
     });
     await page.reload();
     await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     await page.click('button[title="Create note"]');
     const editor = page.locator('.ProseMirror');

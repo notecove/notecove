@@ -60,7 +60,13 @@ function restoreWindowRestoration(): void {
   }
 
   // Bundle identifiers that we modified in setup
-  const bundleIds = ['Electron', 'com.github.Electron', 'com.electron.notecove'];
+  const bundleIds = [
+    'Electron',
+    'com.github.Electron',
+    'com.electron.notecove',
+    'com.electron.electron',
+    'org.electron.electron',
+  ];
 
   for (const bundleId of bundleIds) {
     try {
