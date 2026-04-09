@@ -14552,6 +14552,17 @@ ${err2.toString()}`);
     return parseLogFilenameHelper(filename);
   }
 
+  // src/database/types.ts
+  var RECENTLY_DELETED_FOLDER_ID = "recently-deleted";
+  var RECENTLY_DELETED_FOLDER_PREFIX = "recently-deleted:";
+  function getRecentlyDeletedFolderId(sdId) {
+    return sdId ? `${RECENTLY_DELETED_FOLDER_PREFIX}${sdId}` : RECENTLY_DELETED_FOLDER_ID;
+  }
+  function isRecentlyDeletedFolder(folderId) {
+    if (!folderId) return false;
+    return folderId === RECENTLY_DELETED_FOLDER_ID || folderId.startsWith(RECENTLY_DELETED_FOLDER_PREFIX);
+  }
+
   // src/ios-bridge/utility-operations.ts
   function _extractTags(text2) {
     const tagRegex = /#([a-zA-Z0-9_-]+)/g;
@@ -14587,15 +14598,6 @@ ${err2.toString()}`);
       }
     }
     return parts.length > 0 ? parts.join(" / ") : null;
-  }
-  function _getRecentlyDeletedFolderId(sdId) {
-    if (sdId) {
-      return `recently-deleted:${sdId}`;
-    }
-    return "recently-deleted";
-  }
-  function _isRecentlyDeletedFolder(folderId) {
-    return folderId === "recently-deleted" || folderId.startsWith("recently-deleted:");
   }
   function getLogHeaderSize() {
     return LOG_HEADER_SIZE;
@@ -14634,14 +14636,14 @@ ${err2.toString()}`);
   function getFolderPathForNote(folderId, sdName, folders) {
     return _getFolderPathForNote(folderId, sdName, folders);
   }
-  function getRecentlyDeletedFolderId(sdId) {
+  function getRecentlyDeletedFolderId2(sdId) {
     console.log("[ios-bridge] getRecentlyDeletedFolderId called with sdId:", sdId);
-    const result = _getRecentlyDeletedFolderId(sdId);
+    const result = getRecentlyDeletedFolderId(sdId);
     console.log("[ios-bridge] getRecentlyDeletedFolderId returning:", result);
     return result;
   }
-  function isRecentlyDeletedFolder(folderId) {
-    return _isRecentlyDeletedFolder(folderId);
+  function isRecentlyDeletedFolder2(folderId) {
+    return isRecentlyDeletedFolder(folderId);
   }
 
   // ../../node_modules/.pnpm/fzstd@0.1.1/node_modules/fzstd/esm/index.mjs
@@ -16076,8 +16078,8 @@ ${err2.toString()}`);
     extractTags,
     buildFolderPath,
     getFolderPathForNote,
-    getRecentlyDeletedFolderId,
-    isRecentlyDeletedFolder,
+    getRecentlyDeletedFolderId: getRecentlyDeletedFolderId2,
+    isRecentlyDeletedFolder: isRecentlyDeletedFolder2,
     // ==================== Log Format Operations ====================
     createLogFileFromUpdate,
     createLogRecordFromUpdate,

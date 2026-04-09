@@ -103,10 +103,8 @@ export function isAllNotesFolder(folderId: string | null): boolean {
   return folderId === 'all-notes' || (folderId?.startsWith('all-notes:') ?? false);
 }
 
-/** Check if a folder ID represents the "Recently Deleted" special folder */
-export function isRecentlyDeletedFolder(folderId: string | null): boolean {
-  return folderId === 'recently-deleted' || (folderId?.startsWith('recently-deleted:') ?? false);
-}
+/** Re-exported from @notecove/shared — single source of truth for this check */
+export { isRecentlyDeletedFolder } from '@notecove/shared';
 
 /** Check if a folder ID represents a smart folder (saved search/filter view) */
 export function isSmartFolder(folderId: string | null): boolean {

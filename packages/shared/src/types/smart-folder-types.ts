@@ -377,7 +377,7 @@ export const SMART_FOLDER_PREFIX = 'smart-folder:';
  * Check if a folder ID represents a smart folder.
  * Smart folder IDs use the pattern `smart-folder:{smartFolderId}`.
  */
-export function isSmartFolderId(folderId: string | null): boolean {
+export function isSmartFolderId(folderId: string | null): folderId is string {
   if (!folderId) return false;
   return folderId.startsWith(SMART_FOLDER_PREFIX) && folderId.length > SMART_FOLDER_PREFIX.length;
 }
@@ -388,7 +388,7 @@ export function isSmartFolderId(folderId: string | null): boolean {
  */
 export function getSmartFolderId(folderId: string | null): string | null {
   if (!isSmartFolderId(folderId)) return null;
-  return folderId!.slice(SMART_FOLDER_PREFIX.length);
+  return folderId.slice(SMART_FOLDER_PREFIX.length);
 }
 
 /**

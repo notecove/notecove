@@ -72,7 +72,8 @@ export function getRecentlyDeletedFolderId(sdId?: string): string {
  * @param folderId - The folder ID to check
  * @returns True if this is a Recently Deleted folder ID
  */
-export function isRecentlyDeletedFolder(folderId: string): boolean {
+export function isRecentlyDeletedFolder(folderId: string | null): boolean {
+  if (!folderId) return false;
   return (
     folderId === RECENTLY_DELETED_FOLDER_ID || folderId.startsWith(RECENTLY_DELETED_FOLDER_PREFIX)
   );

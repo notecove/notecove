@@ -6,6 +6,10 @@
 
 import { generateBase32Id } from '../utils/id-generation.js';
 import { LOG_HEADER_SIZE } from '../storage/binary-format.js';
+import {
+  isRecentlyDeletedFolder as _isRecentlyDeletedFolder,
+  getRecentlyDeletedFolderId as _getRecentlyDeletedFolderId,
+} from '../database/types.js';
 import type { FolderInfo } from './types.js';
 import {
   openNotes,
@@ -66,19 +70,6 @@ function _getFolderPathForNote(
   }
 
   return parts.length > 0 ? parts.join(' / ') : null;
-}
-
-// Helper function to get recently deleted folder ID
-function _getRecentlyDeletedFolderId(sdId: string | undefined): string {
-  if (sdId) {
-    return `recently-deleted:${sdId}`;
-  }
-  return 'recently-deleted';
-}
-
-// Helper function to check if folder ID is recently deleted
-function _isRecentlyDeletedFolder(folderId: string): boolean {
-  return folderId === 'recently-deleted' || folderId.startsWith('recently-deleted:');
 }
 
 /**
