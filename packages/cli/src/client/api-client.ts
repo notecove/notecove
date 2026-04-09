@@ -20,7 +20,8 @@ export class ApiError extends Error {
   }
 }
 
-export interface AttachmentUploadResult {
+/** Internal to api-client — not exported; no external consumers exist (verified by knip). */
+interface AttachmentUploadResult {
   attachmentId: string;
   filename: string;
   mimeType: string;

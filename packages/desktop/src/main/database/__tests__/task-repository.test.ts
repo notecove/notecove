@@ -1574,6 +1574,69 @@ describe('TaskRepository', () => {
     });
   });
 
+  describe('upsertTaskFromSync deletion propagation despite timestamp guard', () => {
+    const taskId = crypto.randomUUID() as UUID;
+
+    const makeDeletionSyncInput = (
+      overrides: Partial<Parameters<typeof repository.upsertTaskFromSync>[0]> = {}
+    ) => ({
+      id: taskId,
+      title: 'Concurrent Task',
+      sdId: testSdId,
+      folderId: null as string | null,
+      created: 1000,
+      modified: 1000,
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      projectId: testProjectId,
+      stateId: triageStateId,
+      priority: null as import('@notecove/shared').TaskPriority | null,
+      typeId: null as string | null,
+      parentTaskId: null as string | null,
+      listPosition: null as string | null,
+      folderListPosition: null as string | null,
+      boardPositions: null as Record<string, import('@notecove/shared').TaskBoardPosition> | null,
+      ...overrides,
+    });
+
+    it('propagates deleted=true even when input.modified equals existingTask.modified', async () => {
+      await repository.upsertTaskFromSync(
+        makeDeletionSyncInput({ modified: 1000, deleted: false })
+      );
+      await repository.upsertTaskFromSync(makeDeletionSyncInput({ modified: 1000, deleted: true }));
+
+      const task = await repository.getTask(taskId);
+      expect(task?.deleted).toBe(true);
+    });
+
+    it('propagates deleted=true when input.modified is older than existingTask.modified (concurrent update+delete)', async () => {
+      // Instance A updated title at T2
+      await repository.upsertTaskFromSync(
+        makeDeletionSyncInput({ modified: 2000, deleted: false, title: 'Updated Title' })
+      );
+
+      // Instance B's concurrent delete arrives with modified=T1 (older — A's timestamp won Yjs LWW on `modified`)
+      await repository.upsertTaskFromSync(makeDeletionSyncInput({ modified: 1000, deleted: true }));
+
+      const task = await repository.getTask(taskId);
+      expect(task?.deleted).toBe(true);
+      expect(task?.title).toBe('Updated Title');
+      expect(task?.modified).toBe(2000);
+    });
+
+    it('does not resurrect a deleted task when input.deleted=false arrives later', async () => {
+      await repository.upsertTaskFromSync(makeDeletionSyncInput({ modified: 1000, deleted: true }));
+      await repository.upsertTaskFromSync(
+        makeDeletionSyncInput({ modified: 2000, deleted: false })
+      );
+
+      const task = await repository.getTask(taskId);
+      expect(task?.deleted).toBe(true);
+    });
+  });
+
   describe('getTaskIdsForProject', () => {
     it('should only return IDs for non-deleted tasks', async () => {
       // Create two tasks
