@@ -2,7 +2,7 @@
  * Inter-Note Link Extraction Utilities
  *
  * Extracts inter-note links from note content.
- * Pattern: [[note-id|title]] where note-id is a UUID (full, compact, or Base32 format)
+ * Pattern: [[note-id|title]] where note-id is an entity ID (full UUID, compact, or Base32 format)
  * Also supports: [[note-id#heading-id|title]] for linking to headings
  * And: [[#heading-id|title]] for same-note heading links
  *
@@ -10,12 +10,12 @@
  * Links are stored with embedded titles but displayed with live DB titles in the UI.
  */
 
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 import { normalizeNoteId } from './id-utils.js';
 
 /**
  * ID pattern components (reused across regexes)
- * Matches: full UUID (36 chars), Base32 (26 chars), or compact UUID (22 chars)
+ * Matches: full EntityId (36 chars), Base32 (26 chars), or compact EntityId (22 chars)
  */
 const ID_PATTERN =
   '(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})';
@@ -37,9 +37,9 @@ const TITLE_PATTERN = '[^\\]]+(?:\\][^\\]])*';
  * Pattern: [[id|title]]
  *
  * Supports three ID formats:
- * - Full UUID: 8-4-4-4-12 hexadecimal characters (36 chars with dashes)
+ * - Full EntityId: 8-4-4-4-12 hexadecimal characters (36 chars with dashes)
  * - Base32 ID: 26 lowercase alphanumeric chars
- * - Compact UUID: 22 base64url characters
+ * - Compact EntityId: 22 base64url characters
  *
  * Requires |title segment (no backward compat with old [[id]] format).
  * Title is everything after the first | up to ]].
@@ -153,13 +153,13 @@ export function isSameNoteLink(linkText: string): boolean {
  * @param text Plain text content
  * @returns Array of unique note IDs that are linked to
  */
-export function extractLinks(text: string): UUID[] {
+export function extractLinks(text: string): EntityId[] {
   // Input validation
   if (text === null || text === undefined || typeof text !== 'string') {
     return [];
   }
 
-  const noteIds = new Set<UUID>();
+  const noteIds = new Set<EntityId>();
   const regex = new RegExp(LINK_PATTERN.source, LINK_PATTERN.flags);
 
   let match;
@@ -280,7 +280,7 @@ const NEAR_MISS_ID_PATTERN_WITH_DASH =
 
 /**
  * Regex pattern for matching near-miss bare inter-note links [[id|title]]
- * where the ID is NOT a valid UUID/Base32/compact format.
+ * where the ID is NOT a valid EntityId/Base32/compact format.
  *
  * Uses negative lookbehind to exclude [[T:...]] and [[N:...]] prefixed links.
  *
@@ -295,7 +295,7 @@ export const LINK_NEAR_MISS_PATTERN = new RegExp(
 
 /**
  * Regex pattern for matching near-miss [[N:id|title]] note links
- * where the ID is NOT a valid UUID/Base32/compact format.
+ * where the ID is NOT a valid EntityId/Base32/compact format.
  *
  * Capture groups:
  * - Group 1: The malformed note ID

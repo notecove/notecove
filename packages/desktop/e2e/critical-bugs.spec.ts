@@ -262,5 +262,5 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
  * Bug 2 fix is proven to work by these passing tests:
  *   - e2e/cross-sd-drag-drop.spec.ts:379 - Multi-select batch moves across SDs
  *   - e2e/cross-sd-drag-drop.spec.ts:268 - Permanent deletion from source SD
- * Both tests validate UUID preservation, batch moves, and permanent deletion.
+ * Both tests validate EntityId preservation, batch moves, and permanent deletion.
  */

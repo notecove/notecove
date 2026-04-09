@@ -1,6 +1,6 @@
 import { SyncDirectoryStructure } from '../sd-structure.js';
 import type { FileSystemAdapter, SyncDirectoryConfig } from '../types.js';
-import type { UUID } from '../../types.js';
+import type { EntityId } from '../../types.js';
 
 /**
  * Mock file system adapter for testing
@@ -139,7 +139,7 @@ describe('SyncDirectoryStructure', () => {
 
   describe('getNotePaths', () => {
     it('should return correct sharded note paths', () => {
-      const noteId = 'note-123' as UUID;
+      const noteId = 'note-123' as EntityId;
       const paths = sdStructure.getNotePaths(noteId);
 
       // Should use sharding: notes/n/o/note-123
@@ -150,11 +150,11 @@ describe('SyncDirectoryStructure', () => {
     });
 
     it('should shard based on first two characters', () => {
-      const noteId1 = 'abc123' as UUID;
+      const noteId1 = 'abc123' as EntityId;
       const paths1 = sdStructure.getNotePaths(noteId1);
       expect(paths1.root).toBe('/test/sd/notes/a/b/abc123');
 
-      const noteId2 = 'xyz789' as UUID;
+      const noteId2 = 'xyz789' as EntityId;
       const paths2 = sdStructure.getNotePaths(noteId2);
       expect(paths2.root).toBe('/test/sd/notes/x/y/xyz789');
     });
@@ -193,7 +193,7 @@ describe('SyncDirectoryStructure', () => {
 
   describe('initializeNote', () => {
     it('should create sharded note directories', async () => {
-      const noteId = 'note-123' as UUID;
+      const noteId = 'note-123' as EntityId;
       await sdStructure.initializeNote(noteId);
 
       // Should create sharded structure: notes/n/o/note-123
@@ -228,13 +228,13 @@ describe('SyncDirectoryStructure', () => {
 
   describe('noteExists', () => {
     it('should return false when note does not exist', async () => {
-      const noteId = 'note-123' as UUID;
+      const noteId = 'note-123' as EntityId;
       const exists = await sdStructure.noteExists(noteId);
       expect(exists).toBe(false);
     });
 
     it('should return true when note exists', async () => {
-      const noteId = 'note-123' as UUID;
+      const noteId = 'note-123' as EntityId;
       await sdStructure.initializeNote(noteId);
       const exists = await sdStructure.noteExists(noteId);
       expect(exists).toBe(true);
@@ -254,9 +254,9 @@ describe('SyncDirectoryStructure', () => {
 
     it('should list all note IDs', async () => {
       await sdStructure.initialize();
-      await sdStructure.initializeNote('note-1' as UUID);
-      await sdStructure.initializeNote('note-2' as UUID);
-      await sdStructure.initializeNote('note-3' as UUID);
+      await sdStructure.initializeNote('note-1' as EntityId);
+      await sdStructure.initializeNote('note-2' as EntityId);
+      await sdStructure.initializeNote('note-3' as EntityId);
 
       const notes = await sdStructure.listNotes();
       expect(notes).toHaveLength(3);
@@ -268,7 +268,7 @@ describe('SyncDirectoryStructure', () => {
 
   describe('getNoteUpdateFilePath', () => {
     it('should return correct sharded update file path', () => {
-      const noteId = 'note-123' as UUID;
+      const noteId = 'note-123' as EntityId;
       const filename = 'inst-1_note-123_1234567890.yjson';
 
       const filePath = sdStructure.getNoteUpdateFilePath(noteId, filename);
@@ -309,7 +309,7 @@ describe('SyncDirectoryStructure', () => {
 
   describe('getTaskPaths', () => {
     it('should return correct sharded task paths', () => {
-      const taskId = 'task-abc123' as UUID;
+      const taskId = 'task-abc123' as EntityId;
       const paths = sdStructure.getTaskPaths(taskId);
 
       // Should use sharding: tasks/t/a/task-abc123
@@ -320,11 +320,11 @@ describe('SyncDirectoryStructure', () => {
     });
 
     it('should shard based on first two characters', () => {
-      const taskId1 = 'abc123' as UUID;
+      const taskId1 = 'abc123' as EntityId;
       const paths1 = sdStructure.getTaskPaths(taskId1);
       expect(paths1.root).toBe('/test/sd/tasks/a/b/abc123');
 
-      const taskId2 = 'xyz789' as UUID;
+      const taskId2 = 'xyz789' as EntityId;
       const paths2 = sdStructure.getTaskPaths(taskId2);
       expect(paths2.root).toBe('/test/sd/tasks/x/y/xyz789');
     });
@@ -332,7 +332,7 @@ describe('SyncDirectoryStructure', () => {
 
   describe('initializeTask', () => {
     it('should create sharded task directories', async () => {
-      const taskId = 'task-abc' as UUID;
+      const taskId = 'task-abc' as EntityId;
       await sdStructure.initializeTask(taskId);
 
       // Should create sharded structure: tasks/t/a/task-abc
@@ -345,13 +345,13 @@ describe('SyncDirectoryStructure', () => {
 
   describe('taskExists', () => {
     it('should return false when task does not exist', async () => {
-      const taskId = 'task-123' as UUID;
+      const taskId = 'task-123' as EntityId;
       const exists = await sdStructure.taskExists(taskId);
       expect(exists).toBe(false);
     });
 
     it('should return true when task exists', async () => {
-      const taskId = 'task-123' as UUID;
+      const taskId = 'task-123' as EntityId;
       await sdStructure.initializeTask(taskId);
       const exists = await sdStructure.taskExists(taskId);
       expect(exists).toBe(true);
@@ -371,9 +371,9 @@ describe('SyncDirectoryStructure', () => {
 
     it('should list all sharded task IDs', async () => {
       await sdStructure.initialize();
-      await sdStructure.initializeTask('task-1' as UUID);
-      await sdStructure.initializeTask('task-2' as UUID);
-      await sdStructure.initializeTask('abc-123' as UUID);
+      await sdStructure.initializeTask('task-1' as EntityId);
+      await sdStructure.initializeTask('task-2' as EntityId);
+      await sdStructure.initializeTask('abc-123' as EntityId);
 
       const tasks = await sdStructure.listTasks();
       expect(tasks).toHaveLength(3);
@@ -386,8 +386,8 @@ describe('SyncDirectoryStructure', () => {
       await sdStructure.initialize();
 
       // Create sharded tasks
-      await sdStructure.initializeTask('task-1' as UUID);
-      await sdStructure.initializeTask('abc-123' as UUID);
+      await sdStructure.initializeTask('task-1' as EntityId);
+      await sdStructure.initializeTask('abc-123' as EntityId);
 
       // Manually create legacy un-sharded task (directly under tasks/)
       await fs.mkdir('/test/sd/tasks');
@@ -403,7 +403,7 @@ describe('SyncDirectoryStructure', () => {
 
   describe('getTaskUpdateFilePath', () => {
     it('should return correct sharded task update file path', () => {
-      const taskId = 'task-123' as UUID;
+      const taskId = 'task-123' as EntityId;
       const filename = 'inst-1_task-123_1234567890.yjson';
 
       const filePath = sdStructure.getTaskUpdateFilePath(taskId, filename);
@@ -430,9 +430,9 @@ describe('SyncDirectoryStructure', () => {
       await sdStructure.initialize();
 
       // Create notes with different first chars
-      await sdStructure.initializeNote('abc-1' as UUID);
-      await sdStructure.initializeNote('bcd-2' as UUID);
-      await sdStructure.initializeNote('xyz-3' as UUID);
+      await sdStructure.initializeNote('abc-1' as EntityId);
+      await sdStructure.initializeNote('bcd-2' as EntityId);
+      await sdStructure.initializeNote('xyz-3' as EntityId);
 
       // Check that they're in different shard directories
       expect(fs.getDir('/test/sd/notes/a/b/abc-1')).toBe(true);
@@ -451,7 +451,7 @@ describe('SyncDirectoryStructure', () => {
       await sdStructure.initialize();
 
       // Create sharded note
-      await sdStructure.initializeNote('note-1' as UUID);
+      await sdStructure.initializeNote('note-1' as EntityId);
 
       // Manually create legacy un-sharded note
       await fs.mkdir('/test/sd/notes/legacy-note');

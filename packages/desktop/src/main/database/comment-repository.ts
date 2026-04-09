@@ -8,7 +8,7 @@ import type {
   CommentThreadCache,
   CommentReplyCache,
   CommentReactionCache,
-  UUID,
+  EntityId,
 } from '@notecove/shared';
 
 export class CommentRepository {
@@ -56,7 +56,7 @@ export class CommentRepository {
     );
   }
 
-  async getCommentThread(threadId: UUID): Promise<CommentThreadCache | null> {
+  async getCommentThread(threadId: EntityId): Promise<CommentThreadCache | null> {
     const row = await this.adapter.get<{
       id: string;
       note_id: string;
@@ -77,7 +77,7 @@ export class CommentRepository {
     return row ? this.mapCommentThreadRow(row) : null;
   }
 
-  async getCommentThreadsForNote(noteId: UUID): Promise<CommentThreadCache[]> {
+  async getCommentThreadsForNote(noteId: EntityId): Promise<CommentThreadCache[]> {
     const rows = await this.adapter.all<{
       id: string;
       note_id: string;
@@ -98,11 +98,11 @@ export class CommentRepository {
     return rows.map((row) => this.mapCommentThreadRow(row));
   }
 
-  async deleteCommentThread(threadId: UUID): Promise<void> {
+  async deleteCommentThread(threadId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM comment_threads WHERE id = ?', [threadId]);
   }
 
-  async deleteCommentThreadsForNote(noteId: UUID): Promise<void> {
+  async deleteCommentThreadsForNote(noteId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM comment_threads WHERE note_id = ?', [noteId]);
   }
 
@@ -168,7 +168,7 @@ export class CommentRepository {
     );
   }
 
-  async getCommentReply(replyId: UUID): Promise<CommentReplyCache | null> {
+  async getCommentReply(replyId: EntityId): Promise<CommentReplyCache | null> {
     const row = await this.adapter.get<{
       id: string;
       thread_id: string;
@@ -183,7 +183,7 @@ export class CommentRepository {
     return row ? this.mapCommentReplyRow(row) : null;
   }
 
-  async getRepliesForThread(threadId: UUID): Promise<CommentReplyCache[]> {
+  async getRepliesForThread(threadId: EntityId): Promise<CommentReplyCache[]> {
     const rows = await this.adapter.all<{
       id: string;
       thread_id: string;
@@ -198,11 +198,11 @@ export class CommentRepository {
     return rows.map((row) => this.mapCommentReplyRow(row));
   }
 
-  async deleteCommentReply(replyId: UUID): Promise<void> {
+  async deleteCommentReply(replyId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM comment_replies WHERE id = ?', [replyId]);
   }
 
-  async deleteRepliesForThread(threadId: UUID): Promise<void> {
+  async deleteRepliesForThread(threadId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM comment_replies WHERE thread_id = ?', [threadId]);
   }
 
@@ -254,7 +254,7 @@ export class CommentRepository {
     );
   }
 
-  async getCommentReaction(reactionId: UUID): Promise<CommentReactionCache | null> {
+  async getCommentReaction(reactionId: EntityId): Promise<CommentReactionCache | null> {
     const row = await this.adapter.get<{
       id: string;
       target_type: string;
@@ -270,7 +270,7 @@ export class CommentRepository {
 
   async getReactionsForTarget(
     targetType: 'thread' | 'reply',
-    targetId: UUID
+    targetId: EntityId
   ): Promise<CommentReactionCache[]> {
     const rows = await this.adapter.all<{
       id: string;
@@ -288,11 +288,14 @@ export class CommentRepository {
     return rows.map((row) => this.mapCommentReactionRow(row));
   }
 
-  async deleteCommentReaction(reactionId: UUID): Promise<void> {
+  async deleteCommentReaction(reactionId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM comment_reactions WHERE id = ?', [reactionId]);
   }
 
-  async deleteReactionsForTarget(targetType: 'thread' | 'reply', targetId: UUID): Promise<void> {
+  async deleteReactionsForTarget(
+    targetType: 'thread' | 'reply',
+    targetId: EntityId
+  ): Promise<void> {
     await this.adapter.exec(
       'DELETE FROM comment_reactions WHERE target_type = ? AND target_id = ?',
       [targetType, targetId]

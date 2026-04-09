@@ -153,7 +153,7 @@ export function parseActivityFilename(filename: string): ParsedActivityFilename 
   const baseName = filename.slice(0, -4); // Remove .log
 
   // Check if both parts look like valid IDs
-  // Production: 22 chars (legacy Base64), 26 chars (new Base32), 36 chars (full UUID)
+  // Production: 22 chars (legacy Base64), 26 chars (new Base32), 36 chars (full EntityId)
   // Tests: Accept any string >= 10 chars (e.g., 'folder-instance-0001' is 21 chars)
   const isValidIdLength = (s: string) => s.length >= 10;
 

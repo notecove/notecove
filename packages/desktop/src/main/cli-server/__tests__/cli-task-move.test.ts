@@ -29,7 +29,7 @@ import type { FastifyInstance } from 'fastify';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
-// A valid UUID so formatTaskForCLI doesn't throw in normalizeUuid
+// A valid EntityId so formatTaskForCLI doesn't throw in normalizeUuid
 const TASK_ID = '00000000-0000-4000-a000-000000000001';
 const SOURCE_PROJECT_ID = 'project-source-001';
 const TARGET_PROJECT_ID = 'project-target-001';

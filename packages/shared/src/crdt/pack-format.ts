@@ -6,7 +6,7 @@
  * Each pack is per-instance and contains contiguous sequence numbers.
  */
 
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 
 /**
  * Format version for pack files
@@ -28,7 +28,7 @@ export interface PackUpdateEntry {
 export interface PackData {
   version: number;
   instanceId: string;
-  noteId: UUID;
+  noteId: EntityId;
   sequenceRange: [number, number]; // [startSeq, endSeq] inclusive
   updates: PackUpdateEntry[];
 }
@@ -180,7 +180,7 @@ export async function decodePackFile(
   const parsed = JSON.parse(json) as {
     version: number;
     instanceId: string;
-    noteId: UUID;
+    noteId: EntityId;
     sequenceRange: [number, number];
     updates: Array<{
       seq: number;

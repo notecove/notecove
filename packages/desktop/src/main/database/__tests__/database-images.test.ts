@@ -10,7 +10,7 @@ import {
   cleanupTestDatabase,
   createTestImage,
   type TestDatabaseContext,
-  type UUID,
+  type EntityId,
 } from './test-utils';
 
 describe('SqliteDatabase Image Cache', () => {
@@ -34,7 +34,7 @@ describe('SqliteDatabase Image Cache', () => {
 
     it('should insert and retrieve an image', async () => {
       const image = createTestImage({
-        id: 'img-001' as UUID,
+        id: 'img-001' as EntityId,
         sdId: testSdId,
         filename: 'img-001.png',
         mimeType: 'image/png',
@@ -44,7 +44,7 @@ describe('SqliteDatabase Image Cache', () => {
       });
 
       await ctx.db.upsertImage(image);
-      const retrieved = await ctx.db.getImage('img-001' as UUID);
+      const retrieved = await ctx.db.getImage('img-001' as EntityId);
 
       expect(retrieved).not.toBeNull();
       expect(retrieved?.id).toBe('img-001');
@@ -56,7 +56,7 @@ describe('SqliteDatabase Image Cache', () => {
 
     it('should handle null dimensions', async () => {
       const image = createTestImage({
-        id: 'img-002' as UUID,
+        id: 'img-002' as EntityId,
         sdId: testSdId,
         filename: 'img-002.jpg',
         mimeType: 'image/jpeg',
@@ -66,7 +66,7 @@ describe('SqliteDatabase Image Cache', () => {
       });
 
       await ctx.db.upsertImage(image);
-      const retrieved = await ctx.db.getImage('img-002' as UUID);
+      const retrieved = await ctx.db.getImage('img-002' as EntityId);
 
       expect(retrieved?.width).toBeNull();
       expect(retrieved?.height).toBeNull();
@@ -74,7 +74,7 @@ describe('SqliteDatabase Image Cache', () => {
 
     it('should update existing image on upsert', async () => {
       const image = createTestImage({
-        id: 'img-003' as UUID,
+        id: 'img-003' as EntityId,
         sdId: testSdId,
         filename: 'img-003.png',
         width: 800,
@@ -93,7 +93,7 @@ describe('SqliteDatabase Image Cache', () => {
       };
 
       await ctx.db.upsertImage(updated);
-      const retrieved = await ctx.db.getImage('img-003' as UUID);
+      const retrieved = await ctx.db.getImage('img-003' as EntityId);
 
       expect(retrieved?.width).toBe(1600);
       expect(retrieved?.height).toBe(1200);
@@ -102,20 +102,20 @@ describe('SqliteDatabase Image Cache', () => {
     it('should get all images by SD', async () => {
       const images = [
         createTestImage({
-          id: 'img-a' as UUID,
+          id: 'img-a' as EntityId,
           sdId: testSdId,
           filename: 'img-a.png',
           created: Date.now() - 2000,
         }),
         createTestImage({
-          id: 'img-b' as UUID,
+          id: 'img-b' as EntityId,
           sdId: testSdId,
           filename: 'img-b.jpg',
           mimeType: 'image/jpeg',
           created: Date.now() - 1000,
         }),
         createTestImage({
-          id: 'img-c' as UUID,
+          id: 'img-c' as EntityId,
           sdId: testSdId,
           filename: 'img-c.gif',
           mimeType: 'image/gif',
@@ -137,50 +137,50 @@ describe('SqliteDatabase Image Cache', () => {
 
     it('should delete an image', async () => {
       const image = createTestImage({
-        id: 'img-delete' as UUID,
+        id: 'img-delete' as EntityId,
         sdId: testSdId,
         filename: 'img-delete.png',
       });
 
       await ctx.db.upsertImage(image);
-      expect(await ctx.db.getImage('img-delete' as UUID)).not.toBeNull();
+      expect(await ctx.db.getImage('img-delete' as EntityId)).not.toBeNull();
 
-      await ctx.db.deleteImage('img-delete' as UUID);
-      expect(await ctx.db.getImage('img-delete' as UUID)).toBeNull();
+      await ctx.db.deleteImage('img-delete' as EntityId);
+      expect(await ctx.db.getImage('img-delete' as EntityId)).toBeNull();
     });
 
     it('should check if image exists', async () => {
       const image = createTestImage({
-        id: 'img-exists' as UUID,
+        id: 'img-exists' as EntityId,
         sdId: testSdId,
         filename: 'img-exists.png',
       });
 
-      expect(await ctx.db.imageExists('img-exists' as UUID)).toBe(false);
+      expect(await ctx.db.imageExists('img-exists' as EntityId)).toBe(false);
 
       await ctx.db.upsertImage(image);
-      expect(await ctx.db.imageExists('img-exists' as UUID)).toBe(true);
+      expect(await ctx.db.imageExists('img-exists' as EntityId)).toBe(true);
 
-      await ctx.db.deleteImage('img-exists' as UUID);
-      expect(await ctx.db.imageExists('img-exists' as UUID)).toBe(false);
+      await ctx.db.deleteImage('img-exists' as EntityId);
+      expect(await ctx.db.imageExists('img-exists' as EntityId)).toBe(false);
     });
 
     it('should get image storage size', async () => {
       const images = [
         createTestImage({
-          id: 'img-size-1' as UUID,
+          id: 'img-size-1' as EntityId,
           sdId: testSdId,
           filename: 'img-size-1.png',
           size: 1000,
         }),
         createTestImage({
-          id: 'img-size-2' as UUID,
+          id: 'img-size-2' as EntityId,
           sdId: testSdId,
           filename: 'img-size-2.png',
           size: 2000,
         }),
         createTestImage({
-          id: 'img-size-3' as UUID,
+          id: 'img-size-3' as EntityId,
           sdId: testSdId,
           filename: 'img-size-3.png',
           size: 3000,
@@ -200,12 +200,12 @@ describe('SqliteDatabase Image Cache', () => {
 
       const images = [
         createTestImage({
-          id: 'img-count-1' as UUID,
+          id: 'img-count-1' as EntityId,
           sdId: testSdId,
           filename: 'img-count-1.png',
         }),
         createTestImage({
-          id: 'img-count-2' as UUID,
+          id: 'img-count-2' as EntityId,
           sdId: testSdId,
           filename: 'img-count-2.png',
         }),
@@ -224,7 +224,7 @@ describe('SqliteDatabase Image Cache', () => {
     });
 
     it('should return null for non-existent image', async () => {
-      const image = await ctx.db.getImage('non-existent' as UUID);
+      const image = await ctx.db.getImage('non-existent' as EntityId);
       expect(image).toBeNull();
     });
   });

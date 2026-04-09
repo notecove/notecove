@@ -83,7 +83,7 @@ describe('resolveLinks', () => {
     expect(result).toBe('First line [[My First Note]]\nSecond line');
   });
 
-  it('should handle case insensitive UUID matching', async () => {
+  it('should handle case insensitive EntityId matching', async () => {
     const text = '[[550E8400-E29B-41D4-A716-446655440000|Title]]';
     const result = await resolveLinks(text, mockResolver);
     expect(result).toBe('[[My First Note]]');

@@ -118,7 +118,7 @@ const DndWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <DndProvider backend={HTML5Backend}>{children}</DndProvider>
 );
 
-// Valid UUID for testing
+// Valid EntityId for testing
 const MOCK_PROJECT_ID = '550e8400-e29b-41d4-a716-446655440000';
 
 describe('ProjectWindow', () => {

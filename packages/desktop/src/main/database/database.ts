@@ -30,7 +30,7 @@ import type {
   CommentReactionCache,
   BacklinkItem,
 } from '@notecove/shared';
-import type { UUID } from '@notecove/shared';
+import type { EntityId } from '@notecove/shared';
 
 import { NoteRepository } from './note-repository';
 import { FolderRepository } from './folder-repository';
@@ -141,20 +141,20 @@ export class SqliteDatabase implements Database {
     return this.noteRepo.upsertNote(note);
   }
 
-  async getNote(noteId: UUID): Promise<NoteCache | null> {
+  async getNote(noteId: EntityId): Promise<NoteCache | null> {
     return this.noteRepo.getNote(noteId);
   }
 
-  async getHeadingsForNote(noteId: UUID): Promise<import('@notecove/shared').HeadingInfo[]> {
+  async getHeadingsForNote(noteId: EntityId): Promise<import('@notecove/shared').HeadingInfo[]> {
     return this.noteRepo.getHeadingsForNote(noteId);
   }
 
-  async getNotes(noteIds: UUID[]): Promise<NoteCache[]> {
+  async getNotes(noteIds: EntityId[]): Promise<NoteCache[]> {
     return this.noteRepo.getNotes(noteIds);
   }
 
   async getNotesByFolder(
-    folderId: UUID | null,
+    folderId: EntityId | null,
     tagFilter?: TagFilter,
     sdId?: string
   ): Promise<NoteCache[]> {
@@ -173,15 +173,15 @@ export class SqliteDatabase implements Database {
     return this.noteRepo.getDeletedNotes(sdId, tagFilter);
   }
 
-  async deleteNote(noteId: UUID): Promise<void> {
+  async deleteNote(noteId: EntityId): Promise<void> {
     return this.noteRepo.deleteNote(noteId);
   }
 
-  async deleteTask(taskId: UUID): Promise<void> {
+  async deleteTask(taskId: EntityId): Promise<void> {
     return this.taskRepo.deleteTask(taskId);
   }
 
-  async autoCleanupDeletedNotes(thresholdDays = 30): Promise<UUID[]> {
+  async autoCleanupDeletedNotes(thresholdDays = 30): Promise<EntityId[]> {
     return this.noteRepo.autoCleanupDeletedNotes(thresholdDays);
   }
 
@@ -284,7 +284,7 @@ export class SqliteDatabase implements Database {
     return this.folderRepo.upsertFolder(folder);
   }
 
-  async getFolder(folderId: UUID): Promise<FolderCache | null> {
+  async getFolder(folderId: EntityId): Promise<FolderCache | null> {
     return this.folderRepo.getFolder(folderId);
   }
 
@@ -296,7 +296,7 @@ export class SqliteDatabase implements Database {
     return this.folderRepo.getRootFolders(sdId);
   }
 
-  async getChildFolders(parentId: UUID): Promise<FolderCache[]> {
+  async getChildFolders(parentId: EntityId): Promise<FolderCache[]> {
     return this.folderRepo.getChildFolders(parentId);
   }
 
@@ -304,11 +304,11 @@ export class SqliteDatabase implements Database {
     return this.folderRepo.getVisibleFoldersBySd(sdId);
   }
 
-  async getDescendants(folderId: UUID): Promise<FolderCache[]> {
+  async getDescendants(folderId: EntityId): Promise<FolderCache[]> {
     return this.folderRepo.getDescendants(folderId);
   }
 
-  async deleteFolder(folderId: UUID): Promise<void> {
+  async deleteFolder(folderId: EntityId): Promise<void> {
     return this.folderRepo.deleteFolder(folderId);
   }
 
@@ -320,7 +320,7 @@ export class SqliteDatabase implements Database {
     return this.tagRepo.createTag(name);
   }
 
-  async getTag(tagId: UUID): Promise<Tag | null> {
+  async getTag(tagId: EntityId): Promise<Tag | null> {
     return this.tagRepo.getTag(tagId);
   }
 
@@ -332,27 +332,27 @@ export class SqliteDatabase implements Database {
     return this.tagRepo.getAllTags();
   }
 
-  async getTagsForNote(noteId: UUID): Promise<Tag[]> {
+  async getTagsForNote(noteId: EntityId): Promise<Tag[]> {
     return this.tagRepo.getTagsForNote(noteId);
   }
 
-  async getTagsForNotes(noteIds: UUID[]): Promise<Record<string, Tag[]>> {
+  async getTagsForNotes(noteIds: EntityId[]): Promise<Record<string, Tag[]>> {
     return this.tagRepo.getTagsForNotes(noteIds);
   }
 
-  async addTagToNote(noteId: UUID, tagId: UUID): Promise<void> {
+  async addTagToNote(noteId: EntityId, tagId: EntityId): Promise<void> {
     return this.tagRepo.addTagToNote(noteId, tagId);
   }
 
-  async removeTagFromNote(noteId: UUID, tagId: UUID): Promise<void> {
+  async removeTagFromNote(noteId: EntityId, tagId: EntityId): Promise<void> {
     return this.tagRepo.removeTagFromNote(noteId, tagId);
   }
 
-  async getNotesWithTag(tagId: UUID): Promise<NoteCache[]> {
+  async getNotesWithTag(tagId: EntityId): Promise<NoteCache[]> {
     return this.tagRepo.getNotesWithTag(tagId);
   }
 
-  async deleteTag(tagId: UUID): Promise<void> {
+  async deleteTag(tagId: EntityId): Promise<void> {
     return this.tagRepo.deleteTag(tagId);
   }
 
@@ -360,35 +360,35 @@ export class SqliteDatabase implements Database {
   // Inter-Note Link Operations - Delegated to LinkRepository
   // ============================================================================
 
-  async addLink(sourceNoteId: UUID, targetNoteId: UUID): Promise<boolean> {
+  async addLink(sourceNoteId: EntityId, targetNoteId: EntityId): Promise<boolean> {
     return this.linkRepo.addLink(sourceNoteId, targetNoteId);
   }
 
-  async removeLink(sourceNoteId: UUID, targetNoteId: UUID): Promise<void> {
+  async removeLink(sourceNoteId: EntityId, targetNoteId: EntityId): Promise<void> {
     return this.linkRepo.removeLink(sourceNoteId, targetNoteId);
   }
 
-  async getLinksFromNote(sourceNoteId: UUID): Promise<UUID[]> {
+  async getLinksFromNote(sourceNoteId: EntityId): Promise<EntityId[]> {
     return this.linkRepo.getLinksFromNote(sourceNoteId);
   }
 
-  async getLinksToNote(targetNoteId: UUID): Promise<UUID[]> {
+  async getLinksToNote(targetNoteId: EntityId): Promise<EntityId[]> {
     return this.linkRepo.getLinksToNote(targetNoteId);
   }
 
-  async getBacklinks(targetNoteId: UUID): Promise<NoteCache[]> {
+  async getBacklinks(targetNoteId: EntityId): Promise<NoteCache[]> {
     return this.linkRepo.getBacklinks(targetNoteId);
   }
 
-  async getBacklinksEnriched(targetNoteId: UUID): Promise<BacklinkItem[]> {
+  async getBacklinksEnriched(targetNoteId: EntityId): Promise<BacklinkItem[]> {
     return this.linkRepo.getBacklinksEnriched(targetNoteId);
   }
 
-  async removeAllLinksFromNote(noteId: UUID): Promise<void> {
+  async removeAllLinksFromNote(noteId: EntityId): Promise<void> {
     return this.linkRepo.removeAllLinksFromNote(noteId);
   }
 
-  async removeAllLinksToNote(noteId: UUID): Promise<void> {
+  async removeAllLinksToNote(noteId: EntityId): Promise<void> {
     return this.linkRepo.removeAllLinksToNote(noteId);
   }
 
@@ -396,23 +396,23 @@ export class SqliteDatabase implements Database {
   // Note-Task Link Operations - Delegated to TaskLinkRepository
   // ============================================================================
 
-  async addTaskLink(sourceNoteId: UUID, targetTaskId: UUID): Promise<boolean> {
+  async addTaskLink(sourceNoteId: EntityId, targetTaskId: EntityId): Promise<boolean> {
     return this.taskLinkRepo.addTaskLink(sourceNoteId, targetTaskId);
   }
 
-  async removeTaskLink(sourceNoteId: UUID, targetTaskId: UUID): Promise<void> {
+  async removeTaskLink(sourceNoteId: EntityId, targetTaskId: EntityId): Promise<void> {
     return this.taskLinkRepo.removeTaskLink(sourceNoteId, targetTaskId);
   }
 
-  async getTaskLinksFromNote(sourceNoteId: UUID): Promise<UUID[]> {
+  async getTaskLinksFromNote(sourceNoteId: EntityId): Promise<EntityId[]> {
     return this.taskLinkRepo.getTaskLinksFromNote(sourceNoteId);
   }
 
-  async getNotesLinkingToTask(targetTaskId: UUID): Promise<UUID[]> {
+  async getNotesLinkingToTask(targetTaskId: EntityId): Promise<EntityId[]> {
     return this.taskLinkRepo.getNotesLinkingToTask(targetTaskId);
   }
 
-  async removeAllTaskLinksFromNote(noteId: UUID): Promise<void> {
+  async removeAllTaskLinksFromNote(noteId: EntityId): Promise<void> {
     return this.taskLinkRepo.removeAllTaskLinksFromNote(noteId);
   }
 
@@ -420,23 +420,23 @@ export class SqliteDatabase implements Database {
   // Note-Folder Link Operations - Delegated to FolderLinkRepository
   // ============================================================================
 
-  async addFolderLink(sourceNoteId: UUID, targetFolderId: UUID): Promise<boolean> {
+  async addFolderLink(sourceNoteId: EntityId, targetFolderId: EntityId): Promise<boolean> {
     return this.folderLinkRepo.addFolderLink(sourceNoteId, targetFolderId);
   }
 
-  async removeFolderLink(sourceNoteId: UUID, targetFolderId: UUID): Promise<void> {
+  async removeFolderLink(sourceNoteId: EntityId, targetFolderId: EntityId): Promise<void> {
     return this.folderLinkRepo.removeFolderLink(sourceNoteId, targetFolderId);
   }
 
-  async getFolderLinksFromNote(sourceNoteId: UUID): Promise<UUID[]> {
+  async getFolderLinksFromNote(sourceNoteId: EntityId): Promise<EntityId[]> {
     return this.folderLinkRepo.getFolderLinksFromNote(sourceNoteId);
   }
 
-  async getNotesLinkingToFolder(targetFolderId: UUID): Promise<UUID[]> {
+  async getNotesLinkingToFolder(targetFolderId: EntityId): Promise<EntityId[]> {
     return this.folderLinkRepo.getNotesLinkingToFolder(targetFolderId);
   }
 
-  async removeAllFolderLinksFromNote(noteId: UUID): Promise<void> {
+  async removeAllFolderLinksFromNote(noteId: EntityId): Promise<void> {
     return this.folderLinkRepo.removeAllFolderLinksFromNote(noteId);
   }
 
@@ -468,7 +468,7 @@ export class SqliteDatabase implements Database {
     return this.userRepo.upsertUser(user);
   }
 
-  async getUser(userId: UUID): Promise<User | null> {
+  async getUser(userId: EntityId): Promise<User | null> {
     return this.userRepo.getUser(userId);
   }
 
@@ -625,7 +625,7 @@ export class SqliteDatabase implements Database {
     return this.imageRepo.upsertImage(image);
   }
 
-  async getImage(imageId: UUID): Promise<ImageCache | null> {
+  async getImage(imageId: EntityId): Promise<ImageCache | null> {
     return this.imageRepo.getImage(imageId);
   }
 
@@ -633,11 +633,11 @@ export class SqliteDatabase implements Database {
     return this.imageRepo.getImagesBySd(sdId);
   }
 
-  async deleteImage(imageId: UUID): Promise<void> {
+  async deleteImage(imageId: EntityId): Promise<void> {
     return this.imageRepo.deleteImage(imageId);
   }
 
-  async imageExists(imageId: UUID): Promise<boolean> {
+  async imageExists(imageId: EntityId): Promise<boolean> {
     return this.imageRepo.imageExists(imageId);
   }
 
@@ -717,19 +717,19 @@ export class SqliteDatabase implements Database {
     return this.commentRepo.upsertCommentThread(thread);
   }
 
-  async getCommentThread(threadId: UUID): Promise<CommentThreadCache | null> {
+  async getCommentThread(threadId: EntityId): Promise<CommentThreadCache | null> {
     return this.commentRepo.getCommentThread(threadId);
   }
 
-  async getCommentThreadsForNote(noteId: UUID): Promise<CommentThreadCache[]> {
+  async getCommentThreadsForNote(noteId: EntityId): Promise<CommentThreadCache[]> {
     return this.commentRepo.getCommentThreadsForNote(noteId);
   }
 
-  async deleteCommentThread(threadId: UUID): Promise<void> {
+  async deleteCommentThread(threadId: EntityId): Promise<void> {
     return this.commentRepo.deleteCommentThread(threadId);
   }
 
-  async deleteCommentThreadsForNote(noteId: UUID): Promise<void> {
+  async deleteCommentThreadsForNote(noteId: EntityId): Promise<void> {
     return this.commentRepo.deleteCommentThreadsForNote(noteId);
   }
 
@@ -741,19 +741,19 @@ export class SqliteDatabase implements Database {
     return this.commentRepo.upsertCommentReply(reply);
   }
 
-  async getCommentReply(replyId: UUID): Promise<CommentReplyCache | null> {
+  async getCommentReply(replyId: EntityId): Promise<CommentReplyCache | null> {
     return this.commentRepo.getCommentReply(replyId);
   }
 
-  async getRepliesForThread(threadId: UUID): Promise<CommentReplyCache[]> {
+  async getRepliesForThread(threadId: EntityId): Promise<CommentReplyCache[]> {
     return this.commentRepo.getRepliesForThread(threadId);
   }
 
-  async deleteCommentReply(replyId: UUID): Promise<void> {
+  async deleteCommentReply(replyId: EntityId): Promise<void> {
     return this.commentRepo.deleteCommentReply(replyId);
   }
 
-  async deleteRepliesForThread(threadId: UUID): Promise<void> {
+  async deleteRepliesForThread(threadId: EntityId): Promise<void> {
     return this.commentRepo.deleteRepliesForThread(threadId);
   }
 
@@ -765,22 +765,25 @@ export class SqliteDatabase implements Database {
     return this.commentRepo.upsertCommentReaction(reaction);
   }
 
-  async getCommentReaction(reactionId: UUID): Promise<CommentReactionCache | null> {
+  async getCommentReaction(reactionId: EntityId): Promise<CommentReactionCache | null> {
     return this.commentRepo.getCommentReaction(reactionId);
   }
 
   async getReactionsForTarget(
     targetType: 'thread' | 'reply',
-    targetId: UUID
+    targetId: EntityId
   ): Promise<CommentReactionCache[]> {
     return this.commentRepo.getReactionsForTarget(targetType, targetId);
   }
 
-  async deleteCommentReaction(reactionId: UUID): Promise<void> {
+  async deleteCommentReaction(reactionId: EntityId): Promise<void> {
     return this.commentRepo.deleteCommentReaction(reactionId);
   }
 
-  async deleteReactionsForTarget(targetType: 'thread' | 'reply', targetId: UUID): Promise<void> {
+  async deleteReactionsForTarget(
+    targetType: 'thread' | 'reply',
+    targetId: EntityId
+  ): Promise<void> {
     return this.commentRepo.deleteReactionsForTarget(targetType, targetId);
   }
 
@@ -793,8 +796,8 @@ export class SqliteDatabase implements Database {
    * Used to prevent deleting folders that are project defaults
    */
   async getProjectsUsingFolderAsDefault(
-    folderId: UUID
-  ): Promise<{ id: UUID; name: string; slugPrefix: string }[]> {
+    folderId: EntityId
+  ): Promise<{ id: EntityId; name: string; slugPrefix: string }[]> {
     return this.projectRepo.getProjectsUsingFolderAsDefault(folderId);
   }
 

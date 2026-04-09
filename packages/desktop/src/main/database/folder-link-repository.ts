@@ -3,7 +3,7 @@
  * Handles note→folder link reference tracking
  */
 
-import type { DatabaseAdapter, UUID } from '@notecove/shared';
+import type { DatabaseAdapter, EntityId } from '@notecove/shared';
 
 export class FolderLinkRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -12,7 +12,7 @@ export class FolderLinkRepository {
    * Add a link from a note to a folder
    * @returns true if link was added, false if target folder doesn't exist
    */
-  async addFolderLink(sourceNoteId: UUID, targetFolderId: UUID): Promise<boolean> {
+  async addFolderLink(sourceNoteId: EntityId, targetFolderId: EntityId): Promise<boolean> {
     try {
       await this.adapter.exec(
         'INSERT OR IGNORE INTO note_folder_links (source_note_id, target_folder_id) VALUES (?, ?)',
@@ -37,7 +37,7 @@ export class FolderLinkRepository {
   /**
    * Remove a link from a note to a folder
    */
-  async removeFolderLink(sourceNoteId: UUID, targetFolderId: UUID): Promise<void> {
+  async removeFolderLink(sourceNoteId: EntityId, targetFolderId: EntityId): Promise<void> {
     await this.adapter.exec(
       'DELETE FROM note_folder_links WHERE source_note_id = ? AND target_folder_id = ?',
       [sourceNoteId, targetFolderId]
@@ -47,7 +47,7 @@ export class FolderLinkRepository {
   /**
    * Get all folder IDs linked from a specific note (outgoing folder links)
    */
-  async getFolderLinksFromNote(sourceNoteId: UUID): Promise<UUID[]> {
+  async getFolderLinksFromNote(sourceNoteId: EntityId): Promise<EntityId[]> {
     const rows = await this.adapter.all<{ target_folder_id: string }>(
       'SELECT target_folder_id FROM note_folder_links WHERE source_note_id = ?',
       [sourceNoteId]
@@ -58,7 +58,7 @@ export class FolderLinkRepository {
   /**
    * Get all note IDs that link to a specific folder (incoming references)
    */
-  async getNotesLinkingToFolder(targetFolderId: UUID): Promise<UUID[]> {
+  async getNotesLinkingToFolder(targetFolderId: EntityId): Promise<EntityId[]> {
     const rows = await this.adapter.all<{ source_note_id: string }>(
       'SELECT source_note_id FROM note_folder_links WHERE target_folder_id = ?',
       [targetFolderId]
@@ -69,7 +69,7 @@ export class FolderLinkRepository {
   /**
    * Remove all folder links from a note
    */
-  async removeAllFolderLinksFromNote(noteId: UUID): Promise<void> {
+  async removeAllFolderLinksFromNote(noteId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM note_folder_links WHERE source_note_id = ?', [noteId]);
   }
 }

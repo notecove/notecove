@@ -151,17 +151,17 @@ export function getExtensionFromMimeType(mimeType: string): string | null {
 
 /**
  * Validate an image ID format
- * Accepts both UUID format (old images) and hex format (new content-addressed images)
+ * Accepts both EntityId format (old images) and hex format (new content-addressed images)
  *
  * @param id The image ID to validate
  * @returns true if valid, false otherwise
  *
  * Valid formats:
- * - UUID: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx (36 chars with dashes)
+ * - EntityId: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx (36 chars with dashes)
  * - Hex: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (32 chars, no dashes)
  */
 export function isValidImageId(id: string): boolean {
-  // UUID format (old images) - 36 chars with dashes
+  // EntityId format (old images) - 36 chars with dashes
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   // Hex format (new images after Phase 4) - 32 chars, no dashes
   const hexRegex = /^[0-9a-f]{32}$/i;
@@ -190,7 +190,7 @@ export class ImageStorage {
 
   /**
    * Get the full path for an image file
-   * @param imageId The image ID (UUID)
+   * @param imageId The image ID (EntityId)
    * @param mimeType The MIME type of the image
    * @throws Error if MIME type is not supported
    */
@@ -398,7 +398,7 @@ export class ImageStorage {
    * in the database. It scans the media directory for any file matching
    * {imageId}.{extension} where extension is a supported image type.
    *
-   * @param imageId The image ID to look for (UUID or hex format)
+   * @param imageId The image ID to look for (EntityId or hex format)
    * @returns Discovered image info or null if not found
    *
    * Security: Validates imageId format to prevent path traversal attacks

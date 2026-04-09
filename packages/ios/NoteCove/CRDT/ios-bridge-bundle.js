@@ -8880,7 +8880,8 @@ ${err2.toString()}`);
       }
       if (node.nodeName === "heading") {
         const levelAttr = node.getAttribute("level");
-        const level = typeof levelAttr === "number" ? levelAttr : parseInt(String(levelAttr), 10) || 1;
+        const parsed = typeof levelAttr === "number" ? levelAttr : parseInt(String(levelAttr), 10);
+        const level = isNaN(parsed) ? 1 : parsed;
         const existingId = node.getAttribute("id");
         const text2 = extractTextFromXmlElement(node);
         if (text2.trim()) {

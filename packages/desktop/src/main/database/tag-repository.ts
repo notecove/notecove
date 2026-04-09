@@ -3,7 +3,7 @@
  * Handles all tag operations
  */
 
-import type { DatabaseAdapter, Tag, NoteCache, UUID } from '@notecove/shared';
+import type { DatabaseAdapter, Tag, NoteCache, EntityId } from '@notecove/shared';
 import { generateBase32Id } from '@notecove/shared';
 
 export class TagRepository {
@@ -16,14 +16,14 @@ export class TagRepository {
       return existing;
     }
 
-    // Generate UUID for new tag
+    // Generate EntityId for new tag
     const id = generateBase32Id();
     await this.adapter.exec('INSERT INTO tags (id, name) VALUES (?, ?)', [id, name]);
 
     return { id, name };
   }
 
-  async getTag(tagId: UUID): Promise<Tag | null> {
+  async getTag(tagId: EntityId): Promise<Tag | null> {
     const row = await this.adapter.get<{ id: string; name: string }>(
       'SELECT * FROM tags WHERE id = ?',
       [tagId]
@@ -54,7 +54,7 @@ export class TagRepository {
     return rows;
   }
 
-  async getTagsForNotes(noteIds: UUID[]): Promise<Record<string, Tag[]>> {
+  async getTagsForNotes(noteIds: EntityId[]): Promise<Record<string, Tag[]>> {
     if (noteIds.length === 0) return {};
 
     const placeholders = noteIds.map(() => '?').join(',');
@@ -79,7 +79,7 @@ export class TagRepository {
     return result;
   }
 
-  async getTagsForNote(noteId: UUID): Promise<Tag[]> {
+  async getTagsForNote(noteId: EntityId): Promise<Tag[]> {
     const rows = await this.adapter.all<{ id: string; name: string }>(
       `SELECT t.id, t.name FROM tags t
        INNER JOIN note_tags nt ON t.id = nt.tag_id
@@ -91,21 +91,21 @@ export class TagRepository {
     return rows.map((row) => ({ id: row.id, name: row.name }));
   }
 
-  async addTagToNote(noteId: UUID, tagId: UUID): Promise<void> {
+  async addTagToNote(noteId: EntityId, tagId: EntityId): Promise<void> {
     await this.adapter.exec('INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?, ?)', [
       noteId,
       tagId,
     ]);
   }
 
-  async removeTagFromNote(noteId: UUID, tagId: UUID): Promise<void> {
+  async removeTagFromNote(noteId: EntityId, tagId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM note_tags WHERE note_id = ? AND tag_id = ?', [
       noteId,
       tagId,
     ]);
   }
 
-  async getNotesWithTag(tagId: UUID): Promise<NoteCache[]> {
+  async getNotesWithTag(tagId: EntityId): Promise<NoteCache[]> {
     const rows = await this.adapter.all<{
       id: string;
       title: string;
@@ -128,7 +128,7 @@ export class TagRepository {
     return rows.map((row) => this.mapNoteRow(row));
   }
 
-  async deleteTag(tagId: UUID): Promise<void> {
+  async deleteTag(tagId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM tags WHERE id = ?', [tagId]);
   }
 

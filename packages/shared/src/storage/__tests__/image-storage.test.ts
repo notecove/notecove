@@ -243,7 +243,7 @@ describe('ImageStorage', () => {
     });
 
     it('should save image with provided ID', async () => {
-      const customId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'; // Valid UUID format
+      const customId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'; // Valid EntityId format
       const result = await imageStorage.saveImage(testImageData, 'image/jpeg', customId);
 
       expect(result.imageId).toBe(customId);
@@ -305,7 +305,7 @@ describe('ImageStorage', () => {
         expect(result1.imageId).not.toBe(result2.imageId);
       });
 
-      it('should generate 32-char hex imageId (not UUID)', async () => {
+      it('should generate 32-char hex imageId (not EntityId)', async () => {
         const imageData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
         const result = await imageStorage.saveImage(imageData, 'image/png');
@@ -317,7 +317,7 @@ describe('ImageStorage', () => {
 
       it('should use provided custom ID instead of hash when specified', async () => {
         const imageData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
-        const customId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'; // Valid UUID format
+        const customId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'; // Valid EntityId format
 
         const result = await imageStorage.saveImage(imageData, 'image/png', customId);
 
@@ -340,7 +340,7 @@ describe('ImageStorage', () => {
         ).rejects.toThrow('Invalid imageId format');
       });
 
-      it('should accept valid UUID custom imageId', async () => {
+      it('should accept valid EntityId custom imageId', async () => {
         const imageData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
         const validUuid = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
 
@@ -433,7 +433,7 @@ describe('ImageStorage', () => {
     });
 
     it('should list all images', async () => {
-      // Use valid UUID format IDs
+      // Use valid EntityId format IDs
       const img1 = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
       const img2 = 'b2c3d4e5-f678-9012-bcde-f12345678901';
       const img3 = 'c3d4e5f6-7890-1234-cdef-123456789012';
@@ -544,7 +544,7 @@ describe('ImageStorage', () => {
       await imageStorage.initializeMediaDir();
     });
 
-    it('should discover existing image with UUID format ID', async () => {
+    it('should discover existing image with EntityId format ID', async () => {
       // Manually place image file (simulating cloud sync)
       const imageId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
       fs.setFile(`/test/sd/media/${imageId}.png`, testImageData);
@@ -610,7 +610,7 @@ describe('ImageStorage', () => {
 });
 
 describe('isValidImageId', () => {
-  it('should accept valid UUID format', () => {
+  it('should accept valid EntityId format', () => {
     expect(isValidImageId('a1b2c3d4-e5f6-7890-abcd-ef1234567890')).toBe(true);
     expect(isValidImageId('A1B2C3D4-E5F6-7890-ABCD-EF1234567890')).toBe(true); // uppercase
     expect(isValidImageId('00000000-0000-0000-0000-000000000000')).toBe(true);
@@ -629,7 +629,7 @@ describe('isValidImageId', () => {
     expect(isValidImageId('invalid')).toBe(false);
     expect(isValidImageId('too-short')).toBe(false);
     expect(isValidImageId('../../../etc/passwd')).toBe(false);
-    expect(isValidImageId('a1b2c3d4-e5f6-7890-abcd')).toBe(false); // incomplete UUID
+    expect(isValidImageId('a1b2c3d4-e5f6-7890-abcd')).toBe(false); // incomplete EntityId
     expect(isValidImageId('a1b2c3d4e5f67890abcdef123456789')).toBe(false); // 31 chars
     expect(isValidImageId('a1b2c3d4e5f67890abcdef12345678901')).toBe(false); // 33 chars
     expect(isValidImageId('a1b2c3d4-e5f6-7890-abcd-ef123456789g')).toBe(false); // invalid char 'g'

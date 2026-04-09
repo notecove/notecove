@@ -198,14 +198,14 @@ describe('iOS Heading Scroll Integration', () => {
 
   describe('ID Format Compatibility', () => {
     // These tests verify heading IDs work with all note ID formats
-    it('should work with Full UUID note IDs', () => {
+    it('should work with Full EntityId note IDs', () => {
       const headingId = generateHeadingId();
-      const noteId = '550e8400-e29b-41d4-a716-446655440000'; // Full UUID (36 chars)
+      const noteId = '550e8400-e29b-41d4-a716-446655440000'; // Full EntityId (36 chars)
 
       const tr = view.state.tr.replaceWith(
         0,
         view.state.doc.content.size,
-        schema.node('heading', { level: 1, id: headingId }, [schema.text('UUID Note Heading')])
+        schema.node('heading', { level: 1, id: headingId }, [schema.text('EntityId Note Heading')])
       );
       view.dispatch(tr);
 
@@ -229,15 +229,15 @@ describe('iOS Heading Scroll Integration', () => {
       expect(linkFormat).toMatch(/\[\[[0-9a-z]{26}#h_[A-Za-z0-9_-]{8}\]\]/);
     });
 
-    it('should work with Compact UUID note IDs', () => {
+    it('should work with Compact EntityId note IDs', () => {
       const headingId = generateHeadingId();
-      const noteId = 'VQ6EAOKbQdSnFkRmVUQAAA'; // Compact UUID (22 chars, case-sensitive)
+      const noteId = 'VQ6EAOKbQdSnFkRmVUQAAA'; // Compact EntityId (22 chars, case-sensitive)
 
       const tr = view.state.tr.replaceWith(
         0,
         view.state.doc.content.size,
         schema.node('heading', { level: 1, id: headingId }, [
-          schema.text('Compact UUID Note Heading'),
+          schema.text('Compact EntityId Note Heading'),
         ])
       );
       view.dispatch(tr);

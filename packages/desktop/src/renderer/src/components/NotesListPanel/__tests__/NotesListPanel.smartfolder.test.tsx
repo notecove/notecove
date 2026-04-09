@@ -241,7 +241,7 @@ Object.defineProperty(window, 'electronAPI', {
   writable: true,
 });
 
-// Valid UUIDs for tests (TaskCard requires valid UUID format for slug formatting)
+// Valid UUIDs for tests (TaskCard requires valid EntityId format for slug formatting)
 const TASK_UUID_1 = '00000000-0000-4000-8000-000000000001';
 const NOTE_UUID_1 = '00000000-0000-4000-8000-000000000011';
 

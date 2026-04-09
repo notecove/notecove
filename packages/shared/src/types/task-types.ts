@@ -6,7 +6,7 @@
  * relationships to other tasks.
  */
 
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 
 /**
  * Task priority levels (1-5)
@@ -30,7 +30,7 @@ export interface TaskMetadata {
   isTask: boolean;
 
   /** Project ID - required for tasks, null for regular notes */
-  projectId: UUID | null;
+  projectId: EntityId | null;
 
   /** State ID from project's state configuration */
   stateId: string | null;
@@ -42,7 +42,7 @@ export interface TaskMetadata {
   typeId: string | null;
 
   /** Parent task ID for subtask hierarchy */
-  parentTaskId: UUID | null;
+  parentTaskId: EntityId | null;
 }
 
 /**
@@ -66,8 +66,8 @@ export type TaskRelationshipType = 'blocks' | 'discovered_from';
  * Task relationship record
  */
 export interface TaskRelationship {
-  taskId: UUID;
-  relatedTaskId: UUID;
+  taskId: EntityId;
+  relatedTaskId: EntityId;
   relationshipType: TaskRelationshipType;
   created: number;
 }
@@ -77,16 +77,16 @@ export interface TaskRelationship {
  */
 export interface Task {
   /** Note ID */
-  id: UUID;
+  id: EntityId;
 
   /** Task title (from note title) */
   title: string;
 
   /** Storage directory ID */
-  sdId: UUID;
+  sdId: EntityId;
 
   /** Folder ID (null for unfiled) */
-  folderId: UUID | null;
+  folderId: EntityId | null;
 
   /** Creation timestamp */
   created: number;
@@ -101,7 +101,7 @@ export interface Task {
   pinned: boolean;
 
   /** Project ID - required for tasks */
-  projectId: UUID;
+  projectId: EntityId;
 
   /** State ID from project config */
   stateId: string;
@@ -113,7 +113,7 @@ export interface Task {
   typeId: string | null;
 
   /** Parent task ID (optional) */
-  parentTaskId: UUID | null;
+  parentTaskId: EntityId | null;
 
   /** Position for ordering within Kanban columns (fractional index string) */
   position: string | null;
@@ -139,13 +139,13 @@ export interface CreateTaskInput {
   title: string;
 
   /** Project ID */
-  projectId: UUID;
+  projectId: EntityId;
 
   /** Explicit task ID (optional — defaults to auto-generated Base32 ID) */
   id?: string;
 
   /** Storage directory ID (optional - derived from project if not provided) */
-  sdId?: UUID;
+  sdId?: EntityId;
 
   /** Initial state ID (defaults to first non-terminal state) */
   stateId?: string;
@@ -157,10 +157,10 @@ export interface CreateTaskInput {
   typeId?: string;
 
   /** Parent task ID (optional) */
-  parentTaskId?: UUID;
+  parentTaskId?: EntityId;
 
   /** Folder ID (optional, defaults to project's default folder) */
-  folderId?: UUID;
+  folderId?: EntityId;
 
   /** Initial content (optional) */
   content?: string;
@@ -186,10 +186,10 @@ export interface UpdateTaskInput {
   typeId?: string | null;
 
   /** New parent task ID (use null to clear) */
-  parentTaskId?: UUID | null;
+  parentTaskId?: EntityId | null;
 
   /** New folder ID */
-  folderId?: UUID | null;
+  folderId?: EntityId | null;
 
   /** New position for Kanban ordering (fractional index string, use null to clear) */
   position?: string | null;

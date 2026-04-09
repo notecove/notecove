@@ -10,7 +10,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { BetterSqliteAdapter } from '../adapter';
 import { SqliteDatabase } from '../database';
-import type { NoteCache, FolderCache, User, UUID, ImageCache } from '@notecove/shared';
+import type { NoteCache, FolderCache, User, EntityId, ImageCache } from '@notecove/shared';
 
 // ============================================================================
 // Test Database Setup
@@ -54,10 +54,10 @@ export async function cleanupTestDatabase(ctx: TestDatabaseContext): Promise<voi
  */
 export function createTestNote(overrides: Partial<NoteCache> = {}): NoteCache {
   return {
-    id: 'note-1' as UUID,
+    id: 'note-1' as EntityId,
     title: 'Test Note',
     sdId: 'sd-1',
-    folderId: 'folder-1' as UUID,
+    folderId: 'folder-1' as EntityId,
     created: Date.now(),
     modified: Date.now(),
     deleted: false,
@@ -76,7 +76,7 @@ export function createTestNote(overrides: Partial<NoteCache> = {}): NoteCache {
  */
 export function createTestFolder(overrides: Partial<FolderCache> = {}): FolderCache {
   return {
-    id: 'folder-1' as UUID,
+    id: 'folder-1' as EntityId,
     name: 'Test Folder',
     parentId: null,
     sdId: 'sd-1',
@@ -91,7 +91,7 @@ export function createTestFolder(overrides: Partial<FolderCache> = {}): FolderCa
  */
 export function createTestUser(overrides: Partial<User> = {}): User {
   return {
-    id: 'user-1' as UUID,
+    id: 'user-1' as EntityId,
     username: 'testuser',
     lastSeen: Date.now(),
     ...overrides,
@@ -103,7 +103,7 @@ export function createTestUser(overrides: Partial<User> = {}): User {
  */
 export function createTestImage(overrides: Partial<ImageCache> = {}): ImageCache {
   return {
-    id: 'image-1' as UUID,
+    id: 'image-1' as EntityId,
     sdId: 'sd-1',
     filename: 'test-image.png',
     width: 100,
@@ -121,4 +121,4 @@ export function createTestImage(overrides: Partial<ImageCache> = {}): ImageCache
 
 export { SqliteDatabase } from '../database';
 export { BetterSqliteAdapter } from '../adapter';
-export type { NoteCache, FolderCache, User, UUID, ImageCache } from '@notecove/shared';
+export type { NoteCache, FolderCache, User, EntityId, ImageCache } from '@notecove/shared';

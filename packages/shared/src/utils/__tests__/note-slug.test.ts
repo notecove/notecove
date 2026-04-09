@@ -36,7 +36,7 @@ describe('note-slug', () => {
       expect(result.uniquePrefix).toHaveLength(NOTE_MIN_PREFIX_LENGTH);
     });
 
-    it('should handle compact UUID input', () => {
+    it('should handle compact EntityId input', () => {
       const encoded = testId1;
       const result = formatNoteSlug(encoded, NOTE_MIN_PREFIX_LENGTH);
 
@@ -116,7 +116,7 @@ describe('note-slug', () => {
   });
 
   describe('parsedNoteSlugToUuid', () => {
-    it('should convert complete parsed slug to UUID', () => {
+    it('should convert complete parsed slug to EntityId', () => {
       const encoded = testId1;
       const parsed = parseNoteSlug(`note-${encoded}`);
 
@@ -160,7 +160,7 @@ describe('note-slug', () => {
   });
 
   describe('round-trip conversion', () => {
-    it('should convert UUID to slug and back', () => {
+    it('should convert EntityId to slug and back', () => {
       const encoded = testId1;
       const slug = formatNoteSlug(testId1, NOTE_MIN_PREFIX_LENGTH);
 

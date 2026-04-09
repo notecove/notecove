@@ -588,7 +588,7 @@ function renderText(node: JSONContent, ctx: CommentRenderContext): string {
 
 /**
  * Highlight inter-note links [[uuid]] with styled chip
- * Note: In print preview, we show the UUID since we don't have async title lookup.
+ * Note: In print preview, we show the EntityId since we don't have async title lookup.
  * The PrintPreviewWindow can resolve titles if needed.
  */
 function highlightInterNoteLinks(text: string): string {

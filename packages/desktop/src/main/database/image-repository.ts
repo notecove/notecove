@@ -3,7 +3,7 @@
  * Handles image cache operations
  */
 
-import type { DatabaseAdapter, ImageCache, UUID } from '@notecove/shared';
+import type { DatabaseAdapter, ImageCache, EntityId } from '@notecove/shared';
 
 export class ImageRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -33,7 +33,7 @@ export class ImageRepository {
     );
   }
 
-  async getImage(imageId: UUID): Promise<ImageCache | null> {
+  async getImage(imageId: EntityId): Promise<ImageCache | null> {
     const row = await this.adapter.get<{
       id: string;
       sd_id: string;
@@ -83,11 +83,11 @@ export class ImageRepository {
     }));
   }
 
-  async deleteImage(imageId: UUID): Promise<void> {
+  async deleteImage(imageId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM images WHERE id = ?', [imageId]);
   }
 
-  async imageExists(imageId: UUID): Promise<boolean> {
+  async imageExists(imageId: EntityId): Promise<boolean> {
     const row = await this.adapter.get<{ count: number }>(
       'SELECT COUNT(*) as count FROM images WHERE id = ?',
       [imageId]

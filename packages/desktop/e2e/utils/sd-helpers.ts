@@ -78,7 +78,7 @@ export function getRecentlyDeletedTestId(sdId: string): string {
 /**
  * Get the data-testid for a user folder tree node.
  *
- * @param folderId - The folder ID (UUID)
+ * @param folderId - The folder ID (EntityId)
  * @returns The data-testid string (e.g., "folder-tree-node-abc123-def456")
  */
 export function getFolderTestId(folderId: string): string {

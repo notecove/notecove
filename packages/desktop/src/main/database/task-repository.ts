@@ -10,7 +10,7 @@
 import { generateKeyBetween } from 'fractional-indexing';
 import type {
   DatabaseAdapter,
-  UUID,
+  EntityId,
   Task,
   CreateTaskInput,
   UpdateTaskInput,
@@ -96,17 +96,17 @@ export interface TaskCache extends Task {
  */
 export interface TaskFilter {
   /** Filter by project */
-  projectId?: UUID;
+  projectId?: EntityId;
   /** Filter by state */
   stateId?: string;
   /** Filter by multiple states */
   stateIds?: string[];
   /** Filter by folder (null = no folder) */
-  folderId?: UUID | null;
+  folderId?: EntityId | null;
   /** Include tasks in subfolders */
   includeFolderDescendants?: boolean;
   /** Filter by parent task (null = root tasks only) */
-  parentTaskId?: UUID | null;
+  parentTaskId?: EntityId | null;
   /** Filter by exact priority */
   priority?: TaskPriority;
   /** Filter by minimum priority */
@@ -128,7 +128,7 @@ export interface TaskFilter {
   /** Include deleted tasks (default: false) */
   deleted?: boolean;
   /** Storage directory ID */
-  sdId?: UUID;
+  sdId?: EntityId;
   /** Limit results */
   limit?: number;
   /** Tag filter (include/exclude by tag IDs) */
@@ -412,7 +412,7 @@ export class TaskRepository {
   /**
    * Get a task by ID
    */
-  async getTask(taskId: UUID): Promise<TaskCache | null> {
+  async getTask(taskId: EntityId): Promise<TaskCache | null> {
     const row = await this.adapter.get<TaskRow>(this.buildTaskQuery('WHERE t.note_id = ?'), [
       taskId,
     ]);
@@ -425,7 +425,7 @@ export class TaskRepository {
    * Batch fetch multiple tasks by ID in a single query.
    * Returns only tasks that exist (non-existent IDs are silently skipped).
    */
-  async getTasks(taskIds: UUID[]): Promise<TaskCache[]> {
+  async getTasks(taskIds: EntityId[]): Promise<TaskCache[]> {
     if (taskIds.length === 0) return [];
 
     const placeholders = taskIds.map(() => '?').join(',');
@@ -440,7 +440,7 @@ export class TaskRepository {
    * Lightweight batch existence check for task IDs.
    * Returns a Set of IDs that exist in the tasks table.
    */
-  async taskIdsExist(taskIds: UUID[]): Promise<Set<string>> {
+  async taskIdsExist(taskIds: EntityId[]): Promise<Set<string>> {
     if (taskIds.length === 0) return new Set();
 
     const placeholders = taskIds.map(() => '?').join(',');
@@ -454,7 +454,7 @@ export class TaskRepository {
   /**
    * Update a task
    */
-  async updateTask(taskId: UUID, input: UpdateTaskInput): Promise<TaskCache> {
+  async updateTask(taskId: EntityId, input: UpdateTaskInput): Promise<TaskCache> {
     const task = await this.getTask(taskId);
     if (!task) {
       throw new Error(`Task not found: ${taskId}`);
@@ -592,11 +592,11 @@ export class TaskRepository {
    * Subtasks are NOT moved — their parentTaskId is cleared.
    */
   async moveTaskToProject(
-    taskId: UUID,
-    targetProjectId: UUID,
+    taskId: EntityId,
+    targetProjectId: EntityId,
     overrides?: { stateId?: string; typeId?: string | null },
     options?: { preserveParent?: boolean; preserveFolder?: boolean }
-  ): Promise<{ task: TaskCache; affectedChildIds: UUID[] }> {
+  ): Promise<{ task: TaskCache; affectedChildIds: EntityId[] }> {
     const task = await this.getTask(taskId);
     if (!task) {
       throw new Error(`Task not found: ${taskId}`);
@@ -696,7 +696,7 @@ export class TaskRepository {
 
     // Clear parentTaskId on children only when not preserving parent references.
     // affectedChildIds reports which children were actually modified.
-    let affectedChildIds: UUID[] = [];
+    let affectedChildIds: EntityId[] = [];
     if (!options?.preserveParent && childIds.length > 0) {
       await this.adapter.exec(
         'UPDATE tasks SET parent_task_id = NULL, modified = ? WHERE parent_task_id = ?',
@@ -723,9 +723,9 @@ export class TaskRepository {
    * Created timestamp is preserved from X; modified is set to now.
    */
   async moveTaskToProjectCrossSD(
-    taskId: UUID,
-    newTaskId: UUID,
-    targetProjectId: UUID,
+    taskId: EntityId,
+    newTaskId: EntityId,
+    targetProjectId: EntityId,
     overrides?: { stateId?: string; typeId?: string | null }
   ): Promise<TaskCache> {
     const task = await this.getTask(taskId);
@@ -847,7 +847,7 @@ export class TaskRepository {
   /**
    * Soft delete a task
    */
-  async deleteTask(taskId: UUID): Promise<void> {
+  async deleteTask(taskId: EntityId): Promise<void> {
     const now = Date.now();
     await this.adapter.exec('UPDATE notes SET deleted = 1, modified = ? WHERE id = ?', [
       now,
@@ -866,21 +866,21 @@ export class TaskRepository {
    */
   async upsertTaskFromSync(
     input: {
-      id: UUID;
+      id: EntityId;
       title: string;
-      sdId: UUID;
-      folderId: UUID | null;
+      sdId: EntityId;
+      folderId: EntityId | null;
       created: number;
       modified: number;
       deleted: boolean;
       pinned: boolean;
       contentPreview: string;
       contentText: string;
-      projectId: UUID;
+      projectId: EntityId;
       stateId: string | null;
       priority: TaskPriority | null;
       typeId: string | null;
-      parentTaskId: UUID | null;
+      parentTaskId: EntityId | null;
       listPosition: string | null;
       folderListPosition?: string | null;
       boardPositions: Record<string, TaskBoardPosition> | null;
@@ -1701,7 +1701,7 @@ export class TaskRepository {
   /**
    * Batch fetch note titles for link resolution
    */
-  private async getNotesTitlesBatch(noteIds: UUID[]): Promise<Map<UUID, string>> {
+  private async getNotesTitlesBatch(noteIds: EntityId[]): Promise<Map<EntityId, string>> {
     if (noteIds.length === 0) {
       return new Map();
     }
@@ -1711,7 +1711,7 @@ export class TaskRepository {
 
     const rows = await this.adapter.all<{ id: string; title: string }>(sql, noteIds);
 
-    const titleMap = new Map<UUID, string>();
+    const titleMap = new Map<EntityId, string>();
     for (const row of rows) {
       titleMap.set(row.id, row.title);
     }
@@ -1736,7 +1736,7 @@ export class TaskRepository {
     const tasks = await this.listTasks({ projectId: project.id });
 
     // Find matches using per-task prefix lengths
-    const matches: { taskId: UUID; title: string; slug: FormattedSlug }[] = [];
+    const matches: { taskId: EntityId; title: string; slug: FormattedSlug }[] = [];
 
     // Normalize partialId to lowercase for case-insensitive matching (Base32 IDs are lowercase)
     const normalizedPartialId = partialId.toLowerCase();
@@ -1766,7 +1766,7 @@ export class TaskRepository {
   /**
    * Calculate unique prefix length for a task
    */
-  async calculateUniquePrefix(projectId: UUID, _taskId: UUID): Promise<number> {
+  async calculateUniquePrefix(projectId: EntityId, _taskId: EntityId): Promise<number> {
     const tasks = await this.listTasks({ projectId });
     const encodedIds = tasks.map((t) => normalizeUuid(t.id));
     return calculateUniquePrefixLength(encodedIds);
@@ -1811,14 +1811,14 @@ export class TaskRepository {
   /**
    * Get child tasks
    */
-  async getChildTasks(taskId: UUID): Promise<TaskCache[]> {
+  async getChildTasks(taskId: EntityId): Promise<TaskCache[]> {
     return this.listTasks({ parentTaskId: taskId });
   }
 
   /**
    * Get parent task
    */
-  async getParentTask(taskId: UUID): Promise<TaskCache | null> {
+  async getParentTask(taskId: EntityId): Promise<TaskCache | null> {
     const task = await this.getTask(taskId);
     if (!task?.parentTaskId) {
       return null;
@@ -1834,7 +1834,7 @@ export class TaskRepository {
    * Update task state with auto-completion check
    * This is the preferred method for state changes as it triggers auto-completion
    */
-  async updateTaskState(taskId: UUID, stateId: string): Promise<TaskCache> {
+  async updateTaskState(taskId: EntityId, stateId: string): Promise<TaskCache> {
     const task = await this.getTask(taskId);
     if (!task) {
       throw new Error(`Task not found: ${taskId}`);
@@ -1864,7 +1864,7 @@ export class TaskRepository {
    * Check if all children of a task are in terminal state
    * If so, auto-complete the parent (and cascade to grandparents)
    */
-  private async checkAutoCompletion(taskId: UUID): Promise<void> {
+  private async checkAutoCompletion(taskId: EntityId): Promise<void> {
     const task = await this.getTask(taskId);
     if (!task) return;
 
@@ -1897,7 +1897,7 @@ export class TaskRepository {
    * Get the first terminal state for a project (used for auto-completion)
    */
   private async getFirstTerminalState(
-    projectId: UUID
+    projectId: EntityId
   ): Promise<{ id: string; name: string } | null> {
     return this.adapter.get<{ id: string; name: string }>(
       `SELECT id, name FROM project_states
@@ -1918,7 +1918,7 @@ export class TaskRepository {
    * @param blockingTaskId The task that blocks it
    * @returns Warning message if circular blocking detected, null otherwise
    */
-  async addBlockingTask(taskId: UUID, blockingTaskId: UUID): Promise<string | null> {
+  async addBlockingTask(taskId: EntityId, blockingTaskId: EntityId): Promise<string | null> {
     const task = await this.getTask(taskId);
     const blocker = await this.getTask(blockingTaskId);
 
@@ -1947,7 +1947,7 @@ export class TaskRepository {
   /**
    * Remove a blocking relationship
    */
-  async removeBlockingTask(taskId: UUID, blockingTaskId: UUID): Promise<void> {
+  async removeBlockingTask(taskId: EntityId, blockingTaskId: EntityId): Promise<void> {
     await this.adapter.exec(
       `DELETE FROM task_relationships
        WHERE task_id = ? AND related_task_id = ? AND relationship_type = 'blocks'`,
@@ -1958,7 +1958,7 @@ export class TaskRepository {
   /**
    * Get tasks that block the given task
    */
-  async getBlockingTasks(taskId: UUID): Promise<TaskCache[]> {
+  async getBlockingTasks(taskId: EntityId): Promise<TaskCache[]> {
     const rows = await this.adapter.all<TaskRow>(
       this.buildTaskQuery(
         `INNER JOIN task_relationships tr ON tr.related_task_id = t.note_id
@@ -1972,7 +1972,7 @@ export class TaskRepository {
   /**
    * Get tasks that this task blocks (reverse lookup)
    */
-  async getBlockedByTasks(taskId: UUID): Promise<TaskCache[]> {
+  async getBlockedByTasks(taskId: EntityId): Promise<TaskCache[]> {
     const rows = await this.adapter.all<TaskRow>(
       this.buildTaskQuery(
         `INNER JOIN task_relationships tr ON tr.task_id = t.note_id
@@ -1992,10 +1992,13 @@ export class TaskRepository {
    * - A cycle exists if newBlockerId is already blocked by taskId (directly or indirectly)
    * - i.e., starting from newBlockerId, following the "is blocked by" chain, can we reach taskId?
    */
-  private async detectCircularBlocking(taskId: UUID, newBlockerId: UUID): Promise<string | null> {
+  private async detectCircularBlocking(
+    taskId: EntityId,
+    newBlockerId: EntityId
+  ): Promise<string | null> {
     // BFS to find if taskId is in the blocker chain of newBlockerId
-    const queue: UUID[] = [newBlockerId];
-    const visited = new Set<UUID>();
+    const queue: EntityId[] = [newBlockerId];
+    const visited = new Set<EntityId>();
 
     while (queue.length > 0) {
       const current = queue.shift();
@@ -2019,11 +2022,11 @@ export class TaskRepository {
   /**
    * Check if task has any circular blocking (for display)
    */
-  async hasCircularBlocking(taskId: UUID): Promise<boolean> {
-    const visited = new Set<UUID>();
-    const stack = new Set<UUID>();
+  async hasCircularBlocking(taskId: EntityId): Promise<boolean> {
+    const visited = new Set<EntityId>();
+    const stack = new Set<EntityId>();
 
-    const hasCycle = async (id: UUID): Promise<boolean> => {
+    const hasCycle = async (id: EntityId): Promise<boolean> => {
       if (stack.has(id)) return true;
       if (visited.has(id)) return false;
 
@@ -2045,7 +2048,7 @@ export class TaskRepository {
   /**
    * Add a discovered-from relationship
    */
-  async addDiscoveredFrom(taskId: UUID, sourceTaskId: UUID): Promise<void> {
+  async addDiscoveredFrom(taskId: EntityId, sourceTaskId: EntityId): Promise<void> {
     const task = await this.getTask(taskId);
     const source = await this.getTask(sourceTaskId);
 
@@ -2063,7 +2066,7 @@ export class TaskRepository {
   /**
    * Remove a discovered-from relationship
    */
-  async removeDiscoveredFrom(taskId: UUID, sourceTaskId: UUID): Promise<void> {
+  async removeDiscoveredFrom(taskId: EntityId, sourceTaskId: EntityId): Promise<void> {
     await this.adapter.exec(
       `DELETE FROM task_relationships
        WHERE task_id = ? AND related_task_id = ? AND relationship_type = 'discovered_from'`,
@@ -2074,7 +2077,7 @@ export class TaskRepository {
   /**
    * Get tasks that this task was discovered from
    */
-  async getDiscoveredFromTasks(taskId: UUID): Promise<TaskCache[]> {
+  async getDiscoveredFromTasks(taskId: EntityId): Promise<TaskCache[]> {
     const rows = await this.adapter.all<TaskRow>(
       this.buildTaskQuery(
         `INNER JOIN task_relationships tr ON tr.related_task_id = t.note_id
@@ -2088,7 +2091,7 @@ export class TaskRepository {
   /**
    * Get tasks that were discovered from this task (inverse of getDiscoveredFromTasks)
    */
-  async getExposedTasks(sourceTaskId: UUID): Promise<TaskCache[]> {
+  async getExposedTasks(sourceTaskId: EntityId): Promise<TaskCache[]> {
     const rows = await this.adapter.all<TaskRow>(
       this.buildTaskQuery(
         `INNER JOIN task_relationships tr ON tr.task_id = t.note_id
@@ -2107,9 +2110,9 @@ export class TaskRepository {
    * @param discoveredFrom Array of discoveredFrom task IDs from CRDT
    */
   async syncRelationshipsFromCRDT(
-    taskId: UUID,
-    blockers: UUID[],
-    discoveredFrom: UUID[]
+    taskId: EntityId,
+    blockers: EntityId[],
+    discoveredFrom: EntityId[]
   ): Promise<void> {
     // Delete all existing relationships for this task
     await this.adapter.exec(`DELETE FROM task_relationships WHERE task_id = ?`, [taskId]);
@@ -2230,12 +2233,12 @@ export class TaskRepository {
    */
   async getReadyTasksWithWarnings(filter: TaskFilter = {}): Promise<{
     tasks: TaskCache[];
-    circularWarnings: { taskId: UUID; title: string }[];
+    circularWarnings: { taskId: EntityId; title: string }[];
   }> {
     const tasks = await this.getReadyTasks(filter);
 
     // Check each task for circular blocking
-    const circularWarnings: { taskId: UUID; title: string }[] = [];
+    const circularWarnings: { taskId: EntityId; title: string }[] = [];
     for (const task of tasks) {
       if (await this.hasCircularBlocking(task.id)) {
         circularWarnings.push({ taskId: task.id, title: task.title });
@@ -2248,9 +2251,9 @@ export class TaskRepository {
   /**
    * Check if setting a parent would create a cycle
    */
-  private async wouldCreateParentCycle(taskId: UUID, parentTaskId: UUID): Promise<boolean> {
-    let current: UUID | null = parentTaskId;
-    const visited = new Set<UUID>();
+  private async wouldCreateParentCycle(taskId: EntityId, parentTaskId: EntityId): Promise<boolean> {
+    let current: EntityId | null = parentTaskId;
+    const visited = new Set<EntityId>();
 
     while (current) {
       if (current === taskId) return true;
@@ -2324,7 +2327,7 @@ export class TaskRepository {
   /**
    * Get all deleted tasks (for empty trash)
    */
-  async getDeletedTasks(sdId?: UUID, tagFilter?: TagFilter): Promise<TaskCache[]> {
+  async getDeletedTasks(sdId?: EntityId, tagFilter?: TagFilter): Promise<TaskCache[]> {
     const conditions = ['n.deleted = 1'];
     const params: unknown[] = [];
 
@@ -2346,7 +2349,7 @@ export class TaskRepository {
   /**
    * Get count of deleted tasks
    */
-  async getDeletedTaskCount(sdId?: UUID): Promise<number> {
+  async getDeletedTaskCount(sdId?: EntityId): Promise<number> {
     const conditions = ['n.deleted = 1'];
     const params: unknown[] = [];
 
@@ -2366,7 +2369,7 @@ export class TaskRepository {
    * Hard delete a task (permanent deletion from disk and database)
    * This also removes the task ID from any other tasks' relationship arrays
    */
-  async hardDeleteTask(taskId: UUID): Promise<void> {
+  async hardDeleteTask(taskId: EntityId): Promise<void> {
     // Find all tasks that reference this task in their relationships
     const referencingTasks = await this.adapter.all<{ task_id: string }>(
       `SELECT DISTINCT task_id FROM task_relationships WHERE related_task_id = ?`,
@@ -2487,7 +2490,7 @@ export class TaskRepository {
    * Only returns non-deleted tasks so that slug prefix lengths are computed
    * against the live task set rather than accumulated historical records.
    */
-  async getTaskIdsForProject(projectId: UUID): Promise<string[]> {
+  async getTaskIdsForProject(projectId: EntityId): Promise<string[]> {
     const rows = await this.adapter.all<{ note_id: string }>(
       'SELECT t.note_id FROM tasks t JOIN notes n ON t.note_id = n.id WHERE t.project_id = ? AND n.deleted = 0',
       [projectId]

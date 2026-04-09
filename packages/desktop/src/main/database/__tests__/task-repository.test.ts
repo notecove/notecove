@@ -8,7 +8,7 @@ import { tmpdir } from 'os';
 import { BetterSqliteAdapter } from '../adapter';
 import { SqliteDatabase } from '../database';
 import { TaskRepository, type TaskCache } from '../task-repository';
-import type { UUID, CreateTaskInput, TaskPriority } from '@notecove/shared';
+import type { EntityId, CreateTaskInput, TaskPriority } from '@notecove/shared';
 import { __resetMock as resetUuidMock } from '../../../__mocks__/uuid';
 
 describe('TaskRepository', () => {
@@ -17,9 +17,9 @@ describe('TaskRepository', () => {
   let repository: TaskRepository;
 
   // Test data IDs
-  const testSdId = 'sd-test-001' as UUID;
-  const testProjectId = 'project-test-001' as UUID;
-  const testFolderId = 'folder-test-001' as UUID;
+  const testSdId = 'sd-test-001' as EntityId;
+  const testProjectId = 'project-test-001' as EntityId;
+  const testFolderId = 'folder-test-001' as EntityId;
 
   // State IDs (created during setup)
   let triageStateId: string;
@@ -31,7 +31,7 @@ describe('TaskRepository', () => {
   let featureTypeId: string;
 
   beforeEach(async () => {
-    // Reset UUID mock counter
+    // Reset EntityId mock counter
     resetUuidMock();
 
     // Create temporary database for each test
@@ -158,7 +158,7 @@ describe('TaskRepository', () => {
       await expect(
         repository.createTask(
           createTestTaskInput({
-            projectId: 'non-existent-project' as UUID,
+            projectId: 'non-existent-project' as EntityId,
           })
         )
       ).rejects.toThrow('Project not found');
@@ -209,7 +209,7 @@ describe('TaskRepository', () => {
 
     it('should throw error for parent task in different project', async () => {
       // Create another project
-      const otherProjectId = 'project-other' as UUID;
+      const otherProjectId = 'project-other' as EntityId;
 
       const adapter = db['adapter'] as BetterSqliteAdapter;
       await adapter.exec(
@@ -249,7 +249,7 @@ describe('TaskRepository', () => {
     });
 
     it('should return null for non-existent task', async () => {
-      const retrieved = await repository.getTask('non-existent-id' as UUID);
+      const retrieved = await repository.getTask('non-existent-id' as EntityId);
       expect(retrieved).toBeNull();
     });
 
@@ -308,7 +308,7 @@ describe('TaskRepository', () => {
 
     it('should update task folder', async () => {
       // Create another folder
-      const otherFolderId = 'folder-other' as UUID;
+      const otherFolderId = 'folder-other' as EntityId;
       await db.upsertFolder({
         id: otherFolderId,
         name: 'Other Folder',
@@ -335,7 +335,7 @@ describe('TaskRepository', () => {
 
     it('should throw error for non-existent task', async () => {
       await expect(
-        repository.updateTask('non-existent-id' as UUID, { title: 'Updated' })
+        repository.updateTask('non-existent-id' as EntityId, { title: 'Updated' })
       ).rejects.toThrow('Task not found');
     });
 
@@ -415,7 +415,7 @@ describe('TaskRepository', () => {
       const tasks = await repository.listTasks({ projectId: testProjectId });
       expect(tasks).toHaveLength(3);
 
-      const noTasks = await repository.listTasks({ projectId: 'other-project' as UUID });
+      const noTasks = await repository.listTasks({ projectId: 'other-project' as EntityId });
       expect(noTasks).toHaveLength(0);
     });
 
@@ -762,8 +762,8 @@ describe('TaskRepository', () => {
 
   describe('moveTaskToProject', () => {
     // Second project setup
-    const targetProjectId = 'project-target-001' as UUID;
-    const targetFolderId = 'folder-target-001' as UUID;
+    const targetProjectId = 'project-target-001' as EntityId;
+    const targetFolderId = 'folder-target-001' as EntityId;
     let targetTriageId: string;
     let targetDoingId: string;
     let targetDoneId: string;
@@ -939,7 +939,7 @@ describe('TaskRepository', () => {
 
     it('should throw if task not found', async () => {
       await expect(
-        repository.moveTaskToProject('nonexistent-id' as UUID, targetProjectId)
+        repository.moveTaskToProject('nonexistent-id' as EntityId, targetProjectId)
       ).rejects.toThrow('Task not found');
     });
 
@@ -947,7 +947,7 @@ describe('TaskRepository', () => {
       const task = await repository.createTask(createTestTaskInput({ title: 'Bad project' }));
 
       await expect(
-        repository.moveTaskToProject(task.id, 'nonexistent-project' as UUID)
+        repository.moveTaskToProject(task.id, 'nonexistent-project' as EntityId)
       ).rejects.toThrow('Target project not found');
     });
 
@@ -1223,12 +1223,12 @@ describe('TaskRepository', () => {
   });
 
   describe('upsertTaskFromSync sdId update and rollback guard', () => {
-    const sdIdA = 'sd-aaa-001' as UUID;
-    const sdIdB = 'sd-bbb-002' as UUID;
-    const syncTaskId = 'sync-task-guard-001' as UUID;
+    const sdIdA = 'sd-aaa-001' as EntityId;
+    const sdIdB = 'sd-bbb-002' as EntityId;
+    const syncTaskId = 'sync-task-guard-001' as EntityId;
 
     // Build sync input lazily so triageStateId is resolved at test runtime
-    const makeSyncInput = (overrides: { sdId: UUID; modified: number }) => ({
+    const makeSyncInput = (overrides: { sdId: EntityId; modified: number }) => ({
       id: syncTaskId,
       title: 'Sync Task',
       folderId: null as string | null,
@@ -1302,8 +1302,8 @@ describe('TaskRepository', () => {
   });
 
   describe('upsertTaskFromSync parentTaskId FK safety', () => {
-    const taskId = 'task-fk-safety-001' as UUID;
-    const missingParentId = 'parent-does-not-exist-999' as UUID;
+    const taskId = 'task-fk-safety-001' as EntityId;
+    const missingParentId = 'parent-does-not-exist-999' as EntityId;
 
     const makeSyncInput = (
       overrides: Partial<Parameters<typeof repository.upsertTaskFromSync>[0]> = {}
@@ -1374,10 +1374,10 @@ describe('TaskRepository', () => {
   });
 
   describe('moveTaskToProjectCrossSD', () => {
-    const targetSdId = 'sd-target-cross-001' as UUID;
-    const targetProjectId = 'project-cross-target-001' as UUID;
-    const targetFolderId = 'folder-cross-target-001' as UUID;
-    const newTaskId = 'new-task-cross-001' as UUID;
+    const targetSdId = 'sd-target-cross-001' as EntityId;
+    const targetProjectId = 'project-cross-target-001' as EntityId;
+    const targetFolderId = 'folder-cross-target-001' as EntityId;
+    const newTaskId = 'new-task-cross-001' as EntityId;
     let targetTriageId: string;
     let targetDoingId: string;
     let targetBugTypeId: string;
@@ -1561,7 +1561,11 @@ describe('TaskRepository', () => {
 
     it('throws if source task not found', async () => {
       await expect(
-        repository.moveTaskToProjectCrossSD('nonexistent-id' as UUID, newTaskId, targetProjectId)
+        repository.moveTaskToProjectCrossSD(
+          'nonexistent-id' as EntityId,
+          newTaskId,
+          targetProjectId
+        )
       ).rejects.toThrow();
     });
 
@@ -1569,7 +1573,7 @@ describe('TaskRepository', () => {
       const task = await repository.createTask(createTestTaskInput({ title: 'Cross SD Error' }));
 
       await expect(
-        repository.moveTaskToProjectCrossSD(task.id, newTaskId, 'nonexistent-project' as UUID)
+        repository.moveTaskToProjectCrossSD(task.id, newTaskId, 'nonexistent-project' as EntityId)
       ).rejects.toThrow();
     });
   });

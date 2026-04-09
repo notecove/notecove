@@ -6,7 +6,7 @@
  */
 
 import * as Y from 'yjs';
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 import type { UpdateOrigin } from './update-origin.js';
 import type {
   SmartFolder,
@@ -27,7 +27,7 @@ export class SmartFolderDoc {
   readonly smartFolders: Y.Map<Y.Map<unknown>>;
   private _entryCountHighWaterMark = 0;
 
-  constructor(_sdId: UUID, existingDoc?: Y.Doc) {
+  constructor(_sdId: EntityId, existingDoc?: Y.Doc) {
     this.doc = existingDoc ?? new Y.Doc();
     this.smartFolders = this.doc.getMap('smartFolders');
     this._observeEntryCount();
@@ -42,11 +42,11 @@ export class SmartFolderDoc {
     });
   }
 
-  static create(sdId: UUID): SmartFolderDoc {
+  static create(sdId: EntityId): SmartFolderDoc {
     return new SmartFolderDoc(sdId);
   }
 
-  static fromUpdate(sdId: UUID, update: Uint8Array): SmartFolderDoc {
+  static fromUpdate(sdId: EntityId, update: Uint8Array): SmartFolderDoc {
     const doc = new SmartFolderDoc(sdId);
     doc.applyUpdate(update);
     return doc;
@@ -88,7 +88,7 @@ export class SmartFolderDoc {
     return this.getFolder(folderId)!;
   }
 
-  updateFolder(folderId: UUID, updates: UpdateSmartFolderInput): void {
+  updateFolder(folderId: EntityId, updates: UpdateSmartFolderInput): void {
     const folderMap = this.smartFolders.get(folderId);
     if (!folderMap) {
       throw new Error(`Smart folder not found: ${folderId}`);
@@ -111,7 +111,7 @@ export class SmartFolderDoc {
     }, 'user');
   }
 
-  deleteFolder(folderId: UUID): void {
+  deleteFolder(folderId: EntityId): void {
     const folderMap = this.smartFolders.get(folderId);
     if (!folderMap) {
       throw new Error(`Smart folder not found: ${folderId}`);
@@ -123,7 +123,7 @@ export class SmartFolderDoc {
     }, 'user');
   }
 
-  getFolder(folderId: UUID): SmartFolder | null {
+  getFolder(folderId: EntityId): SmartFolder | null {
     const folderMap = this.smartFolders.get(folderId);
     if (!folderMap) {
       return null;
@@ -146,7 +146,7 @@ export class SmartFolderDoc {
   // ITEM POSITIONS
   // ============================================================================
 
-  updateItemPosition(folderId: UUID, itemId: string, position: string): void {
+  updateItemPosition(folderId: EntityId, itemId: string, position: string): void {
     const folderMap = this.smartFolders.get(folderId);
     if (!folderMap) {
       throw new Error(`Smart folder not found: ${folderId}`);
@@ -158,7 +158,7 @@ export class SmartFolderDoc {
     }, 'user');
   }
 
-  removeItemPosition(folderId: UUID, itemId: string): void {
+  removeItemPosition(folderId: EntityId, itemId: string): void {
     const folderMap = this.smartFolders.get(folderId);
     if (!folderMap) {
       throw new Error(`Smart folder not found: ${folderId}`);
@@ -170,7 +170,7 @@ export class SmartFolderDoc {
     }, 'user');
   }
 
-  getItemPositions(folderId: UUID): Record<string, string> {
+  getItemPositions(folderId: EntityId): Record<string, string> {
     const folderMap = this.smartFolders.get(folderId);
     if (!folderMap) {
       throw new Error(`Smart folder not found: ${folderId}`);
@@ -284,7 +284,7 @@ export class SmartFolderDoc {
         ? { ...DEFAULT_FILTER_CONFIG, ...(JSON.parse(filterJson) as FilterConfig) }
         : DEFAULT_FILTER_CONFIG,
       sort: sortJson ? (JSON.parse(sortJson) as SortConfig) : DEFAULT_SORT_CONFIG,
-      sdId: (folderMap.get('sdId') as UUID) ?? '',
+      sdId: (folderMap.get('sdId') as EntityId) ?? '',
       created: (folderMap.get('created') as number) ?? now,
       modified: (folderMap.get('modified') as number) ?? now,
       deleted: (folderMap.get('deleted') as boolean) ?? false,

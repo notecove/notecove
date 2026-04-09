@@ -33,7 +33,7 @@ import type { FastifyInstance } from 'fastify';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
-// A valid UUID so formatTaskForCLI doesn't throw in normalizeUuid
+// A valid EntityId so formatTaskForCLI doesn't throw in normalizeUuid
 const TASK_ID = '00000000-0000-4000-a000-000000000001';
 
 // Minimal TaskCache for tests

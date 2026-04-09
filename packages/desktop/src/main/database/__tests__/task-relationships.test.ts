@@ -8,7 +8,7 @@ import { tmpdir } from 'os';
 import { BetterSqliteAdapter } from '../adapter';
 import { SqliteDatabase } from '../database';
 import { TaskRepository, type TaskCache } from '../task-repository';
-import type { UUID, TaskPriority } from '@notecove/shared';
+import type { EntityId, TaskPriority } from '@notecove/shared';
 import { __resetMock as resetUuidMock } from '../../../__mocks__/uuid';
 
 describe('Task Relationships', () => {
@@ -18,9 +18,9 @@ describe('Task Relationships', () => {
   let repository: TaskRepository;
 
   // Test data IDs
-  const testSdId = 'sd-test-001' as UUID;
-  const testProjectId = 'project-test-001' as UUID;
-  const testFolderId = 'folder-test-001' as UUID;
+  const testSdId = 'sd-test-001' as EntityId;
+  const testProjectId = 'project-test-001' as EntityId;
+  const testFolderId = 'folder-test-001' as EntityId;
 
   // State IDs
   let triageStateId: string;
@@ -148,7 +148,7 @@ describe('Task Relationships', () => {
     it('should throw error for non-existent task', async () => {
       const task = await createTestTask('Task');
 
-      await expect(repository.addBlockingTask('non-existent' as UUID, task.id)).rejects.toThrow(
+      await expect(repository.addBlockingTask('non-existent' as EntityId, task.id)).rejects.toThrow(
         'Task not found'
       );
     });
@@ -156,7 +156,7 @@ describe('Task Relationships', () => {
     it('should throw error for non-existent blocker', async () => {
       const task = await createTestTask('Task');
 
-      await expect(repository.addBlockingTask(task.id, 'non-existent' as UUID)).rejects.toThrow(
+      await expect(repository.addBlockingTask(task.id, 'non-existent' as EntityId)).rejects.toThrow(
         'Blocking task not found'
       );
     });
@@ -362,7 +362,7 @@ describe('Task Relationships', () => {
     it('should skip non-existent task IDs', async () => {
       const task1 = await createTestTask('Task 1');
 
-      const tasks = await repository.getTasks([task1.id, 'non-existent' as UUID]);
+      const tasks = await repository.getTasks([task1.id, 'non-existent' as EntityId]);
       expect(tasks).toHaveLength(1);
       expect(tasks[0]!.id).toBe(task1.id);
     });
@@ -393,7 +393,11 @@ describe('Task Relationships', () => {
       const task1 = await createTestTask('Task 1');
       const task2 = await createTestTask('Task 2');
 
-      const existing = await repository.taskIdsExist([task1.id, task2.id, 'non-existent' as UUID]);
+      const existing = await repository.taskIdsExist([
+        task1.id,
+        task2.id,
+        'non-existent' as EntityId,
+      ]);
       expect(existing.size).toBe(2);
       expect(existing.has(task1.id)).toBe(true);
       expect(existing.has(task2.id)).toBe(true);

@@ -49,7 +49,7 @@ async function pickFromMatches(matches: SlugMatch[]): Promise<string> {
  * Resolve a slug or task ID to a task ID
  * Handles:
  * - Full task IDs (UUIDs)
- * - Complete slugs (can be converted directly to UUID)
+ * - Complete slugs (can be converted directly to EntityId)
  * - Partial slugs (requires searching)
  *
  * Exits process on error (not found, ambiguous)

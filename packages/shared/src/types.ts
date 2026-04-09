@@ -5,9 +5,10 @@
 import type { TaskPriority } from './types/task-types.js';
 
 /**
- * UUID type alias for clarity
+ * Opaque entity identifier — typically a 26-char Crockford Base32 encoded ID,
+ * though legacy IDs may use other encodings (e.g. 22-char base64).
  */
-export type UUID = string;
+export type EntityId = string;
 
 /**
  * Per-board task position for custom Kanban boards
@@ -27,11 +28,11 @@ export interface TaskBoardPosition {
  * the task-specific fields are meaningful.
  */
 export interface NoteMetadata {
-  id: UUID;
+  id: EntityId;
   created: number; // timestamp
   modified: number; // timestamp
-  sdId: UUID; // Storage Directory ID
-  folderId: UUID | null; // null for orphan notes
+  sdId: EntityId; // Storage Directory ID
+  folderId: EntityId | null; // null for orphan notes
   deleted: boolean;
   pinned: boolean;
 
@@ -41,7 +42,7 @@ export interface NoteMetadata {
   /** Task title - stored in metadata for tasks, extracted from content for notes */
   title: string | null;
   /** Project ID - required for tasks, null for regular notes */
-  projectId: UUID | null;
+  projectId: EntityId | null;
   /** State ID from project's state configuration */
   stateId: string | null;
   /** Priority level (1-5) */
@@ -49,7 +50,7 @@ export interface NoteMetadata {
   /** Type ID from project's type configuration */
   typeId: string | null;
   /** Parent task ID for subtask hierarchy */
-  parentTaskId: UUID | null;
+  parentTaskId: EntityId | null;
   /** Per-board position overrides for custom Kanban boards (boardId -> position) */
   boardPositions: Record<string, TaskBoardPosition> | null;
   /** Position in task list view (fractional index string for lexicographic ordering) */
@@ -64,10 +65,10 @@ export interface NoteMetadata {
  * Folder data
  */
 export interface FolderData {
-  id: UUID;
+  id: EntityId;
   name: string;
-  parentId: UUID | null; // null for root-level folders
-  sdId: string;
+  parentId: EntityId | null; // null for root-level folders
+  sdId: EntityId;
   order: number;
   deleted: boolean;
 }
@@ -76,7 +77,7 @@ export interface FolderData {
  * User information for CRDT metadata
  */
 export interface UserInfo {
-  userId: UUID;
+  userId: EntityId;
   username: string;
   timestamp: number;
 }
@@ -85,7 +86,7 @@ export interface UserInfo {
  * Instance information
  */
 export interface InstanceInfo {
-  instanceId: UUID;
+  instanceId: EntityId;
   username: string;
 }
 
@@ -97,7 +98,7 @@ export interface InstanceInfo {
  */
 export interface StorageDir {
   /** Unique identifier for the storage directory */
-  id: UUID;
+  id: EntityId;
 
   /** User-visible name for the storage directory */
   name: string;

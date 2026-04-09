@@ -7,7 +7,7 @@
  * New log format (Phase 2): itemtype|itemid|timestamp|vectorclock
  * - itemtype: 'note' or 'task' only (singleton items like folder/project/virtual-folder
  *             encode deletions in their CRDT and do not use this log)
- * - itemid: The UUID of the deleted note or task
+ * - itemid: The EntityId of the deleted note or task
  * - timestamp: Unix timestamp (ms) when the deletion occurred
  * - vectorclock: JSON-serialized vector clock (for resurrection detection)
  *
@@ -79,7 +79,7 @@ export class DeletionLogger {
    * @param itemType - The type of item being deleted ('note' or 'task' only — singleton items
    *   like folder, project, and virtual-folder encode deletions in their CRDT and do not use
    *   this log)
-   * @param itemId - The UUID of the deleted note or task
+   * @param itemId - The EntityId of the deleted note or task
    * @param timestamp - Unix timestamp (ms) when the deletion occurred
    * @param vectorClock - Vector clock for resurrection detection
    *

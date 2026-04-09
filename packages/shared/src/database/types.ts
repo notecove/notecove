@@ -26,7 +26,7 @@ import type {
   CommentReactionCache,
   BacklinkItem,
 } from './schema.js';
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 import type { HeadingInfo } from '../utils/heading-extractor.js';
 
 /**
@@ -141,24 +141,24 @@ export interface NoteCacheOperations {
   /**
    * Get a note from the cache
    */
-  getNote(noteId: UUID): Promise<NoteCache | null>;
+  getNote(noteId: EntityId): Promise<NoteCache | null>;
 
   /**
    * Get cached headings for a note (parsed from headings_json column)
    */
-  getHeadingsForNote(noteId: UUID): Promise<HeadingInfo[]>;
+  getHeadingsForNote(noteId: EntityId): Promise<HeadingInfo[]>;
 
   /**
    * Batch fetch multiple notes by ID in a single query.
    * Returns only notes that exist (non-existent IDs are silently skipped).
    */
-  getNotes(noteIds: UUID[]): Promise<NoteCache[]>;
+  getNotes(noteIds: EntityId[]): Promise<NoteCache[]>;
 
   /**
    * Get all notes in a folder
    */
   getNotesByFolder(
-    folderId: UUID | null,
+    folderId: EntityId | null,
     tagFilter?: TagFilter,
     sdId?: string
   ): Promise<NoteCache[]>;
@@ -181,19 +181,19 @@ export interface NoteCacheOperations {
   /**
    * Delete a note from the cache
    */
-  deleteNote(noteId: UUID): Promise<void>;
+  deleteNote(noteId: EntityId): Promise<void>;
 
   /**
    * Delete a task from the cache (tasks are stored as notes)
    */
-  deleteTask(taskId: UUID): Promise<void>;
+  deleteTask(taskId: EntityId): Promise<void>;
 
   /**
    * Auto-cleanup: Find notes from Recently Deleted that are older than the threshold
    * @param thresholdDays Number of days after which deleted notes should be permanently deleted (default: 30)
    * @returns Array of note IDs that should be permanently deleted
    */
-  autoCleanupDeletedNotes(thresholdDays?: number): Promise<UUID[]>;
+  autoCleanupDeletedNotes(thresholdDays?: number): Promise<EntityId[]>;
 
   /**
    * Get count of non-deleted notes in a specific folder
@@ -245,7 +245,7 @@ export interface FolderCacheOperations {
   /**
    * Get a folder from the cache
    */
-  getFolder(folderId: UUID): Promise<FolderCache | null>;
+  getFolder(folderId: EntityId): Promise<FolderCache | null>;
 
   /**
    * Get all folders in an SD
@@ -260,7 +260,7 @@ export interface FolderCacheOperations {
   /**
    * Get child folders of a parent
    */
-  getChildFolders(parentId: UUID): Promise<FolderCache[]>;
+  getChildFolders(parentId: EntityId): Promise<FolderCache[]>;
 
   /**
    * Get all visible folders for an SD — non-deleted and not orphaned (no deleted ancestors).
@@ -272,12 +272,12 @@ export interface FolderCacheOperations {
    * Get all non-deleted descendants of a folder (children, grandchildren, etc.).
    * Does not include the folder itself.
    */
-  getDescendants(folderId: UUID): Promise<FolderCache[]>;
+  getDescendants(folderId: EntityId): Promise<FolderCache[]>;
 
   /**
    * Delete a folder from the cache
    */
-  deleteFolder(folderId: UUID): Promise<void>;
+  deleteFolder(folderId: EntityId): Promise<void>;
 }
 
 /**
@@ -292,7 +292,7 @@ export interface TagOperations {
   /**
    * Get a tag by ID
    */
-  getTag(tagId: UUID): Promise<Tag | null>;
+  getTag(tagId: EntityId): Promise<Tag | null>;
 
   /**
    * Get a tag by name (case-insensitive)
@@ -307,32 +307,32 @@ export interface TagOperations {
   /**
    * Get tags for a note
    */
-  getTagsForNote(noteId: UUID): Promise<Tag[]>;
+  getTagsForNote(noteId: EntityId): Promise<Tag[]>;
 
   /**
    * Get tags for multiple notes in bulk
    */
-  getTagsForNotes(noteIds: UUID[]): Promise<Record<string, Tag[]>>;
+  getTagsForNotes(noteIds: EntityId[]): Promise<Record<string, Tag[]>>;
 
   /**
    * Add a tag to a note
    */
-  addTagToNote(noteId: UUID, tagId: UUID): Promise<void>;
+  addTagToNote(noteId: EntityId, tagId: EntityId): Promise<void>;
 
   /**
    * Remove a tag from a note
    */
-  removeTagFromNote(noteId: UUID, tagId: UUID): Promise<void>;
+  removeTagFromNote(noteId: EntityId, tagId: EntityId): Promise<void>;
 
   /**
    * Get notes with a specific tag
    */
-  getNotesWithTag(tagId: UUID): Promise<NoteCache[]>;
+  getNotesWithTag(tagId: EntityId): Promise<NoteCache[]>;
 
   /**
    * Delete a tag
    */
-  deleteTag(tagId: UUID): Promise<void>;
+  deleteTag(tagId: EntityId): Promise<void>;
 }
 
 /**
@@ -343,32 +343,32 @@ export interface LinkOperations {
    * Add a link from one note to another
    * @returns true if link was added, false if target note doesn't exist yet
    */
-  addLink(sourceNoteId: UUID, targetNoteId: UUID): Promise<boolean>;
+  addLink(sourceNoteId: EntityId, targetNoteId: EntityId): Promise<boolean>;
 
   /**
    * Remove a link from one note to another
    */
-  removeLink(sourceNoteId: UUID, targetNoteId: UUID): Promise<void>;
+  removeLink(sourceNoteId: EntityId, targetNoteId: EntityId): Promise<void>;
 
   /**
    * Get all links from a note (outgoing links)
    */
-  getLinksFromNote(sourceNoteId: UUID): Promise<UUID[]>;
+  getLinksFromNote(sourceNoteId: EntityId): Promise<EntityId[]>;
 
   /**
    * Get all links to a note (incoming links/backlinks)
    */
-  getLinksToNote(targetNoteId: UUID): Promise<UUID[]>;
+  getLinksToNote(targetNoteId: EntityId): Promise<EntityId[]>;
 
   /**
    * Get all notes that link to a specific note (with full note details)
    */
-  getBacklinks(targetNoteId: UUID): Promise<NoteCache[]>;
+  getBacklinks(targetNoteId: EntityId): Promise<NoteCache[]>;
 
   /**
    * Get all notes that link to a specific note, enriched with task metadata
    */
-  getBacklinksEnriched(targetNoteId: UUID): Promise<BacklinkItem[]>;
+  getBacklinksEnriched(targetNoteId: EntityId): Promise<BacklinkItem[]>;
 }
 
 /**
@@ -379,53 +379,53 @@ export interface TaskLinkOperations {
    * Add a link from a note to a task
    * @returns true if link was added, false if target task doesn't exist
    */
-  addTaskLink(sourceNoteId: UUID, targetTaskId: UUID): Promise<boolean>;
+  addTaskLink(sourceNoteId: EntityId, targetTaskId: EntityId): Promise<boolean>;
 
   /**
    * Remove a link from a note to a task
    */
-  removeTaskLink(sourceNoteId: UUID, targetTaskId: UUID): Promise<void>;
+  removeTaskLink(sourceNoteId: EntityId, targetTaskId: EntityId): Promise<void>;
 
   /**
    * Get all task IDs linked from a note (outgoing task links)
    */
-  getTaskLinksFromNote(sourceNoteId: UUID): Promise<UUID[]>;
+  getTaskLinksFromNote(sourceNoteId: EntityId): Promise<EntityId[]>;
 
   /**
    * Get all note IDs that link to a task (incoming references)
    */
-  getNotesLinkingToTask(targetTaskId: UUID): Promise<UUID[]>;
+  getNotesLinkingToTask(targetTaskId: EntityId): Promise<EntityId[]>;
 
   /**
    * Remove all task links from a note
    */
-  removeAllTaskLinksFromNote(noteId: UUID): Promise<void>;
+  removeAllTaskLinksFromNote(noteId: EntityId): Promise<void>;
 
   /**
    * Add a link from a note to a folder
    * @returns true if link was added, false if target folder doesn't exist
    */
-  addFolderLink(sourceNoteId: UUID, targetFolderId: UUID): Promise<boolean>;
+  addFolderLink(sourceNoteId: EntityId, targetFolderId: EntityId): Promise<boolean>;
 
   /**
    * Remove a link from a note to a folder
    */
-  removeFolderLink(sourceNoteId: UUID, targetFolderId: UUID): Promise<void>;
+  removeFolderLink(sourceNoteId: EntityId, targetFolderId: EntityId): Promise<void>;
 
   /**
    * Get all folder IDs linked from a note (outgoing folder links)
    */
-  getFolderLinksFromNote(sourceNoteId: UUID): Promise<UUID[]>;
+  getFolderLinksFromNote(sourceNoteId: EntityId): Promise<EntityId[]>;
 
   /**
    * Get all note IDs that link to a folder (incoming references)
    */
-  getNotesLinkingToFolder(targetFolderId: UUID): Promise<UUID[]>;
+  getNotesLinkingToFolder(targetFolderId: EntityId): Promise<EntityId[]>;
 
   /**
    * Remove all folder links from a note
    */
-  removeAllFolderLinksFromNote(noteId: UUID): Promise<void>;
+  removeAllFolderLinksFromNote(noteId: EntityId): Promise<void>;
 }
 
 /**
@@ -465,7 +465,7 @@ export interface UserOperations {
   /**
    * Get a user by ID
    */
-  getUser(userId: UUID): Promise<User | null>;
+  getUser(userId: EntityId): Promise<User | null>;
 
   /**
    * Get all users
@@ -488,7 +488,7 @@ export interface StorageDirOperations {
   getStorageDir(id: string): Promise<StorageDirCache | null>;
 
   /**
-   * Get a storage directory by UUID
+   * Get a storage directory by EntityId
    */
   getStorageDirByUuid(uuid: string): Promise<StorageDirCache | null>;
 
@@ -669,7 +669,7 @@ export interface ImageCacheOperations {
   /**
    * Get an image from the cache by ID
    */
-  getImage(imageId: UUID): Promise<ImageCache | null>;
+  getImage(imageId: EntityId): Promise<ImageCache | null>;
 
   /**
    * Get all images in a sync directory
@@ -679,12 +679,12 @@ export interface ImageCacheOperations {
   /**
    * Delete an image from the cache
    */
-  deleteImage(imageId: UUID): Promise<void>;
+  deleteImage(imageId: EntityId): Promise<void>;
 
   /**
    * Check if an image exists in the cache
    */
-  imageExists(imageId: UUID): Promise<boolean>;
+  imageExists(imageId: EntityId): Promise<boolean>;
 
   /**
    * Get total size of all images in a sync directory
@@ -832,22 +832,22 @@ export interface CommentCacheOperations {
   /**
    * Get a comment thread by ID
    */
-  getCommentThread(threadId: UUID): Promise<CommentThreadCache | null>;
+  getCommentThread(threadId: EntityId): Promise<CommentThreadCache | null>;
 
   /**
    * Get all comment threads for a note
    */
-  getCommentThreadsForNote(noteId: UUID): Promise<CommentThreadCache[]>;
+  getCommentThreadsForNote(noteId: EntityId): Promise<CommentThreadCache[]>;
 
   /**
    * Delete a comment thread from the cache
    */
-  deleteCommentThread(threadId: UUID): Promise<void>;
+  deleteCommentThread(threadId: EntityId): Promise<void>;
 
   /**
    * Delete all comment threads for a note
    */
-  deleteCommentThreadsForNote(noteId: UUID): Promise<void>;
+  deleteCommentThreadsForNote(noteId: EntityId): Promise<void>;
 
   /**
    * Insert or update a comment reply in the cache
@@ -857,22 +857,22 @@ export interface CommentCacheOperations {
   /**
    * Get a comment reply by ID
    */
-  getCommentReply(replyId: UUID): Promise<CommentReplyCache | null>;
+  getCommentReply(replyId: EntityId): Promise<CommentReplyCache | null>;
 
   /**
    * Get all replies for a thread
    */
-  getRepliesForThread(threadId: UUID): Promise<CommentReplyCache[]>;
+  getRepliesForThread(threadId: EntityId): Promise<CommentReplyCache[]>;
 
   /**
    * Delete a comment reply from the cache
    */
-  deleteCommentReply(replyId: UUID): Promise<void>;
+  deleteCommentReply(replyId: EntityId): Promise<void>;
 
   /**
    * Delete all replies for a thread
    */
-  deleteRepliesForThread(threadId: UUID): Promise<void>;
+  deleteRepliesForThread(threadId: EntityId): Promise<void>;
 
   /**
    * Insert or update a comment reaction in the cache
@@ -882,25 +882,25 @@ export interface CommentCacheOperations {
   /**
    * Get a comment reaction by ID
    */
-  getCommentReaction(reactionId: UUID): Promise<CommentReactionCache | null>;
+  getCommentReaction(reactionId: EntityId): Promise<CommentReactionCache | null>;
 
   /**
    * Get all reactions for a target (thread or reply)
    */
   getReactionsForTarget(
     targetType: 'thread' | 'reply',
-    targetId: UUID
+    targetId: EntityId
   ): Promise<CommentReactionCache[]>;
 
   /**
    * Delete a comment reaction from the cache
    */
-  deleteCommentReaction(reactionId: UUID): Promise<void>;
+  deleteCommentReaction(reactionId: EntityId): Promise<void>;
 
   /**
    * Delete all reactions for a target
    */
-  deleteReactionsForTarget(targetType: 'thread' | 'reply', targetId: UUID): Promise<void>;
+  deleteReactionsForTarget(targetType: 'thread' | 'reply', targetId: EntityId): Promise<void>;
 }
 
 /**

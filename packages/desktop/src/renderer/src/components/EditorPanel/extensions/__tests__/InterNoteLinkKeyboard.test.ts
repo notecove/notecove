@@ -11,7 +11,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { TextSelection } from '@tiptap/pm/state';
 import { InterNoteLink, findLinkEndingAt, findLinkStartingAt } from '../InterNoteLink';
 
-// Sample UUID for testing - matches the LINK_PATTERN format
+// Sample EntityId for testing - matches the LINK_PATTERN format
 const TEST_UUID = '550e8400-e29b-41d4-a716-446655440000';
 const TEST_UUID_2 = '660e8400-e29b-41d4-a716-446655440001';
 

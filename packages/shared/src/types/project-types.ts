@@ -5,7 +5,7 @@
  * Each project has configurable states, types, and Kanban boards.
  */
 
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 
 /**
  * Project definition
@@ -14,7 +14,7 @@ import type { UUID } from '../types.js';
  */
 export interface Project {
   /** Unique identifier */
-  id: UUID;
+  id: EntityId;
 
   /** Display name (can change) */
   name: string;
@@ -23,13 +23,13 @@ export interface Project {
   slugPrefix: string;
 
   /** Storage directory ID */
-  sdId: UUID;
+  sdId: EntityId;
 
   /** Optional project description */
   description: string | null;
 
   /** Default folder for new tasks in this project */
-  defaultFolderId: UUID | null;
+  defaultFolderId: EntityId | null;
 
   /** Soft delete flag */
   deleted: boolean;
@@ -251,13 +251,13 @@ export interface CreateProjectInput {
   slugPrefix: string;
 
   /** Storage directory ID */
-  sdId: UUID;
+  sdId: EntityId;
 
   /** Optional project description */
   description?: string;
 
   /** Default folder ID (optional) */
-  defaultFolderId?: UUID;
+  defaultFolderId?: EntityId;
 
   /** Initial states (optional, defaults to DEFAULT_STATES) */
   states?: StateConfig[];
@@ -277,5 +277,5 @@ export interface UpdateProjectInput {
   description?: string | null;
 
   /** New default folder ID (use null to clear) */
-  defaultFolderId?: UUID | null;
+  defaultFolderId?: EntityId | null;
 }

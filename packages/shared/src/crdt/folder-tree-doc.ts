@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import type { UUID, FolderData } from '../types.js';
+import type { EntityId, FolderData } from '../types.js';
 import type { UpdateOrigin } from './update-origin.js';
 
 /**
@@ -48,7 +48,7 @@ export class FolderTreeDoc {
   /**
    * Update an existing folder
    */
-  updateFolder(folderId: UUID, updates: Partial<Omit<FolderData, 'id' | 'sdId'>>): void {
+  updateFolder(folderId: EntityId, updates: Partial<Omit<FolderData, 'id' | 'sdId'>>): void {
     const folder = this.folders.get(folderId);
     if (!folder) {
       throw new Error(`Folder ${folderId} not found`);
@@ -73,16 +73,16 @@ export class FolderTreeDoc {
   /**
    * Get a folder by ID
    */
-  getFolder(folderId: UUID): FolderData | null {
+  getFolder(folderId: EntityId): FolderData | null {
     const folderMap = this.folders.get(folderId);
     if (!folderMap) {
       return null;
     }
 
     return {
-      id: folderMap.get('id') as UUID,
+      id: folderMap.get('id') as EntityId,
       name: folderMap.get('name') as string,
-      parentId: (folderMap.get('parentId') as UUID | null) ?? null,
+      parentId: (folderMap.get('parentId') as EntityId | null) ?? null,
       sdId: folderMap.get('sdId') as string,
       order: folderMap.get('order') as number,
       deleted: folderMap.get('deleted') as boolean,
@@ -96,9 +96,9 @@ export class FolderTreeDoc {
     const result: FolderData[] = [];
     this.folders.forEach((folderMap) => {
       result.push({
-        id: folderMap.get('id') as UUID,
+        id: folderMap.get('id') as EntityId,
         name: folderMap.get('name') as string,
-        parentId: (folderMap.get('parentId') as UUID | null) ?? null,
+        parentId: (folderMap.get('parentId') as EntityId | null) ?? null,
         sdId: folderMap.get('sdId') as string,
         order: folderMap.get('order') as number,
         deleted: folderMap.get('deleted') as boolean,
@@ -133,7 +133,7 @@ export class FolderTreeDoc {
   /**
    * Get child folders of a parent
    */
-  getChildFolders(parentId: UUID): FolderData[] {
+  getChildFolders(parentId: EntityId): FolderData[] {
     return this.getActiveFolders().filter((f) => f.parentId === parentId);
   }
 
@@ -141,10 +141,10 @@ export class FolderTreeDoc {
    * Get all descendant folders (children, grandchildren, etc.)
    * Returns folders in breadth-first order
    */
-  getDescendants(folderId: UUID): FolderData[] {
+  getDescendants(folderId: EntityId): FolderData[] {
     const allFolders = this.getAllFolders();
     const descendants: FolderData[] = [];
-    const queue: UUID[] = [folderId];
+    const queue: EntityId[] = [folderId];
 
     while (queue.length > 0) {
       const currentId = queue.shift()!;
@@ -167,10 +167,10 @@ export class FolderTreeDoc {
    * CRDT (orphaned by a bug) — those are treated as root-level rather than hidden.
    * Returns true only when an ancestor is explicitly soft-deleted.
    */
-  hasDeletedAncestor(folderId: UUID, folderMap?: Map<UUID, FolderData>): boolean {
+  hasDeletedAncestor(folderId: EntityId, folderMap?: Map<EntityId, FolderData>): boolean {
     const map = folderMap ?? new Map(this.getAllFolders().map((f) => [f.id, f]));
-    const visited = new Set<UUID>();
-    let currentId: UUID | null = folderId;
+    const visited = new Set<EntityId>();
+    let currentId: EntityId | null = folderId;
 
     while (currentId !== null) {
       if (visited.has(currentId)) {
@@ -228,14 +228,14 @@ export class FolderTreeDoc {
   /**
    * Mark folder as deleted (soft delete)
    */
-  deleteFolder(folderId: UUID): void {
+  deleteFolder(folderId: EntityId): void {
     this.updateFolder(folderId, { deleted: true });
   }
 
   /**
    * Get siblings of a folder (folders with the same parentId, including itself)
    */
-  getSiblings(folderId: UUID): FolderData[] {
+  getSiblings(folderId: EntityId): FolderData[] {
     const folder = this.getFolder(folderId);
     if (!folder) {
       return [];
@@ -251,7 +251,7 @@ export class FolderTreeDoc {
    * @param folderId The folder to reorder
    * @param newIndex The new position (0-based) among siblings
    */
-  reorderFolder(folderId: UUID, newIndex: number): void {
+  reorderFolder(folderId: EntityId, newIndex: number): void {
     const folder = this.getFolder(folderId);
     if (!folder) {
       throw new Error(`Folder ${folderId} not found`);

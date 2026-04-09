@@ -116,7 +116,7 @@ describe('task-slug', () => {
   });
 
   describe('parsedSlugToUuid', () => {
-    it('should convert complete parsed slug to UUID', () => {
+    it('should convert complete parsed slug to EntityId', () => {
       const encoded = testId1;
       const parsed = parseTaskSlug(`myproj-${encoded}`);
 

@@ -52,7 +52,7 @@ const NOTES_DB_PATH = join(
 
 /**
  * Parse the Z_PK (Core Data local primary key) from an Apple Notes Core Data ID.
- * e.g. "x-coredata://STORE-UUID/ICNote/p404" → 404
+ * e.g. "x-coredata://STORE-EntityId/ICNote/p404" → 404
  */
 export function parseCoreDataPk(coreDataId: string): number | null {
   const match = /\/p(\d+)$/.exec(coreDataId);

@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import type { NoteMetadata, UUID } from '../../types.js';
+import type { NoteMetadata, EntityId } from '../../types.js';
 import {
   NOTE_METADATA_FIELDS,
   getMetadataFromMap,
@@ -13,11 +13,11 @@ describe('NoteMetadata Field Registry', () => {
     it('should cover all keys of NoteMetadata', () => {
       // Build a full NoteMetadata object so we can extract its keys
       const fullMetadata: NoteMetadata = {
-        id: 'test-id' as UUID,
+        id: 'test-id' as EntityId,
         created: 1000,
         modified: 2000,
-        sdId: 'sd-1' as UUID,
-        folderId: 'folder-1' as UUID,
+        sdId: 'sd-1' as EntityId,
+        folderId: 'folder-1' as EntityId,
         deleted: false,
         pinned: false,
         isTask: false,
@@ -68,20 +68,20 @@ describe('NoteMetadata Field Registry', () => {
       const map = doc.getMap('metadata') as Y.Map<unknown>;
 
       const meta: NoteMetadata = {
-        id: 'note-123' as UUID,
+        id: 'note-123' as EntityId,
         created: 1000,
         modified: 2000,
-        sdId: 'sd-abc' as UUID,
-        folderId: 'folder-456' as UUID,
+        sdId: 'sd-abc' as EntityId,
+        folderId: 'folder-456' as EntityId,
         deleted: false,
         pinned: true,
         isTask: true,
         title: 'Test Task',
-        projectId: 'proj-1' as UUID,
+        projectId: 'proj-1' as EntityId,
         stateId: 'state-1',
         priority: 3,
         typeId: 'type-1',
-        parentTaskId: 'parent-1' as UUID,
+        parentTaskId: 'parent-1' as EntityId,
         boardPositions: { 'board-1': { columnId: 'col-1', position: 512 } },
         listPosition: 'aaa',
         folderListPosition: null,
@@ -123,20 +123,20 @@ describe('NoteMetadata Field Registry', () => {
       const map = doc.getMap('metadata') as Y.Map<unknown>;
 
       const meta: NoteMetadata = {
-        id: 'note-123' as UUID,
+        id: 'note-123' as EntityId,
         created: 1000,
         modified: 2000,
-        sdId: 'sd-abc' as UUID,
-        folderId: 'folder-456' as UUID,
+        sdId: 'sd-abc' as EntityId,
+        folderId: 'folder-456' as EntityId,
         deleted: false,
         pinned: true,
         isTask: true,
         title: 'Test Task',
-        projectId: 'proj-1' as UUID,
+        projectId: 'proj-1' as EntityId,
         stateId: 'state-1',
         priority: 3,
         typeId: 'type-1',
-        parentTaskId: 'parent-1' as UUID,
+        parentTaskId: 'parent-1' as EntityId,
         boardPositions: { 'board-1': { columnId: 'col-1', position: 512 } },
         listPosition: 'aaa',
         folderListPosition: null,
@@ -201,11 +201,11 @@ describe('NoteMetadata Field Registry', () => {
       const map = doc.getMap('metadata') as Y.Map<unknown>;
 
       const meta: NoteMetadata = {
-        id: 'note-123' as UUID,
+        id: 'note-123' as EntityId,
         created: 1000,
         modified: 2000,
-        sdId: 'sd-abc' as UUID,
-        folderId: 'folder-456' as UUID,
+        sdId: 'sd-abc' as EntityId,
+        folderId: 'folder-456' as EntityId,
         deleted: false,
         pinned: false,
         isTask: false,
@@ -228,7 +228,7 @@ describe('NoteMetadata Field Registry', () => {
       // Update only folderId and modified
       doc.transact(() => {
         updateMetadataInMap(map, {
-          folderId: 'new-folder' as UUID,
+          folderId: 'new-folder' as EntityId,
           modified: 3000,
         });
       });
@@ -275,10 +275,10 @@ describe('NoteMetadata Field Registry', () => {
       const map = doc.getMap('metadata') as Y.Map<unknown>;
 
       const meta: NoteMetadata = {
-        id: 'note-123' as UUID,
+        id: 'note-123' as EntityId,
         created: 1000,
         modified: 2000,
-        sdId: 'sd-abc' as UUID,
+        sdId: 'sd-abc' as EntityId,
         folderId: null,
         deleted: false,
         pinned: false,
@@ -304,11 +304,11 @@ describe('NoteMetadata Field Registry', () => {
         updateMetadataInMap(map, {
           isTask: true,
           title: 'My Task',
-          projectId: 'proj-1' as UUID,
+          projectId: 'proj-1' as EntityId,
           stateId: 'state-1',
           priority: 2,
           typeId: 'type-1',
-          parentTaskId: 'parent-1' as UUID,
+          parentTaskId: 'parent-1' as EntityId,
           boardPositions: { b1: { columnId: 'c1', position: 100 } },
           listPosition: 'bbb',
           modified: 3000,
@@ -339,20 +339,20 @@ describe('NoteMetadata Field Registry', () => {
       const map = doc.getMap('metadata') as Y.Map<unknown>;
 
       const meta: NoteMetadata = {
-        id: 'note-roundtrip' as UUID,
+        id: 'note-roundtrip' as EntityId,
         created: 1234567890,
         modified: 1234567890,
-        sdId: 'sd-roundtrip' as UUID,
-        folderId: 'folder-rt' as UUID,
+        sdId: 'sd-roundtrip' as EntityId,
+        folderId: 'folder-rt' as EntityId,
         deleted: true,
         pinned: true,
         isTask: true,
         title: 'Round Trip Task',
-        projectId: 'proj-rt' as UUID,
+        projectId: 'proj-rt' as EntityId,
         stateId: 'state-rt',
         priority: 5,
         typeId: 'type-rt',
-        parentTaskId: 'parent-rt' as UUID,
+        parentTaskId: 'parent-rt' as EntityId,
         boardPositions: {
           'board-1': { columnId: 'col-a', position: 100 },
           'board-2': { columnId: 'col-b', position: 200 },
@@ -377,10 +377,10 @@ describe('NoteMetadata Field Registry', () => {
       const map = doc.getMap('metadata') as Y.Map<unknown>;
 
       const meta: NoteMetadata = {
-        id: 'note-null' as UUID,
+        id: 'note-null' as EntityId,
         created: 1000,
         modified: 2000,
-        sdId: 'sd-null' as UUID,
+        sdId: 'sd-null' as EntityId,
         folderId: null,
         deleted: false,
         pinned: false,
@@ -415,16 +415,16 @@ describe('NoteMetadata Field Registry', () => {
       const map1 = doc1.getMap('metadata') as Y.Map<unknown>;
 
       const meta: NoteMetadata = {
-        id: 'note-sync' as UUID,
+        id: 'note-sync' as EntityId,
         created: 1000,
         modified: 2000,
-        sdId: 'sd-sync' as UUID,
-        folderId: 'folder-sync' as UUID,
+        sdId: 'sd-sync' as EntityId,
+        folderId: 'folder-sync' as EntityId,
         deleted: false,
         pinned: true,
         isTask: true,
         title: 'Synced Task',
-        projectId: 'proj-sync' as UUID,
+        projectId: 'proj-sync' as EntityId,
         stateId: 'state-sync',
         priority: 4,
         typeId: 'type-sync',

@@ -8,7 +8,7 @@
 
 import type {
   DatabaseAdapter,
-  UUID,
+  EntityId,
   KanbanBoardConfig,
   KanbanColumnConfig,
 } from '@notecove/shared';
@@ -48,7 +48,7 @@ export class BoardRepository {
   /**
    * Get all boards for a project
    */
-  async getBoards(projectId: UUID): Promise<KanbanBoardConfig[]> {
+  async getBoards(projectId: EntityId): Promise<KanbanBoardConfig[]> {
     const boardRows = await this.adapter.all<BoardRow>(
       'SELECT id, project_id, name, board_type, sort_order FROM kanban_boards WHERE project_id = ? ORDER BY sort_order',
       [projectId]
@@ -71,7 +71,7 @@ export class BoardRepository {
   /**
    * Get a single board by ID
    */
-  async getBoard(projectId: UUID, boardId: string): Promise<KanbanBoardConfig | null> {
+  async getBoard(projectId: EntityId, boardId: string): Promise<KanbanBoardConfig | null> {
     const boardRow = await this.adapter.get<BoardRow>(
       'SELECT id, project_id, name, board_type, sort_order FROM kanban_boards WHERE project_id = ? AND id = ?',
       [projectId, boardId]
@@ -93,7 +93,7 @@ export class BoardRepository {
   /**
    * Upsert a board (insert or update)
    */
-  async upsertBoard(projectId: UUID, board: KanbanBoardConfig, sortOrder = 0): Promise<void> {
+  async upsertBoard(projectId: EntityId, board: KanbanBoardConfig, sortOrder = 0): Promise<void> {
     await this.adapter.exec(
       `INSERT INTO kanban_boards (id, project_id, name, board_type, sort_order)
        VALUES (?, ?, ?, ?, ?)
@@ -111,7 +111,7 @@ export class BoardRepository {
   /**
    * Delete a board and its columns
    */
-  async deleteBoard(projectId: UUID, boardId: string): Promise<void> {
+  async deleteBoard(projectId: EntityId, boardId: string): Promise<void> {
     // Columns will be deleted via CASCADE
     await this.adapter.exec('DELETE FROM kanban_boards WHERE project_id = ? AND id = ?', [
       projectId,
@@ -122,7 +122,7 @@ export class BoardRepository {
   /**
    * Delete all boards for a project
    */
-  async deleteAllBoards(projectId: UUID): Promise<void> {
+  async deleteAllBoards(projectId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM kanban_boards WHERE project_id = ?', [projectId]);
   }
 
@@ -133,7 +133,7 @@ export class BoardRepository {
   /**
    * Get columns for a board
    */
-  async getColumns(projectId: UUID, boardId: string): Promise<KanbanColumnConfig[]> {
+  async getColumns(projectId: EntityId, boardId: string): Promise<KanbanColumnConfig[]> {
     const rows = await this.adapter.all<ColumnRow>(
       'SELECT id, board_id, project_id, name, sort_order, color, state_id, filter_json FROM kanban_columns WHERE project_id = ? AND board_id = ? ORDER BY sort_order',
       [projectId, boardId]
@@ -146,7 +146,7 @@ export class BoardRepository {
    * Upsert columns for a board (replaces all columns)
    */
   async upsertColumns(
-    projectId: UUID,
+    projectId: EntityId,
     boardId: string,
     columns: KanbanColumnConfig[]
   ): Promise<void> {
@@ -183,7 +183,7 @@ export class BoardRepository {
    * Sync all boards from CRDT to cache
    * Replaces all existing cached boards for the project
    */
-  async syncBoardsFromCrdt(projectId: UUID, boards: KanbanBoardConfig[]): Promise<void> {
+  async syncBoardsFromCrdt(projectId: EntityId, boards: KanbanBoardConfig[]): Promise<void> {
     await this.adapter.beginTransaction();
     try {
       // Delete all existing boards for this project

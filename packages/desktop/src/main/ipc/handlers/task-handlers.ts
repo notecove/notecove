@@ -9,7 +9,7 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { dirname } from 'path';
 import type { HandlerContext } from './types';
 import type {
-  UUID,
+  EntityId,
   CreateTaskInput,
   UpdateTaskInput,
   TaskPriority,
@@ -340,7 +340,7 @@ export async function initializeTaskCrdt(
 }
 
 function handleGetTask(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<TaskCache | null> => {
+  return async (_event: IpcMainInvokeEvent, taskId: EntityId): Promise<TaskCache | null> => {
     // Get task repo from context
     const taskRepo = getTaskRepo(ctx);
 
@@ -387,7 +387,7 @@ function handleGetTaskBySlug(ctx: HandlerContext) {
 function handleUpdateTask(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    taskId: UUID,
+    taskId: EntityId,
     updates: UpdateTaskInput
   ): Promise<TaskCache> => {
     const { crdtManager, broadcastToAll } = ctx;
@@ -511,7 +511,7 @@ function handleUpdateTask(ctx: HandlerContext) {
 }
 
 function handleDeleteTask(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<void> => {
+  return async (_event: IpcMainInvokeEvent, taskId: EntityId): Promise<void> => {
     const { crdtManager, broadcastToAll } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
@@ -575,7 +575,7 @@ function handleDeleteTask(ctx: HandlerContext) {
 function handleMoveTask(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    taskId: UUID,
+    taskId: EntityId,
     newFolderId: string | null
   ): Promise<void> => {
     const { broadcastToAll } = ctx;
@@ -638,8 +638,8 @@ function handleMoveTask(ctx: HandlerContext) {
 function handleMoveTaskToProject(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    taskId: UUID,
-    targetProjectId: UUID,
+    taskId: EntityId,
+    targetProjectId: EntityId,
     overrides?: { stateId?: string; typeId?: string | null }
   ): Promise<TaskCache> => {
     const { crdtManager, broadcastToAll, getDeletionLogger } = ctx;
@@ -1000,7 +1000,7 @@ async function handleMoveTaskToProjectCrossSD(args: {
  */
 export async function permanentlyDeleteTask(
   ctx: HandlerContext,
-  taskId: UUID,
+  taskId: EntityId,
   skipDeletedCheck = false
 ): Promise<void> {
   const { crdtManager, database, getDeletionLogger, broadcastToAll } = ctx;
@@ -1088,7 +1088,7 @@ export async function permanentlyDeleteTask(
 }
 
 function handlePermanentDeleteTask(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<void> => {
+  return async (_event: IpcMainInvokeEvent, taskId: EntityId): Promise<void> => {
     await permanentlyDeleteTask(ctx, taskId, false);
   };
 }
@@ -1098,7 +1098,7 @@ function handlePermanentDeleteTask(ctx: HandlerContext) {
  * @returns The number of tasks that were permanently deleted
  */
 function handleEmptyTaskTrash(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, sdId: UUID): Promise<number> => {
+  return async (_event: IpcMainInvokeEvent, sdId: EntityId): Promise<number> => {
     const taskRepo = getTaskRepo(ctx);
 
     // Get all deleted tasks for this SD
@@ -1144,7 +1144,7 @@ function handleListTasks(ctx: HandlerContext) {
 function handleListTasksByProject(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     filter?: Omit<TaskFilter, 'projectId'>
   ): Promise<TaskCache[]> => {
     // Get task repo from context
@@ -1175,7 +1175,7 @@ function handleGetReadyTasks(ctx: HandlerContext) {
 }
 
 function handleGetChildTasks(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, parentTaskId: UUID): Promise<TaskCache[]> => {
+  return async (_event: IpcMainInvokeEvent, parentTaskId: EntityId): Promise<TaskCache[]> => {
     // Get task repo from context
     const taskRepo = getTaskRepo(ctx);
 
@@ -1184,7 +1184,7 @@ function handleGetChildTasks(ctx: HandlerContext) {
 }
 
 function handleGetParentTask(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<TaskCache | null> => {
+  return async (_event: IpcMainInvokeEvent, taskId: EntityId): Promise<TaskCache | null> => {
     // Get task repo from context
     const taskRepo = getTaskRepo(ctx);
 
@@ -1193,7 +1193,7 @@ function handleGetParentTask(ctx: HandlerContext) {
 }
 
 function handleGetDeletedTaskCount(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, sdId?: UUID): Promise<number> => {
+  return async (_event: IpcMainInvokeEvent, sdId?: EntityId): Promise<number> => {
     // Get task repo from context
     const taskRepo = getTaskRepo(ctx);
 
@@ -1206,7 +1206,11 @@ function handleGetDeletedTaskCount(ctx: HandlerContext) {
 // =============================================================================
 
 function handleUpdateTaskState(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID, stateId: string): Promise<TaskCache> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    taskId: EntityId,
+    stateId: string
+  ): Promise<TaskCache> => {
     const { broadcastToAll } = ctx;
     const taskRepo = getTaskRepo(ctx);
     const now = Date.now();
@@ -1243,7 +1247,7 @@ function handleUpdateTaskState(ctx: HandlerContext) {
 function handleUpdateTaskPriority(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    taskId: UUID,
+    taskId: EntityId,
     priority: TaskPriority
   ): Promise<TaskCache> => {
     const { broadcastToAll } = ctx;
@@ -1272,7 +1276,7 @@ function handleUpdateTaskPriority(ctx: HandlerContext) {
 }
 
 function handleTogglePinTask(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<void> => {
+  return async (_event: IpcMainInvokeEvent, taskId: EntityId): Promise<void> => {
     const { broadcastToAll } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
@@ -1306,7 +1310,11 @@ function handleTogglePinTask(ctx: HandlerContext) {
 // =============================================================================
 
 function handleAddBlocker(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID, blockerTaskId: UUID): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    taskId: EntityId,
+    blockerTaskId: EntityId
+  ): Promise<void> => {
     const { broadcastToAll, crdtManager } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
@@ -1368,7 +1376,11 @@ function handleAddBlocker(ctx: HandlerContext) {
 }
 
 function handleRemoveBlocker(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID, blockerTaskId: UUID): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    taskId: EntityId,
+    blockerTaskId: EntityId
+  ): Promise<void> => {
     const { broadcastToAll, crdtManager } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
@@ -1430,7 +1442,7 @@ function handleRemoveBlocker(ctx: HandlerContext) {
 }
 
 function handleGetBlockers(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<TaskCache[]> => {
+  return async (_event: IpcMainInvokeEvent, taskId: EntityId): Promise<TaskCache[]> => {
     // Get task repo from context
     const taskRepo = getTaskRepo(ctx);
 
@@ -1439,7 +1451,7 @@ function handleGetBlockers(ctx: HandlerContext) {
 }
 
 function handleGetBlockedBy(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<TaskCache[]> => {
+  return async (_event: IpcMainInvokeEvent, taskId: EntityId): Promise<TaskCache[]> => {
     // Get task repo from context
     const taskRepo = getTaskRepo(ctx);
 
@@ -1448,7 +1460,11 @@ function handleGetBlockedBy(ctx: HandlerContext) {
 }
 
 function handleAddDiscoveredFrom(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID, sourceTaskId: UUID): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    taskId: EntityId,
+    sourceTaskId: EntityId
+  ): Promise<void> => {
     const { broadcastToAll, crdtManager } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
@@ -1501,7 +1517,11 @@ function handleAddDiscoveredFrom(ctx: HandlerContext) {
 }
 
 function handleRemoveDiscoveredFrom(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID, sourceTaskId: UUID): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    taskId: EntityId,
+    sourceTaskId: EntityId
+  ): Promise<void> => {
     const { broadcastToAll, crdtManager } = ctx;
     const taskRepo = getTaskRepo(ctx);
 
@@ -1554,7 +1574,7 @@ function handleRemoveDiscoveredFrom(ctx: HandlerContext) {
 }
 
 function handleGetDiscoveredFrom(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID): Promise<TaskCache[]> => {
+  return async (_event: IpcMainInvokeEvent, taskId: EntityId): Promise<TaskCache[]> => {
     // Get task repo from context
     const taskRepo = getTaskRepo(ctx);
 
@@ -1563,7 +1583,7 @@ function handleGetDiscoveredFrom(ctx: HandlerContext) {
 }
 
 function handleGetExposed(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, sourceTaskId: UUID): Promise<TaskCache[]> => {
+  return async (_event: IpcMainInvokeEvent, sourceTaskId: EntityId): Promise<TaskCache[]> => {
     const taskRepo = getTaskRepo(ctx);
     return taskRepo.getExposedTasks(sourceTaskId);
   };
@@ -1574,8 +1594,8 @@ function handleGetExposed(ctx: HandlerContext) {
 // =============================================================================
 
 interface BoardPositionInput {
-  taskId: UUID;
-  projectId: UUID;
+  taskId: EntityId;
+  projectId: EntityId;
   boardId: string;
   columnId: string;
   position: number;
@@ -1621,7 +1641,7 @@ function handleSetBoardPosition(ctx: HandlerContext) {
 }
 
 function handleRemoveBoardPosition(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, taskId: UUID, boardId: string): Promise<void> => {
+  return async (_event: IpcMainInvokeEvent, taskId: EntityId, boardId: string): Promise<void> => {
     const { broadcastToAll } = ctx;
     const positionRepo = getTaskBoardPositionRepo(ctx);
     const taskRepo = getTaskRepo(ctx);
@@ -1656,7 +1676,7 @@ interface TaskBoardPositionResult {
 function handleGetBoardPositions(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     boardId: string
   ): Promise<TaskBoardPositionResult[]> => {
     const positionRepo = getTaskBoardPositionRepo(ctx);

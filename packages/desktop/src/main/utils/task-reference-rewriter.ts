@@ -8,11 +8,11 @@
  * - tasks.parent_task_id: child task parent references
  */
 
-import type { UUID, DatabaseAdapter } from '@notecove/shared';
+import type { EntityId, DatabaseAdapter } from '@notecove/shared';
 
 export async function rewriteTaskReferencesForMove(
-  oldTaskId: UUID,
-  newTaskId: UUID,
+  oldTaskId: EntityId,
+  newTaskId: EntityId,
   database: { getAdapter(): DatabaseAdapter }
 ): Promise<void> {
   const adapter = database.getAdapter();

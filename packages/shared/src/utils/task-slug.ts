@@ -7,13 +7,13 @@
  * Example: "myproj-abc:defghijklmnopqrs"
  * - projectSlugPrefix: "myproj" (project's slug prefix)
  * - uniquePrefix: "abc" (minimum 3 chars, unique within project)
- * - rest: "defghijklmnopqrs" (remaining chars of base64url UUID)
+ * - rest: "defghijklmnopqrs" (remaining chars of base64url EntityId)
  *
  * The unique prefix length is calculated based on the number of tasks
  * in the project to ensure uniqueness while keeping slugs short.
  */
 
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 import { compactToUuid, isCompactUuid, normalizeUuid } from './uuid-encoding.js';
 import { isValidBase32Id } from './id-generation.js';
 
@@ -23,7 +23,7 @@ import { isValidBase32Id } from './id-generation.js';
 export interface TaskSlug {
   /** Project slug prefix (e.g., "myproj") */
   projectSlugPrefix: string;
-  /** Full encoded UUID (26-char Base32 or 22-char Base64 for legacy) */
+  /** Full encoded EntityId (26-char Base32 or 22-char Base64 for legacy) */
   encodedId: string;
 }
 
@@ -59,7 +59,7 @@ export interface ParsedSlug {
 export const MIN_UNIQUE_PREFIX_LENGTH = 3;
 
 /**
- * Full encoded UUID length (Base32 format)
+ * Full encoded EntityId length (Base32 format)
  * Note: Legacy Base64 IDs are 22 chars, new Base32 IDs are 26 chars
  */
 export const FULL_ENCODED_LENGTH = 26;
@@ -68,13 +68,13 @@ export const FULL_ENCODED_LENGTH = 26;
  * Format a task slug for display
  *
  * @param projectSlugPrefix - The project's slug prefix (e.g., "myproj")
- * @param taskId - The task's UUID
+ * @param taskId - The task's EntityId
  * @param uniquePrefixLength - Length of the unique prefix (minimum 3)
  * @returns Formatted slug with full, short, and component parts
  */
 export function formatTaskSlug(
   projectSlugPrefix: string,
-  taskId: UUID,
+  taskId: EntityId,
   uniquePrefixLength: number
 ): FormattedSlug {
   // normalizeUuid handles both full UUIDs (36 chars) and compact IDs (22 chars)
@@ -144,12 +144,12 @@ export function parseTaskSlug(slug: string): ParsedSlug | null {
 /**
  * Convert a parsed slug to a full ID (if complete)
  * For Base32 IDs, returns the ID as-is since they're already in final form.
- * For Base64 compact UUIDs, converts back to full UUID format.
+ * For Base64 compact UUIDs, converts back to full EntityId format.
  *
  * @param parsed - The parsed slug
- * @returns The ID (Base32 or full UUID), or null if the slug is incomplete
+ * @returns The ID (Base32 or full EntityId), or null if the slug is incomplete
  */
-export function parsedSlugToUuid(parsed: ParsedSlug): UUID | null {
+export function parsedSlugToUuid(parsed: ParsedSlug): EntityId | null {
   if (!parsed.isComplete) {
     return null;
   }
@@ -157,7 +157,7 @@ export function parsedSlugToUuid(parsed: ParsedSlug): UUID | null {
   if (isValidBase32Id(parsed.partialId)) {
     return parsed.partialId;
   }
-  // Base64 compact UUIDs can be converted back to full UUID format
+  // Base64 compact UUIDs can be converted back to full EntityId format
   try {
     return compactToUuid(parsed.partialId);
   } catch {
@@ -319,7 +319,7 @@ export function formatTaskSlugs(
  * Interface for slug resolution result
  */
 export interface SlugMatch {
-  taskId: UUID;
+  taskId: EntityId;
   title: string;
   slug: FormattedSlug;
 }
@@ -346,7 +346,7 @@ export interface SlugResolutionResult {
  */
 export function createSlugMatcher(
   projectSlugPrefix: string,
-  tasks: Array<{ id: UUID; title: string }>
+  tasks: Array<{ id: EntityId; title: string }>
 ): (partialSlug: string) => SlugResolutionResult {
   // Pre-compute encoded IDs and per-task prefix lengths
   const encodedTasks = tasks.map((task) => ({

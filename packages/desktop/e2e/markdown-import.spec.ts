@@ -445,7 +445,7 @@ More content here.
     await expect(editor.locator('text=This note links to')).toBeVisible({ timeout: 5000 });
 
     // Inter-note links render as spans with class 'inter-note-link'
-    // The span has a data-note-id attribute with the linked note's UUID
+    // The span has a data-note-id attribute with the linked note's EntityId
     // Note: Title is loaded asynchronously and may show "Loading..." initially
     const linkSpan = editor.locator('span.inter-note-link');
     await expect(linkSpan).toBeVisible({ timeout: 5000 });

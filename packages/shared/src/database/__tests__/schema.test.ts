@@ -24,7 +24,7 @@ import {
   type ThumbnailCache,
   type OEmbedFetchCache,
 } from '../schema.js';
-import type { UUID } from '../../types.js';
+import type { EntityId } from '../../types.js';
 
 describe('Database Schema', () => {
   describe('SCHEMA_VERSION', () => {
@@ -132,10 +132,10 @@ describe('Database Schema', () => {
   describe('Type Definitions', () => {
     it('should accept valid NoteCache', () => {
       const note: NoteCache = {
-        id: 'note-123' as UUID,
+        id: 'note-123' as EntityId,
         title: 'Test Note',
         sdId: 'sd-456',
-        folderId: 'folder-789' as UUID,
+        folderId: 'folder-789' as EntityId,
         created: Date.now(),
         modified: Date.now(),
         deleted: false,
@@ -151,7 +151,7 @@ describe('Database Schema', () => {
 
     it('should accept NoteCache with null folderId', () => {
       const note: NoteCache = {
-        id: 'note-123' as UUID,
+        id: 'note-123' as EntityId,
         title: 'Orphan Note',
         sdId: 'sd-456',
         folderId: null,
@@ -168,7 +168,7 @@ describe('Database Schema', () => {
 
     it('should accept valid FolderCache', () => {
       const folder: FolderCache = {
-        id: 'folder-123' as UUID,
+        id: 'folder-123' as EntityId,
         name: 'Work',
         parentId: null,
         sdId: 'sd-456',
@@ -182,7 +182,7 @@ describe('Database Schema', () => {
 
     it('should accept valid Tag', () => {
       const tag: Tag = {
-        id: 'tag-123' as UUID,
+        id: 'tag-123' as EntityId,
         name: 'important',
       };
 
@@ -191,8 +191,8 @@ describe('Database Schema', () => {
 
     it('should accept valid NoteTag', () => {
       const noteTag: NoteTag = {
-        noteId: 'note-123' as UUID,
-        tagId: 'tag-456' as UUID,
+        noteId: 'note-123' as EntityId,
+        tagId: 'tag-456' as EntityId,
       };
 
       expect(noteTag.noteId).toBe('note-123');
@@ -201,7 +201,7 @@ describe('Database Schema', () => {
 
     it('should accept valid User', () => {
       const user: User = {
-        id: 'user-123' as UUID,
+        id: 'user-123' as EntityId,
         username: 'testuser',
         lastSeen: Date.now(),
       };
@@ -220,7 +220,7 @@ describe('Database Schema', () => {
 
     it('should accept valid SearchResult', () => {
       const result: SearchResult = {
-        noteId: 'note-123' as UUID,
+        noteId: 'note-123' as EntityId,
         title: 'Test Note',
         snippet: 'This is a <b>highlighted</b> snippet',
         rank: 0.95,
@@ -376,7 +376,7 @@ describe('Database Schema', () => {
 
     it('should accept valid ImageCache', () => {
       const image: ImageCache = {
-        id: 'img-abc123' as UUID,
+        id: 'img-abc123' as EntityId,
         sdId: 'sd-456',
         filename: 'img-abc123.png',
         mimeType: 'image/png',
@@ -394,7 +394,7 @@ describe('Database Schema', () => {
 
     it('should accept ImageCache with null dimensions', () => {
       const image: ImageCache = {
-        id: 'img-def456' as UUID,
+        id: 'img-def456' as EntityId,
         sdId: 'sd-789',
         filename: 'img-def456.jpg',
         mimeType: 'image/jpeg',

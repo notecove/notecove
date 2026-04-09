@@ -193,7 +193,7 @@ describe('scanAndRegisterMedia', () => {
   it('should skip files with invalid imageId format', async () => {
     (fs.stat as jest.Mock).mockResolvedValue(createDirStat());
     (fs.readdir as jest.Mock).mockResolvedValue([
-      'invalid-id.png', // Not a valid UUID or hex
+      'invalid-id.png', // Not a valid EntityId or hex
       '../path-traversal.png', // Security issue
       '.hidden.png', // Hidden file
     ]);

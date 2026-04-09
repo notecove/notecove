@@ -60,7 +60,7 @@ function formatFileSize(bytes: number): string {
  * handle floated content. All images are now block-level and centered.
  */
 export interface ImageNodeAttrs {
-  /** Reference to image in media folder (UUID) */
+  /** Reference to image in media folder (EntityId) */
   imageId: string | null;
   /** Sync directory ID */
   sdId: string | null;

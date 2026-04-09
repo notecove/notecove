@@ -659,7 +659,7 @@ describe('ActivitySync', () => {
       //
       // The instanceId should come from the FILENAME, not the log entry.
 
-      // Use 22-character IDs to match real compact UUID format (required by parseActivityFilename validation)
+      // Use 22-character IDs to match real compact EntityId format (required by parseActivityFilename validation)
       const profileId = 'profileabc123xyz789abc'; // 22 chars
       const instanceIdFromFilename = 'instancexyz789abc12cde'; // 22 chars
       const filename = `${profileId}.${instanceIdFromFilename}.log`;

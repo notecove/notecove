@@ -2,9 +2,9 @@
  * Note ID Utility Functions
  *
  * Utilities for handling different note ID formats:
- * - Full UUID: 36 chars with dashes (e.g., 550e8400-e29b-41d4-a716-446655440000)
+ * - Full EntityId: 36 chars with dashes (e.g., 550e8400-e29b-41d4-a716-446655440000)
  * - Base32 ID: 26 chars Crockford Base32 (e.g., 7zjn42r72k7cgzy589m7jy7f7f)
- * - Compact UUID: 22 chars base64url (e.g., VQ6EAOKbQdSnFkRmVUQAAA)
+ * - Compact EntityId: 22 chars base64url (e.g., VQ6EAOKbQdSnFkRmVUQAAA)
  */
 
 /**
@@ -32,7 +32,7 @@ export function normalizeNoteId(noteId: string | null | undefined): string | nul
     return null;
   }
 
-  // Full UUID (36 chars with dashes): lowercase
+  // Full EntityId (36 chars with dashes): lowercase
   if (noteId.length === 36) {
     return noteId.toLowerCase();
   }
@@ -42,7 +42,7 @@ export function normalizeNoteId(noteId: string | null | undefined): string | nul
     return noteId.toLowerCase();
   }
 
-  // Compact UUID (22 chars): preserve case (base64url is case-sensitive)
+  // Compact EntityId (22 chars): preserve case (base64url is case-sensitive)
   // Everything else: return unchanged
   return noteId;
 }

@@ -188,7 +188,7 @@ beforeEach(() => {
 import { ipcMain } from 'electron';
 import * as fs from 'fs/promises';
 import { IPCHandlers } from '../handlers/index';
-import type { Database, ImageCache, UUID } from '@notecove/shared';
+import type { Database, ImageCache, EntityId } from '@notecove/shared';
 
 // Mock types
 interface MockDatabaseAdapter {
@@ -524,7 +524,7 @@ describe('IPCHandlers - Image Operations', () => {
     });
 
     it('should return null if image not found in database and not on disk', async () => {
-      // Use a valid UUID format for the imageId
+      // Use a valid EntityId format for the imageId
       const imageId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
       mockDatabase.getImage.mockResolvedValue(null);
       mockDatabase.getAllStorageDirs.mockResolvedValue([
@@ -539,7 +539,7 @@ describe('IPCHandlers - Image Operations', () => {
     });
 
     it('should discover and register image not in database but exists on disk', async () => {
-      // Use a valid UUID format for the imageId
+      // Use a valid EntityId format for the imageId
       const imageId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
       const sdId = 'sd-1';
       const imageData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
@@ -576,7 +576,7 @@ describe('IPCHandlers - Image Operations', () => {
     });
 
     it('should discover image in different SD than specified', async () => {
-      // Use a valid UUID format for the imageId
+      // Use a valid EntityId format for the imageId
       const imageId = 'b2c3d4e5-f678-9012-bcde-f12345678901';
       const primarySdId = 'sd-1';
       const imageData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
@@ -753,7 +753,7 @@ describe('IPCHandlers - Image Operations', () => {
 
     it('should return image metadata from database', async () => {
       const imageMetadata: ImageCache = {
-        id: 'test-image' as UUID,
+        id: 'test-image' as EntityId,
         sdId: 'sd-1',
         filename: 'test-image.png',
         mimeType: 'image/png',
@@ -789,7 +789,7 @@ describe('IPCHandlers - Image Operations', () => {
     it('should return all images for an SD', async () => {
       const images: ImageCache[] = [
         {
-          id: 'img-1' as UUID,
+          id: 'img-1' as EntityId,
           sdId: 'sd-1',
           filename: 'img-1.png',
           mimeType: 'image/png',
@@ -799,7 +799,7 @@ describe('IPCHandlers - Image Operations', () => {
           created: Date.now(),
         },
         {
-          id: 'img-2' as UUID,
+          id: 'img-2' as EntityId,
           sdId: 'sd-1',
           filename: 'img-2.jpg',
           mimeType: 'image/jpeg',

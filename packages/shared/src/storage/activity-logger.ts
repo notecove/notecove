@@ -6,7 +6,7 @@
  *
  * Format: itemtype|itemid|sequenceno
  * - itemtype: 'note' | 'task' | 'folder' | 'project' | 'virtual-folder' | 'media-note' | 'media-task'
- * - itemid: UUID for notes/tasks, '0' for singletons (folder/project/virtual-folder), '{itemid}' for media
+ * - itemid: EntityId for notes/tasks, '0' for singletons (folder/project/virtual-folder), '{itemid}' for media
  * - sequenceno: Sequence number for this item type
  *
  * Compaction: When the log reaches COMPACTION_THRESHOLD entries (default 100,000),
@@ -294,7 +294,7 @@ export class ActivityLogger {
    * see all intermediate sequence numbers during incremental sync.
    *
    * Format: itemtype|itemid|sequenceno
-   * - For notes/tasks: itemtype='note'|'task', itemid=UUID
+   * - For notes/tasks: itemtype='note'|'task', itemid=EntityId
    * - For singletons: itemtype='folder'|'project', itemid='0'
    * - For media: itemtype='media-note'|'media-task', itemid=parentItemId
    *

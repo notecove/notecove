@@ -19,7 +19,7 @@ describe('NotesListPanel - Task Integration', () => {
     jest.useRealTimers();
   });
 
-  // Use a valid UUID format for task ID
+  // Use a valid EntityId format for task ID
   const mockTaskId = '12345678-1234-1234-1234-123456789abc';
   const mockTask = {
     id: mockTaskId,

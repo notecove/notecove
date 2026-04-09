@@ -31,7 +31,7 @@ function makeNoteBlock(opts: {
 
 describe('parseCoreDataPk', () => {
   it('parses Z_PK from a standard Core Data ID', () => {
-    expect(parseCoreDataPk('x-coredata://STORE-UUID/ICNote/p404')).toBe(404);
+    expect(parseCoreDataPk('x-coredata://STORE-EntityId/ICNote/p404')).toBe(404);
   });
 
   it('parses Z_PK 1', () => {
@@ -49,7 +49,7 @@ describe('parseExportedNotes', () => {
     const text = makeNoteBlock({
       folder: 'Recipes',
       title: 'My Recipe',
-      id: 'x-coredata://UUID-1/ICNote/p1',
+      id: 'x-coredata://EntityId-1/ICNote/p1',
       body: '<div>Hello</div>',
     });
 
@@ -59,7 +59,7 @@ describe('parseExportedNotes', () => {
       account: 'iCloud',
       folder: 'Recipes',
       title: 'My Recipe',
-      id: 'x-coredata://UUID-1/ICNote/p1',
+      id: 'x-coredata://EntityId-1/ICNote/p1',
       htmlBody: '<div>Hello</div>',
     });
   });
@@ -69,13 +69,13 @@ describe('parseExportedNotes', () => {
       makeNoteBlock({
         folder: 'Work',
         title: 'Task List',
-        id: 'x-coredata://UUID/ICNote/p1',
+        id: 'x-coredata://EntityId/ICNote/p1',
         body: '<div>Tasks here</div>',
       }),
       makeNoteBlock({
         folder: 'Personal',
         title: 'Diary',
-        id: 'x-coredata://UUID/ICNote/p2',
+        id: 'x-coredata://EntityId/ICNote/p2',
         body: '<div>Personal note</div>',
       }),
     ].join('\n');
@@ -91,7 +91,7 @@ describe('parseExportedNotes', () => {
     const text = makeNoteBlock({
       folder: 'Notes',
       title: 'Multi-line',
-      id: 'x-coredata://UUID/ICNote/p1',
+      id: 'x-coredata://EntityId/ICNote/p1',
       body,
     });
 
@@ -105,7 +105,7 @@ describe('parseExportedNotes', () => {
     const text = makeNoteBlock({
       folder: 'Notes',
       title: 'Tricky',
-      id: 'x-coredata://UUID/ICNote/p1',
+      id: 'x-coredata://EntityId/ICNote/p1',
       body,
     });
 
@@ -118,7 +118,7 @@ describe('parseExportedNotes', () => {
     const text = makeNoteBlock({
       folder: 'Notes',
       title: 'Empty Note',
-      id: 'x-coredata://UUID/ICNote/p1',
+      id: 'x-coredata://EntityId/ICNote/p1',
       body: '',
     });
 
@@ -135,7 +135,7 @@ describe('parseExportedNotes', () => {
     const text = makeNoteBlock({
       folder: 'Notes',
       title: 'Test',
-      id: 'x-coredata://UUID/ICNote/p1',
+      id: 'x-coredata://EntityId/ICNote/p1',
       body: '<div>Hello</div>',
     });
     const notes = parseExportedNotes(text);
@@ -148,14 +148,14 @@ describe('parseExportedNotes', () => {
         account: 'iCloud',
         folder: 'Work',
         title: 'Work Note',
-        id: 'x-coredata://UUID-1/ICNote/p1',
+        id: 'x-coredata://EntityId-1/ICNote/p1',
         body: '<div>Work</div>',
       }),
       makeNoteBlock({
         account: 'Local',
         folder: 'Personal',
         title: 'Personal Note',
-        id: 'x-coredata://UUID-2/ICNote/p2',
+        id: 'x-coredata://EntityId-2/ICNote/p2',
         body: '<div>Personal</div>',
       }),
     ].join('\n');

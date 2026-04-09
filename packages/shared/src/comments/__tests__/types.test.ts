@@ -9,9 +9,9 @@ import {
 
 describe('Comment Types', () => {
   describe('generateCommentId', () => {
-    it('should generate a valid compact UUID', () => {
+    it('should generate a valid compact EntityId', () => {
       const id = generateCommentId();
-      // Compact UUID format: 22 base64url characters
+      // Compact EntityId format: 22 base64url characters
       expect(id).toMatch(/^[A-Za-z0-9_-]{22}$/);
     });
 

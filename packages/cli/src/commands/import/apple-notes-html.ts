@@ -5,7 +5,7 @@
  * - <div> paragraph wrappers
  * - <h1>–<h3> headings (sometimes nested inside bold/div)
  * - <object><table> GFM tables
- * - <a href="applenote://link/{UUID}"> internal note links
+ * - <a href="applenote://link/{EntityId}"> internal note links
  * - Standard inline formatting: <b>, <i>, <u>, <s>
  * - Unquoted href attributes (pre-parsed by the HTML parser)
  *
@@ -80,7 +80,7 @@ function isTrailingBr(node: Node): boolean {
  * Convert Apple Notes HTML body to Markdown.
  *
  * Returns the markdown string plus an array of internal Apple note links found
- * in the content (for two-pass UUID→notecoveId resolution).
+ * in the content (for two-pass EntityId→notecoveId resolution).
  *
  * @param noteTitle - If provided, strips a leading H1 heading that matches this
  *   title from the output. Apple Notes always begins the HTML body with
@@ -147,8 +147,8 @@ export function convertAppleNotesHtml(
     replacement: (_content) => _content,
   });
 
-  // Handle Apple Notes internal links: applenote://link/{UUID}
-  // Convert to standard markdown link AND collect UUID for pass-2 resolution
+  // Handle Apple Notes internal links: applenote://link/{EntityId}
+  // Convert to standard markdown link AND collect EntityId for pass-2 resolution
   td.addRule('apple-note-link', {
     filter: (node) => {
       return (

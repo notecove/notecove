@@ -1,13 +1,13 @@
 import { NoteDoc } from '../note-doc.js';
-import type { NoteMetadata, UUID } from '../../types.js';
+import type { NoteMetadata, EntityId } from '../../types.js';
 
 describe('NoteDoc', () => {
-  const noteId = 'test-note-123' as UUID;
+  const noteId = 'test-note-123' as EntityId;
   const mockMetadata: NoteMetadata = {
     id: noteId,
     created: 1234567890,
     modified: 1234567890,
-    folderId: 'folder-456' as UUID,
+    folderId: 'folder-456' as EntityId,
     deleted: false,
   };
 
@@ -75,7 +75,7 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(mockMetadata);
 
-      const newFolderId = 'folder-789' as UUID;
+      const newFolderId = 'folder-789' as EntityId;
       noteDoc.updateMetadata({ folderId: newFolderId });
 
       const meta = noteDoc.getMetadata();
@@ -148,7 +148,7 @@ describe('NoteDoc', () => {
       doc2.applyUpdate(initialUpdate);
 
       // Make concurrent changes
-      doc1.updateMetadata({ folderId: 'folder-111' as UUID });
+      doc1.updateMetadata({ folderId: 'folder-111' as EntityId });
       doc2.updateMetadata({ deleted: true });
 
       // Sync bidirectionally
@@ -221,7 +221,7 @@ describe('NoteDoc', () => {
         updates.push(update);
       });
 
-      noteDoc.updateMetadata({ folderId: 'new-folder' as UUID });
+      noteDoc.updateMetadata({ folderId: 'new-folder' as EntityId });
 
       expect(updates.length).toBe(1);
       expect(updates[0]).toBeInstanceOf(Uint8Array);
@@ -483,7 +483,7 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(mockMetadata);
 
-      const projectId = 'project-123' as UUID;
+      const projectId = 'project-123' as EntityId;
       noteDoc.updateMetadata({ projectId, modified: Date.now() });
 
       const meta = noteDoc.getMetadata();
@@ -496,7 +496,7 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(mockMetadata);
 
-      const stateId = 'state-456' as UUID;
+      const stateId = 'state-456' as EntityId;
       noteDoc.updateMetadata({ stateId, modified: Date.now() });
 
       const meta = noteDoc.getMetadata();
@@ -521,7 +521,7 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(mockMetadata);
 
-      const typeId = 'type-789' as UUID;
+      const typeId = 'type-789' as EntityId;
       noteDoc.updateMetadata({ typeId, modified: Date.now() });
 
       const meta = noteDoc.getMetadata();
@@ -534,7 +534,7 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(mockMetadata);
 
-      const parentTaskId = 'parent-task-123' as UUID;
+      const parentTaskId = 'parent-task-123' as EntityId;
       noteDoc.updateMetadata({ parentTaskId, modified: Date.now() });
 
       const meta = noteDoc.getMetadata();
@@ -678,7 +678,7 @@ describe('NoteDoc', () => {
     const taskMetadata: NoteMetadata = {
       ...mockMetadata,
       isTask: true,
-      projectId: 'project-123' as UUID,
+      projectId: 'project-123' as EntityId,
       stateId: 'state-456',
       priority: 3,
       typeId: null,
@@ -729,7 +729,7 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(taskMetadata);
 
-      const blockerId = 'blocker-task-123' as UUID;
+      const blockerId = 'blocker-task-123' as EntityId;
       noteDoc.addBlocker(blockerId);
 
       const { blockers } = noteDoc.getRelationships();
@@ -742,8 +742,8 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(taskMetadata);
 
-      const blocker1 = 'blocker-1' as UUID;
-      const blocker2 = 'blocker-2' as UUID;
+      const blocker1 = 'blocker-1' as EntityId;
+      const blocker2 = 'blocker-2' as EntityId;
       noteDoc.addBlocker(blocker1);
       noteDoc.addBlocker(blocker2);
 
@@ -757,7 +757,7 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(taskMetadata);
 
-      const blockerId = 'blocker-task-123' as UUID;
+      const blockerId = 'blocker-task-123' as EntityId;
       noteDoc.addBlocker(blockerId);
       noteDoc.addBlocker(blockerId);
       noteDoc.addBlocker(blockerId);
@@ -772,8 +772,8 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(taskMetadata);
 
-      const blocker1 = 'blocker-1' as UUID;
-      const blocker2 = 'blocker-2' as UUID;
+      const blocker1 = 'blocker-1' as EntityId;
+      const blocker2 = 'blocker-2' as EntityId;
       noteDoc.addBlocker(blocker1);
       noteDoc.addBlocker(blocker2);
 
@@ -790,7 +790,7 @@ describe('NoteDoc', () => {
       noteDoc.initializeNote(taskMetadata);
 
       // Should not throw
-      noteDoc.removeBlocker('non-existent' as UUID);
+      noteDoc.removeBlocker('non-existent' as EntityId);
 
       const { blockers } = noteDoc.getRelationships();
       expect(blockers).toEqual([]);
@@ -802,7 +802,7 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(taskMetadata);
 
-      const sourceTaskId = 'source-task-123' as UUID;
+      const sourceTaskId = 'source-task-123' as EntityId;
       noteDoc.addDiscoveredFrom(sourceTaskId);
 
       const { discoveredFrom } = noteDoc.getRelationships();
@@ -815,8 +815,8 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(taskMetadata);
 
-      const source1 = 'source-1' as UUID;
-      const source2 = 'source-2' as UUID;
+      const source1 = 'source-1' as EntityId;
+      const source2 = 'source-2' as EntityId;
       noteDoc.addDiscoveredFrom(source1);
       noteDoc.addDiscoveredFrom(source2);
 
@@ -830,7 +830,7 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(taskMetadata);
 
-      const sourceTaskId = 'source-task-123' as UUID;
+      const sourceTaskId = 'source-task-123' as EntityId;
       noteDoc.addDiscoveredFrom(sourceTaskId);
       noteDoc.addDiscoveredFrom(sourceTaskId);
       noteDoc.addDiscoveredFrom(sourceTaskId);
@@ -845,8 +845,8 @@ describe('NoteDoc', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(taskMetadata);
 
-      const source1 = 'source-1' as UUID;
-      const source2 = 'source-2' as UUID;
+      const source1 = 'source-1' as EntityId;
+      const source2 = 'source-2' as EntityId;
       noteDoc.addDiscoveredFrom(source1);
       noteDoc.addDiscoveredFrom(source2);
 
@@ -863,7 +863,7 @@ describe('NoteDoc', () => {
       noteDoc.initializeNote(taskMetadata);
 
       // Should not throw
-      noteDoc.removeDiscoveredFrom('non-existent' as UUID);
+      noteDoc.removeDiscoveredFrom('non-existent' as EntityId);
 
       const { discoveredFrom } = noteDoc.getRelationships();
       expect(discoveredFrom).toEqual([]);
@@ -881,9 +881,9 @@ describe('NoteDoc', () => {
       doc2.applyUpdate(initialUpdate);
 
       // Add relationships in doc1
-      const blocker1 = 'blocker-1' as UUID;
-      const blocker2 = 'blocker-2' as UUID;
-      const source1 = 'source-1' as UUID;
+      const blocker1 = 'blocker-1' as EntityId;
+      const blocker2 = 'blocker-2' as EntityId;
+      const source1 = 'source-1' as EntityId;
       doc1.addBlocker(blocker1);
       doc1.addBlocker(blocker2);
       doc1.addDiscoveredFrom(source1);
@@ -911,8 +911,8 @@ describe('NoteDoc', () => {
       doc2.applyUpdate(initialUpdate);
 
       // Concurrent additions
-      const blocker1 = 'blocker-1' as UUID;
-      const blocker2 = 'blocker-2' as UUID;
+      const blocker1 = 'blocker-1' as EntityId;
+      const blocker2 = 'blocker-2' as EntityId;
       doc1.addBlocker(blocker1);
       doc2.addBlocker(blocker2);
 
@@ -951,7 +951,7 @@ describe('NoteDoc', () => {
       expect(discoveredFrom).toEqual([]);
 
       // Adding should work even without initialization
-      const blockerId = 'blocker-1' as UUID;
+      const blockerId = 'blocker-1' as EntityId;
       noteDoc.addBlocker(blockerId);
 
       // Should have created the array

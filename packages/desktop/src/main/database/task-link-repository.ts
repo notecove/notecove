@@ -3,7 +3,7 @@
  * Handles note→task link reference tracking
  */
 
-import type { DatabaseAdapter, UUID } from '@notecove/shared';
+import type { DatabaseAdapter, EntityId } from '@notecove/shared';
 
 export class TaskLinkRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -12,7 +12,7 @@ export class TaskLinkRepository {
    * Add a link from a note to a task
    * @returns true if link was added, false if target task doesn't exist
    */
-  async addTaskLink(sourceNoteId: UUID, targetTaskId: UUID): Promise<boolean> {
+  async addTaskLink(sourceNoteId: EntityId, targetTaskId: EntityId): Promise<boolean> {
     try {
       await this.adapter.exec(
         'INSERT OR IGNORE INTO note_task_links (source_note_id, target_task_id) VALUES (?, ?)',
@@ -37,7 +37,7 @@ export class TaskLinkRepository {
   /**
    * Remove a link from a note to a task
    */
-  async removeTaskLink(sourceNoteId: UUID, targetTaskId: UUID): Promise<void> {
+  async removeTaskLink(sourceNoteId: EntityId, targetTaskId: EntityId): Promise<void> {
     await this.adapter.exec(
       'DELETE FROM note_task_links WHERE source_note_id = ? AND target_task_id = ?',
       [sourceNoteId, targetTaskId]
@@ -47,7 +47,7 @@ export class TaskLinkRepository {
   /**
    * Get all task IDs linked from a specific note (outgoing task links)
    */
-  async getTaskLinksFromNote(sourceNoteId: UUID): Promise<UUID[]> {
+  async getTaskLinksFromNote(sourceNoteId: EntityId): Promise<EntityId[]> {
     const rows = await this.adapter.all<{ target_task_id: string }>(
       'SELECT target_task_id FROM note_task_links WHERE source_note_id = ?',
       [sourceNoteId]
@@ -58,7 +58,7 @@ export class TaskLinkRepository {
   /**
    * Get all note IDs that link to a specific task (incoming references)
    */
-  async getNotesLinkingToTask(targetTaskId: UUID): Promise<UUID[]> {
+  async getNotesLinkingToTask(targetTaskId: EntityId): Promise<EntityId[]> {
     const rows = await this.adapter.all<{ source_note_id: string }>(
       'SELECT source_note_id FROM note_task_links WHERE target_task_id = ?',
       [targetTaskId]
@@ -69,7 +69,7 @@ export class TaskLinkRepository {
   /**
    * Remove all task links from a note
    */
-  async removeAllTaskLinksFromNote(noteId: UUID): Promise<void> {
+  async removeAllTaskLinksFromNote(noteId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM note_task_links WHERE source_note_id = ?', [noteId]);
   }
 }

@@ -661,7 +661,7 @@ export function extractTaskBoardPositions(noteId: string): Record<string, TaskBo
  * unique prefix length N can be computed correctly — matching the algorithm the desktop
  * uses. If allProjectTaskIds is omitted or empty, falls back to MIN_UNIQUE_PREFIX_LENGTH.
  *
- * @param taskId - The task ID being slugged (ULID or UUID)
+ * @param taskId - The task ID being slugged (ULID or EntityId)
  * @param slugPrefix - The project's slug prefix (e.g. "PROJ")
  * @param allProjectTaskIds - All task IDs in the project (for unique prefix length calculation)
  * @returns Object with short slug (e.g. "PROJ-abc") and full slug (e.g. "PROJ-abc:defghijk...")

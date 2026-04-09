@@ -14,7 +14,7 @@ import { InterNoteLink, clearNoteTitleCache } from '../InterNoteLink';
 import { TriStateTaskItem } from '../TriStateTaskItem';
 import { waitForCondition, flushPromises } from '../../../../__tests__/test-utils';
 
-// Sample UUID for testing - matches the LINK_PATTERN format
+// Sample EntityId for testing - matches the LINK_PATTERN format
 const TEST_UUID = '550e8400-e29b-41d4-a716-446655440000';
 const TEST_UUID_2 = '660e8400-e29b-41d4-a716-446655440001';
 const NEAR_MISS_NOTE_ID = 'rd811a679g0r4dtpa6b7rxdsnag'; // 27 chars — invalid length

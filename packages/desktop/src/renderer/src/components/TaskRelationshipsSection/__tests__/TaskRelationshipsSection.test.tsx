@@ -69,11 +69,11 @@ jest.mock('../../../hooks/useTasks', () => ({
 
 // Use valid compact UUIDs (22 chars, base64url encoded)
 // These are proper compact UUIDs that formatTaskSlug/normalizeUuid can handle
-const VALID_TASK_ID = 'aDjw5qmHQxaPJwGqLJsqMw'; // 22 char compact UUID
-const VALID_PARENT_ID = 'bEkx6rnIRyaPKxHrMKtrNx'; // 22 char compact UUID
-const VALID_CHILD_1_ID = 'cFlz7soJSzaQLyIsMltuOy'; // 22 char compact UUID
-const VALID_CHILD_2_ID = 'dGm08tpKT0bRMzJtNmuuPz'; // 22 char compact UUID
-const VALID_BLOCKER_ID = 'eHn19uqLU1cSN0KuOnvvQ0'; // 22 char compact UUID
+const VALID_TASK_ID = 'aDjw5qmHQxaPJwGqLJsqMw'; // 22 char compact EntityId
+const VALID_PARENT_ID = 'bEkx6rnIRyaPKxHrMKtrNx'; // 22 char compact EntityId
+const VALID_CHILD_1_ID = 'cFlz7soJSzaQLyIsMltuOy'; // 22 char compact EntityId
+const VALID_CHILD_2_ID = 'dGm08tpKT0bRMzJtNmuuPz'; // 22 char compact EntityId
+const VALID_BLOCKER_ID = 'eHn19uqLU1cSN0KuOnvvQ0'; // 22 char compact EntityId
 
 // Sample task data
 const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
@@ -443,7 +443,7 @@ describe('TaskRelationshipsSection', () => {
   });
 
   it('shows Blocks section with tasks when this task blocks others', () => {
-    const BLOCKED_TASK_ID = 'fIo20vrMV2dTOAKvPoxyR1'; // 22 char compact UUID
+    const BLOCKED_TASK_ID = 'fIo20vrMV2dTOAKvPoxyR1'; // 22 char compact EntityId
     const blockedTask = createMockTask({ id: BLOCKED_TASK_ID, title: 'Blocked By This Task' });
     mockUseBlockedByTasks.mockReturnValue({
       blockedTasks: [blockedTask],
@@ -460,7 +460,7 @@ describe('TaskRelationshipsSection', () => {
   });
 
   it('shows Discovered Tasks section with tasks when this task exposed others', () => {
-    const EXPOSED_TASK_ID = 'gJp31wsNW3eUPBLwQpyzS2'; // 22 char compact UUID
+    const EXPOSED_TASK_ID = 'gJp31wsNW3eUPBLwQpyzS2'; // 22 char compact EntityId
     const exposedTask = createMockTask({ id: EXPOSED_TASK_ID, title: 'Was Discovered From This' });
     mockUseExposedTasks.mockReturnValue({
       exposedTasks: [exposedTask],

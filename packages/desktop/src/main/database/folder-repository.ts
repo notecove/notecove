@@ -3,7 +3,7 @@
  * Handles all folder cache operations
  */
 
-import type { DatabaseAdapter, FolderCache, UUID } from '@notecove/shared';
+import type { DatabaseAdapter, FolderCache, EntityId } from '@notecove/shared';
 
 export class FolderRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -22,7 +22,7 @@ export class FolderRepository {
     );
   }
 
-  async getFolder(folderId: UUID): Promise<FolderCache | null> {
+  async getFolder(folderId: EntityId): Promise<FolderCache | null> {
     const row = await this.adapter.get<{
       id: string;
       name: string;
@@ -64,7 +64,7 @@ export class FolderRepository {
     return rows.map((row) => this.mapFolderRow(row));
   }
 
-  async getChildFolders(parentId: UUID): Promise<FolderCache[]> {
+  async getChildFolders(parentId: EntityId): Promise<FolderCache[]> {
     const rows = await this.adapter.all<{
       id: string;
       name: string;
@@ -105,7 +105,7 @@ export class FolderRepository {
     return rows.map((row) => this.mapFolderRow(row));
   }
 
-  async getDescendants(folderId: UUID): Promise<FolderCache[]> {
+  async getDescendants(folderId: EntityId): Promise<FolderCache[]> {
     // Recursive CTE: start from non-deleted direct children, then walk down.
     // Does not include the folder itself.
     const rows = await this.adapter.all<{
@@ -133,7 +133,7 @@ export class FolderRepository {
     return rows.map((row) => this.mapFolderRow(row));
   }
 
-  async deleteFolder(folderId: UUID): Promise<void> {
+  async deleteFolder(folderId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM folders WHERE id = ?', [folderId]);
   }
 

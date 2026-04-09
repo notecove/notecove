@@ -226,14 +226,14 @@ describe('InterNoteLink - parseAutocompleteQuery', () => {
   });
 
   describe('heading mode (uuid#query)', () => {
-    it('should return heading mode for full UUID with #', () => {
+    it('should return heading mode for full EntityId with #', () => {
       const result = parseAutocompleteQuery('550e8400-e29b-41d4-a716-446655440000#intro');
       expect(result.mode).toBe('heading');
       expect(result.noteId).toBe('550e8400-e29b-41d4-a716-446655440000');
       expect(result.headingQuery).toBe('intro');
     });
 
-    it('should return heading mode for compact UUID with #', () => {
+    it('should return heading mode for compact EntityId with #', () => {
       const result = parseAutocompleteQuery('VQ6EAOKbQdSnFkRmVUQAAA#summary');
       expect(result.mode).toBe('heading');
       expect(result.noteId).toBe('VQ6EAOKbQdSnFkRmVUQAAA');
@@ -270,8 +270,8 @@ describe('InterNoteLink - parseAutocompleteQuery', () => {
   });
 
   describe('partial note title with # (stays in note mode)', () => {
-    it('should return note mode when text before # is not a UUID', () => {
-      // User might type "My Note#" but since "My Note" is not a UUID,
+    it('should return note mode when text before # is not an entity ID', () => {
+      // User might type "My Note#" but since "My Note" is not an entity ID,
       // we stay in note mode and treat the whole thing as a note search
       const result = parseAutocompleteQuery('My Note#heading');
       expect(result.mode).toBe('note');

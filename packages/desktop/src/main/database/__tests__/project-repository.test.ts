@@ -9,7 +9,7 @@ import { BetterSqliteAdapter } from '../adapter';
 import { SqliteDatabase } from '../database';
 import { ProjectRepository, type ProjectCache } from '../project-repository';
 import { TaskRepository } from '../task-repository';
-import type { UUID, StateConfig } from '@notecove/shared';
+import type { EntityId, StateConfig } from '@notecove/shared';
 import { DEFAULT_STATES, DEFAULT_TYPES } from '@notecove/shared';
 import { __resetMock as resetUuidMock } from '../../../__mocks__/uuid';
 
@@ -20,8 +20,8 @@ describe('ProjectRepository', () => {
   let repository: ProjectRepository;
 
   // Test data IDs
-  const testSdId = 'sd-test-001' as UUID;
-  const testFolderId = 'folder-test-001' as UUID;
+  const testSdId = 'sd-test-001' as EntityId;
+  const testFolderId = 'folder-test-001' as EntityId;
 
   beforeEach(async () => {
     resetUuidMock();
@@ -174,7 +174,7 @@ describe('ProjectRepository', () => {
     });
 
     it('should allow same slug prefix in different SD', async () => {
-      const otherSdId = 'sd-other' as UUID;
+      const otherSdId = 'sd-other' as EntityId;
       await adapter.exec(
         'INSERT INTO storage_dirs (id, name, path, uuid, created, is_active) VALUES (?, ?, ?, ?, ?, ?)',
         [otherSdId, 'Other SD', '/other/path', otherSdId, Date.now(), 0]
@@ -212,7 +212,7 @@ describe('ProjectRepository', () => {
     });
 
     it('should return null for non-existent project', async () => {
-      const retrieved = await repository.getProject('non-existent' as UUID);
+      const retrieved = await repository.getProject('non-existent' as EntityId);
       expect(retrieved).toBeNull();
     });
 
@@ -299,7 +299,7 @@ describe('ProjectRepository', () => {
 
     it('should throw error for non-existent project', async () => {
       await expect(
-        repository.updateProject('non-existent' as UUID, { name: 'New Name' })
+        repository.updateProject('non-existent' as EntityId, { name: 'New Name' })
       ).rejects.toThrow('Project not found');
     });
   });

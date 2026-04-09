@@ -250,7 +250,7 @@ describe('DeletionSync', () => {
     });
 
     it('should skip own file based on profile ID', async () => {
-      // Use valid ID lengths (22 chars for compact UUID format)
+      // Use valid ID lengths (22 chars for compact EntityId format)
       const ownProfileId = 'aBcDeFgHiJkLmNoPqRsTuV'; // 22 chars
       const otherProfileId = 'XyZ9876543210ZyXwVuTsR'; // 22 chars (different)
       const ownInstance = 'wXyZ1234567890abcdefgh'; // 22 chars

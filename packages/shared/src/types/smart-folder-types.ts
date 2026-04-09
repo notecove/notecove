@@ -5,7 +5,7 @@
  * Each smart folder is stored as a CRDT document per Storage Directory.
  */
 
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 
 /**
  * Smart folder definition
@@ -15,7 +15,7 @@ import type { UUID } from '../types.js';
  */
 export interface SmartFolder {
   /** Unique identifier (26-char Crockford base32) */
-  id: UUID;
+  id: EntityId;
 
   /** Display name */
   name: string;
@@ -30,7 +30,7 @@ export interface SmartFolder {
   sort: SortConfig;
 
   /** Storage directory ID */
-  sdId: UUID;
+  sdId: EntityId;
 
   /** Creation timestamp */
   created: number;
@@ -74,7 +74,7 @@ export interface FilterConfig {
   itemTypes: ('note' | 'task')[];
 
   /** Specific folder IDs to scope to, or null for all folders */
-  folderIds: UUID[] | null;
+  folderIds: EntityId[] | null;
 
   /** Whether to include items in subfolders of specified folders */
   includeSubfolders: boolean;
@@ -118,7 +118,7 @@ export interface FilterConfig {
  */
 export interface TaskFilterConfig {
   /** Filter by project IDs, or null for all projects */
-  projectIds: UUID[] | null;
+  projectIds: EntityId[] | null;
 
   /** Filter by state IDs, or null for all states */
   stateIds: string[] | null;
@@ -340,7 +340,7 @@ export interface CreateSmartFolderInput {
   icon: SmartFolderIcon;
 
   /** Storage directory ID */
-  sdId: UUID;
+  sdId: EntityId;
 
   /** Filter configuration (defaults to DEFAULT_FILTER_CONFIG) */
   filter?: FilterConfig;

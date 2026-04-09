@@ -6,7 +6,7 @@
  *
  * Two-pass strategy:
  * 1. Pass 1: For each note, convert HTML → Markdown, create in the matching subfolder.
- *    Internal `applenote://link/UUID` links are kept as external markdown links.
+ *    Internal `applenote://link/EntityId` links are kept as external markdown links.
  *    A `title → notecoveId` map is built for link resolution.
  * 2. Pass 2: For notes that contained `applenote://` links, replace those links
  *    with `[[N:notecoveId|Title]]` (resolved by title lookup in the map).

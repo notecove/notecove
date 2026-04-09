@@ -34,12 +34,12 @@ export async function initializeProfileDatabase(
   await db.initialize();
 
   try {
-    // Get or create UUID for this storage directory
-    // This ensures the same SD directory gets the same UUID across machines
+    // Get or create EntityId for this storage directory
+    // This ensures the same SD directory gets the same EntityId across machines
     const sdIdResult = await migrateAndGetSdId(storagePath);
     const sdUuid = sdIdResult.id;
 
-    // Use the UUID as the SD id (no more hardcoded 'default')
+    // Use the EntityId as the SD id (no more hardcoded 'default')
     const sdId = sdUuid;
 
     // Create the SD record in database

@@ -146,8 +146,8 @@ function parseDeletionFilename(filename: string): ParsedDeletionFilename | null 
     const firstPart = baseName.slice(0, dotIndex);
     const secondPart = baseName.slice(dotIndex + 1);
 
-    // Check if both parts look like valid IDs (22/26 chars compact, or 36 chars full UUID) and no more dots
-    // 22 = legacy Base64, 26 = new Base32, 36 = full UUID
+    // Check if both parts look like valid IDs (22/26 chars compact, or 36 chars full EntityId) and no more dots
+    // 22 = legacy Base64, 26 = new Base32, 36 = full EntityId
     const isValidIdLength = (s: string) => s.length === 22 || s.length === 26 || s.length === 36;
 
     if (isValidIdLength(firstPart) && isValidIdLength(secondPart) && !secondPart.includes('.')) {
@@ -166,8 +166,8 @@ function parseDeletionFilename(filename: string): ParsedDeletionFilename | null 
     const firstPart = baseName.slice(0, underscoreIndex);
     const secondPart = baseName.slice(underscoreIndex + 1);
 
-    // Check if both parts look like valid IDs (22/26 chars compact, or 36 chars full UUID)
-    // 22 = legacy Base64, 26 = new Base32, 36 = full UUID
+    // Check if both parts look like valid IDs (22/26 chars compact, or 36 chars full EntityId)
+    // 22 = legacy Base64, 26 = new Base32, 36 = full EntityId
     const isValidIdLength = (s: string) => s.length === 22 || s.length === 26 || s.length === 36;
 
     if (isValidIdLength(firstPart) && isValidIdLength(secondPart) && !secondPart.includes('_')) {

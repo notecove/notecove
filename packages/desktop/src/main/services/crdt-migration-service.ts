@@ -21,7 +21,7 @@ import { join } from 'path';
 import { getShardedPath } from '@notecove/shared';
 import type { CRDTManager } from '../crdt/types';
 import type { DeletionLogger } from '@notecove/shared';
-import type { UUID } from '@notecove/shared';
+import type { EntityId } from '@notecove/shared';
 
 /**
  * Near-maximum 32-bit clientID used for migration metadata writes.
@@ -39,12 +39,12 @@ type MigrationItemType = 'note' | 'task';
 interface MigrationInput {
   itemType: MigrationItemType;
   /** X — the source item's existing ID */
-  itemId: UUID;
+  itemId: EntityId;
   /** Y — the new ID assigned to the item in the target SD */
-  newItemId: UUID;
-  sourceSdId: UUID;
-  targetSdId: UUID;
-  targetFolderId: UUID | null;
+  newItemId: EntityId;
+  sourceSdId: EntityId;
+  targetSdId: EntityId;
+  targetFolderId: EntityId | null;
   /**
    * The item's title, written to Y's CRDT metadata so other instances can
    * discover the correct title when importing Y without a DB record.
@@ -53,7 +53,7 @@ interface MigrationInput {
    */
   title?: string;
   /** Target project ID (for cross-SD task moves) */
-  projectId?: UUID;
+  projectId?: EntityId;
 }
 
 /**

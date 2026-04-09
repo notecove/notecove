@@ -9,7 +9,7 @@ import { tmpdir } from 'os';
 import { BetterSqliteAdapter } from '../../database/adapter';
 import { SqliteDatabase } from '../../database/database';
 import { TaskRepository } from '../../database/task-repository';
-import type { UUID, CreateTaskInput } from '@notecove/shared';
+import type { EntityId, CreateTaskInput } from '@notecove/shared';
 import { __resetMock as resetUuidMock } from '../../../__mocks__/uuid';
 import { rewriteTaskReferencesForMove } from '../task-reference-rewriter';
 
@@ -19,13 +19,13 @@ describe('rewriteTaskReferencesForMove', () => {
   let taskRepo: TaskRepository;
   let adapter: BetterSqliteAdapter;
 
-  const testSdId = 'sd-ref-rewrite-001' as UUID;
-  const testProjectId = 'proj-ref-rewrite-001' as UUID;
-  const testFolderId = 'folder-ref-rewrite-001' as UUID;
+  const testSdId = 'sd-ref-rewrite-001' as EntityId;
+  const testProjectId = 'proj-ref-rewrite-001' as EntityId;
+  const testFolderId = 'folder-ref-rewrite-001' as EntityId;
   let triageStateId: string;
 
-  const oldTaskId = 'old-task-aaaaaaaaaaaaaa01' as UUID;
-  const newTaskId = 'new-task-bbbbbbbbbbbbbb02' as UUID;
+  const oldTaskId = 'old-task-aaaaaaaaaaaaaa01' as EntityId;
+  const newTaskId = 'new-task-bbbbbbbbbbbbbb02' as EntityId;
 
   const createTask = (overrides: Partial<CreateTaskInput> = {}): CreateTaskInput => ({
     title: 'Test Task',
@@ -112,7 +112,7 @@ describe('rewriteTaskReferencesForMove', () => {
       await createOldAndNewTaskRecords();
 
       // Create a note that contains a task link to oldTaskId
-      const noteId = 'note-with-task-link-001' as UUID;
+      const noteId = 'note-with-task-link-001' as EntityId;
       await db.upsertNote({
         id: noteId,
         title: 'Note with task link',
@@ -138,7 +138,7 @@ describe('rewriteTaskReferencesForMove', () => {
     it('updates note_task_links index after rewriting', async () => {
       await createOldAndNewTaskRecords();
 
-      const noteId = 'note-tasklink-idx-001' as UUID;
+      const noteId = 'note-tasklink-idx-001' as EntityId;
       await db.upsertNote({
         id: noteId,
         title: 'Note with task link index',
@@ -225,7 +225,7 @@ describe('rewriteTaskReferencesForMove', () => {
       await createOldAndNewTaskRecords();
 
       // Create a task whose body references oldTaskId
-      const referringTaskId = 'task-with-ref-001' as UUID;
+      const referringTaskId = 'task-with-ref-001' as EntityId;
       await adapter.exec(
         `INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned, content_preview, content_text)
          VALUES (?, ?, ?, ?, ?, ?, 0, 0, '', ?)`,

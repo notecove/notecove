@@ -186,7 +186,7 @@ describe('SD Handlers', () => {
 
       const result = await invokeHandler('sd:create', mockEvent, name, path);
 
-      // Verify createStorageDir was called with a compact UUID (22 chars)
+      // Verify createStorageDir was called with a compact EntityId (22 chars)
       expect(mocks.database.createStorageDir).toHaveBeenCalledWith(
         expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
         name,
@@ -592,7 +592,7 @@ describe('SD Handlers', () => {
       const mockEvent = {} as any;
       const existingSdUuid = 'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5';
 
-      // Write SD_ID file so migrateAndGetSdId reads the same UUID
+      // Write SD_ID file so migrateAndGetSdId reads the same EntityId
       const nodeFs = await import('../../../storage/node-fs-adapter');
       const adapter = new nodeFs.NodeFileSystemAdapter();
       await adapter.writeFile('/existing/sd/SD_ID', new TextEncoder().encode(existingSdUuid));
@@ -643,7 +643,7 @@ describe('SD Handlers', () => {
       const mockEvent = {} as any;
       const existingSdUuid = 'b2c3d4e5-f6a7-4b8c-9d0e-f1a2b3c4d5e6';
 
-      // Write SD_ID file so migrateAndGetSdId reads the matching UUID
+      // Write SD_ID file so migrateAndGetSdId reads the matching EntityId
       const nodeFs = await import('../../../storage/node-fs-adapter');
       const adapter = new nodeFs.NodeFileSystemAdapter();
       await adapter.writeFile(
@@ -679,7 +679,7 @@ describe('SD Handlers', () => {
       const err = Object.assign(new Error('EEXIST'), { code: 'EEXIST' });
       mockFsMkdir.mockRejectedValueOnce(err);
 
-      // Write SD_ID file so migrateAndGetSdId reads the matching UUID
+      // Write SD_ID file so migrateAndGetSdId reads the matching EntityId
       const nodeFs = await import('../../../storage/node-fs-adapter');
       const adapter = new nodeFs.NodeFileSystemAdapter();
       await adapter.writeFile(

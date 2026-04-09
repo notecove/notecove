@@ -3,7 +3,7 @@
  * Handles all inter-note link operations
  */
 
-import type { BacklinkItem, DatabaseAdapter, NoteCache, UUID } from '@notecove/shared';
+import type { BacklinkItem, DatabaseAdapter, NoteCache, EntityId } from '@notecove/shared';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 
 export class LinkRepository {
@@ -15,7 +15,7 @@ export class LinkRepository {
    * @param targetNoteId Note being linked to
    * @returns true if link was added, false if target note doesn't exist yet
    */
-  async addLink(sourceNoteId: UUID, targetNoteId: UUID): Promise<boolean> {
+  async addLink(sourceNoteId: EntityId, targetNoteId: EntityId): Promise<boolean> {
     try {
       await this.adapter.exec(
         'INSERT OR IGNORE INTO note_links (source_note_id, target_note_id) VALUES (?, ?)',
@@ -49,7 +49,7 @@ export class LinkRepository {
    * @param sourceNoteId Note containing the link
    * @param targetNoteId Note being linked to
    */
-  async removeLink(sourceNoteId: UUID, targetNoteId: UUID): Promise<void> {
+  async removeLink(sourceNoteId: EntityId, targetNoteId: EntityId): Promise<void> {
     await this.adapter.exec(
       'DELETE FROM note_links WHERE source_note_id = ? AND target_note_id = ?',
       [sourceNoteId, targetNoteId]
@@ -61,7 +61,7 @@ export class LinkRepository {
    * @param sourceNoteId Note to get links from
    * @returns Array of target note IDs
    */
-  async getLinksFromNote(sourceNoteId: UUID): Promise<UUID[]> {
+  async getLinksFromNote(sourceNoteId: EntityId): Promise<EntityId[]> {
     const rows = await this.adapter.all<{ target_note_id: string }>(
       'SELECT target_note_id FROM note_links WHERE source_note_id = ?',
       [sourceNoteId]
@@ -75,7 +75,7 @@ export class LinkRepository {
    * @param targetNoteId Note to get backlinks to
    * @returns Array of source note IDs
    */
-  async getLinksToNote(targetNoteId: UUID): Promise<UUID[]> {
+  async getLinksToNote(targetNoteId: EntityId): Promise<EntityId[]> {
     const rows = await this.adapter.all<{ source_note_id: string }>(
       'SELECT source_note_id FROM note_links WHERE target_note_id = ?',
       [targetNoteId]
@@ -89,7 +89,7 @@ export class LinkRepository {
    * @param targetNoteId Note to get backlinks to
    * @returns Array of note cache entries
    */
-  async getBacklinks(targetNoteId: UUID): Promise<NoteCache[]> {
+  async getBacklinks(targetNoteId: EntityId): Promise<NoteCache[]> {
     const rows = await this.adapter.all<{
       id: string;
       title: string;
@@ -119,7 +119,7 @@ export class LinkRepository {
    * Searches both note_links (note→note) and note_task_links (note/task→task)
    * so that task-to-task links in project view show up as backlinks.
    */
-  async getBacklinksEnriched(targetNoteId: UUID): Promise<BacklinkItem[]> {
+  async getBacklinksEnriched(targetNoteId: EntityId): Promise<BacklinkItem[]> {
     const rows = await this.adapter.all<{
       id: string;
       title: string;
@@ -178,7 +178,7 @@ export class LinkRepository {
    * Remove all links from a note (useful when deleting a note)
    * @param noteId Note to remove all links from
    */
-  async removeAllLinksFromNote(noteId: UUID): Promise<void> {
+  async removeAllLinksFromNote(noteId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM note_links WHERE source_note_id = ?', [noteId]);
   }
 
@@ -186,7 +186,7 @@ export class LinkRepository {
    * Remove all links to a note (useful when deleting a note)
    * @param noteId Note to remove all links to
    */
-  async removeAllLinksToNote(noteId: UUID): Promise<void> {
+  async removeAllLinksToNote(noteId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM note_links WHERE target_note_id = ?', [noteId]);
   }
 

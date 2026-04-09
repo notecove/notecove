@@ -63,7 +63,7 @@ const nearMissNotePendingFetches = new Set<string>();
 const nearMissNoteWidgetElements = new Map<string, HTMLSpanElement>();
 
 // Pending note selection for heading mode
-// When user selects a note, we store its info here instead of showing the UUID
+// When user selects a note, we store its info here instead of showing the EntityId
 let pendingNoteSelection: { noteId: string; noteTitle: string } | null = null;
 
 /**
@@ -165,7 +165,7 @@ export type SuggestionItem = NoteSuggestionItem | HeadingSuggestionItem | Entire
  * @param query The text after [[ in the autocomplete trigger
  * @returns Object describing the autocomplete mode and relevant parameters
  */
-// Marker used in heading mode to show note title instead of UUID
+// Marker used in heading mode to show note title instead of EntityId
 const HEADING_MODE_MARKER = '→';
 
 export function parseAutocompleteQuery(query: string): {
@@ -212,7 +212,7 @@ export function parseAutocompleteQuery(query: string): {
     };
   }
 
-  // Check if the part before # is a valid note ID (UUID or Base32)
+  // Check if the part before # is a valid note ID (UUID, compact, or Base32)
   if (isFullUuid(beforeHash) || isCompactUuid(beforeHash) || isValidBase32Id(beforeHash)) {
     return {
       mode: 'heading',
@@ -221,7 +221,7 @@ export function parseAutocompleteQuery(query: string): {
     };
   }
 
-  // If the part before # is not a valid UUID, it might be a partial note title
+  // If the part before # is not a valid entity ID, it might be a partial note title
   // In this case, we're still in note mode (searching for notes matching the title)
   return { mode: 'note', headingQuery: query };
 }
@@ -533,7 +533,7 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
 
               return result;
             } else if (parsed.mode === 'heading' && parsed.noteId) {
-              // Heading mode (legacy - UUID in document): fetch headings for the note
+              // Heading mode (legacy - EntityId in document): fetch headings for the note
               const headings = await window.electronAPI.link.getHeadingsForNote(parsed.noteId);
               const noteTitle = noteTitleCache.get(parsed.noteId) ?? 'Note';
               const targetNoteId = parsed.noteId;

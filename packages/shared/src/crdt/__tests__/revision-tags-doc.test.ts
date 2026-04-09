@@ -1,10 +1,10 @@
 import * as Y from 'yjs';
 import { NoteDoc } from '../note-doc.js';
 import { RevisionTagsDoc } from '../revision-tags-doc.js';
-import type { UUID } from '../../types.js';
+import type { EntityId } from '../../types.js';
 
 describe('RevisionTagsDoc', () => {
-  const noteId = 'test-note-rev-tags' as UUID;
+  const noteId = 'test-note-rev-tags' as EntityId;
 
   function makeNoteDoc(): NoteDoc {
     return new NoteDoc(noteId);

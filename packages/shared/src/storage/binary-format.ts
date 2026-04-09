@@ -317,7 +317,7 @@ export function decodeTimestamp(buffer: Uint8Array, offset: number): number {
  * Vector clock entry for tracking sync state across instances.
  */
 export interface VectorClockEntry {
-  /** Instance UUID */
+  /** Instance EntityId */
   instanceId: string;
   /** Highest sequence number seen from this instance */
   sequence: number;

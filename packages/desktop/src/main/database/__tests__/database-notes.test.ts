@@ -13,7 +13,7 @@ import {
   cleanupTestDatabase,
   createTestNote,
   type TestDatabaseContext,
-  type UUID,
+  type EntityId,
 } from './test-utils';
 
 describe('SqliteDatabase - Notes', () => {
@@ -48,7 +48,7 @@ describe('SqliteDatabase - Notes', () => {
       const testNote = createTestNote();
       await ctx.db.upsertNote(testNote);
       await ctx.db.upsertNote(
-        createTestNote({ id: 'note-2' as UUID, folderId: 'folder-2' as UUID })
+        createTestNote({ id: 'note-2' as EntityId, folderId: 'folder-2' as EntityId })
       );
 
       const notes = await ctx.db.getNotesByFolder(testNote.folderId);
@@ -57,7 +57,7 @@ describe('SqliteDatabase - Notes', () => {
     });
 
     it('should get notes with null folderId (orphan notes)', async () => {
-      const orphanNote = createTestNote({ id: 'orphan-1' as UUID, folderId: null });
+      const orphanNote = createTestNote({ id: 'orphan-1' as EntityId, folderId: null });
       await ctx.db.upsertNote(orphanNote);
       await ctx.db.upsertNote(createTestNote());
 
@@ -68,14 +68,14 @@ describe('SqliteDatabase - Notes', () => {
 
     it('should filter getNotesByFolder by sdId when provided', async () => {
       // Bug: notes from different SDs sharing the same folderId bleed across SDs
-      const sharedFolderId = 'shared-folder' as UUID;
+      const sharedFolderId = 'shared-folder' as EntityId;
       const noteInSd1 = createTestNote({
-        id: 'note-sd1' as UUID,
+        id: 'note-sd1' as EntityId,
         sdId: 'sd-1',
         folderId: sharedFolderId,
       });
       const noteInSd2 = createTestNote({
-        id: 'note-sd2' as UUID,
+        id: 'note-sd2' as EntityId,
         sdId: 'sd-2',
         folderId: sharedFolderId,
       });
@@ -99,12 +99,12 @@ describe('SqliteDatabase - Notes', () => {
 
     it('should filter getNotesByFolder with null folderId by sdId', async () => {
       const orphanInSd1 = createTestNote({
-        id: 'orphan-sd1' as UUID,
+        id: 'orphan-sd1' as EntityId,
         sdId: 'sd-1',
         folderId: null,
       });
       const orphanInSd2 = createTestNote({
-        id: 'orphan-sd2' as UUID,
+        id: 'orphan-sd2' as EntityId,
         sdId: 'sd-2',
         folderId: null,
       });
@@ -119,7 +119,7 @@ describe('SqliteDatabase - Notes', () => {
     it('should get notes by SD', async () => {
       const testNote = createTestNote();
       await ctx.db.upsertNote(testNote);
-      await ctx.db.upsertNote(createTestNote({ id: 'note-2' as UUID, sdId: 'sd-2' }));
+      await ctx.db.upsertNote(createTestNote({ id: 'note-2' as EntityId, sdId: 'sd-2' }));
 
       const notes = await ctx.db.getNotesBySd('sd-1');
       expect(notes).toHaveLength(1);
@@ -129,7 +129,7 @@ describe('SqliteDatabase - Notes', () => {
     it('should get active notes (not deleted)', async () => {
       const testNote = createTestNote();
       await ctx.db.upsertNote(testNote);
-      await ctx.db.upsertNote(createTestNote({ id: 'note-2' as UUID, deleted: true }));
+      await ctx.db.upsertNote(createTestNote({ id: 'note-2' as EntityId, deleted: true }));
 
       const active = await ctx.db.getActiveNotes();
       expect(active).toHaveLength(1);
@@ -139,7 +139,7 @@ describe('SqliteDatabase - Notes', () => {
     it('should get deleted notes', async () => {
       const testNote = createTestNote();
       await ctx.db.upsertNote(testNote);
-      await ctx.db.upsertNote(createTestNote({ id: 'note-2' as UUID, deleted: true }));
+      await ctx.db.upsertNote(createTestNote({ id: 'note-2' as EntityId, deleted: true }));
 
       const deleted = await ctx.db.getDeletedNotes();
       expect(deleted).toHaveLength(1);
@@ -158,7 +158,7 @@ describe('SqliteDatabase - Notes', () => {
 
   describe('Get Note', () => {
     it('should return null for non-existent note', async () => {
-      const note = await ctx.db.getNote('non-existent' as UUID);
+      const note = await ctx.db.getNote('non-existent' as EntityId);
       expect(note).toBeNull();
     });
 
@@ -179,7 +179,7 @@ describe('SqliteDatabase - Notes', () => {
       await ctx.db.createStorageDir('sd-1', 'Storage 1', sdTestDir);
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-1' as UUID,
+          id: 'note-1' as EntityId,
           title: 'Source Note',
           folderId: null,
           created: now,
@@ -188,7 +188,7 @@ describe('SqliteDatabase - Notes', () => {
       );
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-2' as UUID,
+          id: 'note-2' as EntityId,
           title: 'Target Note',
           folderId: null,
           created: now,
@@ -239,7 +239,7 @@ describe('SqliteDatabase - Notes', () => {
     it('should remove all links from a note', async () => {
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-3' as UUID,
+          id: 'note-3' as EntityId,
           title: 'Third Note',
           folderId: null,
           created: now,
@@ -256,7 +256,7 @@ describe('SqliteDatabase - Notes', () => {
     it('should remove all links to a note', async () => {
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-3' as UUID,
+          id: 'note-3' as EntityId,
           title: 'Third Note',
           folderId: null,
           created: now,
@@ -275,7 +275,7 @@ describe('SqliteDatabase - Notes', () => {
     it('should get backlinks for a note', async () => {
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-3' as UUID,
+          id: 'note-3' as EntityId,
           title: 'Third Note',
           folderId: null,
           created: now,
@@ -286,7 +286,7 @@ describe('SqliteDatabase - Notes', () => {
       await ctx.db.addLink('note-1', 'note-2');
       await ctx.db.addLink('note-3', 'note-2');
 
-      const backlinks = await ctx.db.getBacklinks('note-2' as UUID);
+      const backlinks = await ctx.db.getBacklinks('note-2' as EntityId);
 
       expect(backlinks).toHaveLength(2);
       expect(backlinks.map((n) => n.id)).toContain('note-1');
@@ -296,7 +296,7 @@ describe('SqliteDatabase - Notes', () => {
     it('should not include deleted notes in backlinks', async () => {
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-deleted' as UUID,
+          id: 'note-deleted' as EntityId,
           title: 'Deleted Note',
           folderId: null,
           deleted: true,
@@ -308,14 +308,14 @@ describe('SqliteDatabase - Notes', () => {
       await ctx.db.addLink('note-1', 'note-2');
       await ctx.db.addLink('note-deleted', 'note-2');
 
-      const backlinks = await ctx.db.getBacklinks('note-2' as UUID);
+      const backlinks = await ctx.db.getBacklinks('note-2' as EntityId);
 
       expect(backlinks).toHaveLength(1);
       expect(backlinks[0]?.id).toBe('note-1');
     });
 
     it('should return empty array when no backlinks exist', async () => {
-      const backlinks = await ctx.db.getBacklinks('note-2' as UUID);
+      const backlinks = await ctx.db.getBacklinks('note-2' as EntityId);
       expect(backlinks).toEqual([]);
     });
   });

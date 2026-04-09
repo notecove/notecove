@@ -249,7 +249,7 @@ function parseAutocompleteQuery(query: string): {
 
   // [[noteId#heading - cross-note heading
   // Check if beforeHash is a valid note ID (any of the three formats)
-  // Formats: Full UUID (36 chars), Base32 ID (26 chars), Compact UUID (22 chars)
+  // Formats: Full EntityId (36 chars), Base32 ID (26 chars), Compact EntityId (22 chars)
   const idPattern =
     /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})$/i;
   if (idPattern.test(beforeHash)) {

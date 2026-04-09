@@ -10,7 +10,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { BetterSqliteAdapter } from '../adapter';
 import { SqliteDatabase } from '../database';
-import type { UUID } from '@notecove/shared';
+import type { EntityId } from '@notecove/shared';
 import { createTestNote } from './test-utils';
 
 describe('Task Link Repository', () => {
@@ -19,13 +19,13 @@ describe('Task Link Repository', () => {
   let dbPath: string;
 
   // Test data IDs
-  const testSdId = 'sd-1' as UUID;
-  const testProjectId = 'project-1' as UUID;
-  const testFolderId = 'folder-1' as UUID;
-  const sourceNoteId = 'note-source' as UUID;
-  const sourceNoteId2 = 'note-source-2' as UUID;
-  const taskNoteId1 = 'note-task-1' as UUID;
-  const taskNoteId2 = 'note-task-2' as UUID;
+  const testSdId = 'sd-1' as EntityId;
+  const testProjectId = 'project-1' as EntityId;
+  const testFolderId = 'folder-1' as EntityId;
+  const sourceNoteId = 'note-source' as EntityId;
+  const sourceNoteId2 = 'note-source-2' as EntityId;
+  const taskNoteId1 = 'note-task-1' as EntityId;
+  const taskNoteId2 = 'note-task-2' as EntityId;
 
   beforeEach(async () => {
     dbPath = join(tmpdir(), `test-task-links-${Date.now()}-${Math.random()}.db`);
@@ -176,7 +176,7 @@ describe('Task Link Repository', () => {
   });
 
   it('should handle adding link to non-existent task gracefully', async () => {
-    const result = await db.addTaskLink(sourceNoteId, 'non-existent-task' as UUID);
+    const result = await db.addTaskLink(sourceNoteId, 'non-existent-task' as EntityId);
     expect(result).toBe(false);
     const links = await db.getTaskLinksFromNote(sourceNoteId);
     expect(links).toHaveLength(0);

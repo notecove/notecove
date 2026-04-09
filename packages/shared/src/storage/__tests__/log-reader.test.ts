@@ -138,7 +138,7 @@ describe('LogReader', () => {
       expect(files[2].timestamp).toBe(3000);
     });
 
-    it('should handle UUID-style instance IDs', async () => {
+    it('should handle EntityId-style instance IDs', async () => {
       const fs = createMockFs();
       const logData = createLogFile([]);
 

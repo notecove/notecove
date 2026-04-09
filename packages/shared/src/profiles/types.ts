@@ -30,7 +30,7 @@ export type ProfileMode = 'local' | 'cloud' | 'paranoid' | 'custom';
  * from accidentally accessing development data.
  */
 export interface Profile {
-  /** Unique identifier for the profile (UUID) */
+  /** Unique identifier for the profile (EntityId) */
   id: string;
 
   /** Display name for the profile (e.g., "Development", "Production", "Work") */
@@ -170,10 +170,10 @@ export function modeAsksForUserInfo(mode: ProfileMode): boolean {
  * @see PROFILE-PRESENCE.md for full design
  */
 export interface ProfilePresence {
-  /** Profile UUID (Profile.id) */
+  /** Profile EntityId (Profile.id) */
   profileId: string;
 
-  /** Instance UUID (unique per app installation, used in activity logs) */
+  /** Instance EntityId (unique per app installation, used in activity logs) */
   instanceId: string;
 
   /** Display name for the profile (e.g., "Personal", "Work") */

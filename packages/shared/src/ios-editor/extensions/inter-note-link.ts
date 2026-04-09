@@ -6,9 +6,9 @@
  * On click, sends a message to Swift for navigation.
  *
  * Supports three note ID formats:
- * - Full UUID: 36 chars (e.g., 550e8400-e29b-41d4-a716-446655440000)
+ * - Full EntityId: 36 chars (e.g., 550e8400-e29b-41d4-a716-446655440000)
  * - Base32 ID: 26 chars (e.g., 7zjn42r72k7cgzy589m7jy7f7f)
- * - Compact UUID: 22 chars (e.g., VQ6EAOKbQdSnFkRmVUQAAA)
+ * - Compact EntityId: 22 chars (e.g., VQ6EAOKbQdSnFkRmVUQAAA)
  *
  * Supports: [[note-id]], [[note-id#heading-id]], [[#heading-id]]
  * Heading IDs: h_XXXXXXXX format (8 base64url chars after prefix)
@@ -177,9 +177,9 @@ export function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
       }
 
       // Normalize note IDs using shared utility
-      // - Full UUID (36 chars): lowercase
+      // - Full EntityId (36 chars): lowercase
       // - Base32 ID (26 chars): lowercase
-      // - Compact UUID (22 chars): preserve case (case-sensitive)
+      // - Compact EntityId (22 chars): preserve case (case-sensitive)
       const normalizedNoteId = normalizeNoteId(noteId ?? null);
 
       // Check if this is a same-note heading link

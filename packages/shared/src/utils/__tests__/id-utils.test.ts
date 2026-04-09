@@ -6,32 +6,32 @@ import { normalizeNoteId } from '../id-utils';
 
 describe('id-utils', () => {
   describe('normalizeNoteId', () => {
-    describe('Full UUID (36 chars with dashes)', () => {
-      it('should normalize uppercase full UUID to lowercase', () => {
+    describe('Full EntityId (36 chars with dashes)', () => {
+      it('should normalize uppercase full EntityId to lowercase', () => {
         const input = '550E8400-E29B-41D4-A716-446655440000';
         const result = normalizeNoteId(input);
         expect(result).toBe('550e8400-e29b-41d4-a716-446655440000');
       });
 
-      it('should preserve lowercase full UUID', () => {
+      it('should preserve lowercase full EntityId', () => {
         const input = '550e8400-e29b-41d4-a716-446655440000';
         const result = normalizeNoteId(input);
         expect(result).toBe('550e8400-e29b-41d4-a716-446655440000');
       });
 
-      it('should normalize mixed case full UUID to lowercase', () => {
+      it('should normalize mixed case full EntityId to lowercase', () => {
         const input = '550e8400-E29B-41d4-A716-446655440000';
         const result = normalizeNoteId(input);
         expect(result).toBe('550e8400-e29b-41d4-a716-446655440000');
       });
 
-      it('should handle all-zero full UUID', () => {
+      it('should handle all-zero full EntityId', () => {
         const input = '00000000-0000-0000-0000-000000000000';
         const result = normalizeNoteId(input);
         expect(result).toBe('00000000-0000-0000-0000-000000000000');
       });
 
-      it('should handle all-F full UUID', () => {
+      it('should handle all-F full EntityId', () => {
         const input = 'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF';
         const result = normalizeNoteId(input);
         expect(result).toBe('ffffffff-ffff-ffff-ffff-ffffffffffff');
@@ -77,38 +77,38 @@ describe('id-utils', () => {
       });
     });
 
-    describe('Compact UUID (22 chars base64url)', () => {
-      it('should preserve compact UUID unchanged (case-sensitive)', () => {
+    describe('Compact EntityId (22 chars base64url)', () => {
+      it('should preserve compact EntityId unchanged (case-sensitive)', () => {
         const input = 'VQ6EAOKbQdSnFkRmVUQAAA';
         const result = normalizeNoteId(input);
         expect(result).toBe('VQ6EAOKbQdSnFkRmVUQAAA');
       });
 
-      it('should preserve compact UUID with hyphens and underscores', () => {
+      it('should preserve compact EntityId with hyphens and underscores', () => {
         const input = 'j1wOGksuTX-MOzqR0uPzSg';
         const result = normalizeNoteId(input);
         expect(result).toBe('j1wOGksuTX-MOzqR0uPzSg');
       });
 
-      it('should preserve compact UUID with underscores', () => {
+      it('should preserve compact EntityId with underscores', () => {
         const input = '____________________AA';
         const result = normalizeNoteId(input);
         expect(result).toBe('____________________AA');
       });
 
-      it('should preserve compact UUID that is all uppercase', () => {
+      it('should preserve compact EntityId that is all uppercase', () => {
         const input = 'AAAAAAAAAAAAAAAAAAAAAA';
         const result = normalizeNoteId(input);
         expect(result).toBe('AAAAAAAAAAAAAAAAAAAAAA');
       });
 
-      it('should preserve compact UUID that is all lowercase', () => {
+      it('should preserve compact EntityId that is all lowercase', () => {
         const input = 'aaaaaaaaaaaaaaaaaaaaaa';
         const result = normalizeNoteId(input);
         expect(result).toBe('aaaaaaaaaaaaaaaaaaaaaa');
       });
 
-      it('should preserve mixed case compact UUID', () => {
+      it('should preserve mixed case compact EntityId', () => {
         const input = 'AbCdEfGhIjKlMnOpQrStUv';
         const result = normalizeNoteId(input);
         expect(result).toBe('AbCdEfGhIjKlMnOpQrStUv');
@@ -158,13 +158,13 @@ describe('id-utils', () => {
         expect(result).toBe('123456789012345678901234567');
       });
 
-      it('should return unchanged for invalid UUID format (missing dashes)', () => {
+      it('should return unchanged for invalid EntityId format (missing dashes)', () => {
         const input = '550e8400e29b41d4a716446655440000';
         const result = normalizeNoteId(input);
         expect(result).toBe('550e8400e29b41d4a716446655440000');
       });
 
-      it('should return unchanged for malformed UUID (wrong dash positions)', () => {
+      it('should return unchanged for malformed EntityId (wrong dash positions)', () => {
         const input = '550e84-00e29b-41d4a-716-446655440000';
         const result = normalizeNoteId(input);
         expect(result).toBe('550e84-00e29b-41d4a-716-446655440000');

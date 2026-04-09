@@ -4,7 +4,7 @@
 
 import { ipcRenderer } from 'electron';
 import type {
-  UUID,
+  EntityId,
   CreateTaskInput,
   UpdateTaskInput,
   TaskPriority,
@@ -13,20 +13,20 @@ import type {
 
 // Re-export types from task-repository for convenience
 interface TaskCache {
-  id: UUID;
+  id: EntityId;
   title: string;
-  sdId: UUID;
-  folderId: UUID | null;
+  sdId: EntityId;
+  folderId: EntityId | null;
   created: number;
   modified: number;
   deleted: boolean;
   pinned: boolean;
-  projectId: UUID;
+  projectId: EntityId;
   stateId: string;
   priority: TaskPriority;
   typeId: string | null;
   color: string | null;
-  parentTaskId: UUID | null;
+  parentTaskId: EntityId | null;
   position: number | null;
   contentPreview: string;
   stateName: string;
@@ -42,12 +42,12 @@ interface TaskCache {
 }
 
 interface TaskFilter {
-  projectId?: UUID;
+  projectId?: EntityId;
   stateId?: string;
   stateIds?: string[];
-  folderId?: UUID | null;
+  folderId?: EntityId | null;
   includeFolderDescendants?: boolean;
-  parentTaskId?: UUID | null;
+  parentTaskId?: EntityId | null;
   priority?: TaskPriority;
   minPriority?: TaskPriority;
   typeId?: string | null;
@@ -58,7 +58,7 @@ interface TaskFilter {
   modifiedAfter?: number;
   modifiedBefore?: number;
   deleted?: boolean;
-  sdId?: UUID;
+  sdId?: EntityId;
   limit?: number;
   tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] };
 }
@@ -68,7 +68,7 @@ export const taskApi = {
   create: (input: CreateTaskInput): Promise<TaskCache> =>
     ipcRenderer.invoke('task:create', input) as Promise<TaskCache>,
 
-  get: (taskId: UUID): Promise<TaskCache | null> =>
+  get: (taskId: EntityId): Promise<TaskCache | null> =>
     ipcRenderer.invoke('task:get', taskId) as Promise<TaskCache | null>,
 
   getBySlug: (
@@ -83,18 +83,18 @@ export const taskApi = {
   findByIdPrefix: (partialId: string, limit?: number): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:findByIdPrefix', partialId, limit) as Promise<TaskCache[]>,
 
-  update: (taskId: UUID, updates: UpdateTaskInput): Promise<TaskCache> =>
+  update: (taskId: EntityId, updates: UpdateTaskInput): Promise<TaskCache> =>
     ipcRenderer.invoke('task:update', taskId, updates) as Promise<TaskCache>,
 
-  delete: (taskId: UUID): Promise<void> =>
+  delete: (taskId: EntityId): Promise<void> =>
     ipcRenderer.invoke('task:delete', taskId) as Promise<void>,
 
-  move: (taskId: UUID, newFolderId: string | null): Promise<void> =>
+  move: (taskId: EntityId, newFolderId: string | null): Promise<void> =>
     ipcRenderer.invoke('task:move', taskId, newFolderId) as Promise<void>,
 
   moveToProject: (
-    taskId: UUID,
-    targetProjectId: UUID,
+    taskId: EntityId,
+    targetProjectId: EntityId,
     overrides?: { stateId?: string; typeId?: string | null }
   ): Promise<TaskCache> =>
     ipcRenderer.invoke(
@@ -104,20 +104,23 @@ export const taskApi = {
       overrides
     ) as Promise<TaskCache>,
 
-  permanentDelete: (taskId: UUID): Promise<void> =>
+  permanentDelete: (taskId: EntityId): Promise<void> =>
     ipcRenderer.invoke('task:permanentDelete', taskId) as Promise<void>,
 
-  emptyTrash: (sdId: UUID): Promise<number> =>
+  emptyTrash: (sdId: EntityId): Promise<number> =>
     ipcRenderer.invoke('task:emptyTrash', sdId) as Promise<number>,
 
-  getDeletedTaskCount: (sdId: UUID): Promise<number> =>
+  getDeletedTaskCount: (sdId: EntityId): Promise<number> =>
     ipcRenderer.invoke('task:getDeletedTaskCount', sdId) as Promise<number>,
 
   // Query operations
   list: (filter?: TaskFilter): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:list', filter) as Promise<TaskCache[]>,
 
-  listByProject: (projectId: UUID, filter?: Omit<TaskFilter, 'projectId'>): Promise<TaskCache[]> =>
+  listByProject: (
+    projectId: EntityId,
+    filter?: Omit<TaskFilter, 'projectId'>
+  ): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:listByProject', projectId, filter) as Promise<TaskCache[]>,
 
   search: (query: string, filter?: TaskFilter): Promise<TaskCache[]> =>
@@ -126,62 +129,62 @@ export const taskApi = {
   getReadyTasks: (filter?: TaskFilter): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:ready', filter) as Promise<TaskCache[]>,
 
-  getChildren: (parentTaskId: UUID): Promise<TaskCache[]> =>
+  getChildren: (parentTaskId: EntityId): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:children', parentTaskId) as Promise<TaskCache[]>,
 
-  getParent: (taskId: UUID): Promise<TaskCache | null> =>
+  getParent: (taskId: EntityId): Promise<TaskCache | null> =>
     ipcRenderer.invoke('task:parent', taskId) as Promise<TaskCache | null>,
 
   // State management
-  updateState: (taskId: UUID, stateId: string): Promise<TaskCache> =>
+  updateState: (taskId: EntityId, stateId: string): Promise<TaskCache> =>
     ipcRenderer.invoke('task:updateState', taskId, stateId) as Promise<TaskCache>,
 
-  updatePriority: (taskId: UUID, priority: TaskPriority): Promise<TaskCache> =>
+  updatePriority: (taskId: EntityId, priority: TaskPriority): Promise<TaskCache> =>
     ipcRenderer.invoke('task:updatePriority', taskId, priority) as Promise<TaskCache>,
 
-  togglePin: (taskId: UUID): Promise<void> =>
+  togglePin: (taskId: EntityId): Promise<void> =>
     ipcRenderer.invoke('task:togglePin', taskId) as Promise<void>,
 
   // Relationships - Blockers
-  addBlocker: (taskId: UUID, blockerTaskId: UUID): Promise<void> =>
+  addBlocker: (taskId: EntityId, blockerTaskId: EntityId): Promise<void> =>
     ipcRenderer.invoke('task:addBlocker', taskId, blockerTaskId) as Promise<void>,
 
-  removeBlocker: (taskId: UUID, blockerTaskId: UUID): Promise<void> =>
+  removeBlocker: (taskId: EntityId, blockerTaskId: EntityId): Promise<void> =>
     ipcRenderer.invoke('task:removeBlocker', taskId, blockerTaskId) as Promise<void>,
 
-  getBlockers: (taskId: UUID): Promise<TaskCache[]> =>
+  getBlockers: (taskId: EntityId): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:getBlockers', taskId) as Promise<TaskCache[]>,
 
-  getBlockedBy: (taskId: UUID): Promise<TaskCache[]> =>
+  getBlockedBy: (taskId: EntityId): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:getBlockedBy', taskId) as Promise<TaskCache[]>,
 
   // Relationships - Discovery
-  addDiscoveredFrom: (taskId: UUID, sourceTaskId: UUID): Promise<void> =>
+  addDiscoveredFrom: (taskId: EntityId, sourceTaskId: EntityId): Promise<void> =>
     ipcRenderer.invoke('task:addDiscoveredFrom', taskId, sourceTaskId) as Promise<void>,
 
-  removeDiscoveredFrom: (taskId: UUID, sourceTaskId: UUID): Promise<void> =>
+  removeDiscoveredFrom: (taskId: EntityId, sourceTaskId: EntityId): Promise<void> =>
     ipcRenderer.invoke('task:removeDiscoveredFrom', taskId, sourceTaskId) as Promise<void>,
 
-  getDiscoveredFrom: (taskId: UUID): Promise<TaskCache[]> =>
+  getDiscoveredFrom: (taskId: EntityId): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:getDiscoveredFrom', taskId) as Promise<TaskCache[]>,
 
-  getExposed: (sourceTaskId: UUID): Promise<TaskCache[]> =>
+  getExposed: (sourceTaskId: EntityId): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:getExposed', sourceTaskId) as Promise<TaskCache[]>,
 
   // Board positions (for custom Kanban boards)
   setBoardPosition: (input: {
-    taskId: UUID;
-    projectId: UUID;
+    taskId: EntityId;
+    projectId: EntityId;
     boardId: string;
     columnId: string;
     position: number;
   }): Promise<void> => ipcRenderer.invoke('task:setBoardPosition', input) as Promise<void>,
 
-  removeBoardPosition: (taskId: UUID, boardId: string): Promise<void> =>
+  removeBoardPosition: (taskId: EntityId, boardId: string): Promise<void> =>
     ipcRenderer.invoke('task:removeBoardPosition', taskId, boardId) as Promise<void>,
 
   getBoardPositions: (
-    projectId: UUID,
+    projectId: EntityId,
     boardId: string
   ): Promise<{ taskId: string; columnId: string | null; position: number }[]> =>
     ipcRenderer.invoke('task:getBoardPositions', projectId, boardId) as Promise<
@@ -190,11 +193,11 @@ export const taskApi = {
 
   // Event listeners
   onCreated: (
-    callback: (data: { task: TaskCache; projectId: UUID; folderId: UUID | null }) => void
+    callback: (data: { task: TaskCache; projectId: EntityId; folderId: EntityId | null }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { task: TaskCache; projectId: UUID; folderId: UUID | null }
+      data: { task: TaskCache; projectId: EntityId; folderId: EntityId | null }
     ): void => {
       callback(data);
     };
@@ -205,11 +208,11 @@ export const taskApi = {
   },
 
   onUpdated: (
-    callback: (data: { task: TaskCache; projectId: UUID; updates: UpdateTaskInput }) => void
+    callback: (data: { task: TaskCache; projectId: EntityId; updates: UpdateTaskInput }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { task: TaskCache; projectId: UUID; updates: UpdateTaskInput }
+      data: { task: TaskCache; projectId: EntityId; updates: UpdateTaskInput }
     ): void => {
       callback(data);
     };
@@ -222,11 +225,11 @@ export const taskApi = {
   },
 
   onDeleted: (
-    callback: (data: { taskId: UUID; projectId: UUID; folderId: UUID | null }) => void
+    callback: (data: { taskId: EntityId; projectId: EntityId; folderId: EntityId | null }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { taskId: UUID; projectId: UUID; folderId: UUID | null }
+      data: { taskId: EntityId; projectId: EntityId; folderId: EntityId | null }
     ): void => {
       callback(data);
     };
@@ -237,11 +240,15 @@ export const taskApi = {
   },
 
   onMoved: (
-    callback: (data: { taskId: UUID; oldFolderId: UUID | null; newFolderId: UUID | null }) => void
+    callback: (data: {
+      taskId: EntityId;
+      oldFolderId: EntityId | null;
+      newFolderId: EntityId | null;
+    }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { taskId: UUID; oldFolderId: UUID | null; newFolderId: UUID | null }
+      data: { taskId: EntityId; oldFolderId: EntityId | null; newFolderId: EntityId | null }
     ): void => {
       callback(data);
     };
@@ -251,8 +258,8 @@ export const taskApi = {
     };
   },
 
-  onPermanentDeleted: (callback: (taskId: UUID) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, taskId: UUID): void => {
+  onPermanentDeleted: (callback: (taskId: EntityId) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, taskId: EntityId): void => {
       callback(taskId);
     };
     ipcRenderer.on('task:permanentDeleted', listener);
@@ -262,11 +269,11 @@ export const taskApi = {
   },
 
   onStateChanged: (
-    callback: (data: { task: TaskCache; projectId: UUID; newStateId: string }) => void
+    callback: (data: { task: TaskCache; projectId: EntityId; newStateId: string }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { task: TaskCache; projectId: UUID; newStateId: string }
+      data: { task: TaskCache; projectId: EntityId; newStateId: string }
     ): void => {
       callback(data);
     };
@@ -277,11 +284,11 @@ export const taskApi = {
   },
 
   onPriorityChanged: (
-    callback: (data: { task: TaskCache; projectId: UUID; newPriority: TaskPriority }) => void
+    callback: (data: { task: TaskCache; projectId: EntityId; newPriority: TaskPriority }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { task: TaskCache; projectId: UUID; newPriority: TaskPriority }
+      data: { task: TaskCache; projectId: EntityId; newPriority: TaskPriority }
     ): void => {
       callback(data);
     };
@@ -292,11 +299,11 @@ export const taskApi = {
   },
 
   onBlockerAdded: (
-    callback: (data: { taskId: UUID; blockerTaskId: UUID; task: TaskCache }) => void
+    callback: (data: { taskId: EntityId; blockerTaskId: EntityId; task: TaskCache }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { taskId: UUID; blockerTaskId: UUID; task: TaskCache }
+      data: { taskId: EntityId; blockerTaskId: EntityId; task: TaskCache }
     ): void => {
       callback(data);
     };
@@ -307,11 +314,11 @@ export const taskApi = {
   },
 
   onBlockerRemoved: (
-    callback: (data: { taskId: UUID; blockerTaskId: UUID; task: TaskCache }) => void
+    callback: (data: { taskId: EntityId; blockerTaskId: EntityId; task: TaskCache }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { taskId: UUID; blockerTaskId: UUID; task: TaskCache }
+      data: { taskId: EntityId; blockerTaskId: EntityId; task: TaskCache }
     ): void => {
       callback(data);
     };
@@ -322,11 +329,11 @@ export const taskApi = {
   },
 
   onDiscoveredFromAdded: (
-    callback: (data: { taskId: UUID; sourceTaskId: UUID }) => void
+    callback: (data: { taskId: EntityId; sourceTaskId: EntityId }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { taskId: UUID; sourceTaskId: UUID }
+      data: { taskId: EntityId; sourceTaskId: EntityId }
     ): void => {
       callback(data);
     };
@@ -337,11 +344,11 @@ export const taskApi = {
   },
 
   onDiscoveredFromRemoved: (
-    callback: (data: { taskId: UUID; sourceTaskId: UUID }) => void
+    callback: (data: { taskId: EntityId; sourceTaskId: EntityId }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { taskId: UUID; sourceTaskId: UUID }
+      data: { taskId: EntityId; sourceTaskId: EntityId }
     ): void => {
       callback(data);
     };
@@ -351,10 +358,10 @@ export const taskApi = {
     };
   },
 
-  onPinned: (callback: (data: { taskId: UUID; pinned: boolean }) => void): (() => void) => {
+  onPinned: (callback: (data: { taskId: EntityId; pinned: boolean }) => void): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { taskId: UUID; pinned: boolean }
+      data: { taskId: EntityId; pinned: boolean }
     ): void => {
       callback(data);
     };

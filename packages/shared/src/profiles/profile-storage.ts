@@ -86,9 +86,9 @@ export class ProfileStorage {
   }
 
   /**
-   * Migrate profile IDs from full-form UUID (36 chars) to compact form (22 chars).
+   * Migrate profile IDs from full-form EntityId (36 chars) to compact form (22 chars).
    *
-   * For each profile with a full-form UUID:
+   * For each profile with a full-form EntityId:
    * 1. Convert the ID to compact form
    * 2. Rename the profile directory
    * 3. Update the profile.id

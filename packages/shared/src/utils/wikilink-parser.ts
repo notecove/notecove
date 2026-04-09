@@ -5,7 +5,7 @@
  * Format: [[Note Title]] or [[Note Title#Heading Text]]
  *
  * Note: This is different from inter-note link extraction (link-extractor.ts)
- * which works with internal UUID-based links like [[note-id]] and [[note-id#h_abc]].
+ * which works with internal EntityId-based links like [[note-id]] and [[note-id#h_abc]].
  */
 
 /**
@@ -28,7 +28,7 @@ export interface ParsedWikilink {
  * - [[Note Title#Heading Text]] - link to heading in note
  * - [[#Heading Text]] - same-note heading link
  *
- * Does NOT match internal UUID-based links like [[abc123-...]] (those are handled by link-extractor)
+ * Does NOT match internal EntityId-based links like [[abc123-...]] (those are handled by link-extractor)
  */
 export const WIKILINK_PATTERN = /\[\[([^\]#]+)?(?:#([^\]]+))?\]\]/g;
 

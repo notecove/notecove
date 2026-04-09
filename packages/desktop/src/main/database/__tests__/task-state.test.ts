@@ -8,7 +8,7 @@ import { tmpdir } from 'os';
 import { BetterSqliteAdapter } from '../adapter';
 import { SqliteDatabase } from '../database';
 import { TaskRepository, type TaskCache } from '../task-repository';
-import type { UUID } from '@notecove/shared';
+import type { EntityId } from '@notecove/shared';
 import { __resetMock as resetUuidMock } from '../../../__mocks__/uuid';
 
 describe('Task State Management', () => {
@@ -18,9 +18,9 @@ describe('Task State Management', () => {
   let repository: TaskRepository;
 
   // Test data IDs
-  const testSdId = 'sd-test-001' as UUID;
-  const testProjectId = 'project-test-001' as UUID;
-  const testFolderId = 'folder-test-001' as UUID;
+  const testSdId = 'sd-test-001' as EntityId;
+  const testProjectId = 'project-test-001' as EntityId;
+  const testFolderId = 'folder-test-001' as EntityId;
 
   // State IDs
   let triageStateId: string;
@@ -98,7 +98,7 @@ describe('Task State Management', () => {
     }
   });
 
-  const createTestTask = async (title: string, parentTaskId?: UUID): Promise<TaskCache> => {
+  const createTestTask = async (title: string, parentTaskId?: EntityId): Promise<TaskCache> => {
     return repository.createTask({
       title,
       projectId: testProjectId,
@@ -144,7 +144,7 @@ describe('Task State Management', () => {
 
     it('should reject non-existent task', async () => {
       await expect(
-        repository.updateTaskState('non-existent-id' as UUID, doneStateId)
+        repository.updateTaskState('non-existent-id' as EntityId, doneStateId)
       ).rejects.toThrow('Task not found');
     });
   });

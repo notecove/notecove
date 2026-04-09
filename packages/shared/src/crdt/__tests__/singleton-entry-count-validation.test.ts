@@ -11,14 +11,14 @@ import * as Y from 'yjs';
 import { FolderTreeDoc } from '../folder-tree-doc.js';
 import { ProjectsDoc } from '../projects-doc.js';
 import { SmartFolderDoc } from '../smart-folder-doc.js';
-import type { FolderData, UUID } from '../../types.js';
+import type { FolderData, EntityId } from '../../types.js';
 
 describe('Singleton CRDT entry count validation', () => {
   const sdId = 'test-sd-validation';
 
   // Helper to create a folder
   const makeFolder = (id: string, order = 0): FolderData => ({
-    id: id as UUID,
+    id: id as EntityId,
     name: `Folder ${id}`,
     parentId: null,
     sdId,
@@ -67,7 +67,7 @@ describe('Singleton CRDT entry count validation', () => {
       doc.createFolder(makeFolder('f2', 1));
 
       // Modifying existing entry (rename) should not change count
-      doc.updateFolder('f1' as UUID, { name: 'Renamed' });
+      doc.updateFolder('f1' as EntityId, { name: 'Renamed' });
 
       expect(doc.getEntryCount()).toBe(2);
       expect(doc.hasEntryCountViolation()).toBe(false);
@@ -81,7 +81,7 @@ describe('Singleton CRDT entry count validation', () => {
       doc.createFolder(makeFolder('f2', 1));
 
       // Soft-delete does NOT remove the Y.Map entry
-      doc.deleteFolder('f1' as UUID);
+      doc.deleteFolder('f1' as EntityId);
 
       expect(doc.getEntryCount()).toBe(2); // still 2 — soft delete
       expect(doc.hasEntryCountViolation()).toBe(false);
@@ -198,7 +198,7 @@ describe('Singleton CRDT entry count validation', () => {
 
       // Third batch: just modifies existing (no new entries)
       const source3 = FolderTreeDoc.fromUpdate(sdId, doc.encodeStateAsUpdate());
-      source3.updateFolder('f1' as UUID, { name: 'Renamed' });
+      source3.updateFolder('f1' as EntityId, { name: 'Renamed' });
       doc.applyUpdate(source3.encodeStateAsUpdate());
       expect(doc.getEntryCountHighWaterMark()).toBe(3); // unchanged
 

@@ -6,13 +6,13 @@
  *
  * Example: "note-JVU"
  * - "note-" is a fixed prefix to identify notes
- * - "JVU" is the first 3+ characters of the base64url-encoded UUID
+ * - "JVU" is the first 3+ characters of the base64url-encoded EntityId
  *
  * Unlike task slugs which include a project prefix, note slugs use a
  * universal "note-" prefix since notes are not scoped to projects.
  */
 
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 import { normalizeUuid, compactToUuid, isCompactUuid } from './uuid-encoding.js';
 import { isValidBase32Id } from './id-generation.js';
 
@@ -27,7 +27,7 @@ export const NOTE_SLUG_PREFIX = 'note';
 export const NOTE_MIN_PREFIX_LENGTH = 3;
 
 /**
- * Full encoded UUID length (Base32 format)
+ * Full encoded EntityId length (Base32 format)
  * Note: Legacy Base64 IDs are 22 chars, new Base32 IDs are 26 chars
  */
 const FULL_ENCODED_ID_LENGTH = 26;
@@ -59,11 +59,11 @@ export interface ParsedNoteSlug {
 /**
  * Format a note slug for display
  *
- * @param noteId - The note's UUID
+ * @param noteId - The note's EntityId
  * @param uniquePrefixLength - Length of the unique prefix (minimum 3)
  * @returns Formatted slug with full, short, and component parts
  */
-export function formatNoteSlug(noteId: UUID, uniquePrefixLength: number): FormattedNoteSlug {
+export function formatNoteSlug(noteId: EntityId, uniquePrefixLength: number): FormattedNoteSlug {
   const encoded = normalizeUuid(noteId);
   const prefixLen = Math.max(NOTE_MIN_PREFIX_LENGTH, uniquePrefixLength);
   const uniquePrefix = encoded.substring(0, prefixLen);
@@ -126,12 +126,12 @@ export function parseNoteSlug(slug: string): ParsedNoteSlug | null {
 /**
  * Convert a parsed note slug to a full ID (if complete)
  * For Base32 IDs, returns the ID as-is since they're already in final form.
- * For Base64 compact UUIDs, converts back to full UUID format.
+ * For Base64 compact UUIDs, converts back to full EntityId format.
  *
  * @param parsed - The parsed slug
- * @returns The ID (Base32 or full UUID), or null if the slug is incomplete
+ * @returns The ID (Base32 or full EntityId), or null if the slug is incomplete
  */
-export function parsedNoteSlugToUuid(parsed: ParsedNoteSlug): UUID | null {
+export function parsedNoteSlugToUuid(parsed: ParsedNoteSlug): EntityId | null {
   if (!parsed.isComplete) {
     return null;
   }
@@ -139,7 +139,7 @@ export function parsedNoteSlugToUuid(parsed: ParsedNoteSlug): UUID | null {
   if (isValidBase32Id(parsed.partialId)) {
     return parsed.partialId;
   }
-  // Base64 compact UUIDs can be converted back to full UUID format
+  // Base64 compact UUIDs can be converted back to full EntityId format
   try {
     return compactToUuid(parsed.partialId);
   } catch {

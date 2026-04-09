@@ -662,7 +662,7 @@ describe('Vector Clock Serialization', () => {
       expect(parsed.entries[0].offset).toBe(500000000);
     });
 
-    it('should handle UUID-style instance IDs', () => {
+    it('should handle EntityId-style instance IDs', () => {
       const clock: VectorClockEntry[] = [
         {
           instanceId: '550e8400-e29b-41d4-a716-446655440000',

@@ -38,7 +38,7 @@ describe('iOS Editor - [[N:id|title]] note link alias', () => {
     expect(countDecoratedLinks(decoSet)).toBe(1);
   });
 
-  it('should create a decoration for [[N:id|title]] with full UUID', () => {
+  it('should create a decoration for [[N:id|title]] with full EntityId', () => {
     const doc = createDoc(`text [[N:${FULL_UUID}|My Note]] here`);
     const decoSet = findAndDecorateLinks(doc);
     expect(countDecoratedLinks(decoSet)).toBe(1);

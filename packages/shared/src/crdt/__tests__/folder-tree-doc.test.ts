@@ -1,10 +1,10 @@
 import { FolderTreeDoc } from '../folder-tree-doc.js';
-import type { FolderData, UUID } from '../../types.js';
+import type { FolderData, EntityId } from '../../types.js';
 
 describe('FolderTreeDoc', () => {
   const sdId = 'sd-test-123';
   const folder1: FolderData = {
-    id: 'folder-1' as UUID,
+    id: 'folder-1' as EntityId,
     name: 'Work',
     parentId: null,
     sdId,
@@ -12,7 +12,7 @@ describe('FolderTreeDoc', () => {
     deleted: false,
   };
   const folder2: FolderData = {
-    id: 'folder-2' as UUID,
+    id: 'folder-2' as EntityId,
     name: 'Personal',
     parentId: null,
     sdId,
@@ -20,9 +20,9 @@ describe('FolderTreeDoc', () => {
     deleted: false,
   };
   const folder3: FolderData = {
-    id: 'folder-3' as UUID,
+    id: 'folder-3' as EntityId,
     name: 'Projects',
-    parentId: 'folder-1' as UUID,
+    parentId: 'folder-1' as EntityId,
     sdId,
     order: 0,
     deleted: false,
@@ -111,7 +111,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       expect(() => {
-        treeDoc.updateFolder('non-existent' as UUID, { name: 'Test' });
+        treeDoc.updateFolder('non-existent' as EntityId, { name: 'Test' });
       }).toThrow('Folder non-existent not found');
 
       treeDoc.destroy();
@@ -122,7 +122,7 @@ describe('FolderTreeDoc', () => {
     it('should return null for non-existent folder', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
-      const retrieved = treeDoc.getFolder('non-existent' as UUID);
+      const retrieved = treeDoc.getFolder('non-existent' as EntityId);
       expect(retrieved).toBeNull();
 
       treeDoc.destroy();
@@ -319,7 +319,7 @@ describe('FolderTreeDoc', () => {
 
       // Create folders with initial order: A(0), B(1), C(2)
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'A',
         parentId: null,
         sdId,
@@ -327,7 +327,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderB: FolderData = {
-        id: 'b' as UUID,
+        id: 'b' as EntityId,
         name: 'B',
         parentId: null,
         sdId,
@@ -335,7 +335,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderC: FolderData = {
-        id: 'c' as UUID,
+        id: 'c' as EntityId,
         name: 'C',
         parentId: null,
         sdId,
@@ -348,7 +348,7 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(folderC);
 
       // Move C to position 0 (before A)
-      treeDoc.reorderFolder('c' as UUID, 0);
+      treeDoc.reorderFolder('c' as EntityId, 0);
 
       // Should now be: C(0), A(1), B(2)
       const folders = treeDoc.getActiveFolders();
@@ -364,7 +364,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'A',
         parentId: null,
         sdId,
@@ -372,7 +372,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderB: FolderData = {
-        id: 'b' as UUID,
+        id: 'b' as EntityId,
         name: 'B',
         parentId: null,
         sdId,
@@ -380,7 +380,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderC: FolderData = {
-        id: 'c' as UUID,
+        id: 'c' as EntityId,
         name: 'C',
         parentId: null,
         sdId,
@@ -393,7 +393,7 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(folderC);
 
       // Move A to position 2 (end)
-      treeDoc.reorderFolder('a' as UUID, 2);
+      treeDoc.reorderFolder('a' as EntityId, 2);
 
       // Should now be: B(0), C(1), A(2)
       const folders = treeDoc.getActiveFolders();
@@ -409,7 +409,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'A',
         parentId: null,
         sdId,
@@ -417,7 +417,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderB: FolderData = {
-        id: 'b' as UUID,
+        id: 'b' as EntityId,
         name: 'B',
         parentId: null,
         sdId,
@@ -425,7 +425,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderC: FolderData = {
-        id: 'c' as UUID,
+        id: 'c' as EntityId,
         name: 'C',
         parentId: null,
         sdId,
@@ -438,7 +438,7 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(folderC);
 
       // Move C to position 1 (between A and B)
-      treeDoc.reorderFolder('c' as UUID, 1);
+      treeDoc.reorderFolder('c' as EntityId, 1);
 
       // Should now be: A(0), C(1), B(2)
       const folders = treeDoc.getActiveFolders();
@@ -455,7 +455,7 @@ describe('FolderTreeDoc', () => {
 
       // Root folders
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'A',
         parentId: null,
         sdId,
@@ -463,7 +463,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderB: FolderData = {
-        id: 'b' as UUID,
+        id: 'b' as EntityId,
         name: 'B',
         parentId: null,
         sdId,
@@ -473,17 +473,17 @@ describe('FolderTreeDoc', () => {
 
       // Child folders under A
       const child1: FolderData = {
-        id: 'c1' as UUID,
+        id: 'c1' as EntityId,
         name: 'Child1',
-        parentId: 'a' as UUID,
+        parentId: 'a' as EntityId,
         sdId,
         order: 0,
         deleted: false,
       };
       const child2: FolderData = {
-        id: 'c2' as UUID,
+        id: 'c2' as EntityId,
         name: 'Child2',
-        parentId: 'a' as UUID,
+        parentId: 'a' as EntityId,
         sdId,
         order: 1,
         deleted: false,
@@ -495,10 +495,10 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(child2);
 
       // Move child2 to position 0 (within children of A)
-      treeDoc.reorderFolder('c2' as UUID, 0);
+      treeDoc.reorderFolder('c2' as EntityId, 0);
 
       // Children should be reordered: Child2(0), Child1(1)
-      const children = treeDoc.getChildFolders('a' as UUID).sort((a, b) => a.order - b.order);
+      const children = treeDoc.getChildFolders('a' as EntityId).sort((a, b) => a.order - b.order);
       expect(children.map((f) => f.id)).toEqual(['c2', 'c1']);
 
       // Root folders should be unchanged: A(0), B(1)
@@ -513,7 +513,7 @@ describe('FolderTreeDoc', () => {
 
       // Create folders with non-consecutive order values (simulating gaps)
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'A',
         parentId: null,
         sdId,
@@ -521,7 +521,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderB: FolderData = {
-        id: 'b' as UUID,
+        id: 'b' as EntityId,
         name: 'B',
         parentId: null,
         sdId,
@@ -529,7 +529,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderC: FolderData = {
-        id: 'c' as UUID,
+        id: 'c' as EntityId,
         name: 'C',
         parentId: null,
         sdId,
@@ -542,7 +542,7 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(folderC);
 
       // Reorder B to position 0
-      treeDoc.reorderFolder('b' as UUID, 0);
+      treeDoc.reorderFolder('b' as EntityId, 0);
 
       // All siblings should have consecutive order values starting at 0
       const folders = treeDoc.getActiveFolders().sort((a, b) => a.order - b.order);
@@ -555,7 +555,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       expect(() => {
-        treeDoc.reorderFolder('non-existent' as UUID, 0);
+        treeDoc.reorderFolder('non-existent' as EntityId, 0);
       }).toThrow('Folder non-existent not found');
 
       treeDoc.destroy();
@@ -565,7 +565,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'A',
         parentId: null,
         sdId,
@@ -575,9 +575,9 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(folderA);
 
       // Reorder single folder (should be a no-op but not error)
-      treeDoc.reorderFolder('a' as UUID, 0);
+      treeDoc.reorderFolder('a' as EntityId, 0);
 
-      const folder = treeDoc.getFolder('a' as UUID);
+      const folder = treeDoc.getFolder('a' as EntityId);
       expect(folder?.order).toBe(0);
 
       treeDoc.destroy();
@@ -587,7 +587,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'A',
         parentId: null,
         sdId,
@@ -595,7 +595,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderB: FolderData = {
-        id: 'b' as UUID,
+        id: 'b' as EntityId,
         name: 'B',
         parentId: null,
         sdId,
@@ -607,7 +607,7 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(folderB);
 
       // Try to reorder to index 100 (should clamp to 1)
-      treeDoc.reorderFolder('a' as UUID, 100);
+      treeDoc.reorderFolder('a' as EntityId, 100);
 
       const folders = treeDoc.getActiveFolders().sort((a, b) => a.order - b.order);
       expect(folders.map((f) => f.id)).toEqual(['b', 'a']);
@@ -622,7 +622,7 @@ describe('FolderTreeDoc', () => {
 
       // Create folders in non-sorted order
       const folderC: FolderData = {
-        id: 'c' as UUID,
+        id: 'c' as EntityId,
         name: 'C',
         parentId: null,
         sdId,
@@ -630,7 +630,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'A',
         parentId: null,
         sdId,
@@ -638,7 +638,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderB: FolderData = {
-        id: 'b' as UUID,
+        id: 'b' as EntityId,
         name: 'B',
         parentId: null,
         sdId,
@@ -663,7 +663,7 @@ describe('FolderTreeDoc', () => {
 
       // Create folders with same order (edge case)
       const folderB: FolderData = {
-        id: 'b' as UUID,
+        id: 'b' as EntityId,
         name: 'Banana',
         parentId: null,
         sdId,
@@ -671,7 +671,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'Apple',
         parentId: null,
         sdId,
@@ -696,7 +696,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'A',
         parentId: null,
         sdId,
@@ -704,7 +704,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderB: FolderData = {
-        id: 'b' as UUID,
+        id: 'b' as EntityId,
         name: 'B',
         parentId: null,
         sdId,
@@ -712,9 +712,9 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const child: FolderData = {
-        id: 'c' as UUID,
+        id: 'c' as EntityId,
         name: 'Child',
-        parentId: 'a' as UUID,
+        parentId: 'a' as EntityId,
         sdId,
         order: 0,
         deleted: false,
@@ -725,11 +725,11 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(child);
 
       // Get siblings of A (root level)
-      const rootSiblings = treeDoc.getSiblings('a' as UUID);
+      const rootSiblings = treeDoc.getSiblings('a' as EntityId);
       expect(rootSiblings.map((f) => f.id).sort()).toEqual(['a', 'b']);
 
       // Get siblings of child (under A)
-      const childSiblings = treeDoc.getSiblings('c' as UUID);
+      const childSiblings = treeDoc.getSiblings('c' as EntityId);
       expect(childSiblings.map((f) => f.id)).toEqual(['c']);
 
       treeDoc.destroy();
@@ -747,7 +747,7 @@ describe('FolderTreeDoc', () => {
       //   └─ child2
 
       const root: FolderData = {
-        id: 'root' as UUID,
+        id: 'root' as EntityId,
         name: 'Root',
         parentId: null,
         sdId,
@@ -755,25 +755,25 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const child1: FolderData = {
-        id: 'child1' as UUID,
+        id: 'child1' as EntityId,
         name: 'Child1',
-        parentId: 'root' as UUID,
+        parentId: 'root' as EntityId,
         sdId,
         order: 0,
         deleted: false,
       };
       const child2: FolderData = {
-        id: 'child2' as UUID,
+        id: 'child2' as EntityId,
         name: 'Child2',
-        parentId: 'root' as UUID,
+        parentId: 'root' as EntityId,
         sdId,
         order: 1,
         deleted: false,
       };
       const grandchild1: FolderData = {
-        id: 'grandchild1' as UUID,
+        id: 'grandchild1' as EntityId,
         name: 'Grandchild1',
-        parentId: 'child1' as UUID,
+        parentId: 'child1' as EntityId,
         sdId,
         order: 0,
         deleted: false,
@@ -784,7 +784,7 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(child2);
       treeDoc.createFolder(grandchild1);
 
-      const descendants = treeDoc.getDescendants('root' as UUID);
+      const descendants = treeDoc.getDescendants('root' as EntityId);
 
       // Should get child1, child2 (breadth-first level 1), then grandchild1 (level 2)
       expect(descendants).toHaveLength(3);
@@ -797,7 +797,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const root: FolderData = {
-        id: 'root' as UUID,
+        id: 'root' as EntityId,
         name: 'Root',
         parentId: null,
         sdId,
@@ -805,17 +805,17 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const child1: FolderData = {
-        id: 'child1' as UUID,
+        id: 'child1' as EntityId,
         name: 'Child1',
-        parentId: 'root' as UUID,
+        parentId: 'root' as EntityId,
         sdId,
         order: 0,
         deleted: false,
       };
       const child2: FolderData = {
-        id: 'child2' as UUID,
+        id: 'child2' as EntityId,
         name: 'Child2',
-        parentId: 'root' as UUID,
+        parentId: 'root' as EntityId,
         sdId,
         order: 1,
         deleted: false,
@@ -824,9 +824,9 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(root);
       treeDoc.createFolder(child1);
       treeDoc.createFolder(child2);
-      treeDoc.deleteFolder('child2' as UUID);
+      treeDoc.deleteFolder('child2' as EntityId);
 
-      const descendants = treeDoc.getDescendants('root' as UUID);
+      const descendants = treeDoc.getDescendants('root' as EntityId);
 
       expect(descendants).toHaveLength(1);
       expect(descendants[0]?.id).toBe('child1');
@@ -838,7 +838,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const folder: FolderData = {
-        id: 'folder' as UUID,
+        id: 'folder' as EntityId,
         name: 'Folder',
         parentId: null,
         sdId,
@@ -848,7 +848,7 @@ describe('FolderTreeDoc', () => {
 
       treeDoc.createFolder(folder);
 
-      const descendants = treeDoc.getDescendants('folder' as UUID);
+      const descendants = treeDoc.getDescendants('folder' as EntityId);
 
       expect(descendants).toEqual([]);
 
@@ -859,7 +859,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const folder: FolderData = {
-        id: 'folder' as UUID,
+        id: 'folder' as EntityId,
         name: 'Folder',
         parentId: null,
         sdId,
@@ -867,9 +867,9 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const child: FolderData = {
-        id: 'child' as UUID,
+        id: 'child' as EntityId,
         name: 'Child',
-        parentId: 'folder' as UUID,
+        parentId: 'folder' as EntityId,
         sdId,
         order: 0,
         deleted: false,
@@ -878,7 +878,7 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(folder);
       treeDoc.createFolder(child);
 
-      const descendants = treeDoc.getDescendants('folder' as UUID);
+      const descendants = treeDoc.getDescendants('folder' as EntityId);
 
       expect(descendants.some((f) => f.id === 'folder')).toBe(false);
 
@@ -891,7 +891,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const root: FolderData = {
-        id: 'root' as UUID,
+        id: 'root' as EntityId,
         name: 'Root',
         parentId: null,
         sdId,
@@ -901,7 +901,7 @@ describe('FolderTreeDoc', () => {
 
       treeDoc.createFolder(root);
 
-      expect(treeDoc.hasDeletedAncestor('root' as UUID)).toBe(false);
+      expect(treeDoc.hasDeletedAncestor('root' as EntityId)).toBe(false);
 
       treeDoc.destroy();
     });
@@ -910,7 +910,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const root: FolderData = {
-        id: 'root' as UUID,
+        id: 'root' as EntityId,
         name: 'Root',
         parentId: null,
         sdId,
@@ -918,9 +918,9 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const child: FolderData = {
-        id: 'child' as UUID,
+        id: 'child' as EntityId,
         name: 'Child',
-        parentId: 'root' as UUID,
+        parentId: 'root' as EntityId,
         sdId,
         order: 0,
         deleted: false,
@@ -929,7 +929,7 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(root);
       treeDoc.createFolder(child);
 
-      expect(treeDoc.hasDeletedAncestor('child' as UUID)).toBe(false);
+      expect(treeDoc.hasDeletedAncestor('child' as EntityId)).toBe(false);
 
       treeDoc.destroy();
     });
@@ -938,7 +938,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const root: FolderData = {
-        id: 'root' as UUID,
+        id: 'root' as EntityId,
         name: 'Root',
         parentId: null,
         sdId,
@@ -946,9 +946,9 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const child: FolderData = {
-        id: 'child' as UUID,
+        id: 'child' as EntityId,
         name: 'Child',
-        parentId: 'root' as UUID,
+        parentId: 'root' as EntityId,
         sdId,
         order: 0,
         deleted: false,
@@ -956,9 +956,9 @@ describe('FolderTreeDoc', () => {
 
       treeDoc.createFolder(root);
       treeDoc.createFolder(child);
-      treeDoc.deleteFolder('root' as UUID);
+      treeDoc.deleteFolder('root' as EntityId);
 
-      expect(treeDoc.hasDeletedAncestor('child' as UUID)).toBe(true);
+      expect(treeDoc.hasDeletedAncestor('child' as EntityId)).toBe(true);
 
       treeDoc.destroy();
     });
@@ -967,7 +967,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const root: FolderData = {
-        id: 'root' as UUID,
+        id: 'root' as EntityId,
         name: 'Root',
         parentId: null,
         sdId,
@@ -975,17 +975,17 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const child: FolderData = {
-        id: 'child' as UUID,
+        id: 'child' as EntityId,
         name: 'Child',
-        parentId: 'root' as UUID,
+        parentId: 'root' as EntityId,
         sdId,
         order: 0,
         deleted: false,
       };
       const grandchild: FolderData = {
-        id: 'grandchild' as UUID,
+        id: 'grandchild' as EntityId,
         name: 'Grandchild',
-        parentId: 'child' as UUID,
+        parentId: 'child' as EntityId,
         sdId,
         order: 0,
         deleted: false,
@@ -994,9 +994,9 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(root);
       treeDoc.createFolder(child);
       treeDoc.createFolder(grandchild);
-      treeDoc.deleteFolder('root' as UUID);
+      treeDoc.deleteFolder('root' as EntityId);
 
-      expect(treeDoc.hasDeletedAncestor('grandchild' as UUID)).toBe(true);
+      expect(treeDoc.hasDeletedAncestor('grandchild' as EntityId)).toBe(true);
 
       treeDoc.destroy();
     });
@@ -1005,9 +1005,9 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const orphan: FolderData = {
-        id: 'orphan' as UUID,
+        id: 'orphan' as EntityId,
         name: 'Orphan',
-        parentId: 'non-existent' as UUID,
+        parentId: 'non-existent' as EntityId,
         sdId,
         order: 0,
         deleted: false,
@@ -1017,7 +1017,7 @@ describe('FolderTreeDoc', () => {
 
       // Parent doesn't exist in CRDT (e.g. orphaned by an early bug) — treat as
       // root-level rather than hiding it.
-      expect(treeDoc.hasDeletedAncestor('orphan' as UUID)).toBe(false);
+      expect(treeDoc.hasDeletedAncestor('orphan' as EntityId)).toBe(false);
 
       treeDoc.destroy();
     });
@@ -1025,7 +1025,7 @@ describe('FolderTreeDoc', () => {
     it('should return true for non-existent folder', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
-      expect(treeDoc.hasDeletedAncestor('non-existent' as UUID)).toBe(true);
+      expect(treeDoc.hasDeletedAncestor('non-existent' as EntityId)).toBe(true);
 
       treeDoc.destroy();
     });
@@ -1035,28 +1035,28 @@ describe('FolderTreeDoc', () => {
 
       // Construct a folderMap with a cycle: A→B→A
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'A',
-        parentId: 'b' as UUID,
+        parentId: 'b' as EntityId,
         sdId,
         order: 0,
         deleted: false,
       };
       const folderB: FolderData = {
-        id: 'b' as UUID,
+        id: 'b' as EntityId,
         name: 'B',
-        parentId: 'a' as UUID,
+        parentId: 'a' as EntityId,
         sdId,
         order: 0,
         deleted: false,
       };
-      const folderMap = new Map<UUID, FolderData>([
-        ['a' as UUID, folderA],
-        ['b' as UUID, folderB],
+      const folderMap = new Map<EntityId, FolderData>([
+        ['a' as EntityId, folderA],
+        ['b' as EntityId, folderB],
       ]);
 
       // Should terminate (not infinite loop) and return true (cycle = invalid ancestry)
-      expect(treeDoc.hasDeletedAncestor('a' as UUID, folderMap)).toBe(true);
+      expect(treeDoc.hasDeletedAncestor('a' as EntityId, folderMap)).toBe(true);
 
       treeDoc.destroy();
     });
@@ -1067,7 +1067,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const root1: FolderData = {
-        id: 'root1' as UUID,
+        id: 'root1' as EntityId,
         name: 'Root1',
         parentId: null,
         sdId,
@@ -1075,7 +1075,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const root2: FolderData = {
-        id: 'root2' as UUID,
+        id: 'root2' as EntityId,
         name: 'Root2',
         parentId: null,
         sdId,
@@ -1083,17 +1083,17 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const child1: FolderData = {
-        id: 'child1' as UUID,
+        id: 'child1' as EntityId,
         name: 'Child1',
-        parentId: 'root1' as UUID,
+        parentId: 'root1' as EntityId,
         sdId,
         order: 0,
         deleted: false,
       };
       const child2: FolderData = {
-        id: 'child2' as UUID,
+        id: 'child2' as EntityId,
         name: 'Child2',
-        parentId: 'root2' as UUID,
+        parentId: 'root2' as EntityId,
         sdId,
         order: 0,
         deleted: false,
@@ -1105,7 +1105,7 @@ describe('FolderTreeDoc', () => {
       treeDoc.createFolder(child2);
 
       // Delete root2 - this should hide both root2 and child2
-      treeDoc.deleteFolder('root2' as UUID);
+      treeDoc.deleteFolder('root2' as EntityId);
 
       const visible = treeDoc.getVisibleFolders();
 
@@ -1119,7 +1119,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const real: FolderData = {
-        id: 'real' as UUID,
+        id: 'real' as EntityId,
         name: 'Real',
         parentId: null,
         sdId,
@@ -1129,17 +1129,17 @@ describe('FolderTreeDoc', () => {
       // Simulates folders whose parent was never created in the CRDT (early bug scenario).
       // These should appear as root-level visible folders rather than being hidden.
       const orphan1: FolderData = {
-        id: 'orphan1' as UUID,
+        id: 'orphan1' as EntityId,
         name: 'Orphan1',
-        parentId: 'ghost-parent' as UUID,
+        parentId: 'ghost-parent' as EntityId,
         sdId,
         order: 1,
         deleted: false,
       };
       const orphan2: FolderData = {
-        id: 'orphan2' as UUID,
+        id: 'orphan2' as EntityId,
         name: 'Orphan2',
-        parentId: 'ghost-parent' as UUID,
+        parentId: 'ghost-parent' as EntityId,
         sdId,
         order: 2,
         deleted: false,
@@ -1161,7 +1161,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const folder1: FolderData = {
-        id: 'folder1' as UUID,
+        id: 'folder1' as EntityId,
         name: 'Folder1',
         parentId: null,
         sdId,
@@ -1169,7 +1169,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folder2: FolderData = {
-        id: 'folder2' as UUID,
+        id: 'folder2' as EntityId,
         name: 'Folder2',
         parentId: null,
         sdId,
@@ -1179,7 +1179,7 @@ describe('FolderTreeDoc', () => {
 
       treeDoc.createFolder(folder1);
       treeDoc.createFolder(folder2);
-      treeDoc.deleteFolder('folder2' as UUID);
+      treeDoc.deleteFolder('folder2' as EntityId);
 
       const visible = treeDoc.getVisibleFolders();
 
@@ -1193,7 +1193,7 @@ describe('FolderTreeDoc', () => {
       const treeDoc = new FolderTreeDoc(sdId);
 
       const folderC: FolderData = {
-        id: 'c' as UUID,
+        id: 'c' as EntityId,
         name: 'Charlie',
         parentId: null,
         sdId,
@@ -1201,7 +1201,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'Alice',
         parentId: null,
         sdId,
@@ -1209,7 +1209,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderB: FolderData = {
-        id: 'b' as UUID,
+        id: 'b' as EntityId,
         name: 'Bob',
         parentId: null,
         sdId,
@@ -1233,7 +1233,7 @@ describe('FolderTreeDoc', () => {
 
       // Same order, different names
       const folderZ: FolderData = {
-        id: 'z' as UUID,
+        id: 'z' as EntityId,
         name: 'Zebra',
         parentId: null,
         sdId,
@@ -1241,7 +1241,7 @@ describe('FolderTreeDoc', () => {
         deleted: false,
       };
       const folderA: FolderData = {
-        id: 'a' as UUID,
+        id: 'a' as EntityId,
         name: 'apple',
         parentId: null,
         sdId,

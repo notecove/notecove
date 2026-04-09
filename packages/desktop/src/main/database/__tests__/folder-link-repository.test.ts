@@ -10,7 +10,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { BetterSqliteAdapter } from '../adapter';
 import { SqliteDatabase } from '../database';
-import type { UUID } from '@notecove/shared';
+import type { EntityId } from '@notecove/shared';
 import { createTestNote } from './test-utils';
 
 describe('Folder Link Repository', () => {
@@ -18,11 +18,11 @@ describe('Folder Link Repository', () => {
   let adapter: BetterSqliteAdapter;
   let dbPath: string;
 
-  const testSdId = 'sd-1' as UUID;
-  const sourceNoteId = 'note-source' as UUID;
-  const sourceNoteId2 = 'note-source-2' as UUID;
-  const folderId1 = 'folder-target-1' as UUID;
-  const folderId2 = 'folder-target-2' as UUID;
+  const testSdId = 'sd-1' as EntityId;
+  const sourceNoteId = 'note-source' as EntityId;
+  const sourceNoteId2 = 'note-source-2' as EntityId;
+  const folderId1 = 'folder-target-1' as EntityId;
+  const folderId2 = 'folder-target-2' as EntityId;
 
   beforeEach(async () => {
     dbPath = join(tmpdir(), `test-folder-links-${Date.now()}-${Math.random()}.db`);
@@ -115,7 +115,7 @@ describe('Folder Link Repository', () => {
   });
 
   it('should handle adding link to non-existent folder gracefully', async () => {
-    const result = await db.addFolderLink(sourceNoteId, 'non-existent-folder' as UUID);
+    const result = await db.addFolderLink(sourceNoteId, 'non-existent-folder' as EntityId);
     expect(result).toBe(false);
     const links = await db.getFolderLinksFromNote(sourceNoteId);
     expect(links).toHaveLength(0);

@@ -9,7 +9,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { BetterSqliteAdapter } from '../adapter';
 import { SqliteDatabase } from '../database';
-import type { UUID } from '@notecove/shared';
+import type { EntityId } from '@notecove/shared';
 import { createTestNote } from './test-utils';
 
 describe('LinkRepository.getBacklinksEnriched', () => {
@@ -17,12 +17,12 @@ describe('LinkRepository.getBacklinksEnriched', () => {
   let adapter: BetterSqliteAdapter;
   let dbPath: string;
 
-  const testSdId = 'sd-1' as UUID;
-  const testProjectId = 'project-1' as UUID;
-  const testFolderId = 'folder-1' as UUID;
-  const targetNoteId = 'note-target' as UUID;
-  const sourceNoteId = 'note-source' as UUID;
-  const sourceTaskNoteId = 'note-task-source' as UUID;
+  const testSdId = 'sd-1' as EntityId;
+  const testProjectId = 'project-1' as EntityId;
+  const testFolderId = 'folder-1' as EntityId;
+  const targetNoteId = 'note-target' as EntityId;
+  const sourceNoteId = 'note-source' as EntityId;
+  const sourceTaskNoteId = 'note-task-source' as EntityId;
 
   beforeEach(async () => {
     dbPath = join(tmpdir(), `test-link-repo-${Date.now()}-${Math.random()}.db`);
@@ -175,7 +175,7 @@ describe('LinkRepository.getBacklinksEnriched', () => {
 
   it('should return task backlinks via note_task_links when target is a task', async () => {
     // Create a target task note
-    const targetTaskNoteId = 'note-target-task' as UUID;
+    const targetTaskNoteId = 'note-target-task' as EntityId;
     await db.upsertNote(
       createTestNote({ id: targetTaskNoteId, title: 'Target Task', sdId: testSdId, folderId: null })
     );
@@ -198,7 +198,7 @@ describe('LinkRepository.getBacklinksEnriched', () => {
 
   it('should return task backlinks via note_task_links when both source and target are tasks', async () => {
     // Create a target task note
-    const targetTaskNoteId = 'note-target-task' as UUID;
+    const targetTaskNoteId = 'note-target-task' as EntityId;
     await db.upsertNote(
       createTestNote({ id: targetTaskNoteId, title: 'Target Task', sdId: testSdId, folderId: null })
     );

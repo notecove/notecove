@@ -8,7 +8,7 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type {
-  UUID,
+  EntityId,
   CreateProjectInput,
   UpdateProjectInput,
   StateConfig,
@@ -207,7 +207,7 @@ function handleCreateProject(ctx: HandlerContext) {
 }
 
 function handleGetProject(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<ProjectCache | null> => {
+  return async (_event: IpcMainInvokeEvent, projectId: EntityId): Promise<ProjectCache | null> => {
     // Get project repo from context
     const projectRepo = getProjectRepo(ctx);
 
@@ -218,7 +218,7 @@ function handleGetProject(ctx: HandlerContext) {
 function handleGetProjectBySlug(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    sdId: UUID,
+    sdId: EntityId,
     slugPrefix: string
   ): Promise<ProjectCache | null> => {
     // Get project repo from context
@@ -231,7 +231,7 @@ function handleGetProjectBySlug(ctx: HandlerContext) {
 function handleUpdateProject(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     updates: UpdateProjectInput
   ): Promise<ProjectCache> => {
     const { broadcastToAll, crdtManager, projectWindowManager } = ctx;
@@ -272,7 +272,7 @@ function handleUpdateProject(ctx: HandlerContext) {
 }
 
 function handleDeleteProject(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<void> => {
+  return async (_event: IpcMainInvokeEvent, projectId: EntityId): Promise<void> => {
     const { broadcastToAll, crdtManager, projectWindowManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
@@ -307,7 +307,7 @@ function handleDeleteProject(ctx: HandlerContext) {
 }
 
 function handleRestoreProject(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<ProjectCache> => {
+  return async (_event: IpcMainInvokeEvent, projectId: EntityId): Promise<ProjectCache> => {
     const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
@@ -345,7 +345,7 @@ function handleRestoreProject(ctx: HandlerContext) {
  * Sets purged=true in CRDT for cross-instance sync.
  */
 function handlePurgeProject(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<number> => {
+  return async (_event: IpcMainInvokeEvent, projectId: EntityId): Promise<number> => {
     const { broadcastToAll, crdtManager, projectWindowManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
@@ -431,7 +431,7 @@ function handleListProjects(ctx: HandlerContext) {
 function handleListProjectsBySd(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    sdId: UUID,
+    sdId: EntityId,
     includeDeleted?: boolean
   ): Promise<ProjectCache[]> => {
     // Get project repo from context
@@ -442,7 +442,11 @@ function handleListProjectsBySd(ctx: HandlerContext) {
 }
 
 function handleReorderProjects(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, sdId: UUID, projectIds: string[]): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: EntityId,
+    projectIds: string[]
+  ): Promise<void> => {
     const { broadcastToAll, crdtManager } = ctx;
 
     // Load ProjectsDoc for the SD
@@ -464,7 +468,7 @@ function handleReorderProjects(ctx: HandlerContext) {
 // =============================================================================
 
 function handleGetStates(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<StateConfig[]> => {
+  return async (_event: IpcMainInvokeEvent, projectId: EntityId): Promise<StateConfig[]> => {
     // Get project repo from context
     const projectRepo = getProjectRepo(ctx);
 
@@ -475,7 +479,7 @@ function handleGetStates(ctx: HandlerContext) {
 function handleAddState(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     state: Omit<StateConfig, 'order'>
   ): Promise<StateConfig> => {
     const { broadcastToAll, crdtManager } = ctx;
@@ -513,7 +517,7 @@ function handleAddState(ctx: HandlerContext) {
 function handleUpdateState(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     stateId: string,
     updates: Partial<Pick<StateConfig, 'name' | 'color' | 'isTerminal'>>
   ): Promise<StateConfig> => {
@@ -551,7 +555,11 @@ function handleUpdateState(ctx: HandlerContext) {
 }
 
 function handleRemoveState(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID, stateId: string): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: EntityId,
+    stateId: string
+  ): Promise<void> => {
     const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
@@ -577,7 +585,11 @@ function handleRemoveState(ctx: HandlerContext) {
 }
 
 function handleReorderStates(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID, stateIds: string[]): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: EntityId,
+    stateIds: string[]
+  ): Promise<void> => {
     const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
@@ -614,7 +626,7 @@ function handleReorderStates(ctx: HandlerContext) {
 // =============================================================================
 
 function handleGetTypes(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<TypeConfig[]> => {
+  return async (_event: IpcMainInvokeEvent, projectId: EntityId): Promise<TypeConfig[]> => {
     // Get project repo from context
     const projectRepo = getProjectRepo(ctx);
 
@@ -625,7 +637,7 @@ function handleGetTypes(ctx: HandlerContext) {
 function handleAddType(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     type: Omit<TypeConfig, 'order'>
   ): Promise<TypeConfig> => {
     const { broadcastToAll, crdtManager } = ctx;
@@ -663,7 +675,7 @@ function handleAddType(ctx: HandlerContext) {
 function handleUpdateType(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     typeId: string,
     updates: Partial<Pick<TypeConfig, 'name' | 'icon'>>
   ): Promise<TypeConfig> => {
@@ -701,7 +713,7 @@ function handleUpdateType(ctx: HandlerContext) {
 }
 
 function handleRemoveType(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID, typeId: string): Promise<void> => {
+  return async (_event: IpcMainInvokeEvent, projectId: EntityId, typeId: string): Promise<void> => {
     const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
@@ -726,7 +738,11 @@ function handleRemoveType(ctx: HandlerContext) {
 }
 
 function handleReorderTypes(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID, typeIds: string[]): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: EntityId,
+    typeIds: string[]
+  ): Promise<void> => {
     const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
@@ -763,7 +779,7 @@ function handleReorderTypes(ctx: HandlerContext) {
 // =============================================================================
 
 function handleGetBoards(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<KanbanBoardConfig[]> => {
+  return async (_event: IpcMainInvokeEvent, projectId: EntityId): Promise<KanbanBoardConfig[]> => {
     const boardRepo = getBoardRepo(ctx);
     return boardRepo.getBoards(projectId);
   };
@@ -772,7 +788,7 @@ function handleGetBoards(ctx: HandlerContext) {
 function handleGetBoard(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     boardId: string
   ): Promise<KanbanBoardConfig | null> => {
     const boardRepo = getBoardRepo(ctx);
@@ -783,7 +799,7 @@ function handleGetBoard(ctx: HandlerContext) {
 function handleAddBoard(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     board: KanbanBoardConfig
   ): Promise<void> => {
     const { broadcastToAll, crdtManager } = ctx;
@@ -812,7 +828,7 @@ function handleAddBoard(ctx: HandlerContext) {
 function handleUpdateBoard(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     boardId: string,
     updates: Partial<Omit<KanbanBoardConfig, 'id'>>
   ): Promise<KanbanBoardConfig> => {
@@ -882,7 +898,11 @@ function handleUpdateBoard(ctx: HandlerContext) {
 }
 
 function handleDeleteBoard(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID, boardId: string): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: EntityId,
+    boardId: string
+  ): Promise<void> => {
     const { broadcastToAll, crdtManager } = ctx;
     const projectRepo = getProjectRepo(ctx);
 
@@ -913,7 +933,7 @@ function handleDeleteBoard(ctx: HandlerContext) {
 function handleGetFieldVisibility(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID
+    projectId: EntityId
   ): Promise<Required<TaskFieldVisibilityConfig>> => {
     const projectRepo = getProjectRepo(ctx);
 
@@ -929,7 +949,7 @@ function handleGetFieldVisibility(ctx: HandlerContext) {
 function handleSetFieldVisibility(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     field: keyof TaskFieldVisibilityConfig,
     visible: boolean
   ): Promise<Required<TaskFieldVisibilityConfig>> => {
@@ -969,7 +989,7 @@ function handleSetFieldVisibility(ctx: HandlerContext) {
 // =============================================================================
 
 function handleOpenProjectWindow(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<void> => {
+  return async (_event: IpcMainInvokeEvent, projectId: EntityId): Promise<void> => {
     const { projectWindowManager, createWindow } = ctx;
 
     if (!projectWindowManager) {
@@ -1009,7 +1029,11 @@ function handleOpenProjectWindow(ctx: HandlerContext) {
  * Open a project window and select a specific task
  */
 function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID, taskId: UUID): Promise<void> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: EntityId,
+    taskId: EntityId
+  ): Promise<void> => {
     const { projectWindowManager, createWindow } = ctx;
 
     if (!projectWindowManager) {
@@ -1060,7 +1084,7 @@ function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
 }
 
 function handleCloseProjectWindow(ctx: HandlerContext) {
-  return (_event: IpcMainInvokeEvent, projectId: UUID): void => {
+  return (_event: IpcMainInvokeEvent, projectId: EntityId): void => {
     const { projectWindowManager } = ctx;
 
     if (!projectWindowManager) {
@@ -1079,7 +1103,7 @@ function handleCloseProjectWindow(ctx: HandlerContext) {
 }
 
 function handleGetViewMode(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: UUID): Promise<'kanban' | 'list'> => {
+  return async (_event: IpcMainInvokeEvent, projectId: EntityId): Promise<'kanban' | 'list'> => {
     const { projectWindowManager } = ctx;
 
     if (!projectWindowManager) {
@@ -1093,7 +1117,7 @@ function handleGetViewMode(ctx: HandlerContext) {
 function handleSetViewMode(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    projectId: UUID,
+    projectId: EntityId,
     viewMode: 'kanban' | 'list'
   ): Promise<void> => {
     const { projectWindowManager } = ctx;

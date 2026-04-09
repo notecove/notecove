@@ -4,7 +4,7 @@
  * Uses lowercase Crockford Base32 alphabet (0-9, a-v, excluding i, l, o, u)
  * to ensure compatibility with case-insensitive filesystems (macOS APFS, Windows).
  *
- * Generates 26-character IDs with ~130 bits of entropy (more than UUID's 128 bits).
+ * Generates 26-character IDs with ~130 bits of entropy (more than EntityId's 128 bits).
  */
 
 /**

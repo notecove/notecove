@@ -4,17 +4,17 @@
  * and indexing CRDT data for fast access
  */
 
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 
 /**
  * Note cache entry
  * Cached data extracted from CRDT for fast access
  */
 export interface NoteCache {
-  id: UUID;
+  id: EntityId;
   title: string;
   sdId: string;
-  folderId: UUID | null;
+  folderId: EntityId | null;
   created: number;
   modified: number;
   deleted: boolean;
@@ -30,9 +30,9 @@ export interface NoteCache {
  * Folder cache entry
  */
 export interface FolderCache {
-  id: UUID;
+  id: EntityId;
   name: string;
-  parentId: UUID | null;
+  parentId: EntityId | null;
   sdId: string;
   order: number;
   deleted: boolean;
@@ -42,7 +42,7 @@ export interface FolderCache {
  * Tag definition
  */
 export interface Tag {
-  id: UUID;
+  id: EntityId;
   name: string; // Case-insensitive
 }
 
@@ -50,8 +50,8 @@ export interface Tag {
  * Note-Tag association
  */
 export interface NoteTag {
-  noteId: UUID;
-  tagId: UUID;
+  noteId: EntityId;
+  tagId: EntityId;
 }
 
 /**
@@ -59,8 +59,8 @@ export interface NoteTag {
  * Represents a link from one note to another
  */
 export interface NoteLink {
-  sourceNoteId: UUID; // Note containing the link
-  targetNoteId: UUID; // Note being linked to
+  sourceNoteId: EntityId; // Note containing the link
+  targetNoteId: EntityId; // Note being linked to
 }
 
 /**
@@ -82,8 +82,8 @@ export interface BacklinkItem extends NoteCache {
  * Represents a tri-state checkbox from a note
  */
 export interface Checkbox {
-  id: UUID; // Unique ID for this checkbox
-  noteId: UUID; // Note containing the checkbox
+  id: EntityId; // Unique ID for this checkbox
+  noteId: EntityId; // Note containing the checkbox
   state: 'unchecked' | 'checked' | 'nope'; // Checkbox state
   text: string; // Text content after the checkbox
   position: number; // Position in note (for ordering)
@@ -95,7 +95,7 @@ export interface Checkbox {
  * User information
  */
 export interface User {
-  id: UUID;
+  id: EntityId;
   username: string;
   lastSeen: number;
 }
@@ -129,10 +129,10 @@ export type NoteMoveState =
  * Note move operation record
  */
 export interface NoteMove {
-  id: string; // UUID for the move operation
+  id: string; // EntityId for the move operation
   noteId: string; // Note being moved
-  sourceSdUuid: string; // Source SD UUID
-  targetSdUuid: string; // Target SD UUID
+  sourceSdUuid: string; // Source SD EntityId
+  targetSdUuid: string; // Target SD EntityId
   targetFolderId: string | null; // Target folder (null = All Notes)
   state: NoteMoveState; // Current state
   initiatedBy: string; // Instance ID that started the move
@@ -255,7 +255,7 @@ export interface PanelLayoutState {
  * Stores position, size, and content state for each window
  */
 export interface WindowState {
-  id: string; // Unique window ID (UUID)
+  id: string; // Unique window ID (EntityId)
   type:
     | 'main'
     | 'minimal'
@@ -346,11 +346,11 @@ export function deserializeWindowStates(json: string | null): WindowState[] {
  * Search result from FTS5
  */
 export interface SearchResult {
-  noteId: UUID;
+  noteId: EntityId;
   title: string;
   snippet: string; // Highlighted snippet from search
   rank: number; // FTS5 rank score
-  folderId: UUID | null;
+  folderId: EntityId | null;
   created: number;
   modified: number;
   sdId: string;
@@ -362,29 +362,29 @@ export interface SearchResult {
 export type UnifiedSearchResult =
   | {
       type: 'note';
-      noteId: UUID;
+      noteId: EntityId;
       title: string;
       snippet: string;
       rank: number;
-      folderId: UUID | null;
+      folderId: EntityId | null;
       created: number;
       modified: number;
       sdId: string;
     }
   | {
       type: 'task';
-      taskId: UUID;
-      noteId: UUID; // Tasks are stored as notes
+      taskId: EntityId;
+      noteId: EntityId; // Tasks are stored as notes
       title: string;
       snippet: string;
       rank: number;
-      projectId: UUID;
+      projectId: EntityId;
       projectSlugPrefix: string;
       stateId: string;
       stateName: string;
       stateColor: string;
       priority: 1 | 2 | 3 | 4 | 5;
-      folderId: UUID | null;
+      folderId: EntityId | null;
       created: number;
       modified: number;
       sdId: string;
@@ -439,7 +439,7 @@ export interface ActivityLogState {
  * Tracks image metadata for images stored in sync directories
  */
 export interface ImageCache {
-  id: UUID; // UUID (same as filename without extension)
+  id: EntityId; // EntityId (same as filename without extension)
   sdId: string; // Which sync directory this image belongs to
   filename: string; // Full filename with extension (e.g., "abc123.png")
   mimeType: string; // e.g., "image/png"
@@ -513,8 +513,8 @@ export interface CachedProfilePresence {
  * @see plans/note-comments/PLAN.md
  */
 export interface CommentThreadCache {
-  id: UUID;
-  noteId: UUID;
+  id: EntityId;
+  noteId: EntityId;
   anchorStart: Uint8Array;
   anchorEnd: Uint8Array;
   originalText: string;
@@ -534,8 +534,8 @@ export interface CommentThreadCache {
  * @see plans/note-comments/PLAN.md
  */
 export interface CommentReplyCache {
-  id: UUID;
-  threadId: UUID;
+  id: EntityId;
+  threadId: EntityId;
   authorId: string;
   authorName: string;
   authorHandle: string;
@@ -549,9 +549,9 @@ export interface CommentReplyCache {
  * @see plans/note-comments/PLAN.md
  */
 export interface CommentReactionCache {
-  id: UUID;
+  id: EntityId;
   targetType: 'thread' | 'reply';
-  targetId: UUID;
+  targetId: EntityId;
   emoji: string;
   authorId: string;
   authorName: string;

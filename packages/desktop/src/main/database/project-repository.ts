@@ -8,7 +8,7 @@
 
 import type {
   DatabaseAdapter,
-  UUID,
+  EntityId,
   Project,
   StateConfig,
   TypeConfig,
@@ -143,7 +143,7 @@ export class ProjectRepository {
   /**
    * Get a project by ID
    */
-  async getProject(projectId: UUID): Promise<ProjectCache | null> {
+  async getProject(projectId: EntityId): Promise<ProjectCache | null> {
     const row = await this.adapter.get<ProjectRow>(this.buildProjectQuery('WHERE p.id = ?'), [
       projectId,
     ]);
@@ -153,7 +153,7 @@ export class ProjectRepository {
   /**
    * Get a project by slug prefix within an SD
    */
-  async getProjectBySlug(sdId: UUID, slugPrefix: string): Promise<ProjectCache | null> {
+  async getProjectBySlug(sdId: EntityId, slugPrefix: string): Promise<ProjectCache | null> {
     const row = await this.adapter.get<ProjectRow>(
       this.buildProjectQuery('WHERE p.sd_id = ? AND p.slug_prefix = ? AND p.deleted = 0'),
       [sdId, slugPrefix.toUpperCase()]
@@ -164,7 +164,7 @@ export class ProjectRepository {
   /**
    * Update a project
    */
-  async updateProject(projectId: UUID, updates: UpdateProjectInput): Promise<ProjectCache> {
+  async updateProject(projectId: EntityId, updates: UpdateProjectInput): Promise<ProjectCache> {
     const project = await this.getProject(projectId);
     if (!project) {
       throw new Error(`Project not found: ${projectId}`);
@@ -207,7 +207,7 @@ export class ProjectRepository {
   /**
    * Soft delete a project
    */
-  async deleteProject(projectId: UUID): Promise<void> {
+  async deleteProject(projectId: EntityId): Promise<void> {
     const now = Date.now();
     await this.adapter.exec('UPDATE projects SET deleted = 1, modified = ? WHERE id = ?', [
       now,
@@ -218,7 +218,7 @@ export class ProjectRepository {
   /**
    * Restore a soft-deleted project
    */
-  async restoreProject(projectId: UUID): Promise<ProjectCache> {
+  async restoreProject(projectId: EntityId): Promise<ProjectCache> {
     const now = Date.now();
     await this.adapter.exec('UPDATE projects SET deleted = 0, modified = ? WHERE id = ?', [
       now,
@@ -238,7 +238,7 @@ export class ProjectRepository {
    * CASCADE handles project_states, project_types, kanban_boards, kanban_columns.
    * Tasks table doesn't cascade, so we clean up any remaining task rows as a safety net.
    */
-  async hardDeleteProject(projectId: UUID): Promise<void> {
+  async hardDeleteProject(projectId: EntityId): Promise<void> {
     // Safety net: delete any remaining task rows referencing this project
     await this.adapter.exec('DELETE FROM tasks WHERE project_id = ?', [projectId]);
     // Delete the project row (CASCADE handles states, types, boards, columns)
@@ -249,7 +249,7 @@ export class ProjectRepository {
    * Get all task IDs (note_id) for a project, including deleted tasks.
    * Used by purge to enumerate tasks before permanent deletion.
    */
-  async getTaskIdsForProject(projectId: UUID): Promise<string[]> {
+  async getTaskIdsForProject(projectId: EntityId): Promise<string[]> {
     const rows = await this.adapter.all<{ note_id: string }>(
       'SELECT note_id FROM tasks WHERE project_id = ?',
       [projectId]
@@ -261,7 +261,7 @@ export class ProjectRepository {
    * Get task IDs for non-deleted tasks in a project.
    * Used for slug prefix computation so accumulated deleted tasks don't inflate prefix lengths.
    */
-  async getActiveTaskIdsForProject(projectId: UUID): Promise<string[]> {
+  async getActiveTaskIdsForProject(projectId: EntityId): Promise<string[]> {
     const rows = await this.adapter.all<{ note_id: string }>(
       'SELECT t.note_id FROM tasks t JOIN notes n ON t.note_id = n.id WHERE t.project_id = ? AND n.deleted = 0',
       [projectId]
@@ -272,7 +272,7 @@ export class ProjectRepository {
   /**
    * List projects, optionally filtered by SD
    */
-  async listProjects(sdId?: UUID, includeDeleted = false): Promise<ProjectCache[]> {
+  async listProjects(sdId?: EntityId, includeDeleted = false): Promise<ProjectCache[]> {
     const conditions: string[] = [];
     const params: unknown[] = [];
 
@@ -314,7 +314,7 @@ export class ProjectRepository {
   /**
    * Check if a slug prefix is available in an SD
    */
-  async isSlugPrefixAvailable(sdId: UUID, slugPrefix: string): Promise<boolean> {
+  async isSlugPrefixAvailable(sdId: EntityId, slugPrefix: string): Promise<boolean> {
     const existing = await this.adapter.get<{ id: string }>(
       'SELECT id FROM projects WHERE sd_id = ? AND slug_prefix = ? COLLATE NOCASE',
       [sdId, slugPrefix]
@@ -329,7 +329,7 @@ export class ProjectRepository {
   /**
    * Get all states for a project
    */
-  async getStates(projectId: UUID): Promise<StateConfig[]> {
+  async getStates(projectId: EntityId): Promise<StateConfig[]> {
     const rows = await this.adapter.all<{
       id: string;
       name: string;
@@ -353,7 +353,7 @@ export class ProjectRepository {
   /**
    * Add a new state at the end of the list
    */
-  async addState(projectId: UUID, state: Omit<StateConfig, 'order'>): Promise<StateConfig> {
+  async addState(projectId: EntityId, state: Omit<StateConfig, 'order'>): Promise<StateConfig> {
     const project = await this.getProject(projectId);
     if (!project) {
       throw new Error(`Project not found: ${projectId}`);
@@ -379,7 +379,7 @@ export class ProjectRepository {
    * Update a state
    */
   async updateState(
-    projectId: UUID,
+    projectId: EntityId,
     stateId: string,
     updates: Partial<Pick<StateConfig, 'name' | 'color' | 'isTerminal'>>
   ): Promise<StateConfig> {
@@ -420,7 +420,7 @@ export class ProjectRepository {
   /**
    * Remove a state (fails if tasks use it)
    */
-  async removeState(projectId: UUID, stateId: string): Promise<void> {
+  async removeState(projectId: EntityId, stateId: string): Promise<void> {
     // Check if any tasks use this state
     const taskCount = await this.adapter.get<{ count: number }>(
       'SELECT COUNT(*) as count FROM tasks WHERE project_id = ? AND state_id = ?',
@@ -440,7 +440,7 @@ export class ProjectRepository {
   /**
    * Reorder states
    */
-  async reorderStates(projectId: UUID, stateIds: string[]): Promise<void> {
+  async reorderStates(projectId: EntityId, stateIds: string[]): Promise<void> {
     await this.adapter.beginTransaction();
     try {
       for (let i = 0; i < stateIds.length; i++) {
@@ -463,7 +463,7 @@ export class ProjectRepository {
   /**
    * Get all types for a project
    */
-  async getTypes(projectId: UUID): Promise<TypeConfig[]> {
+  async getTypes(projectId: EntityId): Promise<TypeConfig[]> {
     const rows = await this.adapter.all<{
       id: string;
       name: string;
@@ -485,7 +485,7 @@ export class ProjectRepository {
   /**
    * Add a new type at the end of the list
    */
-  async addType(projectId: UUID, type: Omit<TypeConfig, 'order'>): Promise<TypeConfig> {
+  async addType(projectId: EntityId, type: Omit<TypeConfig, 'order'>): Promise<TypeConfig> {
     const project = await this.getProject(projectId);
     if (!project) {
       throw new Error(`Project not found: ${projectId}`);
@@ -511,7 +511,7 @@ export class ProjectRepository {
    * Update a type
    */
   async updateType(
-    projectId: UUID,
+    projectId: EntityId,
     typeId: string,
     updates: Partial<Pick<TypeConfig, 'name' | 'icon'>>
   ): Promise<TypeConfig> {
@@ -547,7 +547,7 @@ export class ProjectRepository {
   /**
    * Remove a type (fails if tasks use it)
    */
-  async removeType(projectId: UUID, typeId: string): Promise<void> {
+  async removeType(projectId: EntityId, typeId: string): Promise<void> {
     // Check if any tasks use this type
     const taskCount = await this.adapter.get<{ count: number }>(
       'SELECT COUNT(*) as count FROM tasks WHERE project_id = ? AND type_id = ?',
@@ -567,7 +567,7 @@ export class ProjectRepository {
   /**
    * Reorder types
    */
-  async reorderTypes(projectId: UUID, typeIds: string[]): Promise<void> {
+  async reorderTypes(projectId: EntityId, typeIds: string[]): Promise<void> {
     await this.adapter.beginTransaction();
     try {
       for (let i = 0; i < typeIds.length; i++) {
@@ -591,7 +591,7 @@ export class ProjectRepository {
    * Sync states from CRDT (replace all states for a project)
    * Used when syncing from CRDT source of truth to SQLite cache
    */
-  async syncStatesFromCrdt(projectId: UUID, states: StateConfig[]): Promise<void> {
+  async syncStatesFromCrdt(projectId: EntityId, states: StateConfig[]): Promise<void> {
     await this.adapter.beginTransaction();
     try {
       // Delete all existing states for this project
@@ -633,7 +633,7 @@ export class ProjectRepository {
    * Sync types from CRDT (replace all types for a project)
    * Used when syncing from CRDT source of truth to SQLite cache
    */
-  async syncTypesFromCrdt(projectId: UUID, types: TypeConfig[]): Promise<void> {
+  async syncTypesFromCrdt(projectId: EntityId, types: TypeConfig[]): Promise<void> {
     await this.adapter.beginTransaction();
     try {
       // Delete all existing types for this project
@@ -687,8 +687,8 @@ export class ProjectRepository {
    * Used to prevent deleting folders that are project defaults
    */
   async getProjectsUsingFolderAsDefault(
-    folderId: UUID
-  ): Promise<{ id: UUID; name: string; slugPrefix: string }[]> {
+    folderId: EntityId
+  ): Promise<{ id: EntityId; name: string; slugPrefix: string }[]> {
     const rows = await this.adapter.all<{
       id: string;
       name: string;

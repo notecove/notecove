@@ -514,7 +514,7 @@ describe('ProfileStorage', () => {
   });
 
   describe('profile ID migration', () => {
-    // Full-form UUID (36 chars with dashes)
+    // Full-form EntityId (36 chars with dashes)
     const FULL_UUID = '550e8400-e29b-41d4-a716-446655440000';
     // Compact form (22 chars base64url)
     const COMPACT_UUID = 'VQ6EAOKbQdSnFkRmVUQAAA';

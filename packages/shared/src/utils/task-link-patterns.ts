@@ -12,7 +12,7 @@
  * The title after the pipe is a snapshot at insertion time, used as fallback for deleted tasks.
  */
 
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 
 /**
  * Parsed task link components
@@ -136,12 +136,12 @@ export function isNearMissTaskLink(str: string): boolean {
  * @param text Plain text content
  * @returns Array of unique task IDs that are linked to
  */
-export function extractTaskLinks(text: string): UUID[] {
+export function extractTaskLinks(text: string): EntityId[] {
   if (text === null || text === undefined || typeof text !== 'string') {
     return [];
   }
 
-  const taskIds = new Set<UUID>();
+  const taskIds = new Set<EntityId>();
   const regex = new RegExp(TASK_LINK_PATTERN.source, TASK_LINK_PATTERN.flags);
 
   let match;

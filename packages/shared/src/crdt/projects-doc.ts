@@ -6,7 +6,7 @@
  */
 
 import * as Y from 'yjs';
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 import type { UpdateOrigin } from './update-origin.js';
 import type {
   Project,
@@ -42,7 +42,7 @@ export class ProjectsDoc {
   private _entryCountHighWaterMark = 0;
   private _invariantSnapshot: InvariantSnapshot | null = null;
 
-  constructor(_sdId: UUID, existingDoc?: Y.Doc) {
+  constructor(_sdId: EntityId, existingDoc?: Y.Doc) {
     // Note: sdId is kept for API compatibility but not used for guid.
     // Yjs will use the guid from the applied update data.
     this.doc = existingDoc ?? new Y.Doc();
@@ -62,14 +62,14 @@ export class ProjectsDoc {
   /**
    * Create and initialize a new project document for an SD
    */
-  static create(sdId: UUID): ProjectsDoc {
+  static create(sdId: EntityId): ProjectsDoc {
     return new ProjectsDoc(sdId);
   }
 
   /**
    * Create a ProjectsDoc from an existing Yjs update
    */
-  static fromUpdate(sdId: UUID, update: Uint8Array): ProjectsDoc {
+  static fromUpdate(sdId: EntityId, update: Uint8Array): ProjectsDoc {
     const projectsDoc = new ProjectsDoc(sdId);
     projectsDoc.applyUpdate(update);
     return projectsDoc;
@@ -233,7 +233,7 @@ export class ProjectsDoc {
   /**
    * Update project metadata
    */
-  updateProject(projectId: UUID, updates: UpdateProjectInput): void {
+  updateProject(projectId: EntityId, updates: UpdateProjectInput): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -257,7 +257,7 @@ export class ProjectsDoc {
   /**
    * Delete a project (soft delete)
    */
-  deleteProject(projectId: UUID): void {
+  deleteProject(projectId: EntityId): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -274,7 +274,7 @@ export class ProjectsDoc {
    * Purge a project — marks it as permanently deleted (irreversible)
    * Sets both purged and deleted to true. Cannot be restored after this.
    */
-  purgeProject(projectId: UUID): void {
+  purgeProject(projectId: EntityId): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -291,7 +291,7 @@ export class ProjectsDoc {
   /**
    * Restore a deleted project
    */
-  restoreProject(projectId: UUID): void {
+  restoreProject(projectId: EntityId): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -311,7 +311,7 @@ export class ProjectsDoc {
   /**
    * Extract a single project
    */
-  extractProject(projectId: UUID): Project | null {
+  extractProject(projectId: EntityId): Project | null {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       return null;
@@ -326,12 +326,12 @@ export class ProjectsDoc {
     const now = Date.now();
 
     const project = {
-      id: metadataMap.get('id') as UUID,
+      id: metadataMap.get('id') as EntityId,
       name: metadataMap.get('name') as string,
       slugPrefix: metadataMap.get('slugPrefix') as string,
-      sdId: metadataMap.get('sdId') as UUID,
+      sdId: metadataMap.get('sdId') as EntityId,
       description: (metadataMap.get('description') as string | null) ?? null,
-      defaultFolderId: (metadataMap.get('defaultFolderId') as UUID | null) ?? null,
+      defaultFolderId: (metadataMap.get('defaultFolderId') as EntityId | null) ?? null,
       deleted: (metadataMap.get('deleted') as boolean | undefined) ?? false,
       purged: (metadataMap.get('purged') as boolean | undefined) ?? false,
       created: (metadataMap.get('created') as number | undefined) ?? now,
@@ -359,7 +359,7 @@ export class ProjectsDoc {
   /**
    * Get the first non-terminal state for a project (used as default for new tasks)
    */
-  getDefaultStateId(projectId: UUID): string | null {
+  getDefaultStateId(projectId: EntityId): string | null {
     const states = this.extractStates(projectId);
     const defaultState = states.find((s) => !s.isTerminal);
     return defaultState?.id ?? states[0]?.id ?? null;
@@ -404,7 +404,7 @@ export class ProjectsDoc {
   /**
    * Add a new state to a project
    */
-  addState(projectId: UUID, state: StateConfig): void {
+  addState(projectId: EntityId, state: StateConfig): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -428,7 +428,11 @@ export class ProjectsDoc {
   /**
    * Update an existing state
    */
-  updateState(projectId: UUID, stateId: string, updates: Partial<Omit<StateConfig, 'id'>>): void {
+  updateState(
+    projectId: EntityId,
+    stateId: string,
+    updates: Partial<Omit<StateConfig, 'id'>>
+  ): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -463,7 +467,7 @@ export class ProjectsDoc {
   /**
    * Remove a state from a project
    */
-  removeState(projectId: UUID, stateId: string): void {
+  removeState(projectId: EntityId, stateId: string): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -487,7 +491,7 @@ export class ProjectsDoc {
   /**
    * Reorder states in a project
    */
-  reorderStates(projectId: UUID, stateIds: string[]): void {
+  reorderStates(projectId: EntityId, stateIds: string[]): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -512,7 +516,7 @@ export class ProjectsDoc {
   /**
    * Extract all states for a project
    */
-  extractStates(projectId: UUID): StateConfig[] {
+  extractStates(projectId: EntityId): StateConfig[] {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       return [];
@@ -534,7 +538,7 @@ export class ProjectsDoc {
   /**
    * Add a new type to a project
    */
-  addType(projectId: UUID, type: TypeConfig): void {
+  addType(projectId: EntityId, type: TypeConfig): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -559,7 +563,7 @@ export class ProjectsDoc {
   /**
    * Update an existing type
    */
-  updateType(projectId: UUID, typeId: string, updates: Partial<Omit<TypeConfig, 'id'>>): void {
+  updateType(projectId: EntityId, typeId: string, updates: Partial<Omit<TypeConfig, 'id'>>): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -591,7 +595,7 @@ export class ProjectsDoc {
   /**
    * Remove a type from a project
    */
-  removeType(projectId: UUID, typeId: string): void {
+  removeType(projectId: EntityId, typeId: string): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -615,7 +619,7 @@ export class ProjectsDoc {
   /**
    * Reorder types in a project
    */
-  reorderTypes(projectId: UUID, typeIds: string[]): void {
+  reorderTypes(projectId: EntityId, typeIds: string[]): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -640,7 +644,7 @@ export class ProjectsDoc {
   /**
    * Extract all types for a project
    */
-  extractTypes(projectId: UUID): TypeConfig[] {
+  extractTypes(projectId: EntityId): TypeConfig[] {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       return [];
@@ -662,7 +666,7 @@ export class ProjectsDoc {
   /**
    * Add a new Kanban board to a project
    */
-  addBoard(projectId: UUID, board: KanbanBoardConfig): void {
+  addBoard(projectId: EntityId, board: KanbanBoardConfig): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -682,7 +686,7 @@ export class ProjectsDoc {
    * Update a Kanban board
    */
   updateBoard(
-    projectId: UUID,
+    projectId: EntityId,
     boardId: string,
     updates: Partial<Omit<KanbanBoardConfig, 'id' | 'columns'>>
   ): void {
@@ -714,7 +718,7 @@ export class ProjectsDoc {
   /**
    * Remove a Kanban board from a project
    */
-  removeBoard(projectId: UUID, boardId: string): void {
+  removeBoard(projectId: EntityId, boardId: string): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -738,7 +742,7 @@ export class ProjectsDoc {
   /**
    * Extract all boards for a project
    */
-  extractBoards(projectId: UUID): KanbanBoardConfig[] {
+  extractBoards(projectId: EntityId): KanbanBoardConfig[] {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       return [];
@@ -760,7 +764,7 @@ export class ProjectsDoc {
   /**
    * Add a column to a board
    */
-  addColumn(projectId: UUID, boardId: string, column: KanbanColumnConfig): void {
+  addColumn(projectId: EntityId, boardId: string, column: KanbanColumnConfig): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -799,7 +803,7 @@ export class ProjectsDoc {
    * Update a column in a board
    */
   updateColumn(
-    projectId: UUID,
+    projectId: EntityId,
     boardId: string,
     columnId: string,
     updates: Partial<Omit<KanbanColumnConfig, 'id'>>
@@ -848,7 +852,7 @@ export class ProjectsDoc {
   /**
    * Remove a column from a board
    */
-  removeColumn(projectId: UUID, boardId: string, columnId: string): void {
+  removeColumn(projectId: EntityId, boardId: string, columnId: string): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -879,7 +883,7 @@ export class ProjectsDoc {
   /**
    * Reorder columns in a board
    */
-  reorderColumns(projectId: UUID, boardId: string, columnIds: string[]): void {
+  reorderColumns(projectId: EntityId, boardId: string, columnIds: string[]): void {
     const projectMap = this.projects.get(projectId);
     if (!projectMap) {
       throw new Error(`Project not found: ${projectId}`);
@@ -917,7 +921,7 @@ export class ProjectsDoc {
    * Returns defaults for any field not explicitly set, and full defaults
    * if the project does not exist or has no fieldVisibility map.
    */
-  extractFieldVisibility(projectId: UUID): Required<TaskFieldVisibilityConfig> {
+  extractFieldVisibility(projectId: EntityId): Required<TaskFieldVisibilityConfig> {
     const projectMap = this.projects.get(projectId);
     const defaults = { ...DEFAULT_TASK_FIELD_VISIBILITY };
     if (!projectMap) {
@@ -944,7 +948,7 @@ export class ProjectsDoc {
    * Throws if the project does not exist.
    */
   setFieldVisibility(
-    projectId: UUID,
+    projectId: EntityId,
     field: keyof TaskFieldVisibilityConfig,
     visible: boolean
   ): void {

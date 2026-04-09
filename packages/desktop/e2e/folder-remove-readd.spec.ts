@@ -121,8 +121,8 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
   });
 
   test('folders survive SD remove and re-add in same instance', async ({ launchInstance }) => {
-    // Use a proper UUID as SD ID so migrateAndGetSdId preserves it on re-add.
-    // This matches production behavior where SD_ID contains a valid UUID.
+    // Use a proper EntityId as SD ID so migrateAndGetSdId preserves it on re-add.
+    // This matches production behavior where SD_ID contains a valid EntityId.
     const stableSdId = randomUUID();
 
     const { app, window } = await launchInstance({
@@ -200,9 +200,9 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
     console.log('[Remove/Re-add] Re-added SD ID:', readdedSdId);
     console.log('[Remove/Re-add] Original SD ID:', sdId);
 
-    // Note: SD ID may differ in test mode (test-sd-xxx is not a valid UUID,
+    // Note: SD ID may differ in test mode (test-sd-xxx is not a valid EntityId,
     // so migrateAndGetSdId generates a new one). In production, the SD_ID file
-    // contains a valid UUID that's preserved across remove/re-add.
+    // contains a valid EntityId that's preserved across remove/re-add.
 
     // ===== Phase 4: Verify folders survived =====
     console.log('[Remove/Re-add] Phase 4: Verifying folders...');
@@ -256,9 +256,9 @@ test.describe.serial('folder remove/re-add - SD lifecycle within single instance
   });
 
   test('notes survive SD remove and re-add in same instance', async ({ launchInstance }) => {
-    // Use a proper UUID as SD ID so migrateAndGetSdId preserves it on re-add.
-    // Without TEST_SD_ID the app creates a 'test-sd-<hash>' ID that fails UUID
-    // validation in SdUuidManager.readUuid(), causing a new random UUID to be
+    // Use a proper EntityId as SD ID so migrateAndGetSdId preserves it on re-add.
+    // Without TEST_SD_ID the app creates a 'test-sd-<hash>' ID that fails EntityId
+    // validation in SdUuidManager.readUuid(), causing a new random EntityId to be
     // generated on re-add and the folder/note data to be invisible under the new ID.
     const stableSdId = randomUUID();
 

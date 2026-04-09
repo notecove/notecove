@@ -3,7 +3,13 @@
  * Handles all note cache operations
  */
 
-import type { DatabaseAdapter, NoteCache, SearchResult, UUID, TagFilter } from '@notecove/shared';
+import type {
+  DatabaseAdapter,
+  NoteCache,
+  SearchResult,
+  EntityId,
+  TagFilter,
+} from '@notecove/shared';
 import type { HeadingInfo } from '@notecove/shared';
 import {
   isNoteSlugPattern,
@@ -151,7 +157,7 @@ export class NoteRepository {
     }
   }
 
-  async getNote(noteId: UUID): Promise<NoteCache | null> {
+  async getNote(noteId: EntityId): Promise<NoteCache | null> {
     const row = await this.adapter.get<{
       id: string;
       title: string;
@@ -174,7 +180,7 @@ export class NoteRepository {
    * Batch fetch multiple notes by ID in a single query.
    * Returns only notes that exist (non-existent IDs are silently skipped).
    */
-  async getNotes(noteIds: UUID[]): Promise<NoteCache[]> {
+  async getNotes(noteIds: EntityId[]): Promise<NoteCache[]> {
     if (noteIds.length === 0) return [];
 
     const placeholders = noteIds.map(() => '?').join(',');
@@ -266,7 +272,7 @@ export class NoteRepository {
   }
 
   async getNotesByFolder(
-    folderId: UUID | null,
+    folderId: EntityId | null,
     tagFilter?: TagFilter,
     sdId?: string
   ): Promise<NoteCache[]> {
@@ -440,10 +446,10 @@ export class NoteRepository {
    * @returns The newly created NoteCache for Y
    */
   async moveNoteToFolderCrossSD(
-    noteId: UUID,
-    newNoteId: UUID,
-    targetFolderId: UUID | null,
-    targetSdId: UUID
+    noteId: EntityId,
+    newNoteId: EntityId,
+    targetFolderId: EntityId | null,
+    targetSdId: EntityId
   ): Promise<NoteCache> {
     const note = await this.getNote(noteId);
     if (!note) {
@@ -490,7 +496,7 @@ export class NoteRepository {
     return result;
   }
 
-  async deleteNote(noteId: UUID): Promise<void> {
+  async deleteNote(noteId: EntityId): Promise<void> {
     // Get the rowid before deleting
     const row = await this.adapter.get<{ rowid: number }>('SELECT rowid FROM notes WHERE id = ?', [
       noteId,
@@ -510,7 +516,7 @@ export class NoteRepository {
    * @param thresholdDays Number of days after which deleted notes should be permanently deleted (default: 30)
    * @returns Array of note IDs that should be permanently deleted
    */
-  async autoCleanupDeletedNotes(thresholdDays = 30): Promise<UUID[]> {
+  async autoCleanupDeletedNotes(thresholdDays = 30): Promise<EntityId[]> {
     const cutoffTimestamp = Date.now() - thresholdDays * 24 * 60 * 60 * 1000;
 
     // Find notes that are deleted and older than the threshold
@@ -826,7 +832,7 @@ export class NoteRepository {
 
     const { partialId } = parsed;
 
-    // Notes are stored with full UUID format, so we need to find notes
+    // Notes are stored with full EntityId format, so we need to find notes
     // where the compact ID starts with the given prefix.
     // We'll fetch all non-deleted notes and filter in JS since SQLite
     // doesn't have built-in base64url encoding functions.
@@ -882,7 +888,7 @@ export class NoteRepository {
     return results;
   }
 
-  async getHeadingsForNote(noteId: UUID): Promise<HeadingInfo[]> {
+  async getHeadingsForNote(noteId: EntityId): Promise<HeadingInfo[]> {
     const row = await this.adapter.get<{ headings_json: string | null }>(
       'SELECT headings_json FROM notes WHERE id = ?',
       [noteId]

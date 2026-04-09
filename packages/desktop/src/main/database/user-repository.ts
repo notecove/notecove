@@ -3,7 +3,7 @@
  * Handles all user operations
  */
 
-import type { DatabaseAdapter, User, UUID } from '@notecove/shared';
+import type { DatabaseAdapter, User, EntityId } from '@notecove/shared';
 
 export class UserRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -19,7 +19,7 @@ export class UserRepository {
     );
   }
 
-  async getUser(userId: UUID): Promise<User | null> {
+  async getUser(userId: EntityId): Promise<User | null> {
     const row = await this.adapter.get<{
       id: string;
       username: string;

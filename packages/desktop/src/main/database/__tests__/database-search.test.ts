@@ -10,7 +10,7 @@ import {
   cleanupTestDatabase,
   createTestNote,
   type TestDatabaseContext,
-  type UUID,
+  type EntityId,
 } from './test-utils';
 
 describe('SqliteDatabase - Search', () => {
@@ -29,7 +29,7 @@ describe('SqliteDatabase - Search', () => {
       // Insert test notes
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-1' as UUID,
+          id: 'note-1' as EntityId,
           title: 'JavaScript Tutorial',
           contentPreview: 'Learn JavaScript basics',
           contentText: 'Learn JavaScript basics including variables, functions, and objects',
@@ -38,7 +38,7 @@ describe('SqliteDatabase - Search', () => {
 
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-2' as UUID,
+          id: 'note-2' as EntityId,
           title: 'TypeScript Guide',
           contentPreview: 'TypeScript is a superset',
           contentText: 'TypeScript is a superset of JavaScript with static typing',
@@ -47,7 +47,7 @@ describe('SqliteDatabase - Search', () => {
 
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-3' as UUID,
+          id: 'note-3' as EntityId,
           title: 'Python Basics',
           contentPreview: 'Python programming language',
           contentText: 'Python is a high-level programming language',
@@ -82,7 +82,7 @@ describe('SqliteDatabase - Search', () => {
       // Insert a note with a hashtag
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-hashtag' as UUID,
+          id: 'note-hashtag' as EntityId,
           title: 'Note with hashtag',
           contentPreview: 'This note has #work tag',
           contentText: 'This note has #work tag and some other content',
@@ -99,7 +99,7 @@ describe('SqliteDatabase - Search', () => {
       // Insert a note with just "work" (no hashtag)
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-no-hashtag' as UUID,
+          id: 'note-no-hashtag' as EntityId,
           title: 'Note without hashtag',
           contentPreview: 'This note mentions work without hashtag',
           contentText: 'This note mentions work without hashtag, just the word work',
@@ -109,7 +109,7 @@ describe('SqliteDatabase - Search', () => {
       // Insert a note with the actual #work hashtag
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-with-hashtag' as UUID,
+          id: 'note-with-hashtag' as EntityId,
           title: 'Note with hashtag',
           contentPreview: 'This note has #work tag',
           contentText: 'This note has #work tag',
@@ -126,7 +126,7 @@ describe('SqliteDatabase - Search', () => {
       // Insert some notes
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-reindex-1' as UUID,
+          id: 'note-reindex-1' as EntityId,
           title: 'Reindex Test 1',
           contentPreview: 'Note with #project tag',
           contentText: 'Note with #project tag for reindex testing',
@@ -135,7 +135,7 @@ describe('SqliteDatabase - Search', () => {
 
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-reindex-2' as UUID,
+          id: 'note-reindex-2' as EntityId,
           title: 'Reindex Test 2',
           contentPreview: 'Another note with project word',
           contentText: 'Another note with project word but no hashtag',
@@ -164,7 +164,7 @@ describe('SqliteDatabase - Search', () => {
         // Insert note with /feature (slash command)
         await ctx.db.upsertNote(
           createTestNote({
-            id: 'note-slash' as UUID,
+            id: 'note-slash' as EntityId,
             title: 'Slash Command',
             contentPreview: 'Use the /feature command',
             contentText: 'Use the /feature command to enable features',
@@ -174,7 +174,7 @@ describe('SqliteDatabase - Search', () => {
         // Insert note with just "feature" (no slash)
         await ctx.db.upsertNote(
           createTestNote({
-            id: 'note-no-slash' as UUID,
+            id: 'note-no-slash' as EntityId,
             title: 'Feature Discussion',
             contentPreview: 'This feature is great',
             contentText: 'This feature is great for productivity',
@@ -190,7 +190,7 @@ describe('SqliteDatabase - Search', () => {
       it('should search for version numbers with periods', async () => {
         await ctx.db.upsertNote(
           createTestNote({
-            id: 'note-version' as UUID,
+            id: 'note-version' as EntityId,
             title: 'Release Notes',
             contentPreview: 'Version v1.0.2 released',
             contentText: 'Version v1.0.2 released with bug fixes',
@@ -205,7 +205,7 @@ describe('SqliteDatabase - Search', () => {
       it('should search for hyphenated terms', async () => {
         await ctx.db.upsertNote(
           createTestNote({
-            id: 'note-hyphen' as UUID,
+            id: 'note-hyphen' as EntityId,
             title: 'Code Style',
             contentPreview: 'Use kebab-case naming',
             contentText: 'Use kebab-case naming for CSS classes',
@@ -220,7 +220,7 @@ describe('SqliteDatabase - Search', () => {
       it('should search for C++ without error', async () => {
         await ctx.db.upsertNote(
           createTestNote({
-            id: 'note-cpp' as UUID,
+            id: 'note-cpp' as EntityId,
             title: 'Programming Languages',
             contentPreview: 'Learn C++ basics',
             contentText: 'Learn C++ basics for game development',
@@ -235,7 +235,7 @@ describe('SqliteDatabase - Search', () => {
       it('should search for email addresses', async () => {
         await ctx.db.upsertNote(
           createTestNote({
-            id: 'note-email' as UUID,
+            id: 'note-email' as EntityId,
             title: 'Contact Info',
             contentPreview: 'Contact user@example.com',
             contentText: 'Contact user@example.com for support',
@@ -250,7 +250,7 @@ describe('SqliteDatabase - Search', () => {
       it('should support prefix matching for special char terms', async () => {
         await ctx.db.upsertNote(
           createTestNote({
-            id: 'note-v1' as UUID,
+            id: 'note-v1' as EntityId,
             title: 'Version v1.0.2',
             contentPreview: 'v1.0.2 release',
             contentText: 'v1.0.2 release notes',
@@ -259,7 +259,7 @@ describe('SqliteDatabase - Search', () => {
 
         await ctx.db.upsertNote(
           createTestNote({
-            id: 'note-v1-beta' as UUID,
+            id: 'note-v1-beta' as EntityId,
             title: 'Version v1.0.2-beta',
             contentPreview: 'v1.0.2-beta release',
             contentText: 'v1.0.2-beta pre-release notes',
@@ -275,7 +275,7 @@ describe('SqliteDatabase - Search', () => {
       it('should support exact match with user-provided quotes', async () => {
         await ctx.db.upsertNote(
           createTestNote({
-            id: 'note-exact' as UUID,
+            id: 'note-exact' as EntityId,
             title: 'Exact Match Test',
             contentPreview: 'The exact phrase here',
             contentText: 'The exact phrase here is important',
@@ -291,7 +291,7 @@ describe('SqliteDatabase - Search', () => {
       it('should handle mixed queries with special and normal terms', async () => {
         await ctx.db.upsertNote(
           createTestNote({
-            id: 'note-mixed' as UUID,
+            id: 'note-mixed' as EntityId,
             title: 'Mixed Content',
             contentPreview: 'The /feature command works',
             contentText: 'The /feature command works in the terminal',
@@ -306,7 +306,7 @@ describe('SqliteDatabase - Search', () => {
       it('should preserve user wildcard when term contains asterisk', async () => {
         await ctx.db.upsertNote(
           createTestNote({
-            id: 'note-wildcard' as UUID,
+            id: 'note-wildcard' as EntityId,
             title: 'Wildcard Test',
             contentPreview: 'Testing wildcards',
             contentText: 'Testing wildcards in search queries',

@@ -39,11 +39,11 @@ describe('SD ID Unification', () => {
       const sdPath = path.join(tempDir, 'test-sd');
       await fs.mkdir(sdPath, { recursive: true });
 
-      // Use SdUuidManager to create UUID
+      // Use SdUuidManager to create EntityId
       const fsAdapter = new NodeFileSystemAdapter();
       const manager = new SdUuidManager(fsAdapter);
 
-      // Create UUID via the manager
+      // Create EntityId via the manager
       const result = await manager.initializeUuid(sdPath);
 
       // Verify SD_ID file exists
@@ -62,7 +62,7 @@ describe('SD ID Unification', () => {
         .catch(() => false);
       expect(dotSdIdExists).toBe(false);
 
-      // Verify UUID was generated
+      // Verify EntityId was generated
       expect(result.uuid).toMatch(/^[A-Za-z0-9_-]{22}$/);
     });
 
@@ -178,7 +178,7 @@ describe('SD ID Unification', () => {
       const sdPath = path.join(tempDir, 'test-sd');
       await fs.mkdir(sdPath, { recursive: true });
 
-      // Create only SD_ID (new standard) - must be valid v4 UUID
+      // Create only SD_ID (new standard) - must be valid v4 EntityId
       const uuid = 'c3e42263-9876-4321-8edc-ba0987654321'; // Fixed: 4th group starts with 8
       await fs.writeFile(path.join(sdPath, 'SD_ID'), uuid);
 
@@ -190,7 +190,7 @@ describe('SD ID Unification', () => {
       expect(result.migrated).toBe(false);
     });
 
-    it('should generate new UUID when neither file exists', async () => {
+    it('should generate new EntityId when neither file exists', async () => {
       const sdPath = path.join(tempDir, 'test-sd');
       await fs.mkdir(sdPath, { recursive: true });
 
@@ -198,7 +198,7 @@ describe('SD ID Unification', () => {
 
       const result = await migrateAndGetSdId(sdPath);
 
-      // Should have generated a new UUID
+      // Should have generated a new EntityId
       expect(result.id).toMatch(/^[A-Za-z0-9_-]{22}$/);
       expect(result.migrated).toBe(false);
       expect(result.wasGenerated).toBe(true);
@@ -235,7 +235,7 @@ describe('SD ID Unification', () => {
       expect(dotSdIdExists).toBe(false);
     });
 
-    it('should ignore invalid UUID in .sd-id file and generate new UUID', async () => {
+    it('should ignore invalid EntityId in .sd-id file and generate new EntityId', async () => {
       const sdPath = path.join(tempDir, 'test-sd');
       await fs.mkdir(sdPath, { recursive: true });
 
@@ -246,16 +246,16 @@ describe('SD ID Unification', () => {
 
       const result = await migrateAndGetSdId(sdPath);
 
-      // Should generate a new UUID instead of using invalid one
+      // Should generate a new EntityId instead of using invalid one
       expect(result.wasGenerated).toBe(true);
       expect(result.id).toMatch(/^[A-Za-z0-9_-]{22}$/);
 
-      // SD_ID should be created with the new UUID
+      // SD_ID should be created with the new EntityId
       const sdIdContent = await fs.readFile(path.join(sdPath, 'SD_ID'), 'utf-8');
       expect(sdIdContent.trim()).toBe(result.id);
     });
 
-    it('should use SD_ID when .sd-id contains invalid UUID', async () => {
+    it('should use SD_ID when .sd-id contains invalid EntityId', async () => {
       const sdPath = path.join(tempDir, 'test-sd');
       await fs.mkdir(sdPath, { recursive: true });
 

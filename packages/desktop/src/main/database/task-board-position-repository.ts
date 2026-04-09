@@ -6,7 +6,7 @@
  * This repository handles the local SQLite cache for efficient querying.
  */
 
-import type { DatabaseAdapter, UUID, TaskBoardPosition } from '@notecove/shared';
+import type { DatabaseAdapter, EntityId, TaskBoardPosition } from '@notecove/shared';
 
 /**
  * Database row type for position queries
@@ -38,7 +38,7 @@ export class TaskBoardPositionRepository {
   /**
    * Get position for a specific task on a specific board
    */
-  async getTaskPosition(taskId: UUID, boardId: string): Promise<TaskBoardPosition | null> {
+  async getTaskPosition(taskId: EntityId, boardId: string): Promise<TaskBoardPosition | null> {
     const row = await this.adapter.get<PositionRow>(
       'SELECT task_id, board_id, project_id, column_id, position FROM task_board_positions WHERE task_id = ? AND board_id = ?',
       [taskId, boardId]
@@ -57,7 +57,7 @@ export class TaskBoardPositionRepository {
   /**
    * Get all positions for tasks on a board
    */
-  async getPositionsForBoard(projectId: UUID, boardId: string): Promise<TaskPositionEntry[]> {
+  async getPositionsForBoard(projectId: EntityId, boardId: string): Promise<TaskPositionEntry[]> {
     const rows = await this.adapter.all<PositionRow>(
       'SELECT task_id, board_id, project_id, column_id, position FROM task_board_positions WHERE project_id = ? AND board_id = ? ORDER BY position',
       [projectId, boardId]
@@ -74,7 +74,7 @@ export class TaskBoardPositionRepository {
    * Get all positions for tasks in a specific column
    */
   async getPositionsForColumn(
-    projectId: UUID,
+    projectId: EntityId,
     boardId: string,
     columnId: string
   ): Promise<TaskPositionEntry[]> {
@@ -94,8 +94,8 @@ export class TaskBoardPositionRepository {
    * Set or update position for a task on a board
    */
   async setTaskPosition(
-    taskId: UUID,
-    projectId: UUID,
+    taskId: EntityId,
+    projectId: EntityId,
     boardId: string,
     columnId: string,
     position: number
@@ -113,7 +113,7 @@ export class TaskBoardPositionRepository {
   /**
    * Remove position for a task on a board (revert to filter-based placement)
    */
-  async removeTaskPosition(taskId: UUID, boardId: string): Promise<void> {
+  async removeTaskPosition(taskId: EntityId, boardId: string): Promise<void> {
     await this.adapter.exec('DELETE FROM task_board_positions WHERE task_id = ? AND board_id = ?', [
       taskId,
       boardId,
@@ -123,14 +123,14 @@ export class TaskBoardPositionRepository {
   /**
    * Remove all positions for a task (when task is deleted)
    */
-  async removeAllPositionsForTask(taskId: UUID): Promise<void> {
+  async removeAllPositionsForTask(taskId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM task_board_positions WHERE task_id = ?', [taskId]);
   }
 
   /**
    * Remove all positions for a board (when board is deleted)
    */
-  async removeAllPositionsForBoard(projectId: UUID, boardId: string): Promise<void> {
+  async removeAllPositionsForBoard(projectId: EntityId, boardId: string): Promise<void> {
     await this.adapter.exec(
       'DELETE FROM task_board_positions WHERE project_id = ? AND board_id = ?',
       [projectId, boardId]
@@ -145,7 +145,7 @@ export class TaskBoardPositionRepository {
    * Calculate position for inserting at the end of a column
    */
   async getNextPositionInColumn(
-    projectId: UUID,
+    projectId: EntityId,
     boardId: string,
     columnId: string
   ): Promise<number> {
@@ -182,8 +182,8 @@ export class TaskBoardPositionRepository {
    * Sync all board positions from CRDT to cache for a single task
    */
   async syncPositionsFromCrdt(
-    taskId: UUID,
-    projectId: UUID,
+    taskId: EntityId,
+    projectId: EntityId,
     boardPositions: Record<string, TaskBoardPosition> | null
   ): Promise<void> {
     await this.adapter.beginTransaction();

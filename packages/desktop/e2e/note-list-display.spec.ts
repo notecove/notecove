@@ -2,7 +2,7 @@
  * E2E Tests for Note List Display
  *
  * Tests that titles and snippets in the notes list are displayed correctly:
- * 1. [[uuid]] links should show the linked note's title, not the raw UUID
+ * 1. [[uuid]] links should show the linked note's title, not the raw EntityId
  * 2. Snippets should show actual content (not empty, not from wrong block)
  */
 
@@ -21,7 +21,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('Note List Display - Link Resolution', () => {
-  test('should display linked note title instead of UUID in notes list title', async ({ page }) => {
+  test('should display linked note title instead of EntityId in notes list title', async ({
+    page,
+  }) => {
     // Step 1: Create a target note that will be linked to
     let waitForNew = await captureNoteIdForNewNoteWait(page);
     await page.click('button[title="Create note"]');
@@ -39,7 +41,7 @@ test.describe('Note List Display - Link Resolution', () => {
     // Wait for debounce save to persist the note content
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
-    // Step 2: Create a note with the target note's UUID in the title
+    // Step 2: Create a note with the target note's EntityId in the title
     waitForNew = await captureNoteIdForNewNoteWait(page);
     await page.click('button[title="Create note"]');
     await waitForNew();
@@ -55,7 +57,7 @@ test.describe('Note List Display - Link Resolution', () => {
     // Wait for debounce auto-save + CRDT sync to persist the note and update DB title
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
 
-    // Step 3: Verify the notes list shows the linked note's title, not the UUID
+    // Step 3: Verify the notes list shows the linked note's title, not the EntityId
     // Find the note in the notes list by clicking on All Notes
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
@@ -71,12 +73,12 @@ test.describe('Note List Display - Link Resolution', () => {
     });
     await expect(noteWithLink).toBeVisible({ timeout: 10000 });
 
-    // Verify the UUID is NOT visible in the notes list
+    // Verify the EntityId is NOT visible in the notes list
     const noteWithUuid = notesList.getByText(targetNoteId);
     await expect(noteWithUuid).not.toBeVisible();
   });
 
-  test('should display linked note title instead of UUID in notes list snippet', async ({
+  test('should display linked note title instead of EntityId in notes list snippet', async ({
     page,
   }) => {
     // Step 1: Create a target note that will be linked to
@@ -113,14 +115,14 @@ test.describe('Note List Display - Link Resolution', () => {
     // Wait for debounce auto-save + CRDT sync to persist the note and update DB title
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
 
-    // Step 3: Verify the notes list snippet shows the linked note's title, not the UUID
+    // Step 3: Verify the notes list snippet shows the linked note's title, not the EntityId
     const allNotesButton = page.locator('[aria-label="All Notes/Tasks"]').first();
     await allNotesButton.click();
 
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
-    // The snippet should contain the resolved link title (without UUID or brackets)
+    // The snippet should contain the resolved link title (without EntityId or brackets)
     // The UI renders [[uuid|title]] links as just the title in the snippet
     // Find the note item containing our link note (retry in case notes list is still loading)
     const noteItem = notesList.locator('[data-testid="note-list-item"]', {
@@ -131,7 +133,7 @@ test.describe('Note List Display - Link Resolution', () => {
     // The note item text should include the linked note's title
     await expect(noteItem).toContainText('Snippet Target Note', { timeout: 10000 });
 
-    // Verify the UUID is NOT visible in the note item
+    // Verify the EntityId is NOT visible in the note item
     await expect(noteItem).not.toContainText(targetNoteId);
   });
 
@@ -142,7 +144,7 @@ test.describe('Note List Display - Link Resolution', () => {
     await waitForNew();
 
     // Click the H1 heading directly to ensure cursor is in the title field
-    // Use a fake UUID that doesn't exist
+    // Use a fake EntityId that doesn't exist
     const fakeNoteId = 'deadbeef-dead-beef-dead-beefdeadbeef';
     await page.locator('.ProseMirror h1').click();
     // Press Escape after [[ to dismiss the InterNoteLink suggestion popup
@@ -163,7 +165,7 @@ test.describe('Note List Display - Link Resolution', () => {
     const noteWithBrokenLink = notesList.getByText('[[Some Note]]', { exact: false });
     await expect(noteWithBrokenLink).toBeVisible({ timeout: 10000 });
 
-    // Verify the fake UUID is NOT visible
+    // Verify the fake EntityId is NOT visible
     const noteWithUuid = notesList.getByText(fakeNoteId);
     await expect(noteWithUuid).not.toBeVisible();
   });
@@ -308,7 +310,7 @@ test.describe('Note List Display - Snippet Generation', () => {
 });
 
 test.describe('Note List Display - Search with Link Resolution', () => {
-  test('should display linked note title instead of UUID in search result snippets', async ({
+  test('should display linked note title instead of EntityId in search result snippets', async ({
     page,
   }) => {
     // Step 1: Create a target note that will be linked to
@@ -348,7 +350,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await searchInput.click();
     await searchInput.fill('references');
 
-    // Step 4: Verify search results show resolved link title, not UUID
+    // Step 4: Verify search results show resolved link title, not EntityId
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
@@ -356,19 +358,19 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     const notesListText = await notesList.textContent();
     console.log('[Test] Notes list content:', notesListText);
 
-    // The snippet should show the linked note's title (without UUID)
+    // The snippet should show the linked note's title (without EntityId)
     // Snippets render [[uuid|title]] links as just the title (no brackets)
     const snippetWithResolvedLink = notesList.getByText('Search Target Note', {
       exact: false,
     });
     await expect(snippetWithResolvedLink).toBeVisible({ timeout: 10000 });
 
-    // Verify the UUID is NOT visible in search results
+    // Verify the EntityId is NOT visible in search results
     const snippetWithUuid = notesList.getByText(targetNoteId);
     await expect(snippetWithUuid).not.toBeVisible();
   });
 
-  test('should display linked note title instead of UUID in search result titles', async ({
+  test('should display linked note title instead of EntityId in search result titles', async ({
     page,
   }) => {
     // Step 1: Create a target note that will be linked to
@@ -409,7 +411,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await searchInput.click();
     await searchInput.fill('Meeting');
 
-    // Step 4: Verify search result title shows resolved link, not UUID
+    // Step 4: Verify search result title shows resolved link, not EntityId
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
@@ -419,7 +421,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     });
     await expect(titleWithResolvedLink).toBeVisible({ timeout: 10000 });
 
-    // Verify UUID is NOT visible
+    // Verify EntityId is NOT visible
     const titleWithUuid = notesList.getByText(targetNoteId);
     await expect(titleWithUuid).not.toBeVisible();
   });
@@ -445,7 +447,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     await searchInput.click();
     await searchInput.fill('Broken');
 
-    // Verify search results show [[deleted note]] not the UUID
+    // Verify search results show [[deleted note]] not the EntityId
     const notesList = page.locator('[data-testid="notes-list"]');
     await expect(notesList).toBeVisible({ timeout: 5000 });
 
@@ -453,7 +455,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
     const snippetWithDeletedNote = notesList.getByText('[[Deleted Note]]', { exact: false });
     await expect(snippetWithDeletedNote).toBeVisible({ timeout: 5000 });
 
-    // Verify raw UUID is NOT visible
+    // Verify raw EntityId is NOT visible
     const snippetWithUuid = notesList.getByText('00000000-0000-0000-0000-000000000000');
     await expect(snippetWithUuid).not.toBeVisible();
   });

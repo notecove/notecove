@@ -6,7 +6,7 @@
  * - <h1>–<h3> headings (sometimes nested inside <div>)
  * - <b>, <i> inline formatting
  * - <a href=url> links (unquoted hrefs are valid in the Apple Notes output)
- * - <a href="applenote://link/{UUID}"> internal note links → external link + appleLinks entry
+ * - <a href="applenote://link/{EntityId}"> internal note links → external link + appleLinks entry
  * - <object><table> GFM tables
  * - Empty / null input → empty string
  * - Hashtags remain as plain text
@@ -123,7 +123,7 @@ describe('convertAppleNotesHtml', () => {
   });
 
   describe('apple note links', () => {
-    it('converts applenote://link/UUID to external link markdown', () => {
+    it('converts applenote://link/EntityId to external link markdown', () => {
       const html =
         '<div><a href="applenote://link/12345678-1234-1234-1234-123456789ABC">My Note</a></div>';
       const { markdown } = convertAppleNotesHtml(html);
@@ -145,10 +145,10 @@ describe('convertAppleNotesHtml', () => {
 
     it('extracts multiple apple links', () => {
       const html =
-        '<div><a href="applenote://link/UUID-1">Note A</a> and <a href="applenote://link/UUID-2">Note B</a></div>';
+        '<div><a href="applenote://link/EntityId-1">Note A</a> and <a href="applenote://link/EntityId-2">Note B</a></div>';
       const { appleLinks } = convertAppleNotesHtml(html);
       expect(appleLinks).toHaveLength(2);
-      expect(appleLinks.map((l) => l.uuid)).toEqual(['UUID-1', 'UUID-2']);
+      expect(appleLinks.map((l) => l.uuid)).toEqual(['EntityId-1', 'EntityId-2']);
     });
 
     it('returns empty appleLinks when no apple note links present', () => {
@@ -276,9 +276,9 @@ describe('convertAppleNotesHtml', () => {
       // Apple Notes emits <br><br> when a link/hashtag is at end of block
       const html = '<li>See <br><br></li>';
       const { markdown } = convertAppleNotesHtml(html, undefined, [
-        { type: 'link', displayText: 'Target Note', targetUuid: 'UUID-1' },
+        { type: 'link', displayText: 'Target Note', targetUuid: 'EntityId-1' },
       ]);
-      expect(markdown).toContain('[Target Note](applenote://link/UUID-1)');
+      expect(markdown).toContain('[Target Note](applenote://link/EntityId-1)');
       // Should only consume 1 attachment, not 2
     });
 

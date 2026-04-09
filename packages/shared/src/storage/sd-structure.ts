@@ -11,7 +11,7 @@ import type {
   ProjectPaths,
   SyncDirectoryConfig,
 } from './types.js';
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 import { getShardedPath } from '../utils/sharding.js';
 import { CURRENT_SD_VERSION, VERSION_FILE } from './versioning/types.js';
 
@@ -51,7 +51,7 @@ export class SyncDirectoryStructure {
    * Get paths for a specific note
    * Uses sharding: {SD}/notes/{first}/{second}/{noteId}/
    */
-  getNotePaths(noteId: UUID): NotePaths {
+  getNotePaths(noteId: EntityId): NotePaths {
     const paths = this.getPaths();
     // Generate sharded path: notes/a/b/abc123/ (with trailing slash)
     const shardedRelativePath = getShardedPath('notes', noteId);
@@ -70,7 +70,7 @@ export class SyncDirectoryStructure {
    * Get paths for a specific task
    * Uses sharding: {SD}/tasks/{first}/{second}/{taskId}/
    */
-  getTaskPaths(taskId: UUID): TaskPaths {
+  getTaskPaths(taskId: EntityId): TaskPaths {
     const paths = this.getPaths();
     // Generate sharded path: tasks/t/a/task-abc123/ (with trailing slash)
     const shardedRelativePath = getShardedPath('tasks', taskId);
@@ -99,7 +99,7 @@ export class SyncDirectoryStructure {
   /**
    * Get paths for a specific project
    */
-  getProjectPaths(projectId: UUID): ProjectPaths {
+  getProjectPaths(projectId: EntityId): ProjectPaths {
     const paths = this.getPaths();
     const projectRoot = this.fs.joinPath(paths.projects, projectId);
     return {
@@ -140,7 +140,7 @@ export class SyncDirectoryStructure {
    * Initialize structure for a specific note
    * Note: `updates/` directory is legacy and no longer created (Phase 11)
    */
-  async initializeNote(noteId: UUID): Promise<void> {
+  async initializeNote(noteId: EntityId): Promise<void> {
     const notePaths = this.getNotePaths(noteId);
     await this.fs.mkdir(notePaths.root);
     // updates/ directory is legacy - new writes go to logs/
@@ -153,7 +153,7 @@ export class SyncDirectoryStructure {
    * Initialize structure for a specific task
    * Note: `updates/` directory is legacy and no longer created (Phase 11)
    */
-  async initializeTask(taskId: UUID): Promise<void> {
+  async initializeTask(taskId: EntityId): Promise<void> {
     const taskPaths = this.getTaskPaths(taskId);
     await this.fs.mkdir(taskPaths.root);
     // updates/ directory is legacy - new writes go to logs/
@@ -166,7 +166,7 @@ export class SyncDirectoryStructure {
    * Initialize structure for a specific project
    * Note: `updates/` directory is legacy and no longer created (Phase 11)
    */
-  async initializeProject(projectId: UUID): Promise<void> {
+  async initializeProject(projectId: EntityId): Promise<void> {
     const projectPaths = this.getProjectPaths(projectId);
     await this.fs.mkdir(projectPaths.root);
     // updates/ directory is legacy - new writes go to logs/
@@ -220,7 +220,7 @@ export class SyncDirectoryStructure {
   /**
    * Check if note structure exists
    */
-  async noteExists(noteId: UUID): Promise<boolean> {
+  async noteExists(noteId: EntityId): Promise<boolean> {
     const notePaths = this.getNotePaths(noteId);
     return await this.fs.exists(notePaths.root);
   }
@@ -229,7 +229,7 @@ export class SyncDirectoryStructure {
    * List all note IDs in the SD
    * Traverses sharded directory structure: {SD}/notes/{first}/{second}/{noteId}/
    */
-  async listNotes(): Promise<UUID[]> {
+  async listNotes(): Promise<EntityId[]> {
     const paths = this.getPaths();
     const notesDir = paths.notes;
     const noteExists = await this.fs.exists(notesDir);
@@ -237,7 +237,7 @@ export class SyncDirectoryStructure {
       return [];
     }
 
-    const noteIds: UUID[] = [];
+    const noteIds: EntityId[] = [];
 
     // Traverse first-level directories (a-z, 0-9)
     const firstLevelDirs = await this.fs.listFiles(notesDir);
@@ -268,7 +268,7 @@ export class SyncDirectoryStructure {
   /**
    * Check if task structure exists
    */
-  async taskExists(taskId: UUID): Promise<boolean> {
+  async taskExists(taskId: EntityId): Promise<boolean> {
     const taskPaths = this.getTaskPaths(taskId);
     return await this.fs.exists(taskPaths.root);
   }
@@ -277,7 +277,7 @@ export class SyncDirectoryStructure {
    * List all task IDs in the SD
    * Traverses sharded directory structure: {SD}/tasks/{first}/{second}/{taskId}/
    */
-  async listTasks(): Promise<UUID[]> {
+  async listTasks(): Promise<EntityId[]> {
     const paths = this.getPaths();
     const tasksDir = paths.tasks;
     const tasksExist = await this.fs.exists(tasksDir);
@@ -285,7 +285,7 @@ export class SyncDirectoryStructure {
       return [];
     }
 
-    const taskIds: UUID[] = [];
+    const taskIds: EntityId[] = [];
 
     // Traverse first-level directories (a-z, 0-9)
     const firstLevelDirs = await this.fs.listFiles(tasksDir);
@@ -316,7 +316,7 @@ export class SyncDirectoryStructure {
   /**
    * Check if project structure exists
    */
-  async projectExists(projectId: UUID): Promise<boolean> {
+  async projectExists(projectId: EntityId): Promise<boolean> {
     const projectPaths = this.getProjectPaths(projectId);
     return await this.fs.exists(projectPaths.root);
   }
@@ -324,7 +324,7 @@ export class SyncDirectoryStructure {
   /**
    * List all project IDs in the SD
    */
-  async listProjects(): Promise<UUID[]> {
+  async listProjects(): Promise<EntityId[]> {
     const paths = this.getPaths();
     const projectsExist = await this.fs.exists(paths.projects);
     if (!projectsExist) {
@@ -337,7 +337,7 @@ export class SyncDirectoryStructure {
   /**
    * Get update file path for a note
    */
-  getNoteUpdateFilePath(noteId: UUID, filename: string): string {
+  getNoteUpdateFilePath(noteId: EntityId, filename: string): string {
     const notePaths = this.getNotePaths(noteId);
     return this.fs.joinPath(notePaths.updates, filename);
   }
@@ -353,7 +353,7 @@ export class SyncDirectoryStructure {
   /**
    * Get snapshots directory path for a note
    */
-  getSnapshotsPath(noteId: UUID): string {
+  getSnapshotsPath(noteId: EntityId): string {
     const notePaths = this.getNotePaths(noteId);
     return notePaths.snapshots;
   }
@@ -361,7 +361,7 @@ export class SyncDirectoryStructure {
   /**
    * Get snapshot file path for a note
    */
-  getSnapshotFilePath(noteId: UUID, filename: string): string {
+  getSnapshotFilePath(noteId: EntityId, filename: string): string {
     const snapshotsPath = this.getSnapshotsPath(noteId);
     return this.fs.joinPath(snapshotsPath, filename);
   }
@@ -369,7 +369,7 @@ export class SyncDirectoryStructure {
   /**
    * Get update file path for a task
    */
-  getTaskUpdateFilePath(taskId: UUID, filename: string): string {
+  getTaskUpdateFilePath(taskId: EntityId, filename: string): string {
     const taskPaths = this.getTaskPaths(taskId);
     return this.fs.joinPath(taskPaths.updates, filename);
   }
@@ -377,7 +377,7 @@ export class SyncDirectoryStructure {
   /**
    * Get snapshots directory path for a task
    */
-  getTaskSnapshotsPath(taskId: UUID): string {
+  getTaskSnapshotsPath(taskId: EntityId): string {
     const taskPaths = this.getTaskPaths(taskId);
     return taskPaths.snapshots;
   }
@@ -385,7 +385,7 @@ export class SyncDirectoryStructure {
   /**
    * Get snapshot file path for a task
    */
-  getTaskSnapshotFilePath(taskId: UUID, filename: string): string {
+  getTaskSnapshotFilePath(taskId: EntityId, filename: string): string {
     const snapshotsPath = this.getTaskSnapshotsPath(taskId);
     return this.fs.joinPath(snapshotsPath, filename);
   }
@@ -393,7 +393,7 @@ export class SyncDirectoryStructure {
   /**
    * Get update file path for a project
    */
-  getProjectUpdateFilePath(projectId: UUID, filename: string): string {
+  getProjectUpdateFilePath(projectId: EntityId, filename: string): string {
     const projectPaths = this.getProjectPaths(projectId);
     return this.fs.joinPath(projectPaths.updates, filename);
   }
@@ -401,7 +401,7 @@ export class SyncDirectoryStructure {
   /**
    * Get snapshots directory path for a project
    */
-  getProjectSnapshotsPath(projectId: UUID): string {
+  getProjectSnapshotsPath(projectId: EntityId): string {
     const projectPaths = this.getProjectPaths(projectId);
     return projectPaths.snapshots;
   }
@@ -409,7 +409,7 @@ export class SyncDirectoryStructure {
   /**
    * Get snapshot file path for a project
    */
-  getProjectSnapshotFilePath(projectId: UUID, filename: string): string {
+  getProjectSnapshotFilePath(projectId: EntityId, filename: string): string {
     const snapshotsPath = this.getProjectSnapshotsPath(projectId);
     return this.fs.joinPath(snapshotsPath, filename);
   }

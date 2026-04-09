@@ -2,7 +2,7 @@
  * Tests for Link Extraction Utilities
  *
  * Links use the format [[id|title]] where:
- * - id is a UUID (full, compact, or Base32 format), optionally with #heading
+ * - id is an entity ID (full UUID, compact, or Base32 format), optionally with #heading
  * - title is the note/item title at insertion time (fallback for deleted items)
  */
 
@@ -30,7 +30,7 @@ const BASE32_ID = '7zjn42r72k7cgzy589m7jy7f7f';
 
 describe('link-extractor', () => {
   describe('LINK_PATTERN', () => {
-    it('should match valid full UUID links with title', () => {
+    it('should match valid full EntityId links with title', () => {
       const validLinks = [
         `[[${FULL_UUID}|My Note]]`,
         '[[AAAAAAAA-BBBB-CCCC-DDDD-123456789ABC|Another Note]]',
@@ -43,7 +43,7 @@ describe('link-extractor', () => {
       });
     });
 
-    it('should match valid compact UUID links with title', () => {
+    it('should match valid compact EntityId links with title', () => {
       const validLinks = [
         `[[${COMPACT_UUID}|Standard Note]]`,
         '[[j1wOGksuTX-MOzqR0uPzSg|With Hyphen]]',
@@ -99,7 +99,7 @@ describe('link-extractor', () => {
   });
 
   describe('extractLinks', () => {
-    it('should extract single full UUID link from text', () => {
+    it('should extract single full EntityId link from text', () => {
       const text = `Check out this note: [[${FULL_UUID}|My Note]]`;
       const links = extractLinks(text);
 
@@ -107,7 +107,7 @@ describe('link-extractor', () => {
       expect(links[0]).toBe(FULL_UUID);
     });
 
-    it('should extract single compact UUID link from text', () => {
+    it('should extract single compact EntityId link from text', () => {
       const text = `Check out this note: [[${COMPACT_UUID}|My Note]]`;
       const links = extractLinks(text);
 
@@ -123,9 +123,9 @@ describe('link-extractor', () => {
       expect(links[0]).toBe(BASE32_ID);
     });
 
-    it('should extract mixed full and compact UUID links', () => {
+    it('should extract mixed full and compact EntityId links', () => {
       const text = `
-        Full UUID: [[${FULL_UUID}|Note A]]
+        Full EntityId: [[${FULL_UUID}|Note A]]
         Compact: [[${COMPACT_UUID}|Note B]]
       `;
       const links = extractLinks(text);
@@ -135,9 +135,9 @@ describe('link-extractor', () => {
       expect(links).toContain(COMPACT_UUID);
     });
 
-    it('should extract mixed full UUID, Base32, and compact UUID links', () => {
+    it('should extract mixed full EntityId, Base32, and compact EntityId links', () => {
       const text = `
-        Full UUID: [[${FULL_UUID}|Note A]]
+        Full EntityId: [[${FULL_UUID}|Note A]]
         Base32: [[${BASE32_ID}|Note B]]
         Compact: [[${COMPACT_UUID}|Note C]]
       `;
@@ -400,7 +400,7 @@ describe('link-extractor', () => {
     it('should capture note ID, heading ID, and title separately', () => {
       const regex = new RegExp(LINK_WITH_HEADING_PATTERN.source, LINK_WITH_HEADING_PATTERN.flags);
 
-      // Full UUID with heading and title
+      // Full EntityId with heading and title
       let match = regex.exec(`[[${FULL_UUID}#h_Abc12xYz|My Note]]`);
       expect(match).not.toBeNull();
       expect(match![1]).toBe(FULL_UUID);
@@ -473,12 +473,12 @@ describe('link-extractor', () => {
       expect(regex.test(`[[N:${BASE32_ID}|My Note]]`)).toBe(true);
     });
 
-    it('should match [[N:id|title]] with full UUID', () => {
+    it('should match [[N:id|title]] with full EntityId', () => {
       const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
       expect(regex.test(`[[N:${FULL_UUID}|My Note]]`)).toBe(true);
     });
 
-    it('should match [[N:id|title]] with compact UUID', () => {
+    it('should match [[N:id|title]] with compact EntityId', () => {
       const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
       expect(regex.test(`[[N:${COMPACT_UUID}|My Note]]`)).toBe(true);
     });
@@ -519,12 +519,12 @@ describe('link-extractor', () => {
       expect(result).toEqual({ noteId: BASE32_ID, title: 'My Note' });
     });
 
-    it('should parse [[N:id|title]] with full UUID', () => {
+    it('should parse [[N:id|title]] with full EntityId', () => {
       const result = parseNoteLink(`[[N:${FULL_UUID}|My Note]]`);
       expect(result).toEqual({ noteId: FULL_UUID, title: 'My Note' });
     });
 
-    it('should parse [[N:id|title]] with compact UUID', () => {
+    it('should parse [[N:id|title]] with compact EntityId', () => {
       const result = parseNoteLink(`[[N:${COMPACT_UUID}|My Note]]`);
       expect(result).toEqual({ noteId: COMPACT_UUID, title: 'My Note' });
     });
@@ -565,7 +565,7 @@ describe('link-extractor', () => {
       expect(formatNoteLinkSyntax(BASE32_ID, 'My Note')).toBe(`[[N:${BASE32_ID}|My Note]]`);
     });
 
-    it('should work with full UUID', () => {
+    it('should work with full EntityId', () => {
       expect(formatNoteLinkSyntax(FULL_UUID, 'My Note')).toBe(`[[N:${FULL_UUID}|My Note]]`);
     });
 
@@ -602,7 +602,7 @@ describe('link-extractor', () => {
       });
     });
 
-    it('should parse compact UUID links with title', () => {
+    it('should parse compact EntityId links with title', () => {
       expect(parseLink(`[[${COMPACT_UUID}|My Note]]`)).toEqual({
         noteId: COMPACT_UUID,
         headingId: null,
@@ -696,7 +696,7 @@ describe('link-extractor', () => {
       expect(matches).toBeNull();
     });
 
-    it('should NOT match valid 22-char compact UUID [[N:id|title]]', () => {
+    it('should NOT match valid 22-char compact EntityId [[N:id|title]]', () => {
       const text = `[[N:${COMPACT_UUID}|Valid Note]]`;
       const matches = text.match(NOTE_LINK_NEAR_MISS_PATTERN);
       expect(matches).toBeNull();
@@ -725,7 +725,7 @@ describe('link-extractor', () => {
       expect(matches).toBeNull();
     });
 
-    it('should NOT match valid full UUID [[id|title]]', () => {
+    it('should NOT match valid full EntityId [[id|title]]', () => {
       const text = `[[${FULL_UUID}|Valid Note]]`;
       const matches = text.match(LINK_NEAR_MISS_PATTERN);
       expect(matches).toBeNull();
@@ -755,7 +755,7 @@ describe('link-extractor', () => {
       expect(isNearMissLink(`[[${BASE32_ID}|Valid note]]`)).toBe(false);
     });
 
-    it('should return false for valid full UUID [[id|title]]', () => {
+    it('should return false for valid full EntityId [[id|title]]', () => {
       expect(isNearMissLink(`[[${FULL_UUID}|Valid note]]`)).toBe(false);
     });
 

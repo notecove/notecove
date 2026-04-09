@@ -8,7 +8,7 @@
  * @see plans/note-comments/PLAN.md
  */
 
-import type { UUID } from '../types.js';
+import type { EntityId } from '../types.js';
 import { generateCompactId } from '../utils/uuid-encoding.js';
 
 /**
@@ -18,11 +18,11 @@ import { generateCompactId } from '../utils/uuid-encoding.js';
  * multiple replies (single-level threading).
  */
 export interface CommentThread {
-  /** Unique identifier (UUID) */
-  id: UUID;
+  /** Unique identifier (EntityId) */
+  id: EntityId;
 
   /** Parent note ID */
-  noteId: UUID;
+  noteId: EntityId;
 
   /** Yjs RelativePosition for selection start (serialized) */
   anchorStart: Uint8Array;
@@ -67,11 +67,11 @@ export interface CommentThread {
  * Replies are single-level (flat threading, like Google Docs).
  */
 export interface CommentReply {
-  /** Unique identifier (UUID) */
-  id: UUID;
+  /** Unique identifier (EntityId) */
+  id: EntityId;
 
   /** Parent thread ID */
-  threadId: UUID;
+  threadId: EntityId;
 
   /** Author's profile ID */
   authorId: string;
@@ -96,14 +96,14 @@ export interface CommentReply {
  * An emoji reaction on a comment thread or reply.
  */
 export interface CommentReaction {
-  /** Unique identifier (UUID) */
-  id: UUID;
+  /** Unique identifier (EntityId) */
+  id: EntityId;
 
   /** Whether this is on a thread or a reply */
   targetType: 'thread' | 'reply';
 
   /** ID of the thread or reply */
-  targetId: UUID;
+  targetId: EntityId;
 
   /** Emoji character */
   emoji: string;
@@ -154,9 +154,9 @@ export type CreateReplyData = Omit<CommentReply, 'id'>;
 export type CreateReactionData = Omit<CommentReaction, 'id'>;
 
 /**
- * Generate a compact UUID for a new comment entity.
+ * Generate a compact EntityId for a new comment entity.
  */
-export function generateCommentId(): UUID {
+export function generateCommentId(): EntityId {
   return generateCompactId();
 }
 

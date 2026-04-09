@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import type { UUID, NoteMetadata, TaskBoardPosition } from '../types.js';
+import type { EntityId, NoteMetadata, TaskBoardPosition } from '../types.js';
 import {
   type CommentThread,
   type CommentReply,
@@ -43,7 +43,7 @@ export class NoteDoc {
   readonly metadata: Y.Map<unknown>;
   readonly content: Y.XmlFragment;
 
-  constructor(noteId: UUID, existingDoc?: Y.Doc) {
+  constructor(noteId: EntityId, existingDoc?: Y.Doc) {
     this.doc = existingDoc ?? new Y.Doc({ guid: noteId });
     this.metadata = this.doc.getMap('metadata');
     this.content = this.doc.getXmlFragment('content');
@@ -179,7 +179,7 @@ export class NoteDoc {
   /**
    * Load from existing state
    */
-  static fromUpdate(noteId: UUID, update: Uint8Array): NoteDoc {
+  static fromUpdate(noteId: EntityId, update: Uint8Array): NoteDoc {
     const noteDoc = new NoteDoc(noteId);
     noteDoc.applyUpdate(update);
     return noteDoc;
@@ -482,7 +482,7 @@ export class NoteDoc {
   private mapToThread(id: string, map: Y.Map<unknown>): CommentThread {
     const thread: CommentThread = {
       id,
-      noteId: map.get('noteId') as UUID,
+      noteId: map.get('noteId') as EntityId,
       anchorStart: map.get('anchorStart') as Uint8Array,
       anchorEnd: map.get('anchorEnd') as Uint8Array,
       originalText: map.get('originalText') as string,
@@ -508,8 +508,8 @@ export class NoteDoc {
 
   private mapToReply(map: Y.Map<unknown>): CommentReply {
     return {
-      id: map.get('id') as UUID,
-      threadId: map.get('threadId') as UUID,
+      id: map.get('id') as EntityId,
+      threadId: map.get('threadId') as EntityId,
       authorId: map.get('authorId') as string,
       authorName: map.get('authorName') as string,
       authorHandle: map.get('authorHandle') as string,
@@ -521,9 +521,9 @@ export class NoteDoc {
 
   private mapToReaction(map: Y.Map<unknown>): CommentReaction {
     return {
-      id: map.get('id') as UUID,
+      id: map.get('id') as EntityId,
       targetType: map.get('targetType') as 'thread' | 'reply',
-      targetId: map.get('targetId') as UUID,
+      targetId: map.get('targetId') as EntityId,
       emoji: map.get('emoji') as string,
       authorId: map.get('authorId') as string,
       authorName: map.get('authorName') as string,
@@ -704,7 +704,7 @@ export class NoteDoc {
    * Add a blocker task ID to this task's blockers list.
    * @param blockerId The task ID that blocks this task
    */
-  addBlocker(blockerId: UUID): void {
+  addBlocker(blockerId: EntityId): void {
     this.doc.transact(() => {
       let blockersArray = this.relationships.get('blockers');
       if (!blockersArray) {
@@ -724,7 +724,7 @@ export class NoteDoc {
    * Remove a blocker task ID from this task's blockers list.
    * @param blockerId The task ID to remove
    */
-  removeBlocker(blockerId: UUID): void {
+  removeBlocker(blockerId: EntityId): void {
     const blockersArray = this.relationships.get('blockers');
     if (!blockersArray) return;
 
@@ -739,7 +739,7 @@ export class NoteDoc {
    * Add a discoveredFrom task ID to this task's discoveredFrom list.
    * @param sourceTaskId The task ID where this task was discovered from
    */
-  addDiscoveredFrom(sourceTaskId: UUID): void {
+  addDiscoveredFrom(sourceTaskId: EntityId): void {
     this.doc.transact(() => {
       let discoveredFromArray = this.relationships.get('discoveredFrom');
       if (!discoveredFromArray) {
@@ -759,7 +759,7 @@ export class NoteDoc {
    * Remove a discoveredFrom task ID from this task's discoveredFrom list.
    * @param sourceTaskId The task ID to remove
    */
-  removeDiscoveredFrom(sourceTaskId: UUID): void {
+  removeDiscoveredFrom(sourceTaskId: EntityId): void {
     const discoveredFromArray = this.relationships.get('discoveredFrom');
     if (!discoveredFromArray) return;
 

@@ -45,7 +45,7 @@ export interface BranchGroup {
  * Activity session - grouped set of updates
  */
 export interface ActivitySession {
-  id: string; // UUID for this session
+  id: string; // EntityId for this session
   startTime: number;
   endTime: number;
   updateCount: number;

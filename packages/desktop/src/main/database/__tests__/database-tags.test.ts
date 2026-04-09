@@ -10,7 +10,7 @@ import {
   cleanupTestDatabase,
   createTestNote,
   type TestDatabaseContext,
-  type UUID,
+  type EntityId,
 } from './test-utils';
 import type { TaskRepository } from '../task-repository';
 import { buildSmartFolderQuery } from '@notecove/shared';
@@ -47,7 +47,7 @@ describe('SqliteDatabase - Tags', () => {
 
     it('should get all tags', async () => {
       // Create a note first to associate tags with
-      const note = createTestNote({ id: 'note-1' as UUID, folderId: null });
+      const note = createTestNote({ id: 'note-1' as EntityId, folderId: null });
       await ctx.db.upsertNote(note);
 
       const tag1 = await ctx.db.createTag('tag1');
@@ -63,49 +63,49 @@ describe('SqliteDatabase - Tags', () => {
 
     it('should add tag to note', async () => {
       // Create a note first
-      const note = createTestNote({ id: 'note-1' as UUID, folderId: null });
+      const note = createTestNote({ id: 'note-1' as EntityId, folderId: null });
       await ctx.db.upsertNote(note);
 
       const tag = await ctx.db.createTag('test-tag');
-      await ctx.db.addTagToNote('note-1' as UUID, tag.id);
+      await ctx.db.addTagToNote('note-1' as EntityId, tag.id);
 
-      const tags = await ctx.db.getTagsForNote('note-1' as UUID);
+      const tags = await ctx.db.getTagsForNote('note-1' as EntityId);
       expect(tags).toHaveLength(1);
       expect(tags[0]!.id).toBe(tag.id);
     });
 
     it('should remove tag from note', async () => {
       // Create a note first
-      const note = createTestNote({ id: 'note-1' as UUID, folderId: null });
+      const note = createTestNote({ id: 'note-1' as EntityId, folderId: null });
       await ctx.db.upsertNote(note);
 
       const tag = await ctx.db.createTag('test-tag');
-      await ctx.db.addTagToNote('note-1' as UUID, tag.id);
-      await ctx.db.removeTagFromNote('note-1' as UUID, tag.id);
+      await ctx.db.addTagToNote('note-1' as EntityId, tag.id);
+      await ctx.db.removeTagFromNote('note-1' as EntityId, tag.id);
 
-      const tags = await ctx.db.getTagsForNote('note-1' as UUID);
+      const tags = await ctx.db.getTagsForNote('note-1' as EntityId);
       expect(tags).toHaveLength(0);
     });
 
     it('should get tags for multiple notes in bulk', async () => {
-      const note1 = createTestNote({ id: 'note-1' as UUID, folderId: null });
-      const note2 = createTestNote({ id: 'note-2' as UUID, folderId: null });
-      const note3 = createTestNote({ id: 'note-3' as UUID, folderId: null });
+      const note1 = createTestNote({ id: 'note-1' as EntityId, folderId: null });
+      const note2 = createTestNote({ id: 'note-2' as EntityId, folderId: null });
+      const note3 = createTestNote({ id: 'note-3' as EntityId, folderId: null });
       await ctx.db.upsertNote(note1);
       await ctx.db.upsertNote(note2);
       await ctx.db.upsertNote(note3);
 
       const tagA = await ctx.db.createTag('alpha');
       const tagB = await ctx.db.createTag('beta');
-      await ctx.db.addTagToNote('note-1' as UUID, tagA.id);
-      await ctx.db.addTagToNote('note-1' as UUID, tagB.id);
-      await ctx.db.addTagToNote('note-2' as UUID, tagB.id);
+      await ctx.db.addTagToNote('note-1' as EntityId, tagA.id);
+      await ctx.db.addTagToNote('note-1' as EntityId, tagB.id);
+      await ctx.db.addTagToNote('note-2' as EntityId, tagB.id);
       // note-3 has no tags
 
       const result = await ctx.db.getTagsForNotes([
-        'note-1' as UUID,
-        'note-2' as UUID,
-        'note-3' as UUID,
+        'note-1' as EntityId,
+        'note-2' as EntityId,
+        'note-3' as EntityId,
       ]);
 
       expect(Object.keys(result)).toHaveLength(3);
@@ -123,7 +123,7 @@ describe('SqliteDatabase - Tags', () => {
 
     it('should get notes with tag', async () => {
       const tag = await ctx.db.createTag('test-tag');
-      const note = createTestNote({ id: 'note-1' as UUID, folderId: null });
+      const note = createTestNote({ id: 'note-1' as EntityId, folderId: null });
       await ctx.db.upsertNote(note);
       await ctx.db.addTagToNote(note.id, tag.id);
 
@@ -150,29 +150,29 @@ describe('SqliteDatabase - Tags', () => {
 
     async function setupNotesWithTags() {
       const note1 = createTestNote({
-        id: 'note-1' as UUID,
+        id: 'note-1' as EntityId,
         sdId: 'sd-1',
-        folderId: 'folder-1' as UUID,
+        folderId: 'folder-1' as EntityId,
       });
       const note2 = createTestNote({
-        id: 'note-2' as UUID,
+        id: 'note-2' as EntityId,
         sdId: 'sd-1',
-        folderId: 'folder-1' as UUID,
+        folderId: 'folder-1' as EntityId,
       });
       const note3 = createTestNote({
-        id: 'note-3' as UUID,
+        id: 'note-3' as EntityId,
         sdId: 'sd-1',
-        folderId: 'folder-1' as UUID,
+        folderId: 'folder-1' as EntityId,
       });
       const note4 = createTestNote({
-        id: 'note-4' as UUID,
+        id: 'note-4' as EntityId,
         sdId: 'sd-1',
-        folderId: 'folder-1' as UUID,
+        folderId: 'folder-1' as EntityId,
       });
 
       // Create the folder first
       await ctx.db.upsertFolder({
-        id: 'folder-1' as UUID,
+        id: 'folder-1' as EntityId,
         name: 'Test Folder',
         parentId: null,
         sdId: 'sd-1',
@@ -189,10 +189,10 @@ describe('SqliteDatabase - Tags', () => {
       const tagUrgent = await ctx.db.createTag('urgent');
       const tagPersonal = await ctx.db.createTag('personal');
 
-      await ctx.db.addTagToNote('note-1' as UUID, tagWork.id);
-      await ctx.db.addTagToNote('note-1' as UUID, tagUrgent.id);
-      await ctx.db.addTagToNote('note-2' as UUID, tagWork.id);
-      await ctx.db.addTagToNote('note-3' as UUID, tagPersonal.id);
+      await ctx.db.addTagToNote('note-1' as EntityId, tagWork.id);
+      await ctx.db.addTagToNote('note-1' as EntityId, tagUrgent.id);
+      await ctx.db.addTagToNote('note-2' as EntityId, tagWork.id);
+      await ctx.db.addTagToNote('note-3' as EntityId, tagPersonal.id);
 
       return { tagWork, tagUrgent, tagPersonal };
     }
@@ -257,7 +257,7 @@ describe('SqliteDatabase - Tags', () => {
 
     it('should work with getNotesByFolder', async () => {
       const { tagWork } = await setupNotesWithTags();
-      const notes = await ctx.db.getNotesByFolder('folder-1' as UUID, {
+      const notes = await ctx.db.getNotesByFolder('folder-1' as EntityId, {
         includeTagIds: [tagWork.id],
       });
       expect(notes).toHaveLength(2);
@@ -272,17 +272,17 @@ describe('SqliteDatabase - Tags', () => {
       // Soft-delete note-1 and note-4
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-1' as UUID,
+          id: 'note-1' as EntityId,
           sdId: 'sd-1',
-          folderId: 'folder-1' as UUID,
+          folderId: 'folder-1' as EntityId,
           deleted: true,
         })
       );
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-4' as UUID,
+          id: 'note-4' as EntityId,
           sdId: 'sd-1',
-          folderId: 'folder-1' as UUID,
+          folderId: 'folder-1' as EntityId,
           deleted: true,
         })
       );
@@ -307,9 +307,9 @@ describe('SqliteDatabase - Tags', () => {
     // task3: tags [personal]
     // task4: no tags
 
-    const testSdId = 'sd-tasks' as UUID;
-    const testProjectId = 'project-1' as UUID;
-    const testFolderId = 'folder-tasks' as UUID;
+    const testSdId = 'sd-tasks' as EntityId;
+    const testProjectId = 'project-1' as EntityId;
+    const testFolderId = 'folder-tasks' as EntityId;
     let taskRepo: TaskRepository;
 
     async function setupTasksWithTags() {
@@ -467,9 +467,9 @@ describe('SqliteDatabase - Tags', () => {
     // can find it. Previously, upsertTaskFromSync wrote content_text but never called
     // syncNoteIndexes, causing note_tags to be out of sync.
 
-    const testSdId = 'sd-sync-tag' as UUID;
-    const testProjectId = 'project-sync-tag' as UUID;
-    const testFolderId = 'folder-sync-tag' as UUID;
+    const testSdId = 'sd-sync-tag' as EntityId;
+    const testProjectId = 'project-sync-tag' as EntityId;
+    const testFolderId = 'folder-sync-tag' as EntityId;
     let taskRepo: TaskRepository;
 
     async function setupSyncTagsEnv() {
@@ -506,7 +506,7 @@ describe('SqliteDatabase - Tags', () => {
     it('upsertTaskFromSync should populate note_tags for hashtags in contentText', async () => {
       await setupSyncTagsEnv();
 
-      const taskId = 'task-sync-tag-1' as UUID;
+      const taskId = 'task-sync-tag-1' as EntityId;
       await taskRepo.upsertTaskFromSync(
         {
           id: taskId,
@@ -541,7 +541,7 @@ describe('SqliteDatabase - Tags', () => {
     it('smart folder should find task synced via upsertTaskFromSync by hashtag', async () => {
       await setupSyncTagsEnv();
 
-      const taskId = 'task-sync-tag-2' as UUID;
+      const taskId = 'task-sync-tag-2' as EntityId;
       await taskRepo.upsertTaskFromSync(
         {
           id: taskId,
@@ -598,9 +598,9 @@ describe('SqliteDatabase - Tags', () => {
     // Previously only tested via TaskRepository (which uses t.note_id); this tests the
     // buildSmartFolderQuery path (which uses n.id in the WHERE clause).
 
-    const testSdId = 'sd-sf-tasks' as UUID;
-    const testProjectId = 'project-sf' as UUID;
-    const testFolderId = 'folder-sf' as UUID;
+    const testSdId = 'sd-sf-tasks' as EntityId;
+    const testProjectId = 'project-sf' as EntityId;
+    const testFolderId = 'folder-sf' as EntityId;
     let taskRepo: TaskRepository;
 
     async function setupSmartFolderTasksWithTags() {

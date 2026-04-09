@@ -793,26 +793,26 @@ export function createMockIpcMain(): {
 // =============================================================================
 
 /**
- * UUID counter for deterministic IDs in tests
+ * EntityId counter for deterministic IDs in tests
  */
 let uuidCounter = 0;
 
 /**
- * Reset the UUID counter (call in beforeEach)
+ * Reset the EntityId counter (call in beforeEach)
  */
 export function resetUuidCounter(): void {
   uuidCounter = 0;
 }
 
 /**
- * Get the current UUID counter value
+ * Get the current EntityId counter value
  */
 export function getUuidCounter(): number {
   return uuidCounter;
 }
 
 /**
- * Increment and return a deterministic UUID (full 36-char format)
+ * Increment and return a deterministic EntityId (full 36-char format)
  */
 export function nextUuid(): string {
   uuidCounter++;

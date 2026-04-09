@@ -92,7 +92,7 @@ describe('ProfilePresenceReader', () => {
   const testSdId = 'test-sd-id';
   const testSdPath = '/test/sd';
 
-  // Use valid UUID formats for testing
+  // Use valid EntityId formats for testing
   // Full 36-char UUID format (for testing backward compatibility)
   const testProfileIdFull = '550e8400-e29b-41d4-a716-446655440000';
   const testInstanceIdFull = '660e8400-e29b-41d4-a716-446655440001';
@@ -120,7 +120,7 @@ describe('ProfilePresenceReader', () => {
 
   describe('Step 5.1: presence info cached in local DB', () => {
     it('should read presence file and cache it in the database', async () => {
-      // Set up a valid presence file (filename uses full UUID from disk)
+      // Set up a valid presence file (filename uses full EntityId from disk)
       const presenceFilePath = `/test/sd/profiles/${testProfileIdFull}.json`;
       mockFs.files.set(presenceFilePath, JSON.stringify(validPresence));
       mockFs.existingPaths.add('/test/sd/profiles');
@@ -460,7 +460,7 @@ describe('ProfilePresenceReader', () => {
     });
 
     it('should return null when no cached presence exists', async () => {
-      // Use a valid but non-existent compact UUID
+      // Use a valid but non-existent compact EntityId
       const nonExistentId = 'AAAAAAAAAAAAAAAAAAAAAA';
       const result = await reader.getCachedPresence(nonExistentId, testSdId);
 
@@ -470,7 +470,7 @@ describe('ProfilePresenceReader', () => {
 
   describe('readAllPresenceFiles error handling', () => {
     it('should fall back to cached presences when listFiles throws', async () => {
-      // Use valid compact UUID
+      // Use valid compact EntityId
       const profile1Compact = 'dw6EAOKbQdSnFkRmVUQAAg';
 
       // Set up profiles directory to exist

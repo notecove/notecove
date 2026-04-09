@@ -14,7 +14,7 @@ import {
   createTestNote,
   createTestUser,
   type TestDatabaseContext,
-  type UUID,
+  type EntityId,
 } from './test-utils';
 
 describe('SqliteDatabase', () => {
@@ -78,7 +78,7 @@ describe('SqliteDatabase', () => {
     it('should get all users', async () => {
       const testUser = createTestUser();
       await ctx.db.upsertUser(testUser);
-      await ctx.db.upsertUser({ ...testUser, id: 'user-2' as UUID });
+      await ctx.db.upsertUser({ ...testUser, id: 'user-2' as EntityId });
 
       const users = await ctx.db.getAllUsers();
       expect(users).toHaveLength(2);
@@ -185,7 +185,7 @@ describe('SqliteDatabase', () => {
       // Create a note and a task referencing the project
       // (tasks.note_id → notes.id CASCADE, tasks.project_id → projects.id NO CASCADE)
       await ctx.db.upsertNote(
-        createTestNote({ id: 'task-note-1' as UUID, sdId: 'sd-1', folderId: null })
+        createTestNote({ id: 'task-note-1' as EntityId, sdId: 'sd-1', folderId: null })
       );
       const adapter = ctx.db.getAdapter();
       const states = await projectRepo.getStates(project.id);
@@ -296,7 +296,7 @@ describe('SqliteDatabase', () => {
       expect(sd?.path).toBe(newPath);
     });
 
-    it('should get storage directory by UUID', async () => {
+    it('should get storage directory by EntityId', async () => {
       const sd = await ctx.db.createStorageDir('sd-1', 'Storage 1', sdTestDir);
       expect(sd.uuid).toBeDefined();
       const found = await ctx.db.getStorageDirByUuid(sd.uuid!);
@@ -402,16 +402,16 @@ describe('SqliteDatabase', () => {
     it('should get note count for folder', async () => {
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-1' as UUID,
-          folderId: 'folder-1' as UUID,
+          id: 'note-1' as EntityId,
+          folderId: 'folder-1' as EntityId,
           created: now,
           modified: now,
         })
       );
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-2' as UUID,
-          folderId: 'folder-1' as UUID,
+          id: 'note-2' as EntityId,
+          folderId: 'folder-1' as EntityId,
           created: now,
           modified: now,
         })
@@ -424,7 +424,7 @@ describe('SqliteDatabase', () => {
     it('should get all notes count for SD', async () => {
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-1' as UUID,
+          id: 'note-1' as EntityId,
           folderId: null,
           created: now,
           modified: now,
@@ -432,8 +432,8 @@ describe('SqliteDatabase', () => {
       );
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-2' as UUID,
-          folderId: 'folder-1' as UUID,
+          id: 'note-2' as EntityId,
+          folderId: 'folder-1' as EntityId,
           created: now,
           modified: now,
         })
@@ -446,7 +446,7 @@ describe('SqliteDatabase', () => {
     it('should get deleted note count', async () => {
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-1' as UUID,
+          id: 'note-1' as EntityId,
           folderId: null,
           deleted: true,
           created: now,
@@ -455,7 +455,7 @@ describe('SqliteDatabase', () => {
       );
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-2' as UUID,
+          id: 'note-2' as EntityId,
           folderId: null,
           deleted: false,
           created: now,
@@ -607,7 +607,7 @@ describe('SqliteDatabase', () => {
       const oldDate = Date.now() - 31 * 24 * 60 * 60 * 1000; // 31 days ago
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'old-deleted-note' as UUID,
+          id: 'old-deleted-note' as EntityId,
           title: 'Old Deleted',
           folderId: null,
           deleted: true,
@@ -619,7 +619,7 @@ describe('SqliteDatabase', () => {
       const recentDate = Date.now() - 5 * 24 * 60 * 60 * 1000; // 5 days ago
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'recent-deleted-note' as UUID,
+          id: 'recent-deleted-note' as EntityId,
           title: 'Recent Deleted',
           folderId: null,
           deleted: true,
@@ -670,7 +670,7 @@ describe('SqliteDatabase', () => {
       await ctx.db.createStorageDir('sd-1', 'Storage 1', sdTestDir1);
       await ctx.db.upsertNote(
         createTestNote({
-          id: 'note-1' as UUID,
+          id: 'note-1' as EntityId,
           folderId: null,
         })
       );
