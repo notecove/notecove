@@ -5,7 +5,7 @@
  * Uses xcrun simctl for simulator control and file system inspection for verification.
  */
 
-import { exec, spawn, ChildProcess } from 'child_process';
+import { exec } from 'child_process';
 import { promisify } from 'util';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'fs/promises';
@@ -22,7 +22,6 @@ export interface iOSSimulator {
 
 export class iOSAppController {
   private simulatorUdid: string | null = null;
-  private appProcess: ChildProcess | null = null;
   private sdPath: string;
   private bundleId = 'com.notecove.NoteCove';
 

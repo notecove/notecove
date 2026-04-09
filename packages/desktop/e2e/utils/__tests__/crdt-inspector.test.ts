@@ -28,9 +28,9 @@ describe('CRDTInspector', () => {
 
   describe('findNote', () => {
     it('should find note in sharded directory structure', async () => {
-      // Create sharded structure: notes/5/X/5Xwulp123/
+      // Create sharded structure: notes/5/x/5Xwulp123/ (lowercase shard dirs)
       const noteId = '5Xwulp123';
-      const notePath = join(testDir, 'notes', '5', 'X', noteId);
+      const notePath = join(testDir, 'notes', '5', 'x', noteId);
       await mkdir(join(notePath, 'logs'), { recursive: true });
 
       const result = await inspector.findNote(noteId);
@@ -44,10 +44,10 @@ describe('CRDTInspector', () => {
       expect(result).toBeNull();
     });
 
-    it('should handle case-sensitive first two characters', async () => {
-      // Note ID starting with 'aB' should be in notes/a/B/
+    it('should lowercase shard directories for case consistency', async () => {
+      // Note ID starting with 'aB' should be in notes/a/b/ (lowercase)
       const noteId = 'aBcdefg123';
-      const notePath = join(testDir, 'notes', 'a', 'B', noteId);
+      const notePath = join(testDir, 'notes', 'a', 'b', noteId);
       await mkdir(join(notePath, 'logs'), { recursive: true });
 
       const result = await inspector.findNote(noteId);
@@ -59,7 +59,7 @@ describe('CRDTInspector', () => {
   describe('findTask', () => {
     it('should find task in sharded directory structure', async () => {
       const taskId = 'Xy123abc';
-      const taskPath = join(testDir, 'tasks', 'X', 'y', taskId);
+      const taskPath = join(testDir, 'tasks', 'x', 'y', taskId);
       await mkdir(join(taskPath, 'logs'), { recursive: true });
 
       const result = await inspector.findTask(taskId);
@@ -76,10 +76,16 @@ describe('CRDTInspector', () => {
 
   describe('listNotes', () => {
     it('should list all notes in SD', async () => {
-      // Create multiple notes
+      // Create multiple notes (lowercase shard dirs)
       const noteIds = ['5Xabc', '5Xdef', 'aB123'];
       for (const noteId of noteIds) {
-        const notePath = join(testDir, 'notes', noteId[0], noteId[1], noteId);
+        const notePath = join(
+          testDir,
+          'notes',
+          noteId[0].toLowerCase(),
+          noteId[1].toLowerCase(),
+          noteId
+        );
         await mkdir(join(notePath, 'logs'), { recursive: true });
       }
 
@@ -99,7 +105,13 @@ describe('CRDTInspector', () => {
     it('should list all tasks in SD', async () => {
       const taskIds = ['Ab123', 'Cd456'];
       for (const taskId of taskIds) {
-        const taskPath = join(testDir, 'tasks', taskId[0], taskId[1], taskId);
+        const taskPath = join(
+          testDir,
+          'tasks',
+          taskId[0].toLowerCase(),
+          taskId[1].toLowerCase(),
+          taskId
+        );
         await mkdir(join(taskPath, 'logs'), { recursive: true });
       }
 
@@ -112,7 +124,7 @@ describe('CRDTInspector', () => {
   describe('getLogFiles', () => {
     it('should return log files for a note', async () => {
       const noteId = '5Xtest';
-      const logsPath = join(testDir, 'notes', '5', 'X', noteId, 'logs');
+      const logsPath = join(testDir, 'notes', '5', 'x', noteId, 'logs');
       await mkdir(logsPath, { recursive: true });
 
       await writeFile(join(logsPath, 'profile1.instance1.1707235200000.crdtlog'), 'data1');
@@ -127,7 +139,7 @@ describe('CRDTInspector', () => {
 
     it('should return empty array for note without logs', async () => {
       const noteId = '5Xempty';
-      const notePath = join(testDir, 'notes', '5', 'X', noteId);
+      const notePath = join(testDir, 'notes', '5', 'x', noteId);
       await mkdir(notePath, { recursive: true });
       // No logs directory
 
@@ -152,7 +164,7 @@ describe('CRDTInspector', () => {
   describe('validateItem', () => {
     it('should validate a note with valid CRDT logs', async () => {
       const noteId = '5Xvalid';
-      const logsPath = join(testDir, 'notes', '5', 'X', noteId, 'logs');
+      const logsPath = join(testDir, 'notes', '5', 'x', noteId, 'logs');
       await mkdir(logsPath, { recursive: true });
 
       // Create valid CRDT log: NCLG header + version + one record
@@ -184,7 +196,7 @@ describe('CRDTInspector', () => {
 
     it('should report sequence errors', async () => {
       const noteId = '5Xbadseq';
-      const logsPath = join(testDir, 'notes', '5', 'X', noteId, 'logs');
+      const logsPath = join(testDir, 'notes', '5', 'x', noteId, 'logs');
       await mkdir(logsPath, { recursive: true });
 
       // Create log with out-of-order sequences (3, 1 instead of 1, 3)
@@ -229,7 +241,7 @@ describe('CRDTInspector', () => {
   describe('getItemPath', () => {
     it('should construct correct path for note', async () => {
       const noteId = '5Xtest123';
-      const expected = join(testDir, 'notes', '5', 'X', noteId);
+      const expected = join(testDir, 'notes', '5', 'x', noteId);
 
       const result = inspector.getItemPath(noteId, 'note');
 
@@ -238,7 +250,7 @@ describe('CRDTInspector', () => {
 
     it('should construct correct path for task', async () => {
       const taskId = 'AbTask456';
-      const expected = join(testDir, 'tasks', 'A', 'b', taskId);
+      const expected = join(testDir, 'tasks', 'a', 'b', taskId);
 
       const result = inspector.getItemPath(taskId, 'task');
 
@@ -249,7 +261,7 @@ describe('CRDTInspector', () => {
   describe('loadDocument', () => {
     it('should return a Y.Doc with merged state from all CRDT logs', async () => {
       const noteId = '5Xload1';
-      const logsPath = join(testDir, 'notes', '5', 'X', noteId, 'logs');
+      const logsPath = join(testDir, 'notes', '5', 'x', noteId, 'logs');
       await mkdir(logsPath, { recursive: true });
 
       // Create a Y.Doc, set metadata, get the update
@@ -272,7 +284,7 @@ describe('CRDTInspector', () => {
 
     it('should merge multiple log files into one document', async () => {
       const noteId = '5Xmerge';
-      const logsPath = join(testDir, 'notes', '5', 'X', noteId, 'logs');
+      const logsPath = join(testDir, 'notes', '5', 'x', noteId, 'logs');
       await mkdir(logsPath, { recursive: true });
 
       // First log: set title
@@ -307,7 +319,7 @@ describe('CRDTInspector', () => {
 
     it('should return a Y.Doc for item with empty logs directory', async () => {
       const noteId = '5Xempty';
-      const logsPath = join(testDir, 'notes', '5', 'X', noteId, 'logs');
+      const logsPath = join(testDir, 'notes', '5', 'x', noteId, 'logs');
       await mkdir(logsPath, { recursive: true });
 
       const result = await inspector.loadDocument(noteId, 'note');
@@ -340,7 +352,7 @@ describe('CRDTInspector', () => {
   describe('getDocumentState', () => {
     it('should return JSON representation of all shared types', async () => {
       const noteId = '5Xstate';
-      const logsPath = join(testDir, 'notes', '5', 'X', noteId, 'logs');
+      const logsPath = join(testDir, 'notes', '5', 'x', noteId, 'logs');
       await mkdir(logsPath, { recursive: true });
 
       const sourceDoc = new Y.Doc();

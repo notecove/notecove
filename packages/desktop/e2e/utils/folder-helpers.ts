@@ -5,7 +5,7 @@
  * These folders were previously auto-created but are now created manually by tests that need them.
  */
 
-import { Page } from '@playwright/test';
+import type { Page } from '../fixtures';
 import { waitForFolderTreeUpdate } from './e2e-wait-helpers';
 
 /**

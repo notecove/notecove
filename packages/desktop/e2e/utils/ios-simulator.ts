@@ -6,7 +6,7 @@
  * without actually running the iOS app.
  */
 
-import { mkdir, writeFile, appendFile, rm, readFile } from 'fs/promises';
+import { mkdir, writeFile, appendFile, rm, readFile, readdir } from 'fs/promises';
 import { join } from 'path';
 import { existsSync } from 'fs';
 import * as Y from 'yjs';
@@ -58,10 +58,7 @@ export async function writeActivityLogEntry(
   const line = `${itemType}|${itemId}|${sequenceNumber}\n`;
 
   // Check if we already have a log file for this profile/instance
-  const existingFiles = existsSync(activityDir)
-    ? (await import('fs/promises')).readdir(activityDir)
-    : Promise.resolve([]);
-  const files = await existingFiles;
+  const files = existsSync(activityDir) ? await readdir(activityDir) : [];
   const matchingFile = files.find(
     (f) => f.startsWith(`${IOS_PROFILE_ID}.${IOS_INSTANCE_ID}.`) && f.endsWith('.log')
   );
@@ -355,7 +352,7 @@ export async function getTaskVectorClock(
   const vectorClock: Record<string, number> = {};
 
   try {
-    const files = await (await import('fs/promises')).readdir(logsDir);
+    const files = await readdir(logsDir);
     for (const file of files) {
       if (file.endsWith('.crdtlog')) {
         // Parse filename: {profileId}.{instanceId}.{timestamp}.crdtlog
@@ -384,7 +381,7 @@ export async function loadExistingTaskDoc(sdPath: string, taskId: string): Promi
   const doc = new Y.Doc();
 
   try {
-    const files = await (await import('fs/promises')).readdir(logsDir);
+    const files = await readdir(logsDir);
     for (const file of files) {
       if (file.endsWith('.crdtlog')) {
         const filePath = join(logsDir, file);
@@ -564,7 +561,7 @@ export async function loadExistingNoteDoc(sdPath: string, noteId: string): Promi
   const doc = new Y.Doc();
 
   try {
-    const files = await (await import('fs/promises')).readdir(logsDir);
+    const files = await readdir(logsDir);
     for (const file of files) {
       if (file.endsWith('.crdtlog')) {
         const filePath = join(logsDir, file);
@@ -736,7 +733,7 @@ export async function loadExistingFolderDoc(sdPath: string, sdId: string): Promi
   doc.getMap('folders'); // Ensure shared type exists
 
   try {
-    const files = await (await import('fs/promises')).readdir(logsDir);
+    const files = await readdir(logsDir);
     for (const file of files) {
       if (file.endsWith('.crdtlog')) {
         const filePath = join(logsDir, file);
@@ -895,7 +892,7 @@ export async function loadExistingProjectsDoc(sdPath: string, sdId: string): Pro
   doc.getMap('projects'); // Ensure shared type exists
 
   try {
-    const files = await (await import('fs/promises')).readdir(logsDir);
+    const files = await readdir(logsDir);
     for (const file of files) {
       if (file.endsWith('.crdtlog')) {
         const filePath = join(logsDir, file);
@@ -1076,7 +1073,7 @@ export async function loadExistingSmartFolderDoc(sdPath: string): Promise<Y.Doc>
   doc.getMap('smartFolders'); // Ensure shared type exists
 
   try {
-    const files = await (await import('fs/promises')).readdir(logsDir);
+    const files = await readdir(logsDir);
     for (const file of files) {
       if (file.endsWith('.crdtlog')) {
         const filePath = join(logsDir, file);

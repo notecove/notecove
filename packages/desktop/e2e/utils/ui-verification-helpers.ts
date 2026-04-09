@@ -6,7 +6,8 @@
  * eventual consistency from sync propagation.
  */
 
-import { Page, expect } from '@playwright/test';
+import type { Page } from '../fixtures';
+import { expect } from '../fixtures';
 
 interface WaitOptions {
   /** Timeout in ms (default 30000) */
@@ -153,7 +154,7 @@ export async function waitForNoteGoneFromList(
  * Wait for a task to appear in the task list or kanban by title.
  * Works with both list view (task-card testid) and kanban view (task-card-{id}).
  */
-async function waitForTaskInList(
+export async function waitForTaskInList(
   page: Page,
   taskTitle: string,
   options: WaitOptions = {}
@@ -169,7 +170,7 @@ async function waitForTaskInList(
 /**
  * Wait for a task to disappear from the task list/kanban.
  */
-async function waitForTaskGoneFromList(
+export async function waitForTaskGoneFromList(
   page: Page,
   taskTitle: string,
   options: WaitOptions = {}
@@ -187,7 +188,7 @@ async function waitForTaskGoneFromList(
  * Wait for a project to appear in the project selector/list.
  * Projects appear as selectable items with their name.
  */
-async function waitForProjectInSelector(
+export async function waitForProjectInSelector(
   page: Page,
   projectName: string,
   options: WaitOptions = {}
@@ -201,7 +202,7 @@ async function waitForProjectInSelector(
 /**
  * Wait for a project to disappear from the project selector.
  */
-async function waitForProjectGoneFromSelector(
+export async function waitForProjectGoneFromSelector(
   page: Page,
   projectName: string,
   options: WaitOptions = {}
@@ -216,7 +217,7 @@ async function waitForProjectGoneFromSelector(
 /**
  * Wait for a note's pin indicator to be visible.
  */
-async function waitForNotePinned(
+export async function waitForNotePinned(
   page: Page,
   noteTitle: string,
   options: WaitOptions = {}
@@ -239,7 +240,7 @@ async function waitForNotePinned(
 /**
  * Wait for a task to appear in a specific kanban column (by state).
  */
-async function waitForTaskInKanbanColumn(
+export async function waitForTaskInKanbanColumn(
   page: Page,
   taskTitle: string,
   stateId: string,

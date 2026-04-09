@@ -94,66 +94,58 @@ export async function inspectSDContents(sdPath: string): Promise<SDContents> {
     // Check notes directory (with sharding: notes/{first}/{second}/{noteId}/)
     const notesPath = join(sdPath, 'notes');
     try {
-      const firstLevelDirs = await readdir(notesPath);
+      const firstLevelEntries = await readdir(notesPath, { withFileTypes: true });
 
-      for (const firstChar of firstLevelDirs) {
-        const firstLevelPath = join(notesPath, firstChar);
-        const firstStat = await stat(firstLevelPath);
+      for (const firstEntry of firstLevelEntries) {
+        if (!firstEntry.isDirectory() || firstEntry.name.length !== 1) continue;
 
-        if (firstStat.isDirectory() && firstChar.length === 1) {
-          // This is a shard directory (single character)
-          const secondLevelDirs = await readdir(firstLevelPath);
+        const firstLevelPath = join(notesPath, firstEntry.name);
+        const secondLevelEntries = await readdir(firstLevelPath, { withFileTypes: true });
 
-          for (const secondChar of secondLevelDirs) {
-            const secondLevelPath = join(firstLevelPath, secondChar);
-            const secondStat = await stat(secondLevelPath);
+        for (const secondEntry of secondLevelEntries) {
+          if (!secondEntry.isDirectory() || secondEntry.name.length !== 1) continue;
 
-            if (secondStat.isDirectory() && secondChar.length === 1) {
-              // This is a second-level shard directory
-              const noteDirs = await readdir(secondLevelPath);
+          const secondLevelPath = join(firstLevelPath, secondEntry.name);
+          const noteEntries = await readdir(secondLevelPath, { withFileTypes: true });
 
-              for (const noteId of noteDirs) {
-                const notePath = join(secondLevelPath, noteId);
-                const noteStat = await stat(notePath);
+          for (const noteEntry of noteEntries) {
+            if (!noteEntry.isDirectory()) continue;
 
-                if (noteStat.isDirectory()) {
-                  const logsPath = join(notePath, 'logs');
-                  const snapshotsPath = join(notePath, 'snapshots');
+            const notePath = join(secondLevelPath, noteEntry.name);
+            const logsPath = join(notePath, 'logs');
+            const snapshotsPath = join(notePath, 'snapshots');
 
-                  let logFiles: string[] = [];
-                  let snapshotFiles: string[] = [];
-                  let totalLogSize = 0;
+            let logFiles: string[] = [];
+            let snapshotFiles: string[] = [];
+            let totalLogSize = 0;
 
-                  try {
-                    logFiles = await readdir(logsPath);
-                    contents.totalFiles += logFiles.length;
+            try {
+              logFiles = await readdir(logsPath);
+              contents.totalFiles += logFiles.length;
 
-                    // Calculate total log size
-                    for (const logFile of logFiles) {
-                      const logFilePath = join(logsPath, logFile);
-                      const logStat = await stat(logFilePath);
-                      totalLogSize += logStat.size;
-                    }
-                  } catch {
-                    // Logs directory doesn't exist yet
-                  }
-
-                  try {
-                    snapshotFiles = await readdir(snapshotsPath);
-                    contents.totalFiles += snapshotFiles.length;
-                  } catch {
-                    // Snapshots directory doesn't exist yet
-                  }
-
-                  contents.notes.push({
-                    id: noteId,
-                    logFiles,
-                    snapshotFiles,
-                    totalLogSize,
-                  });
-                }
+              // Calculate total log size
+              for (const logFile of logFiles) {
+                const logFilePath = join(logsPath, logFile);
+                const logStat = await stat(logFilePath);
+                totalLogSize += logStat.size;
               }
+            } catch {
+              // Logs directory doesn't exist yet
             }
+
+            try {
+              snapshotFiles = await readdir(snapshotsPath);
+              contents.totalFiles += snapshotFiles.length;
+            } catch {
+              // Snapshots directory doesn't exist yet
+            }
+
+            contents.notes.push({
+              id: noteEntry.name,
+              logFiles,
+              snapshotFiles,
+              totalLogSize,
+            });
           }
         }
       }
@@ -571,50 +563,48 @@ export async function validateAllSequences(sdPath: string): Promise<{
   // Handle sharded structure: notes/{first}/{second}/{noteId}/
   const notesPath = join(sdPath, 'notes');
   try {
-    const firstLevelDirs = await readdir(notesPath);
+    const firstLevelEntries = await readdir(notesPath, { withFileTypes: true });
 
-    for (const firstChar of firstLevelDirs) {
-      const firstLevelPath = join(notesPath, firstChar);
-      const firstStat = await stat(firstLevelPath);
+    for (const firstEntry of firstLevelEntries) {
+      if (!firstEntry.isDirectory() || firstEntry.name.length !== 1) continue;
 
-      if (firstStat.isDirectory() && firstChar.length === 1) {
-        const secondLevelDirs = await readdir(firstLevelPath);
+      const firstLevelPath = join(notesPath, firstEntry.name);
+      const secondLevelEntries = await readdir(firstLevelPath, { withFileTypes: true });
 
-        for (const secondChar of secondLevelDirs) {
-          const secondLevelPath = join(firstLevelPath, secondChar);
-          const secondStat = await stat(secondLevelPath);
+      for (const secondEntry of secondLevelEntries) {
+        if (!secondEntry.isDirectory() || secondEntry.name.length !== 1) continue;
 
-          if (secondStat.isDirectory() && secondChar.length === 1) {
-            const noteDirs = await readdir(secondLevelPath);
+        const secondLevelPath = join(firstLevelPath, secondEntry.name);
+        const noteEntries = await readdir(secondLevelPath, { withFileTypes: true });
 
-            for (const noteId of noteDirs) {
-              const logsPath = join(secondLevelPath, noteId, 'logs');
-              try {
-                const logFiles = await readdir(logsPath);
+        for (const noteEntry of noteEntries) {
+          if (!noteEntry.isDirectory()) continue;
 
-                for (const logFile of logFiles) {
-                  if (logFile.endsWith('.crdtlog')) {
-                    const logPath = join(logsPath, logFile);
-                    const validation = await validateSequenceOrder(logPath);
+          const logsPath = join(secondLevelPath, noteEntry.name, 'logs');
+          try {
+            const logFiles = await readdir(logsPath);
 
-                    if (!validation.valid) {
-                      allValid = false;
-                      results.set(`${noteId}/${logFile}`, {
-                        valid: false,
-                        errors: validation.errors,
-                      });
-                    } else {
-                      results.set(`${noteId}/${logFile}`, {
-                        valid: true,
-                        errors: [],
-                      });
-                    }
-                  }
+            for (const logFile of logFiles) {
+              if (logFile.endsWith('.crdtlog')) {
+                const logPath = join(logsPath, logFile);
+                const validation = await validateSequenceOrder(logPath);
+
+                if (!validation.valid) {
+                  allValid = false;
+                  results.set(`${noteEntry.name}/${logFile}`, {
+                    valid: false,
+                    errors: validation.errors,
+                  });
+                } else {
+                  results.set(`${noteEntry.name}/${logFile}`, {
+                    valid: true,
+                    errors: [],
+                  });
                 }
-              } catch {
-                // Logs directory doesn't exist
               }
             }
+          } catch {
+            // Logs directory doesn't exist
           }
         }
       }
@@ -1126,27 +1116,39 @@ export class FileSyncSimulator {
           direction,
         });
 
-        const completionTimeout = setTimeout(async () => {
-          if (!this.stopped) {
-            // Re-read source file to get current content (file may have grown since partial sync)
-            try {
-              const currentContent = await readFile(sourceFilePath);
-              this.config.logger.log(
-                `Completing partial sync: ${relativePath} (${direction}) - ${currentContent.length} bytes`
-              );
-              await writeFilePromise(destFilePath, currentContent);
-            } catch (err) {
-              // File may have been deleted
-              if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-                this.config.logger.error(`Error completing partial sync for ${relativePath}:`, err);
+        const completionPromise = new Promise<void>((resolve) => {
+          const completionTimeout = setTimeout(() => {
+            const work = async () => {
+              if (!this.stopped) {
+                try {
+                  const currentContent = await readFile(sourceFilePath);
+                  this.config.logger.log(
+                    `Completing partial sync: ${relativePath} (${direction}) - ${currentContent.length} bytes`
+                  );
+                  await writeFilePromise(destFilePath, currentContent);
+                } catch (err) {
+                  if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+                    this.config.logger.error(
+                      `Error completing partial sync for ${relativePath}:`,
+                      err
+                    );
+                  }
+                }
               }
-            }
-          }
-          this.pendingSyncs.delete(completionKey);
-          this.pendingPartialCompletions.delete(completionKey);
-        }, completionDelay);
+              this.pendingSyncs.delete(completionKey);
+              this.pendingPartialCompletions.delete(completionKey);
+              resolve();
+            };
+            work().catch((err) => {
+              this.config.logger.error(`Unhandled error in partial sync completion:`, err);
+              resolve();
+            });
+          }, completionDelay);
 
-        this.pendingSyncs.set(completionKey, completionTimeout);
+          this.pendingSyncs.set(completionKey, completionTimeout);
+        });
+
+        this.pendingSyncOperations.set(completionKey, completionPromise);
       } else {
         // Full sync: write complete file
         this.config.logger.log(
@@ -1245,6 +1247,14 @@ export class FileSyncSimulator {
       clearTimeout(timeout);
     }
     this.pendingSyncs.clear();
+
+    // Await any in-flight sync operations
+    if (this.pendingSyncOperations.size > 0) {
+      this.config.logger.log(
+        `Awaiting ${this.pendingSyncOperations.size} in-flight sync operations...`
+      );
+      await Promise.all(this.pendingSyncOperations.values());
+    }
 
     // Close all watchers
     await Promise.all(this.watchers.map((watcher) => watcher.close()));
