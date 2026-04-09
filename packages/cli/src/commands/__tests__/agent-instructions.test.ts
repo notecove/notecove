@@ -405,6 +405,83 @@ describe('agent-instructions', () => {
     });
   });
 
+  describe('attachmentInsertion', () => {
+    it('buildAgentInstructions includes attachmentInsertion section', () => {
+      const data = buildAgentInstructions();
+      expect(data.attachmentInsertion).toBeDefined();
+    });
+
+    it('overview describes the 3-step workflow', () => {
+      const data = buildAgentInstructions();
+      expect(data.attachmentInsertion.overview).toBeTruthy();
+      expect(data.attachmentInsertion.overview).toMatch(/3 steps|three steps/i);
+    });
+
+    it('markdownInsertion references markdownRef from upload response', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.attachmentInsertion.markdownInsertion);
+      expect(text).toContain('markdownRef');
+    });
+
+    it('nodeInsertion documents notecovePdf node type', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.attachmentInsertion.nodeInsertion);
+      expect(text).toContain('notecovePdf');
+    });
+
+    it('nodeInsertion documents notecoveFile and notecoveVideo node types', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.attachmentInsertion.nodeInsertion);
+      expect(text).toContain('notecoveFile');
+      expect(text).toContain('notecoveVideo');
+    });
+
+    it('nodeInsertion notecoveImage schema uses type "notecoveImage" (not a parenthetical)', () => {
+      const data = buildAgentInstructions();
+      const imageSchema = data.attachmentInsertion.nodeInsertion.nodeSchemas.find(
+        (s) => s.type === 'notecoveImage'
+      );
+      expect(imageSchema).toBeDefined();
+      expect(imageSchema!.type).toBe('notecoveImage');
+    });
+
+    it('imageIdFormat explains the notes_/tasks_ imageId format for notecoveImage', () => {
+      const data = buildAgentInstructions();
+      const text = data.attachmentInsertion.nodeInsertion.imageIdFormat;
+      expect(text).toMatch(/notes_.*noteId.*attachmentId|tasks_.*taskId.*attachmentId/);
+    });
+
+    it('taskEquivalent explains tasks use the same workflow', () => {
+      const data = buildAgentInstructions();
+      expect(data.attachmentInsertion.taskEquivalent).toBeTruthy();
+      expect(data.attachmentInsertion.taskEquivalent).toMatch(/task/i);
+    });
+
+    it('default human-readable output includes embedding attachments section', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync([], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      expect(output).toMatch(/embedding attachments/i);
+      expect(output).toContain('notecovePdf');
+    });
+
+    it('--json output includes attachmentInsertion field', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync(['--json'], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      const parsed = JSON.parse(output) as { attachmentInsertion?: unknown };
+      expect(parsed).toHaveProperty('attachmentInsertion');
+    });
+  });
+
   describe('noteFormats', () => {
     it('buildAgentInstructions includes noteFormats section', () => {
       const data = buildAgentInstructions();

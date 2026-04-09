@@ -89,6 +89,7 @@ export function createAttachmentAddCommand(itemType: 'note' | 'task'): Command {
               filename: result.filename,
               mimeType: result.mimeType,
               size: result.size,
+              sdId: result.sdId,
               markdownRef,
             },
             null,

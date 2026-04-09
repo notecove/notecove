@@ -1,5 +1,6 @@
 import http from 'http';
-import fs from 'fs';
+import { promises as fsPromises } from 'fs';
+import path from 'path';
 import type { NotecoveConfig, CLIAccessScope } from '../config/types.js';
 import type { TaskResponse, CommentThreadResponse, ProjectResponse } from '../types.js';
 import { logRequest, logResponse, logError } from '../utils/logger.js';
@@ -17,6 +18,14 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.context = context;
   }
+}
+
+export interface AttachmentUploadResult {
+  attachmentId: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  sdId: string;
 }
 
 export class APIClient {
@@ -571,9 +580,16 @@ export class APIClient {
     noteId: string,
     filePath: string,
     mimeType: string
-  ): Promise<{ attachmentId: string; filename: string; mimeType: string; size: number }> {
-    const filename = filePath.split('/').pop() ?? filePath.split('\\').pop() ?? 'file';
-    const data = fs.readFileSync(filePath).toString('base64');
+  ): Promise<AttachmentUploadResult> {
+    const filename = path.basename(filePath) || 'file';
+    let data: string;
+    try {
+      data = (await fsPromises.readFile(filePath)).toString('base64');
+    } catch (err) {
+      throw new Error(
+        `Could not read file: ${filePath} — ${(err as NodeJS.ErrnoException).message}`
+      );
+    }
     return this.request('POST', `/cli/notes/${noteId}/attachments`, { filename, mimeType, data });
   }
 
@@ -603,9 +619,16 @@ export class APIClient {
     taskId: string,
     filePath: string,
     mimeType: string
-  ): Promise<{ attachmentId: string; filename: string; mimeType: string; size: number }> {
-    const filename = filePath.split('/').pop() ?? filePath.split('\\').pop() ?? 'file';
-    const data = fs.readFileSync(filePath).toString('base64');
+  ): Promise<AttachmentUploadResult> {
+    const filename = path.basename(filePath) || 'file';
+    let data: string;
+    try {
+      data = (await fsPromises.readFile(filePath)).toString('base64');
+    } catch (err) {
+      throw new Error(
+        `Could not read file: ${filePath} — ${(err as NodeJS.ErrnoException).message}`
+      );
+    }
     return this.request('POST', `/cli/tasks/${taskId}/attachments`, { filename, mimeType, data });
   }
 

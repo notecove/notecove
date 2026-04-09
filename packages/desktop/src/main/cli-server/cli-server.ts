@@ -1463,6 +1463,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           filename: result.filename,
           mimeType: result.mimeType,
           size: result.size,
+          sdId: task.sdId,
         };
       } finally {
         await fsPromises.rm(tmpDir, { recursive: true, force: true });
@@ -4008,6 +4009,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           filename: result.filename,
           mimeType: result.mimeType,
           size: result.size,
+          sdId: note.sdId,
         };
       } finally {
         await fsPromises.rm(tmpDir, { recursive: true, force: true });

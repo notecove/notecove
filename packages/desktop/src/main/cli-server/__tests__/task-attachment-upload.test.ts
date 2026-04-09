@@ -4,7 +4,7 @@
  * Integration tests for POST /cli/tasks/:taskId/attachments
  *
  * Verifies:
- * - Returns 200 with attachmentId, filename, mimeType, size on success
+ * - Returns 200 with attachmentId, filename, mimeType, size, sdId on success
  * - Returns 404 when task not found
  * - Returns 400 when data field is missing
  * - Returns 400 when file extension is blocked
@@ -113,7 +113,7 @@ describe('POST /cli/tasks/:taskId/attachments', () => {
     await rm(testDir, { recursive: true, force: true });
   });
 
-  it('returns 200 with attachment metadata on success', async () => {
+  it('returns 200 with full attachment metadata on success', async () => {
     const { ctx } = buildMockContext(sdId, sdPath);
     setCLIServerContext(ctx);
 
@@ -133,10 +133,14 @@ describe('POST /cli/tasks/:taskId/attachments', () => {
 
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      filename: 'report.pdf',
+      mimeType: 'application/pdf',
+      size: pdfBytes.length,
+      sdId,
+    });
     expect(typeof body['attachmentId']).toBe('string');
-    expect(body['filename']).toBe('report.pdf');
-    expect(body['mimeType']).toBe('application/pdf');
-    expect(body['size']).toBe(pdfBytes.length);
+    expect((body['attachmentId'] as string).length).toBeGreaterThan(0);
   });
 
   it('stores the file on disk at the correct task path', async () => {

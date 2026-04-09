@@ -43,6 +43,7 @@ describe('note attachment add command', () => {
         filename: 'photo.png',
         mimeType: 'image/png',
         size: 4,
+        sdId: 'sd-test-123',
       }),
     });
 
@@ -82,13 +83,17 @@ describe('note attachment add command', () => {
     );
   });
 
-  it('outputs JSON when --json flag is given', async () => {
+  it('outputs JSON with full shape including sdId when --json flag is given', async () => {
     await cmd.parseAsync(['note-id-1', testFile, '--json'], { from: 'user' });
 
     const output = JSON.parse(consoleLogSpy.mock.calls[0][0] as string) as Record<string, unknown>;
-    expect(output['attachmentId']).toBe('abc123def456ghi789jkl012mn');
-    expect(output['filename']).toBe('photo.png');
-    expect(output['mimeType']).toBe('image/png');
+    expect(output).toMatchObject({
+      attachmentId: 'abc123def456ghi789jkl012mn',
+      filename: 'photo.png',
+      mimeType: 'image/png',
+      size: 4,
+      sdId: 'sd-test-123',
+    });
     expect(typeof output['markdownRef']).toBe('string');
   });
 
@@ -108,6 +113,7 @@ describe('note attachment add command', () => {
       filename: 'doc.pdf',
       mimeType: 'application/pdf',
       size: 8,
+      sdId: 'sd-test-123',
     });
 
     await cmd.parseAsync(['note-id-1', pdfFile], { from: 'user' });
@@ -130,6 +136,7 @@ describe('note attachment add command', () => {
       filename: 'data.csv',
       mimeType: 'text/csv',
       size: 5,
+      sdId: 'sd-test-123',
     });
 
     await cmd.parseAsync(['note-id-1', csvFile], { from: 'user' });

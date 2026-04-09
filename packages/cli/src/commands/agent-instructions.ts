@@ -55,6 +55,22 @@ interface AgentInstructionsData {
     example: string;
     caveat: string;
   };
+  attachmentInsertion: {
+    overview: string;
+    markdownInsertion: {
+      description: string;
+      steps: string[];
+      example: string;
+    };
+    nodeInsertion: {
+      description: string;
+      steps: string[];
+      nodeSchemas: Array<{ type: string; attrs: string; note?: string }>;
+      imageIdFormat: string;
+      example: string;
+    };
+    taskEquivalent: string;
+  };
 }
 
 /**
@@ -216,6 +232,78 @@ export function buildAgentInstructions(): AgentInstructionsData {
         'If the diff fails to apply (context mismatch), re-fetch the current note content ' +
         'with `notecove note show <id> --format markdown` and regenerate the diff.',
     },
+    attachmentInsertion: {
+      overview:
+        'Agents can embed attachments as inline blocks in notes and tasks (images, PDFs, videos, ' +
+        'generic files). The workflow is 3 steps: (1) create the note/task to get its ID, ' +
+        '(2) upload the file with `note attachment add <noteId> <file> --json` to get ' +
+        'attachmentId, sdId, and markdownRef, (3) edit the note content to embed the attachment. ' +
+        'For images use the markdown path (simpler). For PDFs, videos, and files use the JSON path.',
+      markdownInsertion: {
+        description:
+          'Images can be embedded using markdown format. The `markdownRef` field returned by ' +
+          '`note attachment add --json` is exactly the markdown syntax needed — ' +
+          'e.g. `![photo.png](attachmentId)`. Append it to note content with `note edit --append`.',
+        steps: [
+          '1. noteId = notecove note create ... --json  (get the note ID)',
+          '2. upload = notecove note attachment add <noteId> <image-file> --json  (get attachmentId, markdownRef)',
+          '3. notecove note edit <noteId> --append <upload.markdownRef> --format markdown',
+        ],
+        example:
+          '# Step 2 returns:\n' +
+          '# { "attachmentId": "abc123...", "sdId": "sd-abc", "markdownRef": "![chart.png](abc123...)" }\n' +
+          '# Step 3: append that markdownRef to embed the image as an inline block\n' +
+          'notecove note edit <noteId> --append "![chart.png](abc123...)" --format markdown',
+      },
+      nodeInsertion: {
+        description:
+          'PDFs, videos, and generic files must be embedded using JSON format (ProseMirror). ' +
+          'Fetch the current note content as JSON with `note show --format json`, add the ' +
+          'attachment node to the content array, then write back with `note edit --format json`.',
+        steps: [
+          '1. noteId = notecove note create ... --json',
+          '2. upload = notecove note attachment add <noteId> <file> --json  (get attachmentId, sdId, filename, mimeType, size)',
+          '3. doc = notecove note show <noteId> --format json  (get current ProseMirror doc)',
+          '4. Append an attachment node to doc.content[], then:',
+          '5. notecove note edit <noteId> --content <json-string> --format json',
+        ],
+        nodeSchemas: [
+          {
+            type: 'notecovePdf',
+            attrs:
+              '{ "attachmentId": "<attachmentId>", "sdId": "<sdId>", "filename": "<filename>", "pageCount": null }',
+          },
+          {
+            type: 'notecoveVideo',
+            attrs:
+              '{ "attachmentId": "<attachmentId>", "sdId": "<sdId>", "filename": "<filename>", "width": null, "height": null, "duration": null }',
+          },
+          {
+            type: 'notecoveFile',
+            attrs:
+              '{ "attachmentId": "<attachmentId>", "sdId": "<sdId>", "filename": "<filename>", "mimeType": "<mimeType>", "size": <size> }',
+          },
+          {
+            type: 'notecoveImage',
+            attrs:
+              '{ "imageId": "notes_<noteId>_<attachmentId>", "sdId": "<sdId>", "alt": "", "caption": "" }',
+            note: 'JSON path only — see imageIdFormat below. Use markdownInsertion for images when possible.',
+          },
+        ],
+        imageIdFormat:
+          'For notecoveImage via JSON: imageId must be "notes_<noteId>_<attachmentId>" for notes ' +
+          'or "tasks_<taskId>_<attachmentId>" for tasks. Use the markdown path instead when possible.',
+        example:
+          '# Append a PDF node to an existing doc:\n' +
+          'doc = JSON.parse(notecove note show <noteId> --format json)\n' +
+          'doc.content.push({ type: "notecovePdf", attrs: { attachmentId: "abc123", sdId: "sd-x", filename: "report.pdf", pageCount: null } })\n' +
+          "notecove note edit <noteId> --content '<json>' --format json",
+      },
+      taskEquivalent:
+        'All of the above works identically for tasks: replace `note` with `task` in all commands ' +
+        '(e.g. `notecove task attachment add <taskId> <file> --json`). ' +
+        'For notecoveImage via JSON, use "tasks_<taskId>_<attachmentId>" as the imageId.',
+    },
   };
 }
 
@@ -336,6 +424,48 @@ function renderHumanReadable(data: AgentInstructionsData): string {
   lines.push(`    ${data.diffEditing.shellExample}`);
   lines.push('');
   lines.push(`  ${data.diffEditing.errorHint}`);
+
+  lines.push('');
+  lines.push('## Embedding attachments in notes/tasks');
+  lines.push('');
+  lines.push(`  ${data.attachmentInsertion.overview}`);
+  lines.push('');
+  lines.push('  --- Image insertion (markdown path, simpler) ---');
+  lines.push('');
+  lines.push(`  ${data.attachmentInsertion.markdownInsertion.description}`);
+  lines.push('');
+  lines.push('  Steps:');
+  for (const step of data.attachmentInsertion.markdownInsertion.steps) {
+    lines.push(`    ${step}`);
+  }
+  lines.push('');
+  lines.push('  Example:');
+  for (const line of data.attachmentInsertion.markdownInsertion.example.split('\n')) {
+    lines.push(`    ${line}`);
+  }
+  lines.push('');
+  lines.push('  --- PDF / video / file insertion (JSON path) ---');
+  lines.push('');
+  lines.push(`  ${data.attachmentInsertion.nodeInsertion.description}`);
+  lines.push('');
+  lines.push('  Steps:');
+  for (const step of data.attachmentInsertion.nodeInsertion.steps) {
+    lines.push(`    ${step}`);
+  }
+  lines.push('');
+  lines.push('  Node schemas (add to doc.content[]):');
+  for (const { type, attrs, note } of data.attachmentInsertion.nodeInsertion.nodeSchemas) {
+    lines.push(`    { type: "${type}", attrs: ${attrs} }${note ? `  // ${note}` : ''}`);
+  }
+  lines.push('');
+  lines.push(`  Note: ${data.attachmentInsertion.nodeInsertion.imageIdFormat}`);
+  lines.push('');
+  lines.push('  Example:');
+  for (const line of data.attachmentInsertion.nodeInsertion.example.split('\n')) {
+    lines.push(`    ${line}`);
+  }
+  lines.push('');
+  lines.push(`  Tasks: ${data.attachmentInsertion.taskEquivalent}`);
 
   return lines.join('\n');
 }

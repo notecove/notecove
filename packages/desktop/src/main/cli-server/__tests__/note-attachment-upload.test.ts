@@ -4,7 +4,7 @@
  * Integration tests for POST /cli/notes/:noteId/attachments
  *
  * Verifies:
- * - Returns 200 with attachmentId, filename, mimeType, size on success
+ * - Returns 200 with attachmentId, filename, mimeType, size, sdId on success
  * - Returns 404 when note not found
  * - Returns 400 when base64 data is missing or invalid
  * - Returns 400 when file extension is blocked
@@ -103,7 +103,7 @@ describe('POST /cli/notes/:noteId/attachments', () => {
     await rm(testDir, { recursive: true, force: true });
   });
 
-  it('returns 200 with attachment metadata on success', async () => {
+  it('returns 200 with full attachment metadata on success', async () => {
     const { ctx } = buildMockContext(sdId, sdPath);
     setCLIServerContext(ctx);
 
@@ -123,11 +123,14 @@ describe('POST /cli/notes/:noteId/attachments', () => {
 
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      filename: 'photo.png',
+      mimeType: 'image/png',
+      size: pngBytes.length,
+      sdId,
+    });
     expect(typeof body['attachmentId']).toBe('string');
     expect((body['attachmentId'] as string).length).toBeGreaterThan(0);
-    expect(body['filename']).toBe('photo.png');
-    expect(body['mimeType']).toBe('image/png');
-    expect(body['size']).toBe(pngBytes.length);
   });
 
   it('stores the file on disk at the correct path', async () => {
