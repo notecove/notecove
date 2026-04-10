@@ -9,7 +9,7 @@
 
 import type { Database } from '@notecove/shared';
 import { NoteDoc } from '@notecove/shared';
-import * as fs from 'fs';
+import * as fsp from 'fs/promises';
 import * as path from 'path';
 import * as Y from 'yjs';
 
@@ -158,18 +158,22 @@ export class ImageCleanupManager {
         const noteDoc = new NoteDoc(note.id);
 
         // Apply snapshot if exists
-        if (fs.existsSync(snapshotPath)) {
-          const snapshot = fs.readFileSync(snapshotPath);
+        try {
+          const snapshot = await fsp.readFile(snapshotPath);
           Y.applyUpdate(noteDoc.doc, snapshot);
+        } catch {
+          // Snapshot doesn't exist, skip
         }
 
         // Apply updates if exist
-        if (fs.existsSync(updatesDir)) {
-          const updateFiles = fs.readdirSync(updatesDir).sort((a, b) => a.localeCompare(b));
+        try {
+          const updateFiles = (await fsp.readdir(updatesDir)).sort((a, b) => a.localeCompare(b));
           for (const file of updateFiles) {
-            const update = fs.readFileSync(path.join(updatesDir, file));
+            const update = await fsp.readFile(path.join(updatesDir, file));
             Y.applyUpdate(noteDoc.doc, update);
           }
+        } catch {
+          // Updates directory doesn't exist, skip
         }
 
         // Extract image references
@@ -255,13 +259,11 @@ export class ImageCleanupManager {
       const filePath = path.join(sdInfo.path, 'media', image.filename);
       let sizeBytes = 0;
 
-      if (fs.existsSync(filePath)) {
-        try {
-          const stat = fs.statSync(filePath);
-          sizeBytes = stat.size;
-        } catch (error) {
-          console.error(`[ImageCleanupManager] Failed to stat ${filePath}:`, error);
-        }
+      try {
+        const stat = await fsp.stat(filePath);
+        sizeBytes = stat.size;
+      } catch {
+        // File doesn't exist or can't be stat'd, leave size as 0
       }
 
       unreferenced.push({
@@ -363,21 +365,25 @@ export class ImageCleanupManager {
           // Actually delete the image
           try {
             // Delete image file
-            if (fs.existsSync(image.filePath)) {
-              fs.unlinkSync(image.filePath);
+            try {
+              await fsp.unlink(image.filePath);
               stats.bytesReclaimed += image.sizeBytes;
               console.log(
                 `[ImageCleanupManager] Deleted orphaned image: sdId=${sdId}, imageId=${image.imageId}, age=${image.ageDays} days`
               );
+            } catch {
+              // File doesn't exist, already cleaned up
             }
 
             // Delete thumbnail if exists
             if (this.thumbnailDir) {
               const thumbPath = path.join(this.thumbnailDir, sdId, `${image.imageId}.jpg`);
-              if (fs.existsSync(thumbPath)) {
-                fs.unlinkSync(thumbPath);
+              try {
+                await fsp.unlink(thumbPath);
                 stats.thumbnailsDeleted++;
                 console.log(`[ImageCleanupManager] Deleted orphaned thumbnail: ${thumbPath}`);
+              } catch {
+                // Thumbnail doesn't exist, skip
               }
             }
 

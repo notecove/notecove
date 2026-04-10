@@ -20,7 +20,7 @@ import { FolderTreeManager } from './folder-operations';
 import { ProjectsManager } from './project-operations';
 import { SmartFolderManager } from './smart-folder-manager';
 import { SnapshotManager } from './snapshot-manager';
-import { appendFileSync } from 'fs';
+import { appendFile } from 'fs/promises';
 import { VIRTUAL_FOLDERS_DIR_NAME } from '@shared/storage/sd-structure';
 import { dialog } from 'electron';
 import { mainLogger } from '../logger';
@@ -28,11 +28,9 @@ import { mainLogger } from '../logger';
 // Debug logging to file for E2E testing
 function debugLog(message: string): void {
   if (process.env['NODE_ENV'] === 'test') {
-    try {
-      appendFileSync('/tmp/crdt-debug.log', `${new Date().toISOString()} ${message}\n`);
-    } catch {
-      // Ignore errors
-    }
+    void appendFile('/tmp/crdt-debug.log', `${new Date().toISOString()} ${message}\n`).catch(
+      () => {}
+    );
   }
 }
 
