@@ -43,21 +43,25 @@ export function useNoteTags(noteIds: string[]): Record<string, Tag[]> {
 
   // Re-fetch on note updates (tags change when content is edited)
   useEffect(() => {
-    const unsubUpdated = window.electronAPI.note.onUpdated(() => {
-      if (prevIdsRef.current) {
+    const currentIds = (): Set<string> => new Set(prevIdsRef.current.split(','));
+
+    const unsubUpdated = window.electronAPI.note.onUpdated((noteId: string) => {
+      if (prevIdsRef.current && currentIds().has(noteId)) {
         void fetchTags(prevIdsRef.current.split(','));
       }
     });
-    const unsubTitleUpdated = window.electronAPI.note.onTitleUpdated(() => {
-      if (prevIdsRef.current) {
+    const unsubTitleUpdated = window.electronAPI.note.onTitleUpdated((data: { noteId: string }) => {
+      if (prevIdsRef.current && currentIds().has(data.noteId)) {
         void fetchTags(prevIdsRef.current.split(','));
       }
     });
-    const unsubExternal = window.electronAPI.note.onExternalUpdate(() => {
-      if (prevIdsRef.current) {
-        void fetchTags(prevIdsRef.current.split(','));
+    const unsubExternal = window.electronAPI.note.onExternalUpdate(
+      (data: { noteIds: string[] }) => {
+        if (prevIdsRef.current && data.noteIds.some((id) => currentIds().has(id))) {
+          void fetchTags(prevIdsRef.current.split(','));
+        }
       }
-    });
+    );
 
     return () => {
       unsubUpdated();

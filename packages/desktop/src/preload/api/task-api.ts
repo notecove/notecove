@@ -216,10 +216,8 @@ export const taskApi = {
     ): void => {
       callback(data);
     };
-    console.log('[task-api] Subscribing to task:updated events');
     ipcRenderer.on('task:updated', listener);
     return () => {
-      console.log('[task-api] Unsubscribing from task:updated events');
       ipcRenderer.removeListener('task:updated', listener);
     };
   },

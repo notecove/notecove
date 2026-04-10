@@ -63,8 +63,8 @@ export function createMockAppendLogManagerForCRDT(
     saveNoteSnapshot: jest.fn().mockResolvedValue(undefined),
     loadTask: jest.fn().mockResolvedValue({ doc: {}, vectorClock: {} }),
     writeTaskUpdate: jest.fn().mockResolvedValue({ sequence: 1, offset: 0, file: 'test.crdtlog' }),
-    getNoteVectorClock: jest.fn(),
-    writeNoteSnapshot: jest.fn(),
+    getNoteVectorClock: jest.fn().mockReturnValue({}),
+    writeNoteSnapshot: jest.fn().mockResolvedValue(undefined),
     getSDPath: jest.fn().mockReturnValue('/mock/sd/path'),
     ...overrides,
   };
