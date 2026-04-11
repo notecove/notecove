@@ -1,12 +1,12 @@
 {
   "version": 2,
-  "profileId": "3vxe4xgc7kp71n0g6e6azs0tcq",
+  "profileId": "eh0jm9gcybfm0ncw56mbfwakt0",
   "scope": {
     "projects": {
       "mode": "allowlist",
       "allowedSlugs": [
-        "CLAU",
-        "NOTE"
+        "NOTE",
+        "CLAU"
       ]
     },
     "storage": {
@@ -20,5 +20,5 @@
       }
     }
   },
-  "sharedSecret": "55a55a2fc288867c9551515d52f3a1c9212e1bc8d04916391046c33d3db9ff8b"
+  "sharedSecret": "e7f515be9c957ee09809fad3e78570d70b6b023eaf9a2e2d64affb7309200bd3"
 }
