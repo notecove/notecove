@@ -97,8 +97,17 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
 
   useEffect(() => {
     void loadBacklinks();
-    void loadSimilarNotes();
-  }, [loadBacklinks, loadSimilarNotes]);
+  }, [loadBacklinks]);
+
+  // Debounce similar-notes query: skip if the note changes again within 300ms.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadSimilarNotes();
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [loadSimilarNotes]);
 
   const handleItemClick = (item: BacklinkListItem) => {
     if (item.task) {

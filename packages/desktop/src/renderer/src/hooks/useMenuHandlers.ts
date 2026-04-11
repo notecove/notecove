@@ -6,7 +6,7 @@
  * shortcuts (Cmd+,  Cmd+F, Cmd+Option+H, Shift+Cmd+F).
  */
 
-import { useEffect, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 
 interface MenuHandlerDeps {
   selectedNoteId: string | null;
@@ -58,6 +58,21 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setAdvancedSearchEditId,
     setSemanticIndexStatusOpen,
   } = deps;
+
+  // Refs so IPC listener effects don't re-run on every note switch.
+  // The handlers read from refs at call time, so they always see the latest values.
+  const selectedNoteIdRef = useRef(selectedNoteId);
+  const selectedNoteSdIdRef = useRef(selectedNoteSdId);
+  const selectedTaskIdRef = useRef(selectedTaskId);
+  useEffect(() => {
+    selectedNoteIdRef.current = selectedNoteId;
+  }, [selectedNoteId]);
+  useEffect(() => {
+    selectedNoteSdIdRef.current = selectedNoteSdId;
+  }, [selectedNoteSdId]);
+  useEffect(() => {
+    selectedTaskIdRef.current = selectedTaskId;
+  }, [selectedTaskId]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -168,7 +183,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
 
     // Find in Editor (notes and tasks)
     const cleanupFindInNote = window.electronAPI.menu.onFindInNote(() => {
-      if (selectedNoteId || selectedTaskId) {
+      if (selectedNoteIdRef.current || selectedTaskIdRef.current) {
         setSearchPanelOpen(true);
       }
     });
@@ -185,9 +200,10 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
 
     // Create Snapshot
     const cleanupCreateSnapshot = window.electronAPI.menu.onCreateSnapshot(() => {
-      if (selectedNoteId) {
+      const noteId = selectedNoteIdRef.current;
+      if (noteId) {
         window.electronAPI.note
-          .createSnapshot(selectedNoteId)
+          .createSnapshot(noteId)
           .then((result) => {
             if (result.success) {
               console.log(`[Menu] Snapshot created: ${result.filename}`);
@@ -208,7 +224,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
 
     // Item Info - opens a new window instead of a dialog
     const cleanupItemInfo = window.electronAPI.menu.onItemInfo(() => {
-      const targetId = selectedNoteId ?? selectedTaskId;
+      const targetId = selectedNoteIdRef.current ?? selectedTaskIdRef.current;
       if (targetId) {
         void window.electronAPI.window.openNoteInfo(targetId).then((result) => {
           if (!result.success) {
@@ -222,7 +238,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
 
     // View History (works for both notes and tasks)
     const cleanupViewHistory = window.electronAPI.menu.onViewHistory(() => {
-      if (selectedNoteId ?? selectedTaskId) {
+      if (selectedNoteIdRef.current ?? selectedTaskIdRef.current) {
         setHistoryPanelOpen(true);
       } else {
         console.log('[Menu] No note or task selected for View History');
@@ -231,7 +247,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
 
     // View Backlinks (works for both notes and tasks)
     const cleanupViewBacklinks = window.electronAPI.menu.onViewBacklinks(() => {
-      if (selectedNoteId ?? selectedTaskId) {
+      if (selectedNoteIdRef.current ?? selectedTaskIdRef.current) {
         setCommentPanelOpen(false);
         setBacklinksPanelOpen((prev) => !prev);
       } else {
@@ -251,14 +267,14 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
 
     // Export Current Note to DOCX
     const cleanupExportNoteDocx = window.electronAPI.menu.onExportNoteDocx(() => {
-      if (selectedNoteId && selectedNoteSdId) {
-        void window.electronAPI.export
-          .noteToDocx(selectedNoteId, selectedNoteSdId)
-          .then((result) => {
-            if (result && !result.success) {
-              console.error('[Menu] Failed to export note to DOCX:', result.error);
-            }
-          });
+      const noteId = selectedNoteIdRef.current;
+      const noteSdId = selectedNoteSdIdRef.current;
+      if (noteId && noteSdId) {
+        void window.electronAPI.export.noteToDocx(noteId, noteSdId).then((result) => {
+          if (result && !result.success) {
+            console.error('[Menu] Failed to export note to DOCX:', result.error);
+          }
+        });
       } else {
         console.log('[Menu] No note selected for DOCX export');
       }
@@ -276,16 +292,17 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
 
     // Reload from CRDT Logs (Advanced)
     const cleanupReloadFromCRDTLogs = window.electronAPI.menu.onReloadFromCRDTLogs(() => {
-      if (selectedNoteId) {
-        console.log('[Menu] Reloading note from CRDT logs:', selectedNoteId);
+      const noteId = selectedNoteIdRef.current;
+      if (noteId) {
+        console.log('[Menu] Reloading note from CRDT logs:', noteId);
         void (async () => {
           try {
-            const result = await window.electronAPI.note.reloadFromCRDTLogs(selectedNoteId);
+            const result = await window.electronAPI.note.reloadFromCRDTLogs(noteId);
             if (result.success) {
               console.log('[Menu] Successfully reloaded note from CRDT logs');
               setSelectedNoteId(null);
               setTimeout(() => {
-                setSelectedNoteId(selectedNoteId);
+                setSelectedNoteId(noteId);
               }, 10);
             } else {
               console.error('[Menu] Failed to reload from CRDT logs:', result.error);
@@ -367,8 +384,9 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
 
     // Print
     const cleanupPrint = window.electronAPI.menu.onPrint(() => {
-      if (selectedNoteId) {
-        void window.electronAPI.window.openPrintPreview(selectedNoteId).then((result) => {
+      const noteId = selectedNoteIdRef.current;
+      if (noteId) {
+        void window.electronAPI.window.openPrintPreview(noteId).then((result) => {
           if (!result.success) {
             console.error('[Menu] Failed to open print preview:', result.error);
           }
@@ -380,8 +398,9 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
 
     // Present
     const cleanupPresent = window.electronAPI.menu.onPresent(() => {
-      if (selectedNoteId) {
-        void window.electronAPI.window.openPresentation(selectedNoteId).then((result) => {
+      const noteId = selectedNoteIdRef.current;
+      if (noteId) {
+        void window.electronAPI.window.openPresentation(noteId).then((result) => {
           if (!result.success) {
             console.error('[Menu] Failed to open presentation:', result.error);
           }
@@ -421,9 +440,6 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupSemanticIndexStatus();
     };
   }, [
-    selectedNoteId,
-    selectedNoteSdId,
-    selectedTaskId,
     setSearchPanelOpen,
     setShowLeftSidebar,
     setShowNotesListPanel,
