@@ -167,6 +167,9 @@ const mockElectronAPI = {
     onToggleNotesListPanel: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onToggleOutline: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
     onCreateSnapshot: jest.fn(() => () => {
       /* unsubscribe */
     }),

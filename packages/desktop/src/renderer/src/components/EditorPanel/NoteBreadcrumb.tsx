@@ -133,16 +133,12 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
     });
   }, [noteId]);
 
-  // Keyboard shortcut: Cmd+Shift+O / Ctrl+Shift+O to toggle outline visibility
+  // Handle View > Outline menu command (Cmd+Shift+O / Ctrl+Shift+O)
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key.toLowerCase() === 'o' && event.shiftKey && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        setOutlineTocVisible(!outlineTocVisible);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
+    const cleanup = window.electronAPI.menu.onToggleOutline(() => {
+      setOutlineTocVisible(!outlineTocVisible);
+    });
+    return cleanup;
   }, [outlineTocVisible, setOutlineTocVisible]);
 
   // Don't render if no note is selected

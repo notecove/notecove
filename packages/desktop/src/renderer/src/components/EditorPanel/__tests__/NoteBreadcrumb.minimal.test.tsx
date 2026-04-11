@@ -32,6 +32,9 @@ Object.defineProperty(window, 'electronAPI', {
       togglePin: jest.fn().mockResolvedValue(undefined),
       onPinned: mockOnPinned,
     },
+    menu: {
+      onToggleOutline: jest.fn(() => () => {}),
+    },
   },
 });
 

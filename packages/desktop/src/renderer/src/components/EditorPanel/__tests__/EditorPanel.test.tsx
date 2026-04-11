@@ -63,6 +63,11 @@ Object.defineProperty(window, 'electronAPI', {
         /* unsubscribe */
       }),
     },
+    menu: {
+      onToggleOutline: jest.fn(() => () => {
+        /* unsubscribe */
+      }),
+    },
   },
 });
 

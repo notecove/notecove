@@ -517,6 +517,18 @@ export function createMenu(deps: MenuDependencies): void {
             }
           },
         },
+        {
+          label: 'Outline',
+          accelerator: 'CmdOrCtrl+Shift+O',
+          click: () => {
+            const focusedWindow = BrowserWindow.getFocusedWindow();
+            if (focusedWindow) {
+              focusedWindow.webContents.send('menu:toggle-outline');
+            } else if (mainWindow) {
+              mainWindow.webContents.send('menu:toggle-outline');
+            }
+          },
+        },
         { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },

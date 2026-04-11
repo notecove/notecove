@@ -140,6 +140,7 @@ const mockElectronAPI = {
     onToggleFolderPanel: jest.fn(() => () => {}),
     onToggleTagsPanel: jest.fn(() => () => {}),
     onToggleNotesListPanel: jest.fn(() => () => {}),
+    onToggleOutline: jest.fn(() => () => {}),
     onCreateSnapshot: jest.fn(() => () => {}),
     onNoteInfo: jest.fn(() => () => {}),
     onItemInfo: jest.fn(() => () => {}),

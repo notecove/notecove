@@ -115,6 +115,7 @@ const mockElectronAPI = {
     onToggleFolderPanel: jest.fn().mockReturnValue(noop),
     onToggleTagsPanel: jest.fn().mockReturnValue(noop),
     onToggleNotesListPanel: jest.fn().mockReturnValue(noop),
+    onToggleOutline: jest.fn().mockReturnValue(noop),
     onCreateSnapshot: jest.fn().mockReturnValue(noop),
     onNoteInfo: jest.fn().mockReturnValue(noop),
     onItemInfo: jest.fn().mockReturnValue(noop),

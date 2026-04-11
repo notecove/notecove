@@ -36,6 +36,11 @@ const mockFolderList = jest.fn();
 const mockGetMetadata = jest.fn();
 const mockOnPinned = jest.fn(() => () => {});
 const mockEmitSelected = jest.fn().mockResolvedValue(undefined);
+let lastToggleOutlineCallback: (() => void) | null = null;
+const mockOnToggleOutline = jest.fn((cb: () => void) => {
+  lastToggleOutlineCallback = cb;
+  return () => {};
+});
 
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
@@ -46,6 +51,9 @@ Object.defineProperty(window, 'electronAPI', {
       getMetadata: mockGetMetadata,
       togglePin: jest.fn().mockResolvedValue(undefined),
       onPinned: mockOnPinned,
+    },
+    menu: {
+      onToggleOutline: mockOnToggleOutline,
     },
   },
 });
@@ -291,18 +299,13 @@ describe('NoteBreadcrumb', () => {
       ).toBeInTheDocument();
     });
 
-    it('calls setOutlineTocVisible on Cmd+Shift+O keydown', () => {
+    it('registers menu:toggle-outline handler that toggles outline visibility', () => {
       mockOutlineTocVisible = true;
       renderBreadcrumb(baseProps);
-      fireEvent.keyDown(window, { key: 'o', shiftKey: true, metaKey: true });
+      expect(mockOnToggleOutline).toHaveBeenCalled();
+      // Invoke the callback that was registered
+      lastToggleOutlineCallback!();
       expect(mockSetOutlineTocVisible).toHaveBeenCalledWith(false);
-    });
-
-    it('calls setOutlineTocVisible on Ctrl+Shift+O keydown', () => {
-      mockOutlineTocVisible = false;
-      renderBreadcrumb(baseProps);
-      fireEvent.keyDown(window, { key: 'o', shiftKey: true, ctrlKey: true });
-      expect(mockSetOutlineTocVisible).toHaveBeenCalledWith(true);
     });
   });
 

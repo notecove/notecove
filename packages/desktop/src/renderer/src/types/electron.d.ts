@@ -546,6 +546,7 @@ declare global {
         onToggleFolderPanel: (callback: () => void) => () => void;
         onToggleTagsPanel: (callback: () => void) => () => void;
         onToggleNotesListPanel: (callback: () => void) => () => void;
+        onToggleOutline: (callback: () => void) => () => void;
         onCreateSnapshot: (callback: () => void) => () => void;
         onViewHistory: (callback: () => void) => () => void;
         onViewBacklinks: (callback: () => void) => () => void;

@@ -78,7 +78,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   onTaskClick,
 }) => {
   const theme = useTheme();
-  const { outlineTocVisible } = useOutlineTocSettings();
+  const { outlineTocVisible, setOutlineTocVisible } = useOutlineTocSettings();
   const [isNoteDeleted, setIsNoteDeleted] = useState(false);
   // Lifted search term state - retained across panel open/close, cleared on note switch
   const [searchTerm, setSearchTerm] = useState('');
@@ -93,9 +93,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   // Container ref + width state for responsive TOC visibility
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
-  // TOC is visible when session state is enabled, width is sufficient, and there are headings
-  const showToc =
-    outlineTocVisible && containerWidth >= TOC_VISIBILITY_THRESHOLD && tocHeadings.length > 0;
+  // TOC is visible when the user has toggled it on and there are headings to show
+  const showToc = outlineTocVisible && tocHeadings.length > 0;
   // Track saved panel size
   const [savedPanelSize, setSavedPanelSize] = useState<number>(() => {
     const saved = localStorage.getItem(SIDE_PANEL_STORAGE_KEY);
@@ -126,6 +125,18 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     setContainerWidth(el.getBoundingClientRect().width);
     return () => observer.disconnect();
   }, []);
+
+  // Auto-collapse outline when viewport *transitions* from wide to narrow.
+  // Only fires on the crossing — doesn't keep fighting the user if they
+  // re-open the outline while the viewport is still narrow.
+  const wasAboveThreshold = useRef(containerWidth >= TOC_VISIBILITY_THRESHOLD);
+  useEffect(() => {
+    const isAbove = containerWidth >= TOC_VISIBILITY_THRESHOLD;
+    if (wasAboveThreshold.current && !isAbove && outlineTocVisible) {
+      setOutlineTocVisible(false);
+    }
+    wasAboveThreshold.current = isAbove;
+  }, [containerWidth, outlineTocVisible, setOutlineTocVisible]);
 
   // Expand/collapse side panel based on showCommentPanel or showBacklinksPanel
   useEffect(() => {

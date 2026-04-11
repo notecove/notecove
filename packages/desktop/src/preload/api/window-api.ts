@@ -335,6 +335,15 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:toggle-notes-list-panel', listener);
     };
   },
+  onToggleOutline: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:toggle-outline', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:toggle-outline', listener);
+    };
+  },
   onCreateSnapshot: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();
